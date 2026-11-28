@@ -3428,6 +3428,76 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       await shot('agent-plus-list-deleted');
     });
 
+    /* A temporary conversation (src/temporary.js): with the hourglass of Agent Plus's New bar pressed, New in tab starts
+       a conversation whose tab title starts with the hourglass. Once its first message gives it a session id, Agent Plus
+       holds it as temporary, and Agent Plus's session list does not show it. Claude Code's own list leaves it out each
+       time it is built (src/temporary.js), but the list of the window that started it keeps the row it already has until
+       then, so that list is not checked here. Claude Code Plus starts one only in a tab, so New in sidebar is greyed out
+       while the hourglass is pressed. Closed, Agent Plus's
+       notification offers Delete Now, which has this extension delete its transcript, the folder beside it and its
+       scratch session folder, and nothing else. */
+    await step('a temporary conversation', async () => {
+      const ap = (body, arg) => call(`const ap = vscode.extensions.getExtension('xnervwang.agent-plus').exports.agentPlus; ${body}`, arg);
+      const projects = path.dirname(transcriptOf({ id: 'x' }));
+      const transcripts = () => fs.readdirSync(projects).filter((n) => n.endsWith('.jsonl'));
+      const before = new Set(transcripts());
+      await showSl();
+      const toggle = sl.locator('.sl-new-temp'), inTab = sl.locator('.sl-new-half[data-where="tab"]'), inSide = sl.locator('.sl-new-half[data-where="sidebar"]');
+      check(await toggle.isEnabled().catch(() => false), 'Agent Plus\'s New bar offers its hourglass for Claude Code');
+      await toggle.click();
+      const pressed = await until(async () => await toggle.getAttribute('aria-pressed') === 'true', 5000, 200);
+      const side = await sl.evaluate(() => { const b = document.querySelector('.sl-new-half[data-where="sidebar"]'); return b && { disabled: b.disabled || b.getAttribute('aria-disabled') === 'true', title: b.title }; });
+      check(!!pressed && !!side && side.disabled, 'pressed, it greys out New in sidebar, since Claude Code Plus starts a temporary conversation only in a tab', side);
+      const tabsBefore = (await claudeTabs()).length;
+      await inTab.click();
+      const fresh1 = await until(async () => { const x = await claudeTabs(); return x.length === tabsBefore + 1 && x.find((y) => y.active) || null; }, 30000, 500);
+      /* The tab shows Claude Code's own title for a moment before the hourglass is put in front of it. */
+      const opened = fresh1 && await until(async () => (await claudeTabs()).find((y) => y.active && y.label.startsWith('⏳ ')) || null, 10000, 300);
+      check(!!opened, 'New in tab then opens a Claude Code tab whose title starts with the hourglass', await claudeTabs());
+      check(await toggle.getAttribute('aria-pressed').catch(() => null) === 'false', 'and the hourglass lets go after one');
+      if (!opened) return;
+      const fresh = await frameWhere(() => !!document.querySelector('[contenteditable][role="textbox"]') && !document.querySelector('[class*="userMessage_"]'), 60000);
+      if (!fresh) throw new Error('the new temporary tab\'s page did not load');
+      const turns = model.turns();
+      await fresh.locator('[contenteditable][role="textbox"]').first().click();
+      await page.keyboard.type('Sketch a throwaway outline.');
+      await page.keyboard.press('Enter');
+      check(!!await until(() => model.turns() > turns, 30000, 300), 'its first message reaches the fake model', model.seen.slice(-3));
+      const id = await until(() => { const f = transcripts().find((n) => !before.has(n)); return f ? f.slice(0, -'.jsonl'.length) : null; }, 30000, 500);
+      if (!id) throw new Error('the temporary conversation wrote no transcript');
+      const held = await until(() => ap('return ap.isTemporary("claude-code", arg) === true;', id), 20000, 500);
+      check(!!held, 'once it has a session id, Agent Plus holds it as temporary', { id });
+      const tabNow = await until(async () => (await claudeTabs()).find((x) => x.active && x.label.startsWith('⏳ ')) || null, 10000, 500);
+      check(!!tabNow, 'and its tab keeps the hourglass', await claudeTabs());
+      await sleep(1500);
+      check(!(await slRowsOf(id)).length, 'Agent Plus\'s session list does not show it, though it is open here', await slRowsOf(id));
+      await shot('temporary-open');
+      const scratch = path.join(profile.home, '.claude', 'scratch', path.basename(projects), id);
+      fs.mkdirSync(scratch, { recursive: true });
+      fs.writeFileSync(path.join(scratch, 'outline.md'), '# Outline\n');
+      const beside = path.join(projects, id);
+      const others = transcripts().filter((n) => n !== `${id}.jsonl`);
+      const closed = await call(`const t = vscode.window.tabGroups.all.flatMap((g) => g.tabs).find((x) => x.input && x.input.viewType === ${JSON.stringify(PANEL_VIEW)} && x.label.startsWith('⏳ '));
+        if (t) await vscode.window.tabGroups.close(t); return !!t;`);
+      if (!closed) throw new Error('the temporary conversation\'s tab could not be closed');
+      const toast = await until(async () => (await notificationItems(page, '.notifications-toasts')).find((n) => /^Temporary conversation ".*" was closed\. It is deleted in \d+ minutes?\.$/.test(n.text)) || null, 30000, 500);
+      check(!!toast && toast.buttons.includes('Delete Now') && toast.buttons.includes('Keep'), 'closing it shows Agent Plus\'s notification with Keep and Delete Now', toast);
+      if (!toast) return;
+      const left = () => [transcriptOf({ id }), beside, scratch].filter((p) => fs.existsSync(p));
+      check(left().includes(transcriptOf({ id })) && left().includes(scratch), 'until then its transcript and scratch folder are still there', left());
+      /* Claude Code's process for it can outlive the tab for a moment, and a delete then is refused and tried again. */
+      await page.locator('.notifications-toasts .notification-list-item').filter({ hasText: 'was closed' }).first()
+        .locator('.monaco-button').filter({ hasText: /^\s*Delete Now\s*$/ }).first().click({ timeout: 5000 });
+      const gone = await until(async () => {
+        if (!left().length) return true;
+        await exec('agentPlus.refreshWorkPlan').catch(() => {});
+        return false;
+      }, 60000, 2000);
+      check(!!gone, 'Delete Now has this extension delete its transcript, the folder beside it and its scratch session folder', left());
+      check(others.every((n) => fs.existsSync(path.join(projects, n))), 'and no other conversation\'s transcript', others.filter((n) => !fs.existsSync(path.join(projects, n))));
+      check(!!await until(() => ap('return ap.isTemporary("claude-code", arg) === false;', id), 10000, 500), 'and Agent Plus holds it as temporary no more', { id });
+    });
+
     /* A conversation another VS Code window shows, in this window's Agent Plus session list. A copy of its transcript
        is kept under this window's folder, as Claude Code leaves one when a conversation is continued from another
        folder, so that this window lists it: dimmed, with the stripe of a conversation open elsewhere and that window

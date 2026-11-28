@@ -1758,8 +1758,7 @@ function start(context, log, renamed, handing = false) {
     try {
       claude.track(panel, sessionId);
       const has = typeof sessionId === 'string' && !!sessionId;
-      if (state === 'plain' && !has) temporary.setUp(panel);
-      if (has) temporary.seen(panel, sessionId);
+      temporary.report(panel, has ? sessionId : '');
       let title = tabdot.withoutMark(panel.title);
       if (has) {
         const on = enabled() && !removed();
@@ -1851,7 +1850,7 @@ function start(context, log, renamed, handing = false) {
     const listed = showBackground() ? bgSessions.withoutDaemons(entries, cwd) : bgSessions.withoutBackground(entries, cwd);
     const out = enabled() ? stewardMarks.cleaned(listed) : listed;
     /* A temporary conversation is in no session list (src/temporary.js), Claude Code's own included. */
-    const kept = Array.isArray(out) ? out.filter((e) => !(e && typeof e.sessionId === 'string' && temporary.isTemporary(e.sessionId))) : out;
+    const kept = Array.isArray(out) ? out.filter((e) => !(e && temporary.isTemporary(String(e.id || e.sessionId || '')))) : out;
     const ms = Date.now() - t0;
     if (listsLogged < 8 || ms >= 200) {
       listsLogged++;

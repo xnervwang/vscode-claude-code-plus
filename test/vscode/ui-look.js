@@ -1304,6 +1304,51 @@ const STEPS = [
     },
     undo: async (d) => { await closeTab(d, d.threads[1]); await d.exec('claude-vscode.editor.open', d.sid); await d.sleep(800); },
   },
+  /* Temporary conversations (src/temporary.js): Agent Plus's hourglass, which Claude Code Plus takes only in a tab. */
+  {
+    name: 'temporary-toggle', features: ['temporary-conversations'],
+    expect: 'In Agent Plus\'s session list, the hourglass at the right end of the New bar is pressed: it has a highlighted '
+      + 'background and a thin border. New in sidebar beside it is greyed out, and New in tab is not.',
+    unchanged: 'The rows of the list are as before.',
+    act: async (d) => {
+      const list = await agentList(d);
+      await list.locator('.sl-new-temp').click({ timeout: 5000 });
+      if (!await d.until(async () => await list.locator('.sl-new-temp').getAttribute('aria-pressed') === 'true', 5000, 200)) throw new Error('the hourglass did not stay pressed');
+      await d.sleep(600);
+      return d.body();
+    },
+    undo: async (d) => {
+      const list = await agentList(d);
+      if (await list.locator('.sl-new-temp').getAttribute('aria-pressed').catch(() => null) === 'true') await list.locator('.sl-new-temp').click({ timeout: 5000 });
+      await d.away();
+    },
+  },
+  {
+    name: 'temporary-tab', features: ['temporary-conversations'],
+    expect: 'A new Claude Code tab is in front with an empty conversation, its title starting with an hourglass. In Agent '
+      + 'Plus\'s session list in the side bar, the hourglass of the New bar is no longer pressed.',
+    unchanged: 'The rows of the list are as before: the new conversation has no row.',
+    act: async (d) => {
+      const list = await agentList(d);
+      const toggle = list.locator('.sl-new-temp');
+      if (await toggle.getAttribute('aria-pressed') !== 'true') await toggle.click({ timeout: 5000 });
+      await list.locator('.sl-new-half[data-where="tab"]').click({ timeout: 5000 });
+      const front = () => d.call(`const t = vscode.window.tabGroups.activeTabGroup.activeTab;
+        return !!t && !!t.input && t.input.viewType === ${JSON.stringify(PANEL_VIEW)} && !!t.label && t.label.startsWith('⏳ ');`);
+      if (!await d.until(front, 30000, 500)) throw new Error('New in tab with the hourglass pressed did not bring a tab titled with the hourglass to the front');
+      await d.frameWhere(() => !!document.querySelector('[contenteditable][role="textbox"]'), 60000);
+      await d.sleep(1500);
+      return d.body();
+    },
+    /* Nothing was sent in it, so it left nothing on disk. */
+    undo: async (d) => {
+      await d.call(`const t = vscode.window.tabGroups.all.flatMap((g) => g.tabs).find((x) => x.input && x.input.viewType === ${JSON.stringify(PANEL_VIEW)} && x.label.startsWith('⏳ '));
+        if (t) await vscode.window.tabGroups.close(t); return !!t;`);
+      await d.sleep(800);
+      await d.exec('claude-vscode.editor.open', d.sid);
+      await d.sleep(800);
+    },
+  },
   /* A terminal that has a conversation open, as Claude Code's record of the process says: a child of this script stands
      in for that process, with the environment a screen session gives it. */
   {

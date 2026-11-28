@@ -7,11 +7,12 @@
  * Temporary conversations, Claude Code's part. Agent Plus keeps the registry and asks for the deletes; its exports give
  * isTemporary, temporaryIds, onDidChangeTemporary and addTemporary once its features include 'temporary'.
  *
- * Claude Code gives a new conversation its session id only when its first message is sent, so a conversation started
+ * Claude Code may give a new conversation its session id only when its first message is sent, so a conversation started
  * as temporary is first known by its panel. Right before this extension runs Claude Code's open command for one, it
- * arms; the panel Claude Code sets up while armed (the "plain" call of the tab icon hook, src/host.js) is the new one.
- * When that panel first reports a session id, the id is registered with Agent Plus (by 'source'). A panel closed
- * before it has an id leaves nothing on disk and is forgotten with it.
+ * arms; the first panel the tab icon hook (src/host.js) reports for the first time while armed is the new one. The hook
+ * reports every panel on each change, and every panel already open when this extension starts, so a panel reported
+ * before is never taken for it. Once that panel reports a session id, at once or later, the id is registered with
+ * Agent Plus (by 'source'). A panel closed before it has an id leaves nothing on disk and is forgotten with it.
  *
  * A temporary conversation's tab title starts with the hourglass (src/title-marks.js withTemporary), from the moment
  * its panel is set up.
@@ -25,7 +26,7 @@ const ARM_MS = 5000;
  * `deps`: core() Agent Plus's exports, or null; sourceId; log(line).
  */
 function create(deps) {
-  const pending = new WeakSet();
+  const pending = new WeakSet(), known = new WeakSet();
   let armedUntil = 0;
   const core = () => {
     let c = null;
@@ -55,16 +56,15 @@ function create(deps) {
     /* Called right before Claude Code's open command for a temporary conversation; disarm() after it returns. */
     arm(now = Date.now()) { armedUntil = now + ARM_MS; },
     disarm() { armedUntil = 0; },
-    /* A panel Claude Code has just set up, with no session yet: the new temporary one while armed. */
-    setUp(panel, now = Date.now()) {
-      if (!panel || !armedUntil || now > armedUntil) return false;
-      armedUntil = 0;
-      pending.add(panel);
-      return true;
-    },
-    /* A panel reporting its session id: a pending one registers it and is pending no more. */
-    seen(panel, sessionId) {
-      if (!panel || !pending.has(panel) || typeof sessionId !== 'string' || !sessionId) return null;
+    /* Each report of a panel by the tab icon hook. A panel reported for the first time while armed is the new temporary
+       one; a new temporary panel with a session id registers it, once. Returns that registration, or null. */
+    report(panel, sessionId, now = Date.now()) {
+      if (!panel || typeof panel !== 'object') return null;
+      if (!known.has(panel)) {
+        known.add(panel);
+        if (armedUntil && now <= armedUntil) { armedUntil = 0; pending.add(panel); }
+      }
+      if (!pending.has(panel) || typeof sessionId !== 'string' || !sessionId) return null;
       pending.delete(panel);
       return register(sessionId, 'source');
     },

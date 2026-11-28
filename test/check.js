@@ -15786,31 +15786,35 @@ const repo = path.join(__dirname, '..');
       },
     };
     const t = tmod.create({ core: () => coreNow, sourceId: 'claude-code', log: (l) => logs.push(l) });
-    const p1 = { n: 1 }, p2 = { n: 2 }, p3 = { n: 3 }, p4 = { n: 4 };
-    const unarmed = t.setUp(p1, 1000);
+    const p1 = { n: 1 }, p2 = { n: 2 }, p3 = { n: 3 }, p4 = { n: 4 }, p5 = { n: 5 }, p6 = { n: 6 };
+    const unarmed = t.report(p1, '', 1000);
     t.arm(1000);
-    const armed = t.setUp(p2, 1500), second = t.setUp(p3, 1600);
+    const known = t.report(p1, '', 1200);
+    const armed = t.report(p2, '', 1500), second = t.report(p3, '', 1600);
     t.arm(2000);
-    const late = t.setUp(p4, 2000 + tmod.ARM_MS + 1);
+    const late = t.report(p4, '', 2000 + tmod.ARM_MS + 1);
     t.arm(3000);
     t.disarm();
-    const disarmed = t.setUp(p4, 3001);
-    const beforeId = [t.marks(p2, ''), t.marks(p1, ''), t.marks(p3, '')];
-    const registered = await t.seen(p2, TS(1));
-    const again = t.seen(p2, TS(1)), other = t.seen(p1, TS(2));
-    const afterId = [t.marks({}, TS(1)), t.marks(p2, TS(1)), t.isTemporary(TS(2))];
+    const disarmed = t.report(p5, '', 3001);
+    const beforeId = [t.marks(p2, ''), t.marks(p1, ''), t.marks(p3, ''), t.marks(p4, ''), t.marks(p5, '')];
+    const registered = await t.report(p2, TS(1), 3500);
+    const again = t.report(p2, TS(1), 3600), other = t.report(p1, TS(2), 3700);
+    t.arm(4000);
+    const early = await t.report(p6, TS(4), 4100);
+    const afterId = [t.marks({}, TS(1)), t.marks(p2, TS(1)), t.isTemporary(TS(2)), t.isTemporary(TS(4))];
     const refused = await t.register(TS(9), 'supervisor');
     const byNow = asked.slice();
     coreNow = { features: [] };
     const without = [t.available(), t.isTemporary(TS(1)), await t.register(TS(3), 'source')];
-    eq([unarmed, armed, second, late, disarmed, beforeId, registered, again, other, afterId, refused, byNow, without],
-      [false, true, false, false, false, [true, false, false], { ok: true, reason: '' }, null, null, [true, true, false],
+    eq([unarmed, known, armed, second, late, disarmed, beforeId, registered, again, other, early, afterId, refused, byNow, without],
+      [null, null, null, null, null, null, [true, false, false, false, false], { ok: true, reason: '' }, null, null, { ok: true, reason: '' },
+        [true, true, false, true],
         { ok: false, reason: 'the session list saw a user message from it 5 minutes ago' },
-        [['claude-code', TS(1), 'source'], ['claude-code', TS(9), 'supervisor']],
+        [['claude-code', TS(1), 'source'], ['claude-code', TS(4), 'source'], ['claude-code', TS(9), 'supervisor']],
         [false, false, { ok: false, reason: 'Agent Plus has no temporary conversations' }]],
-      'only the first panel set up while a temporary open is armed, and not after the arm expires or is withdrawn, is the new temporary one; it is marked before it has an id, '
-        + 'registered with Agent Plus by \'source\' when it reports one, and once only; a supervisor\'s registration goes by \'supervisor\' and Agent Plus\'s refusal comes back with its reason; '
-        + 'with an Agent Plus without temporary conversations nothing is temporary');
+      'only the first panel reported for the first time while a temporary open is armed, and not one reported before, nor after the arm expires or is withdrawn, '
+        + 'is the new temporary one; it is marked before it has an id, registered with Agent Plus by \'source\' when it reports one, at once or later, and once only; '
+        + 'a supervisor\'s registration goes by \'supervisor\' and Agent Plus\'s refusal comes back with its reason; with an Agent Plus without temporary conversations nothing is temporary');
     eq(tmod.scratchDirs('/h/.claude', ['-w-proj', '-w-lib'], TS(1)), [path.join('/h/.claude', 'scratch', '-w-proj', TS(1)), path.join('/h/.claude', 'scratch', '-w-lib', TS(1))],
       'a temporary conversation\'s delete also takes its scratch session folder under each project folder');
 
@@ -15840,9 +15844,9 @@ const repo = path.join(__dirname, '..');
     const icon = (() => { const a = ext.indexOf('globalThis.__cceTabIcon = '); return a < 0 ? '' : ext.slice(a, ext.indexOf('if (!enabled() || removed() || typeof home', a)); })();
     eq([/where === 'sidebar'\) return \{ refused: /.test(create), /temporary\.arm\(\);/.test(create) && /temporary\.disarm\(\)/.test(create),
       /ids\.filter\(\(id\) => !temporary\.isTemporary\(id\)\)/.test(remove) && /concat\(scratchOf\(id\)\)/.test(remove),
-      /state === 'plain' && !has\) temporary\.setUp\(panel\)/.test(icon) && /if \(has\) temporary\.seen\(panel, sessionId\)/.test(icon)
+      /temporary\.report\(panel, has \? sessionId : ''\);/.test(icon)
         && /titleMarks\.withTemporary\(title\)/.test(icon) && (icon.match(/panel\.title = /g) || []).length === 1,
-      /temporary\.isTemporary\(e\.sessionId\)/.test(ext), /makeTemporary: \(id\) => temporary\.register\(id, 'supervisor'\)/.test(ext),
+      /temporary\.isTemporary\(String\(e\.id \|\| e\.sessionId \|\| ''\)\)/.test(ext), /makeTemporary: \(id\) => temporary\.register\(id, 'supervisor'\)/.test(ext),
       /onDidChangeTemporary\(/.test(ext)],
     [true, true, true, true, true, true, true],
     'the window arms a temporary create and refuses one in the sidebar, deletes as temporary only what Agent Plus holds as temporary, with its scratch folder, '
@@ -16681,9 +16685,10 @@ const repo = path.join(__dirname, '..');
       [['5', '4', '7', '6', '3', '2', '1'], ['1', '5', '4', '7', '6', '3', '2']],
       'the rows sort with the pinned ones first, then the two running ones, then the rest by their last message, newest first');
       eq([rules.matches(row(3), '000003'), rules.matches(row(3), 'row-dots'), rules.matches(row(3), 'nothing like it'), users.filter((r) => rules.matches(r, '000003')).length,
-        apList.capsOf({ sessionActions: list.sessionActions })],
-      [true, true, false, 1, { open: ['tab', 'sidebar'], create: ['tab', 'sidebar'], rename: true, delete: true, own: [] }],
-      'a search finds a row by part of its session id or by its branch, and the list offers opening and starting in a tab or the sidebar, renaming and deleting');
+        apList.capsOf({ sessionActions: list.sessionActions, features: ['temporary'] })],
+      [true, true, false, 1, Object.assign({ open: ['tab', 'sidebar'], create: ['tab', 'sidebar'] },
+        'temporary' in apList.capsOf({ sessionActions: {} }) ? { temporary: ['tab'] } : {}, { rename: true, delete: true, own: [] })],
+      'a search finds a row by part of its session id or by its branch, and the list offers opening and starting in a tab or the sidebar, a temporary conversation only in a tab, renaming and deleting');
     }
     list.dispose();
   }
