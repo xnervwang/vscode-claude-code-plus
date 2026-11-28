@@ -36,9 +36,11 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { SESSION } = require('./claude-files');
+const { SESSION, claudeDir } = require('./claude-files');
 
 const SESSION_KEY = Buffer.from('CLAUDE_CODE_SESSION_ID=', 'latin1');
+const CONFIG_KEY = Buffer.from('CLAUDE_CONFIG_DIR=', 'latin1');
+const HOME_KEY = Buffer.from('HOME=', 'latin1');
 const PID_KEY = Buffer.from('CLAUDE_PID=', 'latin1');
 const STARTERS = new Set(['bash', 'sh', 'dash', 'zsh', 'ksh', 'timeout']);
 /* In the command of a Bash tool shell: the snapshot of the user's shell that Claude Code has it run first. */
@@ -110,6 +112,31 @@ function envValue(env, key) {
     return env.toString('latin1', at + key.length, end === -1 ? env.length : end);
   }
   return '';
+}
+
+/*
+ * Whether a process's environment names the same Claude folder as `home` (CLAUDE_CONFIG_DIR, else ~/.claude): one with
+ * another folder belongs to conversations this window does not have, such as the machine's own while a test window runs
+ * with a home of its own. Both sides are compared with links resolved, since a home can be reached through a link, and a
+ * folder not yet made through its parent's; an environment that names no folder is taken as the same.
+ */
+const canonical = new Map();
+const canon = (p) => {
+  if (!canonical.has(p)) {
+    let c;
+    try { c = fs.realpathSync.native(p); } catch (_) {
+      try { c = path.join(fs.realpathSync.native(path.dirname(p)), path.basename(p)); } catch (_e) { c = path.resolve(p); }
+    }
+    if (canonical.size > 64) canonical.clear();
+    canonical.set(p, c);
+  }
+  return canonical.get(p);
+};
+function sameHome(env, home) {
+  if (!home) return true;
+  const config = envValue(env, CONFIG_KEY), own = envValue(env, HOME_KEY);
+  const dir = config || (own ? path.join(own, '.claude') : '');
+  return !dir || canon(dir) === canon(home);
 }
 
 /* Whether a process is a claude process, named claude or holding a session record (a claude installed through npm runs
@@ -248,7 +275,7 @@ async function bootMs(proc) {
 
 /* Per /proc root, the pids that were counted as running shells in the last snapshot: their state is read every time. */
 const shellPids = new Map();
-async function snapshot({ proc = '/proc', records = [] } = {}) {
+async function snapshot({ proc = '/proc', records = [], home = claudeDir() } = {}) {
   const shells = new Set(), launchers = new Map(), counted = new Set(), jobs = [], workers = [];
   const procs = await processes(proc, { fresh: shellPids.get(proc) });
   if (!procs.size) return { shells, launchers, jobs, workers };
@@ -262,8 +289,9 @@ async function snapshot({ proc = '/proc', records = [] } = {}) {
     let found = startedBy.get(key);
     if (found === undefined) {
       found = NONE;
-      const sid = envValue(await read(path.join(proc, String(pid), 'environ')), SESSION_KEY);
-      if (SESSION.test(sid)) {
+      const env = await read(path.join(proc, String(pid), 'environ'));
+      const sid = envValue(env, SESSION_KEY);
+      if (SESSION.test(sid) && sameHome(env, home)) {
         const args = (await read(path.join(proc, String(pid), 'cmdline'), 'latin1')) || '';
         const shell = STARTERS.has(path.basename(args.split('\0')[0]));
         const kind = shell && (!below || SNAPSHOT.test(args)) ? 'shell' : !shell && !below && p.session === pid ? 'leader' : '';

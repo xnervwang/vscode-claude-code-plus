@@ -22,6 +22,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const cp = require('child_process');
+/* A made-up process's environment: this one's home, as a process of the window running the checks would have. */
+const OWN_ENV = Object.freeze(Object.assign({ HOME: os.homedir() }, process.env.CLAUDE_CONFIG_DIR ? { CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR } : {}));
 const vm = require('vm');
 
 /* The folder Agent Plus and its extensions share (sharedHome in src/files.js: the Python download and the mark that it
@@ -9138,7 +9140,7 @@ console.log('\nconversations whose background sessions are busy');
       fs.mkdirSync(d);
       fs.writeFileSync(path.join(d, 'stat'), `${pid} (${comm}) ${state} ${ppid} ${Array(17).fill(0).join(' ')} ${start} 0 0\n`);
       fs.writeFileSync(path.join(d, 'cmdline'), (argv || [comm]).join('\0') + '\0');
-      fs.writeFileSync(path.join(d, 'environ'), Object.entries(Object.assign({ HOME: '/h' }, env)).map(([k, v]) => `${k}=${v}`).join('\0') + '\0');
+      fs.writeFileSync(path.join(d, 'environ'), Object.entries(Object.assign({}, OWN_ENV, env)).map(([k, v]) => `${k}=${v}`).join('\0') + '\0');
     };
     put(100, { comm: 'claude' });
     put(101, { comm: 'node', ppid: 100, argv: ['node', 'mcp.js'], env: { CLAUDE_CODE_SESSION_ID: S(9) } });       // an MCP server
@@ -9170,6 +9172,34 @@ console.log('\nconversations whose background sessions are busy');
     if (JSON.stringify(snap.shells) === JSON.stringify([S(1), S(2), S(4), S(5)])) {
       ok('a Bash tool shell under a claude process, a detached shell, a script and a timeout count as work running, under the conversation they carry');
     } else bad(`shells still running: ${JSON.stringify(snap)}`);
+    /* Shells with another home, on a /proc of their own: one of another Claude folder, one whose CLAUDE_CONFIG_DIR is
+       this one's, and one whose home is a link to this one's. Only the last two are this window's. */
+    const root4 = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-proc-home-'));
+    try {
+      const ownDir = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+      const linked = path.join(root4, 'home-link');
+      fs.symlinkSync(os.homedir(), linked);
+      const proc4 = path.join(root4, 'proc');
+      fs.mkdirSync(proc4);
+      const at = (pid, env) => {
+        const d = path.join(proc4, String(pid));
+        fs.mkdirSync(d);
+        fs.writeFileSync(path.join(d, 'stat'), `${pid} (bash) S 1 ${Array(17).fill(0).join(' ')} 100 0 0\n`);
+        fs.writeFileSync(path.join(d, 'cmdline'), ['bash', '-c', 'sleep 99'].join('\0') + '\0');
+        fs.writeFileSync(path.join(d, 'environ'), Object.entries(env).map(([k, v]) => `${k}=${v}`).join('\0') + '\0');
+      };
+      at(800, { HOME: path.join(root4, 'elsewhere'), CLAUDE_CODE_SESSION_ID: S('a') });
+      at(801, { HOME: path.join(root4, 'elsewhere'), CLAUDE_CONFIG_DIR: ownDir, CLAUDE_CODE_SESSION_ID: S('b') });
+      at(802, { HOME: linked, CLAUDE_CODE_SESSION_ID: S('c') });
+      const homes = JSON.parse(cp.execFileSync(process.execPath, ['-e', `
+        require(${JSON.stringify(path.join(__dirname, '..', 'src', 'detached.js'))})
+          .snapshot(${JSON.stringify({ proc: proc4, records: [] })})
+          .then((r) => process.stdout.write(JSON.stringify([...r.shells].sort())))
+          .catch((e) => process.stdout.write(JSON.stringify({ error: e.message })));`], { encoding: 'utf8' }));
+      if (JSON.stringify(homes) === JSON.stringify([S('b'), S('c')])) {
+        ok('only work with this window\'s Claude folder counts: a shell of another home does not, unless its CLAUDE_CONFIG_DIR or a link leads to this one');
+      } else bad(`shells of other homes: ${JSON.stringify(homes)}`);
+    } finally { fs.rmSync(root4, { recursive: true, force: true }); }
     if (snap.shells && !snap.shells.includes(S(9)) && !snap.shells.includes(S(3))) {
       ok('a claude process\'s MCP server, whether or not a shell started it, a forgotten tail -F, a Java server, a sandbox holder, a zombie and Claude\'s own helper do not');
     } else bad(`something that is not work running counted: ${JSON.stringify(snap.shells)}`);
@@ -9280,7 +9310,7 @@ console.log('\nconversations whose background sessions are busy');
       fs.mkdirSync(d);
       fs.writeFileSync(path.join(d, 'stat'), `${pid} (${comm}) S ${ppid} 0 ${sid} ${Array(15).fill(0).join(' ')} ${start} 0 0\n`);
       fs.writeFileSync(path.join(d, 'cmdline'), (argv || [comm]).join('\0') + '\0');
-      fs.writeFileSync(path.join(d, 'environ'), Object.entries(Object.assign({ HOME: '/h' }, env)).map(([k, v]) => `${k}=${v}`).join('\0') + '\0');
+      fs.writeFileSync(path.join(d, 'environ'), Object.entries(Object.assign({}, OWN_ENV, env)).map(([k, v]) => `${k}=${v}`).join('\0') + '\0');
     };
     fs.writeFileSync(path.join(root4, 'stat'), 'cpu 0 0 0 0\nbtime 1700000000\n');
     put(100, { comm: 'claude' });
@@ -9321,7 +9351,7 @@ console.log('\nconversations whose background sessions are busy');
       fs.mkdirSync(d);
       fs.writeFileSync(path.join(d, 'stat'), `${pid} (${comm}) S ${ppid} 0 ${sid} ${Array(15).fill(0).join(' ')} ${start} 0 0\n`);
       fs.writeFileSync(path.join(d, 'cmdline'), (argv || [comm]).join('\0') + '\0');
-      fs.writeFileSync(path.join(d, 'environ'), Object.entries(Object.assign({ HOME: '/h' }, env)).map(([k, v]) => `${k}=${v}`).join('\0') + '\0');
+      fs.writeFileSync(path.join(d, 'environ'), Object.entries(Object.assign({}, OWN_ENV, env)).map(([k, v]) => `${k}=${v}`).join('\0') + '\0');
     };
     fs.writeFileSync(path.join(root5, 'stat'), 'cpu 0 0 0 0\nbtime 1700000000\n');
     const snapCmd = (rest) => ['/bin/bash', '-c', `source /h/.claude/shell-snapshots/snapshot-bash-1-a.sh && eval '${rest}'`];
