@@ -6369,6 +6369,22 @@ console.log('\nwhere else a Claude Code conversation is open');
     if (long.label === 'a terminal' && long.detail.every((l) => l.length <= el.MAX_DETAIL) && el.lasted(3 * 86400e3 + 4 * 3600e3) === '3d 4h' && el.lasted(40e3) === '40s') {
       ok('a folder too long for the label is left to the hover, within the protocol\'s lengths');
     } else bad(`a long folder: ${JSON.stringify(long)}`);
+    /* A VS Code panel of this window that started after the process table was read: its parent is asked for with the
+       time its record was written, so a table older than the process is read again and the panel is known as this
+       window's, not taken for another VS Code window's. */
+    {
+      const d3 = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-elsewhere-new-'));
+      try {
+        fs.writeFileSync(path.join(d3, '150.json'), JSON.stringify({ pid: 150, sessionId: S(41), entrypoint: 'claude-vscode', kind: 'interactive', cwd, procStart: '1500' }));
+        const since = [];
+        const nsys = { alive: () => true, startToken: (pid) => String(pid * 10), tty: () => '', env: () => ({}), tmuxSession: () => '', names: () => null,
+          parentOf: (pid, at) => { since.push(at); return pid === 150 && at > 0 ? 4000 : 0; } };
+        const fresh = el.create({ dir: d3, sys: nsys, ownPid: 4000, now: () => t0 }).scan().get(S(41));
+        if (fresh && fresh.processes === 1 && !fresh.elsewhere.length && since.length && since.every((x) => x > 0)) {
+          ok('a panel of this window whose process is newer than the process table read before is still this window\'s, not another VS Code window\'s');
+        } else bad(`a new panel of this window: ${JSON.stringify({ fresh, since })}`);
+      } finally { fs.rmSync(d3, { recursive: true, force: true }); }
+    }
     /* On Windows a process id is soon given to another process: the names are asked for again when a new process
        has the id, with the time its record was written, so a process table read before that is read again. */
     {

@@ -146,7 +146,7 @@ function system(platform = process.platform) {
     return {
       platform, alive, tmuxSession: () => '',
       startToken: () => null,
-      parentOf: (pid) => (read().get(pid) || {}).parent || 0,
+      parentOf: (pid, since) => (read(since).get(pid) || {}).parent || 0,
       tty: () => '',
       env: () => ({}),
       names: (pid, since) => {
@@ -180,10 +180,11 @@ function records(dir, sys) {
   return out;
 }
 
-function under(pid, ancestor, sys) {
+/* `since`: when the record of `pid` was written, so that a process table older than the process is read again. */
+function under(pid, ancestor, sys, since = 0) {
   for (let p = pid, n = 0; p > 1 && n < MAX_ANCESTORS; n++) {
     if (p === ancestor) return true;
-    p = sys.parentOf(p);
+    p = sys.parentOf(p, since);
   }
   return false;
 }
@@ -267,7 +268,7 @@ function create({ dir = () => path.join(claudeDir(), 'sessions'), sys = system()
         row.processes++;
         out.set(r.sessionId, row);
         const where = classify(r);
-        if (where === 'vscode' && (under(r.pid, ownPid, sys) || claimed(r.sessionId))) continue;
+        if (where === 'vscode' && (under(r.pid, ownPid, sys, written) || claimed(r.sessionId))) continue;
         if (row.elsewhere.length < MAX_PLACES) row.elsewhere.push(place(r, t, written));
       }
       return out;
