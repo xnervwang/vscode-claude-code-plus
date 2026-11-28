@@ -1,5 +1,5 @@
 {
-  "core": "435d062ed13e69990f20f3b91ec77e0d3e4f43c6",
+  "core": "647e810803ee3587c8320e7bd1605de799566ad4",
   "files": [
     {
       "path": "build/sync-shared.js",
@@ -135,7 +135,7 @@
       "path": "claude-plugin/agent-work-plan/skills/maintain/SKILL.md",
       "from": "shared/plugin/skills/maintain/SKILL.md",
       "fill": "shared/plugin/claude/maintain-skill.txt",
-      "sha256": "b57ce37692b91d990459b39b8a6a185f94a9149d9f1b38239c0c51b1502afd8f"
+      "sha256": "fac8f2ee09fb4c9e8ffaa506d247e0ae0fa18409be79bf50802704bc9f91bf8c"
     },
     {
       "path": "claude-plugin/agent-work-plan/skills/retitle/SKILL.md",
