@@ -3477,6 +3477,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       fs.writeFileSync(path.join(scratch, 'outline.md'), '# Outline\n');
       const beside = path.join(projects, id);
       const others = transcripts().filter((n) => n !== `${id}.jsonl`);
+      /* Agent Plus shows its notification in the window that closed the conversation, once that window has the focus. */
+      check(await focusWindow(), 'the window has the focus, which Agent Plus needs before it shows a notice', { focused: await focused() });
       const closed = await call(`const t = vscode.window.tabGroups.all.flatMap((g) => g.tabs).find((x) => x.input && x.input.viewType === ${JSON.stringify(PANEL_VIEW)} && x.label.startsWith('⏳ '));
         if (t) await vscode.window.tabGroups.close(t); return !!t;`);
       if (!closed) throw new Error('the temporary conversation\'s tab could not be closed');
