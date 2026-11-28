@@ -1756,8 +1756,10 @@ function start(context, log, renamed, handing = false) {
   /* `unread`: whether the conversation has a reply not read yet, which the host works out (src/host.js). */
   globalThis.__cceTabIcon = (panel, state, run, home, sessionId, unread) => {
     try {
+      const had = claude.sessionOf ? claude.sessionOf(panel) : '';
       claude.track(panel, sessionId);
       const has = typeof sessionId === 'string' && !!sessionId;
+      if (had && !has) log.appendLine(`tab of ${had.slice(0, 8)} reported no session (${state})`);
       temporary.report(panel, has ? sessionId : '');
       let title = tabdot.withoutMark(panel.title);
       if (has) {
@@ -1844,6 +1846,7 @@ function start(context, log, renamed, handing = false) {
   /* Read by the patched host each time it lists sessions: with background sessions shown, Claude Code's listing keeps
      its `claude -p` sessions as well (src/host.js). */
   globalThis.__cceListProgrammatic = () => !removed() && showBackground();
+  globalThis.__cceDiagPanels = () => ({ panels: claude.panelsNow(), tabs: vscode.window.tabGroups.all.flatMap((g) => g.tabs.map((t) => ({ label: t.label, active: t.isActive, column: g.viewColumn, view: (t.input && t.input.viewType) || '', forTab: claude.source.sessionForTab(t) }))) });
   globalThis.__cceListedSessions = (entries, cwd) => {
     if (removed()) return entries;
     const t0 = Date.now();

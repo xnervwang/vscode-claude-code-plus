@@ -3477,6 +3477,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       fs.writeFileSync(path.join(scratch, 'outline.md'), '# Outline\n');
       const beside = path.join(projects, id);
       const others = transcripts().filter((n) => n !== `${id}.jsonl`);
+      for (const ms of [0, 1500, 3000]) {
+        await sleep(ms ? 1500 : 0);
+        note('diag ' + ms + ': ' + JSON.stringify(await call('return globalThis.__cceDiagPanels ? globalThis.__cceDiagPanels() : null;').catch((e) => String(e))));
+      }
       /* Agent Plus shows its notification in the window that closed the conversation, once that window has the focus. */
       check(await focusWindow(), 'the window has the focus, which Agent Plus needs before it shows a notice', { focused: await focused() });
       const closed = await call(`const t = vscode.window.tabGroups.all.flatMap((g) => g.tabs).find((x) => x.input && x.input.viewType === ${JSON.stringify(PANEL_VIEW)} && x.label.startsWith('⏳ '));

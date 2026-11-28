@@ -680,6 +680,9 @@ function createClaudeSource(deps) {
     },
     /* Called from the tab icon hook (src/host.js). When the active panel is first reported with a session id, or gets a new
        one as a new conversation does, that session is reported as the conversation in front. */
+    panelsNow() { return [...panels].map(([p, e]) => ({ title: p.title, column: p.viewColumn, visible: p.visible, active: p.active, sessionId: e.sessionId })); },
+    /* The session id this window last had from `panel`, or ''. */
+    sessionOf(panel) { const k = panel && typeof panel === 'object' ? panels.get(panel) : null; return (k && k.sessionId) || ''; },
     track(panel, sessionId) {
       if (!panel || typeof panel !== 'object') return;
       const id = typeof sessionId === 'string' ? sessionId : '';
