@@ -196,7 +196,8 @@
    * next poll start clean. The handlers are detached first, because clearing `src` fires `error` on some builds and the
    * poll must not act on the answer to a request it has given up on.
    */
-  var inFlight = null, sentAt = 0;
+  /* probesSent: the requests made so far, which the heartbeat reports (99-sweep.js). */
+  var inFlight = null, sentAt = 0, probesSent = 0;
   /* The address of the request before this one, taken out of the cache when the next is sent: by then the worker has long
      finished storing it, which a delete right after the answer could not be sure of. */
   var lastProbeUrl = '';
@@ -243,6 +244,7 @@
     if (inFlight && now - sentAt < POLL_MS * 3) return;
     drop();
     var img = new Image();
+    probesSent++;
     inFlight = img;
     sentAt = Date.now();
     var done = function(){ if (inFlight === img) inFlight = null; };

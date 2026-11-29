@@ -320,8 +320,11 @@
   var QUIET_MS = 5000;      // ...but at most one complaint per this long, or a freeze prints thousands
   var stats = { n: 0, sum: 0, max: 0, worst: null, last: null, sum_: {}, max_: {} };
   var lastMoan = 0;
+  /* The longest sweep since the last heartbeat, which the heartbeat reports and clears. */
+  var beatMax = 0;
   var record = function(s) {
     stats.n++; stats.sum += s.total; stats.last = s;
+    if (s.total > beatMax) beatMax = s.total;
     for (var i = 0; i < PHASES.length; i++) {
       var k = PHASES[i], v = s[k] || 0;
       stats.sum_[k] = (stats.sum_[k] || 0) + v;
@@ -585,13 +588,40 @@
     try { listenForAnswers(); } catch (e) {}
     try { listenForFocus(); } catch (e) {}
     try { listenForWaitNotices(); } catch (e) {}
-    // A heartbeat to the extension host; src/duplicates.js treats a host without one as having lost its window.
-    var alive = function(){ try { acquireVsCodeApi().postMessage({ type: 'cce_alive' }); } catch (e) {} };
+    var ticks = 0, tickMs = 0;
+    /*
+     * A heartbeat to the extension host; src/duplicates.js treats a host without one as having lost its window.
+     *
+     * It also carries what the panel's process holds and what this script has spent since the one before, so that
+     * Claude Code's log keeps a history of both: once the process is gone, nothing in it can be asked. That log keeps only
+     * a few fields of a panel message verbatim (src/panel-load-watch.js), so the figures go in requestId. The heap is the
+     * whole renderer process's, shared by every panel in it, as Chromium rounds it.
+     */
+    var beat = { n: 0, sum: 0, ticks: 0, tickMs: 0, probes: 0 };
+    var beatText = function(){
+      var bits = [];
+      try {
+        var m = performance.memory;
+        if (m && m.usedJSHeapSize) bits.push('heap=' + Math.round(m.usedJSHeapSize / 1048576) + 'MB/' + Math.round(m.jsHeapSizeLimit / 1048576) + 'MB');
+      } catch (e) { /* not Chromium */ }
+      bits.push('sweeps=' + (stats.n - beat.n) + ' ' + Math.round(stats.sum - beat.sum) + 'ms max=' + Math.round(beatMax) + 'ms');
+      bits.push('ticks=' + (ticks - beat.ticks) + ' ' + Math.round(tickMs - beat.tickMs) + 'ms');
+      bits.push('probes=' + (probesSent - beat.probes));
+      try { bits.push('nodes=' + document.getElementsByTagName('*').length); } catch (e) { /* no count then */ }
+      beat = { n: stats.n, sum: stats.sum, ticks: ticks, tickMs: tickMs, probes: probesSent };
+      beatMax = 0;
+      return bits.join(' ');
+    };
+    var alive = function(){ try { acquireVsCodeApi().postMessage({ type: 'cce_alive', requestId: beatText() }); } catch (e) {} };
     alive();
     setInterval(alive, ALIVE_MS);
     // The chime and the low-context outline must not depend on DOM churn: a turn can end without
     // any further mutation, which would leave the last sweep observing a still-busy state.
-    setInterval(function(){ try { watchIdle(); } catch (e) {} try { fillWindow(); } catch (e) {} try { markCtxLow(); } catch (e) {} try { ensureMute(); } catch (e) {} try { ensureInfo(); } catch (e) {} try { ensureFocusControl(); } catch (e) {} try { paintToolClock(); } catch (e) {} try { orderControls(); } catch (e) {} try { ensurePlanBar(); } catch (e) {} }, 700);
+    setInterval(function(){
+      var t0 = clock();
+      try { watchIdle(); } catch (e) {} try { fillWindow(); } catch (e) {} try { markCtxLow(); } catch (e) {} try { ensureMute(); } catch (e) {} try { ensureInfo(); } catch (e) {} try { ensureFocusControl(); } catch (e) {} try { paintToolClock(); } catch (e) {} try { orderControls(); } catch (e) {} try { ensurePlanBar(); } catch (e) {}
+      ticks++; tickMs += clock() - t0;
+    }, 700);
     run();
     report();
   };

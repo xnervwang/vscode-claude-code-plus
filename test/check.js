@@ -7129,8 +7129,33 @@ console.log('\nthe latest tool call, on the working line while Focus view folds 
   expect(find() === rowB && searches === 2, true, 'a new turn draws a new indicator in the same row, found without searching the page');
 
   const sweep = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '99-sweep.js'), 'utf8');
-  if (/setInterval\(function\(\)\{[^\n]*try \{ paintToolClock\(\); \} catch \(e\) \{\}[^\n]*\}, 700\)/.test(sweep)) ok('the label is repainted on the 700ms timer');
+  const tick = /setInterval\(function\(\)\{((?:(?!setInterval)[\s\S])*?)\}, 700\)/.exec(sweep);
+  if (tick && tick[1].includes('try { paintToolClock(); } catch (e) {}')) ok('the label is repainted on the 700ms timer');
   else bad('99-sweep.js no longer calls paintToolClock from its timer, so the label is never drawn');
+}
+
+console.log('\nthe heartbeat carries the panel process\'s heap and what the script spent');
+{
+  /* The function is taken from the page and run against stand-ins for what it reads. */
+  const sweep = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '99-sweep.js'), 'utf8');
+  const body = /var beat = [\s\S]*?\n    var beatText = function\(\)\{[\s\S]*?\n    \};/.exec(sweep);
+  const sent = /postMessage\(\{ type: 'cce_alive', requestId: beatText\(\) \}\)/.test(sweep);
+  let first = null, second = null, beatMaxAfter = null;
+  if (body) {
+    const run = new Function('performance', 'document', `
+      var stats = { n: 240, sum: 310.4 }, beatMax = 22.6, ticks = 86, tickMs = 40.2, probesSent = 20;
+      ${body[0]}
+      var a = beatText();
+      stats.n += 10; stats.sum += 5; ticks += 3; tickMs += 1; probesSent += 2;
+      var b = beatText();
+      return [a, b, beatMax];`);
+    [first, second, beatMaxAfter] = run({ memory: { usedJSHeapSize: 812 * 1048576, jsHeapSizeLimit: 4096 * 1048576 } },
+      { getElementsByTagName: () => ({ length: 5123 }) });
+  }
+  if (sent && first === 'heap=812MB/4096MB sweeps=240 310ms max=23ms ticks=86 40ms probes=20 nodes=5123'
+      && second === 'heap=812MB/4096MB sweeps=10 5ms max=0ms ticks=3 1ms probes=2 nodes=5123' && beatMaxAfter === 0) {
+    ok('each heartbeat says the JS heap, and the sweeps, timer ticks and revision requests since the one before, in requestId, the field Claude Code\'s log keeps');
+  } else bad(`the heartbeat: sent ${sent}, first ${JSON.stringify(first)}, second ${JSON.stringify(second)}, longest sweep after ${beatMaxAfter}`);
 }
 
 console.log('\nthe plan directory\'s names, kept from a watch');
