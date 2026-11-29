@@ -1649,8 +1649,9 @@ const STEPS = [
     name: 'steward-resumed', features: ['steward-resume'],
     expect: 'The supervisor opened that conversation again, in a tab of this window: "Why does the nightly export skip archived '
       + 'rows?" is in front and ends with your message "Carry on where you left off, please." and the fake model\'s reply. The '
-      + 'message starts with the line Claude Code Plus puts before whatever a supervisor passes on: Sent by the supervisor "CSV export '
-      + 'and budgets" (and the supervisor\'s session id) for the user:.',
+      + 'message is drawn as a supervisor\'s: a purple bar and a faint purple tint, and after its time a rounded purple badge reading '
+      + 'Instruction from supervisor CSV export and budgets with an underlined "Open supervisor" beside it, in place of the line that names '
+      + 'the supervisor (the start of the badge may be a box where no emoji font is installed).',
     unchanged: null,
     act: async (d) => {
       const t = d.threads[1];
@@ -1671,8 +1672,9 @@ const STEPS = [
   {
     name: 'steward-opened', features: ['steward-open'],
     expect: 'A new conversation, which the supervisor started in this window\'s folder, is in a new tab in front: its first '
-      + 'message, "Start a new piece of work: list the scripts in the repository.", is drawn as your own, followed by the '
-      + 'fake model\'s reply.',
+      + 'message, "Start a new piece of work: list the scripts in the repository.", is drawn as a supervisor\'s message: a purple bar '
+      + 'and a faint purple tint, and after its time a rounded purple badge naming the supervisor with an underlined "Open supervisor" '
+      + 'beside it (the start of the badge may be a box where no emoji font is installed). The fake model\'s reply follows.',
     unchanged: null,
     act: async (d) => {
       await stewardOf(d, []);
