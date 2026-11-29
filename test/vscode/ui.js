@@ -1725,8 +1725,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
          waiting in front. */
       const inSight = await until(() => { const a = attentionOf(tab0.id); return a && a.activity === 'waiting' && a.front && a; }, 20000, 300);
       const quiet = inSight ? await noticesWithin(tab0) : null;
-      check(!!inSight && !quiet.length && notWaiting(await needCount()),
-        'Agent Plus sees it waiting in the front tab of the window with the focus, so it shows no notice of it and counts nothing',
+      const seen = inSight ? await needCount() : null;
+      check(!!inSight && !quiet.length && !!seen && seen.n === 1 && seen.waits === 1,
+        'Agent Plus sees it waiting in the front tab of the window with the focus, so it shows no notice of it, and counts it once, as it counts every conversation with a red dot',
         { agentPlus: attentionOf(tab0.id), notices: quiet, count: await needCount() });
       await shot('tab-dot-waiting');
       const red = await tabLogo(t.label);
@@ -2787,7 +2788,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         check(!!rowsChoose, 'and so is its row in Agent Plus\'s session list', rowsChoose || [await listDotState(tab0)]);
         const inSight = await until(() => { const a = attentionOf(tab0.id); return a && a.activity === 'waiting' && a.front && a; }, 20000, 300);
         const none = inSight ? await noticesWithin(tab0) : null;
-        check(!!inSight && !none.length && notWaiting(await needCount()), 'Agent Plus sees it waiting in the front tab of the window with the focus, so it shows no notice and counts nothing',
+        const seen = inSight ? await needCount() : null;
+        check(!!inSight && !none.length && !!seen && seen.n === 1 && seen.waits === 1, 'Agent Plus sees it waiting in the front tab of the window with the focus, so it shows no notice, and counts it once, as it counts every conversation with a red dot',
           { agentPlus: attentionOf(tab0.id), notices: none, count: await needCount() });
         await shot('needs-you-choice');
         if (shown) {
@@ -8220,15 +8222,15 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           const box = (e) => { if (!e) return null; const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; };
           if (!b || b.style.display === 'none' || !b.offsetParent) return { shown: false, there: !!b };
           const name = b.querySelector('.apb-name'), q = b.querySelector('.apb-q'), done = b.querySelector('.apb-text.apb-dim');
-          /* The colour of the Work plan view's question mark, which fills "to decide". */
+          /* The colour of the Work plan view's question mark, the amber of discussing, which fills "to decide". */
           const probe = document.createElement('span');
-          probe.style.color = 'var(--vscode-charts-orange)';
+          probe.style.color = 'var(--vscode-charts-yellow)';
           document.body.appendChild(probe);
-          const orange = getComputedStyle(probe).color;
+          const amber = getComputedStyle(probe).color;
           probe.remove();
           const parts = [...b.children].filter((e) => e.offsetParent);
           return { shown: true, compact: b.getAttribute('data-compact') === '1', label: b.getAttribute('aria-label') || '',
-            name: name ? name.textContent : '', orange, ask: q ? getComputedStyle(q).backgroundColor : '',
+            name: name ? name.textContent : '', amber, ask: q ? getComputedStyle(q).backgroundColor : '',
             bubbles: [...b.querySelectorAll('.apb-b')].map((s) => [s.getAttribute('data-state'), s.textContent]),
             done: done ? done.textContent : '', questions: q ? q.textContent : '',
             beforeForm: !!form && b.nextElementSibling === form, bar: box(b), form: box(form), first: box(parts[1] || parts[0]),
@@ -8241,9 +8243,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         write([row('Read the code', 'done'), row('Export', 'doing', { children: [row('Write the CSV exporter', 'doing')] }),
           row('Which month to default to', 'discussing', { waitingOn: 'user', question: 'This month or last month?' }), row('Document it', 'todo')]);
         const doing = await barIs((s) => s.shown && same(s.bubbles, [['doing', '2'], ['todo', '1']]));
-        check(!!doing && doing.beforeForm && doing.name === 'Plan' && doing.questions === '1 to decide' && !doing.compact && !!doing.ask && doing.ask === doing.orange
+        check(!!doing && doing.beforeForm && doing.name === 'Plan' && doing.questions === '1 to decide' && !doing.compact && !!doing.ask && doing.ask === doing.amber
           && doing.label === 'Work plan: 2 doing, 1 to do; 1 question waits for your answer',
-        'with a plan, a bar sits right above the input box: a bubble counting the 2 rows being worked on and one counting the 1 row to do, and the row waiting for the user\'s answer counted only in 1 to decide, filled with the Work plan view\'s orange',
+        'with a plan, a bar sits right above the input box: a bubble counting the 2 rows being worked on and one counting the 1 row to do, and the row waiting for the user\'s answer counted only in 1 to decide, filled with the amber of the Work plan view\'s question mark',
         doing || await bar());
         await shot('plan-bar-doing');
         /* The list each part shows after the pointer rests on it. */
