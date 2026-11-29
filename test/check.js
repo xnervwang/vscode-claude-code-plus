@@ -7555,7 +7555,7 @@ console.log('\nconversation links, wired up at activation');
 
 /* As the window closes, the editor disposes what activation registered in that order, the output channel first, and
    writing to a closed channel throws. Unhooking Agent Plus comes later and decides the waits and Ctrl+Shift+T again;
-   a line logged there would stop the rest of that cleanup. */
+   a line logged there would stop the rest of that cleanup, and a command sent to Claude Code then is cancelled. */
 console.log('\nclosing the window with Agent Plus registered');
 {
   const r = activateStub({ after: 1500, preamble: `
@@ -7571,15 +7571,19 @@ console.log('\nclosing the window with Agent Plus registered');
       let closed = false;
       return { appendLine(l) { if (closed) throw new Error('Channel has been closed'); vs.rec.logs.push(l); }, show() {}, dispose() { closed = true; } };
     };
-    setTimeout(() => { closeOut.open = [closeOut.panels.slice(), closeOut.reopen]; }, 1200);`, report: 'globalThis.__closeOut' });
+    setTimeout(() => {
+      const reopens = globalThis.__cceListReopens;
+      closeOut.open = [closeOut.panels.slice(), closeOut.reopen, reopens()];
+      Object.defineProperty(closeOut, 'reopensAtEnd', { enumerable: true, get: () => reopens() });
+    }, 1200);`, report: 'globalThis.__closeOut' });
   const o = r.extra || {};
   const logged = (r.logs || []).filter((l) => /notices of waits|Ctrl\+Shift\+T/.test(l));
-  const want = { threw: '', open: [[true], 1], panels: [true, false], reopen: 2,
+  const want = { threw: '', open: [[true], 1, true], panels: [true], reopen: 1, reopensAtEnd: false,
     logged: ['Claude Code\'s notices of waits are left to Agent Plus', 'Ctrl+Shift+T is left to the session list'] };
-  const got = { threw: r.threw || '', open: o.open, panels: o.panels, reopen: o.reopen, logged };
+  const got = { threw: r.threw || '', open: o.open, panels: o.panels, reopen: o.reopen, reopensAtEnd: o.reopensAtEnd, logged };
   if (JSON.stringify(got) === JSON.stringify(want)) {
-    ok('closing the window after its output channel tells the panels and Claude Code\'s own Ctrl+Shift+T that Agent Plus is gone, '
-      + 'and logs nothing on the closed channel');
+    ok('closing the window after its output channel unhooks Agent Plus to the end, Ctrl+Shift+T included, '
+      + 'and neither logs on the closed channel nor sends the panels or Claude Code anything');
   } else bad(`closing with Agent Plus registered: got ${JSON.stringify(got).slice(0, 600)}, want ${JSON.stringify(want)}`);
 }
 

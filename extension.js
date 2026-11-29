@@ -753,8 +753,8 @@ function start(context, log, renamed, handing = false) {
       log.appendLine('client time zone: ' + e.message);
     }
   };
-  /* Set as the window closes. The output channel was registered first, so it is closed by then, and a line written to
-     it throws. */
+  /* Set as the window closes. The output channel was registered first, so it is closed by then and a line written to it
+     throws, and a command sent to Claude Code is cancelled as the extension host shuts down. */
   let closing = false;
   context.subscriptions.push({ dispose: () => { closing = true; } });
   let liveStates = new Map(), unreadKeys = new Set(), statesTimer = 0;
@@ -1425,7 +1425,8 @@ function start(context, log, renamed, handing = false) {
     try { next = !removed() && !!agentCore && typeof agentCore.sessionListManages === 'function' && agentCore.sessionListManages() === true; } catch (_) { next = false; }
     if (next === listManages) return;
     listManages = next;
-    if (!closing) log.appendLine(next ? 'Ctrl+Shift+T is left to the session list' : 'Ctrl+Shift+T reopens Claude Code\'s own closed tabs');
+    if (closing) return;
+    log.appendLine(next ? 'Ctrl+Shift+T is left to the session list' : 'Ctrl+Shift+T reopens Claude Code\'s own closed tabs');
     try { if (typeof globalThis.__cceLastClosedAgain === 'function') globalThis.__cceLastClosedAgain(); } catch (_) { /* the next close works it out */ }
   };
   context.subscriptions.push({ dispose: () => { if (globalThis.__cceListReopens) delete globalThis.__cceListReopens; } });
@@ -1434,7 +1435,8 @@ function start(context, log, renamed, handing = false) {
     globalThis[host.WAITS_LEFT_ON] = next;
     if (next === waitsLeft) return;
     waitsLeft = next;
-    if (!closing) log.appendLine(next ? 'Claude Code\'s notices of waits are left to Agent Plus' : 'Claude Code shows its own notices of waits');
+    if (closing) return;
+    log.appendLine(next ? 'Claude Code\'s notices of waits are left to Agent Plus' : 'Claude Code shows its own notices of waits');
     try { if (typeof globalThis.__cceToAllPanels === 'function') globalThis.__cceToAllPanels({ type: 'cce_waits_announced', on: next }); } catch (_) { /* the next change */ }
   };
   /* Asked again when a setting changes (the settings listener below), on each half-minute tick, which also sees the
