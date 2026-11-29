@@ -17510,20 +17510,24 @@ const repo = path.join(__dirname, '..');
     if (ps.alive(dead)) note(`process ${dead} ran again before the race for a dead lock could use its pid`);
     else {
       const c = counter('lock-race', 0);
-      const ROUNDS = 5;
+      const ROUNDS = win ? 80 : 5;
       let single = 0;
-      const left = [];
+      const left = [], off = [];
       for (let k = 0; k < ROUNDS; k++) {
         fakeLock(c.f, { pid: dead, start: '1', token: require('crypto').randomBytes(8).toString('hex'), at: Date.now() });
         const ws = [0, 1].map((i) => worker({ file: c.f, ready: c.at(`ready-${k}-${i}`), go: c.at(`go-${k}`) }));
         await until(() => [0, 1].every((i) => fs.existsSync(c.at(`ready-${k}-${i}`))), 10000);
         fs.writeFileSync(c.at(`go-${k}`), '');
         const rs = await Promise.all(ws.map((w) => w.done));
+        const now = fs.readdirSync(c.d).filter((n) => n.includes('.lock'));
         if (rs.every((r) => !r.error) && rs.reduce((s, r) => s + tookOver(r).length, 0) === 1) single++;
-        left.push(...fs.readdirSync(c.d).filter((n) => n.includes('.lock')));
+        else off.push({ k, logs: rs.map((r) => (r.logs || []).map((l) => l.replace(c.d, '<d>'))), errors: rs.map((r) => r.error || ''), left: now });
+        left.push(...now);
+        for (const n of now) fs.rmSync(path.join(c.d, n), { recursive: true, force: true });
       }
       eq([single, readJson(c.f), left], [ROUNDS, { n: 2 * ROUNDS }, []],
-        `two waiters let go at once at a dead lock: in each of ${ROUNDS} rounds exactly one takes it over and the other waits for it, both additions count, and nothing moved aside is left`);
+        `two waiters let go at once at a dead lock: in each of ${ROUNDS} rounds exactly one takes it over and the other waits for it, both additions count, and nothing moved aside is left`
+          + (off.length ? `; rounds off: ${JSON.stringify(off.slice(0, 4))}` : ''));
     }
 
     /* A holder taken over for its age wakes up, tries to write, and releases. */
