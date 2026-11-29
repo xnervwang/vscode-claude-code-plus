@@ -777,10 +777,17 @@ function start(context, log, renamed, handing = false) {
     try {
       const next = new Map((Array.isArray(states) ? states : [])
         .filter((s) => s && typeof s.sessionId === 'string').map((s) => [s.sessionId, s.state === 'waiting_input' ? 'waiting' : s.state]));
+      /* A wait that begins or ends changes Agent Plus's count of the conversations that need the user, which follows the
+         session list's rows: they are listed again at once rather than after the usual settling. */
+      const waitMoved = [...new Set([...liveStates.keys(), ...next.keys()])].some((id) => (liveStates.get(id) === 'waiting') !== (next.get(id) === 'waiting'));
       gone.note(liveStates, next);
       liveStates = next;
       unreadKeys = new Set((Array.isArray(unread) ? unread : []).filter((k) => typeof k === 'string'));
-      if (!statesTimer) statesTimer = setTimeout(() => { statesTimer = 0; claude.changed(); noteAccount(); }, 300);
+      if (waitMoved) {
+        if (statesTimer) { clearTimeout(statesTimer); statesTimer = 0; }
+        claude.changed(true);
+        noteAccount();
+      } else if (!statesTimer) statesTimer = setTimeout(() => { statesTimer = 0; claude.changed(); noteAccount(); }, 300);
     } catch (_) { /* the next update */ }
   };
   /* The info box asks for its conversation's process id, and the context meter's hover asks the same to get the work

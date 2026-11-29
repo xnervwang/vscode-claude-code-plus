@@ -618,7 +618,7 @@ function createClaudeSource(deps) {
     /* For when a process the held list names is about to end: as invalidate(), and the dots stop trusting that list
        now. */
     distrust() { stale = true; reread = true; agentsAt = 0; },
-    changed() { changed.fire(); if (list) list.changed(); },
+    changed(now) { changed.fire(); if (list) list.changed(now === true); },
     /*
      * For the session list's rows: { activity, waitingFor } of a conversation that some process has open, by the latest
      * `claude agents` list and what this window's panels report, or null for one that none has open. A conversation a panel

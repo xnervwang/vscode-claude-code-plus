@@ -199,9 +199,12 @@ function create(deps) {
   const cache = new Map();
   const listeners = new Set(), accountListeners = new Set(), closeListeners = new Set(), noticeListeners = new Set();
   let timer = null, started = false;
-  const fire = () => {
+  const tell = () => { for (const l of [...listeners]) { try { l(); } catch (_) { /* the listener's own */ } } };
+  /* `now`: a conversation began or stopped waiting for the user, which Agent Plus counts, so it is told without the wait. */
+  const fire = (now) => {
+    if (now === true) { if (timer) { clearTimeout(timer); timer = null; } tell(); return; }
     if (timer) return;
-    timer = setTimeout(() => { timer = null; for (const l of [...listeners]) { try { l(); } catch (_) { /* the listener's own */ } } }, SETTLE_MS);
+    timer = setTimeout(() => { timer = null; tell(); }, SETTLE_MS);
     if (timer.unref) timer.unref();
   };
   /* vscode.Event's shape. */
@@ -301,8 +304,8 @@ function create(deps) {
       return { sessions, cursor: at < ids.length ? String(at) : null };
     },
     onDidChangeSessions: event(listeners),
-    /* For the source: a transcript, a state or a place changed. */
-    changed: fire,
+    /* For the source: a transcript, a state or a place changed; changed(true) tells the core at once. */
+    changed: (now) => fire(now === true),
     /* `temporary`: a temporary conversation starts only in a tab. */
     sessionActions: Object.freeze({ open: ['tab', 'sidebar'], create: ['tab', 'sidebar'], temporary: ['tab'], rename: true, delete: true, own: [] }),
     async runSessionAction(action, sessionIds, args = {}) {

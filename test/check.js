@@ -17880,6 +17880,12 @@ const repo = path.join(__dirname, '..');
     list.changed(); list.changed(); list.wantSessionDetail([S(1)]);
     await new Promise((resolve) => setTimeout(resolve, 600));
     eq(fired, 1, 'changes that arrive together are reported once');
+    list.changed();
+    const before = fired;
+    list.changed(true);
+    const atOnce = fired - before;
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    eq([atOnce, fired - before], [1, 1], 'a change marked as a wait beginning or ending is reported at once, and takes the place of one still settling');
     eq([csl.FEATURES, list.sessionActions], [['sessions', 'sessionImport', 'accountInfo', 'sessionSeen', 'sessionClose', 'sessionsNotice'],
       { open: ['tab', 'sidebar'], create: ['tab', 'sidebar'], temporary: ['tab'], rename: true, delete: true, own: [] }], 'the features and the actions Claude Code can carry out');
     let note = { text: 'x'.repeat(400), actions: [1, 2, 3, 4] }, notes = 0;
