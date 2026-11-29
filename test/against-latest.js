@@ -15,12 +15,12 @@
  * that stays but moves to another element is caught at runtime instead, by the marker the script raises in the panel
  * when it can no longer find any message.
  *
- * Exits 1 when an edit does not match exactly once, when test/reply-shape.js finds a new child in a reply element, when
- * test/todo-gate.js finds the built-in to-do tools on for current models, when test/inbox-shape.js finds the CLI no
- * longer reads a supervisor notice, when test/shell-snapshot-shape.js finds a Bash command no longer starts with a
- * shell snapshot, when test/send-shape.js finds the panel no longer sends a message the way
- * src/page/91-direct-send.js hands one over, or when test/class-names-shape.js finds a class name part or test id the
- * page script looks for gone from the panel's bundle; the workflow opens an issue for any of them.
+ * Exits 1, and the workflow opens an issue, when an edit does not match exactly once or one of these checks fails:
+ * test/reply-shape.js (a new child in a reply element), test/todo-gate.js (the built-in to-do tools on for current
+ * models), test/inbox-shape.js (the CLI does not read a supervisor notice), test/shell-snapshot-shape.js (a Bash
+ * command does not start with a shell snapshot), test/send-shape.js (the panel does not send a message the way
+ * src/page/91-direct-send.js hands one over) and test/class-names-shape.js (a class name part or test id the page
+ * script looks for is gone from the panel's bundle).
  */
 const fs = require('fs');
 const os = require('os');

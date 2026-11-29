@@ -3,8 +3,9 @@
 // All rights reserved.
 
 'use strict';
-/* A supervisor's suggested answer (steward-relay.py --draft) through the relay to Agent Plus's answerDraft(), run by
-   test/check.js in a process of its own since it waits on the relay: prints one JSON array of [what, passed, detail]. */
+/* A supervisor's suggested answer (steward-relay.py --draft), through the relay to Agent Plus's answerDraft().
+   test/check.js runs this in a process of its own, since it waits on the relay. Prints one JSON array of
+   [what, passed, detail]. */
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -22,7 +23,8 @@ const path = require('path');
   const files = { [A]: path.join(root, A + '.jsonl'), [B]: path.join(root, B + '.jsonl') };
   for (const f of Object.values(files)) fs.writeFileSync(f, '');
   let calls = 0;
-  /* The supervisor `who` runs steward-relay.py with `args` and `text` in a here-document, as its transcript shows. */
+  /* Records in the transcript of supervisor `who` a Bash call of steward-relay.py with `args`, and `text` in a
+     here-document; returns the call's id. */
   const ran = (who, args, text) => {
     const id = 'toolu_d' + (++calls);
     const command = `python3 ~/.claude/x/steward-relay.py ${args} <<'EOF'\n${text}\nEOF`;
@@ -76,14 +78,13 @@ const path = require('path');
   ran(A, `--draft ${O} 2.1`, 'Use the new grammar.');
   await run();
   expect('the lead\'s draft for a Claude Code conversation reaches answerDraft() with Claude Code Plus\'s own source id, the session id, the row, '
-    + 'the text with no line naming the supervisor, and the supervisor\'s title, and the result says drafted',
+    + 'the text without the line naming the supervisor, and the supervisor\'s title; the result says drafted',
   same(asked.find((x) => x.sessionId === X), { sourceId: 'claude-code', sessionId: X, row: '3', text: 'From main, after the two fixes are merged.', from: 'Release supervisor' })
     && same(result(a1), { outcome: 'drafted', reason: '' }), [asked, result(a1)]);
-  expect('a draft for another agent\'s conversation names it to answerDraft() by the source id before the colon of its key and the session id after it',
+  expect('a draft for another agent\'s conversation reaches answerDraft() with the source id and the session id from its key, the parts before and after the colon',
     same(asked.find((x) => x.sourceId === 'opencode-plus'), { sourceId: 'opencode-plus', sessionId: 'ses_Draft01', row: '2.1', text: 'Use the new grammar.', from: 'Release supervisor' })
       && same(result(o1), { outcome: 'drafted', reason: '' }), [asked, result(o1)]);
 
-  /* Agent Plus's other outcomes come back as it gives them. */
   clock += 1000;
   const outs = ['Keep mine.', 'Not asked.', 'On its way.'].map((text, i) => {
     const id = request({ steward: A, to: X, row: '3', text, term: term(X), seq: 3 + i });
@@ -94,7 +95,7 @@ const path = require('path');
   expect('kept, notAsked and notReceived are written to the result with Agent Plus\'s reason',
     same(outs.map(result), Object.values(answers).map(([outcome, reason]) => ({ outcome, reason }))), outs.map(result));
 
-  /* An Agent Plus without answerDraft, and none at all. */
+  /* An Agent Plus whose features do not list answerDraft, and none at all. */
   clock += 1000;
   core = { features: ['deliver'], answerDraft: fullCore.answerDraft };
   const old = request({ steward: A, to: X, row: '3', text: 'Tag it 2.4.', term: term(X), seq: 10 });
@@ -105,13 +106,11 @@ const path = require('path');
   ran(A, `--draft ${X} 3`, 'Tag it 2.5.');
   await run();
   core = fullCore;
-  expect('with an Agent Plus that lacks answerDraft, the draft is not received and the reason says it is too old',
+  expect('with an Agent Plus whose features do not list answerDraft, the draft is not received and the reason says it is too old',
     same(result(old), { outcome: 'notReceived', reason: 'Agent Plus in this window is too old to take a suggested answer' })
       && !asked.some((x) => x.text === 'Tag it 2.4.'), result(old));
   expect('with no Agent Plus in the window, the draft is not received', result(none) && result(none).outcome === 'notReceived', result(none));
 
-  /* Refused: an observer, an earlier lead term, a command not run, another row, a repeat, a row that is no row, a
-     conversation the supervisor does not manage. */
   clock += 1000;
   const before = asked.length;
   const observer = request({ steward: B, to: X, row: '3', text: 'Stop the export.', term: term(X), seq: 20 });
@@ -139,14 +138,13 @@ const path = require('path');
     reason(unrun) === 'the supervisor conversation has not run steward-relay.py --draft for row 3 of that conversation with this text in its command in the last 5 minutes; put the text in a here-document inside that command',
     result(unrun));
   expect('a draft for a row the command does not name is refused', /has not run steward-relay\.py --draft for row 4 /.test(reason(otherRow)), result(otherRow));
-  expect('the draft its command did name is carried out, and the same call carried out again is refused',
+  expect('the draft for the row its command names is carried out, and a second run of the same call is refused',
     result(sent) && result(sent).outcome === 'drafted' && reason(again) === 'that call has already been carried out', [result(sent), result(again)]);
   expect('a --draft command does not count for a plain message', /has not run steward-relay\.py for that conversation/.test(reason(plain)), result(plain));
-  expect('a row that is no row number is refused', reason(badRow) === 'the row is not a row number such as 3 or 2.1', result(badRow));
+  expect('a row that is not a number such as 3 or 2.1 is refused', reason(badRow) === 'the row is not a row number such as 3 or 2.1', result(badRow));
   expect('a draft for a conversation the supervisor does not manage is refused', reason(notMine) === 'that conversation is not one this supervisor manages', result(notMine));
   expect('none of the refused drafts reaches Agent Plus', asked.length === before + 1 && asked[asked.length - 1].text === 'Row four.', asked.slice(before));
 
-  /* Only the window that shows the supervisor takes a draft, even one for a conversation it shows. */
   clock += 1000;
   shown.clear(); shown.add(X);
   const elsewhere = request({ steward: A, to: X, row: '3', text: 'Somewhere else.', term: term(X), seq: 30 });

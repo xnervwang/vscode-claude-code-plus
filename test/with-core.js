@@ -4,8 +4,9 @@
 
 'use strict';
 /*
- * Both extensions together: Agent Plus from its own checkout (as test/agent-plus-checkout.js finds it) activated first, as VS Code activates a dependency, then this one, in one stand-in VS Code: Agent
- * Plus's own test/fake-vscode.js. The Claude Code source has to be taken, its conversation drawn in the Conversations
+ * Both extensions together: Agent Plus from its own checkout (as test/agent-plus-checkout.js finds it) activated
+ * first, as VS Code activates a dependency, then this one, in one stand-in VS Code: Agent Plus's own
+ * test/fake-vscode.js. The Claude Code source has to be taken, its conversation drawn in the Conversations
  * tree, its tab followed by the work plan view with the plan notice on top, and answers to its questions handed to the
  * panel and reported back.
  *

@@ -8,11 +8,11 @@
  * checkout beside this repository, else one beside its main worktree, which is where a linked worktree (git worktree
  * add) has it. CI checks Agent Plus out beside this repository.
  *
- * A checkout whose history does not hold the Agent Plus commit the window tests build (test/vscode/agent-plus-commit)
- * is older than the Agent Plus this tree is tested with, and is not used: run against it, the checks would fail, or
- * pass, for reasons CI does not share. A shallow clone, as CI makes, has too little history to tell and is used.
+ * A checkout that does not have, in its history, the Agent Plus commit that the window tests build
+ * (test/vscode/agent-plus-commit) is older than the Agent Plus this tree is tested with, and is not used: run against it, the checks would fail, or
+ * pass, for reasons CI does not share. CI makes a shallow clone, which has too little history to tell, so it is used.
  *
- * find() returns { dir } or { dir: '', why }, `why` saying in one sentence why no checkout is used.
+ * find() returns { dir }, or { dir: '', why } with a one-sentence reason when no checkout is used.
  */
 const fs = require('fs');
 const path = require('path');

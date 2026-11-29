@@ -22,7 +22,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const cp = require('child_process');
-/* A made-up process's environment: this one's home, as a process of the window running the checks would have. */
+/* The environment of a made-up process of the window that runs the checks: the same HOME, and CLAUDE_CONFIG_DIR when
+   it is set. */
 const OWN_ENV = Object.freeze(Object.assign({ HOME: os.homedir() }, process.env.CLAUDE_CONFIG_DIR ? { CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR } : {}));
 const vm = require('vm');
 
@@ -247,7 +248,7 @@ console.log('\nwhat the page costs, in a browser');
         ok('the stand-in panel brings up the view button and the Focus view button');
       } else bad('the stand-in panel did not reach the code under test: '
         + JSON.stringify(runs.map(([what, r]) => [what, r.viewButton, r.focusButton])));
-      if (runs.every(([, r]) => r.alias)) ok('the page keeps __cceStats(), the name from before the rename, beside __ccpStats()');
+      if (runs.every(([, r]) => r.alias)) ok('the page keeps __cceStats() as an alias of __ccpStats()');
       else bad('the page has no __cceStats() beside __ccpStats()');
       /* The button is only a control for Claude Code's Focus view, so what it says has to come from there, and a press has
          to go there - nothing of its own to fall out of step with another page. */
@@ -3106,7 +3107,7 @@ console.log('\na Claude Code build the patch does not fit yet');
       || Object.values(b).some((v) => typeof v !== 'string' || !v.trim());
   });
   if (bundles.includes('bundle.l10n.zh-cn.json') && bundles.includes('bundle.l10n.zh-tw.json') && !off.length) {
-    ok(`each of the ${bundles.length} translations has exactly the strings passed to vscode.l10n.t and the supervisor badge's words, the version placeholder kept`);
+    ok(`each of the ${bundles.length} translations has exactly the strings passed to vscode.l10n.t and the supervisor badge's words, and keeps the version placeholder`);
   } else bad(`translations: ${JSON.stringify({ bundles, off })}`);
 }
 
@@ -3527,15 +3528,15 @@ console.log('\none live stylesheet, several windows');
   const onByDefault = /var\(--cce-edge,\s*1\)/.test(webview.SCRIPT);
   const notInSheet = !webview.liveCss({ enabled: true, userEdge: true }).includes('--cce-edge');
   const offWhenAsked = webview.liveCss({ enabled: true, userEdge: false }).includes('--cce-edge:0');
-  /* Your own messages have a faint fill of the theme's blue, at the supervisor purple's opacity (0.10, and 0.06 on a light
-     theme), switched with the bar and left off on high-contrast themes. */
+  /* Your own messages have a faint fill of the theme's blue, as strong as a supervisor message's purple. The bar's switch
+     turns it on and off, and high-contrast themes have none. */
   const sup = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '97-supervisor-rows.js'), 'utf8');
   const purple = [/SUP_ROW \+ '\{border-left:3px solid #c084fc !important;padding-left:8px !important;background:rgba\(192,132,252,\.10\) !important;box-shadow:none !important;\}'/.test(sup),
     /'body\.vscode-light ' \+ SUP_ROW \+ '\{border-left-color:#7c3aed !important;background:rgba\(124,58,237,\.06\) !important;\}'/.test(sup)];
   const fill = (a) => `rgb(from var(--vscode-charts-blue, #3794ff) r g b / calc(${a} * var(--cce-edge, 1) * var(--cce-on, 1)))`;
   const filled = webview.SCRIPT.includes(fill('0.1')) && webview.SCRIPT.includes(fill('0.06'))
     && webview.SCRIPT.includes('body.vscode-high-contrast [class*=\\"userMessage_\\"],body.vscode-high-contrast-light [class*=\\"userMessage_\\"]{box-shadow:none !important;}');
-  if (filled && purple.every(Boolean)) ok('your own messages have a faint fill of the theme\'s blue at the opacity of a supervisor message\'s purple, with the bar\'s switch, and none on high-contrast themes');
+  if (filled && purple.every(Boolean)) ok('your own messages have a faint fill of the theme\'s blue, as strong as a supervisor message\'s purple; the bar\'s switch turns it on and off, and high-contrast themes have none');
   else bad(`the fill of your own messages: ${JSON.stringify({ filled, purple })}`);
   if (edge && onByDefault && notInSheet && offWhenAsked) {
     ok('the bar is in the injected script and defaults to on, so an older build cannot drop it');
@@ -6421,7 +6422,7 @@ console.log('\nwhere else a Claude Code conversation is open');
     if (long.label === 'a terminal' && long.detail.every((l) => l.length <= el.MAX_DETAIL) && el.lasted(3 * 86400e3 + 4 * 3600e3) === '3d 4h' && el.lasted(40e3) === '40s') {
       ok('a folder too long for the label is left to the hover, within the protocol\'s lengths');
     } else bad(`a long folder: ${JSON.stringify(long)}`);
-    /* A VS Code panel of this window that started after the process table was read: its parent is asked for with the
+    /* A VS Code panel of this window that started after the process table was read: its parent is looked up with the
        time its record was written, so a table older than the process is read again and the panel is known as this
        window's, not taken for another VS Code window's. */
     {
@@ -6433,7 +6434,7 @@ console.log('\nwhere else a Claude Code conversation is open');
           parentOf: (pid, at) => { since.push(at); return pid === 150 && at > 0 ? 4000 : 0; } };
         const fresh = el.create({ dir: d3, sys: nsys, ownPid: 4000, now: () => t0 }).scan().get(S(41));
         if (fresh && fresh.processes === 1 && !fresh.elsewhere.length && since.length && since.every((x) => x > 0)) {
-          ok('a panel of this window whose process is newer than the process table read before is still this window\'s, not another VS Code window\'s');
+          ok('a panel of this window whose process started after the process table was read is still counted as this window\'s');
         } else bad(`a new panel of this window: ${JSON.stringify({ fresh, since })}`);
       } finally { fs.rmSync(d3, { recursive: true, force: true }); }
     }
@@ -7024,8 +7025,8 @@ console.log('\nnames the rename leaves alone');
 {
   const pi = require('../src/plugin-install');
   const src = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
-  /* The lines the page prints to its devtools console are read by people, not matched by anything, so they carry the
-     new name. */
+  /* The lines the page prints to its devtools console are read by people, so, unlike the names below, they say
+     claude-code-plus. */
   const sweep = src('src/page/99-sweep.js');
   if (/\[claude-code-plus\] /.test(sweep) && !/\[claude-code-extras\]/.test(sweep)) ok('the page\'s console lines start with [claude-code-plus]');
   else bad('src/page/99-sweep.js still prints [claude-code-extras]');
@@ -8450,7 +8451,7 @@ console.log('\ndeleting an archived conversation');
       `scratch/-a/${B}/notes.md`].sort();
     if (!failed.length && JSON.stringify(left.sort()) === JSON.stringify(want) && !fs.existsSync(path.join(root, 'projects', '-a', A))
         && !fs.existsSync(path.join(root, 'scratch', '-a', A)) && !fs.existsSync(path.join(root, 'scratch', '-b', A))) {
-      ok('everything named after the conversation goes, in every project folder and every scratch folder, and nothing of another conversation is touched');
+      ok('the conversation\'s files are removed from each project folder and each scratch folder, and another conversation\'s files are left alone');
     } else bad(`after the delete ${JSON.stringify(left)} were left, failures ${JSON.stringify(failed)}`);
     if (del.find('../projects', opts).length === 0 && del.find(A + '/..', opts).length === 0) ok('an ID that is not a session ID names nothing');
     else bad('a path-like ID found something to delete');
@@ -8494,8 +8495,8 @@ console.log('\ndeleting an archived conversation');
           && line === `1 transcript (10 B). Not deleted: the background session it started, "nightly-report" (${bytes} B), which Claude Code removes after its own retention period`
           && del.startedBackground(B, { planDir: path.join(broot, 'plans'), root: broot }).length === 0
           && del.startedBackground(A, { root: broot }).length === 0) {
-        ok('the confirmation of a delete lists the background sessions the conversation started, with their sizes, as not deleted; one whose job record is gone, '
-          + 'and a conversation that started none, list nothing');
+        ok('the confirmation of a delete lists the background sessions the conversation started, with their sizes, as not deleted; it lists nothing for '
+          + 'a session whose job record is gone, or for a conversation that started none');
       } else bad(`background sessions of a deleted conversation: ${JSON.stringify(started)}, "${line}"`);
     } finally { fs.rmSync(broot, { recursive: true, force: true }); }
   }
@@ -9418,8 +9419,8 @@ console.log('\nconversations whose background sessions are busy');
     if (JSON.stringify(snap.shells) === JSON.stringify([S(1), S(2), S(4), S(5)])) {
       ok('a Bash tool shell under a claude process, a detached shell, a script and a timeout count as work running, under the conversation they carry');
     } else bad(`shells still running: ${JSON.stringify(snap)}`);
-    /* Shells with another home, on a /proc of their own: one of another Claude folder, one whose CLAUDE_CONFIG_DIR is
-       this one's, and one whose home is a link to this one's. Only the last two are this window's. */
+    /* Shells with another HOME, on a /proc of their own: one with another Claude folder, one whose CLAUDE_CONFIG_DIR is
+       this window's Claude folder, and one whose HOME is a link to this HOME. Only the last two count as this window's. */
     const root4 = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-proc-home-'));
     try {
       const ownDir = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
@@ -9960,7 +9961,7 @@ console.log('\nthe Supervisor panel');
         records = records.concat([{ sessionId: ${JSON.stringify(S(8))}, kind: 'interactive', cwd: '/w/h', name: 'Eight', status: 'idle' }]);
         require('fs').writeFileSync(wdir + '/4242.json', JSON.stringify({ pid: 4242, at: Date.now(), name: 'proj-b', folders: ['/w/c'],
           sessions: [${JSON.stringify(S(3))}, ${JSON.stringify(S(8))}] }));
-        // Three, which the supervisor of all manages, becomes a supervisor the one way it can: a conversation is moved to it.
+        // A conversation moved to Three makes it a supervisor; a tick would not, as the supervisor of all manages Three.
         st.transfer(D2, S1, ${JSON.stringify(S(3))}, [${JSON.stringify(S(7))}]);
         await v._pass();
         const grown = st.read(D2)[S1].manages.slice().sort();
@@ -9975,7 +9976,7 @@ console.log('\nthe Supervisor panel');
         const everyOff = st.read(D2)[S1];
         const freedPage = latest();
         const every = { on: everyOn, lockedPage, locked, grown, off: everyOff, freedPage, keptAway, goneLater };
-        /* Hidden, the panel does not read the list. Shown again, it reads it at once. */
+        /* While the panel is hidden it does not read the list, and it reads it at once when shown again. */
         view.visible = false;
         visibility();
         await v._pass();
@@ -10163,7 +10164,7 @@ console.log('\nthe Supervisor panel');
       }
 
       /* While a window may not write the table, its panel greys out every control that would change it, each with the
-         reason on it, so that a tick is not taken and then undone; a window that writes the table leaves them on. */
+         reason on it, so that no tick is shown and then undone. */
       const R = (id, more) => Object.assign({ sessionId: id, title: id, cwd: '', state: 'idle', dot: '', running: true, processes: [], lastActiveAt: 0,
         doing: [], questions: 0, managed: false, lock: false, why: '', by: '', eyes: [] }, more);
       const panelOf = (stale) => sv.body({ front: { id: 'f', title: 'F' }, rows: [], groups: [{ key: 'w:1', name: 'w', rows: [
@@ -10185,8 +10186,8 @@ console.log('\nthe Supervisor panel');
         why: why(live), line: !!lineOf(live) };
       if (g.boxes === 6 && g.on === 0 && g.changers === 4 && g.changersOn === 0 && g.why === 8 && g.keepsLockWhy && g.line && g.reload
           && l.on === 5 && l.lockOff && l.changersOn === 4 && l.why === 0 && !l.line) {
-        ok('in a window that may not write the supervisors table, the panel greys out every box, both switches, Select all, Clear, Untick and Lead it from here, '
-          + 'each saying why on hover, says so in one line, and keeps Reload Window; in a window that writes it they stay on');
+        ok('while a window may not write the supervisors table, its panel greys out each control that would change it (every box, both switches, '
+          + 'Select all, Clear, Untick, Lead it from here) with the reason on hover, and a line beside Reload Window says why; a window that writes the table leaves them on');
       } else bad(`the controls of a panel that cannot save: ${JSON.stringify({ grey: g, live: l })}`);
     }
 
@@ -10216,7 +10217,7 @@ console.log('\nthe Supervisor panel');
       const t2free = st.setManaged(C(3), [C(4)], {}, { dir: d2, now: 7 });
       if (same(list(t2, C(1)), [C(2), C(3)]) && same(list(t2, C(5)), [C(3)]) && !t2[C(3)] && !t2half[C(3)] && same(list(t2half, C(5)), [C(3)])
           && same(list(t2free, C(3)), [C(4)]) && same(list(t2free, C(1)), [C(2)])) {
-        ok('a conversation another supervisor manages is not made a supervisor, the lists that have it are left as they were, and once no list has it, it is');
+        ok('a conversation another supervisor manages is not made a supervisor and stays on the lists that have it; once no list has it, a tick makes it one');
       } else bad(`a managed conversation becoming a supervisor gave ${JSON.stringify({ t2, t2half, t2free })}`);
       // 3: one conversation ticked by two supervisors.
       const d3 = fresh('ticked-twice');
@@ -10240,8 +10241,8 @@ console.log('\nthe Supervisor panel');
       if (t4a[C(7)].all === true && t4a[C(1)].all === true && same(list(t4a, C(7)), [C(8), C(11)]) && !t4b[C(9)]
           && same(list(t4b, C(1)), [C(10), C(8)].sort()) && same(list(t4c, C(1)), [C(10), C(12), C(8), C(9)].sort()) && same(t4c[C(1)].ticked, [C(10)])
           && st.manages(t4c, C(7), C(13)) && st.manages(t4c, C(1), C(13)) && st.manages(t4c, C(1), C(9)) && same(st.stewardsOf(t4c, C(13)).sort(), [C(1), C(7)].sort())) {
-        ok('two supervisors can have All on at once when each was one before the other turned it on; a conversation All takes in is not made a supervisor, '
-          + 'and All manages every conversation that is not a supervisor');
+        ok('two supervisors can have All on at once when each was one before the other turned it on; All manages every conversation that is not a '
+          + 'supervisor, and none of those becomes a supervisor by ticking another');
       } else bad(`two supervisors with All gave ${JSON.stringify([t4a, t4b, t4c])}`);
       // 5: "New conversations": when it was turned on, what it leaves alone, and what was unticked meanwhile.
       const d5 = fresh('new-ones');
@@ -10660,7 +10661,7 @@ console.log('\nthe Supervisor panel');
       } else bad(`archiving in the panel gave ${JSON.stringify(panel).slice(0, 2500)}`);
 
       /* Moving conversations from one supervisor to another (src/stewards.js transfer): the target gets them, ticked, and
-         leads them; they leave the supervisor that asked, also while one of its switches is on; and only what that
+         leads them; they leave the supervisor that asked, even while one of its switches is on; and only what that
          supervisor manages and leads moves. */
       {
         const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
@@ -10688,11 +10689,11 @@ console.log('\nthe Supervisor panel');
           [T, 'refused', 'it is the conversation they are moved to'], [O, 'refused', 'it is a supervisor'], [N, 'refused', 'it is not on this supervisor\'s list']],
         [A, C3], [A, C3], 'Docs supervisor', { [A]: 'Port the reader', [C3]: 'Write the docs' }, [B, X],
         [[T, 'handover', 'moved', F, 5], [T, 'handover', 'moved', F, 1]], false, [[A, F, T, 5], [C3, '', T, 1]]],
-        'a supervisor moves the conversations it leads, or that have no lead, to another conversation, which becomes a supervisor, leaves the first one\'s list, '
-          + 'and leads them, ticked and with their titles; one another supervisor leads, the target itself, a supervisor and one not on the list stay where they are');
+        'a supervisor moves the conversations it leads, or that have no lead, to another conversation; they leave its list, and the target becomes a supervisor '
+          + 'that has them ticked, with their titles, and leads them; ones another supervisor leads, the target itself, supervisors and ones not on the list do not move');
 
-        /* With "All, including new ones" on, the moved conversations go into "allSkip", which lasts while the switch stays
-           on and a conversation put back on the list leaves; with "New conversations" on, into "newSkip". */
+        /* With "All, including new ones" on, the moved conversations go into "allSkip". It lasts while the switch stays on,
+           and a conversation put back on the list leaves it. With "New conversations" on, they go into "newSkip". */
         const adir = table(path.join(root, 'transfer-all'),
           { [F]: { manages: [A, B], ticked: [], all: true, allSince: 1, names: {}, at: 1 },
             [O]: { manages: [X], names: {}, at: 2, newSince: 5 } },
@@ -10716,7 +10717,7 @@ console.log('\nthe Supervisor panel');
           + 'on keeps them out of the switch, putting one back on the list takes it out of "allSkip", and turning "all" off and on again empties it');
       }
 
-      /* --said-at reads back past a long stretch of transcript: a message the user typed is found by its time also when
+      /* --said-at reads back past a long stretch of transcript: a message the user typed is found by its time even when
          more than the usual tail has been written since, as long as it is within SAID_MS of the call. */
       {
         const far = path.join(root, 'said-far.jsonl'), now = Date.now(), iso = (ms) => new Date(ms).toISOString();
@@ -10732,12 +10733,12 @@ console.log('\nthe Supervisor panel');
         fs.writeFileSync(far, rows.join('\n') + '\n');
         const got = relay.saidBefore(far, 'toolu_far', asked, root, now), size = fs.statSync(far).size;
         if (size > 3 * 1024 * 1024 && !got.why && got.text.startsWith('Move the eight conversations')) {
-          ok('--said-at finds the message the user typed by its time behind more than 3 MB of transcript written since, within the 30 minutes');
+          ok('--said-at finds the user\'s message by its time even when more than 3 MB of transcript was written after it, as long as it is within the 30 minutes');
         } else bad(`a message behind a long stretch of transcript: ${JSON.stringify({ size, got })}`);
       }
 
-      /* A request to move conversations (src/relay.js): carried out only after a message the user typed in the
-         supervisor conversation in the last 30 minutes, which notices between it and the call do not hide; the call
+      /* A request to move conversations (src/relay.js) is carried out only if the user typed a message in the supervisor
+         conversation in the last 30 minutes; a notice that came after that message does not take its place. The call
          must be the supervisor's own and name the target and every conversation. */
       {
         const tdir = path.join(root, 'transfer-relay'), ttdir = path.join(root, 'transfer-transcripts');
@@ -10808,8 +10809,7 @@ console.log('\nthe Supervisor panel');
         } else bad(`transfer requests gave ${JSON.stringify(got).slice(0, 3000)}`);
       }
 
-      /* The panel's side of a move (src/steward-view.js transferFor): the target is sent one notice naming every
-         conversation moved to it; with "All, including new ones" on, the supervisor's next pass does not add them back,
+      /* transferFor in src/steward-view.js sends the target one notice naming every conversation moved to it; with "All, including new ones" on, the supervisor's next pass does not add them back,
          and --take puts one back on its list. */
       {
         const vdir = path.join(root, 'transfer-panel');
@@ -10863,8 +10863,7 @@ console.log('\nthe Supervisor panel');
         } else bad(`moving conversations in the panel gave ${g.slice(0, 3000)}, want ${w.slice(0, 3000)}`);
       }
 
-      /* A move end to end: the supervisor runs steward-relay.py --transfer, the window's panel takes the request, checks
-         the user's message in the supervisor's transcript, moves the conversations, and the script prints the answer. */
+      /* A move end to end. */
       {
         const edir = path.join(root, 'transfer-e2e'), etdir = path.join(root, 'transfer-e2e-transcripts');
         fs.mkdirSync(path.join(edir, 'relay'), { recursive: true });
@@ -11159,9 +11158,9 @@ console.log('\nthe Supervisor panel');
       } else bad(`New conversations for two supervisors gave ${JSON.stringify(synced)}`);
     }
 
-    /* A conversation that is or has been a supervisor is not new to "New conversations", whenever it started; one that a
-       supervisor manages has its own panel locked, with who manages it and how to leave, and its ticks change nothing;
-       once unticked there, its panel is free and a tick makes it a supervisor. */
+    /* A conversation that is or has been a supervisor is not new to "New conversations", whenever it started. One that a
+       supervisor manages has its own panel locked: the panel names who manages it and how to leave, and ticks in it
+       change nothing. Once the supervisor unticks it, its panel is free and a tick makes it a supervisor. */
     {
       const fdir = path.join(root, 'former-ones'), ftdir = path.join(root, 'former-ones-transcripts');
       fs.mkdirSync(fdir, { recursive: true });
@@ -11220,9 +11219,9 @@ console.log('\nthe Supervisor panel');
       }
     }
 
-    /* A deleted conversation is forgotten (stewards.js forget): a supervisor among them loses its entry and each leaves
-       every list and skip list; the panel forgets a supervisor whose conversation is on no project folder's disk once
-       its entry is an hour old, and keeps one whose transcript is there. */
+    /* Deleted conversations are forgotten (stewards.js forget): a deleted supervisor loses its entry, and each deleted
+       conversation leaves every list and skip list; the panel forgets a supervisor whose transcript is in no project
+       folder once its entry is an hour old, and keeps one whose transcript is there. */
     {
       const G = (k) => `5e5e5e5e-0000-4000-8000-0000000007${k}`, gdir = path.join(root, 'forget-ones');
       fs.mkdirSync(gdir, { recursive: true });
@@ -12754,11 +12753,11 @@ console.log('\nthe Supervisor panel');
     {
       const counts = skill.indexOf('\n## What counts as the user\'s own words\n'), each = skill.indexOf('\n## Each message from the user\n');
       const first = counts > 0 ? skill.slice(counts).split('\n')[3] : '';
-      /* A handoff notice elsewhere in the skill may say it approves nothing; this section may not say it of any message. */
+      /* A handoff notice elsewhere in the skill may say it approves nothing, so only this section is searched. */
       if (counts > 0 && counts < each && first.startsWith('A message you send with `steward-relay.py` is the user\'s own message in that conversation.')
           && !/approves nothing/.test(skill.slice(counts, each))) {
         ok('the supervisor skill says what counts as the user\'s own words before it says how to pass a message on, starts with a message '
-          + 'sent with steward-relay.py, and does not say there that any message approves nothing');
+          + 'sent with steward-relay.py, and has no "approves nothing" in that section');
       } else bad(`the supervisor skill's section on the user's own words: ${JSON.stringify([counts, each, first])}`);
     }
 
@@ -12804,7 +12803,8 @@ console.log('\nthe Supervisor panel');
       const d2 = vd('rules');
       st.setManaged(S(1), [O(1)], {}, { dir: d2, now: 1 });
       const r1 = st.setManaged(S(3), [O(1), O(2)], {}, { dir: d2, now: 2 });
-      // Six is a supervisor before Five turns All on: once All is on, a conversation it covers is not made a supervisor.
+      // Six is a supervisor before Five turns All on; once All is on, a conversation it covers that ticks another is not
+      // made a supervisor.
       st.setManaged(S(6), [O(3)], {}, { dir: d2, now: 3 });
       const r2 = st.setManaged(S(5), [O(3)], {}, { dir: d2, now: 4, every: true, ticked: [] });
       const r3 = st.setManaged(O(4), [S(7)], {}, { dir: d2, now: 5 });
@@ -16472,7 +16472,7 @@ console.log('\nRestricted Mode');
 
 /* ── where the checks find Agent Plus ──
    test/agent-plus-checkout.js: AGENT_WORK_PLAN_DIR, a checkout beside this repository, or one beside its main worktree
-   for a linked worktree; one older than the commit the window tests build is not used. */
+   for a linked worktree; a checkout without the commit that the window tests build is not used. */
 console.log('\nwhere the checks find Agent Plus');
 {
   const { find } = require('./agent-plus-checkout');
@@ -16512,7 +16512,6 @@ console.log('\nwhere the checks find Agent Plus');
     git(old, ['init', '-q']);
     git(old, ['commit', '-q', '--allow-empty', '-m', 'old']);
     const stale = find({ root: linked, env: { AGENT_WORK_PLAN_DIR: old } });
-    /* As in a commit hook, where git sets GIT_DIR for every process it starts. */
     const savedGitDir = process.env.GIT_DIR;
     process.env.GIT_DIR = path.join(tmp, 'not-a-repository');
     let inHook;
@@ -16521,16 +16520,16 @@ console.log('\nwhere the checks find Agent Plus');
     if (fromLinked.dir === path.join(tmp, 'm', 'vscode-agent-plus') && stale.dir === '' && inHook.dir === '' && inHook.why === stale.why
         && stale.why.startsWith(`the Agent Plus checkout at ${old} does not hold 0123456, the commit the window tests build`)) {
       ok('a linked worktree uses the Agent Plus checkout beside its main worktree, and a checkout without the commit the window tests build is not used and named, '
-        + 'also with GIT_DIR set as in a commit hook');
+        + 'even with GIT_DIR set, as in a commit hook');
     } else bad(`finding Agent Plus from a linked worktree: ${JSON.stringify([fromLinked, stale, inHook])}`);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
 
-/* ── each reply's figures, kept for a panel opened again ──
+/* ── each reply's figures, kept for when its conversation is opened again ──
    src/reply-figures.js keeps one small file per conversation; src/page/77-kept-figures.js decides which replies to
-   keep and shows the kept ones. Both halves are run here: the module on a temporary folder, the fragment with
-   75-turn-stats.js in a stand-in page whose session, turn state and messages to and from the extension are scripted. */
-console.log('\neach reply\'s figures, kept for a panel opened again');
+   keep and shows their figures. Both halves are run here: the module on a temporary folder, the fragment with
+   75-turn-stats.js in a stand-in page, with a scripted session, turn state and messages to and from the extension. */
+console.log('\neach reply\'s figures, kept for when its conversation is opened again');
 {
   const rf = require('../src/reply-figures');
   const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
@@ -16538,26 +16537,23 @@ console.log('\neach reply\'s figures, kept for a panel opened again');
   const S1 = '11111111-1111-4111-8111-111111111111', S2 = '22222222-2222-4222-8222-222222222222';
   const U = (n) => `aaaaaaaa-0000-4000-8000-${String(n).padStart(12, '0')}`;
   try {
-    // Written, read back, and merged: a reply sent again takes its place as the newest, and nothing new writes nothing.
     same(rf.keep(dir, S1, [[U(1), 21, 0.052]]), true, 'a reply\'s figures are written to its conversation\'s file');
-    same(rf.read(rf.fileOf(dir, S1)), [[U(1), 21, 0.052]], 'and read back as they were sent');
+    same(rf.read(rf.fileOf(dir, S1)), [[U(1), 21, 0.052]], 'and the file reads back the figures as they were sent');
     rf.keep(dir, S1, [[U(2), 22, null]]);
     const before = fs.statSync(rf.fileOf(dir, S1)).mtimeMs;
     same(rf.keep(dir, S1, [[U(2), 22, null]]), false, 'figures the file already holds write nothing');
     same(fs.statSync(rf.fileOf(dir, S1)).mtimeMs, before, 'and leave the file as it was');
     rf.keep(dir, S1, [[U(1), 23, 0.06]]);
-    same(rf.read(rf.fileOf(dir, S1)), [[U(2), 22, null], [U(1), 23, 0.06]], 'a reply kept again takes its new figures and the newest place');
+    same(rf.read(rf.fileOf(dir, S1)), [[U(2), 22, null], [U(1), 23, 0.06]], 'a reply kept again gets its new figures and moves to the newest place');
     const raw = JSON.parse(fs.readFileSync(rf.fileOf(dir, S1), 'utf8'));
-    same([raw.v, Array.isArray(raw.replies)], [1, true], 'the file says its shape and holds the replies as a list');
+    same([raw.v, Array.isArray(raw.replies)], [1, true], 'the file has version 1 and holds the replies as a list');
     same(fs.readdirSync(dir).filter((n) => n.endsWith('.tmp')), [], 'and no temporary file is left beside it');
 
-    // Rows that are not a reply's figures are not kept.
     same(rf.keep(dir, S1, [['not-a-uuid', 1, 1], [U(3), -1, null], [U(4), NaN, Infinity], [U(5), null, null], 'x', null]), false,
       'rows without a reply\'s uuid or without a usable figure are dropped, and write nothing');
     same([rf.keep(dir, 'nope', [[U(1), 1, 1]]), rf.keep(dir, '../' + S1, [[U(1), 1, 1]]), rf.fileOf(dir, '')], [false, false, ''],
-      'a conversation id that is not one names no file');
+      'an id that is not a session id names no file');
 
-    // A damaged file counts as holding nothing, and the next write starts it again.
     for (const [what, text] of [['cut short', '{"v":1,"replies":[["' + U(1)], ['not JSON', 'garbage'], ['another shape', '[1,2,3]'],
       ['a list of the wrong things', '{"v":1,"replies":"x"}'], ['empty', '']]) {
       fs.writeFileSync(rf.fileOf(dir, S2), text);
@@ -16589,10 +16585,9 @@ console.log('\neach reply\'s figures, kept for a panel opened again');
         'writing to a conversation that has a file already removes no other');
       rf.keep(cap, ids[4], [[U(1), 1, null]], { maxFiles: 4 });
       same(ids.map((id) => fs.existsSync(rf.fileOf(cap, id))), [true, false, true, true, true],
-        'a new file past the limit of files removes the one changed longest ago, leaving as many as the limit');
+        'a new file past the limit removes the file changed longest ago');
     } finally { fs.rmSync(cap, { recursive: true, force: true }); }
 
-    // The extension's side: asked, kept, forgotten with the conversation.
     const sent = [], all = [];
     let on = true, shown = true;
     const store = rf.create({ dir: () => dir, on: () => on, sendTo: (id, m) => { if (!shown) return false; sent.push([id, m]); return true; },
@@ -16603,7 +16598,7 @@ console.log('\neach reply\'s figures, kept for a panel opened again');
       'asked for a conversation\'s figures, the extension sends them to the panel showing it');
     shown = false;
     store.ask(S1);
-    same(all.map((m) => [m.type, m.sessionId]), [['cce_figures', S1]], 'and to every panel when no panel is found for it');
+    same(all.map((m) => [m.type, m.sessionId]), [['cce_figures', S1]], 'and to every panel when no panel shows that conversation');
     store.ask('22222222-2222-4222-8222-000000000009');
     same(all[1] && all[1].replies, [], 'a conversation with nothing kept is answered with nothing, so the page stops asking');
     on = false;
@@ -16618,7 +16613,6 @@ console.log('\neach reply\'s figures, kept for a panel opened again');
     same(threw, null, 'forgetting a conversation with no file, or with no proper id, is quiet');
   } catch (e) { bad(`the kept figures module threw: ${(e && e.stack) || e}`); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 
-  // The two messages in the patched host.
   try {
     const edit = host.EDITS.find((e) => e.name === 'panel messages');
     const r = require('../src/edits').applyEdits('function eT($,J){let Q=`Received message from webview: ${bl0(J)}`;$.info(Q)}', [edit]);
@@ -16654,7 +16648,6 @@ console.log('\neach reply\'s figures, kept for a panel opened again');
     const keeps = () => posts.filter((m) => m.type === 'cce_figures_keep').map((m) => [m.sessionId, m.replies]);
     const asks = () => posts.filter((m) => m.type === 'cce_figures_ask').map((m) => m.sessionId);
 
-    // A conversation opened again: asked for, and its kept figures shown where they belong.
     usage(40000, 0);
     box.out.follow();
     same(asks(), [S1], 'a panel showing a conversation asks the extension for its kept figures');
@@ -16668,22 +16661,21 @@ console.log('\neach reply\'s figures, kept for a panel opened again');
     answer(S1, [[U(1), 12, 0.5], [U(2), 20, 1.25]]);
     same([state.unsettled.length, state.scheduled > 0], [1, true], 'when they arrive, the settled replies that have some are labelled again');
     same(box.out.statAt(reply(1), false, ''), 'ctx 12% · cost $0.500 · opus-5-5', 'an older reply shows the figures kept for it');
-    same(box.out.statAt(reply(3), false, ''), 'opus-5-5', 'a reply with nothing kept, from before any was, still shows none');
+    same(box.out.statAt(reply(3), false, ''), 'opus-5-5', 'a reply from before any figures were kept still shows none');
     same(box.out.statAt({ model: 'claude-opus-5-5', timestamp: 1 }, false, ''), 'opus-5-5', 'nor does a reply whose message has no uuid');
     box.out.follow();
     same(asks().length, 1, 'once they have arrived the panel stops asking');
 
-    // The newest reply when the panel opened has its kept figures, not what the page works out now (no cost yet).
+    // After a reload the page has no cost of its own yet for the newest reply.
     same(box.out.statAt(reply(2), true, '', 3), 'ctx 20% · cost $1.25 · opus-5-5', 'the newest reply shows its kept figures, not the poorer ones worked out after a reload');
     same(keeps(), [], 'and nothing is sent for it, since its figures came from the file');
 
-    // The next turn: the old newest stays as it was kept, even when the usage moves before the new reply is drawn.
     state.busy = true;
     box.out.statAt(reply(2), true, '', 3);
     usage(42000, 0);
-    same(box.out.statAt(reply(2), true, '', 3), 'ctx 20% · cost $1.25 · opus-5-5', 'when the next turn moves the usage before its reply is drawn, the kept reply keeps its figures');
+    same(box.out.statAt(reply(2), true, '', 3), 'ctx 20% · cost $1.25 · opus-5-5', 'when the next turn moves the usage before its reply is drawn, the reply that was the newest still shows its kept figures');
     same(box.out.statAt(reply(4), true, '', 1), 'ctx 21% · opus-5-5', 'the reply being written shows the figures worked out now');
-    same(box.out.statAt(reply(2), false, ''), 'ctx 20% · cost $1.25 · opus-5-5', 'and the one before it its kept figures');
+    same(box.out.statAt(reply(2), false, ''), 'ctx 20% · cost $1.25 · opus-5-5', 'and the reply before it shows its kept figures');
     same(keeps(), [], 'nothing is sent while the turn runs');
     usage(43000, 1.4);
     state.busy = false;
@@ -16697,7 +16689,7 @@ console.log('\neach reply\'s figures, kept for a panel opened again');
     box.out.statAt(reply(4), true, '', 2);
     usage(44000, 1.45);
     box.out.statAt(reply(5), true, '', 1);
-    same(keeps().length, 2, 'a reply taking the newest place sends nothing for the one before when that one has not changed since it was sent');
+    same(keeps().length, 2, 'when a new reply becomes the newest, nothing is sent for the reply before it if that reply has not changed since it was sent');
     usage(45000, 1.45);
     box.out.statAt(reply(5), true, '', 2);
     box.out.statAt(reply(6), true, '', 1);
@@ -16705,7 +16697,7 @@ console.log('\neach reply\'s figures, kept for a panel opened again');
     state.busy = false;
     box.out.statAt(reply(6), true, '', 1);
 
-    // A kept reply that grows in a turn of its own (one started without a typed message) is written again.
+    // A turn started without a typed message.
     const k = keeps().length;
     usage(45000, 1.45);
     answer(S1, []);
@@ -16713,7 +16705,7 @@ console.log('\neach reply\'s figures, kept for a panel opened again');
     box.out.follow();
     answer(S2, [[U(10), 30, 2]]);
     same(asks().slice(-1), [S2], 'a panel moving to another conversation asks for that one\'s');
-    same(box.out.statAt(reply(1), false, ''), 'opus-5-5', 'and drops the previous conversation\'s');
+    same(box.out.statAt(reply(1), false, ''), 'opus-5-5', 'and drops the figures of the conversation it showed before');
     usage(60000, 0);
     same(box.out.statAt(reply(10), true, '', 4), 'ctx 30% · cost $2.00 · opus-5-5', 'its newest reply shows what was kept for it');
     state.busy = true;
@@ -16726,7 +16718,6 @@ console.log('\neach reply\'s figures, kept for a panel opened again');
     box.out.statAt(reply(10), true, '', 6);
     same(keeps().slice(k), [[S2, [[U(10), 32, 0.3]]]], 'and is kept again when that turn ends');
 
-    // A panel opened in the middle of a turn: the reply it watches finish is kept once the file's figures have come.
     state.sid = '33333333-3333-4333-8333-333333333333';
     state.busy = true;
     box.out.follow();
@@ -16738,11 +16729,9 @@ console.log('\neach reply\'s figures, kept for a panel opened again');
     answer(state.sid, []);
     box.out.statAt(reply(20), true, '', 2);
     same(keeps().slice(k + 1), [[state.sid, [[U(20), 10, 0.2]]]], 'once it knows, the newest reply is kept with what it shows');
-    // A turn so short that no sweep saw it running: its reply is first seen with the turn over, and kept all the same.
     usage(22000, 0.25);
     box.out.statAt(reply(21), true, '', 1);
     same(keeps().slice(k + 2), [[state.sid, [[U(21), 11, 0.25]]]], 'a reply whose whole turn fell between two sweeps is kept as well');
-    // Both figures switched off: nothing to show, so nothing is kept or asked for.
     const n = posts.length;
     box.isOff = (key) => key === 'contextShare' || key === 'cost';
     usage(24000, 0.3);
@@ -16755,8 +16744,8 @@ console.log('\neach reply\'s figures, kept for a panel opened again');
 }
 
 /* ── a supervisor's message: handed to the conversation, drawn with a badge ──
-   The page hands a message from the host to the panel's own send(), the one its input calls on Enter, when that method
-   has the shape src/page/91-direct-send.js expects, and types it into the input otherwise. A message that starts with a
+   The page hands a message from the host to the send() that the panel's input calls on Enter, when that method has the
+   shape src/page/91-direct-send.js expects, and otherwise types it into the input. A message that starts with a
    supervisor's line is drawn with a badge in place of the line (src/page/97-supervisor-rows.js, through the edit
    "supervisor messages drawn with a badge"), in VS Code's display language or the one the setting names. */
 console.log('\na supervisor\'s message, handed over and drawn with a badge');
@@ -16773,7 +16762,7 @@ let supervisorSends = Promise.resolve();
     + 'window.__sent.push([e,t,n,o,r]);}';
   const shapes = ['', 'human', 'origin', 'mentions', 'queue'].map((c) => direct.sendShape(SEND(c)));
   if (JSON.stringify(shapes) === '[true,false,false,false,false]' && !direct.sendShape('send(e,t,n,o,r){}') && !direct.sendShape('async send(e,t){}')) {
-    ok('the shape check takes a send() like the panel\'s and refuses one without the human origin, the origin it sends, expandMentions, or the queue');
+    ok('the shape check takes a send() like the panel\'s and refuses one without the check for a human origin, without the origin it sends, without expandMentions or without the queue');
   } else bad(`send() shapes: ${JSON.stringify(shapes)}`);
   const bundle = 'class A{x(){return"}"}async send(e,t,n,o,r){let s=`a${"}"}b`;' + SEND('').slice('async send(e,t,n,o,r){'.length) + 'other(){}}';
   const one = sendShapeCheck.sendMethods(bundle);
@@ -16831,7 +16820,7 @@ let supervisorSends = Promise.resolve();
     await settle();
     if (ready === JSON.stringify([['g1', false, 'ready', '']]) && JSON.stringify(go.results()) === JSON.stringify([['g1', false, 'ready', ''], ['g1', true, 'direct', '']])
         && go.sent.length === 1 && go.ctx.out.session.heldPrompts.value.length === 1 && go.input.textContent === 'mine') {
-      ok('with the host\'s go, while a turn runs and a word is being composed, the message is sent once the go comes and the panel queues it; the input is left alone');
+      ok('while a turn runs and a word is being composed, the message is sent when the host\'s go comes, and the panel queues it; the input is left alone');
     } else bad(`a message with a go during a turn: ${JSON.stringify({ ready, results: go.results(), sent: go.sent.length, input: go.input.textContent })}`);
 
     const old = page({ draft: 'half a sentence', send: 'async send(e,t){window.__sent.push([e]);}' });
@@ -16841,7 +16830,7 @@ let supervisorSends = Promise.resolve();
     await settle();
     if (JSON.stringify(old.results()) === JSON.stringify([['o1', false, 'draft', 'half a sentence']]) && !old.sent.length
         && JSON.stringify(slash.results()) === JSON.stringify([['s1', false, 'draft', 'kept']]) && !slash.sent.length) {
-      ok('a panel whose send() has another shape, and a text that starts with a slash, go to the input as before, which refuses them beside a draft');
+      ok('a panel whose send() has another shape, and a text that starts with a slash, go to the input instead, which refuses them beside a draft');
     } else bad(`the input instead: ${JSON.stringify({ old: old.results(), oldSent: old.sent, slash: slash.results() })}`);
 
     const fails = page({ send: SEND('').replace('window.__sent.push([e,t,n,o,r]);}', 'throw new Error("no channel");}') });
@@ -16864,7 +16853,6 @@ let supervisorSends = Promise.resolve();
     } else bad(`a failed send(): ${JSON.stringify({ results: fails.results(), outcome: o })}`);
   })().catch((e) => bad(`the direct send checks threw: ${(e && e.stack) || e}`));
 
-  /* The badge: which messages carry it, what the block becomes, and the words. */
   const rows = require('../src/page/97-supervisor-rows.js');
   const LINE = 'Sent by the supervisor "Multi lead" (aca6238e-6640-4377-beec-cf1363596a9d) for the user:';
   class Block { constructor(e, t = false, n, o = Math.random()) { this.content = e; this.partial = t; this.narrationHint = n; this.key = o; } }
@@ -16885,11 +16873,12 @@ let supervisorSends = Promise.resolve();
       && !rows.supOwnSpans('Nothing marked here.').length) {
     ok('the sentences the supervisor marked as its own are found in Chinese and English, the mark included, and nothing else is');
   } else bad(`the supervisor's sentences: ${JSON.stringify([spans(zh), spans(en)])}`);
-  /* The fragment in a context of its own: the live stylesheet's property, the conversation's messages and the panel's
-     element function stand in for the panel's. */
+  /* The fragment runs in a context of its own, with stand-ins for the live stylesheet's property, the conversation's
+     messages and the panel's element function. */
   const msg = (text, extra) => Object.assign({ type: 'user', content: [new Block({ type: 'text', text })] }, extra || {});
   const words = require('../src/supervisor-badge').words();
-  /* The words as the page's stylesheet generates them: its quoted strings, with attr() read from the element. */
+  /* The badge's words as the page's stylesheet generates them, from its quoted strings and the attr() values of the
+     element. */
   const generated = (css, part, name) => {
     const m = new RegExp('\\[data-cce-sup-' + part + '\\]::before\\{content:((?:"(?:[^"\\\\]|\\\\.)*"|\\s|attr\\([\\w-]+\\))+);\\}').exec(css || '');
     if (!m) return null;
@@ -16931,9 +16920,9 @@ let supervisorSends = Promise.resolve();
   const off = Object.keys(exp).filter((k) => !cases[k] || cases[k].full !== exp[k][0] || (exp[k][1] && cases[k].open !== exp[k][1]));
   if (!off.length && cases.zh.short === '🧭 Multi lead' && cases.zh.steward === 'aca6238e-6640-4377-beec-cf1363596a9d'
       && cases.zh.href === 'vscode://xnervwang.claude-code-plus/open?session=aca6238e-6640-4377-beec-cf1363596a9d&source=claude-code' && cases.zh.badgeHref === cases.zh.href && cases.zh.lang === 'zh' && cases.en.lang === 'en') {
-    ok('the badge reads Instruction from supervisor <title> and follows VS Code\'s display language whatever the user writes in the conversation; '
-      + 'the setting overrides it; traditional Chinese with a traditional display language; '
-      + 'English when the stylesheet has no words; the words are the page\'s own generated content, the link and the badge open the supervisor through Agent Plus, and the narrow badge is the title alone');
+    ok('the badge reads Instruction from supervisor <title> in VS Code\'s display language, whatever the user writes in the conversation, unless the setting '
+      + 'names another; it is in traditional Chinese with a traditional display language and in English when the stylesheet has no words; the words are '
+      + 'the page\'s own generated content; the link and the badge open the supervisor through Agent Plus; in a narrow panel the badge is the title alone');
   } else bad(`the badge's words: ${JSON.stringify({ off, cases })}`);
   /* A long message: while the setting says to show it all, the page's stylesheet lifts the fold on a supervisor's
      message and hides the cover and Show more; otherwise it leaves the panel's fold alone. */
@@ -16964,7 +16953,7 @@ let supervisorSends = Promise.resolve();
   } else bad('the supervisor message styles are not as expected in 97-supervisor-rows.js');
 
   /* The edit, applied to a line shaped like the panel's: the row and the block without the line come from the page,
-     and without the page the message is drawn as it was. */
+     and without the page the message is drawn unchanged. */
   const { applyEdits } = require('../src/edits');
   const line = 'var R=g("div",{className:Re.userMessage,children:[Se,u(U5,{maxHeight:60,children:u(Bp,{content:N[q]??le,context:r,plainText:!0})})]});';
   const patched = applyEdits(line, [webview.EDITS.find((e) => e.name === 'supervisor messages drawn with a badge')]);
@@ -16974,10 +16963,9 @@ let supervisorSends = Promise.resolve();
   const without = patched.error ? null : runLine({});
   if (withPage && withPage.p.children[0].p.b === 'shown' && withPage.p.children[1] === 'files' && withPage.p.children[2].p.children.p.content === 'shown without the line'
       && without.p.children[0] === null && without.p.children[2].p.children.p.content === 'shown') {
-    ok('the patched user message draws the page\'s badge row first and its block without the line, and without the page draws it as before');
+    ok('the patched user message draws the page\'s badge row first and its block without the line, and without the page draws the message unchanged');
   } else bad(`the badge edit: ${patched.error || JSON.stringify({ withPage, without })}`);
 
-  /* The host's side: the setting, the display language and the words, in the live stylesheet. */
   const badge = require('../src/supervisor-badge');
   const prop = /--cce-supervisor:"([A-Za-z0-9+/=]+)"/.exec(webview.liveCss({ supervisor: badge.live('chinese', 'zh-CN') }));
   const back = prop ? JSON.parse(Buffer.from(prop[1], 'base64').toString('utf8')) : null;
@@ -17003,7 +16991,7 @@ let supervisorSends = Promise.resolve();
   if (/marksFollowSwitches\(\);\s*try \{ supSweep\(bubbles\); \} catch \(e\) \{\}\s*if \(!isOn\(\)\) \{ sweep\(\); return; \}/.test(sweepSrc)
       && sweepSrc.includes('var badge = supHeadOf(b);\n        set(badge || b, row.mark, !!badge);')
       && sweepSrc.includes('var line = supRowText(b, b === lastBubble) || textOf(b, b === lastBubble);')) {
-    ok('each sweep shades the supervisor\'s sentences and redraws badges in a new language with the marks off too; the time stands in front of the badge, and the list of your messages has the text after it');
+    ok('each sweep shades the supervisor\'s sentences and redraws badges in a new language with the marks off too; the time goes on the badge\'s row, and the list of your messages shows the text that follows the supervisor\'s line');
   } else bad('99-sweep.js does not reach the supervisor rows as expected');
 }
 
@@ -17105,8 +17093,8 @@ const repo = path.join(__dirname, '..');
   /* ── temporary conversations ──
      Claude Code's part of Agent Plus's temporary conversations (src/temporary.js): the panel Claude Code sets up while a
      temporary open is armed is the new one, and it is registered with Agent Plus once it reports its session id; the
-     session list's create and delete pass temporary on; a supervisor's open with temp is registered by 'supervisor' and
-     only with --temp in the command that ran the script. */
+     session list's create and delete pass temporary on; a temporary conversation a supervisor opens is registered by
+     'supervisor', and only when the command that ran the script has --temp. */
   console.log('\ntemporary conversations');
   {
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-temporary-')));
@@ -17151,13 +17139,12 @@ const repo = path.join(__dirname, '..');
         { ok: false, reason: 'the session list saw a user message from it 5 minutes ago' },
         [['claude-code', TS(1), 'source'], ['claude-code', TS(4), 'source'], ['claude-code', TS(9), 'supervisor']],
         [false, false, { ok: false, reason: 'Agent Plus has no temporary conversations' }]],
-      'only the first panel reported for the first time while a temporary open is armed, and not one reported before, nor after the arm expires or is withdrawn, '
-        + 'is the new temporary one; it is marked before it has an id, registered with Agent Plus by \'source\' when it reports one, at once or later, and once only; '
+      'while a temporary open is armed, the first panel that reports for the first time is the new temporary one, and a panel that reported before, or reports '
+        + 'after the arm expires or is withdrawn, is not; it is marked before it has an id, registered with Agent Plus by \'source\' when it reports one, at once or later, and once only; '
         + 'a supervisor\'s registration goes by \'supervisor\' and Agent Plus\'s refusal comes back with its reason; with an Agent Plus without temporary conversations nothing is temporary');
     eq(tmod.scratchDirs('/h/.claude', ['-w-proj', '-w-lib'], TS(1)), [path.join('/h/.claude', 'scratch', '-w-proj', TS(1)), path.join('/h/.claude', 'scratch', '-w-lib', TS(1))],
       'a temporary conversation\'s delete also takes its scratch session folder under each project folder');
 
-    /* The session list passes temporary on to create and remove, and a refusal comes back as one. */
     const csl = require('../src/claude-session-list');
     const made = [], removed = [];
     const tlist = csl.create({ projects: () => path.join(root, 'temp-projects'), state: () => null, elsewhere: () => new Map(), isSteward: () => false,
@@ -17172,11 +17159,8 @@ const repo = path.join(__dirname, '..');
       res(await tlist.runSessionAction('delete', [TS(1)], { temporary: true })), made, removed],
     [[['', 'done', '']], [['', 'refused', 'Claude Code Plus starts a temporary conversation only in a tab']], [['', 'done', '']], [[TS(1), 'done', '']],
       [['tab', { temporary: true }], ['sidebar', { temporary: true }], ['tab', { temporary: false }]], [[[TS(1)], { temporary: true }]]],
-    'create and delete hand temporary to the window, and a temporary create the window refuses comes back refused with its reason');
+    'create and delete hand temporary to the window, and when the window turns down a temporary create, the refusal and its reason come back');
 
-    /* The window: a temporary create is armed, a sidebar one refused; a temporary delete only for what Agent Plus holds,
-       with the scratch folder, as every delete takes it; the hourglass goes on the tab's title after the other marks; Claude Code's own list leaves
-       temporary conversations out; the source lists 'temporary'. */
     const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
     const create = (() => { const a = ext.indexOf('    create: async (where, { temporary: temp = false } = {}) => {'); return a < 0 ? '' : ext.slice(a, ext.indexOf('\n    },\n', a)); })();
     const remove = (() => { const a = ext.indexOf('    remove: async (ids, { temporary: temp = false } = {}) => {'); return a < 0 ? '' : ext.slice(a, ext.indexOf('\n    },\n', a)); })();
@@ -17188,10 +17172,10 @@ const repo = path.join(__dirname, '..');
       /temporary\.isTemporary\(String\(e\.id \|\| e\.sessionId \|\| ''\)\)/.test(ext), /makeTemporary: \(id\) => temporary\.register\(id, 'supervisor'\)/.test(ext),
       /onDidChangeTemporary\(/.test(ext)],
     [true, true, true, true, true, true, true],
-    'the window arms a temporary create and refuses one in the sidebar, deletes as temporary only what Agent Plus holds as temporary, with its scratch folder, '
-      + 'marks the tab of a new temporary panel and registers it on its id, setting the title once, leaves temporary conversations out of Claude Code\'s own list, '
-      + 'registers a supervisor\'s temporary open, and redraws when Agent Plus\'s temporary conversations change');
-    /* In a child process: the source requires vscode, which a stub stands in for. */
+    'the window arms a temporary create and refuses one in the sidebar; deletes as temporary only what Agent Plus holds as temporary, with its scratch folder; '
+      + 'marks the tab of a new temporary panel, setting the title once, and registers it on its id; leaves temporary conversations out of Claude Code\'s own list; '
+      + 'registers a supervisor\'s temporary open; and redraws when Agent Plus\'s temporary conversations change');
+    /* In a child process, with a stub for the vscode module the source requires. */
     const vstub = path.join(root, 'temp-vscode-stub.js');
     fs.writeFileSync(vstub, 'module.exports = { TabInputWebview: class { constructor(v) { this.viewType = v; } } };');
     const fscript = `
@@ -17210,8 +17194,6 @@ const repo = path.join(__dirname, '..');
     eq(fgot, [true, false, false, false],
       'the Claude Code source lists \'temporary\', with its session list and in every mode, while this extension takes temporary creates and deletes');
 
-    /* A supervisor's open with temp: registered by 'supervisor' when --temp is on the command line, and refused for any
-       other action. */
     const tdir = path.join(root, 'temp-relay'), ttr = path.join(root, 'temp-relay-transcripts');
     fs.mkdirSync(path.join(tdir, 'relay'), { recursive: true });
     fs.mkdirSync(ttr, { recursive: true });

@@ -590,9 +590,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
   /* Agent Plus's Conversations entry lists the conversations waiting for the user to approve something or answer last
      in its hover, under this heading. */
   const WAITS_HEAD = 'Waiting for you to approve something or answer:';
-  /* In the window of `p`, how many conversations Agent Plus counts in the status bar as needing the user, as `n`, read
-     from the entry's text ("2 conversations need you"), whichever group of its hover lists each one; null while it
-     counts none. `waits` is how many of them the hover lists under WAITS_HEAD, those waiting for an approval or an
+  /* What Agent Plus's status bar entry counts in the window of `p`, or null while it counts none. `n` is the number of
+     conversations it says need the user, read from its text ("2 conversations need you") whichever group of its hover
+     lists each one. `waits` is how many of them the hover lists under WAITS_HEAD, those waiting for an approval or an
      answer besides their plan's questions: Agent Plus lists a conversation that waits only on its plan's questions
      under another heading. VS Code puts the entry's hover after its text in the entry's aria-label, one line for each
      conversation, with "and N more" after the tenth. */
@@ -609,8 +609,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     const waits = more ? group.length - 1 + Number(more[1]) : group.length;
     return { n: Number(total[1]), waits, text, label };
   }, WAITS_HEAD).catch(() => undefined);
-  /* Whether count `c` (needCount) has no conversation waiting for an approval or an answer besides its plan's questions;
-     the entry's total counts those questions whether or not the conversation waits. */
+  /* Not `n`: the entry's total counts a conversation's plan questions whether or not the conversation waits. */
   const notWaiting = (c) => !c || !c.waits;
   /* The status bar entry needCount reads. */
   const needEntry = async (p = page) => p.locator('.statusbar-item[id$="agentPlus.conversations"]').first();
@@ -883,10 +882,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
   const envelopeBetween = (p) => !!p && p.unread;
   /* ── the conversation's page ── */
   let conv = null;
-  /* A conversation's page, by its first message; or, once a long conversation's page no longer renders its first
-     messages, by the session id in the page's address, with at least one message of the user's drawn and its message
-     box on screen: a page VS Code keeps hidden for a tab it has closed has the same address and draws nothing. A page
-     whose address names another session is never taken: a supervisor's page can quote this conversation's first
+  /* A conversation's page, by its first message; or, once a long conversation's page stops rendering its first
+     messages, by the session id in the page's address once the page has drawn at least one of the user's messages and
+     its message box is on screen: a page that VS Code keeps hidden after its tab closes has the same address and draws
+     nothing. A page whose address names another session is never taken: a supervisor's page can quote this conversation's first
      message in a notice. */
   const conversation = (t, ms = 90000) => frameWhere((q) => {
     const named = new URLSearchParams(location.search).get('session');
@@ -1401,7 +1400,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           try { return fs.readFileSync(transcriptOf(tab0), 'utf8').split(JSON.stringify(text).slice(1, -1)).length - 1; } catch (_) { return 0; }
         }, 30000, 500);
         check(!!got && got.outcome === 'submitted' && JSON.stringify(seen) === JSON.stringify([[false, 'ready'], [true, 'direct']]) && arrived >= 1,
-          'a message for a conversation is handed to it by its panel only after the panel said it was ready and the host said go; it arrives with its line break', { got, seen, arrived });
+          'a message for a conversation is handed to it by its panel only once the panel has said it is ready and the host has said go, and it arrives with its line break', { got, seen, arrived });
         check(await inputOf(conv) === '' && await inputOf(side) === 'my own words ', 'its input is empty again, and what the user was typing in the panel beside it is untouched',
           { here: await inputOf(conv), beside: await inputOf(side) });
         await page.keyboard.type('and more');
@@ -1421,7 +1420,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const draftGot = await deliver(intoDraft);
         const draftArrived = await until(() => count(intoDraft), 30000, 500);
         check(!!draftGot && draftGot.outcome === 'submitted' && draftArrived >= 1 && await inputOf(conv) === 'half a sentence',
-          'a message for a conversation whose input holds the user\'s draft is sent all the same, and the draft is left as it was',
+          'a message for a conversation whose input holds the user\'s draft is sent all the same, and the draft stays in the input',
           { got: draftGot, input: await inputOf(conv), arrived: draftArrived });
         await page.keyboard.press('ControlOrMeta+a');
         await page.keyboard.press('Delete');
@@ -1485,8 +1484,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       return null;
     }, what).catch(() => null);
 
-    /* While a turn runs, the message waits in the panel's queue, as one the user types then does, and reaches the
-       model once that turn is over. Whatever the user has started typing stays in the input. */
+    /* While a turn runs, the message waits in the panel's queue, as a message the user types during a turn does, and
+       reaches the model once that turn is over. Whatever the user has started typing stays in the input. */
     await step('a message handed over while a turn runs', async () => {
       if (!conv) throw new Error('the conversation did not open');
       const text = 'While you are at it, check the eviction count too.';
@@ -1514,8 +1513,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       await clearInput(conv);
     });
 
-    /* A panel whose session's send() has another shape, as after a Claude Code update that changed it, types the
-       message into the input and sends it, as before; then a draft in the input refuses it. */
+    /* A panel whose session's send() has another shape, as a Claude Code update can give it, types the message into
+       the input and sends it. */
     await step('a message typed when the panel cannot hand it over', async () => {
       if (!conv) throw new Error('the conversation did not open');
       if (!await inSession(conv, 'shadow')) throw new Error('the panel\'s session was not found');
@@ -1530,13 +1529,13 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         finally { seen = await call('const s = globalThis.__cceTestAnswers || []; if (globalThis.__cceTestAnswersBack) globalThis.__cceTestAnswersBack(); return s;'); }
         const arrived = await until(() => arrivedIn(tab0, text), 30000, 500);
         check(!!got && got.outcome === 'submitted' && JSON.stringify(seen) === JSON.stringify([[false, 'ready'], [true, '']]) && arrived >= 1 && await inputIn(conv) === '',
-          'with a send() of another shape the panel types the message into the input and Enter sends it', { got, seen, arrived });
+          'with a send() whose shape the page does not recognize, the panel types the message into the input and Enter sends it', { got, seen, arrived });
         await conv.locator(SUP_INPUT).first().click();
         await page.keyboard.type('half a sentence');
         const refused = await handTo(tab0, 'Not beside a draft.');
         check(!!refused && refused.outcome === 'notReceived' && /^the message input already had text in it/.test(refused.reason || '')
           && await inputIn(conv) === 'half a sentence' && arrivedIn(tab0, 'Not beside a draft.') === 0,
-          'and then a draft in the input refuses the message, with the reason, and is left as it was', { got: refused, input: await inputIn(conv) });
+          'and then, with a draft in the input, the message is refused with the reason and the draft is left as it was', { got: refused, input: await inputIn(conv) });
       } finally {
         await inSession(conv, 'unshadow');
         await clearInput(conv);
@@ -1577,7 +1576,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         && en.href === `vscode://xnervwang.claude-code-plus/open?session=${lead.id}&source=claude-code` && !en.text.includes('Sent by the supervisor')
         && en.text.includes('Check the retry delay once more.') && en.stamp && en.bar === 'rgb(192, 132, 252)'
         && JSON.stringify(en.shaded) === JSON.stringify(['Look at the cache first. (the supervisor\'s arrangement)']),
-      'the panel draws a badge naming the supervisor in place of its line, in English with VS Code\'s display language in English, with the time in front, a purple bar, and the supervisor\'s own sentence shaded', en);
+      'the panel draws a badge naming the supervisor in place of its line, in English as VS Code\'s display language is English here; the time comes first, the bar is purple and the supervisor\'s own sentence is shaded', en);
       await shot('supervisor-badge-english');
       const setLang = (v) => call(`await vscode.workspace.getConfiguration('claudeCodePlus').update('supervisorBadgeLanguage', arg === null ? undefined : arg, vscode.ConfigurationTarget.Global); return true;`, v);
       try {
@@ -1588,16 +1587,16 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         await shot('supervisor-badge-chinese');
       } finally { await setLang(null); }
       check(!!await until(async () => { const b = await badgeOf(); return b && b.lang === 'en'; }, 20000, 500), 'and back in English once the setting is auto again', await badgeOf());
-      /* The link goes to Agent Plus's openConversation, which brings the conversation forward where a tab shows it. */
+      /* The link goes to Agent Plus's openConversation, which brings forward the tab that shows the conversation. */
       await exec('claude-vscode.editor.open', lead.id);
       if (!await conversation(lead, 60000)) throw new Error('the supervisor\'s conversation did not open');
       await exec('claude-vscode.editor.open', tab0.id);
       conv = await conversation(tab0, 30000) || conv;
-      /* A panel narrower than the badge's room hides the link, and then the badge itself is what opens the supervisor. */
+      /* A panel too narrow for the link hides it, and then the badge itself opens the supervisor. */
       const link = conv.locator('[data-cce-sup-open]').last(), wide = await link.isVisible().catch(() => false);
       await (wide ? link : conv.locator('[data-cce-sup-badge]').last()).click();
       const opened = await until(async () => (await claudeTabs()).find((x) => x.active && titled(x.label, lead.title)), 30000, 500);
-      check(!!opened, `a click on the badge's ${wide ? 'link' : 'badge, as the panel is too narrow for the link,'} opens the supervisor's conversation`, opened || await claudeTabs());
+      check(!!opened, `a click on the ${wide ? 'badge\'s link' : 'badge, as the panel is too narrow for the link,'} opens the supervisor's conversation`, opened || await claudeTabs());
       if (opened) await call('const t = vscode.window.tabGroups.activeTabGroup.activeTab; if (t) await vscode.window.tabGroups.close(t); return true;');
       await exec('claude-vscode.editor.open', tab0.id);
       conv = await conversation(tab0, 30000) || conv;
@@ -1622,7 +1621,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const whole = await until(async () => { const f = await foldOf(); return f && !f.capped && !f.more && f; }, 20000, 500);
         check(!!whole, 'with claudeCodePlus.longSupervisorMessages set to showAll it is drawn whole at once, with no Show more', whole || await foldOf());
       } finally { await setFold(null); }
-      check(!!await until(async () => { const f = await foldOf(); return f && f.capped && f; }, 20000, 500), 'and folded again once the setting is back to fold', await foldOf());
+      check(!!await until(async () => { const f = await foldOf(); return f && f.capped && f; }, 20000, 500), 'and with fold set again, it is folded behind Show more', await foldOf());
     });
 
     await step('the dots on a tab', async () => {
@@ -3584,9 +3583,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       }
     });
 
-    /* A supervisor moves the conversations it leads to another conversation when the user asks it to there, with a notice
-       in between: the other conversation becomes their supervisor and lead, and they leave the first one's list. A move
-       that names a notice as the user's message is refused. */
+    /* When the user, typing in a supervisor's conversation, asks it to move the conversations it leads to another
+       conversation, it moves them: the other conversation becomes their supervisor and lead, and they leave the first
+       one's list. A move that names a notice as the user's message is refused. */
     await step('a supervisor moving conversations to another', async () => {
       const { moveBy: sup, moveOne: one, moveTwo: two, moveTo: to } = LIST_THREADS;
       fakeHome.writeThreads(profile.home, profile.folder, [sup, one, two, to]);
@@ -3619,7 +3618,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           && said.includes(`Move ${one.title} and ${two.title}`) && JSON.stringify((table[to.id] || { manages: [] }).manages) === JSON.stringify([one.id, two.id])
           && !table[sup.id] && leads[one.id] && leads[one.id].lead === to.id && leads[two.id] && leads[two.id].lead === to.id,
         'when the user asks for it there, with a notice before the call, a supervisor moves the conversations it leads to another conversation, which becomes '
-          + 'their supervisor and lead, and the first supervisor\'s list no longer has them', { said, table, leads: [leads[one.id], leads[two.id]] });
+          + 'their supervisor and lead, and they are off the first supervisor\'s list', { said, table, leads: [leads[one.id], leads[two.id]] });
         await shot('supervisor-moved');
       } finally {
         st.setManaged(sup.id, [], {}, { dir: dataDir });
@@ -3652,7 +3651,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const supT = Object.assign({ folder: profile.folder }, sup), seenT = Object.assign({ folder: profile.folder }, seen);
       const ledT = Object.assign({ folder: profile.folder }, led);
       const tabOf = (t) => async () => (await claudeTabs()).find((x) => titled(String(x.label || '').replace(TRAILING_MARKS, ''), t.title));
-      /* The Answer view's page while it shows that question, with what its box holds and the line above the box. */
+      /* The Answer view's page once it shows that question. */
       const answerShows = (ms) => frameWhere((q) => {
         const m = document.getElementById('main'), quest = document.getElementById('question');
         return !!m && m.style.display === 'flex' && !!quest && quest.textContent === q && !!document.getElementById('text');
@@ -3696,7 +3695,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const again = await sv.run(supT, ['--draft', led.id, '2'], 'From main.');
         const now = await said(f);
         check(again.startsWith('Not drafted: ') && now.text === OWN && now.hint === '' && !sv.holds(ledT, 'From main.'),
-          'once the user has typed their own answer there, a later --draft is not drafted and the box keeps what they typed', { again, now });
+          'once the user has typed their own answer there, the script answers a later --draft with "Not drafted" and the box keeps what they typed', { again, now });
         await f.locator('#text').fill('');
       } finally {
         st.setManaged(sup.id, [], {}, { dir: dataDir });
@@ -3765,14 +3764,12 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       await shot('agent-plus-list-deleted');
     });
 
-    /* A temporary conversation (src/temporary.js): with the hourglass of Agent Plus's New bar pressed, New in tab starts
+    /* A temporary conversation (src/temporary.js). With the hourglass of Agent Plus's New bar pressed, New in tab starts
        a conversation whose tab title starts with the hourglass. Once its first message gives it a session id, Agent Plus
        holds it as temporary, and Agent Plus's session list does not show it. Claude Code's own list leaves it out each
-       time it is built (src/temporary.js), but the list of the window that started it keeps the row it already has until
-       then, so that list is not checked here. Claude Code Plus starts one only in a tab, so New in sidebar is greyed out
-       while the hourglass is pressed. Closed, Agent Plus's
-       notification offers Delete Now, which has this extension delete its transcript, the folder beside it and its
-       scratch session folder, and nothing else. */
+       time it is built, but in the window that started it, the list keeps the row it already has until then, so that
+       list is not checked here. Claude Code Plus starts one only in a tab, so New in sidebar is greyed out
+       while the hourglass is pressed. Closed, Agent Plus's notification offers Delete Now. */
     await step('a temporary conversation', async () => {
       const ap = (body, arg) => call(`const ap = vscode.extensions.getExtension('xnervwang.agent-plus').exports.agentPlus; ${body}`, arg);
       const projects = path.dirname(transcriptOf({ id: 'x' }));
@@ -3814,7 +3811,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       fs.writeFileSync(path.join(scratch, 'outline.md'), '# Outline\n');
       const beside = path.join(projects, id);
       const others = transcripts().filter((n) => n !== `${id}.jsonl`);
-      /* Agent Plus shows its notification in the window that closed the conversation, once that window has the focus. */
+      /* Agent Plus shows the notification in the window that closed the conversation. */
       check(await focusWindow(), 'the window has the focus, which Agent Plus needs before it shows a notice', { focused: await focused() });
       const closed = await call(`const t = vscode.window.tabGroups.all.flatMap((g) => g.tabs).find((x) => x.input && x.input.viewType === ${JSON.stringify(PANEL_VIEW)} && x.label.startsWith('⏳ '));
         if (t) await vscode.window.tabGroups.close(t); return !!t;`);
@@ -3834,7 +3831,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       }, 60000, 2000);
       check(!!gone, 'Delete Now has this extension delete its transcript, the folder beside it and its scratch session folder', left());
       check(others.every((n) => fs.existsSync(path.join(projects, n))), 'and no other conversation\'s transcript', others.filter((n) => !fs.existsSync(path.join(projects, n))));
-      check(!!await until(() => ap('return ap.isTemporary("claude-code", arg) === false;', id), 10000, 500), 'and Agent Plus holds it as temporary no more', { id });
+      check(!!await until(() => ap('return ap.isTemporary("claude-code", arg) === false;', id), 10000, 500), 'and Agent Plus stops holding it as temporary', { id });
     });
 
     /* A conversation another VS Code window shows, in this window's Agent Plus session list. A copy of its transcript
@@ -4594,10 +4591,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             }
           }
           await shot('steward-actions');
-          /* A second supervisor: a conversation a supervisor manages cannot become one, so the first supervisor unticks
-             it first. Its own panel is then free: the first supervisor's box is greyed there, since no supervisor can be
-             managed, and ticking another conversation makes it a supervisor. In the first supervisor's panel its row then
-             shows one crown, and the other rows none. */
+          /* A second supervisor: the first supervisor unticks the conversation first. Its own panel is then free: the
+             first supervisor's box is greyed there, since no supervisor can be managed, and ticking another
+             conversation makes it a supervisor. In the first supervisor's panel its row then shows one crown, and the
+             other rows none. */
           await exec('claude-vscode.editor.open', front.id);
           const targetBox = frame.locator(`input[data-id="${target.id}"]`).first();
           await until(async () => { const h = await header(); return h && h.includes(front.title.slice(0, 20)) && await targetBox.isVisible().catch(() => false); }, 30000, 500);
@@ -4713,8 +4710,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     } });
 
     /* A conversation another supervisor manages cannot make itself a supervisor: its own panel greys out every control
-       that changes a list and says who manages it and the ways out, and a click there writes nothing. Once that
-       supervisor unticks it, its panel is free and a tick makes it a supervisor. */
+       that changes a list and says who manages it and how it can become a supervisor; a click there writes nothing.
+       Once that supervisor unticks it, its panel is free and a tick makes it a supervisor. */
     await step('a managed conversation in its own Supervisor panel', async () => {
       const S = threads[0], M = threads[1], X = threads[2];
       const dataDir = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras');
@@ -4749,11 +4746,11 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         check(!!locked && locked.boxes.length > 0 && locked.boxes.every((b) => b.off) && locked.acts.length === 2 && locked.acts.every(Boolean)
           && new RegExp(`^This conversation is managed by ${S.title.slice(0, 20).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(locked.line)
           && /so it cannot be a supervisor/.test(locked.line) && /untick it in the Supervisor panel of that supervisor, or ask a supervisor, in its own conversation, to move conversations to it\./.test(locked.line),
-        'in the managed conversation\'s own panel every box, both switches, Select all and Clear are greyed, and a line names who manages it and the two ways out', locked);
+        'in the managed conversation\'s own panel every box, both switches, Select all and Clear are greyed, and a line names who manages it and says how it can become a supervisor', locked);
         await shot('steward-managed-locked');
         await f.locator(`input[data-id="${X.id}"]`).first().click({ force: true, timeout: 3000 }).catch(() => {});
         await sleep(2500);
-        check(!table()[M.id] && listOf(S.id).includes(M.id), 'a click in its panel makes it no supervisor and leaves it on the other\'s list', table());
+        check(!table()[M.id] && listOf(S.id).includes(M.id), 'a click in its panel does not make it a supervisor and leaves it on the other\'s list', table());
         f = await panelFor(S);
         await (await box(f, M.id)).click();
         check(!!await until(() => !listOf(S.id).includes(M.id), 10000, 300), 'the supervisor unticks it', table()[S.id] || null);
@@ -4762,7 +4759,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         check(!!free && !free.line && free.boxes.some((b) => b.id === X.id && !b.off) && free.acts.every((on) => !on),
           'once no supervisor manages it, its panel is free', free);
         if (free) await (await box(f, X.id)).click();
-        check(!!await until(() => listOf(M.id).includes(X.id), 10000, 300), 'and a tick there makes it a supervisor of that conversation', table()[M.id] || null);
+        check(!!await until(() => listOf(M.id).includes(X.id), 10000, 300), 'and a tick in its own panel makes it that conversation\'s supervisor', table()[M.id] || null);
       } finally {
         for (const t of [M, S]) {
           try {
@@ -5105,11 +5102,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
 
     /*
      * A reply's context share and cost, through a reload (src/reply-figures.js, src/page/77-kept-figures.js). Two turns
-     * are run in the conversation, so that the first reply is frozen behind the second and the second is the newest when
-     * the window reloads. After the reload both show what they showed before, the newest one included, though the
-     * figures the page works out for it after a reload start their cost from nothing. Every reply the page did not watch
-     * being written - those of the test's own transcript, written before any page - still shows no figures, and every
-     * reply kept shows exactly what its conversation's file holds.
+     * are run in the conversation, so that when the window reloads the first reply is frozen behind the second, which is
+     * the newest. Every reply the page did not watch being written, such as those of the test's own transcript, still
+     * shows no figures, and every reply kept shows exactly what its conversation's file holds.
      */
     await step('reply figures through a reload', async () => {
       const kept = path.join(profile.user, 'User', 'globalStorage', 'xnervwang.claude-code-plus', 'reply-figures', tab0.id + '.json');
@@ -5133,7 +5128,6 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         }
         return null;
       };
-      /* Each reply on the page, as the uuid of the message its first marked row belongs to and the figures on that row. */
       const onPage = (f) => f.evaluate(() => {
         /* The page keeps a stamp's parts together with no-break spaces and word joiners (35-marks.js breakable). */
         const joiner = String.fromCharCode(0x2060);
@@ -5172,7 +5166,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         if (!await until(() => status() === 'idle', 30000, 300)) note('the conversation was still ' + status() + ' 30 s after "' + text + '" was answered');
         ids.push(id);
         /* The next message waits until the reply shows its figures, as a reader's would. A turn of the fake model is over
-           within a sweep or two, and a reply that no sweep saw as the newest shows no figures in any case. */
+           within a sweep or two, and a reply that was never the newest when a sweep ran shows no figures in any case. */
         if (!await until(async () => /ctx \d+%/.test(await shownFor(conv, id) || ''), 15000, 300)) note('the reply to "' + text + '" showed no figures within 15 s');
       }
       const [first, second] = ids;
@@ -5182,7 +5176,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         'the figures of both replies are written to the conversation\'s file once their turns end, and both show them',
         { before, file: written ? written.filter((r) => ids.includes(r[0])) : keptRows() });
       const fileSays = (id) => { const r = (written || []).find((x) => x[0] === id); return r ? label(r) : null; };
-      check(fileSays(first) === before.first && fileSays(second) === before.second, 'and the file holds exactly what they show',
+      check(fileSays(first) === before.first && fileSays(second) === before.second, 'and the conversation\'s file holds exactly the figures they show',
         { before, file: { first: fileSays(first), second: fileSays(second) } });
 
       await reloadAndWait(tab0);
@@ -5193,7 +5187,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         return a.first === before.first && a.second === before.second && a;
       }, 30000, 500) || { first: await shownFor(conv, first), second: await shownFor(conv, second) };
       check(after.first === before.first, 'after a reload, a reply frozen behind a newer one still shows its figures', { before: before.first, after: after.first });
-      /* The cost the panel itself has after the reload, which the newest reply's kept figures stand in for. */
+      /* The panel's own cost after the reload. The newest reply shows its kept figures instead. */
       const liveCost = await conv.evaluate(() => {
         const el = document.querySelector('[data-testid="assistant-message"]');
         let x = null;
@@ -5204,14 +5198,14 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         }
         return null;
       }).catch(() => null);
-      check(after.second === before.second, 'and so does the newest one, with its cost', { before: before.second, after: after.second, liveCost });
-      if (liveCost !== 0) note('after the reload the panel\'s own cost was ' + liveCost + ', not 0, so the newest reply\'s kept cost was not what made the difference');
+      check(after.second === before.second, 'after the reload the newest reply shows its figures too, with its cost', { before: before.second, after: after.second, liveCost });
+      if (liveCost !== 0) note('after the reload the panel\'s own cost was ' + liveCost + ', not 0, so the check of the newest reply cannot tell its kept cost from the panel\'s');
       const rows = keptRows(), shown = await onPage(conv);
       const strays = shown.filter((x) => { const r = rows.find((y) => y[0] === x.uuid); return (r ? label(r) : '') !== x.figures; });
       const unkept = shown.filter((x) => !rows.some((y) => y[0] === x.uuid));
       const ownFirst = records().find((r) => r.type === 'assistant' && typeof r.uuid === 'string');
       check(!strays.length && unkept.length > 0 && !!ownFirst && unkept.some((x) => x.uuid === ownFirst.uuid),
-        'every reply shows exactly the figures kept for it, and a reply from before any were kept - the transcript\'s own - still shows none',
+        'every reply shows exactly the figures kept for it, and a reply from before any were kept, the transcript\'s own, still shows none',
         { strays, unkept: unkept.length, ownFirst: ownFirst && ownFirst.uuid, replies: shown.length });
       await shot('reply-figures-after-reload');
     });
@@ -6450,7 +6444,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const early = 'Please also run the integration tests.';
         const waitW = await sendAs(W, early);
         check(toldHand && /^Sent: /.test(stillSent) && /^Not sent: "[^"]*" is being handed over from .* to you; send it nothing until a notice says you lead it\.$/.test(waitW) && !sv.holds(M, early),
-          'the old lead is told to hand the conversation over and stays the lead until it has, so its messages still go through; the new lead\'s messages are refused until a notice tells it that it leads the conversation',
+          'until the old lead has handed the conversation over as told, it stays the lead and its messages go through, and the new lead\'s messages are refused until a notice says it leads',
           { toldHand, stillSent, waitW });
 
         /* L's hand-over note reaches M first, with a line the window writes naming both; then W leads M, in the next lead
@@ -7920,7 +7914,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         check(!!firstB && firstB.allOff && /^Reload the window first: it runs an earlier build of Claude Code Plus than the one now installed/.test(firstB.why)
           && !table()[P.id] && !!lineB && lineB.button
           && /^This window runs an earlier build of Claude Code Plus than the one now installed, so ticks made here cannot be saved and the boxes are greyed out\./.test(lineB.text),
-          'window B, still on the earlier build, greys out the boxes of its Supervisor panel once A runs the installed one, each saying why on hover, and says so in one line with a Reload Window button',
+          'window B, still on the earlier build, greys out the boxes of its Supervisor panel once A runs the installed one, with the reason on hover and in one line beside a Reload Window button',
           { box: firstB || (panelB && await boxB(panelB)), saved: table()[P.id] || null, line: lineB });
         await (async () => { await pageB.screenshot({ path: path.join(shotsDir, `${String(++shotNo).padStart(2, '0')}-steward-replaced-window-b.png`) }).catch(() => {}); })();
 

@@ -4,10 +4,11 @@
 
 'use strict';
 /*
- * Usage: node test/send-shape.js <path to webview/index.js>. Checks that the panel's session still has the send() that
- * src/page/91-direct-send.js hands a message to: the method is read out of the bundle and given to the sendShape the page
- * itself runs on it. Exits 1 when there is no such method, more than one, or one of another shape. The page then types
- * such a message into the input and sends it, which still works but no longer leaves the user's draft alone.
+ * Usage: node test/send-shape.js <path to webview/index.js>. Checks that the panel's session has the send() that
+ * src/page/91-direct-send.js hands a message to: it reads the method out of the bundle and runs on it the same sendShape
+ * the page runs. Exits 1 if the bundle has no such method or more than one, or if its one method has another shape. The
+ * page then types
+ * such a message into the input and sends it, which works but does not leave the user's draft alone.
  */
 const fs = require('fs');
 const { sendShape } = require('../src/page/91-direct-send.js');

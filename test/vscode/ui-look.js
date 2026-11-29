@@ -786,9 +786,8 @@ const STEPS = [
   {
     name: 'conversation', features: ['timestamps', 'reply-figures', 'user-messages', 'navigation', 'self-check', 'dot-background'],
     expect: 'A conversation in an editor tab with its tool rows shown (rows headed Bash, Read, Edit, Write and the like, with IN '
-      + 'and OUT boxes). Each of your own messages is a box with a blue bar down its left edge and a faint blue tint over the '
-      + 'box, its text easy to read, and starts with a date and '
-      + 'time. Every row of a reply starts with a small grey date and time: a thinking row, a text row, and each tool row, where '
+      + 'and OUT boxes). Each of your own messages starts with a date and time and appears in a box with a blue bar down '
+      + 'its left edge. The box has a faint blue tint, and the text is easy to read against it. Every row of a reply starts with a small grey date and time: a thinking row, a text row, and each tool row, where '
       + 'the time is the tool\'s start and end joined by an arrow, on a line of its own above the tool\'s name. The first row of '
       + 'each reply also shows, after its time, how long the turn had taken, the model and its effort (for example "22s . '
       + 'opus-5-5 xhigh"). A narrow column of buttons runs down the right edge and covers no letters. No warning banner from '
@@ -1206,9 +1205,8 @@ const STEPS = [
   },
   {
     name: 'user-color', features: ['user-messages'],
-    expect: 'The bar and the faint blue tint are back on your messages, and the text of your own messages is now light green, '
-      + 'still easy to read on the tint; the replies keep their '
-      + 'usual colors.',
+    expect: 'Your messages have their bar and faint blue tint back. Their text is now light green and still easy to read on the '
+      + 'tint. Replies keep their usual colors.',
     unchanged: 'The same messages and rows in the same place.',
     act: async (d) => { await setting(d, 'claudeCodePlus.userMessageColor', '#90EE90'); await d.sleep(2000); await demoAt(d, CSV); return d.editor(); },
     undo: async (d) => { await setting(d, 'claudeCodePlus.userMessageColor', undefined); await d.sleep(1500); },
@@ -1267,8 +1265,7 @@ const STEPS = [
       + (LINUX ? 'A small, hollow green ring appears at the top right of the demo conversation\'s logo. No turn '
         + 'is running, but the command the conversation left detached is still running. '
         : 'The demo conversation\'s logo has no dot: nothing runs. ')
-      + 'No other logo has a dot, and no row has an envelope or a crown: Agent Plus counts replies older than its record '
-      + 'of this folder as read, and none has come since. None of the sessions run in the background ("' + BACKGROUND_TITLE + '", "' + PRINT_TITLE
+      + 'No other logo has a dot, and no row has an envelope or a crown. None of the sessions run in the background ("' + BACKGROUND_TITLE + '", "' + PRINT_TITLE
       + '", "' + PROBE_TITLE + '", "' + DAEMON_TITLE + '") is listed. A RECENTLY CLOSED band, folded or open, holds "Add '
       + 'a dry-run flag to the cleanup script", whose tab an earlier step closed, and that conversation\'s own row has a solid grey '
       + 'stripe at its start. An ACCOUNT & USAGE band may sit at the top; a later step looks at it.',
@@ -1406,8 +1403,7 @@ const STEPS = [
     expect: 'Claude Code\'s own session list in the side bar, its icon back in the Activity Bar. The list omits the '
       + 'session titled "' + BACKGROUND_TITLE + '" started with claude --bg, the session titled "' + PRINT_TITLE
       + '" started with claude -p, the session titled "' + PROBE_TITLE + '" that a conversation started with claude -p from Bash, '
-      + 'and the Claude Code daemon session titled "' + DAEMON_TITLE + '". Their '
-      + 'transcripts are in the same folder as those of the listed conversations.',
+      + 'and the Claude Code daemon session titled "' + DAEMON_TITLE + '".',
     unchanged: 'The editor shows the same conversation as before.',
     act: async (d) => { await sessionList(d); await d.away(); return d.sidebar(); },
   },
@@ -1504,16 +1500,17 @@ const STEPS = [
      extra tabs and takes the crown off the first tab, which is the state the work-plan step starts from. */
   {
     name: 'steward-relayed', features: ['steward-send', 'supervisor-badge'],
-    expect: 'The conversation "Why does the nightly export skip archived rows?" is in front. Its last message from you was passed '
-      + 'on by its supervisor, the demo conversation "CSV export and budgets", and is drawn apart from your own: a purple bar '
-      + 'down its left edge and a faint purple tint, where your own messages have a blue bar and a faint blue tint of about the same strength, '
-      + 'their text as easy to read as the supervisor message\'s. Its first row has the time on the '
-      + 'left, then a rounded purple badge reading a compass emoji and Instruction from supervisor CSV export and budgets, and an '
-      + 'underlined "Open supervisor" with an arrow pointing up and right beside it, all three on one row, the badge cut short with an '
-      + 'ellipsis if the title is too long for the row (the compass may be a box where no emoji font is installed); the line "Sent by the supervisor ..." that the message starts with is not '
-      + 'shown. Below that: "Please check the export query once more, then stop." and then "Compare it with the archived rows '
-      + 'first. (the supervisor\'s arrangement)" on a slightly lighter purple shade of its own. Nothing overlaps or is cut off; '
-      + 'the fake model\'s reply follows.',
+    expect: 'The conversation "Why does the nightly export skip archived rows?" is in front. This conversation\'s supervisor, '
+      + 'the demo conversation "CSV export and budgets", passed on the last message from you. Both the relayed message and your '
+      + 'own messages have a bar down the left edge and a faint tint across the message. The relayed message uses purple for '
+      + 'both; your own messages use blue. The two tints are about equally strong, and the text is easy to read on both. The '
+      + 'relayed message\'s first row shows the time on the left, then a rounded purple badge with a compass emoji followed by '
+      + '"Instruction from supervisor CSV export and budgets", then an underlined "Open supervisor" with an arrow pointing up '
+      + 'and right, all three on one row. If the title is too long for the row, the badge is cut short with an ellipsis. The compass may '
+      + 'appear as a box if no emoji font is installed. The opening line "Sent by the supervisor ..." is not shown. Below '
+      + 'that: "Please check the export query once more, then stop." and then "Compare it with the archived rows first. (the '
+      + 'supervisor\'s arrangement)" on a slightly lighter purple shade of its own. Nothing overlaps or is cut off; the fake '
+      + 'model\'s reply follows.',
     unchanged: null,
     act: async (d) => {
       for (const t of d.threads.slice(1)) { await d.exec('claude-vscode.editor.open', t.id); await d.sleep(1000); }
@@ -1577,10 +1574,10 @@ const STEPS = [
   },
   {
     name: 'steward-relayed-light', features: ['supervisor-badge', 'light-theme'],
-    expect: 'The same conversation in the light theme, at the usual width. The supervisor\'s message has a darker purple bar and a '
-      + 'very faint purple tint on the white background; the badge is pale purple with dark purple text, the "Open supervisor" '
-      + 'link dark purple, and the supervisor\'s marked sentence a slightly deeper purple shade. Everything reads clearly against '
-      + 'the light background.',
+    expect: 'The editor is back at its usual width and shows the same conversation in the light theme. The supervisor\'s '
+      + 'message has a darker purple bar and a very faint purple tint on the white background; the badge is pale purple '
+      + 'with dark purple text, the "Open supervisor" link dark purple, and the supervisor\'s marked sentence a slightly '
+      + 'deeper purple shade. Everything reads clearly against the light background.',
     unchanged: 'The messages and the layout, apart from the colours.',
     act: async (d) => {
       await theme(d, 'Default Light Modern');
@@ -2047,9 +2044,9 @@ const STEPS = [
   },
   {
     name: 'steward-moved', features: ['steward-transfer'],
-    expect: 'The Supervisor panel for the demo conversation, after you asked it in its own conversation to move "Why does the nightly export skip '
+    expect: 'The Supervisor panel is open for the demo conversation. In that conversation, you asked it to move "Why does the nightly export skip '
       + 'archived rows?" and "Add a dry-run flag to the cleanup script" to "Find where the retry delay for the inventory sync is set". Neither of the '
-      + 'two rows is ticked, and the box of "Find where the retry delay for the inventory sync is set" is greyed out, as a supervisor\'s is.',
+      + 'two rows is ticked, and the box of the conversation they were moved to is greyed out, as a supervisor\'s is.',
     unchanged: null,
     act: async (d) => {
       const [t3, t1, t2] = d.threads;
@@ -2094,7 +2091,8 @@ const STEPS = [
       const frame = await d.frameWhere(() => { const s = document.getElementById('suggested'), t = document.getElementById('text');
         return !!s && /^Suggested by supervisor /.test(s.textContent) && !!t && /--with-archived/.test(t.value); }, 20000);
       if (!frame) throw new Error('the Answer view did not show the suggestion');
-      /* The box takes an answer once Agent Plus counts the conversation as running, which its next list of them says. */
+      /* The box takes an answer once Agent Plus counts the conversation as running, which it does when the next list from
+         its source has it. */
       if (!await d.until(() => frame.evaluate(() => !document.getElementById('text').disabled && !document.getElementById('send').disabled).catch(() => false), 90000, 1000)) {
         throw new Error('the Answer view did not take answers for the open conversation');
       }
