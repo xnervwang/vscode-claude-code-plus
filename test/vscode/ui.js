@@ -1535,7 +1535,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     });
 
     /* A message a supervisor sent starts with the line naming it, which reaches the model; the panel draws a badge in
-       its place, in the language the user writes in (English here) or the one the setting names, and the badge's link
+       its place, in VS Code's display language (English here) or the one the setting names, and the badge's link
        opens the supervisor's conversation. */
     await step('a supervisor message drawn with its badge', async () => {
       if (!conv) throw new Error('the conversation did not open');
@@ -1564,17 +1564,17 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           stamp: h.hasAttribute('data-cce-ts'), bar: getComputedStyle(row).borderLeftColor, shaded: hl ? [...hl].map((r) => r.toString()) : [] };
       }).catch(() => null);
       const en = await until(async () => { const b = await badgeOf(); return b && b.stamp && b.shaded.length && b; }, 30000, 500) || await badgeOf();
-      check(!!en && en.steward === lead.id && en.lang === 'en' && en.full === `\u{1F9ED} Supervisor "${lead.title}" sent this for you` && en.open === 'Open supervisor ↗'
+      check(!!en && en.steward === lead.id && en.lang === 'en' && en.full === `\u{1F9ED} Instruction from supervisor ${lead.title}` && en.open === 'Open supervisor ↗'
         && en.href === `vscode://xnervwang.claude-code-plus/open?session=${lead.id}&source=claude-code` && !en.text.includes('Sent by the supervisor')
         && en.text.includes('Check the retry delay once more.') && en.stamp && en.bar === 'rgb(192, 132, 252)'
         && JSON.stringify(en.shaded) === JSON.stringify(['Look at the cache first. (the supervisor\'s arrangement)']),
-      'the panel draws a badge naming the supervisor in place of its line, in English for a conversation in English, with the time in front, a purple bar, and the supervisor\'s own sentence shaded', en);
+      'the panel draws a badge naming the supervisor in place of its line, in English with VS Code\'s display language in English, with the time in front, a purple bar, and the supervisor\'s own sentence shaded', en);
       await shot('supervisor-badge-english');
       const setLang = (v) => call(`await vscode.workspace.getConfiguration('claudeCodePlus').update('supervisorBadgeLanguage', arg === null ? undefined : arg, vscode.ConfigurationTarget.Global); return true;`, v);
       try {
         await setLang('chinese');
         const zh = await until(async () => { const b = await badgeOf(); return b && b.lang === 'zh' && b; }, 20000, 500);
-        check(!!zh && zh.full === `\u{1F9ED} 主管「${lead.title}」代你发送` && zh.open === '打开主管对话 ↗',
+        check(!!zh && zh.full === `\u{1F9ED} 主管「${lead.title}」的指示` && zh.open === '打开主管对话 ↗',
           'with claudeCodePlus.supervisorBadgeLanguage set to chinese the badge is in Chinese at once', zh || await badgeOf());
         await shot('supervisor-badge-chinese');
       } finally { await setLang(null); }
