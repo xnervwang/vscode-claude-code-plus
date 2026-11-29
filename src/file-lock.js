@@ -76,9 +76,22 @@ function rename(from, to) {
   }
 }
 
+/*
+ * The owner.json of the lock in `dir`, or null when there is none. A read Windows refuses for a moment is tried again,
+ * as a rename is. Taken for a lock without this owner, it made a holder put its lock back instead of releasing it, so
+ * the other windows waited for a lock nobody was using, and made writeLocked throw LockLost to a holder that still had
+ * the lock.
+ */
 function readOwner(dir) {
+  let text;
+  for (let i = 0; ; i++) {
+    try { text = fs.readFileSync(path.join(dir, OWNER), 'utf8'); break; } catch (e) {
+      if (!busy(e) || i >= RENAME_WAITS_MS.length) return null;
+      nap(RENAME_WAITS_MS[i]);
+    }
+  }
   try {
-    const d = JSON.parse(fs.readFileSync(path.join(dir, OWNER), 'utf8'));
+    const d = JSON.parse(text);
     if (!d || typeof d !== 'object' || typeof d.token !== 'string' || !d.token || !Number.isInteger(d.pid)
         || !Number.isFinite(d.at)) return null;
     return d;

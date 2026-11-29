@@ -17276,6 +17276,21 @@ const repo = path.join(__dirname, '..');
     const WORKER = `
       const L = require(${JSON.stringify(LOCK_SRC)}), fs = require('fs');
       const c = JSON.parse(process.argv[1]);
+      /* c.flaky: as Windows does now and then, every other open of an owner.json fails with EBUSY, so each read of one
+         fails once before it works. */
+      if (c.flaky) {
+        Object.defineProperty(process, 'platform', { value: 'win32' });
+        const real = fs.readFileSync, opens = new Map();
+        fs.readFileSync = function (p, ...rest) {
+          const k = String(p);
+          if (k.endsWith('owner.json')) {
+            const n = (opens.get(k) || 0) + 1;
+            opens.set(k, n);
+            if (n % 2) { const e = new Error('EBUSY: resource busy or locked, open ' + k); e.code = 'EBUSY'; throw e; }
+          }
+          return real.call(this, p, ...rest);
+        };
+      }
       const nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
       const waitFor = (f) => { while (!fs.existsSync(f)) nap(1); };
       const out = { logs: [], n: null };
@@ -17537,7 +17552,7 @@ const repo = path.join(__dirname, '..');
       const c = counter('lock-race', 0);
       const ROUNDS = 5;
       let single = 0;
-      const left = [];
+      const left = [], off = [];
       for (let k = 0; k < ROUNDS; k++) {
         fakeLock(c.f, { pid: dead, start: '1', token: require('crypto').randomBytes(8).toString('hex'), at: Date.now() });
         const ws = [0, 1].map((i) => worker({ file: c.f, ready: c.at(`ready-${k}-${i}`), go: c.at(`go-${k}`) }));
@@ -17545,10 +17560,23 @@ const repo = path.join(__dirname, '..');
         fs.writeFileSync(c.at(`go-${k}`), '');
         const rs = await Promise.all(ws.map((w) => w.done));
         if (rs.every((r) => !r.error) && rs.reduce((s, r) => s + tookOver(r).length, 0) === 1) single++;
+        else off.push({ k, logs: rs.map((r) => (r.logs || []).map((l) => l.replace(c.d, '<d>'))), errors: rs.map((r) => r.error || '') });
         left.push(...fs.readdirSync(c.d).filter((n) => n.includes('.lock')));
       }
       eq([single, readJson(c.f), left], [ROUNDS, { n: 2 * ROUNDS }, []],
-        `two waiters let go at once at a dead lock: in each of ${ROUNDS} rounds exactly one takes it over and the other waits for it, both additions count, and nothing moved aside is left`);
+        `two waiters let go at once at a dead lock: in each of ${ROUNDS} rounds exactly one takes it over and the other waits for it, both additions count, and nothing moved aside is left`
+          + (off.length ? `; the rounds that were not: ${JSON.stringify(off)}` : ''));
+    }
+
+    /* Windows refusing a read of owner.json for a moment. */
+    if (ps.alive(dead)) note(`process ${dead} ran again before a dead lock with refused reads could use its pid`);
+    else {
+      const c = counter('lock-flaky', 10);
+      fakeLock(c.f, { pid: dead, start: '1', token: 'cd'.repeat(8), at: Date.now() });
+      const r = await worker({ file: c.f, flaky: true, waitMs: 5000 }).done;
+      eq([r.error || '', r.n, tookOver(r).length, r.logs.filter((l) => /changed while/.test(l)), readJson(c.f), fs.readdirSync(c.d).filter((n) => n.includes('.lock'))],
+        ['', 11, 1, [], { n: 11 }, []],
+        'with every read of owner.json refused once before it works, as Windows does now and then, a dead lock is taken over once, the count is written, and the lock is released rather than put back');
     }
 
     /* A holder taken over for its age wakes up, tries to write, and releases. */
