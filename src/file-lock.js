@@ -18,7 +18,9 @@
  *
  * The directory is always moved aside to a name of its own before it is removed, by a waiter taking it over as by its
  * holder releasing it, and the remover then checks that it moved the lock it saw. Of two processes removing one lock,
- * only the one whose rename succeeds goes on, and a lock made in between is put back.
+ * only the one whose rename succeeds goes on, and a lock made in between is put back. On Windows two waiters have been
+ * seen to each remove the same dead lock and say they took it over, as if both renames had succeeded; mkdir still lets
+ * only one of them hold the lock that comes next.
  *
  * The wait blocks the extension host, which is what keeps the change and the read it is based on together, so fn has
  * to be synchronous. The wait is normally none; it is longest when a window stopped while holding the lock.

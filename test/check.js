@@ -17563,24 +17563,33 @@ const repo = path.join(__dirname, '..');
         'a lock whose pid runs now with another start, given to a later process, is taken over as from a holder that ended');
     }
 
-    /* Two waiters go for one dead lock at once. */
+    /* Two waiters go for one dead lock at once. On Windows both may move it aside and each say it took it over
+       (src/file-lock.js); each must then name the dead holder, and the additions must still both count. */
     if (ps.alive(dead)) note(`process ${dead} ran again before the race for a dead lock could use its pid`);
     else {
       const c = counter('lock-race', 0);
       const ROUNDS = 5;
-      let single = 0;
-      const left = [];
+      let fine = 0;
+      const left = [], off = [];
+      const gone = new RegExp(`process ${dead}, which held it, is no longer running`);
       for (let k = 0; k < ROUNDS; k++) {
         fakeLock(c.f, { pid: dead, start: '1', token: require('crypto').randomBytes(8).toString('hex'), at: Date.now() });
         const ws = [0, 1].map((i) => worker({ file: c.f, ready: c.at(`ready-${k}-${i}`), go: c.at(`go-${k}`) }));
         await until(() => [0, 1].every((i) => fs.existsSync(c.at(`ready-${k}-${i}`))), 10000);
         fs.writeFileSync(c.at(`go-${k}`), '');
         const rs = await Promise.all(ws.map((w) => w.done));
-        if (rs.every((r) => !r.error) && rs.reduce((s, r) => s + tookOver(r).length, 0) === 1) single++;
+        const took = rs.map((r) => tookOver(r));
+        const n = took[0].length + took[1].length;
+        if (rs.every((r) => !r.error) && (n === 1 || (win && n === 2))
+            && took.every((t) => t.length <= 1 && t.every((l) => gone.test(l)))) fine++;
+        else off.push({ k, logs: rs.map((r) => (r.logs || []).map((l) => l.replace(c.d, '<d>'))), errors: rs.map((r) => r.error || '') });
         left.push(...fs.readdirSync(c.d).filter((n) => n.includes('.lock')));
       }
-      eq([single, readJson(c.f), left], [ROUNDS, { n: 2 * ROUNDS }, []],
-        `two waiters let go at once at a dead lock: in each of ${ROUNDS} rounds exactly one takes it over and the other waits for it, both additions count, and nothing moved aside is left`);
+      eq([fine, readJson(c.f), left], [ROUNDS, { n: 2 * ROUNDS }, []],
+        `two waiters let go at once at a dead lock: in each of ${ROUNDS} rounds exactly one takes it over and the other waits for it`
+          + (win ? ' (on Windows both may remove it, each naming the dead holder)' : '')
+          + ', both additions count, and nothing moved aside is left'
+          + (off.length ? `; the rounds that were not: ${JSON.stringify(off)}` : ''));
     }
 
     /* A holder taken over for its age wakes up, tries to write, and releases. */
