@@ -124,15 +124,12 @@ function find(id, opts = {}) {
   return findAll([id], Object.assign({}, opts, { extra: () => extra })).get(id) || [];
 }
 
-/** Session ids in Claude Code's session registry (sessions/*.json) whose process is alive now. */
-function runningSessions(root = claudeDir(), alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } }) {
+/** Session ids in Claude Code's session registry (sessions/<pid>.json) whose process is alive now, leaving out a record
+    whose pid another process has been given since (background.liveRecords). `alive` and `proc` are for tests. */
+function runningSessions(root = claudeDir(), alive = undefined, proc = undefined) {
   const out = new Set();
-  for (const name of list(path.join(root, 'sessions'))) {
-    if (!name.endsWith('.json')) continue;
-    try {
-      const d = JSON.parse(fs.readFileSync(path.join(root, 'sessions', name), 'utf8'));
-      if (d && typeof d.sessionId === 'string' && Number.isInteger(d.pid) && alive(d.pid)) out.add(d.sessionId);
-    } catch (_) { /* a register entry being written */ }
+  for (const d of background.liveRecords(path.join(root, 'sessions'), alive, proc)) {
+    if (typeof d.sessionId === 'string') out.add(d.sessionId);
   }
   return out;
 }

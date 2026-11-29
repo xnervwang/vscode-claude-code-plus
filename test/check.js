@@ -8455,6 +8455,19 @@ console.log('\ndeleting an archived conversation');
     const live = del.runningSessions(root);
     if (live.has(A) && !live.has(B)) ok('a conversation with a live process in Claude Code\'s register counts as running, one whose process is gone does not');
     else bad(`the running check gave ${JSON.stringify([...live])}`);
+    /* A record outlives a process that died without removing it, and its pid can be given to another process: /proc then
+       shows a start time other than the one the record carries. */
+    {
+      const C = 'cccccccc-0000-4000-8000-000000000001', E = 'cccccccc-0000-4000-8000-000000000002', F = 'cccccccc-0000-4000-8000-000000000003';
+      const stat = (pid, start) => put(`proc/${pid}/stat`, `${pid} (claude) S ${Array(18).fill('0').join(' ')} ${start} 0 0\n`);
+      put('sessions/7.json', JSON.stringify({ pid: 7, sessionId: C, procStart: '4242' })); stat(7, '4242');
+      put('sessions/8.json', JSON.stringify({ pid: 8, sessionId: E, procStart: '1' })); stat(8, '9999');
+      put('sessions/9.json', JSON.stringify({ pid: 9, sessionId: F, procStart: '5' }));
+      const reused = del.runningSessions(root, () => true, path.join(root, 'proc'));
+      if (reused.has(C) && !reused.has(E) && reused.has(F)) {
+        ok('a record whose pid now belongs to a process started at another time does not count as running; one /proc cannot tell about still does');
+      } else bad(`with a pid given to another process: ${JSON.stringify([reused.has(C), reused.has(E), reused.has(F)])}`);
+    }
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 
   /* The `claude --bg` sessions a conversation started stay when it is deleted, and the confirmation lists them with
