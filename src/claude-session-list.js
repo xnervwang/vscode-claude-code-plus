@@ -200,7 +200,8 @@ function create(deps) {
   const listeners = new Set(), accountListeners = new Set(), closeListeners = new Set(), noticeListeners = new Set();
   let timer = null, started = false;
   const tell = () => { for (const l of [...listeners]) { try { l(); } catch (_) { /* the listener's own */ } } };
-  /* `now`: a conversation began or stopped waiting for the user, which Agent Plus counts, so it is told without the wait. */
+  /* `now`: a conversation began or stopped waiting for the user. Agent Plus counts those, so the listeners hear of it without
+     waiting SETTLE_MS. */
   const fire = (now) => {
     if (now === true) { if (timer) { clearTimeout(timer); timer = null; } tell(); return; }
     if (timer) return;

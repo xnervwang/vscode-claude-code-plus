@@ -1648,10 +1648,11 @@ const STEPS = [
   {
     name: 'steward-resumed', features: ['steward-resume'],
     expect: 'The supervisor opened that conversation again, in a tab of this window: "Why does the nightly export skip archived '
-      + 'rows?" is in front and ends with your message "Carry on where you left off, please." and the fake model\'s reply. The '
-      + 'message is drawn as a supervisor\'s: a purple bar and a faint purple tint, and after its time a rounded purple badge reading '
-      + 'Instruction from supervisor CSV export and budgets with an underlined "Open supervisor" beside it, in place of the line that names '
-      + 'the supervisor (the start of the badge may be a box where no emoji font is installed).',
+      + 'rows?" is in front and ends with your message "Carry on where you left off, please." and the fake model\'s reply. Your '
+      + 'message has a purple bar down its left edge and a faint purple tint across it. Its first row shows the time, then a rounded '
+      + 'purple badge, then the underlined link "Open supervisor". Inside the badge, a compass emoji precedes "Instruction from '
+      + 'supervisor CSV export and budgets". The compass may appear as a box if no emoji font is installed. The opening line "Sent by '
+      + 'the supervisor ..." is not shown.',
     unchanged: null,
     act: async (d) => {
       const t = d.threads[1];
@@ -1671,10 +1672,12 @@ const STEPS = [
   },
   {
     name: 'steward-opened', features: ['steward-open'],
-    expect: 'A new conversation, which the supervisor started in this window\'s folder, is in a new tab in front: its first '
-      + 'message, "Start a new piece of work: list the scripts in the repository.", is drawn as a supervisor\'s message: a purple bar '
-      + 'and a faint purple tint, and after its time a rounded purple badge naming the supervisor with an underlined "Open supervisor" '
-      + 'beside it (the start of the badge may be a box where no emoji font is installed). The fake model\'s reply follows.',
+    expect: 'A new conversation, which the supervisor started in this window\'s folder, is in a new tab in front: the first message '
+      + 'reads "Start a new piece of work: list the scripts in the repository." A purple bar runs down its left edge, and the message '
+      + 'has a faint purple tint. On the first row, the time is followed by a rounded purple badge containing a compass emoji and '
+      + 'then "Instruction from supervisor CSV export and budgets". The underlined link "Open supervisor" follows the badge on the '
+      + 'same row. The compass may appear as a box if no emoji font is installed. The opening line "Sent by the supervisor ..." is '
+      + 'not shown. The fake model\'s reply follows.',
     unchanged: null,
     act: async (d) => {
       await stewardOf(d, []);
@@ -2180,13 +2183,14 @@ const STEPS = [
   },
   {
     name: 'steward-take-lead-handed', features: ['steward-take-lead'],
-    expect: '"Add a dry-run flag to the cleanup script" is in front. Its last message from you is the hand-over note its lead until now sent it, '
-      + 'drawn as a supervisor\'s message: a purple bar and a faint purple tint, and after its time a rounded purple badge reading Instruction from '
-      + 'supervisor Find where the retry delay for the inventory sync is set, with an underlined "Open supervisor" beside it, in place of the line '
-      + 'that names the supervisor (the start of the badge may be a box where no emoji font is installed). Below the badge the first line reads From '
-      + 'your lead supervisor "Find where the retry delay for the inventory sync is set": from now on your lead supervisor is "Why does the nightly '
-      + 'export skip archived rows?".; the next is the note itself, "I asked it to keep the dry-run flag off by default; the other supervisor takes '
-      + 'over from here.". The fake model\'s reply follows.',
+    expect: '"Add a dry-run flag to the cleanup script" is in front. Its last message from you is the hand-over note its lead until '
+      + 'now sent it, with a purple bar down the left edge and a faint purple tint across the note. A rounded purple badge sits '
+      + 'between the time and the underlined link "Open supervisor" on the note\'s first row. The badge starts with a compass emoji '
+      + 'followed by "Instruction from supervisor Find where the retry delay for the inventory sync is set". The compass may appear '
+      + 'as a box if no emoji font is installed. The opening line "Sent by the supervisor ..." is not shown. Below the badge, the '
+      + 'first line reads: From your lead supervisor "Find where the retry delay for the inventory sync is set": from now on your '
+      + 'lead supervisor is "Why does the nightly export skip archived rows?". The next line reads "I asked it to keep the dry-run '
+      + 'flag off by default; the other supervisor takes over from here." The fake model\'s reply follows.',
     unchanged: null,
     act: async (d) => {
       const [t0, t1, t2] = d.threads;

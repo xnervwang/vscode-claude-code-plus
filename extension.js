@@ -777,8 +777,8 @@ function start(context, log, renamed, handing = false) {
     try {
       const next = new Map((Array.isArray(states) ? states : [])
         .filter((s) => s && typeof s.sessionId === 'string').map((s) => [s.sessionId, s.state === 'waiting_input' ? 'waiting' : s.state]));
-      /* A wait that begins or ends changes Agent Plus's count of the conversations that need the user, which follows the
-         session list's rows: they are listed again at once rather than after the usual settling. */
+      /* A wait that begins or ends changes Agent Plus's count of the conversations that need the user. That count follows
+         the session list's rows, so Agent Plus hears of this change from the list now, without the usual settling delay. */
       const waitMoved = [...new Set([...liveStates.keys(), ...next.keys()])].some((id) => (liveStates.get(id) === 'waiting') !== (next.get(id) === 'waiting'));
       gone.note(liveStates, next);
       liveStates = next;
@@ -1000,7 +1000,7 @@ function start(context, log, renamed, handing = false) {
     sessionList.dispose();
     if (globalThis.__cceSessionTotalsHook) delete globalThis.__cceSessionTotalsHook;
   } });
-  /* Whether a panel of this window holds the conversation, in a tab or the sidebar, whether or not its page listens yet. */
+  /* Whether a panel of this window, in a tab or the sidebar, holds the conversation, even before its page says it listens. */
   const panelHolds = (sessionId) => {
     try { return typeof globalThis.__cceAnswer === 'function' && globalThis.__cceAnswer(sessionId) === true; } catch (_) { return false; }
   };

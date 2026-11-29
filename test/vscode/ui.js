@@ -1726,7 +1726,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const quiet = inSight ? await noticesWithin(tab0) : null;
       const seen = inSight ? await needCount() : null;
       check(!!inSight && !quiet.length && !!seen && seen.n === 1 && seen.waits === 1,
-        'Agent Plus sees it waiting in the front tab of the window with the focus, so it shows no notice of it, and counts it once, as it counts every conversation with a red dot',
+        'Agent Plus sees it waiting in the front tab of the window with the focus, so it shows no notice of it, and counts it once, like any conversation with a red dot',
         { agentPlus: attentionOf(tab0.id), notices: quiet, count: await needCount() });
       await shot('tab-dot-waiting');
       const red = await tabLogo(t.label);
@@ -2788,7 +2788,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const inSight = await until(() => { const a = attentionOf(tab0.id); return a && a.activity === 'waiting' && a.front && a; }, 20000, 300);
         const none = inSight ? await noticesWithin(tab0) : null;
         const seen = inSight ? await needCount() : null;
-        check(!!inSight && !none.length && !!seen && seen.n === 1 && seen.waits === 1, 'Agent Plus sees it waiting in the front tab of the window with the focus, so it shows no notice, and counts it once, as it counts every conversation with a red dot',
+        check(!!inSight && !none.length && !!seen && seen.n === 1 && seen.waits === 1, 'Agent Plus sees it waiting in the front tab of the window with the focus, so it shows no notice, and counts it once, like any conversation with a red dot',
           { agentPlus: attentionOf(tab0.id), notices: none, count: await needCount() });
         await shot('needs-you-choice');
         if (shown) {
@@ -6944,8 +6944,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         await exec('notifications.clearAll');
         const counted = await until(async () => { const c = await needCount(); return c && c.n >= 1 && c; }, 15000, 300);
         const tip = counted ? await hoverText(await needEntry()) : '';
-        /* Agent Plus names each conversation there and in its list by its session list row's title, without the marks
-           after it. */
+        /* In this hover and in the list of conversations that need you, Agent Plus names a conversation by its title in
+           the session list, without the marks after that title. */
         check(!!counted && tip.split('\n').some((l) => l.startsWith(`${S.title} · `)) && !tip.includes(BELL) && !tip.includes(CROWN),
           'the hover of the status bar count lists it by its name, without the bell', { count: counted, hover: tip, why: hoverWhy });
         await start('agentPlus.showAttention');
@@ -8217,7 +8217,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           const box = (e) => { if (!e) return null; const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; };
           if (!b || b.style.display === 'none' || !b.offsetParent) return { shown: false, there: !!b };
           const name = b.querySelector('.apb-name'), q = b.querySelector('.apb-q'), done = b.querySelector('.apb-text.apb-dim');
-          /* The colour of the Work plan view's question mark, the amber of discussing, which fills "to decide". */
+          /* "to decide" is filled with the colour of the Work plan view's question mark, the amber of the discussing state. */
           const probe = document.createElement('span');
           probe.style.color = 'var(--vscode-charts-yellow)';
           document.body.appendChild(probe);

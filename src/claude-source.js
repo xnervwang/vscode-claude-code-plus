@@ -575,8 +575,8 @@ function createClaudeSource(deps) {
         .then((r) => (r === 'here' || r === 'sent' ? r : 'nowhere'), () => 'nowhere');
     },
 
-    /* Agent Plus hands an answer over once this is true. A page that has not yet said it listens drops an answer handed
-       to it (src/page/91-answer.js), so a panel that holds the conversation is not enough. */
+    /* Agent Plus hands an answer over once this is true. A page drops any answer handed to it before it says it listens
+       (src/page/91-answer.js), so a panel that holds the conversation is not enough. */
     canDeliver: (sessionId) => listens(sessionId) === true,
 
     /* A panel of this window holds the conversation, in a tab behind others or in the sidebar, where sessionForTab, which

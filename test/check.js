@@ -14828,7 +14828,7 @@ console.log('\nClaude Code\'s own source');
       ok('Claude Code\'s source has the protocol 1 members and plan paths');
     } else bad(`claude source shape ${JSON.stringify(o.shape || o)}, with the plan off ${JSON.stringify(o.planOff)}`);
     if (JSON.stringify(o.listens) === JSON.stringify([false, true, true, false])) {
-      ok('canDeliver, which Agent Plus waits on before it hands an answer over, is true only once the page holding the conversation says it listens; shows stays true for the panel alone');
+      ok('canDeliver is true only after the page holding the conversation says it listens; shows is true as soon as a panel holds the conversation');
     } else bad(`canDeliver and shows before and after the page listens: ${JSON.stringify(o.listens)}`);
     if (JSON.stringify(o.features) === JSON.stringify(['["shows","brief"]', '["shows"]', '["shows"]'])) {
       ok('features lists shows always, and brief only while both the work plan and the brief are on');
