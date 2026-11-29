@@ -188,7 +188,7 @@ const isPanelTab = (tab) => !!tab && tab.input instanceof vscode.TabInputWebview
  */
 function createClaudeSource(deps) {
   const focused = emitter(), changed = emitter(), noticeChanged = emitter(), stewardsChanged = emitter();
-  let stale = true, agentsAt = 0, agentsLast = { records: null, error: '' }, stoppedLast = new Map(), pidsAsk = null;
+  let stale = true, reread = false, agentsAt = 0, agentsLast = { records: null, error: '' }, stoppedLast = new Map(), pidsAsk = null;
   let lastChat = null;
   /* The session id of the latest focus signal: Agent Plus asks isFocused() a moment after each one, and only the
      latest is still in front. It is cleared when another tab, such as a Codex one, becomes active after it. */
@@ -218,13 +218,13 @@ function createClaudeSource(deps) {
   const take = (started, r, keep) => {
     const at = r && Number.isFinite(r.at) ? r.at : started;
     if (r.records && agentsLast.records && at < agentsAt) return agentsLast;
-    if (r.records || !keep) { agentsLast = r; agentsAt = at; }
+    if (r.records || !keep) { agentsLast = r; agentsAt = at; reread = false; }
     return r;
   };
   const read = (keep) => { const started = Date.now(); return deps.listAgents().then((r) => take(started, r, keep)); };
   const ask = () => read(false);
   const freshAgents = () => {
-    if (agentsLast.records && Date.now() - agentsAt < AGENTS_FRESH_MS) return Promise.resolve(agentsLast);
+    if (!reread && agentsLast.records && Date.now() - agentsAt < AGENTS_FRESH_MS) return Promise.resolve(agentsLast);
     if (!pidsAsk) pidsAsk = read(true).finally(() => { pidsAsk = null; });
     return pidsAsk;
   };
@@ -610,7 +610,11 @@ function createClaudeSource(deps) {
 
   return {
     source,
-    invalidate() { stale = true; agentsAt = 0; },
+    /* The next list of conversations and the next freshAgents() read `claude agents` again. The list held until then
+       still counts for what runs, as of when it was read (agentsNow). */
+    invalidate() { stale = true; reread = true; },
+    /* As invalidate(), and the list held stops counting at once, for when a process it lists is about to end. */
+    distrust() { stale = true; reread = true; agentsAt = 0; },
     changed() { changed.fire(); if (list) list.changed(); },
     /*
      * For the session list's rows: { activity, waitingFor } of a conversation that some process has open, by the latest

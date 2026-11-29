@@ -15167,6 +15167,65 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
       'of two reads of claude agents in flight at once, an older list that returns last does not replace the newer one, '
         + 'and a list counts as fresh for 30 s from when it was read, not from when it came back');
   }
+  {
+    /* The 30-second tick asks for the list to be read again; the dots go on trusting the list held, by when it was read,
+       until a new one comes. Only a tab closing has the held list stop counting at once. */
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-agents-again-'));
+    const stub = path.join(dir, 'vscode-stub.js');
+    fs.writeFileSync(stub, `module.exports = { TabInputWebview: class { constructor(v) { this.viewType = v; } } };`);
+    const script = `
+      const Module = require('module'), realResolve = Module._resolveFilename;
+      Module._resolveFilename = function (request, ...rest) { return request === 'vscode' ? ${JSON.stringify(stub)} : realResolve.call(this, request, ...rest); };
+      const C = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'claude-source.js'))});
+      const rec = [{ sessionId: 'aaaaaaaa-1111-4222-8333-444444444444', cwd: '/w/a', status: 'busy' }];
+      let reads = 0, fail = false, stamp = Date.now() - 5000;
+      const c = C.createClaudeSource({ planDir: () => '/plans', enabled: () => false, folders: () => ['/w'],
+        listAgents: async () => { reads++; if (fail) return { records: null, error: 'no list', at: Date.now() }; stamp += 1000; return { records: rec, error: '', at: stamp }; },
+        readPlan: () => null, titles: () => ({ custom: '', ai: '' }), since: () => 0, live: () => new Map(), unread: () => new Set(),
+        activeChat: () => '', logo: () => null, canDeliver: () => false, hand: () => false, reveal: async () => false,
+        activity: () => 'stopped', waitingFor: () => null });
+      (async () => {
+        const out = {};
+        await c.freshAgents();
+        await c.freshAgents();
+        const first = c.agentsNow().at;
+        out.once = reads;
+        c.invalidate();
+        out.kept = c.agentsNow().at === first && !!c.agentsNow().records;
+        await c.freshAgents();
+        out.again = reads;
+        out.newer = c.agentsNow().at > first;
+        await c.freshAgents();
+        out.fresh = reads;
+        c.invalidate();
+        fail = true;
+        const held = c.agentsNow().at;
+        await c.freshAgents();
+        out.failedKeeps = c.agentsNow().at === held && !!c.agentsNow().records;
+        fail = false;
+        await c.freshAgents();
+        out.afterFailure = reads;
+        c.distrust();
+        out.distrusted = c.agentsNow().at;
+        await c.freshAgents();
+        out.afterDistrust = reads;
+        out.trustedAgain = c.agentsNow().at > 0;
+        process.stdout.write(JSON.stringify(out));
+      })().catch((e) => process.stdout.write(JSON.stringify({ threw: String(e && e.stack) })));`;
+    const r = cp.spawnSync(process.execPath, ['-e', script], { encoding: 'utf8', timeout: 30000 });
+    fs.rmSync(dir, { recursive: true, force: true });
+    let o = {};
+    try { o = JSON.parse(r.stdout); } catch (_) { o = { threw: r.stdout + r.stderr }; }
+    eqWait(o, { once: 1, kept: true, again: 2, newer: true, fresh: 2, failedKeeps: true, afterFailure: 4, distrusted: 0, afterDistrust: 5, trustedAgain: true },
+      'invalidate() leaves the held claude agents list and the time it was read, and has the next freshAgents() read it again, '
+        + 'again after a failed read; distrust() also has the held list stop counting at once');
+    const src = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
+    const closedHook = src.slice(src.indexOf('globalThis.__cceClosedHook = '), src.indexOf('globalThis.__cceClosedHook = ') + 400);
+    if (/claude\.distrust\(\);/.test(closedHook) && /const tick = setInterval\(\(\) => \{\n\s+claude\.invalidate\(\);/.test(src)
+        && /const listAgain = \(\) => \{ claude\.invalidate\(\);/.test(src)) {
+      ok('a tab closing has the claude agents list stop counting at once; the tick and a change of folders only have it read again');
+    } else bad('extension.js does not distrust the claude agents list when a tab closes, or does more than ask for it again on the tick or a change of folders');
+  }
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
   if (/const next = waitingFor\.leftToAgentPlus\(\{ core: agentCore, on: enabled\(\) && !removed\(\), announcesWaits: coreLink\.announcesWaits \}\);/.test(ext)
       && /globalThis\[host\.WAITS_LEFT_ON\] = next;/.test(ext) && /__cceToAllPanels\(\{ type: 'cce_waits_announced', on: next \}\)/.test(ext)

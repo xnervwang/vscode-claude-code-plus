@@ -2065,7 +2065,7 @@ function start(context, log, renamed, handing = false) {
   globalThis.__cceClosedHook = (id) => {
     try { sessionList.closed(id, 'tab'); } catch (_) { /* the core finds it closed itself */ }
     /* Its process ends a moment later; a list of what runs read before then must not stand for 30 s. */
-    try { claude.invalidate(); } catch (_) { /* read again on the next tick */ }
+    try { claude.distrust(); } catch (_) { /* read again on the next tick */ }
   };
   context.subscriptions.push({ dispose: () => {
     if (globalThis.__cceClosedHook) delete globalThis.__cceClosedHook;
