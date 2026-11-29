@@ -3816,7 +3816,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const closed = await call(`const t = vscode.window.tabGroups.all.flatMap((g) => g.tabs).find((x) => x.input && x.input.viewType === ${JSON.stringify(PANEL_VIEW)} && x.label.startsWith('⏳ '));
         if (t) await vscode.window.tabGroups.close(t); return !!t;`);
       if (!closed) throw new Error('the temporary conversation\'s tab could not be closed');
-      const toast = await until(async () => (await notificationItems(page, '.notifications-toasts')).find((n) => /^Temporary conversation ".*" was closed\. It is deleted in \d+ minutes?\.$/.test(n.text)) || null, 30000, 500);
+      const toast = await until(async () => (await notificationItems(page, '.notifications-toasts')).find((n) => /^Temporary conversation ".*" was closed\. It will be deleted in \d+ minutes?\.$/.test(n.text)) || null, 30000, 500);
       check(!!toast && toast.buttons.includes('Delete Now') && toast.buttons.includes('Keep'), 'closing it shows Agent Plus\'s notification with Keep and Delete Now', toast);
       if (!toast) return;
       const left = () => [transcriptOf({ id }), beside, scratch].filter((p) => fs.existsSync(p));
@@ -6944,9 +6944,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         await exec('notifications.clearAll');
         const counted = await until(async () => { const c = await needCount(); return c && c.n >= 1 && c; }, 15000, 300);
         const tip = counted ? await hoverText(await needEntry()) : '';
-        const waits = tip.indexOf(WAITS_HEAD);
-        check(!!counted && waits >= 0 && tip.slice(waits).includes(named.title) && !tip.includes(BELL),
-          'the hover of the status bar count lists it by the same name', { count: counted, hover: tip, why: hoverWhy });
+        /* Agent Plus names each conversation there and in its list by its session list row's title, without the marks
+           after it. */
+        check(!!counted && tip.split('\n').some((l) => l.startsWith(`${S.title} · `)) && !tip.includes(BELL) && !tip.includes(CROWN),
+          'the hover of the status bar count lists it by its name, without the bell', { count: counted, hover: tip, why: hoverWhy });
         await start('agentPlus.showAttention');
         const picks = await until(() => page.evaluate(() => {
           const q = document.querySelector('.quick-input-widget');
@@ -6956,7 +6957,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         }), 10000, 300);
         await shot('steward-old-bell-list');
         await page.keyboard.press('Escape');
-        check(!!picks && picks.some((r) => r.startsWith(named.title)) && !bells(picks), 'and so does the list of the conversations that need you', picks);
+        check(!!picks && picks.some((r) => r.startsWith(S.title)) && !bells(picks), 'and so does the list of the conversations that need you', picks);
         await exec('agentPlus.showConversations');
         /* The Conversations view learns of a running conversation through `claude agents --json`, which a window reads
            at most every 30 s and may take from another window's list up to 20 s old, while the notice and the count
