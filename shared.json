@@ -1,5 +1,5 @@
 {
-  "core": "e9eedced54416960911c9ba436622bfd1efabc63",
+  "core": "725d5d5e0758dc96eb2f2c8e8538cde7562afc1e",
   "files": [
     {
       "path": "build/sync-shared.js",
@@ -69,7 +69,7 @@
     {
       "path": "src/page/04-plan-bar.js",
       "from": "shared/page/plan-bar.js",
-      "sha256": "5cc918f0b077eacbcd39c2f20215316de9cab737924618b542756c2edb86c0b6"
+      "sha256": "505db87726802c3ae0eaa88a6a5543a1952ad6f9cc093f93341c01cd58f00c8f"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/plan_path.py",
@@ -135,7 +135,7 @@
       "path": "claude-plugin/agent-work-plan/skills/maintain/SKILL.md",
       "from": "shared/plugin/skills/maintain/SKILL.md",
       "fill": "shared/plugin/claude/maintain-skill.txt",
-      "sha256": "fac8f2ee09fb4c9e8ffaa506d247e0ae0fa18409be79bf50802704bc9f91bf8c"
+      "sha256": "3c76ef1e846ce931fe220bc81e6b89f39eae6c26367d77759606750685d5921f"
     },
     {
       "path": "claude-plugin/agent-work-plan/skills/retitle/SKILL.md",
@@ -156,7 +156,7 @@
     {
       "path": "src/token-mode.js",
       "from": "src/token-mode.js",
-      "sha256": "4223ac58ca92934a75c2fc485c6d02e81d297a13982b8c8aae1b36c291c21031"
+      "sha256": "a58db3fa93fd7713789a0c422a60bd039ae3324142d7bbe29a180109d5fbeae3"
     },
     {
       "path": "src/notice-time.js",
@@ -176,7 +176,7 @@
     {
       "path": "src/title-marks.js",
       "from": "src/title-marks.js",
-      "sha256": "4cafa419447808ce5d7b97d15ddcca3448186f60c2bae4cabf6b378994c76600"
+      "sha256": "a13c007949cad8461bbe36e7be9568b3c64e33de36999b056104d26488846e06"
     },
     {
       "path": "src/window-entries.js",
@@ -191,7 +191,7 @@
     {
       "path": "claude-plugin/agent-work-plan/hooks/steward-relay.py",
       "from": "shared/plugin/claude/steward-relay.py",
-      "sha256": "27590bb39163f1fc37c87ef3ac97aa141c7a0417afbbd34a442619b763ee536a"
+      "sha256": "3c7ffd50c005ad3a429762e56355e55a6af309ac0847446311254252ade2e7fd"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/steward.py",
@@ -226,7 +226,7 @@
     {
       "path": "claude-plugin/agent-work-plan/skills/supervisor/SKILL.md",
       "from": "shared/plugin/claude/steward-skill.md",
-      "sha256": "cda2f470e599e263cd0b1c2955948e23cac47a46762ba7350c06e9a73c685569"
+      "sha256": "1933c4b4b14cadcdbcac85606dc2b3aec20aa453700607ac8644c45f1a7fb397"
     }
   ]
 }

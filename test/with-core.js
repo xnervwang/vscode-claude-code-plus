@@ -85,9 +85,20 @@ async function run() {
   const plans = path.join(home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras');
   fs.mkdirSync(plans, { recursive: true });
   fs.writeFileSync(path.join(plans, SID + '.json'), JSON.stringify({ nodes: [
-    { title: 'Merge', state: 'waiting', waitingOn: 'user', question: 'Merge it?' },
-    { title: 'Tag', state: 'waiting', waitingOn: 'user', question: 'Tag it?' },
+    { title: 'Merge', state: 'waiting', waitingOn: 'user', question: 'Merge it?', since: new Date().toISOString() },
+    { title: 'Tag', state: 'waiting', waitingOn: 'user', question: 'Tag it?', since: new Date().toISOString() },
   ] }));
+  /* And its transcript: Agent Plus counts the conversations that need the user from its session list, which lists the
+     transcripts of this window's folders. The user's last message is an hour old, so the plan's questions came after it. */
+  const projectDir = path.join(home, '.claude', 'projects', require('./vscode/lib/fake-home').folderName(ws));
+  fs.mkdirSync(projectDir, { recursive: true });
+  const recordAt = new Date(Date.now() - 3600000).toISOString();
+  const recordOf = { sessionId: SID, cwd: ws, isSidechain: false, timestamp: recordAt };
+  fs.writeFileSync(path.join(projectDir, SID + '.jsonl'), [
+    { ...recordOf, type: 'user', uuid: 'u1', parentUuid: null, message: { role: 'user', content: 'Asks two questions' } },
+    { ...recordOf, type: 'assistant', uuid: 'a1', parentUuid: 'u1',
+      message: { role: 'assistant', content: [{ type: 'text', text: 'Two questions are in the plan.' }], stop_reason: 'end_turn' } },
+  ].map((r) => JSON.stringify(r)).join('\n') + '\n');
 
   const fake = require(path.join(core, 'test', 'fake-vscode.js'));
   const { vscode, control } = fake.create();
@@ -140,7 +151,12 @@ async function run() {
     globalThis.__cceStatesHook([], '', [], []);
     await until(() => rowsNow().length, 5000);
     const rows = rowsNow();
-    const status = control.state.status.find((i) => i.id === 'agentPlus.conversations');
+    /* Agent Plus counts from its session list, which reads the transcripts on its own 30-second tick or when the tabs
+       change; a tab event has it read them now. */
+    control.fireTabs();
+    const statusNow = () => control.state.status.find((i) => i.id === 'agentPlus.conversations' && !i.disposed);
+    await until(() => { const st = statusNow(); return !!st && /\d+ conversations? needs? you$/.test(st.text); }, 15000);
+    const status = statusNow();
     eq([rows.map((r) => r.id), rows[0] && rows[0].label, rows[0] && rows[0].description.split(' · ')[0], !!status && /\d+ conversations? needs? you$/.test(status.text)],
       [[`conversations/claude-code/${SID}`], 'Asks two questions', '2 questions', true],
       'the Claude Code conversation in this workspace shows in the Conversations tree with its two questions');
@@ -191,19 +207,12 @@ async function run() {
     eq([control.state.said.length - said, control.state.commands.some((c) => c[0] === 'claude-vscode.editor.open' && c[1] === SID)], [1, true],
       'a conversation shown in this window is brought to front with no message');
 
-    /* Notices: this window's unread reply, and a permission prompt in a folder no window here has open. */
+    /* Notices: this window's unread reply, and a permission prompt in a folder no window here has open. Agent Plus's
+       status bar entry counts the conversations that need the user on this whole machine: the one here, whose plan
+       asks two questions, and the one that waits in the other folder. */
     globalThis.__cceStatesHook([], '', [], [SID]);
-    /* { n, tip } for the conversations Agent Plus counts as waiting for the user to approve something or answer. Its
-       Conversations entry's hover puts them in its last group, under WAITS, with "and N more" after the tenth. */
-    const WAITS = 'Waiting for you to approve something or answer:';
-    const waitCount = () => {
-      const tip = String((control.state.status.find((i) => i.id === 'agentPlus.conversations' && !i.disposed && i.shown) || {}).tooltip || '');
-      const at = tip.indexOf(WAITS);
-      if (at < 0) return null;
-      const lines = tip.slice(at + WAITS.length).split('\n').filter(Boolean), more = /^and (\d+) more$/.exec(lines[lines.length - 1] || '');
-      return { n: more ? lines.length - 1 + Number(more[1]) : lines.length, tip: lines.join('\n') };
-    };
-    /* Agent Plus's list of the conversations that need the user; it labels the unread reply "finished". */
+    const tipNow = () => String((control.state.status.find((i) => i.id === 'agentPlus.conversations' && !i.disposed && i.shown) || {}).tooltip || '');
+    /* Agent Plus's list of the conversations that need the user. */
     const needing = async () => {
       let rows = [];
       const pick = vscode.window.showQuickPick;
@@ -211,17 +220,17 @@ async function run() {
       try { await control.state.handlers['agentPlus.showAttention'](); } finally { vscode.window.showQuickPick = pick; }
       return rows;
     };
-    await until(() => (waitCount() || {}).n === 1, 15000);
+    await until(() => /^2 conversations need you:/.test(tipNow()), 15000);
     let listed = [];
     for (const end = Date.now() + 15000; Date.now() < end; await wait(100)) {
       listed = await needing();
-      if (listed.some(([label, what]) => label === 'Asks two questions' && what === 'finished')) break;
+      if (listed.length === 2) break;
     }
-    const b = waitCount();
-    eq([!!b, b && b.n, b && /^Runs elsewhere\b/.test(b.tip), b && b.tip.includes('Asks two questions'),
-      listed.some(([label, what]) => label === 'Asks two questions' && what === 'finished')],
-    [true, 1, true, false, true],
-    'Agent Plus counts a conversation that waits in a folder not open in any window here, and lists this window\'s unread reply among those that need you but does not count it');
+    const tip = tipNow(), waits = tip.indexOf('Waiting for you to approve something or answer:');
+    eq([/^2 conversations need you:/.test(tip), /\bAsks two questions · 2 questions\b/.test(tip), waits >= 0 && /\nRuns elsewhere\b/.test(tip.slice(waits)),
+      listed.map(([label]) => label).sort()],
+    [true, true, true, ['Asks two questions', 'Runs elsewhere']],
+    'Agent Plus counts the conversation here whose plan asks the user two questions and one that waits for a permission in a folder no window here has open, and lists both among those that need you');
 
     /* Answers: the first is sent by the panel, the second finds the input already holding text. */
     const conv = () => tree.getChildren().find((e) => e.kind === 'conversation');

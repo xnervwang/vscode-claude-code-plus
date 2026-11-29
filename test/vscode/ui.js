@@ -872,11 +872,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     const r = await slRow(t).catch(() => null);
     return r ? Object.assign({ running: 0, waiting: 0, blue: 0, dot: r.dot }, DOT_COUNTS[r.dot] || {}) : null;
   };
-  /* The same dot as a state: { state: 'running' | 'waiting' | '', ring, dialog }; null with no such row. */
+  /* The same dot as a state: { state: 'running' | 'waiting' | '', ring }; null with no such row. */
   const listDotState = async (t) => {
     const d = await listDot(t);
     if (!d) return null;
-    if (d.dot === 'blue') return { state: 'waiting', dialog: true, ring: false };
     return { state: d.running ? 'running' : d.waiting ? 'waiting' : '', ring: !!d.ring };
   };
   /* A conversation's row in Agent Plus's list; envelopeBetween() says whether it shows the unread envelope. */
@@ -1719,8 +1718,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const waiting = await until(async () => { const d = await dotsOn(t.label); return d && d.waiting >= 6 && d.running === 0 && d; }, 20000, 500);
       check(!!waiting, 'and while it waits the tab\'s logo carries the red dot', await dotsOn(t.label));
       check(!!waiting && waiting.blue === 0, 'and nothing blue, the colour of Claude Code\'s own dot for this', waiting);
-      const listWaiting = await until(async () => { const d = await listDot(tab0); return d && d.dot === 'blue' && d; }, 10000, 500);
-      check(!!listWaiting, 'and on its row in Agent Plus\'s session list the logo has the blue dot Agent Plus uses for a dialog that waits for you', await listDot(tab0));
+      const listWaiting = await until(async () => { const d = await listDot(tab0); return d && d.dot === 'red' && d; }, 10000, 500);
+      check(!!listWaiting, 'and on its row in Agent Plus\'s session list the logo has the red dot Agent Plus uses for a dialog that waits for you, as for a question', await listDot(tab0));
       /* The conversation in front of the window that has the focus is the one the user is looking at, so Agent Plus
          neither tells of it nor counts it. Checked only after Agent Plus has written that it sees the conversation
          waiting in front. */

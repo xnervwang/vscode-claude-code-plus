@@ -886,7 +886,7 @@ const STEPS = [
     name: 'plan-bar', features: ['plan-bar'],
     expect: 'Right above the message box is a bar exactly as wide as the box, starting with a list mark and "Plan" in bold, '
       + 'followed by exactly two rounded bubbles (first a yellow speech-bubble mark and "11" on a yellow tint, then a purple '
-      + 'circle and "4" on a purple tint) and a stretch of empty space before the solid orange section on the right with a '
+      + 'circle and "4" on a purple tint) and a stretch of empty space before the solid amber section on the right with a '
       + 'question mark and "3 to decide" in dark letters, not red, followed by an arrow. The bar is one line, nothing in it is '
       + 'cut at the top or bottom, and it covers neither the conversation nor the message box.',
     unchanged: 'The conversation above the bar and the message box below it are as before.',
@@ -2687,7 +2687,7 @@ const STEPS = [
     name: 'live-permission', features: ['dot-waiting', 'timestamps'],
     expect: 'Claude Code asks for permission to run "npm test": the question and its Yes and No choices are in '
       + 'the panel. The tab\'s logo carries a filled red dot at its top right, and the tab has no blue dot. Agent '
-      + 'Plus marks a dialog that waits for you with a filled blue dot on the conversation\'s logo in the session '
+      + 'Plus marks a dialog that waits for you with a filled red dot on the conversation\'s logo in the session '
       + 'list in the side bar. The tool row of that call has its time on a line of its own above "Bash" and its '
       + 'description, which stays on one line.',
     unchanged: 'The earlier messages are as before, but higher and dimmed: the conversation has scrolled to show the question. '
@@ -2698,7 +2698,7 @@ const STEPS = [
       const frame = await live(d);
       const list = await agentList(d);
       await askPermission(d, frame);
-      await agentRowWhere(d, list, titleNow(d, d.threads[0]), (s) => s.dot === 'blue', 20000, 'has no blue dot');
+      await agentRowWhere(d, list, titleNow(d, d.threads[0]), (s) => s.dot === 'red', 20000, 'has no red dot');
       await d.away();
       return d.body();
     },
@@ -3940,8 +3940,8 @@ const STEPS = [
       const here = (dot) => (r) => r.dot === dot && r.stripe === 'here' && !r.dim;
       for (const [t, test, fails] of [
         [C.run, here('green'), 'has no green dot and solid stripe'],
-        [C.perm, here('blue'), 'has no blue dot and solid stripe'],
-        [C.ask, here('blue'), 'has no blue dot and solid stripe'],
+        [C.perm, here('red'), 'has no red dot and solid stripe'],
+        [C.ask, here('red'), 'has no red dot and solid stripe'],
         [C.unread, (r) => here('none')(r) && r.unread === 1, 'has no envelope and solid stripe without a dot'],
         [C.idle, (r) => r.dot === 'none' && !r.unread && r.stripe === 'none' && !r.dim, 'is not shown open nowhere'],
         [C.term, (r) => r.dot === 'none' && r.stripe === 'elsewhere' && r.dim && r.away === 'terminal', 'is not shown open in a terminal'],
@@ -3988,8 +3988,8 @@ const STEPS = [
     }
     const sceneSaid = (look) => 'Agent Plus\'s session list in the side bar' + look + ' Among its rows are six conversations this step wrote into '
       + 'the folder, each row starting with the Claude Code logo. "' + C.run.title + '": a turn is running, and a filled green dot sits on '
-      + 'the top right corner of its logo. "' + C.perm.title + '": it waits for you to allow a Bash command, with a filled blue dot on its '
-      + 'logo. "' + C.ask.title + '": it waits for you to answer a question, with the same filled blue dot. "' + C.unread.title + '": its '
+      + 'the top right corner of its logo. "' + C.perm.title + '": it waits for you to allow a Bash command, with a filled red dot on its '
+      + 'logo. "' + C.ask.title + '": it waits for you to answer a question, with the same filled red dot. "' + C.unread.title + '": its '
       + 'turn ended while its tab was behind another one; no dot, and an envelope icon right after its title, before the time. "'
       + C.idle.title + '": this conversation is not open in any tab, terminal or other window; its row has no dot, no envelope and no '
       + 'stripe at the start. "' + C.term.title + '": a '
@@ -4016,7 +4016,7 @@ const STEPS = [
       {
         name: 'agent-plus-states-light', features: ['agent-plus-session-list', 'light-theme', 'light-envelope', 'dot-working', 'dot-waiting', 'unread-envelope', 'agent-plus-elsewhere'],
         expect: sceneSaid(', in a light theme: dark text on a light background, the section bands a little darker than the rows.')
-          + ' The green and blue dots keep their colours and are easy to see. The envelope and terminal icon '
+          + ' The green and red dots keep their colours and are easy to see. The envelope and terminal icon '
           + 'are dark like the text. The solid stripes are dark blue bars; the terminal row has a hollow stripe outlined in the same blue. The '
           + 'greyed row is paler than the others but still readable. Nothing else is left in the dark theme\'s colours.',
         unchanged: 'The demo conversation is in front in the editor, as before.',
