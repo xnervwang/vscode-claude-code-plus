@@ -786,7 +786,8 @@ const STEPS = [
   {
     name: 'conversation', features: ['timestamps', 'reply-figures', 'user-messages', 'navigation', 'self-check', 'dot-background'],
     expect: 'A conversation in an editor tab with its tool rows shown (rows headed Bash, Read, Edit, Write and the like, with IN '
-      + 'and OUT boxes). Each of your own messages is a box with a colored bar down its left edge and starts with a date and '
+      + 'and OUT boxes). Each of your own messages is a box with a blue bar down its left edge and a faint blue tint over the '
+      + 'box, its text easy to read, and starts with a date and '
       + 'time. Every row of a reply starts with a small grey date and time: a thinking row, a text row, and each tool row, where '
       + 'the time is the tool\'s start and end joined by an arrow, on a line of its own above the tool\'s name. The first row of '
       + 'each reply also shows, after its time, how long the turn had taken, the model and its effort (for example "22s . '
@@ -1198,14 +1199,15 @@ const STEPS = [
   },
   {
     name: 'off-user-edge', features: ['user-messages'], ...off('claudeCodePlus.userMessageEdge'),
-    expect: 'The footer counts the detached command again. Your own messages no longer have the colored bar down their left '
-      + 'edge; the boxes are otherwise unchanged and their text does not shift oddly.',
+    expect: 'The footer counts the detached command again. Your own messages no longer have the blue bar down their left '
+      + 'edge or the faint blue tint; the boxes are otherwise unchanged and their text does not shift oddly.',
     unchanged: 'The replies and tool rows are as in the first picture of this conversation.',
     area: async (d) => { await demoAt(d, CSV); return d.editor(); },
   },
   {
     name: 'user-color', features: ['user-messages'],
-    expect: 'The bar is back on your messages, and the text of your own messages is now light green; the replies keep their '
+    expect: 'The bar and the faint blue tint are back on your messages, and the text of your own messages is now light green, '
+      + 'still easy to read on the tint; the replies keep their '
       + 'usual colors.',
     unchanged: 'The same messages and rows in the same place.',
     act: async (d) => { await setting(d, 'claudeCodePlus.userMessageColor', '#90EE90'); await d.sleep(2000); await demoAt(d, CSV); return d.editor(); },
@@ -3194,7 +3196,7 @@ const STEPS = [
     name: 'light-conversation', features: ['light-theme', 'timestamps', 'reply-figures', 'navigation', 'footer-buttons', 'user-messages'],
     expect: 'The whole window in a light theme, with the demo conversation and its tool rows. All text is dark on a light '
       + 'background and readable, including this extension\'s own parts: the times and figures on the rows, the bar beside '
-      + 'your messages, the column of buttons on the right edge and the footer\'s buttons. Nothing is light text on a light '
+      + 'your messages and the faint blue tint over them, the column of buttons on the right edge and the footer\'s buttons. Nothing is light text on a light '
       + 'background, and no dark box or strip is left over from the dark theme.',
     unchanged: 'The same conversation, scrolled to the same place as the first picture of it.',
     act: async (d) => {

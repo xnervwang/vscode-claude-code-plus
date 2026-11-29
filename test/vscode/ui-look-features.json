@@ -8,7 +8,7 @@
       "settings": ["claudeCodePlus.show.replyDuration", "claudeCodePlus.show.contextShare", "claudeCodePlus.show.cost", "claudeCodePlus.show.modelName"] },
     { "id": "main-switch", "what": "Turning off and on the times, the reply figures and the sub-agent tags at once, without a reload.",
       "settings": ["claudeCodePlus.enabled"], "commands": ["claudeCodePlus.toggle", "claudeCodePlus.enable", "claudeCodePlus.disable"] },
-    { "id": "user-messages", "what": "Your own messages: a bar down their left edge, and a text color when one is set.",
+    { "id": "user-messages", "what": "Your own messages: a bar down their left edge with a faint tint over them, and a text color when one is set.",
       "settings": ["claudeCodePlus.userMessageEdge", "claudeCodePlus.userMessageColor"] },
     { "id": "sub-agent-tags", "what": "Rows that came from a sub-agent carry a tag with its task.",
       "settings": ["claudeCodePlus.show.subAgentTags"], "notShown": "the fake model runs its helper only in the background, and the Claude Code build under test does not draw a background helper's messages in the conversation, so no row has a tag" },
