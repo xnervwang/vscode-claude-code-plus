@@ -2178,11 +2178,13 @@ const STEPS = [
   },
   {
     name: 'steward-take-lead-handed', features: ['steward-take-lead'],
-    expect: '"Add a dry-run flag to the cleanup script" is in front. Its last message from you is the hand-over note its lead until now sent it: the '
-      + 'first line reads Sent by the supervisor "Find where the retry delay for the inventory sync is set" (and its session id) for the user:; the '
-      + 'second reads From your lead supervisor "Find where the retry delay for the inventory sync is set": from now on your lead supervisor is "Why '
-      + 'does the nightly export skip archived rows?".; the third is the note itself, "I asked it to keep the dry-run flag off by default; the other '
-      + 'supervisor takes over from here.". The message is unfolded, with a Show less button at its bottom right, and the fake model\'s reply follows.',
+    expect: '"Add a dry-run flag to the cleanup script" is in front. Its last message from you is the hand-over note its lead until now sent it, '
+      + 'drawn as a supervisor\'s message: a purple bar and a faint purple tint, and after its time a rounded purple badge reading Instruction from '
+      + 'supervisor Find where the retry delay for the inventory sync is set, with an underlined "Open supervisor" beside it, in place of the line '
+      + 'that names the supervisor (the start of the badge may be a box where no emoji font is installed). Below the badge the first line reads From '
+      + 'your lead supervisor "Find where the retry delay for the inventory sync is set": from now on your lead supervisor is "Why does the nightly '
+      + 'export skip archived rows?".; the next is the note itself, "I asked it to keep the dry-run flag off by default; the other supervisor takes '
+      + 'over from here.". The fake model\'s reply follows.',
     unchanged: null,
     act: async (d) => {
       const [t0, t1, t2] = d.threads;
