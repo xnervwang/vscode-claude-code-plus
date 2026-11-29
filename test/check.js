@@ -7520,6 +7520,36 @@ console.log('\nconversation links, wired up at activation');
     'claudeCodePlus.show.conversationLinks off stops listening and sends nothing, a panel\'s question included; on again it listens and sends what changed meanwhile');
 }
 
+/* As the window closes, the editor disposes what activation registered in that order, the output channel first, and
+   writing to a closed channel throws. Unhooking Agent Plus comes later and decides the waits and Ctrl+Shift+T again;
+   a line logged there would stop the rest of that cleanup. */
+console.log('\nclosing the window with Agent Plus registered');
+{
+  const r = activateStub({ after: 1500, preamble: `
+    const closeOut = globalThis.__closeOut = { panels: [], reopen: 0 };
+    globalThis.__cceToAllPanels = (m) => { if (m && m.type === 'cce_waits_announced') closeOut.panels.push(m.on); return 1; };
+    globalThis.__cceLastClosedAgain = () => { closeOut.reopen++; };
+    const core = { family: 'agent-plus', version: '1.3.0', protocol: 1, accepts: [1], features: ['waitingFor'],
+      registerSource: () => ({ accepted: true, code: '', reason: '', registration: { dispose() {} } }),
+      announcesWaits: () => true, sessionListManages: () => true };
+    const realGet = vs.extensions.getExtension;
+    vs.extensions.getExtension = (id) => (id === 'xnervwang.agent-plus' ? { isActive: true, exports: { agentPlus: core } } : realGet(id));
+    vs.window.createOutputChannel = () => {
+      let closed = false;
+      return { appendLine(l) { if (closed) throw new Error('Channel has been closed'); vs.rec.logs.push(l); }, show() {}, dispose() { closed = true; } };
+    };
+    setTimeout(() => { closeOut.open = [closeOut.panels.slice(), closeOut.reopen]; }, 1200);`, report: 'globalThis.__closeOut' });
+  const o = r.extra || {};
+  const logged = (r.logs || []).filter((l) => /notices of waits|Ctrl\+Shift\+T/.test(l));
+  const want = { threw: '', open: [[true], 1], panels: [true, false], reopen: 2,
+    logged: ['Claude Code\'s notices of waits are left to Agent Plus', 'Ctrl+Shift+T is left to the session list'] };
+  const got = { threw: r.threw || '', open: o.open, panels: o.panels, reopen: o.reopen, logged };
+  if (JSON.stringify(got) === JSON.stringify(want)) {
+    ok('closing the window after its output channel tells the panels and Claude Code\'s own Ctrl+Shift+T that Agent Plus is gone, '
+      + 'and logs nothing on the closed channel');
+  } else bad(`closing with Agent Plus registered: got ${JSON.stringify(got).slice(0, 600)}, want ${JSON.stringify(want)}`);
+}
+
 console.log('\na session list row of a conversation another window shows');
 {
   const A = 'aaaaaaaa-0000-4000-8000-0000000000a1', B = 'aaaaaaaa-0000-4000-8000-0000000000b2';
