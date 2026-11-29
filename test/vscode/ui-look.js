@@ -1505,7 +1505,7 @@ const STEPS = [
     expect: 'The conversation "Why does the nightly export skip archived rows?" is in front. Its last message from you was passed '
       + 'on by its supervisor, the demo conversation "CSV export and budgets", and is drawn apart from your own: a purple bar '
       + 'down its left edge and a faint purple tint, where your own messages have a blue bar. Its first row has the time on the '
-      + 'left, then a rounded purple badge reading a compass emoji and Supervisor "CSV export and budgets" sent this for you, and an '
+      + 'left, then a rounded purple badge reading a compass emoji and Instruction from supervisor CSV export and budgets, and an '
       + 'underlined "Open supervisor" with an arrow pointing up and right beside it, all three on one row, the badge cut short with an '
       + 'ellipsis if the title is too long for the row (the compass may be a box where no emoji font is installed); the line "Sent by the supervisor ..." that the message starts with is not '
       + 'shown. Below that: "Please check the export query once more, then stop." and then "Compare it with the archived rows '
@@ -1539,7 +1539,7 @@ const STEPS = [
     name: 'steward-relayed-chinese', features: ['supervisor-badge'],
     expect: 'The same conversation and message, with claudeCodePlus.supervisorBadgeLanguage set to chinese: the badge now reads '
       + 'the compass emoji, then the Chinese word for supervisor, the title "CSV export and budgets" inside Chinese corner brackets, and the Chinese for '
-      + '"sent this for you"; the link beside it is the Chinese for "open the supervisor conversation", with the arrow. The supervisor\'s title is unchanged; '
+      + '"instruction"; the link beside it is the Chinese for "open the supervisor conversation", with the arrow. The supervisor\'s title is unchanged; '
       + 'the message text below is still in English. The time, the badge and the link stay on one row; a badge too long for it ends '
       + 'in an ellipsis. On a machine without a Chinese font the Chinese characters are drawn as boxes; then judge only that they '
       + 'replaced the English words, and the layout.',

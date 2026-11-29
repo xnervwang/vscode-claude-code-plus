@@ -5,9 +5,9 @@
 'use strict';
 /*
  * What a Claude Code panel needs to draw the badge on a supervisor's message (src/page/97-supervisor-rows.js):
- * claudeCodePlus.supervisorBadgeLanguage, VS Code's display language, and the badge's words. The page picks Chinese or
- * English for each conversation, whatever the display language is, so the Chinese words are read from the translations
- * in src/l10n rather than through vscode.l10n, which gives only the display language's. src/webview.js carries all three
+ * claudeCodePlus.supervisorBadgeLanguage, VS Code's display language, and the badge's words. The setting can fix the
+ * badge to Chinese whatever the display language is, so the Chinese words are read from the translations in src/l10n
+ * rather than through vscode.l10n, which gives only the display language's. src/webview.js carries all three
  * to the page in the live stylesheet. No editor API here: the tests load it directly.
  */
 const fs = require('fs');
@@ -15,7 +15,7 @@ const path = require('path');
 
 const SETTING = 'supervisorBadgeLanguage';
 const CHOICES = ['auto', 'chinese', 'english'];
-const SENT = 'Supervisor "{0}" sent this for you';
+const SENT = 'Instruction from supervisor {0}';
 const OPEN = 'Open supervisor';
 /* The entries each translation in src/l10n carries for the badge. */
 const KEYS = [SENT, OPEN];

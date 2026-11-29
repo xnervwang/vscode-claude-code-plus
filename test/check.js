@@ -16319,7 +16319,7 @@ console.log('\neach reply\'s figures, kept for a panel opened again');
    The page hands a message from the host to the panel's own send(), the one its input calls on Enter, when that method
    has the shape src/page/91-direct-send.js expects, and types it into the input otherwise. A message that starts with a
    supervisor's line is drawn with a badge in place of the line (src/page/97-supervisor-rows.js, through the edit
-   "supervisor messages drawn with a badge"), in the language the user writes in or the one the setting names. */
+   "supervisor messages drawn with a badge"), in VS Code's display language or the one the setting names. */
 console.log('\na supervisor\'s message, handed over and drawn with a badge');
 /* The checks that wait for the page's promises; the last block of this file waits for them before counting. */
 let supervisorSends = Promise.resolve();
@@ -16446,12 +16446,6 @@ let supervisorSends = Promise.resolve();
       && !rows.supOwnSpans('Nothing marked here.').length) {
     ok('the sentences the supervisor marked as its own are found in Chinese and English, the mark included, and nothing else is');
   } else bad(`the supervisor's sentences: ${JSON.stringify([spans(zh), spans(en)])}`);
-  const lang = [rows.supLangOf('把 deliverAnswer 和 sendAnswer 合并'), rows.supLangOf('please check why the badge is purple'), rows.supLangOf('ok'),
-    rows.supLangOf('看一下 test/check.js 的 output'), rows.supLangOf('```\nconst a = b + c + d + e;\n``` 好')];
-  if (JSON.stringify(lang) === JSON.stringify(['zh', 'en', '', 'zh', ''])) {
-    ok('a message is Chinese with as many Han characters as English words, English otherwise, and too short to tell when code and paths are left out');
-  } else bad(`the language of a text: ${JSON.stringify(lang)}`);
-
   /* The fragment in a context of its own: the live stylesheet's property, the conversation's messages and the panel's
      element function stand in for the panel's. */
   const msg = (text, extra) => Object.assign({ type: 'user', content: [new Block({ type: 'text', text })] }, extra || {});
@@ -16482,27 +16476,24 @@ let supervisorSends = Promise.resolve();
   const zhTyped = ['这个徽章的颜色不对，改一下', '然后跑一下测试'];
   const enTyped = ['please make the badge purple', 'then run the window tests again'];
   const cases = {
-    zh: drawn({ typed: zhTyped, ui: 'en' }),
-    en: drawn({ typed: enTyped, ui: 'zh-cn' }),
-    unknownZh: drawn({ typed: ['ok'], ui: 'zh-cn' }),
-    unknownEn: drawn({ typed: [], ui: 'en' }),
-    setEn: drawn({ typed: zhTyped, choice: 'en' }),
+    zh: drawn({ ui: 'zh-cn' }),
+    en: drawn({ ui: 'en' }),
+    zhTypedEnUi: drawn({ typed: zhTyped, ui: 'en' }),
+    enTypedZhUi: drawn({ typed: enTyped, ui: 'zh-cn' }),
+    setEn: drawn({ typed: zhTyped, choice: 'en', ui: 'zh-cn' }),
     setZh: drawn({ typed: enTyped, choice: 'zh', ui: 'en' }),
-    tw: drawn({ typed: zhTyped, ui: 'zh-tw' }),
-    notTyped: drawn({ typed: [msg(LINE + '\nplease run all the tests again now'), msg('Supervisor notice from Claude Code Plus: the run stopped and needs you'),
-      msg('<task-notification>the job ended and wrote its output</task-notification>'), msg('a tool result', { isSynthetic: true }),
-      msg('from another session about the window tests', { origin: { kind: 'peer' } }), ...zhTyped], ui: 'en' }),
-    oldSheet: drawn({ typed: zhTyped, live: false, browser: 'zh-CN' }),
-    noWords: drawn({ typed: zhTyped, noWords: true }),
+    tw: drawn({ ui: 'zh-tw' }),
+    oldSheet: drawn({ live: false, browser: 'zh-CN' }),
+    noWords: drawn({ noWords: true, ui: 'zh-cn' }),
   };
-  const zhFull = '🧭 主管「Multi lead」代你发送', enFull = '🧭 Supervisor "Multi lead" sent this for you';
-  const exp = { zh: [zhFull, '打开主管对话 ↗'], en: [enFull, 'Open supervisor ↗'], unknownZh: [zhFull], unknownEn: [enFull], setEn: [enFull], setZh: [zhFull],
-    tw: ['🧭 主管「Multi lead」代你發送', '打開主管對話 ↗'], notTyped: [zhFull], oldSheet: [enFull], noWords: [enFull] };
+  const zhFull = '🧭 主管「Multi lead」的指示', enFull = '🧭 Instruction from supervisor Multi lead';
+  const exp = { zh: [zhFull, '打开主管对话 ↗'], en: [enFull, 'Open supervisor ↗'], zhTypedEnUi: [enFull], enTypedZhUi: [zhFull], setEn: [enFull], setZh: [zhFull],
+    tw: ['🧭 主管「Multi lead」的指示', '打開主管對話 ↗'], oldSheet: [enFull], noWords: [enFull] };
   const off = Object.keys(exp).filter((k) => !cases[k] || cases[k].full !== exp[k][0] || (exp[k][1] && cases[k].open !== exp[k][1]));
   if (!off.length && cases.zh.short === '🧭 Multi lead' && cases.zh.steward === 'aca6238e-6640-4377-beec-cf1363596a9d'
       && cases.zh.href === 'vscode://xnervwang.claude-code-plus/open?session=aca6238e-6640-4377-beec-cf1363596a9d&source=claude-code' && cases.zh.badgeHref === cases.zh.href && cases.zh.lang === 'zh' && cases.en.lang === 'en') {
-    ok('the badge follows the language of the user\'s own last messages, leaving out supervisors\' messages, notices, tags, tool results and other sessions; '
-      + 'too little to tell follows the display language; the setting overrides both; traditional Chinese with a traditional display language; '
+    ok('the badge reads Instruction from supervisor <title> and follows VS Code\'s display language whatever the user writes in the conversation; '
+      + 'the setting overrides it; traditional Chinese with a traditional display language; '
       + 'English when the stylesheet has no words; the words are the page\'s own generated content, the link and the badge open the supervisor through Agent Plus, and the narrow badge is the title alone');
   } else bad(`the badge's words: ${JSON.stringify({ off, cases })}`);
   const css = read('97-supervisor-rows.js');
@@ -16532,7 +16523,7 @@ let supervisorSends = Promise.resolve();
   const back = prop ? JSON.parse(Buffer.from(prop[1], 'base64').toString('utf8')) : null;
   const pkg = require('../package.json').contributes.configuration.properties['claudeCodePlus.' + badge.SETTING];
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
-  if (back && back[0] === 'zh' && back[1] === 'zh-cn' && back[2]['zh-cn'].sent === '主管「{0}」代你发送'
+  if (back && back[0] === 'zh' && back[1] === 'zh-cn' && back[2]['zh-cn'].sent === '主管「{0}」的指示'
       && back[2]['zh-tw'].open === '打開主管對話' && back[2].en.sent === badge.SENT
       && JSON.stringify(badge.live('fr', 'x;y{')) === JSON.stringify(['auto', '', badge.words()])
       && webview.liveCss({ enabled: false, supervisor: badge.live('auto', 'en') }).includes('--cce-supervisor')

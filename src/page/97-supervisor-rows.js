@@ -18,9 +18,7 @@
    * supervisor's arrangement)" or the like, a lighter shade. That shade is a CSS highlight, so nothing is written into
    * the text the panel draws.
    *
-   * The badge's words are in the language the user writes in this conversation: their last few messages of their own,
-   * with code and paths left out, are Chinese when they hold at least as many Han characters as English words, and
-   * English otherwise. With too little to go on, the words follow VS Code's display language.
+   * The badge's words follow VS Code's display language: Chinese when it is Chinese, English otherwise.
    * claudeCodePlus.supervisorBadgeLanguage can fix them to one language. The host writes that setting, the display
    * language and the Chinese words, which live in src/l10n, into the live stylesheet (--cce-supervisor, src/webview.js);
    * a stylesheet without them leaves the badge in English unless the browser's language is Chinese. The supervisor's
@@ -33,17 +31,8 @@
   var SUP_MARK = new RegExp('[(\\uff08]\\s*(?:\\u4e3b\\u7ba1(?:\\u7684\\u5b89\\u6392|\\u67e5\\u5230\\u7684)'
     + '|the supervisor[\\u0027\\u2019]s (?:arrangement|findings?)|what the supervisor found)\\s*[)\\uff09]', 'gi');
   var SUP_STOP = /[\u3002\uff01\uff1f!?\n]/;
-  var SUP_EN = { sent: 'Supervisor "{0}" sent this for you', open: 'Open supervisor' };
+  var SUP_EN = { sent: 'Instruction from supervisor {0}', open: 'Open supervisor' };
   var SUP_COMPASS = '\ud83e\udded ', SUP_ARROW = ' \u2197';
-  /* How many of the user's last messages decide the language, and how many Han characters and English words they need
-     between them before they decide it. At most SUP_SCAN messages are looked at, since a long run of tool results can
-     come after the last thing the user typed. */
-  var SUP_TYPED = 5, SUP_TYPED_MIN = 4, SUP_SCAN = 400;
-  var SUP_HAN = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/g, SUP_WORD = /[A-Za-z]{2,}/g;
-  /* Text the user did not type: a supervisor's message, a notice or a handoff from Claude Code Plus, and the rows
-     Claude Code and its hooks write, which start with a tag, an interruption or a caveat. */
-  var SUP_NOT_TYPED = /^\s*(?:<|\[Request interrupted|Caveat:|Handoff from |(?:Supervisor|Steward) notice from Claude Code Plus)/i;
-
   var supWeak = function(){ return typeof WeakMap === 'function' ? new WeakMap() : null; };
   var supInfos = supWeak(), supBodies = supWeak(), supMarks = supWeak();
   /* { steward, title, rest } for a block that starts with the line, or null. */
@@ -84,45 +73,9 @@
     return { choice: typeof p[0] === 'string' ? p[0] : 'auto', ui: typeof p[1] === 'string' ? p[1] : '',
       words: p[2] && typeof p[2] === 'object' ? p[2] : null };
   };
-  /* 'zh', 'en', or '' when the text holds too little of either. */
-  var supLangOf = function(text){
-    var plain = String(text || '').replace(/```[\s\S]*?```/g, ' ').replace(/`[^`\n]*`/g, ' ')
-      .replace(/https?:\/\/\S+/g, ' ').replace(/\S*[\/\\]\S*/g, ' ');
-    var han = (plain.match(SUP_HAN) || []).length, words = (plain.match(SUP_WORD) || []).length;
-    if (han + words < SUP_TYPED_MIN) return '';
-    return han >= words ? 'zh' : 'en';
-  };
-  /* The text of a message the user typed in this conversation, or ''. */
-  var supTypedText = function(m){
-    if (!m || m.type !== 'user' || m.isSynthetic || m.hiddenFromChat || m.parentToolUseId || m.notAPrompt || m.agentSender) return '';
-    if (m.origin && m.origin.kind !== 'human') return '';
-    var blocks = Array.isArray(m.content) ? m.content : [], text = '';
-    for (var i = 0; i < blocks.length; i++) {
-      var c = blocks[i] && blocks[i].content;
-      if (c && c.type === 'text' && typeof c.text === 'string') text += (text ? '\n' : '') + c.text;
-    }
-    if (!text.trim() || SUP_NOT_TYPED.test(text) || SUP_FROM.test(text)) return '';
-    return text;
-  };
-  var supTypedList = null, supTypedLang = '';
-  var supTyped = function(){
-    var list = sessionRef && sessionRef.messages && sessionRef.messages.value;
-    if (!Array.isArray(list)) return '';
-    if (list === supTypedList) return supTypedLang;
-    var texts = [];
-    for (var i = list.length - 1, seen = 0; i >= 0 && seen < SUP_SCAN && texts.length < SUP_TYPED; i--, seen++) {
-      var t = supTypedText(list[i]);
-      if (t) texts.push(t);
-    }
-    supTypedList = list;
-    supTypedLang = supLangOf(texts.join('\n'));
-    return supTypedLang;
-  };
   var supLangNow = function(){
     var live = supLive();
     if (live.choice === 'zh' || live.choice === 'en') return live.choice;
-    var typed = supTyped();
-    if (typed) return typed;
     var ui = String(live.ui || (typeof navigator === 'object' && navigator && navigator.language) || '').toLowerCase();
     return ui.indexOf('zh') === 0 ? 'zh' : 'en';
   };
@@ -289,6 +242,6 @@
   };
 
   if (typeof module === 'object' && module && module.exports) {
-    module.exports = { SUP_FROM: SUP_FROM, supInfo: supInfo, supBody: supBody, supLangOf: supLangOf, supTypedText: supTypedText,
+    module.exports = { SUP_FROM: SUP_FROM, supInfo: supInfo, supBody: supBody,
       supOwnSpans: supOwnSpans, supTemplate: supTemplate, supWordsCss: supWordsCss };
   }
