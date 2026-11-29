@@ -117,6 +117,17 @@
     if (rev === effortRev && sigValue('sessionId') === effortFor) return;
     if (loadEfforts(rev)) effortRev = rev;
   };
+  /* Run on the page's timer (99-sweep.js). A panel learns its conversation's id after it starts, and can move to another
+     in place; the revision is then asked for at once, since the poll that would otherwise bring the efforts is minutes
+     away (05-page-setup.js). Once per id, so a request that keeps failing is not repeated every tick. */
+  var effortAskedFor = '';
+  var effortsWanted = function(){
+    if (isOff('modelName')) return;
+    var sid = sigValue('sessionId');
+    if (typeof sid !== 'string' || !/^[0-9a-f-]{36}$/i.test(sid) || sid === effortFor || sid === effortAskedFor) return;
+    effortAskedFor = sid;
+    askNow();
+  };
   /* One reply's effort, moving its owner's run along: a run starting at this reply applies to it, and the last reply
      read closes what is known for that owner. */
   var effortAt = function(state, owner, uuid){

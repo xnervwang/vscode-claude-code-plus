@@ -619,7 +619,7 @@
     // any further mutation, which would leave the last sweep observing a still-busy state.
     setInterval(function(){
       var t0 = clock();
-      try { watchIdle(); } catch (e) {} try { fillWindow(); } catch (e) {} try { markCtxLow(); } catch (e) {} try { ensureMute(); } catch (e) {} try { ensureInfo(); } catch (e) {} try { ensureFocusControl(); } catch (e) {} try { paintToolClock(); } catch (e) {} try { orderControls(); } catch (e) {} try { ensurePlanBar(); } catch (e) {}
+      try { watchIdle(); } catch (e) {} try { fillWindow(); } catch (e) {} try { markCtxLow(); } catch (e) {} try { ensureMute(); } catch (e) {} try { ensureInfo(); } catch (e) {} try { ensureFocusControl(); } catch (e) {} try { paintToolClock(); } catch (e) {} try { orderControls(); } catch (e) {} try { ensurePlanBar(); } catch (e) {} try { effortsWanted(); } catch (e) {}
       ticks++; tickMs += clock() - t0;
     }, 700);
     run();

@@ -186,7 +186,7 @@
    * One request at a time, and the one before it is dropped rather than left hanging.
    *
    * A webview resource is fetched through the editor's service worker, and a fetch that never answers leaves this
-   * request in flight for as long as the panel lives. Starting another one every POLL_MS regardless then turns one
+   * request in flight for as long as the panel lives. Starting another one on every ask regardless then turns one
    * stalled fetch into a growing pile, none of which finishes, and the panel has no way back. Worse, the desktop
    * service worker holds one of its 32 host-resource permits for each body that is neither read to the end nor
    * cancelled, so a pile of these can exhaust that budget for every webview of this extension in every window - this
@@ -208,46 +208,48 @@
     inFlight = null;
   };
   /*
-   * How often to ask, which is not the same as how often this is called.
-   *
-   * Nobody is reading a panel in a window that is not on screen, so there is nothing for a new revision to be in time
-   * for: ten minutes of a backgrounded window cost 200 requests at the quick rate and 20 at the slow one. Several editor
-   * windows at once is the ordinary case here, and all but one of them are in the background.
-   *
-   * `document.hidden` in a webview follows the editor window, not the tab the panel sits in - an iframe that is not
-   * displayed still reports itself visible. So this slows down for a window nobody is looking at, and leaves a panel
-   * behind another tab of a window in use at the quick rate, which is the right way round: that panel is one click from
-   * being read.
-   *
-   * Focus is deliberately not part of it. A visible panel loses focus the moment someone types in the editor beside it,
-   * and a settings change taking half a minute to show up there would be a plain regression.
+   * When to ask. The extension says when the image has moved (src/rev-watch.js), and the panel asks again when it gets
+   * the focus and when its window comes back on screen; on its own it asks only every POLL_MS, for whatever those miss.
+   * Asks close together become one request, ASK_GAP_MS after the one before, so a burst of rewrites costs one request. A
+   * request still unanswered after STALL_MS is not going to be answered, and gives way to a new one.
    */
-  var SLOW_POLL_MS = 30000;
-  var windowHidden = function(){
-    try { return document.hidden === true; } catch (e) { return false; }
+  var ASK_GAP_MS = 1000, STALL_MS = 9000;
+  var asked = false, askTimer = null, askAt = 0;
+  var askSoon = function(ms){
+    var at = Date.now() + Math.max(0, ms);
+    if (askTimer && askAt <= at) return;
+    if (askTimer) clearTimeout(askTimer);
+    askAt = at;
+    askTimer = setTimeout(function(){ askTimer = null; try { probe(); } catch (e) { /* the interval will ask */ } }, at - Date.now());
   };
-  /* Coming back to the window asks at once rather than at the end of a slow interval. */
+  var askNow = function(){
+    asked = true;
+    askSoon(ASK_GAP_MS - (Date.now() - sentAt));
+  };
   try {
-    document.addEventListener('visibilitychange', function(){
-      if (windowHidden()) return;
-      sentAt = 0;
-      try { probe(); } catch (e) { /* the interval will come round anyway */ }
+    document.addEventListener('visibilitychange', function(){ if (document.hidden !== true) askNow(); });
+    window.addEventListener('focus', askNow);
+    window.addEventListener('message', function(ev){
+      var d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
+      if (m && m.type === 'cce_style_rev') askNow();
     });
-  } catch (e) { /* no visibility events: the interval alone then */ }
+  } catch (e) { /* the interval alone then */ }
   var probe = function(){
     if (!base) return;
     var now = Date.now();
-    /* A quarter second of slack, because a timer that fires a hair early would otherwise skip the turn and halve the
-       rate. */
-    if (sentAt && now - sentAt < (windowHidden() ? SLOW_POLL_MS : POLL_MS) - 250) return;
-    // Give the one in flight a few polls to answer; past that it is not going to, and holding the slot costs more.
-    if (inFlight && now - sentAt < POLL_MS * 3) return;
+    if (inFlight && now - sentAt < STALL_MS) { if (asked) askSoon(STALL_MS - (now - sentAt)); return; }
+    /* A quarter second of slack, because a timer that fires a hair early would otherwise skip its turn. */
+    if (!asked && sentAt && now - sentAt < POLL_MS - 250) return;
+    asked = false;
     drop();
     var img = new Image();
     probesSent++;
     inFlight = img;
     sentAt = Date.now();
-    var done = function(){ if (inFlight === img) inFlight = null; };
+    var done = function(){
+      if (inFlight === img) inFlight = null;
+      if (asked) askSoon(ASK_GAP_MS - (Date.now() - sentAt));
+    };
     img.onload = function(){
       done();
       var w = img.naturalWidth;

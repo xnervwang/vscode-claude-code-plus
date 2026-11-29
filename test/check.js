@@ -358,32 +358,32 @@ console.log('\nwhat the page costs, in a browser');
       if (!churn.error && churn.idleSweeps === 0 && churn.idleChild > 0) {
         ok(`stylesheets coming and going in the head start no sweep (${churn.idleChild} changes, 0 sweeps)`);
       } else bad(`with stylesheets coming and going in the head: ${churn.error || churn.idleSweeps + ' sweeps for ' + churn.idleChild + ' changes'}`);
-      /* The poll asks for one small file over and over, and a webview resource is fetched through the editor's service
-         worker. Without the guard, one fetch that never answers leaves a request in flight for the life of the panel
-         while the poll starts another every three seconds, so they pile up. Each one also holds one of the desktop
-         service worker's 32 host-resource permits, so the pile can exhaust that budget for every panel in every window.
-         Measured against the code before the guard: 5 started and none given up on. */
+      /* The page asks for one small file whenever it is told the file moved, and a webview resource is fetched through
+         the editor's service worker. Without the guard, one fetch that never answers leaves a request in flight for the
+         life of the panel while every later ask starts another, so they pile up. Each one also holds one of the desktop
+         service worker's 32 host-resource permits, so the pile can exhaust that budget for every panel in every window. */
       const stalled = harness.run(browser, { turns: SHORT, focus: true, grows: 1, idleMs: 13000, stallProbe: true,
-        efforts: { sid: '00000000-0000-4000-8000-00000000abcd', css: '#cce-effort{--cce-effort:""}\n' } });
+        nudges: [1000, 5000, 10000], efforts: { sid: '00000000-0000-4000-8000-00000000abcd', css: '#cce-effort{--cce-effort:""}\n' } });
       if (!stalled.error && stalled.probesMade <= 3 && stalled.probesCancelled >= 1) {
-        ok(`a poll whose request never answers keeps one in flight and drops it (${stalled.probesMade} started, `
-          + `${stalled.probesCancelled} given up on in 13s)`);
+        ok(`a request that never answers is kept in flight a while and then dropped for a new one (${stalled.probesMade} started, `
+          + `${stalled.probesCancelled} given up on in 13s, told three times)`);
       } else {
-        bad('a stalled poll piles up requests, each holding a service-worker permit: '
+        bad('a stalled request piles up others, each holding a service-worker permit: '
           + (stalled.error || `${stalled.probesMade} started, ${stalled.probesCancelled} given up on`));
       }
-      /* Nobody is reading a panel in a window that is not on screen, and several editor windows at once is the ordinary
-         case, so the poll drops to a crawl for a backgrounded window. Measured over the same 13 seconds. */
+      /* Left alone, a panel asks for the revision once when it starts and then only every few minutes. Told the revision
+         moved, it asks at once, and asks once more a second later for anything told while that request was out, so a
+         burst of telling costs two requests and a lone telling one. */
       const probeRate = (opts) => harness.run(browser, Object.assign({ turns: SHORT, focus: true, grows: 1,
-        idleMs: 13000, efforts: { sid: '00000000-0000-4000-8000-00000000abcd', css: '#cce-effort{--cce-effort:""}\n' } },
+        idleMs: 9000, efforts: { sid: '00000000-0000-4000-8000-00000000abcd', css: '#cce-effort{--cce-effort:""}\n' } },
         opts));
-      const seen = probeRate({}), unseen = probeRate({ windowHidden: true });
-      if (!seen.error && !unseen.error && seen.probesMade >= 4 && unseen.probesMade <= 1) {
-        ok(`a window in the background is polled at a crawl (${seen.probesMade} requests on screen, `
-          + `${unseen.probesMade} off it, in 13s)`);
+      const quiet = probeRate({}), told = probeRate({ nudges: [2000, 2100, 2300, 6000] });
+      if (!quiet.error && !told.error && quiet.probesMade <= 2 && told.probesMade - quiet.probesMade === 3) {
+        ok(`an idle panel asks for the revision only when told it moved, twice for a burst and once for a lone telling (${quiet.probesMade} requests `
+          + `left alone, ${told.probesMade} told four times in two bursts, in 9s)`);
       } else {
-        bad('the poll does not slow down for a window nobody is looking at: '
-          + (seen.error || unseen.error || `${seen.probesMade} on screen, ${unseen.probesMade} off it`));
+        bad('how often a panel asks for the revision: '
+          + (quiet.error || told.error || `${quiet.probesMade} left alone, ${told.probesMade} told four times in two bursts`));
       }
       /* A reply growing is what drives sweeps in use. Ordering two messages costs the browser a walk along every message
          between them, so a sweep that compares at all costs in proportion to the conversation squared. */
@@ -5586,7 +5586,7 @@ console.log('\nan uninstall puts Claude Code back at once');
       ['a window that has not restarted yet restores rather than patching again',
         /const restoring = removed\(\) \|\| leaving;/.test(ext) && /if \(restoring\) \{\s*const r = adapter\.restore\(dir\);/.test(ext)],
       ['and writes no stylesheet back',
-        /const writeLiveNow = \(\) => \{\s*if \(removed\(\) \|\| uninstalling\(\) \|\| replaced\(\)\) return;/.test(ext)
+        /const writeLiveNow = \(\) => \{\s*if \(removed\(\) \|\| uninstalling\(\) \|\| replaced\(\)\) \{ revWatch\.watch\(\[\]\); return; \}/.test(ext)
         && /if \(removed\(\) \|\| !enabled\(\) \|\| uninstalling\(\) \|\| replaced\(\)\) \{\s*if \(replaced\(\)\) scanBackground\(\);\s*unwatchEffort\(\);\s*return;\s*\}/.test(ext)],
       ['the uninstall hook restores through the same code, in the folders uninstallPlan gives',
         /removal\.uninstallPlan\(path\.dirname\(__dirname\), id\)/.test(un) && /removal\.restoreAll\(plan\.restore\)/.test(un)
@@ -7231,7 +7231,7 @@ console.log('\na window whose install was replaced by a rebuild of the same vers
   }
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
   const guarded = [
-    ['writing the live stylesheet', /const writeLiveNow = \(\) => \{\s*if \(removed\(\) \|\| uninstalling\(\) \|\| replaced\(\)\) return;/],
+    ['writing the live stylesheet', /const writeLiveNow = \(\) => \{\s*if \(removed\(\) \|\| uninstalling\(\) \|\| replaced\(\)\) \{ revWatch\.watch\(\[\]\); return; \}/],
     ['patching or restoring', /async function sync\([^)]*\) \{\s*if \(replaced\(\)\) \{/],
     ['the timed refresh', /if \(removed\(\) \|\| !enabled\(\) \|\| uninstalling\(\) \|\| replaced\(\)\) \{\s*if \(replaced\(\)\) scanBackground\(\);\s*unwatchEffort\(\);\s*return;\s*\}\s*scanBackground\(\);/],
     ['the efforts beside the panel', /if \(!r \|\| !r\.css \|\| removed\(\) \|\| uninstalling\(\) \|\| replaced\(\)\) return;\s*for \(const dir of installs\(webview\)\) webview\.writeEffort/],
@@ -17110,6 +17110,38 @@ const repo = path.join(__dirname, '..');
   console.log('\nthe package');
   await require('./pack-check.js')(t, repo);
   await supervisorSends;
+
+  /* ── the revision image's watch ──
+     The panels no longer ask for the revision image every few seconds; the extension tells them when it moves
+     (src/rev-watch.js). It is replaced by a rename, as src/webview.js writes it, which a watch on the file itself would
+     lose. */
+  console.log('\nthe revision image\'s watch tells this window\'s panels');
+  {
+    const rw = require('../src/rev-watch');
+    const name = require('../src/webview').LIVE_REV;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-revwatch-'));
+    const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+    let told = 0;
+    const logs = [];
+    const w = rw.create({ name, tell: () => { told++; }, log: (m) => logs.push(m), settleMs: 400 });
+    const none = path.join(dir, 'none');
+    w.watch([dir, none]);
+    w.watch([dir, none]);
+    const put = (file, text) => { const tmp = path.join(dir, file + '.part'); fs.writeFileSync(tmp, text); fs.renameSync(tmp, path.join(dir, file)); };
+    const count = async (write) => { const before = told; write(); await pause(1500); return told - before; };
+    const burst = await count(() => { for (const n of [1, 2, 3]) put(name, `<svg width="${n}" height="1"></svg>`); });
+    const other = await count(() => put('claude-code-extras.live.css', '#x{}'));
+    const again = await count(() => put(name, '<svg width="4" height="1"></svg>'));
+    const watched = w.watched();
+    w.watch([]);
+    const dropped = await count(() => put(name, '<svg width="5" height="1"></svg>'));
+    w.dispose();
+    eq([burst, other, again, dropped, watched, logs.filter((l) => l.includes('not started')).length],
+      [1, 0, 1, 0, [dir], 1],
+      'three quick rewrites of the revision image are told once, another file in its folder is not told, a later rewrite is told again, '
+      + 'a folder that cannot be watched is logged once, and a folder no longer given is not watched');
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 
   /* ── temporary conversations ──
      Claude Code's part of Agent Plus's temporary conversations (src/temporary.js): the panel Claude Code sets up while a

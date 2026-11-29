@@ -91,10 +91,8 @@ const SETUP = String.raw`
       return img;
     };
   })();
-  // A window nobody is looking at. The page reads document.hidden, which in a webview follows the editor window.
-  if (CFG.windowHidden) {
-    Object.defineProperty(Document.prototype, 'hidden', { configurable: true, get: function(){ return true; } });
-  }
+  /* What the extension sends every panel when the revision image moves (src/rev-watch.js). */
+  var nudge = function(){ window.postMessage({ type: 'from-extension', message: { type: 'cce_style_rev' } }, '*'); };
   (function(){
     var cdp = Node.prototype.compareDocumentPosition;
     Node.prototype.compareDocumentPosition = function(o){ COUNT.cdp++; return cdp.call(this, o); };
@@ -381,6 +379,8 @@ const PHASES = String.raw`
         later(100, function(){ if (l.parentNode) l.parentNode.removeChild(l); });
       });
     }
+    /* The extension saying the revision moved, at these times after the page has settled. */
+    (CFG.nudges || []).forEach(function(ms){ later(ms, nudge); });
     later(CFG.idleMs, function(){
       b = snap(); mut.on = false;
       R.idleSweeps = b.n - a.n;
@@ -554,6 +554,7 @@ const PHASES = String.raw`
       later(1500, function(){
         document.documentElement.setAttribute('data-cce-test-flip', '');
         window.__cceTestRev = 2;
+        nudge();
         later(4500, function(){
           readTimes('AfterFlip'); R.tagsAfterFlip = tags();
           R.hiddenAfterFlip = countHidden(); R.railAfterFlip = railShown(); R.controlsAfterFlip = controls();

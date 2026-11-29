@@ -97,12 +97,13 @@ const LIVE_REV = 'claude-code-extras.rev.svg';
 const EFFORT_PREFIX = 'claude-code-extras.effort.';
 const EFFORT_FILE = /^claude-code-extras\.effort\.([0-9a-f-]{36})\.css$/i;
 /*
- * How often the page re-checks that revision number. Every check is a file request, and on a remote host that is a
- * round trip over the remote channel - once per open panel, whether or not anyone is looking at it. So this trades how
- * quickly a changed setting shows up against how much traffic idle panels generate; a couple of seconds still reads as
- * immediate to someone who just flipped a switch.
+ * How often the page re-checks that revision number on its own. The extension tells every panel of its window when the
+ * image changes (src/rev-watch.js), and the page asks again when it gets the focus, so this only catches what both of
+ * those miss. Every check is a request through the editor's service worker, a round trip over the remote channel on a
+ * remote host, and most of what an idle panel costs its renderer; at a few seconds, a dozen panels made hundreds a
+ * minute.
  */
-const POLL_MS = 3000;
+const POLL_MS = 300000;
 
 /** How the panel marks the user's own messages. */
 const USER_SELECTOR = '[class*="userMessage_"]';
@@ -843,6 +844,6 @@ module.exports = {
   id: 'anthropic.claude-code', name: 'Claude Code panel',
   VERSION, MARK, ANY_MARK, BACKUP_SUFFIX, EDITS, SCRIPT, TITLE_MARKS, WAITS_LEFT,
   safeColor, patchSource, status: target.status, apply, restore: target.restore, wholeScript, findInstalls, webviewFile, targetFile: webviewFile,
-  writeLive, liveCss,
+  writeLive, liveCss, liveFiles, LIVE_REV,
   writeEffort, pruneEfforts, EFFORT_PREFIX,
 };

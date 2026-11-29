@@ -439,12 +439,22 @@ function start(context, log, renamed, handing = false) {
      the failed write could not move is moved by the next try (src/webview.js). */
   let liveAgain = 0, liveFails = 0;
   let liveAfterScan = false;
+  /* Tells this window's panels when any window moves the revision image (src/rev-watch.js). It watches the folders this
+     window writes the live files into, and none once this window stops writing them. */
+  const revWatch = require('./src/rev-watch').create({
+    name: webview.LIVE_REV,
+    tell: () => { if (typeof globalThis.__cceToAllPanels === 'function') globalThis.__cceToAllPanels({ type: 'cce_style_rev' }); },
+    log: (m) => log.appendLine(m),
+  });
+  context.subscriptions.push({ dispose: () => revWatch.dispose() });
   const writeLiveNow = () => {
-    if (removed() || uninstalling() || replaced()) return;
+    if (removed() || uninstalling() || replaced()) { revWatch.watch([]); return; }
     liveAfterScan = false;
     try {
       const opts = options();
-      for (const dir of installs(webview)) webview.writeLive(dir, opts);
+      const dirs = installs(webview);
+      revWatch.watch(dirs.map((dir) => path.dirname(webview.liveFiles(dir).rev)).filter((d) => fs.existsSync(d)));
+      for (const dir of dirs) webview.writeLive(dir, opts);
       liveFails = 0;
     } catch (e) {
       log.appendLine('live refresh failed: ' + e.message);
