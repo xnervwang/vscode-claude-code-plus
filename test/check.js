@@ -17510,7 +17510,7 @@ const repo = path.join(__dirname, '..');
     if (ps.alive(dead)) note(`process ${dead} ran again before the race for a dead lock could use its pid`);
     else {
       const c = counter('lock-race', 0);
-      const ROUNDS = win ? 80 : 5;
+      const ROUNDS = win ? 400 : 5;
       let single = 0;
       const left = [], off = [];
       for (let k = 0; k < ROUNDS; k++) {
