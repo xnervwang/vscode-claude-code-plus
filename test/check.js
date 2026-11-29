@@ -9959,7 +9959,7 @@ console.log('\nthe Supervisor panel');
         } else bad(`a replaced window alone gave ${JSON.stringify({ alone: out2.alone, own: out2.own, quiet: /earlier build/.test(out2.quiet) })}`);
         const line = (h) => (/<p class="stale">([\s\S]*?)<\/p>/.exec(h) || [])[1] || '';
         if (JSON.stringify(out2.beside) === JSON.stringify([S(2), S(9)].sort())
-            && /This window runs an earlier build of Claude Code Plus than the one now installed, so\s+ticks made here are not saved and new conversations are not added to this supervisor\./.test(line(out2.said))
+            && /This window runs an earlier build of Claude Code Plus than the one now installed, so\s+ticks made here cannot be saved and the boxes are greyed out; new conversations are not added to this supervisor either\./.test(line(out2.said))
             && /<button data-act="reload">Reload Window<\/button>/.test(line(out2.said))
             && out2.refused && out2.refused.all === true && out2.offered.length === 1 && /^The tick is not saved: /.test(out2.offered[0]) && out2.reloads === 1) {
           ok('once another window runs the installed build, it adds nothing more, keeps every tick as it was, and says why in one line of the panel with a Reload Window button, '
@@ -9969,6 +9969,33 @@ console.log('\nthe Supervisor panel');
           ok('when that window has gone it takes the table back within one pass, and after its own reload it writes it whoever else is open');
         } else bad(`after the window running the installed build closed: ${JSON.stringify({ after: out2.after, reloaded: out2.reloaded })}`);
       }
+
+      /* While a window may not write the table, its panel greys out every control that would change it, each with the
+         reason on it, so that a tick is not taken and then undone; a window that writes the table leaves them on. */
+      const R = (id, more) => Object.assign({ sessionId: id, title: id, cwd: '', state: 'idle', dot: '', running: true, processes: [], lastActiveAt: 0,
+        doing: [], questions: 0, managed: false, lock: false, why: '', by: '', eyes: [] }, more);
+      const panelOf = (stale) => sv.body({ front: { id: 'f', title: 'F' }, rows: [], groups: [{ key: 'w:1', name: 'w', rows: [
+        R('a', { managed: true, role: 'observer', lead: 'g', leadName: 'G' }), R('b'),
+        R('s', { lock: true, why: 'This conversation is a supervisor, and a supervisor is not managed by another', by: 'a supervisor' })] }],
+        managed: 1, hidden: 1, hiddenIds: ['h'], roles: true, every: false, later: false, stale });
+      const grey = panelOf(true), live = panelOf(false);
+      const boxes = (h) => [...h.matchAll(/<input type="checkbox"[^>]*>/g)].map((m) => m[0]);
+      const changers = (h) => [...h.matchAll(/<button data-(?:act="(?:all|none|drop-hidden)"|take-lead="a")[^>]*>/g)].map((m) => m[0]);
+      const off = (t) => /\sdisabled(\s|>|$)/.test(t);
+      const why = (h) => (h.match(/data-why="Reload the window first: it runs an earlier build of Claude Code Plus than the one now installed, so a change made here would not be saved"/g) || []).length;
+      const own = (h, id) => (new RegExp(`<input type="checkbox" data-id="${id}"[^>]*>`).exec(h) || [''])[0];
+      const reloadOn = (h) => /<button data-act="reload">Reload Window<\/button>/.test(h);
+      const lineOf = (h) => (/<p class="stale">([\s\S]*?)<\/p>/.exec(h) || [])[1] || '';
+      const g = { boxes: boxes(grey).length, on: boxes(grey).filter((t) => !off(t)).length, changers: changers(grey).length,
+        changersOn: changers(grey).filter((t) => !off(t)).length, why: why(grey), keepsLockWhy: /data-why="This conversation is a supervisor/.test(grey),
+        line: /so\s+ticks made here cannot be saved and the boxes are greyed out\./.test(lineOf(grey)), reload: reloadOn(grey) };
+      const l = { on: boxes(live).filter((t) => !off(t)).length, lockOff: off(own(live, 's')), changersOn: changers(live).filter((t) => !off(t)).length,
+        why: why(live), line: !!lineOf(live) };
+      if (g.boxes === 6 && g.on === 0 && g.changers === 4 && g.changersOn === 0 && g.why === 8 && g.keepsLockWhy && g.line && g.reload
+          && l.on === 5 && l.lockOff && l.changersOn === 4 && l.why === 0 && !l.line) {
+        ok('in a window that may not write the supervisors table, the panel greys out every box, both switches, Select all, Clear, Untick and Lead it from here, '
+          + 'each saying why on hover, says so in one line, and keeps Reload Window; in a window that writes it they stay on');
+      } else bad(`the controls of a panel that cannot save: ${JSON.stringify({ grey: g, live: l })}`);
     }
 
     /* Several supervisors for one conversation (src/stewards.js): what a write keeps, what reading an older table makes of

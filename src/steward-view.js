@@ -190,6 +190,8 @@ function observerWhy(c) {
   if (c.pending) return `Led by ${lead}, which is handing it over to ${quoted(c.pending.name, c.pending.to)}; this supervisor only observes it`;
   return lead ? `Led by ${lead}; this supervisor only observes it and does not act on it` : 'No supervisor leads it now; this supervisor only observes it';
 }
+/* The hover label of every control that would change the supervisors table while this window may not write it. */
+const STALE_WHY = 'Reload the window first: it runs an earlier build of Claude Code Plus than the one now installed, so a change made here would not be saved';
 function takeWhy(c) {
   if (c.pending) return c.pending.mine ? observerWhy(c) : `It is being handed over to ${quoted(c.pending.name, c.pending.to)}`;
   return c.lead ? `Makes this supervisor its lead once you confirm; ${quoted(c.leadName, c.lead)} then observes it` : 'Makes this supervisor its lead once you confirm';
@@ -287,10 +289,14 @@ function hostWindow(c, wins) {
 /* The panel's list, as HTML. */
 function body(model) {
   const now = Date.now();
+  /* While this window may not write the supervisors table, every control that would change it is greyed out with the
+     reason on it, rather than left to take a click the host then undoes. */
+  const stale = !!model.stale;
+  const rowWhy = (c) => c.why || (stale ? STALE_WHY : '');
   const row = (c) => `
     <li class="row ${c.managed ? 'managed' : ''}">
-      ${c.why ? `<span class="box" data-why="${esc(c.why)}">` : ''}<input type="checkbox" data-id="${esc(c.sessionId)}" ${c.managed ? 'checked' : ''} ${model.every || c.lock ? 'disabled' : ''}
-        ${c.why ? `aria-label="${esc(c.why)}"` : 'title="Managed by this conversation"'}>${c.why ? '</span>' : ''}
+      ${rowWhy(c) ? `<span class="box" data-why="${esc(rowWhy(c))}">` : ''}<input type="checkbox" data-id="${esc(c.sessionId)}" ${c.managed ? 'checked' : ''} ${model.every || c.lock || stale ? 'disabled' : ''}
+        ${rowWhy(c) ? `aria-label="${esc(rowWhy(c))}"` : 'title="Managed by this conversation"'}>${rowWhy(c) ? '</span>' : ''}
       ${model.roles ? role(c) : ''}
       <span class="dot ${esc(c.dot || '')}" ${c.dot ? `title="${esc(DOT_TEXT[c.dot] || c.dot)}"` : ''}></span>
       <a href="#" class="name" data-open="${esc(c.sessionId)}" title="${esc(c.cwd)}">${esc(titleMarks.withMarks(c.title, { steward: !!c.steward }))}</a>
@@ -310,7 +316,7 @@ function body(model) {
   const role = (c) => (c.role ? `<span class="role ${c.role}" data-why="${esc(c.role === 'lead' ? LEAD_WHY : observerWhy(c))}">${c.role === 'lead' ? 'Lead' : 'Observer'}</span>`
     : '<span class="role"></span>');
   /* A disabled button gets no pointer events, so the label is on a wrapper. */
-  const take = (c) => `<span class="take" data-why="${esc(takeWhy(c))}"><button data-take-lead="${esc(c.sessionId)}" ${c.pending ? 'disabled' : ''}>Lead it from here</button></span>`;
+  const take = (c) => `<span class="take" data-why="${esc(stale ? STALE_WHY : takeWhy(c))}"><button data-take-lead="${esc(c.sessionId)}" ${c.pending || stale ? 'disabled' : ''}>Lead it from here</button></span>`;
   /* The eye's list puts the lead first, marked, then the observers. */
   const eyeList = (eyes) => {
     const link = (e) => `<a href="#" data-open="${esc(e.id)}">${esc(e.name)}</a>`;
@@ -320,21 +326,24 @@ function body(model) {
   };
   const group = (g) => {
     const on = g.rows.filter((c) => c.managed).length, free = g.rows.filter((c) => !c.lock).length;
+    const why = !free ? 'Every conversation here is a supervisor' : stale ? STALE_WHY : '';
     return `
     <div class="group">
-      <label class="ghead" ${free ? '' : 'data-why="Every conversation here is a supervisor"'}><input type="checkbox" data-group="${esc(g.key)}"
-        ${on && on === free ? 'checked' : ''} ${model.every || !free ? 'disabled' : ''} ${on && on < free ? 'data-mixed="1"' : ''}
-        ${free ? `title="Every conversation in ${esc(g.name)} that is not a supervisor"` : ''}>
+      <label class="ghead" ${why ? `data-why="${esc(why)}"` : ''}><input type="checkbox" data-group="${esc(g.key)}"
+        ${on && on === free ? 'checked' : ''} ${model.every || !free || stale ? 'disabled' : ''} ${on && on < free ? 'data-mixed="1"' : ''}
+        ${why ? '' : `title="Every conversation in ${esc(g.name)} that is not a supervisor"`}>
         <span class="gname">${esc(g.name)}</span><span class="count">${on}/${g.rows.length}</span></label>
       <ul>${g.rows.map(row).join('')}</ul>
     </div>`;
   };
-  const stale = model.stale ? `<p class="stale">This window runs an earlier build of Claude Code Plus than the one now installed, so
-      ticks made here are not saved${model.every ? ' and new conversations are not added to this supervisor' : ''}.
+  const staleLine = stale ? `<p class="stale">This window runs an earlier build of Claude Code Plus than the one now installed, so
+      ticks made here cannot be saved and the boxes are greyed out${model.every ? '; new conversations are not added to this supervisor either' : ''}.
       <button data-act="reload">Reload Window</button></p>` : '';
   const away = model.hidden ? `<p class="away">${model.hidden} ticked conversation${model.hidden === 1 ? ' is' : 's are'} not open in any
       VS Code window, so the supervisor cannot send ${model.hidden === 1 ? 'it' : 'them'} anything; not listed.
-      <button data-act="drop-hidden">Untick ${model.hidden === 1 ? 'it' : 'them'}</button></p>` : '';
+      ${stale ? `<span data-why="${esc(STALE_WHY)}">` : ''}<button data-act="drop-hidden" ${stale ? 'disabled' : ''}>Untick ${model.hidden === 1 ? 'it' : 'them'}</button>${stale ? '</span>' : ''}</p>` : '';
+  /* The two switches keep their own hover text unless the window cannot save them. */
+  const sw = (title) => (stale ? `data-why="${esc(STALE_WHY)}"` : `title="${title}"`);
   if (model.other) {
     const name = model.other.title ? `"${esc(model.other.title)}"` : 'The tab in front';
     return model.other.manageable
@@ -349,11 +358,11 @@ function body(model) {
     : `${led}<div class="head"><span class="who"><span>Managed by </span><b><span class="t">${esc(titleMarks.withoutMarks(model.front.title))}</span>${
         model.managed || model.every || model.later ? `<span class="crown"> ${titleMarks.CROWN}</span>` : ''}</b><span>: ${model.managed}${
         model.observed ? `, ${model.observed} observed` : ''}</span></span>
-         <label class="every" title="Ticks every conversation listed and every one opened later. Supervisors are never ticked.">
-           <input type="checkbox" data-every="1" ${model.every ? 'checked' : ''}> All, including new ones</label>
-         <label class="every" title="Ticks every conversation that starts from now on, except supervisors. Conversations open now keep their ticks.">
-           <input type="checkbox" data-later="1" ${model.later ? 'checked' : ''}> New conversations</label>
-         <span class="acts"><button data-act="all" ${model.every ? 'disabled' : ''}>Select all</button><button data-act="none" ${model.every ? 'disabled' : ''}>Clear</button></span></div>${stale}${away}
+         <label class="every" ${sw('Ticks every conversation listed and every one opened later. Supervisors are never ticked.')}>
+           <input type="checkbox" data-every="1" ${model.every ? 'checked' : ''} ${stale ? 'disabled' : ''}> All, including new ones</label>
+         <label class="every" ${sw('Ticks every conversation that starts from now on, except supervisors. Conversations open now keep their ticks.')}>
+           <input type="checkbox" data-later="1" ${model.later ? 'checked' : ''} ${stale ? 'disabled' : ''}> New conversations</label>
+         <span class="acts" ${stale ? `data-why="${esc(STALE_WHY)}"` : ''}><button data-act="all" ${model.every || stale ? 'disabled' : ''}>Select all</button><button data-act="none" ${model.every || stale ? 'disabled' : ''}>Clear</button></span></div>${staleLine}${away}
        ${model.groups.length ? model.groups.map(group).join('') : '<p class="empty">No other conversation is open in a VS Code window.</p>'}`;
 }
 
@@ -402,7 +411,7 @@ function shell(list, nonce) {
     border: 1px solid var(--vscode-editorHoverWidget-border, var(--vscode-widget-border, #454545)); color: var(--vscode-editorHoverWidget-foreground, var(--vscode-foreground, #ccc)); }
   .eyes:hover .pop, .eyes:focus-within .pop { display: flex; }
   .eyes .pop a { color: var(--vscode-textLink-foreground); text-decoration: none; }
-  .box input:disabled, .ghead[data-why] input:disabled { opacity: 0.4; }
+  .box input:disabled, .ghead[data-why] input:disabled, .every[data-why] input:disabled { opacity: 0.4; }
   ul { list-style: none; margin: 0; padding: 0; }
   .row { display: flex; align-items: center; gap: 6px; padding: 2px 0; white-space: nowrap; }
   .row:not(.managed) { opacity: 0.7; }

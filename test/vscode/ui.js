@@ -7718,26 +7718,25 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const eA2 = await until(() => { const e = entryOf(profile.folder); return e && e.installed === true && e; }, 30000, 500);
         check(!!eA2 && eA2.build !== (entryOf(folderS) || {}).build, 'after its reload A\'s entry says it runs the installed build, another than B\'s', { a: entryOf(profile.folder), b: entryOf(folderS) });
 
-        /* Window B still runs the earlier build and leaves the table to A, so a tick in B's panel is not saved, and the
-           panel says so. The tick is for a conversation of A's that the supervisor has through All, which runs again once
-           its tab is in front. */
+        /* Window B still runs the earlier build and leaves the table to A, so B's panel greys out its boxes, each with the
+           reason on hover, and says so in one line. The row is for a conversation of A's that the supervisor has through
+           All, which runs again once its tab is in front. */
         await exec('claude-vscode.editor.open', threads[1].id);
         await conversation(threads[1], 60000).catch(() => null);
         await exec('claude-vscode.editor.open', front.id);
         await inB('await vscode.commands.executeCommand("claude-vscode.editor.open", arg); await vscode.commands.executeCommand("workbench.view.extension.claudeCodePlusSteward"); return true;', P.id);
         const panelB = await stewardIn(pageB);
-        const firstB = panelB && await until(async () => { const b = panelB.locator(`input[data-id="${threads[1].id}"]:not([disabled])`).first(); return (await b.isVisible().catch(() => false)) && b; }, 60000, 1000);
-        if (firstB) await firstB.click();
-        await sleep(6000);
+        const boxB = (f) => f.evaluate((id) => {
+          const b = document.querySelector(`input[data-id="${id}"]`), w = b && b.closest('[data-why]'), all = document.querySelector('input[data-every]');
+          return b ? { disabled: b.disabled, why: w ? w.dataset.why : '', allOff: !!all && all.disabled } : null;
+        }, threads[1].id);
+        const firstB = panelB && await until(async () => { const b = await boxB(panelB); return b && b.disabled && b; }, 60000, 1000);
         const lineB = panelB ? await staleLine(panelB) : null;
-        const toastB = await until(async () => (await pageB.evaluate(() => [...document.querySelectorAll('.notification-list-item-message')].map((e) => e.innerText)))
-          .map(untimed).find((t) => /^The tick is not saved: /.test(t)) || '', 10000, 500);
-        const reloadButton = toastB && await pageB.evaluate(() => [...document.querySelectorAll('.notification-list-item')].filter((n) => /The tick is not saved/.test(n.innerText))
-          .some((n) => [...n.querySelectorAll('.monaco-button')].some((b) => b.innerText.trim() === 'Reload Window')));
-        check(!!firstB && !table()[P.id] && !!lineB && /^This window runs an earlier build of Claude Code Plus than the one now installed, so ticks made here are not saved\./.test(lineB.text)
-          && lineB.button && !!toastB && !!reloadButton,
-          'window B, still on the earlier build, saves no tick once A runs the installed one, and says so in one line of its Supervisor panel and in a notice, each with a Reload Window button',
-          { clicked: !!firstB, saved: table()[P.id] || null, line: lineB, toast: toastB, reloadButton });
+        check(!!firstB && firstB.allOff && /^Reload the window first: it runs an earlier build of Claude Code Plus than the one now installed/.test(firstB.why)
+          && !table()[P.id] && !!lineB && lineB.button
+          && /^This window runs an earlier build of Claude Code Plus than the one now installed, so ticks made here cannot be saved and the boxes are greyed out\./.test(lineB.text),
+          'window B, still on the earlier build, greys out the boxes of its Supervisor panel once A runs the installed one, each saying why on hover, and says so in one line with a Reload Window button',
+          { box: firstB || (panelB && await boxB(panelB)), saved: table()[P.id] || null, line: lineB });
         await (async () => { await pageB.screenshot({ path: path.join(shotsDir, `${String(++shotNo).padStart(2, '0')}-steward-replaced-window-b.png`) }).catch(() => {}); })();
 
         /* A keeps the table: turning All off there is saved. */
