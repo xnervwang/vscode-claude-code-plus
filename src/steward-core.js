@@ -63,6 +63,24 @@ function deliverTo(core, key, text) {
 }
 
 /*
+ * A supervisor's suggested answer to the question on plan row `row` of `key`'s conversation, through Agent Plus's
+ * answerDraft(); `from` is the supervisor's title. A Claude Code conversation is named to it by this extension's own
+ * source id. Resolves to { outcome, reason } with Agent Plus's outcome as given, and never rejects.
+ */
+const DRAFT_UPDATE = 'Agent Plus in this window is too old to take a suggested answer';
+function draftIn(core, key, row, text, from) {
+  const p = keys.parse(key);
+  if (!p) return Promise.resolve({ outcome: 'notReceived', reason: 'the key names no conversation' });
+  if (!core) return Promise.resolve({ outcome: 'notReceived', reason: 'Agent Plus is not running in this window' });
+  if (!(Array.isArray(core.features) && core.features.includes('answerDraft') && typeof core.answerDraft === 'function')) {
+    return Promise.resolve({ outcome: 'notReceived', reason: DRAFT_UPDATE });
+  }
+  return Promise.resolve().then(() => core.answerDraft({ sourceId: p.sourceId, sessionId: p.sessionId, row, text, from }))
+    .then((r) => ({ outcome: (r && typeof r.outcome === 'string' && r.outcome) || 'uncertain', reason: (r && typeof r.reason === 'string' && r.reason) || '' }),
+      (e) => ({ outcome: 'notReceived', reason: String((e && e.message) || e).slice(0, 200) }));
+}
+
+/*
  * The interface this window was given, and the subscription. `changed()` runs when Agent Plus's list changes; `log` for
  * a subscription that fails.
  */
@@ -104,4 +122,4 @@ function archiveIn(core, ids) {
     }), (e) => each('refused', String((e && e.message) || e).slice(0, 200)));
 }
 
-module.exports = { ready, others, planPathOf, deliverTo, archiveIn, link, FEATURES, UPDATE, ARCHIVE_MAX, ARCHIVE_UPDATE };
+module.exports = { ready, others, planPathOf, deliverTo, draftIn, archiveIn, link, FEATURES, UPDATE, ARCHIVE_MAX, ARCHIVE_UPDATE, DRAFT_UPDATE };

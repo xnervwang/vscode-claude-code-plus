@@ -1168,6 +1168,7 @@ function create(vscode, deps) {
         resume: deps.resume, folders: deps.windowFolders, windows: () => windows(), agents: deps.agentsFresh || deps.freshAgents,
         makeTemporary: deps.makeTemporary,
         records: deps.records, post: deps.post, titleOf, deliverOther: (key, text) => stewardCore.deliverTo(core(), key, text),
+        draft: (key, row, text, from) => stewardCore.draftIn(core(), key, row, text, from),
         later: (r) => deps.log(`supervisor relay to ${r.to}: ${r.outcome}${r.reason ? ' (' + r.reason + ')' : ''}`),
         manage: (steward, id) => {
           if (!writes()) return false;

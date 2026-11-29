@@ -25,7 +25,7 @@
  * Every message a supervisor sends starts with a line naming that supervisor (fromLine in src/stewards.js). A window that
  * sends one records it in SENDS_FILE; the supervisors' lists show the latest one.
  *
- * Only a conversation's lead acts on it (src/steward-leads.js): a send, rename, close, resume, archive or hand-over
+ * Only a conversation's lead acts on it (src/steward-leads.js): a send, draft, rename, close, resume, archive or hand-over
  * from any other supervisor is refused, with the lead named, and so is one written under an earlier lead term. The
  * check is made against the table as it is when the window acts: it is read again after waiting for the transcript.
  * `take-lead` is how an observer becomes the lead: with `ask` it records the question the supervisor puts to the user
@@ -52,18 +52,22 @@
  * only a supervisor; a `resume` is also carried out when no supervisor manages the conversation; a `handoff` needs the
  * asking conversation to have a lead. For an archive, that call names every conversation in the request.
  *
- * Another agent's conversation takes only a plain send; its `to` is a key `<source id>:<session id>`
+ * Another agent's conversation takes only a plain send and a draft; its `to` is a key `<source id>:<session id>`
  * (src/steward-keys.js), and Agent Plus's deliver() passes the text on to the window that can type into it
  * (src/steward-core.js). The window
  * that shows the supervisor takes such a request, since it can read the supervisor's transcript for the tool call; the
  * deliver() it then awaits can take some 40 seconds, so take() goes on to the other requests meanwhile.
+ *
+ * `draft` gives Agent Plus's answerDraft() `text` as the suggested answer to the question on plan row `row`; nothing is
+ * sent, and the user reads, changes and sends it from the Answer view. Only the lead may ask, and the window that shows
+ * the supervisor takes it, whatever conversation it names; the result's outcome is the one Agent Plus gives.
  *
  * A conversation a supervisor opened with `open` or `resume` is then ticked for it in stewards.json, as the user would
  * tick it in the Supervisor panel, and the supervisor leads it unless another one already does. The window that opened
  * it does this, if that window may write the table (writesTable in src/steward-view.js); a supervisor of all
  * conversations gets the tick too, which would otherwise wait for the next pass of the panel in its own window.
  *
- *   <plan dir>/relay/<id>.v4.json       { id, steward, from, action, to, text, confirmed, ask, temp, term, seq, at }
+ *   <plan dir>/relay/<id>.v4.json       { id, steward, from, action, to, text, row, confirmed, ask, temp, term, seq, at }
  *                                       written by steward-relay.py (an older script wrote <id>.json, with no term)
  *   <plan dir>/relay/<id>.taken-<pid>   the request, claimed by window <pid> with a rename
  *   <plan dir>/relay/<id>.doing-<pid>   the same once the window has started to act on the conversation
@@ -104,9 +108,11 @@ const MAX_TITLE = 200;
 /* The flag each action is run with; a plain message has none. */
 const FLAGS = { rename: '--rename', close: '--close', open: '--open', resume: '--resume', handoff: '--handoff',
   take: '--take', drop: '--drop', all: '--all', new: '--new', archive: '--archive', 'take-lead': '--take-lead', 'hand-over': '--hand-over',
-  transfer: '--transfer' };
+  transfer: '--transfer', draft: '--draft' };
 /* Actions on a conversation only its lead may ask for (src/steward-leads.js). */
-const LEAD_ONLY = ['send', 'rename', 'close', 'resume', 'hand-over'];
+const LEAD_ONLY = ['send', 'rename', 'close', 'resume', 'hand-over', 'draft'];
+/* A plan row number, as steward-relay.py --draft and Agent Plus's answerDraft() take it. */
+const ROW = /^[0-9]+(\.[0-9]+)*$/;
 const ASK = '--ask';
 const ACTIONS = ['send', ...Object.keys(FLAGS)];
 const LIST = ['take', 'drop', 'all', 'new'];
@@ -169,11 +175,13 @@ const RESUME_RETRY_MS = 1000;
  * supervisor's, or for a handoff that of the conversation handing off. It must be the asker's own, not a subagent's, at
  * most RAN_MS old, and its command must contain `to` (a session id; for `open`, the folder; for `take` and `drop`, what
  * the supervisor named), the text and each of `also`; the line that runs the script must carry the flag of `action` and none of the
- * others, with --confirmed when `confirmed` is set, --temp when `temp` is, and, for a switch, the value right after the flag. A subagent's call
+ * others, with --confirmed when `confirmed` is set, --temp when `temp` is, `row` as a word of its own when given, and, for a switch,
+ * the value right after the flag. A subagent's call
  * that would otherwise match sets found.sidechain. Claude Code writes a tool call to the transcript before running it,
  * so the call is already there while the script waits for an answer.
  */
-function ranBy(file, to, text, now = Date.now(), action = 'send', confirmed = false, found = {}, also = [], ask = null, temp = false) {
+function ranBy(file, to, text, now = Date.now(), action = 'send', confirmed = false, found = {}, also = [], ask = null, temp = false, row = '') {
+  const rowWord = row ? new RegExp(`(^|\\s)${row.replace(/\./g, '\\.')}(\\s|$)`) : null;
   let tail = '';
   let fd;
   try {
@@ -202,6 +210,7 @@ function ranBy(file, to, text, now = Date.now(), action = 'send', confirmed = fa
       if (Object.entries(FLAGS).some(([a, flag]) => new RegExp(`(^|\\s)${flag}(\\s|$)`).test(line) !== (a === action))) continue;
       if (confirmed && !line.includes(CONFIRMED)) continue;
       if (temp && !/(^|\s)--temp(\s|$)/.test(line)) continue;
+      if (rowWord && !rowWord.test(line)) continue;
       if (ask !== null && new RegExp(`(^|\\s)${ASK}(\\s|$)`).test(line) !== ask) continue;
       if (SWITCHES.includes(action) && !new RegExp(`(^|\\s)${FLAGS[action]}\\s+${to}(\\s|$)`).test(line)) continue;
       if (r.isSidechain) { found.sidechain = true; continue; }
@@ -363,7 +372,8 @@ function waitingBehind(dir, names, req, id, now) {
  * new conversation's, when known), manage(steward, id) to tick a conversation for the supervisor, which returns false when
  * this window may not, windows() -> the windows' entries { pid, name, folders, sessions }, agents() -> Promise<{
  * records, error }> from `claude agents --json`, records() -> the live session records and post(address, text) for a
- * handoff, deliverOther(key, text) -> Promise<{ outcome, reason }> for another agent's conversation, later(result),
+ * handoff, deliverOther(key, text) -> Promise<{ outcome, reason }> for another agent's conversation, draft(key, row, text,
+ * from) -> Promise<{ outcome, reason }> for a draft, `from` being the supervisor's title, later(result),
  * called when such a send has its result, titleOf(id), pid, now(), and sleep(ms) for tests. Returns the results it
  * wrote; a send to another agent's conversation reports to later() instead.
  */
@@ -484,7 +494,7 @@ function takesHere(action, to, deps, req) {
     return deps.shownHere(to) || (deps.shownHere(String(req.steward || '').toLowerCase()) && !(deps.shownAnywhere && deps.shownAnywhere(to)));
   }
   if (USER_ONLY.includes(action)) return deps.shownHere(String(req.steward || '').toLowerCase());
-  if (keys.isOther(to)) return deps.shownHere(String(req.steward || '').toLowerCase());
+  if (keys.isOther(to) || action === 'draft') return (keys.isOther(to) || SESSION.test(to)) && deps.shownHere(String(req.steward || '').toLowerCase());
   if (!SESSION.test(to)) return false;
   if (action === 'resume') return !!deps.folders && opensHere(to, deps.folders(), deps.transcriptOf);
   return deps.shownHere(to) || (action === 'send' && resuming.has(to));
@@ -944,12 +954,14 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
   if (keys.isOther(to)) {
     const label = keys.labelOf(to);
     if (!keys.allowed(to)) return { outcome: 'refused', reason: `a supervisor cannot send to ${label} conversations` };
-    if (action !== 'send' && action !== 'take-lead' && action !== 'hand-over') {
+    if (action !== 'send' && action !== 'take-lead' && action !== 'hand-over' && action !== 'draft') {
       return { outcome: 'refused', reason: `${label} conversations take only a plain message; the user renames, closes or reopens one in ${label}` };
     }
   }
   const { text, why } = listing || archiving || transferring || action === 'take-lead' ? { text: '' } : textFor(action === 'hand-over' ? 'send' : action, req.text);
   if (why) return { outcome: 'refused', reason: why };
+  const row = action === 'draft' ? String(req.row || '') : '';
+  if (action === 'draft' && !ROW.test(row)) return { outcome: 'refused', reason: 'the row is not a row number such as 3 or 2.1' };
   const confirmed = action === 'close' && req.confirmed === true;
   /* Only a conversation opened new can start out temporary; an existing one is made temporary by the user alone. */
   if (req.temp === true && action !== 'open') return { outcome: 'refused', reason: 'only a new conversation opened with --open can be temporary' };
@@ -960,11 +972,11 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
   /* A hand-off's command names no conversation: the one asking is the conversation itself, and `to` is its lead. */
   const named = handoff ? '' : to;
   const also = transferring ? ids.map((x) => x.toLowerCase()) : ids;
-  let call = file ? ranBy(file, named, needle, now, action, confirmed, seen, also, ask, req.temp === true) : null;
+  let call = file ? ranBy(file, named, needle, now, action, confirmed, seen, also, ask, req.temp === true, row) : null;
   const sleep = deps.sleep || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   for (let i = 0; file && !call && i < RAN_WAITS_MS.length; i++) {
     await sleep(RAN_WAITS_MS[i]);
-    call = ranBy(file, named, needle, deps.now ? deps.now() : Date.now(), action, confirmed, seen, also, ask, req.temp === true);
+    call = ranBy(file, named, needle, deps.now ? deps.now() : Date.now(), action, confirmed, seen, also, ask, req.temp === true, row);
   }
   if (!call && (listing || archiving || transferring) && seen.sidechain) {
     return { outcome: 'refused', reason: archiving ? 'a subagent ran it; only the supervisor conversation itself, at the user\'s request, archives conversations'
@@ -972,7 +984,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
       : 'a subagent ran it; only the supervisor conversation itself, at the user\'s request, changes its list' };
   }
   if (!call) {
-    const what = action === 'open' ? ' for that folder' : handoff || SWITCHES.includes(action) ? '' : ' for that conversation';
+    const what = action === 'open' ? ' for that folder' : handoff || SWITCHES.includes(action) ? '' : row ? ` for row ${row} of that conversation` : ' for that conversation';
     return { outcome: 'refused', reason: `the ${handoff ? 'conversation asking' : 'supervisor conversation'} has not run `
       + `${SCRIPT}${FLAGS[action] ? ' ' + FLAGS[action] : ''}${SWITCHES.includes(action) ? ' ' + to : ''}${what}${text ? ' with this text' : ''} `
       + 'in its command in the last 5 minutes; put the text in a here-document inside that command' };
@@ -1030,7 +1042,9 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
     const signed = text && (action === 'send' || action === 'resume' || action === 'open' || action === 'hand-over') ? stewardTable.withFrom(asker, title, body) : text;
     begin();
     if (opening) resuming.add(to);
-    r = action === 'send' && keys.isOther(to) ? (deps.deliverOther ? await deps.deliverOther(to, signed) : missing)
+    /* A draft is worded as the user's own answer, so it carries no line naming the supervisor. */
+    r = action === 'draft' ? (deps.draft ? await deps.draft(to, row, text, title) : missing)
+      : action === 'send' && keys.isOther(to) ? (deps.deliverOther ? await deps.deliverOther(to, signed) : missing)
       : action === 'send' ? await deps.deliver(to, signed)
       : action === 'hand-over' ? await handOver(asker, to, signed, entry.pending.to, deps)
       : action === 'rename' ? (deps.rename ? await deps.rename(to, text) : missing)
@@ -1049,7 +1063,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
     carrying.delete(key);
     if (opening) { resuming.delete(to); doneOpening(dir, to, deps.pid); }
   }
-  if (r && (r.outcome === 'submitted' || r.opened === true)) {
+  if (r && (r.outcome === 'submitted' || r.opened === true || (action === 'draft' && r.outcome === 'drafted'))) {
     // Read again under the lock: other requests run alongside this one, here and in other windows.
     try {
       withLock(path.join(dir, SENT_FILE), () => {

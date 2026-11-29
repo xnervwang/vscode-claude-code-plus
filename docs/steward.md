@@ -82,6 +82,12 @@ When the conversation stops, Claude Code Plus sends a notice only to the supervi
 
 For a conversation waiting on a permission prompt, the supervisor is told which command it is for, and each question is passed to the supervisor once. When nothing in a notice needs you, the supervisor replies with only `[[quiet]]` or a single dash. The Claude Code panel where the supervisor conversation is shown hides such a reply, along with the folded row of tool calls just before it.
 
+### Suggested answers
+
+If a work plan row is waiting for your answer and you've already told the supervisor what you want, the supervisor can draft your answer to that question in Agent Plus's Answer view. Only the conversation's lead supervisor can do this. As with messages, observers are refused. In the supervisor's VS Code window, Agent Plus's Answer view switches to the question or shows it when you open the view. A line above the unchanged draft names the supervisor who suggested it. Review or edit it, then click Send. Until then, nothing is sent. Your answer arrives just as if you'd typed it, without the supervisor's name.
+
+If you've typed an answer there or cleared a suggestion, the box stays as you left it. The supervisor learns that no answer was drafted, as it does with older Agent Plus versions that can't accept suggestions. If the question is answered elsewhere, reworded, or no longer waiting, the suggestion disappears. The draft disappears too unless you edited it. A suggested answer is useful when the conversation's permission classifier has blocked an approval the supervisor passed on, because only your own answer on that row counts. Suggestions also work with OpenCode Agent Plus conversations.
+
 ## OpenCode Agent Plus conversations
 
 The panel lists OpenCode Agent Plus conversations only when both OpenCode Agent Plus and Agent Plus 1.5.0 or later are running in the VS Code window that shows the supervisor. Agent Plus in that window supplies the list and the location of each conversation's work plan, and passes messages. When you click a conversation's name in the panel, Agent Plus brings it to the front in the window where it's open. To rename, close or reopen it, use OpenCode Agent Plus itself. The supervisor can't do that for you.

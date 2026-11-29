@@ -252,6 +252,12 @@ const LIST_THREADS = {
     turns: [['Write the parser changelog.', 'Written; it has a section for each of the three fixes.']] },
   moveTo: { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e7a4', title: 'Watch the parser work', days: 2,
     turns: [['Watch the parser work.', 'I will.']] },
+  draftBy: { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e7c1', title: 'Look after the packaging work', days: 0,
+    turns: [['Look after the packaging work.', 'I will watch it and tell you when it needs you.']] },
+  draftFor: { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e7c2', title: 'Cut the installer release', days: 0,
+    turns: [['Cut the installer release.', 'The build is ready; I need to know which branch to release from.']] },
+  draftSeen: { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e7c3', title: 'Watch the packaging work as well', days: 0,
+    turns: [['Watch the packaging work as well.', 'I will watch it too.']] },
 };
 /* One set of supervisors and conversations for each step about lead supervisors, so that no other step finds one of
    them managed or led: three supervisors and the conversation they manage for the take-over; a lead in a second window,
@@ -880,8 +886,12 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
   let conv = null;
   /* A conversation's page, by its first message; or, once a long conversation's page no longer renders its first
      messages, by the session id in the page's address, with at least one message of the user's drawn and its message
-     box on screen: a page VS Code keeps hidden for a tab it has closed has the same address and draws nothing. */
+     box on screen: a page VS Code keeps hidden for a tab it has closed has the same address and draws nothing. A page
+     whose address names another session is never taken: a supervisor's page can quote this conversation's first
+     message in a notice. */
   const conversation = (t, ms = 90000) => frameWhere((q) => {
+    const named = new URLSearchParams(location.search).get('session');
+    if (named && named !== q.id) return false;
     const users = document.querySelectorAll('[class*="userMessage_"]').length;
     if (users >= q.n && document.body.innerText.includes(q.ask)) return true;
     const box = document.querySelector('[contenteditable][role="textbox"]'), r = box && box.getBoundingClientRect();
@@ -3617,6 +3627,85 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         if (await supTab()) {
           const closed = await closeTabTitled(sup.title);
           check(closed && !!await until(async () => !(await supTab()), 10000, 300), 'the supervisor\'s tab is closed again', await claudeTabs());
+        }
+      }
+    });
+
+    /* A supervisor's suggested answer (steward-relay.py --draft): the window that shows the lead puts it in Agent Plus's
+       Answer view as the draft of the question on that row, named as the supervisor's, and nothing is sent until the user
+       sends it as their own answer. An observer's is refused, and once the user has typed their own answer a later
+       suggestion leaves it alone. The managed conversation is open in a tab too: the Answer view takes answers only for
+       a conversation that runs. */
+    await step('a supervisor suggesting an answer', async () => {
+      const { draftBy: sup, draftFor: led, draftSeen: seen } = LIST_THREADS;
+      fakeHome.writeThreads(profile.home, profile.folder, [sup, led, seen]);
+      const dataDir = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras');
+      const st = require('../../src/stewards');
+      st.setManaged(sup.id, [led.id], { [led.id]: led.title }, { dir: dataDir, title: sup.title });
+      st.setManaged(seen.id, [led.id], { [led.id]: led.title }, { dir: dataDir, title: seen.title });
+      const QUESTION = 'Release from main or from the release branch?', SUGGESTION = 'From main, after the two fixes are merged.';
+      const OWN = 'From the release branch, tagged 2.4.';
+      const plan = path.join(dataDir, `${led.id}.json`);
+      fs.writeFileSync(plan, JSON.stringify({ nodes: [{ title: 'Build the installer', state: 'done' },
+        { title: 'Pick the branch to release from', state: 'waiting', waitingOn: 'user', question: QUESTION }] }));
+      const supT = Object.assign({ folder: profile.folder }, sup), seenT = Object.assign({ folder: profile.folder }, seen);
+      const ledT = Object.assign({ folder: profile.folder }, led);
+      const tabOf = (t) => async () => (await claudeTabs()).find((x) => titled(String(x.label || '').replace(TRAILING_MARKS, ''), t.title));
+      /* The Answer view's page while it shows that question, with what its box holds and the line above the box. */
+      const answerShows = (ms) => frameWhere((q) => {
+        const m = document.getElementById('main'), quest = document.getElementById('question');
+        return !!m && m.style.display === 'flex' && !!quest && quest.textContent === q && !!document.getElementById('text');
+      }, ms, QUESTION);
+      const said = (f) => f.evaluate(() => ({ text: document.getElementById('text').value, hint: (document.getElementById('suggested') || {}).textContent || '',
+        open: !document.getElementById('text').disabled, send: !document.getElementById('send').disabled }));
+      try {
+        for (const t of [led, sup]) {
+          await openTab(t.id);
+          if (!await until(tabOf(t), 30000, 500)) throw new Error(`"${t.title}" did not open in a tab`);
+          if (!await conversation(t, 60000)) throw new Error(`"${t.title}" did not load in its tab`);
+        }
+        const observed = await sv.run(seenT, ['--draft', led.id, '2'], 'From the release branch.');
+        check(observed.startsWith('Not done: ') && observed.includes(`is led by "${sup.title}" (${sup.id}); you observe it.`),
+          'the --draft of a supervisor that only observes the conversation is refused, with its lead named', observed);
+        const drafted = await sv.run(supT, ['--draft', led.id, '2'], SUGGESTION);
+        check(drafted.startsWith('Drafted: '), 'the lead\'s --draft is taken by the window that shows it, and the script says the answer is a draft in the Answer view', drafted);
+        let f = await answerShows(5000);
+        if (!f) {
+          note('the Answer view was not on screen after the draft; the step opens it');
+          await exec('agentPlus.answer.focus');
+          f = await answerShows(20000);
+        }
+        const shown = f ? await said(f) : null;
+        check(!!shown && shown.text === SUGGESTION && shown.hint === `Suggested by supervisor "${sup.title}".` && !sv.holds(ledT, SUGGESTION),
+          'Agent Plus\'s Answer view shows that row\'s question with the suggestion in its box and a line naming the supervisor above it, and nothing reaches the conversation',
+          shown);
+        await shot('supervisor-draft');
+        if (!f) return;
+        /* Agent Plus counts the conversation as running once its source lists it (SEEN_MS). */
+        const ready = await until(async () => { const s = await said(f); return s.open && s.send && s; }, SEEN_MS + 15000, 1000);
+        if (!ready) throw new Error(`the Answer view did not take answers for the running conversation: ${JSON.stringify(await said(f))}`);
+        await f.locator('#send').click();
+        const sent = await until(() => { const m = sv.messages(ledT, SUGGESTION); return m.length && m; }, 30000, 500);
+        await until(() => sv.userRows(ledT, SUGGESTION) > 0, 15000, 500);
+        check(!!sent && sent.every((m) => m.startsWith('My answer to row 2 (') && m.endsWith(`\n${SUGGESTION}`) && !m.includes(sup.id) && !m.includes('Sent by the supervisor'))
+          && sv.userRows(ledT, SUGGESTION) === 1,
+        'Send hands the conversation the suggestion once, as the user\'s own answer to that row, with no line naming the supervisor', { sent, rows: sv.userRows(ledT, SUGGESTION) });
+        await f.locator('#text').fill(OWN);
+        await sleep(500);
+        const again = await sv.run(supT, ['--draft', led.id, '2'], 'From main.');
+        const now = await said(f);
+        check(again.startsWith('Not drafted: ') && now.text === OWN && now.hint === '' && !sv.holds(ledT, 'From main.'),
+          'once the user has typed their own answer there, a later --draft is not drafted and the box keeps what they typed', { again, now });
+        await f.locator('#text').fill('');
+      } finally {
+        st.setManaged(sup.id, [], {}, { dir: dataDir });
+        st.setManaged(seen.id, [], {}, { dir: dataDir });
+        try { fs.unlinkSync(plan); } catch (_) { /* gone */ }
+        /* The steps after this one count the tabs open here. */
+        for (const t of [sup, led]) {
+          if (!await tabOf(t)()) continue;
+          const closed = await closeTabTitled(t.title);
+          check(closed && !!await until(async () => !(await tabOf(t)()), 10000, 300), `the tab of "${t.title}" is closed again`, await claudeTabs());
         }
       }
     });

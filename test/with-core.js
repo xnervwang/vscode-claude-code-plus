@@ -19,7 +19,8 @@
  *
  * Last, a supervisor's message to an OpenCode Agent Plus conversation of a stand-in source registered with Agent Plus
  * here: the relay request goes through the window that shows the supervisor, Agent Plus's deliver() and its answers
- * folder, to that source's deliverAnswer.
+ * folder, to that source's deliverAnswer. A supervisor's suggested answer goes the same way to Agent Plus's
+ * answerDraft() and its Answer view.
  */
 const fs = require('fs');
 const os = require('os');
@@ -270,6 +271,33 @@ async function run() {
       'a supervisor\'s message to an OpenCode Agent Plus conversation reaches that source once through Agent Plus\'s deliver(), with the line naming the supervisor first, and the relay reports it submitted');
 
     const ap = exported.agentPlus;
+    if (!(Array.isArray(ap.features) && ap.features.includes('answerDraft') && typeof ap.answerDraft === 'function')) {
+      note('this Agent Plus has no \'answerDraft\': a supervisor\'s suggested answer was not checked');
+    } else {
+      /* The supervisor suggests answers to the Claude Code conversation's two questions: row 1, whose answer was sent,
+         has an empty box, and row 2 still holds the answer the user typed. */
+      fs.writeFileSync(path.join(plans, 'stewards.json'), JSON.stringify({ version: 2, stewards: { [STEWARD]: { manages: [KEY, SID],
+        names: { [KEY]: 'Port the parser', [SID]: 'Asks two questions' }, paths: { [KEY]: path.join(home, 'oc-plans', `${OC}.json`) }, at: Date.now() } } }));
+      const suggest = async (rid, row, text) => {
+        fs.appendFileSync(path.join(projects, `${STEWARD}.jsonl`), JSON.stringify({ type: 'assistant', uuid: 'd' + rid.slice(0, 8), timestamp: new Date().toISOString(),
+          isSidechain: false, message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_d' + row, name: 'Bash',
+            input: { command: `python3 /p/hooks/steward-relay.py --draft ${SID} ${row} <<'EOF'\n${text}\nEOF` } }] } }) + '\n');
+        fs.writeFileSync(path.join(relayDir, `${rid}.v4.json`), JSON.stringify({ id: rid, action: 'draft', to: SID, row, text, at: Date.now(), steward: STEWARD }));
+        const file = path.join(relayDir, `${rid}.result.json`);
+        await until(() => fs.existsSync(file), 45000);
+        try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { return null; }
+      };
+      const DRAFT = 'Yes, merge it once the build is green.';
+      const typedBefore = handed.length;
+      const drafted = await suggest('0d0d0d0d-1111-4222-8333-444444444441', '1', DRAFT);
+      const shownKey = view.current && view.current.key;
+      eq([drafted, !!shownKey && view.current.row, shownKey && view.drafts.get(shownKey), handed.length - typedBefore],
+        [{ outcome: 'drafted', reason: '' }, '1', DRAFT, 0],
+        'a supervisor\'s --draft for a Claude Code conversation becomes the draft of that question in Agent Plus\'s Answer view, which shows it, nothing is sent, and the relay reports drafted');
+      const kept = await suggest('0d0d0d0d-1111-4222-8333-444444444442', '2', 'Tag it now.');
+      eq([kept && kept.outcome, typeof (kept && kept.reason) === 'string' && kept.reason.length > 0, handed.length - typedBefore], ['kept', true, 0],
+        'a --draft for a question whose box holds the user\'s own answer comes back kept, with Agent Plus\'s reason');
+    }
     if (!(Array.isArray(ap.features) && ap.features.includes('stewards') && typeof ap.stewardOf === 'function')) {
       note('this Agent Plus has no \'supervisors\': who looks after another agent\'s conversation was not checked');
     } else {

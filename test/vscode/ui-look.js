@@ -2070,6 +2070,46 @@ const STEPS = [
     },
     undo: async (d) => { try { fs.unlinkSync(stewardsFile(d)); } catch (_) { /* gone */ } await d.sleep(1500); },
   },
+  /* The demo conversation leads "Why does the nightly export skip archived rows?", whose plan asks the user a question
+     on row 2, and suggests an answer with the supervisor's script. Its plan is put back afterwards. */
+  {
+    name: 'steward-draft', features: ['steward-draft'],
+    expect: 'Agent Plus\'s Answer view at the bottom, on the question "Skip archived rows in the nightly export, or include them behind a '
+      + 'flag?" of "Why does the nightly export skip archived rows?". Above the box, in grey italics, a line says Suggested by supervisor and '
+      + 'then the demo conversation\'s title in quotes; the box holds "Include them behind a --with-archived flag that is off by default."; '
+      + 'Send is enabled. Nothing overlaps or is cut off.',
+    unchanged: null,
+    act: async (d) => {
+      const t1 = d.threads[1];
+      const plan = path.join(path.dirname(stewardsFile(d)), `${t1.id}.json`);
+      d.draftPlan = { file: plan, had: fs.existsSync(plan) ? fs.readFileSync(plan, 'utf8') : null };
+      fs.writeFileSync(plan, JSON.stringify({ nodes: [{ title: 'Find where archived rows are dropped', state: 'done' },
+        { title: 'Decide what to do with archived rows', state: 'waiting', waitingOn: 'user', question: 'Skip archived rows in the nightly export, or include them behind a flag?' }] }));
+      await d.exec('claude-vscode.editor.open', t1.id);
+      await d.sleep(1500);
+      await stewardOf(d, [t1.id]);
+      const said = await relay(d, d.sid, ['--draft', t1.id, '2'], 'Include them behind a --with-archived flag that is off by default.');
+      if (!/^Drafted: /.test(said)) throw new Error(`the suggestion was not drafted: ${said}`);
+      await d.exec('agentPlus.answer.focus');
+      const frame = await d.frameWhere(() => { const s = document.getElementById('suggested'), t = document.getElementById('text');
+        return !!s && /^Suggested by supervisor /.test(s.textContent) && !!t && /--with-archived/.test(t.value); }, 20000);
+      if (!frame) throw new Error('the Answer view did not show the suggestion');
+      /* The box takes an answer once Agent Plus counts the conversation as running, which its next list of them says. */
+      if (!await d.until(() => frame.evaluate(() => !document.getElementById('text').disabled && !document.getElementById('send').disabled).catch(() => false), 90000, 1000)) {
+        throw new Error('the Answer view did not take answers for the open conversation');
+      }
+      await d.away();
+      await d.sleep(500);
+      return d.part('workbench.parts.panel');
+    },
+    undo: async (d) => {
+      try { fs.unlinkSync(stewardsFile(d)); } catch (_) { /* gone */ }
+      const p = d.draftPlan;
+      if (p) { if (p.had === null) { try { fs.unlinkSync(p.file); } catch (_) { /* gone */ } } else fs.writeFileSync(p.file, p.had); }
+      await d.exec('workbench.action.closePanel').catch(() => {});
+      await d.sleep(1500);
+    },
+  },
   /* Two supervisors of "Add a dry-run flag to the cleanup script": "Find where the retry delay for the inventory sync is
      set" leads it and "Why does the nightly export skip archived rows?" observes it. The observer runs the supervisor's
      script itself, as a Bash call the fake model brings and Claude Code asks to run, and the fake model's reply gives
@@ -2520,7 +2560,7 @@ const STEPS = [
   {
     name: 'need-you-list', features: ['need-you-notices'],
     expect: 'After Agent Plus: Show the Conversations That Need You, a list opens at the top of the '
-      + 'window with the placeholder "Conversations that need you" and one row: "Find where the retry delay for the inventory '
+      + 'window with the placeholder "Conversations waiting for you or with an unread reply" and one row: "Find where the retry delay for the inventory '
       + 'sync is set", described as finished.',
     unchanged: 'The editor and the side bar are as before.',
     act: async (d) => {

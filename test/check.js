@@ -8608,6 +8608,18 @@ console.log('\nlead supervisors: only the lead acts, and a take-over needs the u
   }
 }
 
+console.log('\na supervisor\'s suggested answer: the lead\'s draft goes to Agent Plus\'s Answer view, and its outcome comes back');
+{
+  const r = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'draft-relay-check.js')], { encoding: 'utf8', timeout: 120000 });
+  let cases = null;
+  try { cases = JSON.parse(r.stdout); } catch (_) { cases = null; }
+  if (!Array.isArray(cases)) bad(`the draft checks gave no result: ${String(r.stdout || '').slice(0, 300)} ${String(r.stderr || '').slice(0, 600)}`);
+  else for (const [what, pass, detail] of cases) {
+    if (pass) ok(what);
+    else bad(`${what}: ${JSON.stringify(detail).slice(0, 600)}`);
+  }
+}
+
 console.log('\na tab the person closes');
 {
   const { applyEdits } = require('../src/edits');
