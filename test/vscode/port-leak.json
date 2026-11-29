@@ -1,7 +1,5 @@
 {
-  "builds": [
-    { "label": "fix", "ref": "180259242aec650a9a960513c582c12ca3d0dc3f" },
-    { "label": "base", "ref": "b076539c9376f643d42ee84bc50b678aca55f82f" }
-  ],
+  "builds": [],
+  "chrome": [],
   "panels": 18, "long": 4, "busy": 11, "minutes": 16
 }

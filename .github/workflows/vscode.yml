@@ -180,3 +180,36 @@ jobs:
           name: vscode-${{ runner.os }}-${{ matrix.part }}
           path: vscode-results
           if-no-files-found: warn
+
+  # On macOS, how many Mach ports the renderer that holds the Claude Code panels gains while ten of them sit open for ten
+  # minutes, two of them long and some with background sessions working (test/vscode/port-leak.js). Chromium on macOS
+  # keeps a port for every SVG image it decodes from a new address, and a renderer that reaches the system's limit is
+  # killed, leaving every panel blank; a page script that asks for such an image over and over gets there in hours. The
+  # job fails when the renderer gains more than --max-gain ports. It runs in the daily run and in a run by hand of every
+  # step on macOS, and alone in a run by hand whose steps are "ports", never on a push or for a few steps.
+  ports:
+    needs: [plan, package]
+    if: github.event_name == 'schedule' || (contains(inputs.os, 'macos') && (inputs.steps == '' || inputs.steps == 'ports'))
+    runs-on: macos-latest
+    env:
+      CLAUDE_CODE_PLUS_UI_CLAUDE_CODE: ${{ needs.plan.outputs.claudeCode }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v8
+        with:
+          name: vsix
+      - name: Install the test runner
+        shell: bash
+        run: npm install --no-save --no-package-lock @vscode/test-electron@3 playwright-core@1
+      - name: Count the ports of the panels' renderer
+        shell: bash
+        run: node test/vscode/port-leak.js extension.vsix core.vsix A --out ports-results --minutes 10 --panels 10 --long 2 --busy 6 --max-gain 300
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ports-macOS
+          path: ports-results
+          if-no-files-found: warn

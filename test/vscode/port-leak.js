@@ -45,6 +45,10 @@ const MINUTES = Number(flag('--minutes', '10'));
 const PANELS = Number(flag('--panels', '14'));
 const LONG = Number(flag('--long', '0'));
 const BUSY = Number(flag('--busy', '0'));
+/* With --max-gain N the run fails when the renderer holding the panels has N more ports at the last sample than at the
+   first. */
+const MAX_GAIN_ARG = flag('--max-gain', '');
+const MAX_GAIN = MAX_GAIN_ARG === '' ? null : Number(MAX_GAIN_ARG);
 const [VSIX, CORE, VARIANT] = args;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 fs.mkdirSync(OUT, { recursive: true });
@@ -308,10 +312,13 @@ function kindsOf(pid) {
     fs.writeFileSync(path.join(OUT, 'lsmp-start.txt'), k.text);
     log(`lsmp start: ${JSON.stringify(k.kinds)}`);
   }
+  let firstPorts = null, lastPorts = null;
   const end = Date.now() + MINUTES * 60000;
   while (Date.now() <= end) {
     const at = new Date().toISOString();
     const per = renderers().map((x) => ({ pid: x.pid, ...topOf(x.pid) }));
+    const mine = busiest && per.find((x) => x.pid === busiest.pid);
+    if (mine && mine.ports) { if (firstPorts === null) firstPorts = mine.ports; lastPorts = mine.ports; }
     const st = await pageState();
     const row = { at, variant: VARIANT, per, ...st };
     fs.appendFileSync(path.join(OUT, 'samples.jsonl'), JSON.stringify(row) + '\n');
@@ -329,5 +336,11 @@ function kindsOf(pid) {
   if (busy) busy.stop();
   await w.close();
   await model.close();
+  const gain = firstPorts === null ? null : lastPorts - firstPorts;
+  log(`the panels' renderer: ${firstPorts} ports at the first sample, ${lastPorts} at the last, ${gain === null ? 'no reading' : (gain >= 0 ? '+' : '') + gain}`);
+  if (MAX_GAIN !== null && (gain === null || gain > MAX_GAIN)) {
+    log(`FAIL  the renderer holding the panels gained ${gain === null ? 'an unknown number of' : gain} ports in ${MINUTES} minutes, more than ${MAX_GAIN}`);
+    process.exitCode = 1;
+  }
   log('done');
 })().catch((e) => { log('ERROR ' + (e && e.stack || e)); process.exitCode = 1; });
