@@ -141,7 +141,7 @@ async function run() {
     const rows = rowsNow();
     const status = control.state.status.find((i) => i.id === 'agentPlus.conversations');
     eq([rows.map((r) => r.id), rows[0] && rows[0].label, rows[0] && rows[0].description.split(' · ')[0], !!status && /\d+ conversations? needs? you$/.test(status.text)],
-      [[`conversations/claude-code/${SID}`], 'Asks two questions', 'needs you', true],
+      [[`conversations/claude-code/${SID}`], 'Asks two questions', '2 questions', true],
       'the Claude Code conversation in this workspace shows in the Conversations tree with its two questions');
 
     /* The tab icon hook is how the patched host says which conversation a panel shows. */

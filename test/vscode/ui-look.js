@@ -2042,6 +2042,31 @@ const STEPS = [
       await d.sleep(1500);
     },
   },
+  {
+    name: 'steward-moved', features: ['steward-transfer'],
+    expect: 'The Supervisor panel for the demo conversation, after you asked it in its own conversation to move "Why does the nightly export skip '
+      + 'archived rows?" and "Add a dry-run flag to the cleanup script" to "Find where the retry delay for the inventory sync is set". Neither of the '
+      + 'two rows is ticked, and the box of "Find where the retry delay for the inventory sync is set" is greyed out, as a supervisor\'s is.',
+    unchanged: null,
+    act: async (d) => {
+      const [t3, t1, t2] = d.threads;
+      /* The Supervisor panel lists only conversations open in a window, which the steps before may not have opened. */
+      for (const t of [t1, t2, t3]) { await d.exec('claude-vscode.editor.open', t.id); await d.sleep(1500); }
+      await stewardOf(d, [t1.id, t2.id]);
+      typed(d, d.sid, `Move "${t1.title}" and "${t2.title}" to "${t3.title}"; it supervises them from now on.`);
+      const said = await relay(d, d.sid, ['--transfer', t3.id, t1.id, t2.id]);
+      if (!/^Moved: /m.test(said)) throw new Error(`the supervisor did not move them: ${said}`);
+      const frame = await stewardPanel(d);
+      if (!await d.until(() => frame.evaluate(([a, b, c]) => {
+        const x = document.querySelector(`input[data-id="${a}"]`), y = document.querySelector(`input[data-id="${b}"]`), z = document.querySelector(`input[data-id="${c}"]`);
+        return !!x && !x.checked && !!y && !y.checked && !!z && z.disabled;
+      }, [t1.id, t2.id, t3.id]), 20000, 500)) throw new Error('the boxes did not show the move');
+      await d.away();
+      await d.sleep(500);
+      return d.part('workbench.parts.panel');
+    },
+    undo: async (d) => { try { fs.unlinkSync(stewardsFile(d)); } catch (_) { /* gone */ } await d.sleep(1500); },
+  },
   /* Two supervisors of "Add a dry-run flag to the cleanup script": "Find where the retry delay for the inventory sync is
      set" leads it and "Why does the nightly export skip archived rows?" observes it. The observer runs the supervisor's
      script itself, as a Bash call the fake model brings and Claude Code asks to run, and the fake model's reply gives

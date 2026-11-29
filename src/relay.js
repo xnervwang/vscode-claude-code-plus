@@ -98,18 +98,26 @@ const RAN_MS = 5 * 60000;
 /* Bytes read from the end of the supervisor's transcript to find that call. */
 const TAIL_BYTES = 2 * 1024 * 1024;
 const MAX_TEXT = 4000;
+/* How much of the user's message that asked for a move the answer quotes. */
+const MAX_SAID = 200;
 const MAX_TITLE = 200;
 /* The flag each action is run with; a plain message has none. */
 const FLAGS = { rename: '--rename', close: '--close', open: '--open', resume: '--resume', handoff: '--handoff',
-  take: '--take', drop: '--drop', all: '--all', new: '--new', archive: '--archive', 'take-lead': '--take-lead', 'hand-over': '--hand-over' };
+  take: '--take', drop: '--drop', all: '--all', new: '--new', archive: '--archive', 'take-lead': '--take-lead', 'hand-over': '--hand-over',
+  transfer: '--transfer' };
 /* Actions on a conversation only its lead may ask for (src/steward-leads.js). */
 const LEAD_ONLY = ['send', 'rename', 'close', 'resume', 'hand-over'];
 const ASK = '--ask';
 const ACTIONS = ['send', ...Object.keys(FLAGS)];
 const LIST = ['take', 'drop', 'all', 'new'];
-const USER_ONLY = [...LIST, 'archive'];
+/* Actions only the user asks for, typing in the supervisor conversation; the window showing that supervisor takes them. */
+const USER_ONLY = [...LIST, 'archive', 'transfer'];
 /* Agent Plus archives at most this many in one call (src/steward-core.js). */
 const ARCHIVE_MAX = 50;
+/* A move to another supervisor names at most this many conversations, the most a list holds (src/stewards.js). */
+const TRANSFER_MAX = 100;
+/* How long after the user asked for a move a supervisor may still carry it out. */
+const SAID_MS = 30 * 60000;
 const SWITCHES = ['all', 'new'];
 const CONFIRMED = '--confirmed';
 const SENT_FILE = 'sent.json';
@@ -652,6 +660,48 @@ function typedBefore(file, callId, planDir, now = Date.now(), found = {}) {
   return 'there is no message before it in the turn';
 }
 
+/*
+ * The message the user typed in the conversation of transcript `file` to ask for the tool call `callId`, for a request
+ * that may come after notices and tool calls of its own turn: the user's message at `at` (to the second), or with `at`
+ * 0 the latest one the user typed before the call. Returns { at, text, why }: `why` is '' when that message counts, the
+ * user typed it in this conversation no more than SAID_MS before the call, and otherwise says why not.
+ */
+function saidBefore(file, callId, at, planDir, now = Date.now()) {
+  const lines = file ? sentCheck.tail(file, TAIL_BYTES) : [];
+  const rows = lines.map((l) => { try { return JSON.parse(l); } catch (_) { return null; } });
+  let i = rows.length - 1;
+  for (; i >= 0; i--) {
+    const r = rows[i];
+    if (r && r.type === 'assistant' && !r.isSidechain && blocksOf(r).some((b) => b && b.type === 'tool_use' && String(b.id) === callId)) break;
+  }
+  if (i < 0) return { at: 0, text: '', why: 'Its call was not found in the supervisor conversation\'s transcript.' };
+  const callAt = Date.parse(rows[i].timestamp) || now;
+  const want = Number(at) > 0 ? Math.floor(Number(at) / 1000) : 0;
+  let other = '';
+  for (let j = i - 1; j >= 0; j--) {
+    const r = rows[j];
+    if (!r || r.isSidechain || r.isMeta || r.isCompactSummary) continue;
+    let text = '';
+    if (r.type === 'user' && !isToolResult(r)) text = textOf(r.message && r.message.content).trim();
+    else if (r.type === 'attachment' && r.attachment && r.attachment.type === 'queued_command') text = textOf(r.attachment.prompt).trim();
+    if (!text || text.startsWith('[Request interrupted')) continue;
+    const ts = Date.parse(r.timestamp) || 0;
+    if (want && Math.floor(ts / 1000) !== want) continue;
+    const not = notTyped(lines[j], text, planDir, now);
+    if (not) {
+      if (want) return { at: ts, text: '', why: `The message at that time does not count: ${not}.` };
+      if (!other) other = not;
+      continue;
+    }
+    if (callAt - ts > SAID_MS) {
+      return { at: ts, text: '', why: `The ${want ? 'message it names' : 'latest message the user typed there'} is more than 30 minutes older than the call.` };
+    }
+    return { at: ts, text: text.replace(/\s+/g, ' ').slice(0, MAX_SAID), why: '' };
+  }
+  return { at: 0, text: '', why: want ? 'No message the user typed there has the time it names, in the part of the transcript read.'
+    : `No message the user typed there was found before the call${other ? `; the latest one before it does not count: ${other}` : ''}.` };
+}
+
 /* When the user last typed a message in the conversation of transcript `file`, also while a turn ran, or 0. */
 function lastUserAt(file) {
   const lines = file ? sentCheck.tail(file) : [];
@@ -828,7 +878,8 @@ const handLine = (deps, from, to) => `From your lead supervisor ${titled(deps, f
 const introLine = (deps, to, was, why) => `From your new lead supervisor ${titled(deps, to)}: `
   + (was ? `${titled(deps, was)} ${introWhy(why)}.` : 'no supervisor led you before.');
 /* Why the old lead stopped leading, in the words of the new lead's first message. */
-const introWhy = (why) => (why === 'unhanded' ? 'did not hand you over' : why === 'dropped' ? 'no longer manages you'
+const introWhy = (why) => (why === 'unhanded' ? 'did not hand you over' : why === 'moved' ? 'handed you over at the user\'s request'
+  : why === 'dropped' ? 'no longer manages you'
   : why === 'archived' ? 'was archived' : 'is no longer open');
 
 async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
@@ -840,8 +891,9 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
   }
   const table = deps.stewards() || {}, t = table[asker];
   const theirs = handoff ? stewardTable.stewardsOf(table, asker) : [];
-  const listing = LIST.includes(action), archiving = action === 'archive';
-  const ids = archiving && Array.isArray(req.ids) ? [...new Set(req.ids.map((x) => String(x).toLowerCase()))] : [];
+  const listing = LIST.includes(action), archiving = action === 'archive', transferring = action === 'transfer';
+  const ids = archiving && Array.isArray(req.ids) ? [...new Set(req.ids.map((x) => String(x).toLowerCase()))]
+    : transferring && Array.isArray(req.ids) ? [...new Set(req.ids.map((x) => keys.managedId(String(x))).filter(Boolean))] : [];
   if (handoff) {
     if (!theirs.length) return { outcome: 'refused', reason: 'no supervisor manages the conversation asking' };
     if (!leadNow(deps, asker)) return { outcome: 'refused', reason: 'the conversation asking has no lead supervisor now' };
@@ -854,6 +906,11 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
     if (!t) return { outcome: 'refused', reason: 'the one asking is not a supervisor' };
     if (!ids.length || ids.some((x) => !SESSION.test(x)) || ids[0] !== to) return { outcome: 'refused', reason: 'the request names no Claude Code conversations' };
     if (ids.length > ARCHIVE_MAX) return { outcome: 'refused', reason: `it names ${ids.length} conversations; at most ${ARCHIVE_MAX} go in one request` };
+  } else if (transferring) {
+    if (!t) return { outcome: 'refused', reason: 'the one asking is not a supervisor' };
+    if (!SESSION.test(to)) return { outcome: 'refused', reason: 'only a Claude Code conversation can be a supervisor' };
+    if (!ids.length) return { outcome: 'refused', reason: 'the request names no conversations' };
+    if (ids.length > TRANSFER_MAX) return { outcome: 'refused', reason: `it names ${ids.length} conversations; at most ${TRANSFER_MAX} go in one request` };
   } else if (listing) {
     if (!t) {
       return { outcome: 'refused', reason: stewardTable.stewardsOf(table, asker).length
@@ -872,7 +929,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
       return { outcome: 'refused', reason: `${label} conversations take only a plain message; the user renames, closes or reopens one in ${label}` };
     }
   }
-  const { text, why } = listing || archiving || action === 'take-lead' ? { text: '' } : textFor(action === 'hand-over' ? 'send' : action, req.text);
+  const { text, why } = listing || archiving || transferring || action === 'take-lead' ? { text: '' } : textFor(action === 'hand-over' ? 'send' : action, req.text);
   if (why) return { outcome: 'refused', reason: why };
   const confirmed = action === 'close' && req.confirmed === true;
   /* Only a conversation opened new can start out temporary; an existing one is made temporary by the user alone. */
@@ -883,14 +940,16 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
   const ask = action === 'take-lead' ? req.ask === true : null;
   /* A hand-off's command names no conversation: the one asking is the conversation itself, and `to` is its lead. */
   const named = handoff ? '' : to;
-  let call = file ? ranBy(file, named, needle, now, action, confirmed, seen, ids, ask, req.temp === true) : null;
+  const also = transferring ? ids.map((x) => x.toLowerCase()) : ids;
+  let call = file ? ranBy(file, named, needle, now, action, confirmed, seen, also, ask, req.temp === true) : null;
   const sleep = deps.sleep || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   for (let i = 0; file && !call && i < RAN_WAITS_MS.length; i++) {
     await sleep(RAN_WAITS_MS[i]);
-    call = ranBy(file, named, needle, deps.now ? deps.now() : Date.now(), action, confirmed, seen, ids, ask, req.temp === true);
+    call = ranBy(file, named, needle, deps.now ? deps.now() : Date.now(), action, confirmed, seen, also, ask, req.temp === true);
   }
-  if (!call && (listing || archiving) && seen.sidechain) {
+  if (!call && (listing || archiving || transferring) && seen.sidechain) {
     return { outcome: 'refused', reason: archiving ? 'a subagent ran it; only the supervisor conversation itself, at the user\'s request, archives conversations'
+      : transferring ? 'a subagent ran it; only the supervisor conversation itself, at the user\'s request, moves conversations to another supervisor'
       : 'a subagent ran it; only the supervisor conversation itself, at the user\'s request, changes its list' };
   }
   if (!call) {
@@ -905,6 +964,14 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
       return { outcome: 'refused', reason: archiving
         ? `conversations are archived only when the user asks for it, typing in this supervisor conversation. The message before the call does not count: ${not}`
         : `only the user, typing in this supervisor conversation, can change its list. The message before the call does not count: ${not}` };
+    }
+  }
+  let said = null;
+  if (transferring) {
+    said = saidBefore(file, call.id, req.saidAt, path.dirname(dir), deps.now ? deps.now() : Date.now());
+    if (said.why) {
+      return { outcome: 'refused', reason: 'conversations are moved to another supervisor only when the user asks for it, typing in this '
+        + `supervisor conversation, in the last 30 minutes. ${said.why}` };
     }
   }
   if (action === 'take-lead') return takeLead(req, asker, to, file, call, dir, deps, deps.now ? deps.now() : Date.now());
@@ -953,6 +1020,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
             : handoff ? await handOff(theirs, asker, text, table, deps)
               : listing ? (deps.list ? await deps.list(asker, action, to) : missing)
                 : archiving ? (deps.archive ? await deps.archive(asker, ownIds) : missing)
+                : transferring ? (deps.transfer ? await deps.transfer(asker, to, ids, said) : missing)
                 : (deps.open ? await deps.open(to, signed) : missing);
     if (r && r.outcome === 'submitted' && text && (action === 'send' || action === 'resume')) noteSend(dir, to, asker, title, text, now);
     if (intro && r && r.outcome === 'submitted' && deps.update) {
@@ -999,6 +1067,8 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
   else if (others.length) out.results = others;
   if (r && typeof r.steward === 'string' && r.steward) { out.steward = r.steward; out.stewardTitle = r.stewardTitle || ''; }
   if (r && typeof r.lead === 'string' && r.lead) { out.lead = r.lead; out.leadTitle = r.leadTitle || ''; }
+  if (said && !said.why) out.said = { at: said.at, text: said.text };
+  if (r && typeof r.targetLine === 'string' && r.targetLine) out.targetLine = r.targetLine;
   return out;
 }
 
@@ -1054,6 +1124,6 @@ async function handOff(stewards, from, text, table, deps) {
   return { outcome: 'notReceived', reason: `no supervisor of this conversation could be reached (${missed.join('; ')})` };
 }
 
-module.exports = { take, release, settled, handOverAsked, introWhy, ranBy, resume, heldBy, opensHere, handoffText, lastUserAt, lastUserCache, turnStart, turnStarter,
+module.exports = { take, release, settled, handOverAsked, introWhy, saidBefore, SAID_MS, TRANSFER_MAX, ranBy, resume, heldBy, opensHere, handoffText, lastUserAt, lastUserCache, turnStart, turnStarter,
   typedBefore, noteTyped, typedForOthers, RELAY_DIR, MAX_AGE_MS, RAN_MS, RAN_WAITS_MS, SENT_FILE, SENDS_FILE, SENDS_KEEP_MS, TYPED_DIR,
   TYPED_KEEP_MS, FLAGS, LIST, USER_ONLY, ARCHIVE_MAX, RESUME_LOAD_MS, MAX_TITLE, RESUME_SHOW_MS, RESUME_SEND_MS, RESUME_SCRIPT_WAIT_MS, lateText, tellLate };

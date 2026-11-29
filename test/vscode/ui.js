@@ -244,6 +244,14 @@ const LIST_THREADS = {
     turns: [['Count the slow queries of last week.', 'There were 212, most of them on the orders table.']] },
   archiveSeen: { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e6e0', title: 'Watch the reports work as well', days: 0,
     turns: [['Watch the reports work as well.', 'I will watch it too.']] },
+  moveBy: { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e7a1', title: 'Look after the release work', days: 0,
+    turns: [['Look after the release work.', 'I will watch it and tell you when it needs you.']] },
+  moveOne: { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e7a2', title: 'Tag the parser release', days: 1,
+    turns: [['Tag the parser release.', 'Tagged it; the notes list three fixes.']] },
+  moveTwo: { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e7a3', title: 'Write the parser changelog', days: 1,
+    turns: [['Write the parser changelog.', 'Written; it has a section for each of the three fixes.']] },
+  moveTo: { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e7a4', title: 'Watch the parser work', days: 2,
+    turns: [['Watch the parser work.', 'I will.']] },
 };
 /* One set of supervisors and conversations for each step about lead supervisors, so that no other step finds one of
    them managed or led: three supervisors and the conversation they manage for the take-over; a lead in a second window,
@@ -3518,6 +3526,54 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       } finally {
         st.setManaged(sup.id, [], {}, { dir: dataDir });
         st.setManaged(seen.id, [], {}, { dir: dataDir });
+        /* The steps after this one count the tabs open here. */
+        if (await supTab()) {
+          const closed = await closeTabTitled(sup.title);
+          check(closed && !!await until(async () => !(await supTab()), 10000, 300), 'the supervisor\'s tab is closed again', await claudeTabs());
+        }
+      }
+    });
+
+    /* A supervisor moves the conversations it leads to another conversation when the user asks it to there, with a notice
+       in between: the other conversation becomes their supervisor and lead, and they leave the first one's list. A move
+       that names a notice as the user's message is refused. */
+    await step('a supervisor moving conversations to another', async () => {
+      const { moveBy: sup, moveOne: one, moveTwo: two, moveTo: to } = LIST_THREADS;
+      fakeHome.writeThreads(profile.home, profile.folder, [sup, one, two, to]);
+      const dataDir = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras');
+      const st = require('../../src/stewards');
+      st.setManaged(sup.id, [one.id, two.id], { [one.id]: one.title, [two.id]: two.title }, { dir: dataDir, title: sup.title });
+      const supT = Object.assign({ folder: profile.folder }, sup);
+      const supTab = async () => (await claudeTabs()).find((x) => titled(String(x.label || '').replace(TRAILING_MARKS, ''), sup.title));
+      await showSl();
+      if (!await until(async () => { const r = await slRows().catch(() => null); return r && slFind(r, one) && slFind(r, two) && slFind(r, to); }, 30000, 500)) {
+        throw new Error(`the conversations written for this step are not listed: ${JSON.stringify(await slRows().catch(() => null))}`);
+      }
+      await openTab(sup.id);
+      try {
+        if (!await until(supTab, 30000, 500)) throw new Error('the supervisor conversation did not open in a tab');
+        if (!await conversation(sup, 60000)) throw new Error('the supervisor conversation did not load in its tab');
+        const notice = 'Supervisor notice from Claude Code Plus, not a message from the user. Conversations you manage changed:';
+        sv.says(supT, notice, 'cross-session');
+        const rows = fs.readFileSync(transcriptOf(sup), 'utf8').trim().split('\n');
+        const noticeAt = JSON.parse(rows[rows.length - 1]).timestamp.slice(0, 19).replace('T', ' ') + ' UTC';
+        const refused = await sv.run(supT, ['--transfer', to.id, one.id, '--said-at', noticeAt]);
+        check(/^Not done: conversations are moved to another supervisor only when the user asks for it/m.test(refused)
+          && /does not count: it is a supervisor notice/.test(refused) && !st.read(dataDir)[to.id],
+        'a move that names a notice as the user\'s message is refused, and nothing moves', { refused, noticeAt });
+        sv.says(supT, `Move ${one.title} and ${two.title} to ${to.title}; it supervises them from now on.`);
+        sv.says(supT, notice, 'cross-session');
+        const said = await sv.run(supT, ['--transfer', to.id, one.id, two.id]);
+        const table = st.read(dataDir), leads = st.state(dataDir).leads;
+        check(said.includes(`Moved: "${one.title}" (${one.id}).`) && said.includes(`Moved: "${two.title}" (${two.id}).`)
+          && said.includes(`Move ${one.title} and ${two.title}`) && JSON.stringify((table[to.id] || { manages: [] }).manages) === JSON.stringify([one.id, two.id])
+          && !table[sup.id] && leads[one.id] && leads[one.id].lead === to.id && leads[two.id] && leads[two.id].lead === to.id,
+        'when the user asks for it there, with a notice before the call, a supervisor moves the conversations it leads to another conversation, which becomes '
+          + 'their supervisor and lead, and the first supervisor\'s list no longer has them', { said, table, leads: [leads[one.id], leads[two.id]] });
+        await shot('supervisor-moved');
+      } finally {
+        st.setManaged(sup.id, [], {}, { dir: dataDir });
+        st.setManaged(to.id, [], {}, { dir: dataDir });
         /* The steps after this one count the tabs open here. */
         if (await supTab()) {
           const closed = await closeTabTitled(sup.title);

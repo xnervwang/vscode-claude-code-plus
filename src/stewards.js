@@ -23,7 +23,7 @@
  *                                                          "all": true, "title": "<the supervisor's own title>",
  *                                                          "newSince": <ms>, "newSkip": ["<key>", ...],
  *                                                          "newBefore": ["<key>", ...], "allSince": <ms>,
-                                                          "since": { "<key>": <ms> } } },
+ *                                                          "allSkip": ["<key>", ...], "since": { "<key>": <ms> } } },
  *     "leads": { "<key>": <its lead, src/steward-leads.js> }, "tickets": { "<supervisor> <key>": { at, term } }, "rev": <n> }
  *
  * A key is a Claude Code session id, or `<source id>:<session id>` for another agent's conversation
@@ -42,7 +42,9 @@
  * write the table at the same moment both keep their edits, and a lead changes only once.
  *
  * "all" is there only when the user ticked "All, including new ones": the panel in the supervisor's window then keeps
- * "manages" equal to every conversation open in a VS Code window that is no supervisor (src/steward-view.js). "ticked" is
+ * "manages" equal to every conversation open in a VS Code window that is no supervisor and not in "allSkip"
+ * (src/steward-view.js). "allSkip" holds the conversations the user moved from it to another supervisor (transfer below);
+ * turning "all" off or on again empties it, and taking one of them back takes it out. "ticked" is
  * the part of "manages" ticked by hand, or opened by the supervisor itself, rather than added by "all"; it is written only
  * for a supervisor with "all" on, since every other supervisor's list is all ticked.
  *
@@ -106,7 +108,8 @@ function entriesOf(d) {
     const began = {};
     for (const m of manages) if (v.since && when(v.since[m]) > 0) began[m] = v.since[m];
     out[id] = { manages, ticked: Array.isArray(v.ticked) ? ids(v.ticked, id) : null, names, paths: pathsOf(v.paths, manages),
-      at: when(v.at), all: v.all === true, title: typeof v.title === 'string' ? v.title.slice(0, MAX_NAME) : '',
+      at: when(v.at), all: v.all === true, allSkip: v.all === true ? ids(v.allSkip, id) : [],
+      title: typeof v.title === 'string' ? v.title.slice(0, MAX_NAME) : '',
       newSince: since, newSkip: since ? ids(v.newSkip, id) : [], newBefore: since ? ids(v.newBefore, id) : [],
       allSince: v.all === true ? when(v.allSince) : 0, since: began };
   }
@@ -140,6 +143,7 @@ function settle(entries) {
     const mine = new Set(e.all ? e.ticked || [] : e.manages);
     const list = e.manages.filter((c) => c !== id && !out[c]);
     const t = { manages: list, ticked: list.filter((c) => mine.has(c)), names: {}, paths: {}, at: e.at, all: e.all,
+      allSkip: e.all ? (e.allSkip || []).filter((c) => !list.includes(c)) : [],
       title: e.title || '', newSince: e.newSince || 0, newSkip: e.newSince ? (e.newSkip || []).slice() : [],
       newBefore: e.newSince ? (e.newBefore || []).slice() : [], allSince: e.all ? e.allSince || 0 : 0, since: {} };
     if (!isSteward(t)) continue;
@@ -175,7 +179,11 @@ function stewardsOut(table) {
   for (const [id, v] of Object.entries(table)) {
     out[id] = { manages: v.manages, names: v.names, at: v.at };
     if (v.paths && Object.keys(v.paths).length) out[id].paths = v.paths;
-    if (v.all) { out[id].all = true; out[id].ticked = v.ticked; if (v.allSince) out[id].allSince = v.allSince; }
+    if (v.all) {
+      out[id].all = true; out[id].ticked = v.ticked;
+      if (v.allSince) out[id].allSince = v.allSince;
+      if (v.allSkip && v.allSkip.length) out[id].allSkip = v.allSkip;
+    }
     if (v.title) out[id].title = v.title;
     if (v.newSince) {
       out[id].newSince = v.newSince;
@@ -194,7 +202,7 @@ const meaning = (t) => JSON.stringify(Object.keys(t).sort().map((id) => {
   return [id, v.manages, v.all ? (v.ticked || []).filter((c) => v.manages.includes(c)) : null,
     Object.keys(v.names).sort().map((c) => [c, v.names[c]]), Object.keys(paths).sort().map((c) => [c, paths[c]]), v.at, !!v.all,
     v.title || '', since, since ? v.newSkip || [] : [], since ? v.newBefore || [] : [], v.all ? v.allSince || 0 : 0,
-    Object.keys(began).sort().map((c) => [c, began[c]])];
+    Object.keys(began).sort().map((c) => [c, began[c]]), v.all ? v.allSkip || [] : []];
 }));
 const sorted = (o) => JSON.stringify(Object.keys(o).sort().map((k) => [k, o[k]]));
 
@@ -298,6 +306,68 @@ function takeLead(dir, key, sup, { by = 'panel', now = Date.now() } = {}) {
   return out;
 }
 
+/*
+ * Moves the conversations `list` from supervisor `from` to the Claude Code conversation `to`, as the user asked in
+ * `from` (src/relay.js checks that): they go on `to`'s list, ticked, and `to` leads each of them; they leave `from`'s
+ * list, and with "all" or "New conversations" on there they go into "allSkip" or "newSkip", so that the switch does not
+ * add them again. `to` becomes a supervisor if it is not one, which takes it off every list it was on (settle). `names`
+ * and `paths` give titles and plan files for `to`'s list, and `title` is `to`'s own title. Only conversations `from`
+ * manages and leads, or that have no lead, are moved; each result is { key, outcome: 'moved' | 'refused', reason }, and
+ * `label(id)` names a supervisor in a reason.
+ * Returns { results, supervisor }, `supervisor` saying whether `to` was a supervisor before.
+ */
+function transfer(dir, from, to, list, { names = {}, paths = {}, title = '', now = Date.now(), label = (id) => id } = {}) {
+  const results = [];
+  let supervisor = false;
+  update(dir, (state) => {
+    const { table, leads: L } = state;
+    results.length = 0;
+    supervisor = !!table[to];
+    const f = table[from];
+    const no = (key, reason) => results.push({ key, outcome: 'refused', reason });
+    const t = table[to] || { manages: [], ticked: [], names: {}, paths: {}, at: now, all: false, allSkip: [], title: '',
+      newSince: 0, newSkip: [], newBefore: [], allSince: 0, since: {} };
+    const moved = [];
+    for (const key of [...new Set((Array.isArray(list) ? list : []).map(keys.managedId).filter(Boolean))]) {
+      const lead = leadsOf.leadOf(table, L, key), e = L[key];
+      if (key === to) no(key, 'it is the conversation they are moved to');
+      else if (key === from || table[key]) no(key, 'it is a supervisor');
+      else if (!f || !manages(table, from, key)) no(key, 'it is not on this supervisor\'s list');
+      else if (lead && lead !== from) no(key, `it is led by ${label(lead)}; this supervisor observes it`);
+      else if (e && e.pending && e.pending.to !== to) no(key, `it is being handed over to ${label(e.pending.to)}`);
+      else if (!t.manages.includes(key) && t.manages.length >= MAX_MANAGED) no(key, `the list it is moved to has ${MAX_MANAGED} conversations already`);
+      else {
+        moved.push(key);
+        results.push({ key, outcome: 'moved', reason: '' });
+        if (!t.manages.includes(key)) t.manages.push(key);
+        if (!t.ticked.includes(key)) t.ticked.push(key);
+        const n = typeof names[key] === 'string' && names[key] ? names[key] : f.names[key];
+        if (n) t.names[key] = n.slice(0, MAX_NAME);
+        const file = keys.planFileOk(key, paths[key]) ? paths[key] : f.paths[key];
+        if (file) t.paths[key] = file;
+        t.since[key] = now;
+        t.allSkip = (t.allSkip || []).filter((x) => x !== key);
+        t.newSkip = (t.newSkip || []).filter((x) => x !== key);
+      }
+    }
+    if (!moved.length) return;
+    if (title) t.title = String(title).slice(0, MAX_NAME);
+    table[to] = t;
+    f.manages = f.manages.filter((x) => !moved.includes(x));
+    f.ticked = f.ticked.filter((x) => !moved.includes(x));
+    for (const x of moved) { delete f.names[x]; delete f.paths[x]; delete f.since[x]; }
+    if (f.all) f.allSkip = [...new Set((f.allSkip || []).concat(moved))].slice(-MAX_MANAGED);
+    if (f.newSince) f.newSkip = [...new Set((f.newSkip || []).concat(moved))].slice(-MAX_MANAGED);
+    if (!isSteward(f)) delete table[from];
+    for (const key of moved) {
+      const e = L[key];
+      L[key] = { lead: to, term: (e ? e.term : 0) + 1, at: now, why: 'handover', was: from, intro: 'moved' };
+      if (e && e.tell) L[key].tell = e.tell;
+    }
+  }, { now });
+  return { results: results.slice(), supervisor };
+}
+
 /** The table, its leads and tickets as read, without writing. */
 function state(dir = planDir()) {
   const d = parse(dir);
@@ -313,7 +383,7 @@ function migrate(dir = planDir()) {
 
 function manages(table, steward, id) {
   const t = table[steward];
-  return !!t && (t.manages.includes(id) || (t.all && id !== steward && !table[id]));
+  return !!t && (t.manages.includes(id) || (t.all && id !== steward && !table[id] && !(t.allSkip || []).includes(id)));
 }
 
 /*
@@ -375,7 +445,9 @@ function setIn(all, id, list, names, { now, every, ticked, paths, title, later, 
     const began = {};
     for (const m of manages) began[m] = (was && was.since && was.since[m]) || now;
     const allSince = keepAll ? (was && was.all && was.allSince) || now : 0;
-    all[id] = { manages, ticked: own ? manages.filter((m) => own.has(m)) : manages, names: kept, paths: files, at: now, all: keepAll,
+    /* "allSkip" lasts while "all" stays on; a conversation put back on the list leaves it. */
+    const allSkip = keepAll && was && was.all ? (was.allSkip || []).filter((m) => !manages.includes(m)) : [];
+    all[id] = { manages, ticked: own ? manages.filter((m) => own.has(m)) : manages, names: kept, paths: files, at: now, all: keepAll, allSkip,
       title: own_, newSince: since, newSkip: skip, newBefore: seen, allSince, since: began };
   } else delete all[id];
   return all;
@@ -532,6 +604,6 @@ function post(address, text, { from = 'claude-code-plus', timeoutMs = POST_TIMEO
   });
 }
 
-module.exports = { read, state, update, takeLead, setManaged, rename, migrate, newer, settle, entriesOf, isSteward, manages, stewardsOf, byUser, changes,
+module.exports = { read, state, update, takeLead, transfer, setManaged, rename, migrate, newer, settle, entriesOf, isSteward, manages, stewardsOf, byUser, changes,
   noticeText, post, setLiveness, onLeadChange, NOTICE_HEAD, isNotice, fromLine, senderOf, withFrom, withoutFrom, titleOfWords, textHash, FILE,
   VERSION, MAX_MANAGED, HAND_OVER_MS, TICKET_MS };

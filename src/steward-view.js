@@ -636,8 +636,8 @@ function create(vscode, deps) {
   /* The list for a supervisor with "all" set: every conversation open in a window, another agent's included, except
      itself and other supervisors. */
   const everyIds = (steward, table) => {
-    const wins = windows();
-    return [...last.keys()].filter((id) => id !== steward && !table[id]
+    const wins = windows(), skip = (table[steward] && table[steward].allSkip) || [];
+    return [...last.keys()].filter((id) => id !== steward && !table[id] && !skip.includes(id)
       && (keys.isOther(id) ? keys.allowed(id) : wins.some((w) => w.sessions.includes(id))));
   };
   /* When a Claude Code conversation started: the time of the first row of its transcript, which a copy made by
@@ -1003,7 +1003,7 @@ function create(vscode, deps) {
       if (table[id]) return refuse(`${label} is a supervisor, so no supervisor can manage it`);
       if (!keys.isClaude(id) && !keys.allowed(id)) return refuse(`a supervisor cannot manage ${keys.labelOf(id)} conversations`);
       if (t.manages.includes(id)) return { outcome: 'submitted', reason: `${label} was already ticked for this supervisor` };
-      if (t.all) return { outcome: 'submitted', reason: `All, including new ones, is on, so this supervisor manages ${label} already` };
+      if (t.all && !(t.allSkip || []).includes(id)) return { outcome: 'submitted', reason: `All, including new ones, is on, so this supervisor manages ${label} already` };
       stewards.setManaged(steward, t.manages.concat(id), Object.assign(titlesOf(t.manages), { [id]: nameOf(id) }),
         { dir: deps.dir, ticked: t.ticked.concat(id), paths: plansOf([id]), title: nameOf(steward) });
       return done(`${label} is now ticked for this supervisor in the Supervisor panel`);
@@ -1012,6 +1012,22 @@ function create(vscode, deps) {
     if (!t.manages.includes(id)) return refuse(`${label} is not on this supervisor's list`);
     stewards.setManaged(steward, t.manages.filter((x) => x !== id), titlesOf(t.manages), { dir: deps.dir, paths: plansOf(t.manages), title: nameOf(steward) });
     return done(`${label} is no longer ticked for this supervisor in the Supervisor panel`);
+  };
+
+  /*
+   * Carries out a supervisor's request to move conversations it leads to `target` (stewards.transfer), which the user
+   * asked for in that supervisor conversation; src/relay.js checks that. The target is sent one notice that lists them
+   * (leadChanged).
+   */
+  const transferFor = async (steward, target, ids) => {
+    if (!writes()) return { outcome: 'refused', reason: 'this window runs an earlier build of Claude Code Plus than the one now installed, so it does not save the list; reload the window' };
+    const who = (id) => { const n = nameOf(id); return n && n !== id ? `"${n}" (${id})` : id; };
+    const out = stewards.transfer(deps.dir, steward, target, ids, { names: titlesOf(ids), paths: plansOf(ids), title: nameOf(target) !== target ? nameOf(target) : '', label: who });
+    const results = out.results.map((r) => ({ key: r.key, title: nameOf(r.key) !== r.key ? nameOf(r.key) : '', outcome: r.outcome, reason: r.reason }));
+    const moved = results.filter((r) => r.outcome === 'moved').length, them = moved === 1 ? 'it' : 'them';
+    if (moved) { deps.changed(); render(true); }
+    return { outcome: 'submitted', reason: '', results,
+      targetLine: moved ? `${who(target)} ${out.supervisor ? '' : 'is a supervisor now and '}leads ${them}; Claude Code Plus sent it one notice that lists ${them}.` : '' };
   };
 
   /* A supervisor's requests for a conversation this window shows, for a new one in a folder it has open, or to open one
@@ -1046,7 +1062,25 @@ function create(vscode, deps) {
     dead: 'its lead was gone for 10 minutes', dropped: 'its lead stopped managing it', archived: 'its lead was archived' };
   /* Sends the notices for each change of lead this window made (stewards.onLeadChange). */
   const leadChanged = (changes) => {
+    /* Conversations the user moved to another supervisor (transferFor): one notice for each supervisor they went to. */
+    const moved = new Map();
     for (const c of changes) {
+      if (c.why !== 'handover' || !c.to) continue;
+      if (!moved.has(c.to)) moved.set(c.to, []);
+      moved.get(c.to).push(c);
+    }
+    for (const [to, list] of moved) {
+      const leads = stewards.state(deps.dir).leads;
+      const from = list.map((c) => c.from || (leads[c.key] && leads[c.key].was) || '').find(Boolean) || '';
+      const by = from ? quoted(nameOf(from), from) : 'another supervisor';
+      const names = list.map((c) => { const t = nameOf(c.key); return t && t !== c.key ? `"${t}" (${c.key})` : c.key; }).join(', ');
+      postNotice(to, `The user, typing in ${by}, moved ${list.length === 1 ? 'a conversation' : `${list.length} conversations`} to you, so you `
+        + `are ${list.length === 1 ? 'its' : 'their'} supervisor and lead ${list.length === 1 ? 'it' : 'them'} now: ${names}. Load the supervisor `
+        + 'skill if you have not. Claude Code Plus starts your first message to each with a line saying how you got it. Go on with what the user asked.')
+        .catch(() => {});
+    }
+    for (const c of changes) {
+      if (c.why === 'handover' && c.to) continue;
       /* A first lead is the user's tick or the supervisor's own opening, and the roster says so; a lead given when an
          older table is upgraded is announced to nobody. */
       if (['first', 'opened', 'new', 'migrated'].includes(c.why) && !c.from) continue;
@@ -1123,6 +1157,7 @@ function create(vscode, deps) {
         },
         list: listChange,
         archive: archiveFor,
+        transfer: transferFor,
         pid: process.pid })) {
         deps.log(`supervisor ${r.action === 'send' ? 'relay' : r.action} to ${r.to}: ${r.outcome}${r.reason ? ' (' + r.reason + ')' : ''}`);
       }
@@ -1279,7 +1314,7 @@ function create(vscode, deps) {
     /* The title the panel uses for a conversation. */
     titleOf: (id) => nameOf(id),
     _gather: gather, _model: model, _notify: notify, _pass: pass, _onMessage: onMessage, _takeRequest: takeRequest, _syncEvery: syncEvery,
-    _takeRelays: takeRelays, _archive: archiveFor, _writes: writes, _last: () => last, _listening: () => link.listening(), _listChange: listChange,
+    _takeRelays: takeRelays, _archive: archiveFor, _transfer: transferFor, _writes: writes, _last: () => last, _listening: () => link.listening(), _listChange: listChange,
     _takeOver: takeOver,
   };
 }

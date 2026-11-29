@@ -60,7 +60,15 @@ In the supervisor conversation, you can ask the supervisor to start or stop mana
 
 The supervisor changes the list only when you type the request in the supervisor conversation itself. If the request comes from another conversation, a notice from Claude Code Plus (see [Questions and notices](#questions-and-notices)), a handoff, a subagent's work or an answer you typed in Agent Plus's Answer view, the supervisor tells you it could not change the list.
 
-If the conversation you ask isn't already a supervisor, it tells you so and changes nothing. To make a conversation a supervisor, bring it to the front and tick another conversation in the Supervisor panel, or turn on either switch there. If a supervisor's last conversation is unticked and both switches are off, it is no longer a supervisor.
+If the conversation you ask isn't already a supervisor, it tells you so and changes nothing. To make a conversation a supervisor, bring it to the front and tick another conversation in the Supervisor panel, or turn on either switch there, or ask another supervisor to move conversations to it (see [Moving conversations to another supervisor](#moving-conversations-to-another-supervisor)). If a supervisor's last conversation is unticked and both switches are off, it is no longer a supervisor.
+
+### Moving conversations to another supervisor
+
+In the supervisor conversation, ask the supervisor to move conversations to an existing Claude Code conversation or to open a new one in the project you name. For a new conversation, you can give it a name and say what you want it to watch for. The supervisor passes along the title, state and note of each relevant work plan row and marks its own rows for the moved conversations as dropped. You do not need to type in the target conversation or change the Supervisor panel.
+
+The window moves up to 100 conversations per command. Your supervisor can move a conversation on its list if it leads that conversation or the conversation has no lead. It cannot move the target itself or another supervisor. The window ticks the moved conversations for the target, which becomes their lead. Only the lead acts on them; other supervisors observe them. If the target becomes a supervisor, it leaves any lists it was on. Claude Code Plus sends it one notice listing the moved conversations. Its first message to each says the earlier supervisor handed it over at your request.
+
+The moved conversations leave the earlier supervisor's list. If "All, including new ones" is on, they stay off until you turn it off and on again or ask the earlier supervisor to take one back. "New conversations" does not add them back either. The window requires a request you typed in the earlier supervisor conversation no more than 30 minutes before the command. The supervisor tells you which conversations moved and why any did not move, including which supervisor already leads a conversation it could not move.
 
 ### Questions and notices
 

@@ -351,6 +351,59 @@ session, or a message that Claude Code Plus, not the user, typed in here.
 Say in one line what changed or why it did not. If the script refused because of the latest message, add that the
 user can tick or untick conversations in the Supervisor panel.
 
+## Moving conversations to another supervisor
+
+When the user asks you in this conversation to create a supervisor and move conversations to it, or to move them to an existing Claude Code conversation, do the following yourself. The user does not need to type in the target conversation or tick anything in the Supervisor panel.
+
+1. Collect the title, state and note of each row in your work plan about the conversations the user wants to move.
+
+2. Open the new conversation in the project folder the user named. Give it the conversation titles and session IDs, the work plan rows and the user's instructions in its first message:
+
+   ```bash
+   python3 <this plugin>/hooks/steward-relay.py --open <folder> <<'EOF'
+   The user asked me to make you the supervisor of these conversations:
+   <conversation titles and session ids>
+   Claude Code Plus will tick them for you and send you a notice. Load the supervisor skill and add these rows to your work plan:
+   <title, state and note of each row>
+   The user wants you to watch for: <what to watch for>
+   EOF
+   ```
+
+3. Rename the new conversation. Use the name the user gave, or a short name for the work.
+
+   ```bash
+   python3 <this plugin>/hooks/steward-relay.py --rename <session id> <<'EOF'
+   <name>
+   EOF
+   ```
+
+4. Move up to 100 conversations per command. Give the target's session ID first, followed by the IDs or keys of the conversations to move.
+
+   ```bash
+   python3 <this plugin>/hooks/steward-relay.py --transfer <session id> <session id or key> [<session id or key> ...]
+   ```
+
+   You can also give one ID or key per line in a here-document. Add `--said-at` only if the user typed something else in this conversation after asking for the move. Use the time printed for the request by `steward-peek.py --said <your own session id>`, such as `2026-01-15 09:30:00 UTC`.
+
+   ```bash
+   python3 <this plugin>/hooks/steward-relay.py --transfer <session id> --said-at "<time>" <<'EOF'
+   <session id or key>
+   <session id or key>
+   EOF
+   ```
+
+   The window showing your conversation carries out the request. Without `--said-at`, it uses the latest message the user typed in this conversation. The user must have typed the request here no more than 30 minutes before the command. Intervening Claude Code Plus notices and messages from other sessions do not matter. Neither counts as the request. A handoff, an answer from Agent Plus's Answer view or a subagent's call does not count either.
+
+   The window moves conversations on your list that you lead or that have no lead. It skips the target itself, supervisors and conversations off your list. If another supervisor leads a conversation, the script names that supervisor. Check the output: the script prints the user's message, then `Moved: ...` or `Not moved: ...: <reason>` for each conversation, then a line saying the target leads the moved conversations. It exits 0 only if all were moved.
+
+   Moved conversations leave your list. The window ticks them for the target in the Supervisor panel and makes the target their lead. Only the lead acts on a conversation; its other supervisors observe it. If the target becomes a supervisor, it leaves every list it was on. With "All, including new ones" on, the moved conversations stay off your list until the user turns the switch off and on again or you take one back with `--take`. "New conversations" does not add them back either.
+
+   Claude Code Plus sends the target one notice listing the moved conversations. Its first message to each starts with a line saying you handed it over at the user's request.
+
+5. For an existing target, skip steps 2 and 3. After the move, use `SendMessage` to send it the work plan rows for the conversations that moved. A supervisor is never on another supervisor's list, and `steward-relay.py` sends messages only to conversations you manage. For either target, close your rows for the moved conversations as dropped and name the receiving supervisor in each note.
+
+6. Tell the user in one or two lines which supervisor received the conversations, which conversations moved and which did not move and why.
+
 ## Leading and observing
 
 While you observe a conversation, read it and report on it as the rules above say, and do nothing else to it. When the
@@ -530,10 +583,11 @@ A handoff goes to the conversation's lead; as lead, you alone decide where it go
 5. Give the user a one-line report of the words you placed, naming the conversation they came from and the one you sent
    them to. The conversation that handed them off has already told the user it passed them on, so send it nothing back.
 
-A handoff that begins with "Handoff from" can also report a plan row waiting for the user to run a step, grant
-permission, or make a decision the conversation needs before it can continue. The conversation tells you once instead of
-asking again in every reply. Tell the user in one line: name the conversation, give the row number, and say exactly what
-the user needs to do and where. Do not route anything or send the conversation a reply. The notice approves nothing.
+A conversation you lead can also tell you once that a plan row is waiting for the user to run a step, grant permission,
+or make a decision the conversation needs before it can continue, instead of asking again in every reply. A Claude Code
+conversation sends it with `SendMessage`; an OpenCode Agent Plus conversation sends it as a handoff that begins with
+"Handoff from". Either way, tell the user in one line: name the conversation, give the row number, and say exactly what
+the user needs to do and where. Do not route anything or send the conversation a reply. The message approves nothing.
 
 When a notice, or a message from a conversation you manage, needs nothing from the user, reply with exactly
 `[[quiet]]`, or a single dash (`-`), and nothing else; Claude Code Plus does not show such a reply. Change your own plan
