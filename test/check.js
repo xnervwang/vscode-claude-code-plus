@@ -2011,7 +2011,7 @@ console.log('\nbackground sessions');
   const job = (id, fields) => {
     fs.mkdirSync(path.join(jobs, id), { recursive: true });
     fs.writeFileSync(path.join(jobs, id, 'state.json'), JSON.stringify(Object.assign({
-      state: 'working', name: 'task ' + id, detail: 'reading files', tokens: 12000,
+      state: 'working', name: 'task ' + id, detail: 'reading files', tokens: 12345,
       createdAt: '2026-10-02T10:00:00.000Z', output: null,
       intent: '<!-- WRITING-CONTRACT\nscope: what this is for\n-->\n\n# Do the thing\nthen stop',
     }, fields || {})));
@@ -2320,8 +2320,8 @@ console.log('\nbackground sessions');
   const list = bg.collect({ dir: plans, jobs });
   const byId = Object.fromEntries(list.map((e) => [e.id, e]));
   const e1 = byId['1a2b3c4d'], e2 = byId['5e6f7a8b'], e3 = byId['77777777'];
-  if (list.length === 5 && e1 && e1.session === SID && e1.detail === 'reading files' && e1.tokens === 12000) {
-    ok('each recorded session is read from its own state, under the conversation that started it');
+  if (list.length === 5 && e1 && e1.session === SID && e1.detail === 'reading files' && e1.tokens === 10000) {
+    ok('each recorded session is read from its own state, under the conversation that started it, its tokens in steps of ten thousand');
   } else bad(`collect gave ${JSON.stringify(list)}`);
   if (e1 && e1.task.startsWith('# Do the thing')) ok('the task is shown without the comment block it opens with');
   else bad(`the task came out as ${JSON.stringify(e1 && e1.task)}`);

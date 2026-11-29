@@ -365,6 +365,14 @@ const when = (v) => {
   const t = typeof v === 'string' ? Date.parse(v) : NaN;
   return isFinite(t) ? t : null;
 };
+/* A session's token count in steps, a thousand below ten thousand and ten thousand above. The entry goes into the live
+   stylesheet, which every panel reloads when it changes, and an exact count changes every few seconds while the
+   session works. */
+const tokenStep = (n) => {
+  if (typeof n !== 'number' || !isFinite(n)) return null;
+  const step = n < 10000 ? 1000 : 10000;
+  return Math.round(n / step) * step;
+};
 
 function readState(id, jobs = jobsDir()) {
   let d;
@@ -385,7 +393,7 @@ function readState(id, jobs = jobsDir()) {
     // A task written to the conventions here opens with a comment block saying what the document is for; the task
     // itself is what comes after it.
     task: clip(String(typeof d.intent === 'string' ? d.intent : '').replace(CONTRACT, '').trim(), 300),
-    tokens: typeof d.tokens === 'number' && isFinite(d.tokens) ? d.tokens : null,
+    tokens: tokenStep(d.tokens),
     startedAt: when(d.createdAt),
     endedAt: when(d.lastTerminalAt) || when(d.firstTerminalAt),
   };
