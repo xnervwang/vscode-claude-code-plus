@@ -1592,6 +1592,28 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       if (opened) await call('const t = vscode.window.tabGroups.activeTabGroup.activeTab; if (t) await vscode.window.tabGroups.close(t); return true;');
       await exec('claude-vscode.editor.open', tab0.id);
       conv = await conversation(tab0, 30000) || conv;
+      /* A long message is folded behind Show more, as the user's own are, until claudeCodePlus.longSupervisorMessages is
+         showAll; then it is drawn whole at once, without a reload. */
+      const long = `Sent by the supervisor "${lead.title}" (${lead.id}) for the user:\n`
+        + Array.from({ length: 14 }, (_, i) => `Step ${i + 1}: check the retry delay in the staging config once more.`).join('\n');
+      const sentLong = await handTo(tab0, long);
+      check(!!sentLong && sentLong.outcome === 'submitted' && !!await until(() => arrivedIn(tab0, long), 30000, 500), 'a long supervisor message reaches the conversation', sentLong);
+      const foldOf = () => conv.evaluate(() => {
+        const h = [...document.querySelectorAll('[data-cce-sup-head]')].pop(), row = h && h.parentElement;
+        if (!row) return null;
+        const box = row.querySelector('[style*="max-height"]');
+        return { more: [...row.querySelectorAll('button')].some((b) => /^Show more/.test(b.textContent.trim()) && b.getClientRects().length > 0),
+          capped: !!box && getComputedStyle(box).maxHeight !== 'none' };
+      }).catch(() => null);
+      const folded = await until(async () => { const f = await foldOf(); return f && f.capped && f; }, 20000, 500) || await foldOf();
+      check(!!folded && folded.capped && folded.more, 'by default a long supervisor message is folded behind Show more, as the user\'s own messages are', folded);
+      const setFold = (v) => call(`await vscode.workspace.getConfiguration('claudeCodePlus').update('longSupervisorMessages', arg === null ? undefined : arg, vscode.ConfigurationTarget.Global); return true;`, v);
+      try {
+        await setFold('showAll');
+        const whole = await until(async () => { const f = await foldOf(); return f && !f.capped && !f.more && f; }, 20000, 500);
+        check(!!whole, 'with claudeCodePlus.longSupervisorMessages set to showAll it is drawn whole at once, with no Show more', whole || await foldOf());
+      } finally { await setFold(null); }
+      check(!!await until(async () => { const f = await foldOf(); return f && f.capped && f; }, 20000, 500), 'and folded again once the setting is back to fold', await foldOf());
     });
 
     await step('the dots on a tab', async () => {
@@ -4589,6 +4611,69 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         await exec('workbench.action.closePanel');
       } catch (_) { /* the steps after this one say what is left */ }
     } });
+
+    /* A conversation another supervisor manages cannot make itself a supervisor: its own panel greys out every control
+       that changes a list and says who manages it and the ways out, and a click there writes nothing. Once that
+       supervisor unticks it, its panel is free and a tick makes it a supervisor. */
+    await step('a managed conversation in its own Supervisor panel', async () => {
+      const S = threads[0], M = threads[1], X = threads[2];
+      const dataDir = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras');
+      const file = path.join(dataDir, 'stewards.json');
+      const table = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')).stewards || {}; } catch (_) { return {}; } };
+      const listOf = (id) => ((table()[id] || {}).manages || []);
+      /* The Supervisor panel about conversation `t`, once its header names it. */
+      const panelFor = async (t) => {
+        await exec('claude-vscode.editor.open', t.id);
+        await conversation(t, 60000).catch(() => null);
+        await exec('workbench.view.extension.claudeCodePlusSteward');
+        return until(async () => {
+          for (const f of page.frames()) {
+            try { if ((await f.evaluate(() => { const b = document.querySelector('.head b'); return b ? b.textContent : ''; })).includes(t.title.slice(0, 30))) return f; } catch (_) { /* gone */ }
+          }
+          return null;
+        }, 30000, 500);
+      };
+      const stateOf = (f) => f.evaluate(() => ({
+        boxes: [...document.querySelectorAll('input[type="checkbox"]')].map((b) => ({ id: b.dataset.id || b.dataset.group || (b.dataset.every ? 'all' : b.dataset.later ? 'new' : ''), off: b.disabled })),
+        acts: [...document.querySelectorAll('button[data-act="all"], button[data-act="none"]')].map((b) => b.disabled),
+        line: ((document.querySelector('[data-cce-managed]') || {}).innerText || '').replace(/\s+/g, ' ').trim() })).catch(() => null);
+      try {
+        for (const t of [M, X]) { await exec('claude-vscode.editor.open', t.id); await sleep(800); }
+        let f = await panelFor(S);
+        if (!f) throw new Error('the Supervisor panel did not show the supervisor');
+        const box = (fr, id) => until(async () => { const b = fr.locator(`input[data-id="${id}"]`).first(); return (await b.isVisible().catch(() => false)) && b; }, 40000, 1000);
+        await (await box(f, M.id)).click();
+        check(!!await until(() => listOf(S.id).includes(M.id), 10000, 300), 'a supervisor ticks the conversation in its panel', table()[S.id] || null);
+        f = await panelFor(M);
+        const locked = f && (await until(async () => { const st = await stateOf(f); return st && st.line && st; }, 20000, 500) || await stateOf(f));
+        check(!!locked && locked.boxes.length > 0 && locked.boxes.every((b) => b.off) && locked.acts.length === 2 && locked.acts.every(Boolean)
+          && new RegExp(`^This conversation is managed by ${S.title.slice(0, 20).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(locked.line)
+          && /so it cannot be a supervisor/.test(locked.line) && /untick it in the Supervisor panel of that supervisor, or ask a supervisor, in its own conversation, to move conversations to it\./.test(locked.line),
+        'in the managed conversation\'s own panel every box, both switches, Select all and Clear are greyed, and a line names who manages it and the two ways out', locked);
+        await shot('steward-managed-locked');
+        await f.locator(`input[data-id="${X.id}"]`).first().click({ force: true, timeout: 3000 }).catch(() => {});
+        await sleep(2500);
+        check(!table()[M.id] && listOf(S.id).includes(M.id), 'a click in its panel makes it no supervisor and leaves it on the other\'s list', table());
+        f = await panelFor(S);
+        await (await box(f, M.id)).click();
+        check(!!await until(() => !listOf(S.id).includes(M.id), 10000, 300), 'the supervisor unticks it', table()[S.id] || null);
+        f = await panelFor(M);
+        const free = f && (await until(async () => { const st = await stateOf(f); return st && !st.line && st.boxes.some((b) => b.id === X.id && !b.off) && st; }, 30000, 500) || await stateOf(f));
+        check(!!free && !free.line && free.boxes.some((b) => b.id === X.id && !b.off) && free.acts.every((on) => !on),
+          'once no supervisor manages it, its panel is free', free);
+        if (free) await (await box(f, X.id)).click();
+        check(!!await until(() => listOf(M.id).includes(X.id), 10000, 300), 'and a tick there makes it a supervisor of that conversation', table()[M.id] || null);
+      } finally {
+        for (const t of [M, S]) {
+          try {
+            const p = await panelFor(t);
+            if (p) await p.locator('button[data-act="none"]').click({ timeout: 5000 }).catch(() => {});
+            await until(() => !table()[t.id], 10000, 300);
+          } catch (_) { /* the steps after this one say what is left */ }
+        }
+        await exec('workbench.action.closePanel').catch(() => {});
+      }
+    });
 
     /* The fake model gives no title. */
     await step('a new conversation in the Supervisor panel after its first message', async () => {

@@ -139,7 +139,20 @@
         "claudeCodePlus.userMessageEdge": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "Mark **your own messages** in the Claude Code panel with a bar down their left edge, in the theme's focus colour. The panel already outlines them, but in most themes that outline lands within a shade of the editor background, so a question and a reply read as one stream. Off leaves the panel's own outline alone. Changes apply live."
+          "markdownDescription": "Mark **your own messages** in the Claude Code panel with a bar down their left edge, in the theme's focus colour, and a faint fill of the theme's blue. The panel already outlines them, but in most themes that outline lands within a shade of the editor background, so a question and a reply read as one stream. Off leaves the panel's own outline alone. Changes apply live."
+        },
+        "claudeCodePlus.longSupervisorMessages": {
+          "type": "string",
+          "enum": [
+            "fold",
+            "showAll"
+          ],
+          "enumDescriptions": [
+            "Fold a long message behind Show more, as the panel does for your own messages.",
+            "Always show the whole message."
+          ],
+          "default": "fold",
+          "markdownDescription": "How the Claude Code panel draws a long message a supervisor sent for you. Changes apply live."
         },
         "claudeCodePlus.supervisorBadgeLanguage": {
           "type": "string",

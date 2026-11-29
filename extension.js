@@ -429,7 +429,8 @@ function start(context, log, renamed, handing = false) {
       background: off.includes('backgroundSessions') ? [] : background.collect(),
       workers: off.includes('backgroundSessions') ? [] : background.workersNow() || [],
       detached: off.includes('detachedCommands') ? [] : background.jobRows({ jobs: background.jobsNow() || [] }),
-      supervisor: supervisorBadge.live(cfg().get(PREFIX + supervisorBadge.SETTING, 'auto'), vscode.env.language),
+      supervisor: supervisorBadge.live(cfg().get(PREFIX + supervisorBadge.SETTING, 'auto'), vscode.env.language,
+        { fold: cfg().get(PREFIX + supervisorBadge.FOLD_SETTING, 'fold') }),
     };
   };
   /* Never after Remove, which has just taken these files out of Claude Code's folder: a scan finishing afterwards would
@@ -928,6 +929,8 @@ function start(context, log, renamed, handing = false) {
           try { sessionPins.setPinned(pinsFile(), id, false); } catch (_) { /* not pinned */ }
           try { sessionColors.setColor(colorsFile(), [id], null); } catch (_) { /* not coloured */ }
           keptFigures.forget(id);
+          /* A deleted conversation is no supervisor and on no list any more. */
+          try { if (keepsShared()) stewards.forget(planDir(), [id]); } catch (e) { log.appendLine('supervisors after a delete: ' + ((e && e.message) || e)); }
         },
       });
       for (const id of refusedNow) results.push({ sessionId: id, outcome: 'refused', reason: 'Agent Plus does not hold it as a temporary conversation' });
@@ -1216,7 +1219,7 @@ function start(context, log, renamed, handing = false) {
     replaced: () => !removed() && !uninstalling() && replaced(),
     build: () => ({ code: loadedCode, installed: !removed() && !uninstalling() && !replaced() }), offerReload,
     enabled: () => enabled() && !removed(),
-    log: (m) => log.appendLine(m), home: os.homedir(), dir: planDir(), shownList,
+    log: (m) => log.appendLine(m), home: os.homedir(), dir: planDir(), shownList, projectsDir,
     changed: () => redrawStewards(),
     focusWindow: () => focusThisWindow(),
     deliver: (sessionId, text) => claude.source.deliverAnswer(sessionId, text, {}),
@@ -2306,7 +2309,7 @@ function start(context, log, renamed, handing = false) {
    * only affects what the panel shows is applied through the live stylesheet alone; the patched bundles are not
    * checked, since that reads ten megabytes and these settings cannot change them.
    */
-  const LIVE_SETTINGS = [SETTING, COLOR_SETTING, EDGE_SETTING, PREFIX + supervisorBadge.SETTING]
+  const LIVE_SETTINGS = [SETTING, COLOR_SETTING, EDGE_SETTING, PREFIX + supervisorBadge.SETTING, PREFIX + supervisorBadge.FOLD_SETTING]
     .concat(webview.SWITCHES.map((k) => PREFIX + 'show.' + k));
   const listAgain = () => { claude.invalidate(); claude.changed(); };
   context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(listAgain));

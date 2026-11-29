@@ -125,9 +125,10 @@ const STAMP_CSS = `[${ATTR}]::before{content:attr(${ATTR});display:inline-block;
  *
  * The panel does tell your messages apart already, with a one pixel border and a background from theme variables, and in
  * most themes both land within a shade of the editor's own background, so a question and the reply to it read as one
- * stream. This raises the contrast of the distinction that is there instead of adding a second one, and it does it on an
- * edge rather than as a fill: a coloured block behind text competes with the text, and every hue this panel uses already
- * means something - green succeeded, red failed, amber warned - so a tinted message would read as one carrying a status.
+ * stream. This raises the contrast of that distinction with a bar and a faint fill in the theme's blue, at the opacity
+ * of the purple fill on a supervisor's message (src/page/97-supervisor-rows.js), so the two kinds of message look alike
+ * but for their hue. The fill is an inset shadow over the panel's own background rather than a background of its own,
+ * so with the switch off nothing of the panel's is replaced.
  *
  * It lives here because the live stylesheet is a single file shared by every window, and the rule kept appearing and
  * disappearing: a window still running an older build of this extension overwrites that file without knowing the rule
@@ -137,10 +138,14 @@ const STAMP_CSS = `[${ATTR}]::before{content:attr(${ATTR});display:inline-block;
  * Which leaves the switch, and the switch is a multiplier: an absent custom property counts as 1, so the bar is on unless
  * the stylesheet says otherwise, and a stylesheet written by a build that knows nothing about it cannot turn it off.
  */
+const USER_FILL = (alpha) => `box-shadow:inset 0 0 0 100vmax rgb(from var(--vscode-charts-blue, #3794ff) r g b / calc(${alpha} * var(--cce-edge, 1) * var(--cce-on, 1))) !important;`;
 const EDGE_CSS = `${USER_SELECTOR}{`
   + 'border-left:calc(3px * var(--cce-edge, 1) * var(--cce-on, 1)) solid '
   + 'var(--vscode-focusBorder, var(--vscode-textLink-foreground)) !important;'
-  + 'padding-left:calc(6px + 2px * var(--cce-edge, 1) * var(--cce-on, 1)) !important;}';
+  + 'padding-left:calc(6px + 2px * var(--cce-edge, 1) * var(--cce-on, 1)) !important;'
+  + `${USER_FILL(0.10)}}`
+  + `body.vscode-light ${USER_SELECTOR}{${USER_FILL(0.06)}}`
+  + `body.vscode-high-contrast ${USER_SELECTOR},body.vscode-high-contrast-light ${USER_SELECTOR}{box-shadow:none !important;}`;
 
 /* The tab icons' green and red (src/tabdot.js) for the dot on the footer's agents button and for every dot in the agent map it opens, whose
    tree of rows (rowMain_ is the conversation's own row) is drawn in every view of it. Two rules, so a browser that

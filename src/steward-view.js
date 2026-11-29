@@ -192,6 +192,8 @@ function observerWhy(c) {
 }
 /* The hover label of every control that would change the supervisors table while this window may not write it. */
 const STALE_WHY = 'Reload the window first: it runs an earlier build of Claude Code Plus than the one now installed, so a change made here would not be saved';
+/* The same for a conversation another supervisor manages, which leaves being managed before it can be a supervisor. */
+const MANAGED_WHY = 'Another supervisor manages this conversation, so it cannot be a supervisor until it leaves that supervisor\'s list';
 function takeWhy(c) {
   if (c.pending) return c.pending.mine ? observerWhy(c) : `It is being handed over to ${quoted(c.pending.name, c.pending.to)}`;
   return c.lead ? `Makes this supervisor its lead once you confirm; ${quoted(c.leadName, c.lead)} then observes it` : 'Makes this supervisor its lead once you confirm';
@@ -289,10 +291,12 @@ function hostWindow(c, wins) {
 /* The panel's list, as HTML. */
 function body(model) {
   const now = Date.now();
-  /* While this window may not write the supervisors table, every control that would change it is greyed out with the
-     reason on it, rather than left to take a click the host then undoes. */
-  const stale = !!model.stale;
-  const rowWhy = (c) => c.why || (stale ? STALE_WHY : '');
+  /* While this window may not write the supervisors table, or the conversation in front is managed by another
+     supervisor, every control that would change its list is greyed out with the reason on it, rather than left to take
+     a click the host then undoes. */
+  const lockWhy = model.stale ? STALE_WHY : model.ledBy ? MANAGED_WHY : '';
+  const stale = !!lockWhy;
+  const rowWhy = (c) => c.why || lockWhy;
   const row = (c) => `
     <li class="row ${c.managed ? 'managed' : ''}">
       ${rowWhy(c) ? `<span class="box" data-why="${esc(rowWhy(c))}">` : ''}<input type="checkbox" data-id="${esc(c.sessionId)}" ${c.managed ? 'checked' : ''} ${model.every || c.lock || stale ? 'disabled' : ''}
@@ -316,7 +320,7 @@ function body(model) {
   const role = (c) => (c.role ? `<span class="role ${c.role}" data-why="${esc(c.role === 'lead' ? LEAD_WHY : observerWhy(c))}">${c.role === 'lead' ? 'Lead' : 'Observer'}</span>`
     : '<span class="role"></span>');
   /* A disabled button gets no pointer events, so the label is on a wrapper. */
-  const take = (c) => `<span class="take" data-why="${esc(stale ? STALE_WHY : takeWhy(c))}"><button data-take-lead="${esc(c.sessionId)}" ${c.pending || stale ? 'disabled' : ''}>Lead it from here</button></span>`;
+  const take = (c) => `<span class="take" data-why="${esc(stale ? lockWhy : takeWhy(c))}"><button data-take-lead="${esc(c.sessionId)}" ${c.pending || stale ? 'disabled' : ''}>Lead it from here</button></span>`;
   /* The eye's list puts the lead first, marked, then the observers. */
   const eyeList = (eyes) => {
     const link = (e) => `<a href="#" data-open="${esc(e.id)}">${esc(e.name)}</a>`;
@@ -326,7 +330,7 @@ function body(model) {
   };
   const group = (g) => {
     const on = g.rows.filter((c) => c.managed).length, free = g.rows.filter((c) => !c.lock).length;
-    const why = !free ? 'Every conversation here is a supervisor' : stale ? STALE_WHY : '';
+    const why = !free ? 'Every conversation here is a supervisor' : lockWhy;
     return `
     <div class="group">
       <label class="ghead" ${why ? `data-why="${esc(why)}"` : ''}><input type="checkbox" data-group="${esc(g.key)}"
@@ -336,14 +340,14 @@ function body(model) {
       <ul>${g.rows.map(row).join('')}</ul>
     </div>`;
   };
-  const staleLine = stale ? `<p class="stale">This window runs an earlier build of Claude Code Plus than the one now installed, so
+  const staleLine = model.stale ? `<p class="stale">This window runs an earlier build of Claude Code Plus than the one now installed, so
       ticks made here cannot be saved and the boxes are greyed out${model.every ? '; new conversations are not added to this supervisor either' : ''}.
       <button data-act="reload">Reload Window</button></p>` : '';
   const away = model.hidden ? `<p class="away">${model.hidden} ticked conversation${model.hidden === 1 ? ' is' : 's are'} not open in any
       VS Code window, so the supervisor cannot send ${model.hidden === 1 ? 'it' : 'them'} anything; not listed.
-      ${stale ? `<span data-why="${esc(STALE_WHY)}">` : ''}<button data-act="drop-hidden" ${stale ? 'disabled' : ''}>Untick ${model.hidden === 1 ? 'it' : 'them'}</button>${stale ? '</span>' : ''}</p>` : '';
+      ${stale ? `<span data-why="${esc(lockWhy)}">` : ''}<button data-act="drop-hidden" ${stale ? 'disabled' : ''}>Untick ${model.hidden === 1 ? 'it' : 'them'}</button>${stale ? '</span>' : ''}</p>` : '';
   /* The two switches keep their own hover text unless the window cannot save them. */
-  const sw = (title) => (stale ? `data-why="${esc(STALE_WHY)}"` : `title="${title}"`);
+  const sw = (title) => (stale ? `data-why="${esc(lockWhy)}"` : `title="${title}"`);
   if (model.other) {
     const name = model.other.title ? `"${esc(model.other.title)}"` : 'The tab in front';
     return model.other.manageable
@@ -353,6 +357,12 @@ function body(model) {
   const named = (e) => `<a href="#" data-open="${esc(e.id)}">${esc(e.name)}</a>`;
   const led = model.ledBy ? `<p class="led">${model.ledBy.lead ? `Led by ${named(model.ledBy.lead)}` : 'No supervisor leads it now'}${
     model.ledBy.observers.length ? `; observed by ${model.ledBy.observers.map(named).join(', ')}` : ''}</p>` : '';
+  /* A managed conversation leaves every list it is on before it can be a supervisor: the line says who manages it and
+     the two ways out. */
+  const by = model.ledBy ? [model.ledBy.lead].concat(model.ledBy.observers).filter(Boolean) : [];
+  const managedLine = model.ledBy ? `<p class="stale" data-cce-managed="1">This conversation is managed by ${by.map(named).join(', ') || 'another supervisor'}, so it
+      cannot be a supervisor and the boxes here are greyed out. To make it one, untick it in the Supervisor panel of ${by.length > 1 ? 'each of them' : 'that supervisor'},
+      or ask a supervisor, in its own conversation, to move conversations to it.</p>` : '';
   return !model.front
     ? '<p class="empty">Open a Claude Code conversation. The conversations ticked here are the ones it manages.</p>'
     : `${led}<div class="head"><span class="who"><span>Managed by </span><b><span class="t">${esc(titleMarks.withoutMarks(model.front.title))}</span>${
@@ -362,7 +372,7 @@ function body(model) {
            <input type="checkbox" data-every="1" ${model.every ? 'checked' : ''} ${stale ? 'disabled' : ''}> All, including new ones</label>
          <label class="every" ${sw('Ticks every conversation that starts from now on, except supervisors. Conversations open now keep their ticks.')}>
            <input type="checkbox" data-later="1" ${model.later ? 'checked' : ''} ${stale ? 'disabled' : ''}> New conversations</label>
-         <span class="acts" ${stale ? `data-why="${esc(STALE_WHY)}"` : ''}><button data-act="all" ${model.every || stale ? 'disabled' : ''}>Select all</button><button data-act="none" ${model.every || stale ? 'disabled' : ''}>Clear</button></span></div>${staleLine}${away}
+         <span class="acts" ${stale ? `data-why="${esc(lockWhy)}"` : ''}><button data-act="all" ${model.every || stale ? 'disabled' : ''}>Select all</button><button data-act="none" ${model.every || stale ? 'disabled' : ''}>Clear</button></span></div>${staleLine}${managedLine}${away}
        ${model.groups.length ? model.groups.map(group).join('') : '<p class="empty">No other conversation is open in a VS Code window.</p>'}`;
 }
 
@@ -393,8 +403,11 @@ function shell(list, nonce) {
   .box { display: inline-flex; }
   /* As wide as "Observer", so that the titles after it line up. */
   .role { flex: 0 0 4.6em; font-size: 0.85em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .role.lead { font-weight: 600; }
-  .role.observer { opacity: 0.75; }
+  /* The theme's own chart colours, orange for the lead and green for an observer. On a light theme the orange is
+     darkened, since the theme's orange is faint on a white background. */
+  .role.lead { font-weight: 600; color: var(--vscode-charts-orange, #d18616); }
+  .role.observer { color: var(--vscode-charts-green, #89d185); }
+  body.vscode-light .role.lead, body.vscode-high-contrast-light .role.lead { color: color-mix(in srgb, var(--vscode-charts-orange, #d18616) 70%, #000); }
   .take { flex: 0 0 auto; display: inline-flex; }
   /* Bordered, as it stands among a row's texts rather than with the panel's other buttons. */
   .take button { padding: 0 6px; border: 1px solid color-mix(in srgb, var(--vscode-foreground) 30%, transparent); }
@@ -667,10 +680,11 @@ function create(vscode, deps) {
   };
   /* The other agents' conversations listed now, which "New conversations" leaves alone when it is turned on. */
   const otherKeys = () => [...last.keys()].filter((id) => keys.isOther(id));
-  /* Conversations that started after supervisor `t` turned "New conversations" on and are not on its list yet. */
-  const newIds = (steward, t, table) => {
+  /* Conversations that started after supervisor `t` turned "New conversations" on and are not on its list yet. One that
+     is or has been a supervisor (`former`) is not new, whenever it started. */
+  const newIds = (steward, t, table, former = new Set()) => {
     const wins = windows();
-    return [...last.keys()].filter((id) => id !== steward && !table[id] && !t.manages.includes(id) && !t.newSkip.includes(id)
+    return [...last.keys()].filter((id) => id !== steward && !table[id] && !former.has(id) && !t.manages.includes(id) && !t.newSkip.includes(id)
       && (keys.isOther(id) ? keys.allowed(id) && !t.newBefore.includes(id)
         : wins.some((w) => w.sessions.includes(id)) && startedAt(id) >= t.newSince));
   };
@@ -706,9 +720,10 @@ function create(vscode, deps) {
       stewards.setManaged(steward, want, names, { dir: deps.dir, every: true, paths: plansOf(want), title: nameOf(steward) });
       changed = true;
     }
-    for (const [steward, t] of Object.entries(stewards.read(deps.dir))) {
+    const now_ = stewards.state(deps.dir), former = new Set(now_.former);
+    for (const [steward, t] of Object.entries(now_.table)) {
       if (!t.newSince || t.all || !deps.shownHere(steward)) continue;
-      const add = newIds(steward, t, table);
+      const add = newIds(steward, t, table, former);
       if (!add.length) continue;
       const want = t.manages.concat(add), names = Object.assign({}, t.names, titlesOf(add));
       stewards.setManaged(steward, want, names, { dir: deps.dir, paths: plansOf(add), title: nameOf(steward) });
@@ -1186,6 +1201,32 @@ function create(vscode, deps) {
   /* Skipped while the panel is hidden and no supervisor here needs notices: a pass reads every plan and transcript end. */
   /* Said once per window. */
   let toldNewer = false;
+  /*
+   * A supervisor whose conversation is no longer on disk, deleted some other way than through this extension, is
+   * forgotten: its entry would otherwise go on managing, and with All on lock every conversation's panel. Its entry must
+   * have been unchanged for MISSING_AFTER_MS and its conversation shown in no window and not listed here, so that one
+   * just started and not yet written is kept; a projects folder that cannot be read keeps everything. Only with
+   * deps.projectsDir, the folder Claude Code keeps transcripts in.
+   */
+  const MISSING_AFTER_MS = 3600e3, MISSING_EVERY_MS = 5 * 60e3;
+  let missingAt = 0;
+  const onDisk = (id) => {
+    const root = deps.projectsDir();
+    let dirs;
+    try { dirs = fs.readdirSync(root); } catch (_) { return true; }
+    return dirs.some((d) => { try { return fs.existsSync(path.join(root, d, id + '.jsonl')); } catch (_) { return true; } });
+  };
+  const forgetMissing = (now = Date.now()) => {
+    if (typeof deps.projectsDir !== 'function' || now - missingAt < MISSING_EVERY_MS) return;
+    missingAt = now;
+    const gone = Object.entries(stewards.read(deps.dir))
+      .filter(([id, t]) => now - (t.at || 0) > MISSING_AFTER_MS && !aliveNow(id) && !last.has(id) && !onDisk(id))
+      .map(([id]) => id);
+    if (!gone.length) return;
+    stewards.forget(deps.dir, gone, { now });
+    deps.log(`supervisor panel: forgot ${gone.length} supervisor${gone.length === 1 ? '' : 's'} whose conversation is no longer on disk: ${gone.join(', ')}`);
+  };
+
   const pass = async () => {
     if (!deps.enabled()) { link.want(false); return; }
     if (busy) return;
@@ -1212,6 +1253,7 @@ function create(vscode, deps) {
           deps.log(`supervisor panel: stewards.json is version ${v}, from a later build of Claude Code Plus; this window reads it and does not write it`);
         }
         if (stewards.migrate(deps.dir)) deps.log('supervisor panel: rewrote stewards.json so that no supervisor is on a list');
+        forgetMissing();
         const names = {};
         for (const [id, c] of last) names[id] = c.title;
         stewards.rename(names, { dir: deps.dir });
@@ -1255,8 +1297,11 @@ function create(vscode, deps) {
       if (deps.replaced()) { tellStale(); render(true); }
       return;
     }
-    if (m.type === 'take-lead' && typeof m.id === 'string') { await takeOver(front, m.id); return; }
     const table = stewards.read(deps.dir);
+    /* A conversation another supervisor manages leaves that list before it can be a supervisor (stewards.js setIn): its
+       panel is greyed out, and a click that reaches here anyway changes nothing. */
+    if (!table[front] && stewards.stewardsOf(table, front).length) { render(true); return; }
+    if (m.type === 'take-lead' && typeof m.id === 'string') { await takeOver(front, m.id); return; }
     const mine = new Set(table[front] ? table[front].manages : []);
     if (m.type === 'every' || m.type === 'later') {
       setSwitch(front, m.type === 'every' ? 'all' : 'new', m.on === true);

@@ -156,6 +156,12 @@ function settle(entries) {
   return out;
 }
 
+/* The conversations that have been supervisors, kept so that "New conversations" never takes one in as new after it
+   stops being one. At most MAX_FORMER, the latest last. */
+const MAX_FORMER = 1000;
+const formerIn = (d) => ids(d && d.former).slice(-MAX_FORMER);
+const withFormer = (former, table) => [...new Set(former.concat(Object.keys(table)))].slice(-MAX_FORMER);
+
 /* The file's JSON, or null when there is none yet or it cannot be read; a read made during another window's write is
    tried again until that write is done (file-lock.js readWhole). */
 function parse(dir) {
@@ -241,8 +247,9 @@ function updateOnce(dir, change, { now = Date.now(), opened = {} } = {}) {
     const d = parse(dir);
     const later = d && typeof d.version === 'number' && d.version > VERSION;
     const entries = entriesOf(d);
-    const before = { table: meaning(entries), leads: sorted(leadsOf.leadsOf(d)), tickets: sorted(leadsOf.ticketsOf(d)) };
-    const state = { table: settle(entries), leads: leadsOf.leadsOf(d), tickets: leadsOf.ticketsOf(d) };
+    const before = { table: meaning(entries), leads: sorted(leadsOf.leadsOf(d)), tickets: sorted(leadsOf.ticketsOf(d)),
+      former: JSON.stringify(formerIn(d)) };
+    const state = { table: settle(entries), leads: leadsOf.leadsOf(d), tickets: leadsOf.ticketsOf(d), former: formerIn(d) };
     if (later) return Object.assign(state, { changes: [], wrote: false });
     const was = {};
     for (const [k, v] of Object.entries(state.leads)) was[k] = v.lead;
@@ -269,11 +276,14 @@ function updateOnce(dir, change, { now = Date.now(), opened = {} } = {}) {
       if ((was[k] || '') !== v.lead) changes.push({ key: k, from: was[k] || '', to: v.lead, why: v.why, term: v.term, handed: !!v.handed });
     }
     for (const k of Object.keys(was)) if (!state.leads[k] && was[k]) changes.push({ key: k, from: was[k], to: '', why: 'none', term: 0, handed: false });
-    const after = { table: meaning(state.table), leads: sorted(state.leads), tickets: sorted(state.tickets) };
-    const wrote = !d || d.version !== VERSION || after.table !== before.table || after.leads !== before.leads || after.tickets !== before.tickets;
+    state.former = withFormer(state.former, state.table);
+    const after = { table: meaning(state.table), leads: sorted(state.leads), tickets: sorted(state.tickets), former: JSON.stringify(state.former) };
+    const wrote = !d || d.version !== VERSION || after.table !== before.table || after.leads !== before.leads || after.tickets !== before.tickets
+      || after.former !== before.former;
     if (wrote) {
       const rev = (d && typeof d.rev === 'number' ? d.rev : 0) + 1;
-      writeLocked(file, JSON.stringify({ version: VERSION, stewards: stewardsOut(state.table), leads: state.leads, tickets: state.tickets, rev }, null, 1) + '\n');
+      writeLocked(file, JSON.stringify({ version: VERSION, stewards: stewardsOut(state.table), leads: state.leads, tickets: state.tickets,
+        former: state.former, rev }, null, 1) + '\n');
     }
     return Object.assign(state, { changes, wrote });
   });
@@ -352,13 +362,24 @@ function transfer(dir, from, to, list, { names = {}, paths = {}, title = '', now
     }
     if (!moved.length) return;
     if (title) t.title = String(title).slice(0, MAX_NAME);
+    /* The target leaves being managed before it becomes a supervisor: it comes off every list it is on. All stops
+       covering it by itself once it is a supervisor, and "New conversations" skips one that has been (former). */
+    if (!supervisor) {
+      for (const [h, s] of Object.entries(table)) {
+        if (h === to) continue;
+        s.manages = s.manages.filter((x) => x !== to);
+        s.ticked = s.ticked.filter((x) => x !== to);
+        delete s.names[to]; delete s.paths[to]; delete s.since[to];
+      }
+      delete L[to];
+    }
     table[to] = t;
     f.manages = f.manages.filter((x) => !moved.includes(x));
     f.ticked = f.ticked.filter((x) => !moved.includes(x));
     for (const x of moved) { delete f.names[x]; delete f.paths[x]; delete f.since[x]; }
     if (f.all) f.allSkip = [...new Set((f.allSkip || []).concat(moved))].slice(-MAX_MANAGED);
     if (f.newSince) f.newSkip = [...new Set((f.newSkip || []).concat(moved))].slice(-MAX_MANAGED);
-    if (!isSteward(f)) delete table[from];
+    for (const h of Object.keys(table)) if (h !== to && !isSteward(table[h])) delete table[h];
     for (const key of moved) {
       const e = L[key];
       L[key] = { lead: to, term: (e ? e.term : 0) + 1, at: now, why: 'handover', was: from, intro: 'moved' };
@@ -371,7 +392,13 @@ function transfer(dir, from, to, list, { names = {}, paths = {}, title = '', now
 /** The table, its leads and tickets as read, without writing. */
 function state(dir = planDir()) {
   const d = parse(dir);
-  return { table: settle(entriesOf(d)), leads: leadsOf.leadsOf(d), tickets: leadsOf.ticketsOf(d), version: d && d.version };
+  const table = settle(entriesOf(d));
+  return { table, leads: leadsOf.leadsOf(d), tickets: leadsOf.ticketsOf(d), former: withFormer(formerIn(d), table), version: d && d.version };
+}
+
+/* The conversations that are or have been supervisors. */
+function former(dir = planDir()) {
+  return state(dir).former;
 }
 
 /** Writes the settled table back when it differs from what the file holds, and gives each managed conversation that
@@ -410,6 +437,27 @@ const byUser = (list, userAt) => list.map((s) => ({ s, at: Number(userAt(s)) || 
  * by hand (by default, those ticked before); with it off, the whole list counts as ticked. `title` is the supervisor's own
  * title. Supervisors are left out of the list. An empty list removes the supervisor from the table unless a switch is on.
  */
+/*
+ * Takes conversations `gone`, deleted ones, out of the table: a supervisor among them loses its entry and each leaves
+ * every list and skip list it is on. The conversations a supervisor among them led get their leads worked out again.
+ */
+function forget(dir, gone, { now = Date.now() } = {}) {
+  const drop = new Set((Array.isArray(gone) ? gone : []).map((k) => keys.managedId(k)).filter(Boolean));
+  if (!drop.size) return { wrote: false };
+  return update(dir, ({ table, leads: L }) => {
+    for (const id of drop) delete table[id];
+    for (const t of Object.values(table)) {
+      t.manages = t.manages.filter((x) => !drop.has(x));
+      t.ticked = t.ticked.filter((x) => !drop.has(x));
+      for (const x of drop) { delete t.names[x]; delete t.paths[x]; delete t.since[x]; }
+      t.allSkip = (t.allSkip || []).filter((x) => !drop.has(x));
+      t.newSkip = (t.newSkip || []).filter((x) => !drop.has(x));
+    }
+    for (const id of drop) delete L[id];
+    for (const h of Object.keys(table)) if (!isSteward(table[h])) delete table[h];
+  }, { now });
+}
+
 function setManaged(steward, list, names = {}, { dir = planDir(), now = Date.now(), every, ticked, paths = {}, title, later, before, opened = '' } = {}) {
   if (typeof steward !== 'string' || !SESSION.test(steward)) return read(dir);
   const id = steward.toLowerCase();
@@ -418,9 +466,11 @@ function setManaged(steward, list, names = {}, { dir = planDir(), now = Date.now
     { now, opened: key ? { [key]: id } : {} }).table;
 }
 
-/* Applies setManaged's change to `all`, the settled table, and returns it. */
+/* Applies setManaged's change to `all`, the settled table, and returns it. A conversation another supervisor manages
+   is not made a supervisor: it leaves being managed first, by being unticked there or moved to (transfer). */
 function setIn(all, id, list, names, { now, every, ticked, paths, title, later, before }) {
   const was = all[id];
+  if (!was && stewardsOf(all, id).length) return all;
   const keepAll = typeof every === 'boolean' ? every : !!(was && was.all);
   const since = later === true ? (was && was.newSince) || now : later === false ? 0 : (was ? was.newSince : 0);
   const own = keepAll ? new Set(Array.isArray(ticked) ? ids(ticked, id) : was ? was.ticked : []) : null;
@@ -604,6 +654,6 @@ function post(address, text, { from = 'claude-code-plus', timeoutMs = POST_TIMEO
   });
 }
 
-module.exports = { read, state, update, takeLead, transfer, setManaged, rename, migrate, newer, settle, entriesOf, isSteward, manages, stewardsOf, byUser, changes,
+module.exports = { read, state, former, forget, update, takeLead, transfer, setManaged, rename, migrate, newer, settle, entriesOf, isSteward, manages, stewardsOf, byUser, changes,
   noticeText, post, setLiveness, onLeadChange, NOTICE_HEAD, isNotice, fromLine, senderOf, withFrom, withoutFrom, titleOfWords, textHash, FILE,
   VERSION, MAX_MANAGED, HAND_OVER_MS, TICKET_MS };

@@ -1504,7 +1504,8 @@ const STEPS = [
     name: 'steward-relayed', features: ['steward-send', 'supervisor-badge'],
     expect: 'The conversation "Why does the nightly export skip archived rows?" is in front. Its last message from you was passed '
       + 'on by its supervisor, the demo conversation "CSV export and budgets", and is drawn apart from your own: a purple bar '
-      + 'down its left edge and a faint purple tint, where your own messages have a blue bar. Its first row has the time on the '
+      + 'down its left edge and a faint purple tint, where your own messages have a blue bar and a faint blue tint of about the same strength, '
+      + 'their text as easy to read as the supervisor message\'s. Its first row has the time on the '
       + 'left, then a rounded purple badge reading a compass emoji and Instruction from supervisor CSV export and budgets, and an '
       + 'underlined "Open supervisor" with an arrow pointing up and right beside it, all three on one row, the badge cut short with an '
       + 'ellipsis if the title is too long for the row (the compass may be a box where no emoji font is installed); the line "Sent by the supervisor ..." that the message starts with is not '
@@ -1749,8 +1750,8 @@ const STEPS = [
         name: `steward-eye${sfx}`, features,
         expect: `The Supervisor panel at the bottom, in a ${tone} theme, for the demo conversation in front. The header line reads "Managed by", the demo `
           + 'conversation\'s title with one crown after it, then ": 1, 1 observed". The row of "' + LEADER + '" has a greyed box and says "a supervisor" '
-          + 'after its title. The row of "' + LED + '" is ticked; right after its box, before its dot and title, it reads "Observer" in small, fainter '
-          + 'text; further along, just before the time, it has a small button "Lead it from here"; and at its far right end, after the time, stands a small '
+          + 'after its title. The row of "' + LED + '" is ticked; right after its box, before its dot and title, it reads "Observer" in small green '
+          + 'text, easy to read on this theme; further along, just before the time, it has a small button "Lead it from here"; and at its far right end, after the time, stands a small '
           + 'eye with the number 1 beside it, drawn in a lighter grey than the row\'s text and about as tall as the text. The button has a thin border '
           + 'and stays on the row\'s line. In every row the title starts '
           + 'the same distance after the box. No row names a supervisor after its title. The "All, including new ones" and "New conversations" switches at '
@@ -1930,8 +1931,8 @@ const STEPS = [
       {
         name: `steward-take-over-done${sfx}`, features,
         expect: `In the ${tone} theme, the ten minutes "${LEADER}" had to hand "${LED}" over are made to pass without its note, so the demo `
-          + `conversation leads it now: in the Supervisor panel the row of "${LED}" reads "Lead" right after its box, in bolder text than "Observer" `
-          + 'was, and has no "Lead it from here" button. Its eye still shows 1. The header line ends in ": 1", with no "observed" after it. The row '
+          + `conversation leads it now: in the Supervisor panel the row of "${LED}" reads "Lead" right after its box, in bold orange text, easy to tell from the green "Observer" `
+          + 'it read before and readable on this theme, and has no "Lead it from here" button. Its eye still shows 1. The header line ends in ": 1", with no "observed" after it. The row '
           + `of "${LEADER}" may have an envelope before its time: it was told it no longer leads, and its reply is not read yet.`,
         unchanged: 'The other rows of the Supervisor panel are as in the step before.',
         act: async (d) => {

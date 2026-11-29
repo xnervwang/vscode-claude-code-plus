@@ -118,6 +118,25 @@ const ARCHIVE_MAX = 50;
 const TRANSFER_MAX = 100;
 /* How long after the user asked for a move a supervisor may still carry it out. */
 const SAID_MS = 30 * 60000;
+/* How far back saidBefore may read: a busy supervisor's transcript can grow by more than TAIL_BYTES within SAID_MS. */
+const SAID_BYTES = 64 * 1024 * 1024;
+
+/* The complete lines at the end of transcript `file`, read back from TAIL_BYTES, doubling, until the first of them is
+   older than `since`, the whole file is read, or SAID_BYTES. */
+function tailSince(file, since) {
+  let size = 0;
+  try { size = fs.statSync(file).size; } catch (_) { return []; }
+  for (let bytes = TAIL_BYTES; ; bytes *= 2) {
+    const lines = sentCheck.tail(file, bytes);
+    if (bytes >= size || bytes >= SAID_BYTES) return lines;
+    for (const l of lines) {
+      const m = /"timestamp":"([^"]+)"/.exec(l);
+      if (!m) continue;
+      if (Date.parse(m[1]) < since) return lines;
+      break;
+    }
+  }
+}
 const SWITCHES = ['all', 'new'];
 const CONFIRMED = '--confirmed';
 const SENT_FILE = 'sent.json';
@@ -667,7 +686,7 @@ function typedBefore(file, callId, planDir, now = Date.now(), found = {}) {
  * user typed it in this conversation no more than SAID_MS before the call, and otherwise says why not.
  */
 function saidBefore(file, callId, at, planDir, now = Date.now()) {
-  const lines = file ? sentCheck.tail(file, TAIL_BYTES) : [];
+  const lines = file ? tailSince(file, now - SAID_MS - 60000) : [];
   const rows = lines.map((l) => { try { return JSON.parse(l); } catch (_) { return null; } });
   let i = rows.length - 1;
   for (; i >= 0; i--) {

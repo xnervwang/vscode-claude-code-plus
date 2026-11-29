@@ -3494,6 +3494,16 @@ console.log('\none live stylesheet, several windows');
   const onByDefault = /var\(--cce-edge,\s*1\)/.test(webview.SCRIPT);
   const notInSheet = !webview.liveCss({ enabled: true, userEdge: true }).includes('--cce-edge');
   const offWhenAsked = webview.liveCss({ enabled: true, userEdge: false }).includes('--cce-edge:0');
+  /* Your own messages have a faint fill of the theme's blue, at the supervisor purple's opacity (0.10, and 0.06 on a light
+     theme), switched with the bar and left off on high-contrast themes. */
+  const sup = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '97-supervisor-rows.js'), 'utf8');
+  const purple = [/SUP_ROW \+ '\{border-left:3px solid #c084fc !important;padding-left:8px !important;background:rgba\(192,132,252,\.10\) !important;box-shadow:none !important;\}'/.test(sup),
+    /'body\.vscode-light ' \+ SUP_ROW \+ '\{border-left-color:#7c3aed !important;background:rgba\(124,58,237,\.06\) !important;\}'/.test(sup)];
+  const fill = (a) => `rgb(from var(--vscode-charts-blue, #3794ff) r g b / calc(${a} * var(--cce-edge, 1) * var(--cce-on, 1)))`;
+  const filled = webview.SCRIPT.includes(fill('0.1')) && webview.SCRIPT.includes(fill('0.06'))
+    && webview.SCRIPT.includes('body.vscode-high-contrast [class*=\\"userMessage_\\"],body.vscode-high-contrast-light [class*=\\"userMessage_\\"]{box-shadow:none !important;}');
+  if (filled && purple.every(Boolean)) ok('your own messages have a faint fill of the theme\'s blue at the opacity of a supervisor message\'s purple, with the bar\'s switch, and none on high-contrast themes');
+  else bad(`the fill of your own messages: ${JSON.stringify({ filled, purple })}`);
   if (edge && onByDefault && notInSheet && offWhenAsked) {
     ok('the bar is in the injected script and defaults to on, so an older build cannot drop it');
   } else {
@@ -9769,7 +9779,8 @@ console.log('\nthe Supervisor panel');
         records = records.concat([{ sessionId: ${JSON.stringify(S(8))}, kind: 'interactive', cwd: '/w/h', name: 'Eight', status: 'idle' }]);
         require('fs').writeFileSync(wdir + '/4242.json', JSON.stringify({ pid: 4242, at: Date.now(), name: 'proj-b', folders: ['/w/c'],
           sessions: [${JSON.stringify(S(3))}, ${JSON.stringify(S(8))}] }));
-        st.setManaged(${JSON.stringify(S(3))}, [${JSON.stringify(S(7))}], {}, { dir: D2 });
+        // Three, which the supervisor of all manages, becomes a supervisor the one way it can: a conversation is moved to it.
+        st.transfer(D2, S1, ${JSON.stringify(S(3))}, [${JSON.stringify(S(7))}]);
         await v._pass();
         const grown = st.read(D2)[S1].manages.slice().sort();
         // Eight leaves every window: it stays on the list for a while, as a window waking up publishes late.
@@ -10013,13 +10024,19 @@ console.log('\nthe Supervisor panel');
       const t1 = st.setManaged(C(3), [C(1), C(4)], {}, { dir: d1, now: 2 });
       if (same(list(t1, C(1)), [C(2)]) && same(list(t1, C(3)), [C(4)])) ok('a supervisor cannot be ticked for another supervisor');
       else bad(`ticking a supervisor for another gave ${JSON.stringify(t1)}`);
-      // 2: one that becomes a supervisor leaves every list.
+      // 2: a managed conversation leaves every list before it can be a supervisor.
       const d2 = fresh('becomes-steward');
       st.setManaged(C(1), [C(2), C(3)], {}, { dir: d2, now: 1 });
       st.setManaged(C(5), [C(3)], {}, { dir: d2, now: 2 });
       const t2 = st.setManaged(C(3), [C(4)], {}, { dir: d2, now: 3 });
-      if (same(list(t2, C(1)), [C(2)]) && same(list(t2, C(3)), [C(4)]) && !t2[C(5)]) ok('a conversation that becomes a supervisor leaves the list of every supervisor that had it');
-      else bad(`a managed conversation becoming a supervisor gave ${JSON.stringify(t2)}`);
+      st.setManaged(C(1), [C(2)], {}, { dir: d2, now: 4 });
+      const t2half = st.setManaged(C(3), [C(4)], {}, { dir: d2, now: 5 });
+      st.setManaged(C(5), [], {}, { dir: d2, now: 6 });
+      const t2free = st.setManaged(C(3), [C(4)], {}, { dir: d2, now: 7 });
+      if (same(list(t2, C(1)), [C(2), C(3)]) && same(list(t2, C(5)), [C(3)]) && !t2[C(3)] && !t2half[C(3)] && same(list(t2half, C(5)), [C(3)])
+          && same(list(t2free, C(3)), [C(4)]) && same(list(t2free, C(1)), [C(2)])) {
+        ok('a conversation another supervisor manages is not made a supervisor, the lists that have it are left as they were, and once no list has it, it is');
+      } else bad(`a managed conversation becoming a supervisor gave ${JSON.stringify({ t2, t2half, t2free })}`);
       // 3: one conversation ticked by two supervisors.
       const d3 = fresh('ticked-twice');
       st.setManaged(C(1), [C(2)], {}, { dir: d3, now: 1, title: 'Docs supervisor' });
@@ -10030,16 +10047,20 @@ console.log('\nthe Supervisor panel');
           && same(list(t3b, C(5)), [C(2), C(6)]) && t3b[C(1)].title === 'Docs supervisor') {
         ok('a conversation one supervisor ticked can be ticked by another as well, and each keeps it while the other changes its list; each supervisor keeps its own title');
       } else bad(`two supervisors ticking one conversation gave ${JSON.stringify([t3, t3b])}`);
-      // 4: All for two supervisors at once; it takes every conversation but supervisors, whatever the other has.
+      // 4: All for two supervisors at once, each a supervisor before the other turned it on; it takes every conversation but
+      // supervisors, and one it takes in is not made a supervisor.
       const d4 = fresh('two-all');
-      st.setManaged(C(1), [C(8), C(10)], {}, { dir: d4, now: 1, every: true, ticked: [C(10)] });
-      const t4a = st.setManaged(C(7), [C(8), C(11)], {}, { dir: d4, now: 2, every: true });
-      const t4b = st.setManaged(C(9), [C(8), C(10)], {}, { dir: d4, now: 3 });
-      const t4c = st.setManaged(C(1), [C(8), C(9), C(10), C(12)], {}, { dir: d4, now: 4, every: true });
-      if (t4a[C(7)].all === true && t4a[C(1)].all === true && same(list(t4a, C(7)), [C(8), C(11)]) && same(list(t4b, C(9)), [C(8), C(10)])
-          && same(list(t4b, C(1)), [C(10), C(8)].sort()) && same(list(t4c, C(1)), [C(10), C(12), C(8)].sort()) && same(t4c[C(1)].ticked, [C(10)])
-          && st.manages(t4c, C(7), C(13)) && st.manages(t4c, C(1), C(13)) && !st.manages(t4c, C(1), C(9)) && same(st.stewardsOf(t4c, C(13)).sort(), [C(1), C(7)].sort())) {
-        ok('two supervisors can have All on at once; a tick by another supervisor takes nothing from either, and All manages every conversation that is not a supervisor');
+      st.setManaged(C(1), [C(8), C(10)], {}, { dir: d4, now: 1 });
+      st.setManaged(C(7), [C(8), C(11)], {}, { dir: d4, now: 2 });
+      st.setManaged(C(1), [C(8), C(10)], {}, { dir: d4, now: 3, every: true, ticked: [C(10)] });
+      const t4a = st.setManaged(C(7), [C(8), C(11)], {}, { dir: d4, now: 4, every: true });
+      const t4b = st.setManaged(C(9), [C(8), C(10)], {}, { dir: d4, now: 5 });
+      const t4c = st.setManaged(C(1), [C(8), C(9), C(10), C(12)], {}, { dir: d4, now: 6, every: true });
+      if (t4a[C(7)].all === true && t4a[C(1)].all === true && same(list(t4a, C(7)), [C(8), C(11)]) && !t4b[C(9)]
+          && same(list(t4b, C(1)), [C(10), C(8)].sort()) && same(list(t4c, C(1)), [C(10), C(12), C(8), C(9)].sort()) && same(t4c[C(1)].ticked, [C(10)])
+          && st.manages(t4c, C(7), C(13)) && st.manages(t4c, C(1), C(13)) && st.manages(t4c, C(1), C(9)) && same(st.stewardsOf(t4c, C(13)).sort(), [C(1), C(7)].sort())) {
+        ok('two supervisors can have All on at once when each was one before the other turned it on; a conversation All takes in is not made a supervisor, '
+          + 'and All manages every conversation that is not a supervisor');
       } else bad(`two supervisors with All gave ${JSON.stringify([t4a, t4b, t4c])}`);
       // 5: "New conversations": when it was turned on, what it leaves alone, and what was unticked meanwhile.
       const d5 = fresh('new-ones');
@@ -10116,7 +10137,8 @@ console.log('\nthe Supervisor panel');
 
       /* The panel: a supervisor's box greyed, every other box free, and an eye after each row another supervisor manages. */
       const pdir = fresh('panel');
-      const table0 = { [C(2)]: { manages: [C(3)], names: {}, at: 1 }, [C(4)]: { manages: [C(5)], names: {}, at: 2, all: true } };
+      /* The supervisor of all has unticked Front, so Front is managed by no one and may become a supervisor. */
+      const table0 = { [C(2)]: { manages: [C(3)], names: {}, at: 1 }, [C(4)]: { manages: [C(5)], names: {}, at: 2, all: true, allSkip: [C(1)] } };
       fs.writeFileSync(path.join(pdir, st.FILE), JSON.stringify(raw(table0)));
       const panel = JSON.parse(cp.execFileSync(process.execPath, ['-e', `
         const sv = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'steward-view.js'))});
@@ -10511,6 +10533,26 @@ console.log('\nthe Supervisor panel');
         [[A], false, true, [T], [X], [A, X], [A], [], [A, B], undefined, []],
         'a supervisor of all conversations does not manage the ones it moved away while the switch stays on, a supervisor with "New conversations" '
           + 'on keeps them out of the switch, putting one back on the list takes it out of "allSkip", and turning "all" off and on again empties it');
+      }
+
+      /* --said-at reads back past a long stretch of transcript: a message the user typed is found by its time also when
+         more than the usual tail has been written since, as long as it is within SAID_MS of the call. */
+      {
+        const far = path.join(root, 'said-far.jsonl'), now = Date.now(), iso = (ms) => new Date(ms).toISOString();
+        const asked = now - 20 * 60000, pad = 'x'.repeat(4000);
+        const rows = [JSON.stringify({ type: 'user', uuid: 'u0', timestamp: iso(asked), isSidechain: false, origin: { kind: 'human' },
+          message: { role: 'user', content: 'Move the eight conversations to the new supervisor.' } })];
+        for (let i = 0; i < 800; i++) {
+          rows.push(JSON.stringify({ type: 'assistant', uuid: 'f' + i, timestamp: iso(asked + 1000 + i * 1000), isSidechain: false,
+            message: { role: 'assistant', content: [{ type: 'text', text: pad }] } }));
+        }
+        rows.push(JSON.stringify({ type: 'assistant', uuid: 'c', timestamp: iso(now - 1000), isSidechain: false,
+          message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_far', name: 'Bash', input: { command: 'python3 /p/hooks/steward-relay.py --transfer x' } }] } }));
+        fs.writeFileSync(far, rows.join('\n') + '\n');
+        const got = relay.saidBefore(far, 'toolu_far', asked, root, now), size = fs.statSync(far).size;
+        if (size > 3 * 1024 * 1024 && !got.why && got.text.startsWith('Move the eight conversations')) {
+          ok('--said-at finds the message the user typed by its time behind more than 3 MB of transcript written since, within the 30 minutes');
+        } else bad(`a message behind a long stretch of transcript: ${JSON.stringify({ size, got })}`);
       }
 
       /* A request to move conversations (src/relay.js): carried out only after a message the user typed in the
@@ -10934,6 +10976,107 @@ console.log('\nthe Supervisor panel');
         ok('with New conversations on for two supervisors, a conversation that started after it was turned on is ticked for both and one that started before for neither; '
           + 'unticked by one supervisor, it is not ticked for that one again and stays with the other');
       } else bad(`New conversations for two supervisors gave ${JSON.stringify(synced)}`);
+    }
+
+    /* A conversation that is or has been a supervisor is not new to "New conversations", whenever it started; one that a
+       supervisor manages has its own panel locked, with who manages it and how to leave, and its ticks change nothing;
+       once unticked there, its panel is free and a tick makes it a supervisor. */
+    {
+      const fdir = path.join(root, 'former-ones'), ftdir = path.join(root, 'former-ones-transcripts');
+      fs.mkdirSync(fdir, { recursive: true });
+      fs.mkdirSync(ftdir, { recursive: true });
+      const N = (k) => `5e5e5e5e-0000-4000-8000-0000000006${k}`, since = Date.now() - 60000;
+      const head = (id, ms) => fs.writeFileSync(path.join(ftdir, id + '.jsonl'), JSON.stringify({ type: 'user', timestamp: new Date(ms).toISOString(), message: { content: 'hi' } }) + '\n');
+      for (const k of ['05', '06', '07']) head(N(k), since + 5000);
+      st.setManaged(N('01'), [], {}, { dir: fdir, now: since, later: true });
+      st.setManaged(N('05'), [N('07')], {}, { dir: fdir, now: since + 6000 });
+      st.setManaged(N('05'), [], {}, { dir: fdir, now: since + 7000 });
+      const former = st.former(fdir);
+      const out = JSON.parse(cp.execFileSync(process.execPath, ['-e', `
+        const fs = require('fs'), path = require('path');
+        const sv = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'steward-view.js'))});
+        const st = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'stewards.js'))});
+        const N = (k) => '5e5e5e5e-0000-4000-8000-0000000006' + k, dir = ${JSON.stringify(fdir)};
+        const names = { '01': 'New ones supervisor', '05': 'Was a supervisor', '06': 'Started later', '07': 'Some work' };
+        const records = Object.keys(names).map((k) => ({ sessionId: N(k), kind: 'interactive', cwd: '/w/' + k, name: names[k], status: 'idle' }));
+        let front = N('01');
+        const v = sv.create({ window: { registerWebviewViewProvider: () => ({ dispose() {} }), showInformationMessage() {} } }, {
+          activeChat: () => front, freshAgents: async () => ({ records }), readPlan: () => null, titles: () => ({ custom: '', ai: '' }),
+          since: () => 0, live: () => new Map(), unread: () => new Set(), reveal: async () => true, shownHere: (id) => id === N('01'),
+          canWrite: () => true, canShare: () => true, enabled: () => true, log: () => {}, home: '/', dir, records: () => [],
+          transcriptOf: (id) => { const f = path.join(${JSON.stringify(ftdir)}, id + '.jsonl'); return fs.existsSync(f) ? f : ''; },
+          post: async () => true, windowName: () => 'here', windowFolders: () => [], shownList: () => records.map((r) => r.sessionId), alive: () => false });
+        (async () => {
+          await v._pass();
+          const taken = st.read(dir)[N('01')].manages.slice().sort();
+          front = N('06');
+          const locked = sv.body(v._model(v._last(), N('06')));
+          await v._onMessage({ type: 'toggle', id: N('07'), on: true });
+          await v._onMessage({ type: 'later', on: true });
+          const refused = st.read(dir);
+          front = N('01');
+          await v._onMessage({ type: 'toggle', id: N('06'), on: false });
+          front = N('06');
+          const free = sv.body(v._model(v._last(), N('06')));
+          await v._onMessage({ type: 'toggle', id: N('07'), on: true });
+          const became = st.read(dir);
+          process.stdout.write(JSON.stringify({ taken, locked, refused, free, became, former: st.former(dir) }));
+        })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack }))).finally(() => v.dispose());`], { encoding: 'utf8', timeout: 30000 }));
+      if (out.error) bad('the panel with a former supervisor threw: ' + out.error);
+      else {
+        const boxes = (h) => [...String(h).matchAll(/<input type="checkbox"[^>]*>/g)].map((m) => m[0]);
+        const off = (t) => /\sdisabled(\s|>|$)/.test(t);
+        const line = /<p class="stale" data-cce-managed="1">This conversation is managed by <a href="#" data-open="[^"]+">New ones supervisor<\/a>, so it\s+cannot be a supervisor/.test(out.locked)
+          && /untick it in the Supervisor panel of that supervisor,\s+or ask a supervisor, in its own conversation, to move conversations to it\./.test(out.locked);
+        if (former.includes(N('05')) && JSON.stringify(out.taken) === JSON.stringify([N('06'), N('07')].sort())
+            && boxes(out.locked).length && boxes(out.locked).every(off) && line && /data-why="Another supervisor manages this conversation/.test(out.locked)
+            && !out.refused[N('06')] && out.refused[N('01')].manages.includes(N('06'))
+            && boxes(out.free).length && !boxes(out.free).every(off) && !/data-cce-managed/.test(out.free)
+            && out.became[N('06')] && JSON.stringify(out.became[N('06')].manages) === JSON.stringify([N('07')]) && out.former.includes(N('06'))) {
+          ok('"New conversations" leaves out a conversation that has been a supervisor and takes one started later that has not; a managed conversation\'s panel '
+            + 'greys out every box and switch, names who manages it and the two ways out, and its clicks change nothing; unticked there, its panel is free and a tick makes it a supervisor');
+        } else bad(`a former supervisor and a managed conversation's panel: ${JSON.stringify({ former, taken: out.taken, refused: out.refused && Object.keys(out.refused), became: out.became && out.became[N('06')], line, lockedBoxes: boxes(out.locked).map(off) }).slice(0, 2000)}`);
+      }
+    }
+
+    /* A deleted conversation is forgotten (stewards.js forget): a supervisor among them loses its entry and each leaves
+       every list and skip list; the panel forgets a supervisor whose conversation is on no project folder's disk once
+       its entry is an hour old, and keeps one whose transcript is there. */
+    {
+      const G = (k) => `5e5e5e5e-0000-4000-8000-0000000007${k}`, gdir = path.join(root, 'forget-ones');
+      fs.mkdirSync(gdir, { recursive: true });
+      st.setManaged(G('01'), [G('03'), G('04')], {}, { dir: gdir, now: 1 });
+      st.setManaged(G('02'), [G('04')], {}, { dir: gdir, now: 2, every: true });
+      st.update(gdir, ({ table }) => { table[G('02')].allSkip = [G('03')]; });
+      st.forget(gdir, [G('02'), G('03')]);
+      const f = st.state(gdir);
+      const kept = f.table[G('01')];
+      const projects = path.join(root, 'forget-projects'), pdir = path.join(root, 'forget-panel');
+      fs.mkdirSync(path.join(projects, '-w-a'), { recursive: true });
+      fs.mkdirSync(pdir, { recursive: true });
+      fs.writeFileSync(path.join(projects, '-w-a', G('11') + '.jsonl'), '{}\n');
+      st.setManaged(G('11'), [G('13')], {}, { dir: pdir, now: 1 });
+      st.setManaged(G('12'), [G('14')], {}, { dir: pdir, now: 2, every: true });
+      const swept = JSON.parse(cp.execFileSync(process.execPath, ['-e', `
+        const sv = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'steward-view.js'))});
+        const st = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'stewards.js'))});
+        const dir = ${JSON.stringify(pdir)}, logs = [];
+        const v = sv.create({ window: { registerWebviewViewProvider: () => ({ dispose() {} }), showInformationMessage() {} } }, {
+          activeChat: () => '', freshAgents: async () => ({ records: [] }), readPlan: () => null, titles: () => ({ custom: '', ai: '' }),
+          since: () => 0, live: () => new Map(), unread: () => new Set(), reveal: async () => true, shownHere: (id) => id === ${JSON.stringify(G('11'))},
+          canWrite: () => true, canShare: () => true, enabled: () => true, log: (m) => logs.push(m), home: '/', dir, records: () => [],
+          projectsDir: () => ${JSON.stringify(projects)}, transcriptOf: () => '',
+          post: async () => true, windowName: () => 'here', windowFolders: () => [], shownList: () => [], alive: () => false });
+        (async () => {
+          await v._pass();
+          process.stdout.write(JSON.stringify({ left: Object.keys(st.read(dir)).sort(), logs }));
+        })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack }))).finally(() => v.dispose());`], { encoding: 'utf8', timeout: 30000 }));
+      if (kept && JSON.stringify(kept.manages) === JSON.stringify([G('04')]) && !f.table[G('02')] && !Object.values(f.table).some((t) => t.manages.includes(G('03')))
+          && !f.leads[G('03')] && !swept.error && JSON.stringify(swept.left) === JSON.stringify([G('11')])
+          && swept.logs.some((m) => m.includes('forgot 1 supervisor whose conversation is no longer on disk: ' + G('12')))) {
+        ok('a deleted supervisor loses its entry and a deleted conversation leaves every list and skip list; the panel forgets a supervisor of all whose conversation '
+          + 'is on no project folder\'s disk and keeps one whose transcript is there');
+      } else bad(`forgetting deleted conversations: ${JSON.stringify({ kept, table: Object.keys(f.table), swept })}`);
     }
 
     /* Notices with several supervisors (src/steward-view.js notify): a wait, with the question in the plan, wakes the
@@ -12480,8 +12623,9 @@ console.log('\nthe Supervisor panel');
       const d2 = vd('rules');
       st.setManaged(S(1), [O(1)], {}, { dir: d2, now: 1 });
       const r1 = st.setManaged(S(3), [O(1), O(2)], {}, { dir: d2, now: 2 });
-      st.setManaged(S(5), [O(3)], {}, { dir: d2, now: 3, every: true, ticked: [] });
-      const r2 = st.setManaged(S(6), [O(3)], {}, { dir: d2, now: 4 });
+      // Six is a supervisor before Five turns All on: once All is on, a conversation it covers is not made a supervisor.
+      st.setManaged(S(6), [O(3)], {}, { dir: d2, now: 3 });
+      const r2 = st.setManaged(S(5), [O(3)], {}, { dir: d2, now: 4, every: true, ticked: [] });
       const r3 = st.setManaged(O(4), [S(7)], {}, { dir: d2, now: 5 });
       const r4 = st.setManaged(S(6), [O(3)], {}, { dir: d2, now: 6, every: true });
       if (same(r1[S(1)].manages, [O(1)]) && same(r1[S(3)].manages, [O(1), O(2)]) && same(r2[S(6)].manages, [O(3)]) && same(r2[S(5)].manages, [O(3)])
@@ -16496,6 +16640,27 @@ let supervisorSends = Promise.resolve();
       + 'the setting overrides it; traditional Chinese with a traditional display language; '
       + 'English when the stylesheet has no words; the words are the page\'s own generated content, the link and the badge open the supervisor through Agent Plus, and the narrow badge is the title alone');
   } else bad(`the badge's words: ${JSON.stringify({ off, cases })}`);
+  /* A long message: while the setting says to show it all, the page's stylesheet lifts the fold on a supervisor's
+     message and hides the cover and Show more; otherwise it leaves the panel's fold alone. */
+  {
+    const sheet = (fold) => {
+      const style = { attrs: {}, textContent: '', setAttribute(k, v) { this.attrs[k] = v; } };
+      const fctx = { window: {}, navigator: { language: 'en-US' }, STEWARD_LINK: '', textOf: (el) => el.text,
+        document: { createElement: () => style, head: { appendChild() {} } },
+        readProp: (name) => (name === '--cce-supervisor' ? ['auto', 'en', words, fold] : []), sessionRef: { messages: { value: [] } }, out: {} };
+      vm.createContext(fctx);
+      vm.runInContext(read('97-supervisor-rows.js') + '\nout.head = supHead;', fctx);
+      fctx.out.head(b1, (type, props) => ({ type, props }));
+      return style.textContent;
+    };
+    const unfold = rows.SUP_UNFOLD_CSS, all = sheet('all'), folded = sheet('fold');
+    if (all.includes(unfold) && !folded.includes(unfold) && /\[style\*="max-height"\]\{max-height:none !important;\}/.test(unfold)
+        && /button\[class\*="expandButton_"\]/.test(unfold) && /\[class\*="truncationGradient_"\]/.test(unfold)
+        && unfold.split('\n').every((r) => r.startsWith('[class*="userMessage_"]:has(> [data-cce-sup-head]) '))) {
+      ok('while claudeCodePlus.longSupervisorMessages is showAll the page\'s stylesheet lifts the fold on supervisor messages only and hides the cover and Show more; '
+        + 'with fold it leaves the panel\'s fold alone');
+    } else bad(`the stylesheet for a long supervisor message: ${JSON.stringify({ unfold, all: all.includes(unfold), folded: folded.includes(unfold) })}`);
+  }
   const css = read('97-supervisor-rows.js');
   if (/@container \(max-width: 420px\)\{' \+ SUP_IN \+ '\[data-cce-sup-full\]\{display:none;\}' \+ SUP_IN \+ '\[data-cce-sup-short\]\{display:inline;\}'/.test(css)
       && /'body\.vscode-light ' \+ SUP_ROW \+ '\{border-left-color:#7c3aed !important;background:rgba\(124,58,237,\.06\) !important;\}'/.test(css)
@@ -16522,16 +16687,19 @@ let supervisorSends = Promise.resolve();
   const prop = /--cce-supervisor:"([A-Za-z0-9+/=]+)"/.exec(webview.liveCss({ supervisor: badge.live('chinese', 'zh-CN') }));
   const back = prop ? JSON.parse(Buffer.from(prop[1], 'base64').toString('utf8')) : null;
   const pkg = require('../package.json').contributes.configuration.properties['claudeCodePlus.' + badge.SETTING];
+  const fold = require('../package.json').contributes.configuration.properties['claudeCodePlus.' + badge.FOLD_SETTING];
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
   if (back && back[0] === 'zh' && back[1] === 'zh-cn' && back[2]['zh-cn'].sent === '主管「{0}」的指示'
       && back[2]['zh-tw'].open === '打開主管對話' && back[2].en.sent === badge.SENT
-      && JSON.stringify(badge.live('fr', 'x;y{')) === JSON.stringify(['auto', '', badge.words()])
+      && JSON.stringify(badge.live('fr', 'x;y{')) === JSON.stringify(['auto', '', badge.words(), 'fold'])
+      && badge.live('auto', 'en', { fold: 'showAll' })[3] === 'all' && badge.live('auto', 'en', { fold: 'odd' })[3] === 'fold'
       && webview.liveCss({ enabled: false, supervisor: badge.live('auto', 'en') }).includes('--cce-supervisor')
       && pkg && JSON.stringify(pkg.enum) === '["auto","chinese","english"]' && pkg.default === 'auto' && badge.live('english', 'en')[0] === 'en'
-      && ext.includes('supervisor: supervisorBadge.live(cfg().get(PREFIX + supervisorBadge.SETTING, \'auto\'), vscode.env.language),')
-      && /const LIVE_SETTINGS = \[[^\]]*PREFIX \+ supervisorBadge\.SETTING\]/.test(ext)) {
-    ok('the live stylesheet carries the badge setting, the display language and the words from src/l10n, with marks off too; '
-      + 'an unknown setting is auto and a strange language is dropped; a change to the setting rewrites the stylesheet');
+      && ext.includes('supervisor: supervisorBadge.live(cfg().get(PREFIX + supervisorBadge.SETTING, \'auto\'), vscode.env.language,\n        { fold: cfg().get(PREFIX + supervisorBadge.FOLD_SETTING, \'fold\') }),')
+      && /const LIVE_SETTINGS = \[[^\]]*PREFIX \+ supervisorBadge\.SETTING, PREFIX \+ supervisorBadge\.FOLD_SETTING\]/.test(ext)
+      && fold && JSON.stringify(fold.enum) === '["fold","showAll"]' && fold.default === 'fold') {
+    ok('the live stylesheet carries the badge setting, the display language, the words from src/l10n and the fold setting, with marks off too; '
+      + 'an unknown setting is auto or fold and a strange language is dropped; a change to either setting rewrites the stylesheet');
   } else bad(`the badge in the live stylesheet: ${JSON.stringify({ back, pkg })}`);
 
   /* Where the sweep reaches the badge: before the marks' switch, so it is drawn with the marks off too, and the time on
