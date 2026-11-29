@@ -879,11 +879,13 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
   /* ── the conversation's page ── */
   let conv = null;
   /* A conversation's page, by its first message; or, once a long conversation's page no longer renders its first
-     messages, by the session id in the page's address, with at least one message of the user's drawn. */
+     messages, by the session id in the page's address, with at least one message of the user's drawn and its message
+     box on screen: a page VS Code keeps hidden for a tab it has closed has the same address and draws nothing. */
   const conversation = (t, ms = 90000) => frameWhere((q) => {
     const users = document.querySelectorAll('[class*="userMessage_"]').length;
     if (users >= q.n && document.body.innerText.includes(q.ask)) return true;
-    return users >= 1 && new URLSearchParams(location.search).get('session') === q.id;
+    const box = document.querySelector('[contenteditable][role="textbox"]'), r = box && box.getBoundingClientRect();
+    return users >= 1 && !!r && r.width > 0 && r.height > 0 && new URLSearchParams(location.search).get('session') === q.id;
   }, ms, { n: t.turns.length, ask: t.turns[0][0], id: t.id });
   /* The stamps as they read: the word joiners the page puts after each hyphen show nothing. */
   const stampsIn = (frame) => frame.evaluate(() => {

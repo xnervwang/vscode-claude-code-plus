@@ -10656,7 +10656,7 @@ console.log('\nthe Supervisor panel');
             kid.on('close', (code) => { done = code; });
             for (let i = 0; done === null && i < 200; i++) { await v._takeRelays(); await new Promise((r) => setTimeout(r, 100)); }
             const t = st.read(dir), s = st.state(dir);
-            process.stdout.write(JSON.stringify({ code: done, out: out.trim().split('\\n'), lists: [t[C('01')].manages, t[C('10')].manages],
+            process.stdout.write(JSON.stringify({ code: done, out: out.trim().split(/\\r?\\n/), lists: [t[C('01')].manages, t[C('10')].manages],
               leads: [s.leads[C('02')].lead, s.leads[C('03')].lead], notices: posted.filter((p) => p[1].includes('moved')).length }));
           })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack }))).finally(() => v.dispose());`], { encoding: 'utf8', timeout: 60000 }));
         const want = { code: 0, out: [
@@ -16010,7 +16010,8 @@ console.log('\nRestricted Mode');
 console.log('\nwhere the checks find Agent Plus');
 {
   const { find } = require('./agent-plus-checkout');
-  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-ap-find-')));
+  /* The native call, which on Windows also turns a short name such as RUNNER~1 into the long one git prints. */
+  const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-ap-find-')));
   /* Without git's GIT_* variables: run from a commit hook, GIT_DIR would point these at this repository instead. */
   const gitEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
   const git = (dir, args) => cp.spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { encoding: 'utf8', env: gitEnv });
