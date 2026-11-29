@@ -7350,6 +7350,95 @@ console.log('\nwhat a tick and a change of setting cost');
       ok('activation, a change of setting, every timer, the hooks and deactivation run against a stand-in editor without throwing');
     } else bad(`against a stand-in editor: ${JSON.stringify(r).slice(0, 600)}`);
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
+
+  /* The 30-second tick and the 10-second scan of running work fall due together, and Node runs the tick first. What the
+     tick holds of the detached commands is then the previous scan's, so writing it would put an older list into the
+     stylesheet all windows share, for the scan to put the newer one back a moment later. The timers are run here by
+     hand, with a scan that ends only when told and the stylesheet's writes recorded. */
+  const tsHome = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-tick-scan-')));
+  try {
+    const cc = path.join(tsHome, 'ext', 'anthropic.claude-code-2.1.999-linux-x64');
+    fs.mkdirSync(path.join(cc, 'webview'), { recursive: true });
+    fs.writeFileSync(path.join(cc, 'webview', 'index.js'), '');
+    fs.writeFileSync(path.join(cc, 'extension.js'), '');
+    const stub = path.join(tsHome, 'vscode-stub.js');
+    fs.writeFileSync(stub, `
+      const disposable = { dispose() {} };
+      const cc = { extensionPath: ${JSON.stringify(cc)}, packageJSON: { name: 'claude-code', version: '2.1.999' } };
+      class TreeItem { constructor(label, state) { this.label = label; this.collapsibleState = state; } }
+      module.exports = { TreeItem, TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
+        ThemeIcon: class {}, ThemeColor: class {}, MarkdownString: class {}, TabInputWebview: class {}, version: '1.120.0',
+        StatusBarAlignment: { Left: 1, Right: 2 }, env: { language: 'en' },
+        EventEmitter: class { constructor() { this.event = () => disposable; } fire() {} },
+        Uri: { file: (p) => ({ fsPath: p }) }, RelativePattern: class {}, ConfigurationTarget: { Global: 1, Workspace: 2, WorkspaceFolder: 3 },
+        workspace: { workspaceFolders: [], createFileSystemWatcher: () => ({ onDidCreate() {}, onDidChange() {}, onDidDelete() {}, dispose() {} }),
+          getConfiguration: () => ({ get: (k, d) => d, inspect: () => undefined, update: async () => {} }),
+          onDidChangeConfiguration: () => disposable, onDidChangeWorkspaceFolders: () => disposable },
+        l10n: { t: (m, ...a) => a.reduce((s, v, i) => s.split('{' + i + '}').join(String(v)), String(m)) },
+        window: { createOutputChannel: () => ({ appendLine() {}, show() {}, dispose() {} }), createTreeView: () => ({ dispose() {} }),
+          createStatusBarItem: () => ({ show() {}, hide() {}, dispose() {} }), registerWebviewViewProvider: () => disposable,
+          registerUriHandler: () => disposable,
+          showInformationMessage: async () => undefined, showWarningMessage: async () => undefined, setStatusBarMessage() {},
+          tabGroups: { all: [], activeTabGroup: null }, showTextDocument: async () => {} },
+        commands: { registerCommand: () => disposable, executeCommand: async () => {} },
+        extensions: { getExtension: (id) => (id === 'anthropic.claude-code' ? cc : undefined), onDidChange: () => disposable } };`);
+    const root = path.join(__dirname, '..');
+    const script = `
+      const Module = require('module'), realResolve = Module._resolveFilename, path = require('path'), fs = require('fs');
+      Module._resolveFilename = function (request, ...rest) { return request === 'vscode' ? ${JSON.stringify(stub)} : realResolve.call(this, request, ...rest); };
+      const bg = require(${JSON.stringify(path.join(root, 'src', 'background.js'))});
+      const wv = require(${JSON.stringify(path.join(root, 'src', 'webview.js'))});
+      const job = (pid) => ({ pid, session: 'abababab-1111-4222-8333-444444444444', command: 'sleep ' + pid, at: 1 });
+      let jobs = [job(1)], release = null;
+      const writes = [];
+      Object.assign(bg, { jobsNow: () => jobs, workersNow: () => [], collect: () => [], liveRecords: () => [], scan: async () => ({}),
+        jobRows: (a) => a.jobs, workingNow: () => new Promise((resolve) => { release = (next) => { jobs = next; release = null; resolve(new Set()); }; }) });
+      wv.writeLive = (dir, o) => { writes.push((o.detached || []).map((j) => j.pid).join(',') || '-'); };
+      const ext = require(${JSON.stringify(path.join(root, 'extension.js'))});
+      const store = path.join(${JSON.stringify(tsHome)}, 'storage');
+      fs.mkdirSync(store, { recursive: true });
+      const memo = () => { const m = new Map(); return { get: (k, d) => (m.has(k) ? m.get(k) : d), update: async (k, v) => { m.set(k, v); } }; };
+      const subs = [], timers = [], keep = setInterval;
+      global.setInterval = (fn, ms) => { timers.push({ fn, ms }); return keep(() => {}, 1 << 30); };
+      const settle = (ms) => new Promise((r) => setTimeout(r, ms));
+      (async () => {
+        const out = { threw: '' };
+        try {
+          await ext.activate({ subscriptions: subs, extensionPath: ${JSON.stringify(root)}, globalState: memo(), workspaceState: memo(),
+            extension: { id: 'xnervwang.claude-code-plus', packageJSON: require(${JSON.stringify(path.join(root, 'package.json'))}) },
+            globalStorageUri: { fsPath: store }, logUri: { fsPath: path.join(store, 'logs', 'exthost1', 'x.y') } });
+          await settle(1500);
+          writes.splice(0);
+          const tick = timers.filter((t) => t.ms === 30000), scan = timers.filter((t) => t.ms === 10000);
+          out.timers = [tick.length, scan.length];
+          const step = async (name, run) => { run(); await settle(50); out[name] = writes.splice(0); };
+          await step('tickThenScan', () => { tick[0].fn(); scan[0].fn(); });
+          await step('itsScanEnds', () => release([job(2)]));
+          await step('scanThenTick', () => { scan[0].fn(); tick[0].fn(); });
+          await step('newListComes', () => release([job(4)]));
+          await step('scanThenTickAgain', () => { scan[0].fn(); tick[0].fn(); });
+          await step('sameListComes', () => release([job(4)]));
+          await step('scanStuck', () => { scan[0].fn(); tick[0].fn(); });
+          await step('nextTick', () => tick[0].fn());
+          await step('stuckScanEnds', () => release([job(5)]));
+        } catch (e) { out.threw = String(e && e.stack); }
+        for (const s of subs) { try { s.dispose(); } catch (e) { out.threw = out.threw || 'dispose: ' + e.message; } }
+        process.stdout.write(JSON.stringify(out));
+        process.exit(0);
+      })();
+      process.on('unhandledRejection', (e) => { process.stdout.write(JSON.stringify({ threw: 'unhandled: ' + (e && e.stack) })); process.exit(0); });`;
+    const env = Object.assign({}, process.env, { HOME: tsHome, USERPROFILE: tsHome });
+    delete env.CLAUDE_CONFIG_DIR;
+    let r;
+    try { r = JSON.parse(cp.execFileSync(process.execPath, ['-e', script], { encoding: 'utf8', timeout: 60000, env })); }
+    catch (e) { r = { threw: e.message }; }
+    const want = { threw: '', timers: [1, 1], tickThenScan: [], itsScanEnds: ['2'], scanThenTick: [], newListComes: ['4'],
+      scanThenTickAgain: [], sameListComes: ['4'], scanStuck: [], nextTick: ['4'], stuckScanEnds: ['5'] };
+    if (JSON.stringify(r) === JSON.stringify(want)) {
+      ok('the 30-second tick writes the live stylesheet once the scan of running work that runs with it has ended, never the previous scan\'s '
+        + 'detached commands, and writes anyway at the next tick if that scan has not ended by then');
+    } else bad(`the tick and the scan of running work: got ${JSON.stringify(r).slice(0, 600)}, want ${JSON.stringify(want)}`);
+  } finally { fs.rmSync(tsHome, { recursive: true, force: true }); }
 }
 
 /* On Windows a command started without windowsHide flashes a console window. */

@@ -438,8 +438,11 @@ function start(context, log, renamed, handing = false) {
   /* A failed write is tried again a second later, up to five times, rather than waiting for the next change; a counter
      the failed write could not move is moved by the next try (src/webview.js). */
   let liveAgain = 0, liveFails = 0;
+  /* Set by the 30-second tick, which leaves its write to the end of the scan of running work (readBgWorking). */
+  let liveAfterScan = false;
   const writeLiveNow = () => {
     if (removed() || uninstalling() || replaced()) return;
+    liveAfterScan = false;
     try {
       const opts = options();
       for (const dir of installs(webview)) webview.writeLive(dir, opts);
@@ -1762,7 +1765,10 @@ function start(context, log, renamed, handing = false) {
   };
   const bgTimer = setInterval(() => {
     watchStewards();
-    readBgWorking().catch((e) => log.appendLine('work running after a turn: ' + (e && e.message))).finally(refreshMarks);
+    readBgWorking().catch((e) => log.appendLine('work running after a turn: ' + (e && e.message))).finally(() => {
+      if (liveAfterScan && !bgReading) writeLiveNow();
+      refreshMarks();
+    });
   }, 10000);
   context.subscriptions.push({ dispose: () => {
     clearInterval(bgTimer);
@@ -2289,7 +2295,11 @@ function start(context, log, renamed, handing = false) {
     scanBackground();
     scanEffort();
     watchEffort();
-    writeLiveNow();
+    /* The 10-second scan of running work falls due with this timer and runs just after it. Until that scan ends, the
+       detached commands held here are the ones the scan before found, and another window may already have written newer
+       ones into the shared stylesheet. So the write waits for the end of that scan, unless the previous tick's write is
+       still waiting for one. */
+    if (liveAfterScan) writeLiveNow(); else liveAfterScan = true;
     sampleLatency();
   }, REFRESH_MS);
   context.subscriptions.push({ dispose: () => clearInterval(tick) });
