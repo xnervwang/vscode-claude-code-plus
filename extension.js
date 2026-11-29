@@ -876,7 +876,7 @@ function start(context, log, renamed, handing = false) {
   };
   /* Through the panel showing it, so its CLI hears of it too; otherwise in its transcript, which no process has open. */
   const renameAnywhere = async (id, title) => {
-    if (claude.source.canDeliver(id)) {
+    if (claude.source.shows(id)) {
       renamedByOthers.add(id);
       const r = await renameConversation(id, title);
       return r.outcome === 'submitted' ? { outcome: 'done' } : { outcome: r.outcome === 'refused' ? 'refused' : 'failed', reason: r.reason };
@@ -994,6 +994,10 @@ function start(context, log, renamed, handing = false) {
     sessionList.dispose();
     if (globalThis.__cceSessionTotalsHook) delete globalThis.__cceSessionTotalsHook;
   } });
+  /* Whether a panel of this window holds the conversation, in a tab or the sidebar, whether or not its page listens yet. */
+  const panelHolds = (sessionId) => {
+    try { return typeof globalThis.__cceAnswer === 'function' && globalThis.__cceAnswer(sessionId) === true; } catch (_) { return false; }
+  };
   /* Created here because it reads globals the patched host sets in this process. */
   const claude = createClaudeSource({
     sessionList,
@@ -1024,9 +1028,7 @@ function start(context, log, renamed, handing = false) {
       const file = vscode.Uri.file(path.join(ext.extensionPath, 'resources', 'claude-logo.svg'));
       return { light: file, dark: file };
     },
-    canDeliver: (sessionId) => {
-      try { return typeof globalThis.__cceAnswer === 'function' && globalThis.__cceAnswer(sessionId) === true; } catch (_) { return false; }
-    },
+    canDeliver: (sessionId) => panelHolds(sessionId),
     hand: (sessionId, text, key, confirm) => (confirm && typeof globalThis.__cceToPanel === 'function'
       ? globalThis.__cceToPanel(sessionId, { type: 'cce_answer', sessionId, text, id: key, confirm: true, goWaitMs: ANSWER_GO_WAIT_MS, sendMs: ANSWER_SEND_MS }) === true
       : globalThis.__cceAnswer(sessionId, text, key) === true),
@@ -1050,7 +1052,7 @@ function start(context, log, renamed, handing = false) {
        tab's page. */
     prefillTo: (sessionId, text, key) => typeof globalThis.__cceToPanel === 'function'
       && globalThis.__cceToPanel(sessionId, { type: 'cce_prefill', sessionId, text, id: key }) === true,
-    listens: (sessionId) => claude.source.canDeliver(sessionId) && answersReady.has(sessionId),
+    listens: (sessionId) => panelHolds(sessionId) && answersReady.has(sessionId),
     openTab: (sessionId) => {
       answersReady.delete(sessionId);
       return vscode.commands.executeCommand('claude-vscode.editor.open', sessionId, undefined, undefined, undefined, AS_FULL_EDITOR, { programmatic: 'pin-to-panel' });
@@ -1195,7 +1197,7 @@ function start(context, log, renamed, handing = false) {
         const g = vscode.window.tabGroups.activeTabGroup;
         tab = g && g.activeTab && isClaudeTab(g.activeTab) ? g.activeTab : null;
       },
-      shows: (id) => claude.source.canDeliver(id) && answersReady.has(id),
+      shows: (id) => claude.source.shows(id) && answersReady.has(id),
       tabOpen: (id) => shownList().includes(id),
       deliver: (id, words) => claude.source.deliverAnswer(id, words, {}),
       /* Its page never ran when the tab still has Claude Code's default title: a page that runs names the tab after
@@ -2089,7 +2091,7 @@ function start(context, log, renamed, handing = false) {
   const retitle = retitleHost.create({
     dir: planDir(),
     transcriptOf: (id) => transcriptOf(id),
-    shows: (id) => { try { return claude.source.canDeliver(id); } catch (_) { return false; } },
+    shows: (id) => { try { return claude.source.shows(id); } catch (_) { return false; } },
     rename: (id, title) => renameAnywhere(id, title),
     log: (line) => log.appendLine(line),
     later: (ms) => { setTimeout(() => { scanRetitles(); }, ms); },

@@ -12239,7 +12239,7 @@ console.log('\nthe Supervisor panel');
       const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
       const answerPage = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '91-answer.js'), 'utf8');
       const readyId = (/var ANSWERS_READY = '([^']+)';/.exec(answerPage) || [])[1];
-      if (/open: async \(id\) => \{\s*answersReady\.delete\(id\);\s*await vscode\.commands\.executeCommand\('claude-vscode\.editor\.open', id, undefined, undefined, undefined, AS_FULL_EDITOR, \{ programmatic: 'pin-to-panel' \}\);[^}]{0,240}\},\s*shows: \(id\) => claude\.source\.canDeliver\(id\) && answersReady\.has\(id\),\s*tabOpen: \(id\) => shownList\(\)\.includes\(id\),\s*deliver: \(id, words\) => claude\.source\.deliverAnswer\(id, words, \{\}\),/.test(ext)
+      if (/open: async \(id\) => \{\s*answersReady\.delete\(id\);\s*await vscode\.commands\.executeCommand\('claude-vscode\.editor\.open', id, undefined, undefined, undefined, AS_FULL_EDITOR, \{ programmatic: 'pin-to-panel' \}\);[^}]{0,240}\},\s*shows: \(id\) => claude\.source\.shows\(id\) && answersReady\.has\(id\),\s*tabOpen: \(id\) => shownList\(\)\.includes\(id\),\s*deliver: \(id, words\) => claude\.source\.deliverAnswer\(id, words, \{\}\),/.test(ext)
           && /giveUp: async \(id\) => \{[\s\S]{0,400}?label !== 'Claude Code'\)\) return false;\s*await vscode\.window\.tabGroups\.close\(tab\);/.test(ext)
           && /agentsFresh: \(\) => waiting\.listAgents\(pluginInstall\.findClaude\(claudeFolders\(\)\)\), resume: resumeConversation,/.test(ext)
           && readyId && ext.includes(`const ANSWERS_READY = '${readyId}', answersReady = new Set();`)
@@ -14656,6 +14656,16 @@ console.log('\nClaude Code\'s own source');
       on = false; out.features.push(JSON.stringify(b.source.features)); on = true;
       briefOn = false; out.features.push(JSON.stringify(b.source.features)); briefOn = true;
       b.dispose();
+      let listening = false;
+      const l = C.createClaudeSource({ planDir: () => '/plans', enabled: () => on, timeZone: () => '',
+        listAgents: async () => ({ records: null, error: 'no cli' }), folders: () => [], readPlan: () => null,
+        titles: () => ({ custom: '', ai: '' }), since: () => 0, live: () => new Map(), unread: () => new Set(),
+        activeChat: () => '', logo: () => null, canDeliver: (id) => id === 'A', listens: (id) => id === 'A' && listening,
+        hand: () => false, reveal: async () => false });
+      out.listens = [l.source.canDeliver('A'), l.source.shows('A')];
+      listening = true;
+      out.listens.push(l.source.canDeliver('A'), l.source.canDeliver('B'));
+      l.dispose();
       const STEW = 'cdcdcdcd-1111-4222-8333-444444444444';
       const w = C.createClaudeSource({ planDir: () => '/plans', enabled: () => on, timeZone: () => '',
         listAgents: async () => ({ records: null, error: 'no cli' }), folders: () => [], readPlan: () => null,
@@ -14818,6 +14828,9 @@ console.log('\nClaude Code\'s own source');
       path.join('/plans', SID + '.json'), null, '/plans', null, 'Asia/Tokyo']) && o.planOff === null) {
       ok('Claude Code\'s source has the protocol 1 members and plan paths');
     } else bad(`claude source shape ${JSON.stringify(o.shape || o)}, with the plan off ${JSON.stringify(o.planOff)}`);
+    if (JSON.stringify(o.listens) === JSON.stringify([false, true, true, false])) {
+      ok('canDeliver, which Agent Plus waits on before it hands an answer over, is true only once the page holding the conversation says it listens; shows stays true for the panel alone');
+    } else bad(`canDeliver and shows before and after the page listens: ${JSON.stringify(o.listens)}`);
     if (JSON.stringify(o.features) === JSON.stringify(['["shows","brief"]', '["shows"]', '["shows"]'])) {
       ok('features lists shows always, and brief only while both the work plan and the brief are on');
     } else bad(`features with plan and brief on, plan off, brief off: ${JSON.stringify(o.features)}`);

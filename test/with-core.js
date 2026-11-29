@@ -142,6 +142,10 @@ async function run() {
     eq([control.state.context['agentPlus.alone'] === true, exported.agentPlus.protocol], [false, selfPkg.agentPlus.protocol],
       'Agent Plus accepts this extension\'s protocol and does not report being installed alone');
     await self.activate(selfContext);
+    /* The two panels' pages say they listen for answers, as src/page/91-answer.js does once it runs: until then the
+       extension tells Agent Plus the conversation cannot take one. */
+    const READY = (/var ANSWERS_READY = '([^']+)';/.exec(fs.readFileSync(path.join(root, 'src', 'page', '91-answer.js'), 'utf8')) || [])[1];
+    for (const id of [SID, STEWARD]) globalThis.__cceAnswerHook(READY, true, '', id);
     const registered = await until(() => control.state.log.some((l) => /conversation source registered: Claude Code \(claude-code\)/.test(l)), 5000);
     eq(!!registered, true, 'the Claude Code source is registered with Agent Plus');
 

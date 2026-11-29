@@ -575,7 +575,9 @@ function createClaudeSource(deps) {
         .then((r) => (r === 'here' || r === 'sent' ? r : 'nowhere'), () => 'nowhere');
     },
 
-    canDeliver: (sessionId) => deps.canDeliver(sessionId) === true,
+    /* Agent Plus hands an answer over once this is true. A page that has not yet said it listens drops an answer handed
+       to it (src/page/91-answer.js), so a panel that holds the conversation is not enough. */
+    canDeliver: (sessionId) => listens(sessionId) === true,
 
     /* A panel of this window holds the conversation, in a tab behind others or in the sidebar, where sessionForTab, which
        knows only the panels on screen, cannot see it. Agent Plus shows no notice of it in this window. */
