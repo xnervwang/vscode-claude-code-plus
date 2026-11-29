@@ -865,7 +865,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     return list;
   };
   /* A conversation's dot in Agent Plus's list, counted the way the tab's dot is counted (dotColours): a turn running or
-     background work as green, a question asked as red, a dialog waiting as blue. Null with no such row. */
+     background work as green, a question asked or a dialog waiting as red. Null with no such row. */
   const DOT_COUNTS = { green: { running: 9 }, greenRing: { running: 9, ring: true }, red: { waiting: 9 }, redRing: { waiting: 9, ring: true }, blue: { blue: 9 }, none: {} };
   const listDot = async (t) => {
     const r = await slRow(t).catch(() => null);
