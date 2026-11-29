@@ -18,6 +18,7 @@
  *   E  a delete from Cache Storage of a new address; no request, no image
  *   G  the image through the service worker as in A, without the delete
  *   H  fetch() through the service worker as in C, then the address deleted from Cache Storage
+ *   P  an image decoded from a new data: address as in D, a BMP rather than an SVG
  *   N  this extension not installed
  *
  * Every 30 seconds it writes each renderer's port count, memory and CPU time (top), and at the start and the end the
@@ -52,6 +53,10 @@ const VARIANTS = {
   E: "try { withCaches(function(cache){ return cache['delete'](base + LIVE_REV + '?t=' + Date.now()); }); } catch (e) {} return;",
   G: 'NO_FORGET',
   H: `try { var hu = base + LIVE_REV + '?t=' + Date.now(); fetch(hu).then(function(r){ return r.arrayBuffer(); }).then(function(){ withCaches(function(cache){ return cache['delete'](hu); }); }, function(){}); } catch (e) {} return;`,
+  P: "try { var pw = Date.now() % 997 + 1, rs = (pw * 3 + 3) & ~3, sz = 54 + rs, pb = new Uint8Array(sz), dv = new DataView(pb.buffer); "
+    + "pb[0] = 66; pb[1] = 77; dv.setUint32(2, sz, true); dv.setUint32(10, 54, true); dv.setUint32(14, 40, true); dv.setInt32(18, pw, true); "
+    + "dv.setInt32(22, 1, true); dv.setUint16(26, 1, true); dv.setUint16(28, 24, true); dv.setUint32(34, rs, true); "
+    + "var ps = ''; for (var q = 0; q < sz; q++) ps += String.fromCharCode(pb[q]); var pi = new Image(); pi.src = 'data:image/bmp;base64,' + btoa(ps); } catch (e) {} return;",
   N: null,
 };
 
