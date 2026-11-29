@@ -27,7 +27,7 @@ Open `Claude Code Plus: Settings` for all 37 settings. Most take effect without 
 | Reopening Claude Code tabs VS Code did not restore | Set `claudeCodePlus.reopenDroppedTabs` to off. |
 | Patch and restore Claude Code's files | Run `Claude Code Plus: Remove from Claude Code (restore original files)`, or uninstall. |
 
-Message appearance: `claudeCodePlus.userMessageColor` and `claudeCodePlus.userMessageEdge`. The language of the badge on a message a supervisor sent for you: `claudeCodePlus.supervisorBadgeLanguage` (`auto`, `chinese` or `english`). Whether a long message from a supervisor folds behind Show more: `claudeCodePlus.longSupervisorMessages` (`fold` or `showAll`).
+Message appearance: `claudeCodePlus.userMessageColor` and `claudeCodePlus.userMessageEdge`. Use `claudeCodePlus.supervisorBadgeLanguage` (`auto`, `chinese` or `english`) to choose the badge language for messages a supervisor sends on your behalf, and `claudeCodePlus.longSupervisorMessages` (`fold` or `showAll`) to fold long messages from a supervisor behind Show more or display them in full.
 
 ## Commands
 

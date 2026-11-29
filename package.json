@@ -162,12 +162,12 @@
             "english"
           ],
           "enumDescriptions": [
-            "VS Code's display language: Chinese when it is Chinese, English otherwise.",
+            "English unless VS Code's display language is Chinese.",
             "Always Chinese.",
             "Always English."
           ],
           "default": "auto",
-          "markdownDescription": "The language of the badge on a message a supervisor sent for you, in the Claude Code panel, and of the link beside it that opens the supervisor's conversation. The supervisor's title is shown as it is. Changes apply live."
+          "markdownDescription": "Which language the Claude Code panel uses for the badge on a supervisor's message and for the link beside it that opens the supervisor's conversation. The supervisor's title is shown as it is. Changes apply live."
         },
         "claudeCodePlus.latencyThresholdSeconds": {
           "type": "number",

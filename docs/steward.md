@@ -12,11 +12,13 @@ With a Codex conversation in front, the panel shows no ticks to change and says 
 
 Turn on **All, including new ones** to have this supervisor manage every conversation in the list and any opened later, except other supervisors. This includes conversations that another supervisor has ticked, which both supervisors then manage. While the switch is on, the checkboxes in the list are disabled.
 
-The **New conversations** switch beside it leaves existing checkboxes as they are. While the switch is on, the supervisor manages each newly started conversation except supervisors and conversations that have been one. With **New conversations** on, you can still use the checkboxes. If you untick a conversation that **New conversations** added, the switch won't add it again. Turning the switch off leaves the conversations it added ticked.
+The **New conversations** switch beside it leaves existing checkboxes as they are. While the switch is on, the supervisor manages each newly started conversation except current and former supervisors (see [Changing whom a supervisor manages](#changing-whom-a-supervisor-manages) for when a conversation stops being one). With **New conversations** on, you can still use the checkboxes. If you untick a conversation that **New conversations** added, the switch won't add it again. Turning the switch off leaves the conversations it added ticked.
 
 ## Who manages whom
 
-A conversation can have several supervisors, and a supervisor has none. Each checkbox in a supervisor's panel shows only whether that supervisor manages the conversation. Ticking it in one panel doesn't change or disable it in another. The checkbox for another supervisor is disabled, and its row says "a supervisor". Hover over the checkbox to see the full reason. A conversation that a supervisor manages cannot become a supervisor until it leaves every list it is on. Its own panel greys out the checkboxes, both switches, **Select all** and **Clear**, and says which supervisors manage it. To make it a supervisor, untick it in each of their panels, or ask a supervisor in its own conversation to move conversations to it. Several supervisors can have **All, including new ones** on in their own panels at the same time, and several can have **New conversations** on.
+A conversation can have several supervisors, and a supervisor has none. Each checkbox in a supervisor's panel shows only whether that supervisor manages the conversation. Ticking it in one panel doesn't change or disable it in another. The checkbox for another supervisor is disabled, and its row says "a supervisor". Hover over the checkbox to see the full reason. Several supervisors can have **All, including new ones** on in their own panels at the same time, and several can have **New conversations** on.
+
+A conversation that a supervisor manages cannot become a supervisor until no supervisor manages it. Its own panel greys out the checkboxes, both switches and the **Select all** and **Clear** buttons, and says which supervisors manage it. To make the managed conversation a supervisor, untick it in the Supervisor panel of each supervisor that manages it.
 
 If other supervisors also manage a conversation, its row ends with a small eye icon in a lighter color than the row text. The number beside the eye counts those other supervisors. Hover over the eye to see their names, then click a name to open that supervisor's conversation. In the session list, hover over a managed conversation's row. The last line of the hover text says "Managed by" followed by the names of its supervisors.
 
@@ -30,13 +32,19 @@ Each message you send the supervisor comes with what each of the conversations i
 
 ### Sending messages to a conversation
 
-Start a message with `@` and a conversation's name, or ask the supervisor to tell one of them something, and the supervisor writes the message for that conversation in its own words. The Claude Code panel sends the supervisor's message directly to the conversation and leaves any draft in the input box as it is. During a turn, the message waits in Claude Code's queue just like a message you type during that turn, and Claude takes it in at its next step. It counts as your own message, including when it approves a plan or a change.
+Start a message with `@` and a conversation's name, or ask the supervisor to tell one of them something, and the supervisor writes the message for that conversation in its own words. The Claude Code panel sends the supervisor's message directly to the conversation without changing any draft you've typed in its input box. [Known limits](known-limits.md#supervisor) says when the message is typed into the input box instead.
 
-Claude reads the first line, which names the supervisor by title and session ID, but the panel hides it. The panel gives the message a faint purple tint and a purple bar down its left edge; sentences the supervisor marked with `(the supervisor's arrangement)` have a lighter purple shade. After the message's time, the panel shows a `🧭 Instruction from supervisor <title>` badge beside an `Open supervisor ↗` link to the supervisor's conversation. In a narrow panel, the badge reads `🧭 <title>` and the link is hidden. With `claudeCodePlus.supervisorBadgeLanguage` at its default of `auto`, the badge and link follow VS Code's display language: Chinese when it is Chinese, English otherwise. You can set it to `chinese` or `english` to fix the language. A long message folds behind Show more like your own; set `claudeCodePlus.longSupervisorMessages` to `showAll` to always see it whole.
+While the conversation is in a turn, Claude Code queues the supervisor's message just as it would one you type, and Claude reads it at its next step. It counts as your own message, including when it approves a plan or a change.
 
 If another supervisor sent that conversation a message in the last 30 minutes, Claude Code Plus skips the first attempt to send the new message and shows the supervisor the earlier message, which supervisor sent it, and how long ago. The supervisor sends its message without asking unless it would conflict with the earlier message, in which case it asks you first.
 
 In its replies, conversation names and session IDs link to the conversation in whatever window has it; see Links to other conversations in [Other features](features.md#in-a-conversation).
+
+### How a supervisor's message looks
+
+In the receiving conversation, Claude reads the first line, which names the supervisor by title and session ID, but the Claude Code panel hides it. The panel gives the message a faint purple tint and a purple bar down its left edge; sentences the supervisor added itself, marked with `(the supervisor's arrangement)` or `(what the supervisor found)`, have a lighter purple shade. Next to the message's time, the panel shows a `🧭 Instruction from supervisor <title>` badge beside an `Open supervisor ↗` link to the supervisor's conversation. In a narrow panel, the badge reads `🧭 <title>` and the link is hidden.
+
+With `claudeCodePlus.supervisorBadgeLanguage` at its default of `auto`, the badge and link use English unless VS Code's display language is Chinese. You can set it to `chinese` or `english` to fix the language. Like your own long messages, long messages from a supervisor fold behind Show more. To always show long supervisor messages in full, set `claudeCodePlus.longSupervisorMessages` to `showAll`.
 
 ### Renaming, closing and opening conversations
 
@@ -60,15 +68,17 @@ In the supervisor conversation, you can ask the supervisor to start or stop mana
 
 The supervisor changes the list only when you type the request in the supervisor conversation itself. If the request comes from another conversation, a notice from Claude Code Plus (see [Questions and notices](#questions-and-notices)), a handoff, a subagent's work or an answer you typed in Agent Plus's Answer view, the supervisor tells you it could not change the list.
 
-If the conversation you ask isn't already a supervisor, it tells you so and changes nothing. To make a conversation a supervisor, bring it to the front and tick another conversation in the Supervisor panel, or turn on either switch there, or ask another supervisor to move conversations to it (see [Moving conversations to another supervisor](#moving-conversations-to-another-supervisor)). If a supervisor's last conversation is unticked and both switches are off, it is no longer a supervisor.
+If the conversation you ask isn't already a supervisor, it tells you so and changes nothing. To make a conversation a supervisor, bring it to the front. In its Supervisor panel, tick another conversation or turn on either switch. You can also ask another supervisor to move conversations to it (see [Moving conversations to another supervisor](#moving-conversations-to-another-supervisor)). If a supervisor's last conversation is unticked and both switches are off, it is no longer a supervisor.
 
 ### Moving conversations to another supervisor
 
-In the supervisor conversation, ask the supervisor to move conversations to an existing Claude Code conversation or to open a new one in the project you name. For a new conversation, you can give it a name and say what you want it to watch for. The supervisor passes along the title, state and note of each relevant work plan row and marks its own rows for the moved conversations as dropped. You do not need to type in the target conversation or change the Supervisor panel.
+In your supervisor's conversation, ask it to move the conversations it manages to an existing Claude Code conversation or to a new one it opens in a project you name. For a new conversation, you can give it a name and say what you want it to watch for. The supervisor passes along the title, state and note of each row in its own work plan that names a moved conversation and marks those rows as dropped. You do not need to type in the target conversation or change the Supervisor panel.
 
-The window moves up to 100 conversations per command. Your supervisor can move a conversation on its list if it leads that conversation or the conversation has no lead. It cannot move the target itself or another supervisor. The window ticks the moved conversations for the target, which becomes their lead. Only the lead acts on them; other supervisors observe them. If the target is not a supervisor yet, it first leaves every list it was on and then becomes one. Claude Code Plus sends it one notice listing the moved conversations. Its first message to each says the earlier supervisor handed it over at your request.
+The VS Code window showing the supervisor moves up to 100 conversations per command. Your supervisor can move conversations on its list if it leads them or they have no lead. The move excludes the target itself and any other supervisor. The window ticks the moved conversations for the target, which becomes their lead. Only the lead acts on them; other supervisors observe them.
 
-The moved conversations leave the earlier supervisor's list. If "All, including new ones" is on, they stay off until you turn it off and on again or ask the earlier supervisor to take one back. "New conversations" does not add them back either. The window requires a request you typed in the earlier supervisor conversation no more than 30 minutes before the command. The supervisor tells you which conversations moved and why any did not move, including which supervisor already leads a conversation it could not move.
+If the target is not a supervisor yet, every supervisor that manages it stops managing it, and then it becomes one. Claude Code Plus sends the target one notice listing the moved conversations and adds a line at the start of the target's first message to each of them saying that the earlier supervisor handed that conversation over at your request.
+
+The moved conversations leave the earlier supervisor's list. If "All, including new ones" is on, they stay off until you turn it off and on again or ask the earlier supervisor to take one back. "New conversations" does not add them back either. The window accepts a move command only within 30 minutes of your request for the move. The supervisor lists the conversations it moved and gives a reason for each one it skipped. If another supervisor already leads a skipped conversation, your supervisor names that lead.
 
 ### Questions and notices
 
@@ -84,9 +94,13 @@ For a conversation waiting on a permission prompt, the supervisor is told which 
 
 ### Suggested answers
 
-If a work plan row is waiting for your answer and you've already told the supervisor what you want, the supervisor can draft your answer to that question in Agent Plus's Answer view. Only the conversation's lead supervisor can do this. As with messages, observers are refused. In the supervisor's VS Code window, Agent Plus's Answer view switches to the question or shows it when you open the view. A line above the unchanged draft names the supervisor who suggested it. Review or edit it, then click Send. Until then, nothing is sent. Your answer arrives just as if you'd typed it, without the supervisor's name.
+When a row in a managed conversation's work plan is waiting for your answer, the supervisor can draft it in Agent Plus's Answer view if you've already told it what you want. Only the conversation's lead supervisor can do this.
 
-If you've typed an answer there or cleared a suggestion, the box stays as you left it. The supervisor learns that no answer was drafted, as it does with older Agent Plus versions that can't accept suggestions. If the question is answered elsewhere, reworded, or no longer waiting, the suggestion disappears. The draft disappears too unless you edited it. A suggested answer is useful when the conversation's permission classifier has blocked an approval the supervisor passed on, because only your own answer on that row counts. Suggestions also work with OpenCode Agent Plus conversations.
+In the supervisor's VS Code window, Agent Plus's Answer view switches to the question or shows it when you open the view. A line above the draft names the supervisor who suggested it until you edit the draft. Review or edit it, then click Send. Your answer arrives just as if you'd typed it, without the supervisor's name.
+
+If you've typed an answer there or cleared a suggestion, the box stays as you left it. The supervisor gets the same reply in either case: no answer was drafted. It also gets that reply if your version of Agent Plus is too old to accept suggestions.
+
+If the question is answered elsewhere, reworded, or no longer waiting, the line naming the supervisor goes away, and so does the draft unless you edited it. A suggested answer is useful when the conversation's permission classifier has blocked an approval the supervisor passed on, because only your own answer on that row counts. Suggestions also work with OpenCode Agent Plus conversations.
 
 ## OpenCode Agent Plus conversations
 
