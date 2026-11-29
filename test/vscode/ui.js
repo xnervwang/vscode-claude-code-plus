@@ -4504,9 +4504,19 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             }
           }
           await shot('steward-actions');
-          /* A second supervisor: the managed conversation ticks another conversation in its own panel, where the first
-             supervisor's box is greyed, since no supervisor can be managed. Becoming a supervisor takes it off the first
-             supervisor's list, and in the first supervisor's panel its row then shows one crown, and the other rows none. */
+          /* A second supervisor: a conversation a supervisor manages cannot become one, so the first supervisor unticks
+             it first. Its own panel is then free: the first supervisor's box is greyed there, since no supervisor can be
+             managed, and ticking another conversation makes it a supervisor. In the first supervisor's panel its row then
+             shows one crown, and the other rows none. */
+          await exec('claude-vscode.editor.open', front.id);
+          const targetBox = frame.locator(`input[data-id="${target.id}"]`).first();
+          await until(async () => { const h = await header(); return h && h.includes(front.title.slice(0, 20)) && await targetBox.isVisible().catch(() => false); }, 30000, 500);
+          if (await targetBox.isChecked().catch(() => false)) await targetBox.click();
+          const freed = await until(() => {
+            try { const all = JSON.parse(fs.readFileSync(file, 'utf8')).stewards; return !Object.values(all).some((s) => (s.manages || []).includes(target.id)); } catch (_) { return false; }
+          }, 10000, 300);
+          check(!!freed, 'the first supervisor unticks the conversation, so no supervisor manages it',
+            (() => { try { return JSON.parse(fs.readFileSync(file, 'utf8')).stewards; } catch (_) { return null; } })());
           await exec('claude-vscode.editor.open', target.id);
           const box2 = frame.locator(`input[data-id="${front.id}"]`).first();
           const other2 = frame.locator(`input[data-id]:not([disabled]):not([data-id="${front.id}"])`).first();
@@ -4517,7 +4527,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           const isSteward2 = await until(() => {
             try { const all = JSON.parse(fs.readFileSync(file, 'utf8')).stewards; return all[target.id] && all[target.id].manages.length && !(all[front.id] || { manages: [] }).manages.includes(target.id); } catch (_) { return false; }
           }, 10000, 300);
-          check(frontGreyed && !!isSteward2, 'in the managed conversation\'s panel the supervisor\'s box is greyed; ticking another makes it a supervisor, which takes it off the first supervisor\'s list',
+          check(frontGreyed && !!isSteward2, 'then in its own panel the supervisor\'s box is greyed, and ticking another makes it a supervisor',
             { ticked2: !!ticked2, frontGreyed, table: (() => { try { return JSON.parse(fs.readFileSync(file, 'utf8')).stewards; } catch (_) { return null; } })() });
           check(!!isSteward2 && !((sv.table() || {}).leads || {})[target.id], 'and, managed by nobody now, it has no lead', (sv.table() || {}).leads);
           await exec('claude-vscode.editor.open', front.id);
