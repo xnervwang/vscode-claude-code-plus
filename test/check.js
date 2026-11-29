@@ -126,7 +126,7 @@ const JS_KEYWORDS = new Set(['if', 'for', 'while', 'switch', 'catch', 'function'
 // Everything the page may legitimately reach without declaring it. Adding to this list is the correct fix when a check
 // failure names a real browser or language global; declaring the missing function is the fix for anything else.
 const PAGE_GLOBALS = new Set(['window', 'document', 'console', 'navigator', 'performance', 'localStorage',
-  'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'requestAnimationFrame', 'requestIdleCallback',
+  'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'requestAnimationFrame', 'requestIdleCallback', 'AbortController',
   'getComputedStyle', 'fetch', 'atob', 'btoa', 'encodeURIComponent', 'decodeURIComponent', 'isFinite', 'isNaN',
   'parseInt', 'parseFloat', 'String', 'Number', 'Boolean', 'Array', 'Object', 'JSON', 'Math', 'Date', 'RegExp',
   'Error', 'Map', 'Set', 'WeakMap', 'WeakSet', 'Promise', 'Symbol', 'Image', 'MutationObserver', 'ResizeObserver', 'AudioContext',
@@ -358,33 +358,27 @@ console.log('\nwhat the page costs, in a browser');
       if (!churn.error && churn.idleSweeps === 0 && churn.idleChild > 0) {
         ok(`stylesheets coming and going in the head start no sweep (${churn.idleChild} changes, 0 sweeps)`);
       } else bad(`with stylesheets coming and going in the head: ${churn.error || churn.idleSweeps + ' sweeps for ' + churn.idleChild + ' changes'}`);
-      /* The page asks for one small file whenever it is told the file moved, and a webview resource is fetched through
-         the editor's service worker. Without the guard, one fetch that never answers leaves a request in flight for the
-         life of the panel while every later ask starts another, so they pile up. Each one also holds one of the desktop
-         service worker's 32 host-resource permits, so the pile can exhaust that budget for every panel in every window. */
-      const stalled = harness.run(browser, { turns: SHORT, focus: true, grows: 1, idleMs: 13000, stallProbe: true,
-        nudges: [1000, 5000, 10000], efforts: { sid: '00000000-0000-4000-8000-00000000abcd', css: '#cce-effort{--cce-effort:""}\n' } });
-      if (!stalled.error && stalled.probesMade <= 3 && stalled.probesCancelled >= 1) {
-        ok(`a request that never answers is kept in flight a while and then dropped for a new one (${stalled.probesMade} started, `
-          + `${stalled.probesCancelled} given up on in 13s, told three times)`);
-      } else {
-        bad('a stalled request piles up others, each holding a service-worker permit: '
-          + (stalled.error || `${stalled.probesMade} started, ${stalled.probesCancelled} given up on`));
-      }
-      /* Left alone, a panel asks for the revision once when it starts and then only every few minutes. Told the revision
-         moved, it asks at once, and asks once more a second later for anything told while that request was out, so a
-         burst of telling costs two requests and a lone telling one. */
+      /* The panel learns the revisions of the files beside it from the extension's messages and loads nothing to learn
+         them: its Content-Security-Policy refuses fetch(), and on macOS Chromium keeps a Mach port in the renderer for
+         every SVG it decodes from a new address, which killed the renderer holding every panel. Left alone, a panel asks
+         once when it starts and then only every few minutes; told the revisions, it asks nothing more and uses what the
+         telling carries. */
       const probeRate = (opts) => harness.run(browser, Object.assign({ turns: SHORT, focus: true, grows: 1,
         idleMs: 9000, efforts: { sid: '00000000-0000-4000-8000-00000000abcd', css: '#cce-effort{--cce-effort:""}\n' } },
         opts));
       const quiet = probeRate({}), told = probeRate({ nudges: [2000, 2100, 2300, 6000] });
-      if (!quiet.error && !told.error && quiet.probesMade <= 2 && told.probesMade - quiet.probesMade === 3) {
-        ok(`an idle panel asks for the revision only when told it moved, twice for a burst and once for a lone telling (${quiet.probesMade} requests `
-          + `left alone, ${told.probesMade} told four times in two bursts, in 9s)`);
+      if (!quiet.error && !told.error && quiet.asks >= 1 && quiet.asks <= 2 && told.asks === quiet.asks
+          && quiet.fetches + told.fetches === 0 && quiet.svgImages + told.svgImages === 0) {
+        ok(`a panel asks the extension for the revisions when it starts and not when told them, and never fetches or decodes an image for them `
+          + `(${quiet.asks} asks left alone, ${told.asks} told four times, in 9s)`);
       } else {
-        bad('how often a panel asks for the revision: '
-          + (quiet.error || told.error || `${quiet.probesMade} left alone, ${told.probesMade} told four times in two bursts`));
+        bad('how a panel learns the revisions: '
+          + (quiet.error || told.error || JSON.stringify({ quiet: [quiet.asks, quiet.fetches, quiet.svgImages], told: [told.asks, told.fetches, told.svgImages] })));
       }
+      const setup = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '05-page-setup.js'), 'utf8')
+        .replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+      if (!/new Image\(|fetch\(/.test(setup) && /cce_style_rev_ask/.test(setup)) ok('the page script neither fetches nor loads an image to learn the revisions');
+      else bad('the page script fetches or loads an image for the revisions again');
       /* A reply growing is what drives sweeps in use. Ordering two messages costs the browser a walk along every message
          between them, so a sweep that compares at all costs in proportion to the conversation squared. */
       /* The text observer keeps its scroller while the messages are still in it; finding it again reads every
@@ -1682,11 +1676,11 @@ console.log('\nreply efforts');
     } else bad(`replies left on the page while most were folded away, once all are back: ${JSON.stringify(fb)}`);
   }
 
-  /* The page learns of a change from the request it already makes: no timer and no image of its own. */
+  /* The page learns of a change from the revisions the extension sends: no timer and no image of its own. */
   const setup = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '05-page-setup.js'), 'utf8');
-  if (!/setInterval|setTimeout|new Image/.test(fragment) && setup.includes('effortProbe(img.naturalHeight)')) {
-    ok('the efforts ride the revision probe the page already runs, with no request of their own');
-  } else bad('the effort code polls on its own, or the revision probe no longer hands it the height');
+  if (!/setInterval|setTimeout|new Image/.test(fragment) && setup.includes('effortProbe(h)')) {
+    ok('the efforts ride the revisions the extension sends the page, with no request of their own');
+  } else bad('the effort code polls on its own, or the revisions the page hears no longer reach it');
 }
 
 console.log('\nverified builds');
@@ -7143,18 +7137,18 @@ console.log('\nthe heartbeat carries the panel process\'s heap and what the scri
   let first = null, second = null, beatMaxAfter = null;
   if (body) {
     const run = new Function('performance', 'document', `
-      var stats = { n: 240, sum: 310.4 }, beatMax = 22.6, ticks = 86, tickMs = 40.2, probesSent = 20;
+      var stats = { n: 240, sum: 310.4 }, beatMax = 22.6, ticks = 86, tickMs = 40.2, probesSent = 20, revsHeard = 31;
       ${body[0]}
       var a = beatText();
-      stats.n += 10; stats.sum += 5; ticks += 3; tickMs += 1; probesSent += 2;
+      stats.n += 10; stats.sum += 5; ticks += 3; tickMs += 1; probesSent += 2; revsHeard += 4;
       var b = beatText();
       return [a, b, beatMax];`);
     [first, second, beatMaxAfter] = run({ memory: { usedJSHeapSize: 812 * 1048576, jsHeapSizeLimit: 4096 * 1048576 } },
       { getElementsByTagName: () => ({ length: 5123 }) });
   }
-  if (sent && first === 'heap=812MB/4096MB sweeps=240 310ms max=23ms ticks=86 40ms probes=20 nodes=5123'
-      && second === 'heap=812MB/4096MB sweeps=10 5ms max=0ms ticks=3 1ms probes=2 nodes=5123' && beatMaxAfter === 0) {
-    ok('each heartbeat says the JS heap, and the sweeps, timer ticks and revision requests since the one before, in requestId, the field Claude Code\'s log keeps');
+  if (sent && first === 'heap=812MB/4096MB sweeps=240 310ms max=23ms ticks=86 40ms probes=20 revs=31 nodes=5123'
+      && second === 'heap=812MB/4096MB sweeps=10 5ms max=0ms ticks=3 1ms probes=2 revs=4 nodes=5123' && beatMaxAfter === 0) {
+    ok('each heartbeat says the JS heap, and the sweeps, timer ticks, asks for the revisions and messages bringing them since the one before, in requestId, the field Claude Code\'s log keeps');
   } else bad(`the heartbeat: sent ${sent}, first ${JSON.stringify(first)}, second ${JSON.stringify(second)}, longest sweep after ${beatMaxAfter}`);
 }
 
@@ -13843,6 +13837,12 @@ console.log('\nanswering from the Conversations tab');
       if (!r.error) vm.runInContext(r.out + ';eT({info(){}},{type:"cce_open_conversation",sourceId:"codex",sessionId:"s1"});eT({info(){}},{type:"cce_open_conversation",sessionId:"s2"});'
         + 'eT({info(){}},{type:"cce_conversations_ask"});', henv);
       same([r.error || '', got], ['', [['open', 'codex', 's1'], ['ask']]], 'in the patched host, a link clicked and a panel asking for the list each reach their hook');
+      const revs = [];
+      const renv = { bl0: (m) => JSON.stringify(m), __cceStyleRevAskHook: (s) => revs.push(s) };
+      renv.globalThis = renv;
+      vm.createContext(renv);
+      if (!r.error) vm.runInContext(r.out + ';eT({info(){}},{type:"cce_style_rev_ask",sessionId:"s1"});eT({info(){}},{type:"cce_style_rev_ask"});', renv);
+      same([r.error || '', revs], ['', ['s1', '']], 'in the patched host, a panel asking for the revisions reaches its hook with its conversation, or none');
     } catch (e) { bad(`a conversation link clicked threw: ${(e && e.stack) || e}`); }
   }
 

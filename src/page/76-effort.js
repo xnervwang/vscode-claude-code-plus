@@ -99,8 +99,8 @@
     head.appendChild(l);
     return true;
   };
-  /* On a conversation switch, discard the previous conversation's efforts and stylesheet; the next probe loads the new
-     one's. */
+  /* On a conversation switch, discard the previous conversation's efforts and stylesheet; the next revision heard loads
+     the new one's. */
   var resetEfforts = function(){
     dropEffortLoad();
     if (effortLink) {
@@ -110,8 +110,8 @@
     }
     EFFORT_RUNS = {}; EFFORT_LASTS = {}; effortRaw = null; effortFor = ''; effortRev = -1;
   };
-  /* Called by the revision probe with the image's height, which the extension moves whenever any conversation's
-     efforts change. The panel moving to another conversation counts too: that is another file. */
+  /* Called with the efforts' revision when the extension sends it (05-page-setup.js); the extension moves it whenever
+     any conversation's efforts change. The panel moving to another conversation counts too: that is another file. */
   var effortProbe = function(rev){
     if (isOff('modelName')) return;
     if (rev === effortRev && sigValue('sessionId') === effortFor) return;
@@ -119,7 +119,7 @@
   };
   /* Run on the page's timer (99-sweep.js). A panel learns its conversation's id after it starts, and can move to another
      in place; the revision is then asked for at once, since the poll that would otherwise bring the efforts is minutes
-     away (05-page-setup.js). Once per id, so a request that keeps failing is not repeated every tick. */
+     away (05-page-setup.js). Once per id, so an ask that goes unanswered is not repeated every tick. */
   var effortAskedFor = '';
   var effortsWanted = function(){
     if (isOff('modelName')) return;

@@ -66,33 +66,29 @@ const SETUP = String.raw`
     var RealDate = window.Date;
     window.Date = class extends RealDate { constructor(...a) { super(...a); COUNT.dates++; } };
   })();
-  /* Every request the revision poll starts, and every one it gives up on. With stallProbe the request is never answered,
-     which is what a stalled webview resource looks like to the page; without it the real load goes ahead and only the
-     count is taken, which is how the slower rate for a backgrounded window is measured. */
-  var PROBES = { made: 0, cancelled: 0 };
+  /* The extension's side of the revisions (extension.js): an ask from the page is answered with the revision image's
+     two numbers, its width moved by a flip as the extension moves it when it rewrites the live stylesheet, and a
+     telling carries them too. With unanswered the asks go nowhere. The page's other messages are dropped. */
+  var PROBES = { asks: 0, fetches: 0, svgImages: 0 };
+  var revMessage = function(){
+    return { type: 'cce_style_rev', w: window.__cceTestRev || 1, h: (CFG.efforts && CFG.efforts.height) || 7 };
+  };
+  var nudge = function(){ window.postMessage({ type: 'from-extension', message: revMessage() }, '*'); };
   (function(){
-    var Real = window.Image;
-    window.Image = function(){
-      if (CFG.stallProbe) {
-        var el = { onload: null, onerror: null, naturalWidth: 0, naturalHeight: 0 }, src = '';
-        Object.defineProperty(el, 'src', { get: function(){ return src; },
-          set: function(v){ if (v === '') PROBES.cancelled++; else PROBES.made++; src = v; } });
-        return el;
-      }
-      var img = new Real();
-      var d = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
-      Object.defineProperty(img, 'src', { get: function(){ return d.get.call(img); },
-        set: function(v){ if (v === '') PROBES.cancelled++; else PROBES.made++; d.set.call(img, v); } });
-      // The revision the probe reads, moved by a flip as the extension moves it when it rewrites the live stylesheet.
-      if (CFG.flip) {
-        var w = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'naturalWidth');
-        Object.defineProperty(img, 'naturalWidth', { get: function(){ return window.__cceTestRev || w.get.call(img); } });
-      }
-      return img;
-    };
+    var api = { postMessage: function(m){
+      if (!m || m.type !== 'cce_style_rev_ask') return;
+      PROBES.asks++;
+      if (!CFG.unanswered) setTimeout(nudge, 5);
+    }, getState: function(){ return null; }, setState: function(){} };
+    window.acquireVsCodeApi = function(){ return api; };
+    /* What the panel's Content-Security-Policy would refuse or the renderer would decode: a fetch of anything, and an
+       SVG image. */
+    var realFetch = window.fetch;
+    window.fetch = function(){ PROBES.fetches++; return realFetch.apply(this, arguments); };
+    var src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+    Object.defineProperty(HTMLImageElement.prototype, 'src', { configurable: true, enumerable: src.enumerable, get: src.get,
+      set: function(v){ if (/\.svg(\?|$)|^data:image\/svg/i.test(String(v))) PROBES.svgImages++; src.set.call(this, v); } });
   })();
-  /* What the extension sends every panel when the revision image moves (src/rev-watch.js). */
-  var nudge = function(){ window.postMessage({ type: 'from-extension', message: { type: 'cce_style_rev' } }, '*'); };
   (function(){
     var cdp = Node.prototype.compareDocumentPosition;
     Node.prototype.compareDocumentPosition = function(o){ COUNT.cdp++; return cdp.call(this, o); };
@@ -385,7 +381,7 @@ const PHASES = String.raw`
       b = snap(); mut.on = false;
       R.idleSweeps = b.n - a.n;
       R.idleChild = mut.child; R.idleAttr = mut.attr; R.idleChars = mut.chars; R.idleText = b.text - a.text;
-      R.probesMade = PROBES.made; R.probesCancelled = PROBES.cancelled;
+      R.asks = PROBES.asks; R.fetches = PROBES.fetches; R.svgImages = PROBES.svgImages;
       // The page's own observers; the harness's, the one that watches attributes, is left out.
       R.observed = OBSERVED.filter(function(o){ return !o.attributes; });
       var clock = document.querySelector('[data-cce-toolclock]');
@@ -615,7 +611,11 @@ const offRules = (keys) => (keys || []).map((k) => `--cce-off-${k}:1;`).join('')
 
 function page(cfg, script) {
   // With efforts or a flip, the page is pointed at its own folder as the panel's, which is where they are read from.
-  return '<!doctype html><html><head>' + (cfg.efforts || cfg.flip ? '<link rel="stylesheet" href="index.css">' : '')
+  /* The policy has the shape of the panel's: nothing allowed by default, so in particular no fetch() at all. */
+  return '<!doctype html><html><head>'
+    + '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; '
+    + 'style-src file: data: \'unsafe-inline\'; img-src file: data:; font-src file: data:">'
+    + (cfg.efforts || cfg.flip ? '<link rel="stylesheet" href="index.css">' : '')
     + (cfg.offSwitches ? '<style>:root{' + offRules(cfg.offSwitches) + '}</style>' : '')
     + '</head><body><pre id="out"></pre>'
     + '<div id="list" style="overflow-y:auto;height:600px"></div>'

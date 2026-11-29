@@ -548,16 +548,14 @@
    */
   var report = function(){
     try {
-      var css, rev, all = performance.getEntriesByType('resource') || [];
+      var css, all = performance.getEntriesByType('resource') || [];
       for (var i = 0; i < all.length; i++) {
         var n = String(all[i].name || '');
         if (n.indexOf(LIVE_CSS) !== -1) css = Math.round(all[i].duration);
-        else if (n.indexOf(LIVE_REV) !== -1) rev = Math.round(all[i].duration);
       }
       var bits = ['script ran at ' + Math.round(T0) + 'ms', 'started work at ' + Math.round(bootAt) + 'ms',
         'first sweep ' + Math.round(firstSweepMs) + 'ms over ' + sweptElements + ' elements'];
       if (css !== undefined) bits.push('stylesheet ' + css + 'ms');
-      if (rev !== undefined) bits.push('revision probe ' + rev + 'ms');
       console.log('[claude-code-plus] ' + bits.join(' | ')
         + '\n  first sweep: ' + (stats.last ? where(stats.last) : 'nothing on the page yet')
         + '\n  call __ccpStats() at any time for where the sweeps have spent the main thread since.');
@@ -584,7 +582,6 @@
     // Leftovers in the editor's resource cache (05-page-setup.js): once the panel has settled, then now and again.
     setTimeout(function(){ try { sweepCaches(); } catch (e) {} }, 30000);
     setInterval(function(){ try { sweepCaches(); } catch (e) {} }, SWEEP_MS);
-    try { window.addEventListener('pagehide', function(){ forget(lastProbeUrl); }); } catch (e) {}
     try { listenForAnswers(); } catch (e) {}
     try { listenForFocus(); } catch (e) {}
     try { listenForWaitNotices(); } catch (e) {}
@@ -597,7 +594,7 @@
      * a few fields of a panel message verbatim (src/panel-load-watch.js), so the figures go in requestId. The heap is the
      * whole renderer process's, shared by every panel in it, as Chromium rounds it.
      */
-    var beat = { n: 0, sum: 0, ticks: 0, tickMs: 0, probes: 0 };
+    var beat = { n: 0, sum: 0, ticks: 0, tickMs: 0, probes: 0, revs: 0 };
     var beatText = function(){
       var bits = [];
       try {
@@ -606,9 +603,9 @@
       } catch (e) { /* not Chromium */ }
       bits.push('sweeps=' + (stats.n - beat.n) + ' ' + Math.round(stats.sum - beat.sum) + 'ms max=' + Math.round(beatMax) + 'ms');
       bits.push('ticks=' + (ticks - beat.ticks) + ' ' + Math.round(tickMs - beat.tickMs) + 'ms');
-      bits.push('probes=' + (probesSent - beat.probes));
+      bits.push('probes=' + (probesSent - beat.probes) + ' revs=' + (revsHeard - beat.revs));
       try { bits.push('nodes=' + document.getElementsByTagName('*').length); } catch (e) { /* no count then */ }
-      beat = { n: stats.n, sum: stats.sum, ticks: ticks, tickMs: tickMs, probes: probesSent };
+      beat = { n: stats.n, sum: stats.sum, ticks: ticks, tickMs: tickMs, probes: probesSent, revs: revsHeard };
       beatMax = 0;
       return bits.join(' ');
     };

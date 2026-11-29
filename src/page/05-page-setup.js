@@ -2,7 +2,7 @@
 // Copyright (c) 2026, Xnerv Wang
 // All rights reserved.
 
-// Selectors, the live stylesheet, and its revision probe.
+// Selectors, the live stylesheet, and the revisions that say when to load it again.
 // Fragment of the in-page script - see README.md in this folder.
 
   // When this script started, for the one-line startup timing printed after the first sweep.
@@ -65,7 +65,7 @@
     return null;
   };
 
-  // ── live settings: stylesheet + revision probe from the panel's own folder ──
+  // ── live settings: the stylesheet from the panel's own folder, and its revision ──
   var fallback = null, sheet = null, loadedOnce = false, lastRev = -1;
   var base = (function(){
     var l = document.querySelector('link[rel="stylesheet"][href*="index.css"]');
@@ -132,7 +132,6 @@
     var keep = {};
     if (sheet && sheet.href) keep[sheet.href] = true;
     if (loading && loading.href) keep[loading.href] = true;
-    if (inFlight && inFlight.src) keep[inFlight.src] = true;
     if (typeof effortLink !== 'undefined' && effortLink && effortLink.href) keep[effortLink.href] = true;
     if (typeof effortLoading !== 'undefined' && effortLoading && effortLoading.href) keep[effortLoading.href] = true;
     withCaches(function(cache){
@@ -183,37 +182,22 @@
     head.appendChild(l);
   };
   /*
-   * One request at a time, and the one before it is dropped rather than left hanging.
+   * The two revisions of the files beside the panel - the live stylesheet's and the efforts' (76-effort.js) - come in a
+   * message from the extension, which reads them from the revision image (src/webview.js). The panel loads nothing to
+   * learn them. It cannot fetch() the image: the panel's Content-Security-Policy is default-src 'none' with no
+   * connect-src, so the browser refuses every fetch from it. And it must not decode the image: on macOS, Chromium's
+   * renderer keeps a Mach port for every SVG it decodes from an address it has not decoded before, so a page that loads
+   * the image under a new address each time takes a port each time, and at a few loads a minute per panel the renderer
+   * that holds every panel reaches the system's limit within a day and is killed, blanking every panel.
    *
-   * A webview resource is fetched through the editor's service worker, and a fetch that never answers leaves this
-   * request in flight for as long as the panel lives. Starting another one on every ask regardless then turns one
-   * stalled fetch into a growing pile, none of which finishes, and the panel has no way back. Worse, the desktop
-   * service worker holds one of its 32 host-resource permits for each body that is neither read to the end nor
-   * cancelled, so a pile of these can exhaust that budget for every webview of this extension in every window - this
-   * poll taking the editor's own panels down with it.
-   *
-   * Clearing `src` is what cancels a request that Chromium has not answered, which both returns the permit and lets the
-   * next poll start clean. The handlers are detached first, because clearing `src` fires `error` on some builds and the
-   * poll must not act on the answer to a request it has given up on.
+   * The extension sends them when the image moves (src/rev-watch.js), to the panels of the conversations the change is
+   * for. The panel asks for them when it starts, when it gets the focus and when its window comes back on screen, and
+   * on its own every POLL_MS for whatever those miss; asks close together go as one, ASK_GAP_MS after the one before.
    */
-  /* probesSent: the requests made so far, which the heartbeat reports (99-sweep.js). */
-  var inFlight = null, sentAt = 0, probesSent = 0;
-  /* The address of the request before this one, taken out of the cache when the next is sent: by then the worker has long
-     finished storing it, which a delete right after the answer could not be sure of. */
-  var lastProbeUrl = '';
-  var drop = function(){
-    if (!inFlight) return;
-    inFlight.onload = inFlight.onerror = null;
-    try { inFlight.src = ''; } catch (e) { /* nothing more to do than let it go */ }
-    inFlight = null;
-  };
-  /*
-   * When to ask. The extension says when the image has moved (src/rev-watch.js), and the panel asks again when it gets
-   * the focus and when its window comes back on screen; on its own it asks only every POLL_MS, for whatever those miss.
-   * Asks close together become one request, ASK_GAP_MS after the one before, so a burst of rewrites costs one request. A
-   * request still unanswered after STALL_MS is not going to be answered, and gives way to a new one.
-   */
-  var ASK_GAP_MS = 1000, STALL_MS = 9000;
+  /* probesSent: the asks made so far, and revsHeard the messages with the revisions; the heartbeat reports both
+     (99-sweep.js). */
+  var sentAt = 0, probesSent = 0, revsHeard = 0;
+  var ASK_GAP_MS = 1000;
   var asked = false, askTimer = null, askAt = 0;
   var askSoon = function(ms){
     var at = Date.now() + Math.max(0, ms);
@@ -226,41 +210,30 @@
     asked = true;
     askSoon(ASK_GAP_MS - (Date.now() - sentAt));
   };
+  var heardRevs = function(w, h){
+    revsHeard++;
+    if (w > 0 && w !== lastRev) { var first = lastRev === -1; lastRev = w; if (!first) reloadCss(); }
+    if (h > 0) { try { effortProbe(h); } catch (e) { /* the next message brings it again */ } }
+  };
   try {
     document.addEventListener('visibilitychange', function(){ if (document.hidden !== true) askNow(); });
     window.addEventListener('focus', askNow);
     window.addEventListener('message', function(ev){
       var d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
-      if (m && m.type === 'cce_style_rev') askNow();
+      if (m && m.type === 'cce_style_rev' && typeof m.w === 'number') heardRevs(m.w, typeof m.h === 'number' ? m.h : 0);
     });
   } catch (e) { /* the interval alone then */ }
   var probe = function(){
     if (!base) return;
     var now = Date.now();
-    if (inFlight && now - sentAt < STALL_MS) { if (asked) askSoon(STALL_MS - (now - sentAt)); return; }
     /* A quarter second of slack, because a timer that fires a hair early would otherwise skip its turn. */
     if (!asked && sentAt && now - sentAt < POLL_MS - 250) return;
     asked = false;
-    drop();
-    var img = new Image();
     probesSent++;
-    inFlight = img;
-    sentAt = Date.now();
-    var done = function(){
-      if (inFlight === img) inFlight = null;
-      if (asked) askSoon(ASK_GAP_MS - (Date.now() - sentAt));
-    };
-    img.onload = function(){
-      done();
-      var w = img.naturalWidth;
-      if (w !== lastRev) { var first = lastRev === -1; lastRev = w; if (!first) reloadCss(); }
-      // The height is the efforts' own revision (76-effort.js), carried by the same request.
-      try { effortProbe(img.naturalHeight); } catch (e) {}
-    };
-    img.onerror = done;
-    forget(lastProbeUrl);
-    lastProbeUrl = base + LIVE_REV + '?t=' + sentAt;
-    img.src = lastProbeUrl;
+    sentAt = now;
+    var sid = '';
+    try { sid = typeof sigValue === 'function' ? String(sigValue('sessionId') || '') : ''; } catch (e) { /* none known yet */ }
+    try { acquireVsCodeApi().postMessage({ type: 'cce_style_rev_ask', sessionId: sid }); } catch (e) { /* asked again on the next turn */ }
   };
   /*
    * Held between stylesheet loads. getComputedStyle is a synchronous read that forces style resolution, and while a

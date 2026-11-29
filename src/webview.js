@@ -97,11 +97,9 @@ const LIVE_REV = 'claude-code-extras.rev.svg';
 const EFFORT_PREFIX = 'claude-code-extras.effort.';
 const EFFORT_FILE = /^claude-code-extras\.effort\.([0-9a-f-]{36})\.css$/i;
 /*
- * How often the page re-checks that revision number on its own. The extension tells every panel of its window when the
- * image changes (src/rev-watch.js), and the page asks again when it gets the focus, so this only catches what both of
- * those miss. Every check is a request through the editor's service worker, a round trip over the remote channel on a
- * remote host, and most of what an idle panel costs its renderer; at a few seconds, a dozen panels made hundreds a
- * minute.
+ * How often the page asks the extension for those revisions on its own. The extension tells a panel when the image
+ * changes (src/rev-watch.js), and the page asks again when it gets the focus, so this only catches what both of those
+ * miss.
  */
 const POLL_MS = 300000;
 
@@ -332,7 +330,6 @@ function configBlock() {
     `  var STAMP_CSS = ${JSON.stringify(STAMP_CSS)};`,
     `  var EDGE_CSS = ${JSON.stringify(EDGE_CSS)};`,
     `  var LIVE_CSS = ${JSON.stringify(LIVE_CSS)};`,
-    `  var LIVE_REV = ${JSON.stringify(LIVE_REV)};`,
     `  var EFFORT_PREFIX = ${JSON.stringify(EFFORT_PREFIX)};`,
     `  var POLL_MS = ${POLL_MS};`,
   ].join('\n');
@@ -844,6 +841,6 @@ module.exports = {
   id: 'anthropic.claude-code', name: 'Claude Code panel',
   VERSION, MARK, ANY_MARK, BACKUP_SUFFIX, EDITS, SCRIPT, TITLE_MARKS, WAITS_LEFT,
   safeColor, patchSource, status: target.status, apply, restore: target.restore, wholeScript, findInstalls, webviewFile, targetFile: webviewFile,
-  writeLive, liveCss, liveFiles, LIVE_REV, LIVE_CSS,
+  writeLive, liveCss, liveFiles, readRev, LIVE_REV, LIVE_CSS,
   writeEffort, pruneEfforts, EFFORT_PREFIX,
 };

@@ -442,14 +442,30 @@ function start(context, log, renamed, handing = false) {
   /* Tells this window's panels when any window rewrites the files beside Claude Code's panel (src/rev-watch.js): all of
      them for a change of settings, a conversation's own panels for a change of its work or efforts. It watches the
      folders this window writes the live files into, and none once this window stops writing them. */
-  const STYLE_REV = { type: 'cce_style_rev' };
+  /* The message carries the two revisions themselves, of the install this window's panels load from, so that a panel
+     learns them without loading anything (src/page/05-page-setup.js says why it cannot). */
+  const styleRev = () => {
+    const dir = installs(webview)[0];
+    const r = dir ? webview.readRev(webview.liveFiles(dir).rev) : { w: 0, h: 0 };
+    return { type: 'cce_style_rev', w: r.w, h: r.h };
+  };
+  const tellAllRevs = () => { if (typeof globalThis.__cceToAllPanels === 'function') globalThis.__cceToAllPanels(styleRev()); };
   const revWatch = require('./src/rev-watch').create({
     name: webview.LIVE_REV, css: webview.LIVE_CSS,
-    tellAll: () => { if (typeof globalThis.__cceToAllPanels === 'function') globalThis.__cceToAllPanels(STYLE_REV); },
-    tellSession: (id) => { if (typeof globalThis.__cceToPanel === 'function') globalThis.__cceToPanel(id, STYLE_REV); },
+    tellAll: tellAllRevs,
+    tellSession: (id) => { if (typeof globalThis.__cceToPanel === 'function') globalThis.__cceToPanel(id, styleRev()); },
     log: (m) => log.appendLine(m),
   });
-  context.subscriptions.push({ dispose: () => revWatch.dispose() });
+  /* A panel asking, when it starts or gets the focus. The answer goes to the panels of the conversation it names, and to
+     every panel of the window when it names none yet: an answer reaching a panel that was not told of the latest change
+     makes it load the stylesheet again. */
+  globalThis.__cceStyleRevAskHook = (sessionId) => {
+    try {
+      const sent = sessionId && typeof globalThis.__cceToPanel === 'function' && globalThis.__cceToPanel(sessionId, styleRev()) === true;
+      if (!sent) tellAllRevs();
+    } catch (e) { log.appendLine('revision answer: ' + e.message); }
+  };
+  context.subscriptions.push({ dispose: () => { revWatch.dispose(); delete globalThis.__cceStyleRevAskHook; } });
   const writeLiveNow = () => {
     if (removed() || uninstalling() || replaced()) { revWatch.watch([]); return; }
     liveAfterScan = false;
