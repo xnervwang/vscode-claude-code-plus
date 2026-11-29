@@ -1,0 +1,112 @@
+# BSD 3-Clause License
+# Copyright (c) 2026, Xnerv Wang
+# All rights reserved.
+
+# A diagnostic run by hand: on macOS, how many Mach ports the renderer that holds the Claude Code panels gains while
+# they sit idle, with each variant of the page's revision poll in a job of its own (test/vscode/port-leak.js).
+name: port-leak
+
+on:
+  workflow_dispatch:
+    inputs:
+      variants:
+        description: The variants to run, separated by commas (see test/vscode/port-leak.js)
+        type: string
+        default: A,B,C,D,E,G,H,N
+      minutes:
+        description: How long each variant is sampled
+        type: string
+        default: '10'
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      agentPlus: ${{ steps.plan.outputs.agentPlus }}
+      claudeCode: ${{ steps.plan.outputs.claudeCode }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            supported-versions.json
+            test/vscode/agent-plus-commit
+          sparse-checkout-cone-mode: false
+      - id: plan
+        shell: bash
+        env:
+          VARIANTS: ${{ inputs.variants }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const variant = process.env.VARIANTS.split(",").map((x) => x.trim()).filter(Boolean);
+            const num = (v) => v.split(".").map(Number);
+            const later = (a, b) => { const x = num(a), y = num(b); for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0) ? a : b; return a; };
+            const out = { matrix: JSON.stringify({ variant }),
+              agentPlus: fs.readFileSync("test/vscode/agent-plus-commit", "utf8").trim(),
+              claudeCode: Object.keys(JSON.parse(fs.readFileSync("supported-versions.json", "utf8")).claudeCode).reduce(later) };
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, Object.entries(out).map(([k, v]) => `${k}=${v}\n`).join(""));
+            console.log(JSON.stringify(out));'
+
+  package:
+    needs: plan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Build the .vsix
+        shell: bash
+        run: |
+          vsix=$(bash build/pack.sh | tail -n 1)
+          mv "$vsix" extension.vsix
+      - uses: actions/checkout@v7
+        with:
+          repository: xnervwang/vscode-agent-plus
+          ref: ${{ needs.plan.outputs.agentPlus }}
+          path: agent-plus
+      - name: Build Agent Plus's .vsix
+        shell: bash
+        run: |
+          core=$(cd agent-plus && bash build/pack.sh | tail -n 1)
+          mv "$core" core.vsix
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vsix
+          path: |
+            extension.vsix
+            core.vsix
+
+  run:
+    needs: [plan, package]
+    name: variant ${{ matrix.variant }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: macos-latest
+    env:
+      CLAUDE_CODE_PLUS_UI_CLAUDE_CODE: ${{ needs.plan.outputs.claudeCode }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v8
+        with:
+          name: vsix
+      - name: Install the test runner
+        shell: bash
+        run: npm install --no-save --no-package-lock @vscode/test-electron@3 playwright-core@1
+      - name: Sample the ports
+        shell: bash
+        run: node test/vscode/port-leak.js extension.vsix core.vsix ${{ matrix.variant }} --out leak-results --minutes ${{ inputs.minutes }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: leak-${{ matrix.variant }}
+          path: leak-results
+          if-no-files-found: warn
