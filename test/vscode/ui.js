@@ -584,18 +584,28 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
   /* Agent Plus's Conversations entry lists the conversations waiting for the user to approve something or answer last
      in its hover, under this heading. */
   const WAITS_HEAD = 'Waiting for you to approve something or answer:';
-  /* In the window of `p`, how many conversations of the WAITS_HEAD group Agent Plus counts in the status bar; null
-     while it counts none. VS Code puts the entry's hover after its text in the entry's aria-label, one line for each
+  /* In the window of `p`, how many conversations Agent Plus counts in the status bar as needing the user, as `n`, read
+     from the entry's text ("2 conversations need you"), whichever group of its hover lists each one; null while it
+     counts none. `waits` is how many of them the hover lists under WAITS_HEAD, those waiting for an approval or an
+     answer besides their plan's questions: Agent Plus lists a conversation that waits only on its plan's questions
+     under another heading. VS Code puts the entry's hover after its text in the entry's aria-label, one line for each
      conversation, with "and N more" after the tenth. */
   const needCount = (p = page) => p.evaluate((head) => {
     const e = [...document.querySelectorAll('.statusbar-item')].find((x) => /agentPlus\.conversations$/.test(x.id) && x.offsetParent);
-    const label = (e && e.getAttribute('aria-label')) || '', at = label.indexOf(head);
-    if (at < 0) return null;
-    const lines = label.slice(at + head.length).split('\n').map((l) => l.trim()).filter(Boolean);
-    const more = /^and (\d+) more$/.exec(lines[lines.length - 1] || '');
-    const n = more ? lines.length - 1 + Number(more[1]) : lines.length;
-    return n ? { n, text: e.innerText.trim(), label } : null;
+    const text = e ? e.innerText.trim() : '', label = (e && e.getAttribute('aria-label')) || '';
+    const total = /(\d+) conversations? needs? you/.exec(text);
+    if (!total || !Number(total[1])) return null;
+    const at = label.indexOf(head);
+    const lines = at < 0 ? [] : label.slice(at + head.length).split('\n').map((l) => l.trim()).filter(Boolean);
+    const end = lines.findIndex((l) => /:$/.test(l));
+    const group = end < 0 ? lines : lines.slice(0, end);
+    const more = /^and (\d+) more$/.exec(group[group.length - 1] || '');
+    const waits = more ? group.length - 1 + Number(more[1]) : group.length;
+    return { n: Number(total[1]), waits, text, label };
   }, WAITS_HEAD).catch(() => undefined);
+  /* Whether count `c` (needCount) has no conversation waiting for an approval or an answer besides its plan's questions;
+     the entry's total counts those questions whether or not the conversation waits. */
+  const notWaiting = (c) => !c || !c.waits;
   /* The status bar entry needCount reads. */
   const needEntry = async (p = page) => p.locator('.statusbar-item[id$="agentPlus.conversations"]').first();
   /* What Agent Plus's windows wrote of conversation `id` to the folder they share (its src/attention.js): its activity,
@@ -868,8 +878,13 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
   const envelopeBetween = (p) => !!p && p.unread;
   /* ── the conversation's page ── */
   let conv = null;
-  const conversation = (t, ms = 90000) => frameWhere((q) => document.querySelectorAll('[class*="userMessage_"]').length >= q.n
-    && document.body.innerText.includes(q.ask), ms, { n: t.turns.length, ask: t.turns[0][0] });
+  /* A conversation's page, by its first message; or, once a long conversation's page no longer renders its first
+     messages, by the session id in the page's address, with at least one message of the user's drawn. */
+  const conversation = (t, ms = 90000) => frameWhere((q) => {
+    const users = document.querySelectorAll('[class*="userMessage_"]').length;
+    if (users >= q.n && document.body.innerText.includes(q.ask)) return true;
+    return users >= 1 && new URLSearchParams(location.search).get('session') === q.id;
+  }, ms, { n: t.turns.length, ask: t.turns[0][0], id: t.id });
   /* The stamps as they read: the word joiners the page puts after each hyphen show nothing. */
   const stampsIn = (frame) => frame.evaluate(() => {
     const of = (sel) => [...document.querySelectorAll(sel)].map((m) => {
@@ -1583,7 +1598,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       if (!t) throw new Error('the conversation\'s tab is gone');
       const idle = await dotsOn(t.label);
       check(!!idle && idle.running === 0 && idle.waiting === 0 && idle.blue === 0 && !t.label.endsWith(ENVELOPE), 'an idle conversation\'s tab has no dot and no envelope', idle);
-      check(await needCount() === null && !(await noticeOf(tab0)), 'and Agent Plus counts nothing in the status bar and shows no notice of it', { count: await needCount(), notices: await needNotices() });
+      check(notWaiting(await needCount()) && !(await noticeOf(tab0)), 'and Agent Plus counts nothing in the status bar and shows no notice of it', { count: await needCount(), notices: await needNotices() });
       check(await focusWindow(), 'the window has the focus, which Agent Plus needs before it shows a notice', { focused: await focused() });
       const timeline = attentionTimeline(tab0.id);
       model.hold();
@@ -1628,7 +1643,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           'Agent Plus shows a notice that the conversation finished, with Open and Dismiss', told || { toasts: await needNotices(), listed: await listedNotices(), agentPlus: timeline() });
       }
       timeline();
-      check(!!seenUnread && (await needCount()) === null, 'and leaves it out of the status bar count',
+      check(!!seenUnread && notWaiting(await needCount()), 'and leaves it out of the status bar count',
         { agentPlus: seenUnread || attentionOf(tab0.id), count: await needCount() });
       await shot('tab-dot-unread-notice');
       const listUnread = await until(async () => { const r = await rowParts(tab0); return r && r.unread && r.dot === 'none' && r; }, 10000, 500);
@@ -1677,7 +1692,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
          waiting in front. */
       const inSight = await until(() => { const a = attentionOf(tab0.id); return a && a.activity === 'waiting' && a.front && a; }, 20000, 300);
       const quiet = inSight ? await noticesWithin(tab0) : null;
-      check(!!inSight && !quiet.length && (await needCount()) === null,
+      check(!!inSight && !quiet.length && notWaiting(await needCount()),
         'Agent Plus sees it waiting in the front tab of the window with the focus, so it shows no notice of it and counts nothing',
         { agentPlus: attentionOf(tab0.id), notices: quiet, count: await needCount() });
       await shot('tab-dot-waiting');
@@ -2573,7 +2588,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         vscode.ConfigurationTarget.Global); return true;`, [`notifications.${k}`, v]);
       const red = () => until(async () => { const d = await dotsOn(t.label); return d && d.waiting >= 6 && d.running === 0 && d; }, 30000, 500);
       const clear = () => until(async () => { const d = await dotsOn(t.label); return d && d.waiting === 0 && d.running === 0 && d; }, 30000, 500);
-      const uncounted = () => until(async () => (await needCount()) === null, 15000, 300);
+      const uncounted = () => until(async () => notWaiting(await needCount()), 15000, 300);
       /* Agent Plus's Conversations entry in the status bar, which counts the plans' questions whatever the notices do. */
       const toDecide = () => page.evaluate(() => {
         const e = [...document.querySelectorAll('.statusbar-item')].find((x) => /agentPlus\.conversations$/.test(x.id));
@@ -2641,7 +2656,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             const quiet = read ? await noticesWithin(tab0) : null;
             const midTurn = { working: !!working, conversations: read || await toDecide(), notices: quiet, count: await needCount(),
               dot: await dotsOn(t.label), agentPlus: attentionOf(tab0.id) };
-            check(!!working && !!read && !quiet.length && midTurn.count === null && !!midTurn.dot && midTurn.dot.waiting === 0 && midTurn.dot.running >= 6,
+            check(!!working && !!read && !quiet.length && notWaiting(midTurn.count) && !!midTurn.dot && midTurn.dot.waiting === 0 && midTurn.dot.running >= 6,
               'a question the plan puts after the user\'s last message while the turn still runs gives no notice and no count, and the tab\'s dot stays green',
               midTurn);
           } finally { model.release(); }
@@ -2688,7 +2703,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         await red();
         const decide = await until(async () => { const s = await toDecide(); return s && /\b1 to decide\b|\b1 conversation needs you\b/.test(s) && s; }, 30000, 500);
         const silent = decide ? await noticesWithin(tab0) : null;
-        check(!!decide && !silent.length && (await needCount()) === null, 'with agentPlus.notifications.enabled off, Agent Plus, which counts the question in its Conversations entry, shows no notice and no count',
+        check(!!decide && !silent.length && notWaiting(await needCount()), 'with agentPlus.notifications.enabled off, Agent Plus, which counts the question in its Conversations entry, shows no notice and no count',
           { conversations: decide || await toDecide(), notices: silent, count: await needCount() });
         question(false);
         await clear();
@@ -2710,7 +2725,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const unread = await until(async () => (await claudeTabs()).find((y) => y.label.endsWith(ENVELOPE) && titled(y.label.replace(ENVELOPE, ''), tab0.title)), 30000, 500);
         const seenUnread = unread ? await until(() => { const a = attentionOf(tab0.id); return a && a.activity === 'stopped' && a.unseen && a; }, SEEN_MS, 300) : null;
         const notFinished = seenUnread ? await noticesWithin(tab0, 'finished') : null;
-        check(!!seenUnread && !notFinished.length && (await needCount()) === null,
+        check(!!seenUnread && !notFinished.length && notWaiting(await needCount()),
           'with agentPlus.notifications.finished off, Agent Plus shows no notice when a reply lands unread, and the status bar does not count it',
           { tab: unread, agentPlus: seenUnread || attentionOf(tab0.id), count: await needCount(), notices: notFinished });
         await show();
@@ -2739,7 +2754,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         check(!!rowsChoose, 'and so is its row in Agent Plus\'s session list', rowsChoose || [await listDotState(tab0)]);
         const inSight = await until(() => { const a = attentionOf(tab0.id); return a && a.activity === 'waiting' && a.front && a; }, 20000, 300);
         const none = inSight ? await noticesWithin(tab0) : null;
-        check(!!inSight && !none.length && (await needCount()) === null, 'Agent Plus sees it waiting in the front tab of the window with the focus, so it shows no notice and counts nothing',
+        check(!!inSight && !none.length && notWaiting(await needCount()), 'Agent Plus sees it waiting in the front tab of the window with the focus, so it shows no notice and counts nothing',
           { agentPlus: attentionOf(tab0.id), notices: none, count: await needCount() });
         await shot('needs-you-choice');
         if (shown) {
@@ -2867,7 +2882,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         await show();
         question(false);
         await until(async () => { const d = await dotsOn(t.label); return d && d.waiting === 0 && d.running === 0; }, 30000, 500);
-        await until(async () => (await needCount()) === null, 15000, 300);
+        await until(async () => notWaiting(await needCount()), 15000, 300);
         await exec('notifications.clearAll');
       };
       try {
