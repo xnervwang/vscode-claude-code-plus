@@ -3527,8 +3527,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     });
 
     /* Delete in Agent Plus's session list, carried through: the conversation archived, Delete... in its menu, and Delete in
-       the confirmation. Its transcript goes, with the folder of its helpers' transcripts and its work plan, and so does its
-       row. */
+       the confirmation. Its transcript goes, with the folder of its helpers' transcripts, its work plan and its scratch
+       session folder, and so does its row. The background session it started stays, and the confirmation says so. */
     await step('deleting from Agent Plus\'s session list', async () => {
       const t = LIST_THREADS.deleted;
       fakeHome.writeThreads(profile.home, profile.folder, [t]);
@@ -3539,7 +3539,14 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const plan = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras', `${t.id}.json`);
       fs.mkdirSync(path.dirname(plan), { recursive: true });
       fs.writeFileSync(plan, JSON.stringify({ format: 1, nodes: [{ title: 'Drop the four flags', state: 'done' }] }));
-      const left = () => [transcriptOf(t), folder, plan].filter((p) => fs.existsSync(p));
+      const scratch = path.join(profile.home, '.claude', 'scratch', path.basename(path.dirname(transcriptOf(t))), t.id);
+      fs.mkdirSync(scratch, { recursive: true });
+      fs.writeFileSync(path.join(scratch, 'flags.md'), 'The four flags no code reads.\n');
+      fs.writeFileSync(plan.replace(/\.json$/, '.background'), JSON.stringify({ ids: ['a7e3c1d9'] }));
+      const job = path.join(profile.home, '.claude', 'jobs', 'a7e3c1d9');
+      fs.mkdirSync(job, { recursive: true });
+      fs.writeFileSync(path.join(job, 'state.json'), JSON.stringify({ name: 'flag-usage-scan', sessionId: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e7b1', state: 'done' }));
+      const left = () => [transcriptOf(t), folder, plan, scratch].filter((p) => fs.existsSync(p));
       await showSl();
       if (!await until(() => slRow(t), 30000, 500)) throw new Error('the conversation written for this step is not listed');
       await slPick(t, 'Archive');
@@ -3559,14 +3566,17 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       if (!menu) throw new Error('the archived conversation\'s menu had no Delete...');
       await slChoose('Delete...');
       const d = await until(dialog, 15000, 300);
-      check(!!d && d.text.includes(t.title) && /1 transcript/.test(d.text) && /1 sub-agent conversation/.test(d.text) && /the work plan/.test(d.text) && d.buttons.includes('Delete'),
-        'Delete... asks first, naming the conversation and its transcript, its helper\'s transcript and its work plan', d);
+      check(!!d && d.text.includes(t.title) && /1 transcript/.test(d.text) && /1 sub-agent conversation/.test(d.text) && /the work plan/.test(d.text)
+        && /its scratch folder \(1 file\)/.test(d.text) && d.text.includes('Not deleted: the background session it started, "flag-usage-scan"') && d.buttons.includes('Delete'),
+      'Delete... asks first, naming the conversation and its transcript, its helper\'s transcript, its work plan and its scratch folder, and the background '
+        + 'session it started, which is not deleted', d);
       if (!d) return;
       await answerDialog('Delete');
       const gone = await until(() => !left().length, 20000, 300);
       const rowGone = await until(async () => !(await slRowsOf(t.id)).length, 20000, 500);
-      check(!!gone && !!rowGone, 'Delete in the confirmation removes its transcript, the folder of its helpers and its work plan, and its row leaves the list',
-        { left: left(), rows: await slRowsOf(t.id) });
+      check(!!gone && !!rowGone && fs.existsSync(path.join(job, 'state.json')),
+        'Delete in the confirmation removes its transcript, the folder of its helpers, its work plan and its scratch folder, its row leaves the list, '
+          + 'and the background session it started is left alone', { left: left(), rows: await slRowsOf(t.id), job: fs.existsSync(job) });
       await shot('agent-plus-list-deleted');
     });
 

@@ -8261,19 +8261,24 @@ console.log('\ndeleting an archived conversation');
     put(`file-history/${A}/f@v1`); put(`session-env/${A}/env`); put(`debug/${A}.txt`); put(`todos/${A}-agent-${A}.json`);
     put(`plans/${A}.json`); put(`plans/${A}.tz`); put(`ext/claude-code-extras.effort.${A}.css`);
     put(`projects/-a/${B}.jsonl`); put(`projects/-a/${B}/subagents/agent-9.jsonl`); put(`file-history/${B}/f@v1`); put(`plans/${B}.json`); put(`debug/${B}.txt`);
-    const opts = { root, planDir: path.join(root, 'plans'), extra: [path.join(root, 'ext', `claude-code-extras.effort.${A}.css`)] };
+    put(`scratch/-a/${A}/notes.md`); put(`scratch/-b/${A}/runs/out.txt`); put(`scratch/-a/${B}/notes.md`);
+    const opts = { root, planDir: path.join(root, 'plans'), extra: [path.join(root, 'ext', `claude-code-extras.effort.${A}.css`)],
+      scratch: (id) => ['-a', '-b', '-c'].map((n) => path.join(root, 'scratch', n, id)) };
     const found = del.find(A, opts);
     const text = del.describe(found);
-    if (/^2 transcripts, 2 sub-agent conversations, 2 saved tool outputs, 1 file checkpoint, the work plan, the debug log \(\d+ B\)$/.test(text)) {
-      ok('the confirmation names what of the conversation is on disk: transcripts, sub-agent conversations, tool outputs, checkpoints, work plan, debug log, and the size');
+    if (/^2 transcripts, 2 sub-agent conversations, 2 saved tool outputs, 1 file checkpoint, the work plan, the debug log, its scratch folder \(2 files\) \(\d+ B\)$/.test(text)) {
+      ok('the confirmation names what of the conversation is on disk: transcripts, sub-agent conversations, tool outputs, checkpoints, work plan, debug log, '
+        + 'its scratch session folder, and the size');
     } else bad(`the description was "${text}"`);
     const failed = del.remove(found);
     const left = [];
     const walk = (d) => { for (const n of fs.readdirSync(d)) { const p = path.join(d, n); if (fs.statSync(p).isDirectory()) walk(p); else left.push(path.relative(root, p).split(path.sep).join('/')); } };
     walk(root);
-    const want = [`debug/${B}.txt`, `file-history/${B}/f@v1`, `plans/${B}.json`, `projects/-a/${B}.jsonl`, `projects/-a/${B}/subagents/agent-9.jsonl`].sort();
-    if (!failed.length && JSON.stringify(left.sort()) === JSON.stringify(want) && !fs.existsSync(path.join(root, 'projects', '-a', A))) {
-      ok('everything named after the conversation goes, in every project folder, and nothing of another conversation is touched');
+    const want = [`debug/${B}.txt`, `file-history/${B}/f@v1`, `plans/${B}.json`, `projects/-a/${B}.jsonl`, `projects/-a/${B}/subagents/agent-9.jsonl`,
+      `scratch/-a/${B}/notes.md`].sort();
+    if (!failed.length && JSON.stringify(left.sort()) === JSON.stringify(want) && !fs.existsSync(path.join(root, 'projects', '-a', A))
+        && !fs.existsSync(path.join(root, 'scratch', '-a', A)) && !fs.existsSync(path.join(root, 'scratch', '-b', A))) {
+      ok('everything named after the conversation goes, in every project folder and every scratch folder, and nothing of another conversation is touched');
     } else bad(`after the delete ${JSON.stringify(left)} were left, failures ${JSON.stringify(failed)}`);
     if (del.find('../projects', opts).length === 0 && del.find(A + '/..', opts).length === 0) ok('an ID that is not a session ID names nothing');
     else bad('a path-like ID found something to delete');
@@ -8283,6 +8288,32 @@ console.log('\ndeleting an archived conversation');
     if (live.has(A) && !live.has(B)) ok('a conversation with a live process in Claude Code\'s register counts as running, one whose process is gone does not');
     else bad(`the running check gave ${JSON.stringify([...live])}`);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
+
+  /* The `claude --bg` sessions a conversation started stay when it is deleted, and the confirmation lists them with
+     their sizes: from the record beside its plan, each one's job record, transcripts and session data (src/deletesession.js
+     startedBackground). One whose job record is gone is left out. */
+  {
+    const broot = fs.mkdtempSync(path.join(require('os').tmpdir(), 'cce-delete-bg-'));
+    try {
+      const J = '0ccccccc-0000-4000-8000-000000000000';
+      const putB = (rel, text) => { const f = path.join(broot, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
+      const state = JSON.stringify({ name: 'nightly-report', sessionId: J, state: 'done' });
+      putB(`plans/${A}.background`, JSON.stringify({ ids: ['abcd1234', 'dead0000'] }));
+      putB('jobs/abcd1234/state.json', state);
+      putB(`projects/-a/${J}.jsonl`, '0123456789');
+      putB(`projects/-a/${J}/subagents/agent-1.jsonl`, '01234');
+      const started = del.startedBackground(A, { planDir: path.join(broot, 'plans'), root: broot });
+      const bytes = Buffer.byteLength(state) + 15;
+      const line = del.describe([{ path: '/x', kind: 'transcript', files: 1, bytes: 10 }], started);
+      if (JSON.stringify(started) === JSON.stringify([{ id: 'abcd1234', name: 'nightly-report', sessionId: J, bytes }])
+          && line === `1 transcript (10 B). Not deleted: the background session it started, "nightly-report" (${bytes} B), which Claude Code removes after its own retention period`
+          && del.startedBackground(B, { planDir: path.join(broot, 'plans'), root: broot }).length === 0
+          && del.startedBackground(A, { root: broot }).length === 0) {
+        ok('the confirmation of a delete lists the background sessions the conversation started, with their sizes, as not deleted; one whose job record is gone, '
+          + 'and a conversation that started none, list nothing');
+      } else bad(`background sessions of a deleted conversation: ${JSON.stringify(started)}, "${line}"`);
+    } finally { fs.rmSync(broot, { recursive: true, force: true }); }
+  }
 
   /* The conversations other windows show, from the entries each window keeps; a restored tab that has not loaded is
      among them though no process runs it, so a delete must not count only processes (src/deletesession.js). */
@@ -8309,8 +8340,10 @@ console.log('\ndeleting an archived conversation');
     } finally { fs.rmSync(wroot, { recursive: true, force: true }); }
     const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
     if (/const results = claudeSessionList\.deleteChecked\(ids, \{\s*shown, running: deleteSession\.runningSessions\(\), elsewhere: deleteSession\.shownElsewhere\(planDir\(\)\),/.test(ext)
-        && /findAll: \(want\) => deleteSession\.findAll\(want, \{ planDir: planDir\(\), extra: (?:temp \? \(id\) => effortFiles\(id\)\.concat\(scratchOf\(id\)\) : )?effortFiles \}\)/.test(ext)) {
-      ok('a delete from Agent Plus\'s session list checks once more whether this window, another window or a running process has each conversation, then removes the files found for it');
+        && /findAll: \(want\) => deleteSession\.findAll\(want, \{ planDir: planDir\(\), extra: effortFiles, scratch: scratchOf \}\)/.test(ext)
+        && /describe: async \(ids\) => \[\.\.\.deleteSession\.findAll\(ids, \{ planDir: planDir\(\), extra: effortFiles, scratch: scratchOf \}\)\]/.test(ext)) {
+      ok('a delete from Agent Plus\'s session list checks once more whether this window, another window or a running process has each conversation, then removes '
+        + 'the files found for it, its scratch session folder among them, and its confirmation names the same files');
     } else bad('extension.js does not check open conversations before a delete from the session list');
   }
 
@@ -16413,14 +16446,14 @@ const repo = path.join(__dirname, '..');
     'create and delete hand temporary to the window, and a temporary create the window refuses comes back refused with its reason');
 
     /* The window: a temporary create is armed, a sidebar one refused; a temporary delete only for what Agent Plus holds,
-       with the scratch folder; the hourglass goes on the tab's title after the other marks; Claude Code's own list leaves
+       with the scratch folder, as every delete takes it; the hourglass goes on the tab's title after the other marks; Claude Code's own list leaves
        temporary conversations out; the source lists 'temporary'. */
     const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
     const create = (() => { const a = ext.indexOf('    create: async (where, { temporary: temp = false } = {}) => {'); return a < 0 ? '' : ext.slice(a, ext.indexOf('\n    },\n', a)); })();
     const remove = (() => { const a = ext.indexOf('    remove: async (ids, { temporary: temp = false } = {}) => {'); return a < 0 ? '' : ext.slice(a, ext.indexOf('\n    },\n', a)); })();
     const icon = (() => { const a = ext.indexOf('globalThis.__cceTabIcon = '); return a < 0 ? '' : ext.slice(a, ext.indexOf('if (!enabled() || removed() || typeof home', a)); })();
     eq([/where === 'sidebar'\) return \{ refused: /.test(create), /temporary\.arm\(\);/.test(create) && /temporary\.disarm\(\)/.test(create),
-      /ids\.filter\(\(id\) => !temporary\.isTemporary\(id\)\)/.test(remove) && /concat\(scratchOf\(id\)\)/.test(remove),
+      /ids\.filter\(\(id\) => !temporary\.isTemporary\(id\)\)/.test(remove) && /scratch: scratchOf/.test(remove),
       /temporary\.report\(panel, has \? sessionId : ''\);/.test(icon)
         && /titleMarks\.withTemporary\(title\)/.test(icon) && (icon.match(/panel\.title = /g) || []).length === 1,
       /temporary\.isTemporary\(String\(e\.id \|\| e\.sessionId \|\| ''\)\)/.test(ext), /makeTemporary: \(id\) => temporary\.register\(id, 'supervisor'\)/.test(ext),

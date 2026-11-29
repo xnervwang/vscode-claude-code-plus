@@ -17,8 +17,10 @@
  *   debug/<id>.txt                   its debug log
  *   todos/<id>-*.json                its todo lists, from Claude Code versions that kept them
  *
- * and this extension's own files for it: the work plan, its side files and lock directory, and its efforts stylesheet.
- * A background session started with `claude --bg` is a conversation of its own and is not touched.
+ * and this extension's own files for it: the work plan, its side files and lock directory, and its efforts stylesheet,
+ * as well as its scratch session folder, scratch/<project>/<id>/, where the conversation keeps files of its own work.
+ * A background session started with `claude --bg` is a conversation of its own and is not touched; the confirmation
+ * lists the ones it started (startedBackground), which Claude Code removes after its own retention period.
  *
  * Paths are built only from IDs that match the session-id format, so nothing outside these locations can be targeted,
  * and a session folder that is a symlink is unlinked, not followed. Open and running conversations are refused: the
@@ -31,6 +33,7 @@ const path = require('path');
 const { claudeDir, projectFolders, SESSION } = require('./claude-files');
 const { SIDE_SUFFIXES, CLOSED_DIR } = require('./workplan');
 const windowEntries = require('./window-entries');
+const background = require('./background');
 
 function list(dir) {
   try { return fs.readdirSync(dir); } catch (_) { return []; }
@@ -51,9 +54,9 @@ function measure(p) {
 
 /*
  * The paths a delete would remove, per ID, with their kind and size. One walk of the project folders covers all the
- * IDs. `extra(id)` lists this extension's other files for a conversation.
+ * IDs. `extra(id)` lists this extension's other files for a conversation, and `scratch(id)` its scratch session folders.
  */
-function findAll(ids, { root = claudeDir(), planDir, extra = () => [] } = {}) {
+function findAll(ids, { root = claudeDir(), planDir, extra = () => [], scratch = () => [] } = {}) {
   const want = [...new Set((Array.isArray(ids) ? ids : []).filter((id) => typeof id === 'string' && SESSION.test(id)))];
   const out = new Map(want.map((id) => [id, []]));
   if (!want.length) return out;
@@ -88,6 +91,29 @@ function findAll(ids, { root = claudeDir(), planDir, extra = () => [] } = {}) {
       add(id, path.join(planDir, id + '.json.lock'), 'work plan data');
     }
     for (const p of extra(id) || []) add(id, p, 'extension data');
+    for (const p of scratch(id) || []) add(id, p, 'scratch folder');
+  }
+  return out;
+}
+
+/*
+ * The `claude --bg` sessions conversation `id` started, as recorded beside its plan in `planDir` (src/background.js),
+ * each { id, name, sessionId, bytes }: its short id, its name, its own session id and how much its job record,
+ * transcripts and session data take on disk. A session whose job record is gone is left out.
+ */
+function startedBackground(id, { planDir, root = claudeDir() } = {}) {
+  if (!planDir || typeof id !== 'string' || !SESSION.test(id)) return [];
+  const out = [];
+  for (const short of background.readLink(path.join(planDir, id + background.SUFFIX)).ids) {
+    const dir = path.join(root, 'jobs', short);
+    let d = null;
+    try { d = JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8')); } catch (_) { d = null; }
+    if (!d || typeof d !== 'object') continue;
+    const sessionId = typeof d.sessionId === 'string' && SESSION.test(d.sessionId) ? d.sessionId : '';
+    const own = sessionId ? findAll([sessionId], { root }).get(sessionId) || [] : [];
+    const job = measure(dir);
+    out.push({ id: short, name: typeof d.name === 'string' ? d.name.slice(0, 80) : '', sessionId,
+      bytes: (job ? job.bytes : 0) + own.reduce((n, f) => n + f.bytes, 0) });
   }
   return out;
 }
@@ -129,8 +155,9 @@ function size(bytes) {
   return (v >= 10 ? Math.round(v) : Math.round(v * 10) / 10) + ' ' + units[u];
 }
 
-/** One line saying what a conversation's paths hold, for the confirmation. */
-function describe(found) {
+/** One line saying what a conversation's paths hold, for the confirmation, and the background sessions it started
+    (startedBackground), which stay. */
+function describe(found, started = []) {
   const count = (kind) => found.filter((f) => f.kind === kind).reduce((n, f) => n + f.files, 0);
   const parts = [];
   const transcripts = found.filter((f) => f.kind === 'transcript').length;
@@ -141,8 +168,13 @@ function describe(found) {
   if (count('file checkpoint')) parts.push(plural(count('file checkpoint'), 'file checkpoint'));
   if (found.some((f) => f.kind === 'work plan')) parts.push('the work plan');
   if (found.some((f) => f.kind === 'debug log')) parts.push('the debug log');
+  if (found.some((f) => f.kind === 'scratch folder')) parts.push(`its scratch folder (${plural(count('scratch folder'), 'file')})`);
   const bytes = found.reduce((n, f) => n + f.bytes, 0);
-  return (parts.length ? parts.join(', ') : 'session data') + ' (' + size(bytes) + ')';
+  const line = (parts.length ? parts.join(', ') : 'session data') + ' (' + size(bytes) + ')';
+  if (!started.length) return line;
+  const named = started.map((b) => `${b.name ? `"${b.name}"` : b.id} (${size(b.bytes)})`).join(', ');
+  return `${line}. Not deleted: the ${started.length === 1 ? 'background session' : `${started.length} background sessions`} it started, `
+    + `${named}, which Claude Code removes after its own retention period`;
 }
 
 /** Removes the paths `find` returned; the folders last, once emptied. Returns the paths that could not be removed. */
@@ -156,4 +188,4 @@ function remove(found) {
   return failed;
 }
 
-module.exports = { find, findAll, runningSessions, shownElsewhere, describe, remove, size, SESSION, WINDOW_STALE_MS };
+module.exports = { find, findAll, startedBackground, runningSessions, shownElsewhere, describe, remove, size, SESSION, WINDOW_STALE_MS };

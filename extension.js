@@ -914,15 +914,15 @@ function start(context, log, renamed, handing = false) {
     },
     rename: (id, title) => renameAnywhere(id, title),
     remove: async (ids, { temporary: temp = false } = {}) => {
-      /* The delete Agent Plus asks for once a temporary conversation's grace period is over: only one it holds as
-         temporary, and its scratch session folder as well. */
+      /* With `temporary`, the delete Agent Plus asks for once a temporary conversation's grace period is over: only one
+         it holds as temporary. Every delete takes the conversation's scratch session folder as well. */
       const refusedNow = temp ? ids.filter((id) => !temporary.isTemporary(id)) : [];
       if (temp) ids = ids.filter((id) => temporary.isTemporary(id));
       let shown;
       try { shown = typeof globalThis.__cceSessionsShown === 'function' ? globalThis.__cceSessionsShown() : null; } catch (_) { shown = null; }
       const results = claudeSessionList.deleteChecked(ids, {
         shown, running: deleteSession.runningSessions(), elsewhere: deleteSession.shownElsewhere(planDir()),
-        findAll: (want) => deleteSession.findAll(want, { planDir: planDir(), extra: temp ? (id) => effortFiles(id).concat(scratchOf(id)) : effortFiles }),
+        findAll: (want) => deleteSession.findAll(want, { planDir: planDir(), extra: effortFiles, scratch: scratchOf }),
         remove: (found) => deleteSession.remove(found),
         forget: (id) => {
           try { sessionPins.setPinned(pinsFile(), id, false); } catch (_) { /* not pinned */ }
@@ -936,8 +936,9 @@ function start(context, log, renamed, handing = false) {
       sessionList.changed();
       return results;
     },
-    describe: async (ids) => [...deleteSession.findAll(ids, { planDir: planDir(), extra: effortFiles })]
-      .map(([sessionId, found]) => ({ sessionId, what: found.length ? deleteSession.describe(found) : 'nothing of it is left on disk' })),
+    describe: async (ids) => [...deleteSession.findAll(ids, { planDir: planDir(), extra: effortFiles, scratch: scratchOf })]
+      .map(([sessionId, found]) => ({ sessionId, what: found.length
+        ? deleteSession.describe(found, deleteSession.startedBackground(sessionId, { planDir: planDir() })) : 'nothing of it is left on disk' })),
     officialLists: () => (typeof globalThis.__cceOfficialLists === 'function' ? globalThis.__cceOfficialLists() : null),
     pinned: () => sessionPins.read(pinsFile()).pinned,
     colors: () => sessionColors.read(colorsFile()),

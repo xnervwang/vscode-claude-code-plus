@@ -77,9 +77,9 @@ function create(deps) {
 }
 
 /*
- * What a temporary conversation's delete removes beyond Claude Code's own files and its work plan (src/deletesession.js
- * findAll): its scratch session folder, ~/.claude/scratch/<project folder>/<session id>, under each project folder
- * that holds its transcript.
+ * The scratch session folders a delete removes beyond Claude Code's own files and the work plan (src/deletesession.js
+ * findAll), for a temporary conversation and any other: ~/.claude/scratch/<project folder>/<session id>, under each of
+ * `projectNames`.
  */
 function scratchDirs(claudeDir, projectNames, sessionId) {
   return projectNames.map((name) => path.join(claudeDir, 'scratch', name, sessionId));
