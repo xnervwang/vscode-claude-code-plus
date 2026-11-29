@@ -10,7 +10,7 @@ name: port-leak
 on:
   push:
     branches: ['diag/port-leak']
-    paths: ['test/vscode/port-leak.*', '.github/workflows/port-leak.yml']
+    paths: ['test/vscode/port-leak*', '.github/workflows/port-leak.yml']
 
 permissions:
   contents: read
@@ -23,6 +23,8 @@ jobs:
       agentPlus: ${{ steps.plan.outputs.agentPlus }}
       claudeCode: ${{ steps.plan.outputs.claudeCode }}
       minutes: ${{ steps.plan.outputs.minutes }}
+      chrome: ${{ steps.plan.outputs.chrome }}
+      some: ${{ steps.plan.outputs.some }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -40,7 +42,9 @@ jobs:
             const variant = conf.variants;
             const num = (v) => v.split(".").map(Number);
             const later = (a, b) => { const x = num(a), y = num(b); for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0) ? a : b; return a; };
-            const out = { matrix: JSON.stringify({ variant }), minutes: String(conf.minutes),
+            const kind = conf.chrome || [];
+            const out = { matrix: JSON.stringify({ variant: variant.length ? variant : ["none"] }), minutes: String(conf.minutes),
+              some: String(variant.length > 0), chrome: JSON.stringify({ kind: kind.length ? kind : ["none"] }),
               agentPlus: fs.readFileSync("test/vscode/agent-plus-commit", "utf8").trim(),
               claudeCode: Object.keys(JSON.parse(fs.readFileSync("supported-versions.json", "utf8")).claudeCode).reduce(later) };
             fs.appendFileSync(process.env.GITHUB_OUTPUT, Object.entries(out).map(([k, v]) => `${k}=${v}\n`).join(""));
@@ -78,6 +82,7 @@ jobs:
 
   run:
     needs: [plan, package]
+    if: needs.plan.outputs.some == 'true'
     name: variant ${{ matrix.variant }}
     strategy:
       fail-fast: false
@@ -104,4 +109,25 @@ jobs:
         with:
           name: leak-${{ matrix.variant }}
           path: leak-results
+          if-no-files-found: warn
+
+  # The same kind of loop in a plain Google Chrome page, without VS Code (test/vscode/port-leak-chrome.sh).
+  chrome:
+    needs: plan
+    if: needs.plan.outputs.chrome != '{"kind":["none"]}'
+    name: chrome ${{ matrix.kind }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.chrome) }}
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Sample the ports
+        shell: bash
+        run: bash test/vscode/port-leak-chrome.sh ${{ matrix.kind }} ${{ needs.plan.outputs.minutes }} chrome-results
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: chrome-${{ matrix.kind }}
+          path: chrome-results
           if-no-files-found: warn

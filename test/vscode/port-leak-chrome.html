@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<!-- BSD 3-Clause License. Copyright (c) 2026, Xnerv Wang. All rights reserved. -->
+<!-- A diagnostic page for test/vscode/port-leak-chrome.sh: makes an image every 50 ms and lets it go.
+     ?kind=svg-unique  an SVG from a new data: address each time
+     ?kind=svg-same    the same SVG data: address each time
+     ?kind=bmp-unique  a BMP from a new data: address each time -->
+<html><head><meta charset="utf-8"><title>0</title></head><body>
+<script>
+var kind = new URLSearchParams(location.search).get('kind') || 'svg-unique', n = 0;
+var svg = function(w){ return 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="1"></svg>'); };
+var bmp = function(w){
+  var rs = (w * 3 + 3) & ~3, sz = 54 + rs, b = new Uint8Array(sz), d = new DataView(b.buffer);
+  b[0] = 66; b[1] = 77; d.setUint32(2, sz, true); d.setUint32(10, 54, true); d.setUint32(14, 40, true); d.setInt32(18, w, true);
+  d.setInt32(22, 1, true); d.setUint16(26, 1, true); d.setUint16(28, 24, true); d.setUint32(34, rs, true);
+  var s = ''; for (var i = 0; i < sz; i++) s += String.fromCharCode(b[i]);
+  return 'data:image/bmp;base64,' + btoa(s);
+};
+setInterval(function(){
+  n++;
+  var w = n % 997 + 1, img = new Image();
+  img.src = kind === 'svg-same' ? svg(1) : kind === 'bmp-unique' ? bmp(w) : svg(w);
+  document.title = String(n);
+}, 50);
+</script></body></html>
