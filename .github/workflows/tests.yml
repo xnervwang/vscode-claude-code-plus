@@ -31,11 +31,20 @@ jobs:
           # The commit-message scan reads the history, and a shallow clone would leave it with almost nothing to read.
           fetch-depth: 0
 
-      # test/with-core.js runs this extension with Agent Plus from a checkout beside this one.
+      # test/with-core.js runs this extension with Agent Plus from a checkout beside this one, at the commit the window
+      # tests are pinned at, so that a change landing on Agent Plus's main cannot turn this red on its own. The daily
+      # window run with the newest upstream is what meets Agent Plus's main (vscode.yml).
+      - name: Read the Agent Plus commit the tests are pinned at
+        id: pin
+        working-directory: vscode-claude-code-plus
+        shell: bash
+        run: echo "commit=$(tr -d '[:space:]' < test/vscode/agent-plus-commit)" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v7
         with:
           repository: xnervwang/vscode-agent-plus
           path: vscode-agent-plus
+          ref: ${{ steps.pin.outputs.commit }}
 
       - uses: actions/setup-node@v7
         with:
