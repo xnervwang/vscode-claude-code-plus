@@ -3790,7 +3790,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       check(await toggle.isEnabled().catch(() => false), 'Agent Plus\'s New bar offers its hourglass for Claude Code');
       await toggle.click();
       const pressed = await until(async () => await toggle.getAttribute('aria-pressed') === 'true', 5000, 200);
-      const side = await sl.evaluate(() => { const b = document.querySelector('.sl-new-half[data-where="sidebar"]'); return b && { disabled: b.disabled || b.getAttribute('aria-disabled') === 'true', title: b.title }; });
+      const side = await sl.evaluate(() => { const b = document.querySelector('.sl-new-half[data-where="sidebar"]'); return b && { disabled: b.disabled || b.getAttribute('aria-disabled') === 'true', title: b.getAttribute('aria-label') || b.title }; });
       check(!!pressed && !!side && side.disabled, 'pressed, it greys out New in sidebar, since Claude Code Plus starts a temporary conversation only in a tab', side);
       const tabsBefore = (await claudeTabs()).length;
       await inTab.click();
