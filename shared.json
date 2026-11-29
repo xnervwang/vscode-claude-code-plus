@@ -1,5 +1,5 @@
 {
-  "core": "e358335f8627e39fd3b158e6280f3fba2e8145d3",
+  "core": "d47342eaf9f5ab25b4c545d1455aa452536556fb",
   "files": [
     {
       "path": "build/sync-shared.js",
@@ -69,7 +69,7 @@
     {
       "path": "src/page/04-plan-bar.js",
       "from": "shared/page/plan-bar.js",
-      "sha256": "505db87726802c3ae0eaa88a6a5543a1952ad6f9cc093f93341c01cd58f00c8f"
+      "sha256": "7be97e89637483e376425817176901385672cb5badbf27cdc1ff1330978fdb95"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/plan_path.py",
@@ -226,7 +226,7 @@
     {
       "path": "claude-plugin/agent-work-plan/skills/supervisor/SKILL.md",
       "from": "shared/plugin/claude/steward-skill.md",
-      "sha256": "1933c4b4b14cadcdbcac85606dc2b3aec20aa453700607ac8644c45f1a7fb397"
+      "sha256": "ce4602635d3de838ec954bf36ca8322be5e3f0fd83267f26de67309e65142063"
     }
   ]
 }
