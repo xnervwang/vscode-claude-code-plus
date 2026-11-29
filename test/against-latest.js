@@ -10,15 +10,17 @@
  * the extension refuses to patch it and says so - but by then the update is already installed and the panel has lost
  * the additions. Run on a schedule against the marketplace, the same check says so before the update arrives.
  *
- * What it cannot see: the in-page script finds elements by class name and test id, and those can change while every
- * edit still matches exactly once. That failure is caught at runtime instead, by the marker the script raises in the
- * panel when it can no longer find any message.
+ * The in-page script finds elements by part of a class name and by test id, and those can change while every edit still
+ * matches exactly once; test/class-names-shape.js looks for each of them in the build's stylesheet and script. A name
+ * that stays but moves to another element is caught at runtime instead, by the marker the script raises in the panel
+ * when it can no longer find any message.
  *
  * Exits 1 when an edit does not match exactly once, when test/reply-shape.js finds a new child in a reply element, when
  * test/todo-gate.js finds the built-in to-do tools on for current models, when test/inbox-shape.js finds the CLI no
  * longer reads a supervisor notice, when test/shell-snapshot-shape.js finds a Bash command no longer starts with a
- * shell snapshot, or when test/send-shape.js finds the panel no longer sends a message the way
- * src/page/91-direct-send.js hands one over; the workflow opens an issue for any of them.
+ * shell snapshot, when test/send-shape.js finds the panel no longer sends a message the way
+ * src/page/91-direct-send.js hands one over, or when test/class-names-shape.js finds a class name part or test id the
+ * page script looks for gone from the panel's bundle; the workflow opens an issue for any of them.
  */
 const fs = require('fs');
 const os = require('os');
@@ -97,12 +99,13 @@ async function fetchPackage(url, dest) {
   console.log(`package is ${(fs.statSync(vsix).size / 1e6).toFixed(1)} MB`);
 
   const cli = path.join(work, 'extension', 'resources', 'native-binary', 'claude');
-  execFileSync('unzip', ['-q', vsix, 'extension/webview/index.js', 'extension/extension.js',
+  execFileSync('unzip', ['-q', vsix, 'extension/webview/index.js', 'extension/webview/index.css', 'extension/extension.js',
     'extension/resources/native-binary/claude', '-d', work], { stdio: ['ignore', 'ignore', 'inherit'] });
 
   const panel = path.join(work, 'extension', 'webview', 'index.js');
+  const panelCss = path.join(work, 'extension', 'webview', 'index.css');
   const host = path.join(work, 'extension', 'extension.js');
-  for (const f of [panel, host, cli]) {
+  for (const f of [panel, panelCss, host, cli]) {
     if (!fs.existsSync(f)) throw new Error(`the package does not contain ${path.relative(work, f)}`);
   }
 
@@ -131,6 +134,11 @@ async function fetchPackage(url, dest) {
   }
   try {
     execFileSync('node', [path.join(__dirname, 'send-shape.js'), panel], { stdio: 'inherit' });
+  } catch (_) {
+    failed = true;
+  }
+  try {
+    execFileSync('node', [path.join(__dirname, 'class-names-shape.js'), panelCss, panel], { stdio: 'inherit' });
   } catch (_) {
     failed = true;
   }

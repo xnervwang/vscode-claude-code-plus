@@ -809,6 +809,39 @@ console.log('\nwhat a reply holds, read from a bundle');
   else bad(`a reply with advice read as "${kinds(advised)}"`);
 }
 
+/* The class name parts and test ids the page script finds Claude Code's elements by (test/class-names-shape.js), looked
+   for in each installed panel's pristine bundle; test/against-latest.js looks for them in the marketplace's build. */
+console.log('\nthe class names and test ids the page script looks for, in Claude Code\'s bundle');
+{
+  const shape = require('./class-names-shape');
+  const want = shape.wanted();
+  if (want.classes.includes('userMessage_') && want.classes.includes('usageButtonV2') && want.testIds.includes('assistant-message')
+      && want.testIds.includes('focus-fold-row') && want.classes.every((c) => !/["'\\\]]/.test(c))) {
+    ok(`the page script looks for ${want.classes.length} class name parts and ${want.testIds.length} test ids, each read out of its selectors`);
+  } else bad(`class name parts and test ids read from the page script: ${JSON.stringify(want)}`);
+  const css = '.userMessage_ab12CD{color:red}/* row_ */ .x .menuButton_ab12CD:hover{}';
+  const js = 'var k={tasks:"tasks_ab12CD"},n=spinnerRow_x,a={"data-testid":"assistant-message"};';
+  const gone = shape.missing(css, js, { classes: ['userMessage_', 'menuButton', 'tasks_', 'row_', 'spinnerRow_'], testIds: ['assistant-message', 'focus-fold-row'] });
+  if (JSON.stringify(gone) === JSON.stringify({ classes: ['row_', 'spinnerRow_'], testIds: ['focus-fold-row'] })) {
+    ok('a class name part counts when a class selector of the stylesheet or a quoted name of the script holds it, not in a comment or a bare name, '
+      + 'and a test id when the script quotes it');
+  } else bad(`what counts as found: ${JSON.stringify(gone)}`);
+  let seen = 0;
+  const adapter = ADAPTERS.find((a) => a.name === 'Claude Code panel');
+  for (const dir of Array.from(new Set(extensionsDirs()))) {
+    for (const install of webview.findInstalls(dir)) {
+      const cssFile = path.join(install, 'webview', 'index.css');
+      const p = adapter ? pristine(adapter.targetFile(install), adapter) : null;
+      if (!fs.existsSync(cssFile) || !p || p.foreign) continue;
+      seen++;
+      const m = shape.missing(fs.readFileSync(cssFile, 'utf8'), p.src, want);
+      if (!m.classes.length && !m.testIds.length) ok(`${path.basename(install)}: every class name part and test id the page script looks for is in the panel's bundle`);
+      else bad(`${path.basename(install)}: gone from the panel's bundle: ${m.classes.concat(m.testIds).join(', ')}`);
+    }
+  }
+  if (!seen) note('no Claude Code install here with its stylesheet to look for the page script\'s class names in');
+}
+
 console.log('\nedits');
 // Bundle paths to check instead of the installed ones. Options are not paths: passing one used to be reported as
 // "no patch target is named --without-version-record", which reads as a broken suite rather than a misread flag.

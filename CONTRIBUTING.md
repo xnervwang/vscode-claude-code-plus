@@ -89,7 +89,7 @@ Claude Code ships roughly once per working weekday. If a release reshapes patche
 
 Run `node test/against-latest.js` to fetch the current marketplace build and check every edit against it. `.github/workflows/upstream-check.yml` runs that check four times a day. It files one issue per build when an edit stops matching or a reply holds a child not seen before, and puts the report in the run summary either way.
 
-These checks cannot catch changes to class names or test ids used by the in-page script. Every edit can still match exactly once while those lookups break. That failure appears at runtime through a marker the script raises in the panel.
+Every edit can still match exactly once while a class name or test id the in-page script looks for is renamed. `test/class-names-shape.js` looks for each of them in the build's stylesheet and script, and both `test/check.js` and `test/against-latest.js` run it. A name that stays but moves to another element still shows only at runtime, through a marker the script raises in the panel.
 
 ## In a real VS Code window
 
