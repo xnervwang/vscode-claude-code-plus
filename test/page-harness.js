@@ -66,29 +66,23 @@ const SETUP = String.raw`
     var RealDate = window.Date;
     window.Date = class extends RealDate { constructor(...a) { super(...a); COUNT.dates++; } };
   })();
-  /* Every request the revision poll starts, and every one it gives up on. With stallProbe the request is never answered,
-     which is what a stalled webview resource looks like to the page; without it the real load goes ahead and only the
-     count is taken, which is how the slower rate for a backgrounded window is measured. */
+  /* Every request for the revision image, and every one given up on. The page reads it with fetch(), which a page opened
+     from a file cannot use, so the answer is made here: the image the run wrote, its width moved by a flip as the
+     extension moves it when it rewrites the live stylesheet. With stallProbe the request is never answered, which is
+     what a stalled webview resource looks like to the page. */
   var PROBES = { made: 0, cancelled: 0 };
   (function(){
-    var Real = window.Image;
-    window.Image = function(){
-      if (CFG.stallProbe) {
-        var el = { onload: null, onerror: null, naturalWidth: 0, naturalHeight: 0 }, src = '';
-        Object.defineProperty(el, 'src', { get: function(){ return src; },
-          set: function(v){ if (v === '') PROBES.cancelled++; else PROBES.made++; src = v; } });
-        return el;
-      }
-      var img = new Real();
-      var d = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
-      Object.defineProperty(img, 'src', { get: function(){ return d.get.call(img); },
-        set: function(v){ if (v === '') PROBES.cancelled++; else PROBES.made++; d.set.call(img, v); } });
-      // The revision the probe reads, moved by a flip as the extension moves it when it rewrites the live stylesheet.
-      if (CFG.flip) {
-        var w = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'naturalWidth');
-        Object.defineProperty(img, 'naturalWidth', { get: function(){ return window.__cceTestRev || w.get.call(img); } });
-      }
-      return img;
+    var real = window.fetch;
+    window.fetch = function(url, init){
+      if (String(url).indexOf('claude-code-extras.rev.svg') === -1) return real.apply(this, arguments);
+      PROBES.made++;
+      var signal = init && init.signal;
+      return new Promise(function(resolve, reject){
+        if (signal) signal.addEventListener('abort', function(){ PROBES.cancelled++; reject(new Error('aborted')); });
+        if (CFG.stallProbe) return;
+        var w = window.__cceTestRev || 1, h = (CFG.efforts && CFG.efforts.height) || 7;
+        resolve(new Response('<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '"></svg>'));
+      });
     };
   })();
   /* What the extension sends every panel when the revision image moves (src/rev-watch.js). */

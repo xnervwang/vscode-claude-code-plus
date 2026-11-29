@@ -132,7 +132,7 @@
     var keep = {};
     if (sheet && sheet.href) keep[sheet.href] = true;
     if (loading && loading.href) keep[loading.href] = true;
-    if (inFlight && inFlight.src) keep[inFlight.src] = true;
+    if (inFlight && inFlight.url) keep[inFlight.url] = true;
     if (typeof effortLink !== 'undefined' && effortLink && effortLink.href) keep[effortLink.href] = true;
     if (typeof effortLoading !== 'undefined' && effortLoading && effortLoading.href) keep[effortLoading.href] = true;
     withCaches(function(cache){
@@ -192,9 +192,13 @@
    * cancelled, so a pile of these can exhaust that budget for every webview of this extension in every window - this
    * poll taking the editor's own panels down with it.
    *
-   * Clearing `src` is what cancels a request that Chromium has not answered, which both returns the permit and lets the
-   * next poll start clean. The handlers are detached first, because clearing `src` fires `error` on some builds and the
-   * poll must not act on the answer to a request it has given up on.
+   * Aborting is what cancels a request that has not been answered, which both returns the permit and lets the next ask
+   * start clean; an answer to a request given up on is not acted on.
+   *
+   * The image is read as text, its two numbers taken from the markup, and never decoded. On macOS, Chromium's renderer
+   * keeps a Mach port for every SVG it decodes from an address it has not decoded before, and every ask here has an
+   * address of its own; at a few asks a minute per panel the renderer that holds every panel reached the system's limit
+   * on ports within hours, and the system killed it, blanking every panel. The same happens in plain Chrome.
    */
   /* probesSent: the requests made so far, which the heartbeat reports (99-sweep.js). */
   var inFlight = null, sentAt = 0, probesSent = 0;
@@ -203,9 +207,12 @@
   var lastProbeUrl = '';
   var drop = function(){
     if (!inFlight) return;
-    inFlight.onload = inFlight.onerror = null;
-    try { inFlight.src = ''; } catch (e) { /* nothing more to do than let it go */ }
+    try { if (inFlight.ctl) inFlight.ctl.abort(); } catch (e) { /* nothing more to do than let it go */ }
     inFlight = null;
+  };
+  var revOf = function(text, attr){
+    var m = new RegExp('\\b' + attr + '="(\\d+)"').exec(String(text || ''));
+    return m ? Number(m[1]) : 0;
   };
   /*
    * When to ask. The extension says when the image has moved (src/rev-watch.js), and the panel asks again when it gets
@@ -242,25 +249,31 @@
     if (!asked && sentAt && now - sentAt < POLL_MS - 250) return;
     asked = false;
     drop();
-    var img = new Image();
+    var req = { ctl: typeof AbortController === 'function' ? new AbortController() : null, url: '' };
     probesSent++;
-    inFlight = img;
+    inFlight = req;
     sentAt = Date.now();
     var done = function(){
-      if (inFlight === img) inFlight = null;
+      if (inFlight === req) inFlight = null;
       if (asked) askSoon(ASK_GAP_MS - (Date.now() - sentAt));
     };
-    img.onload = function(){
-      done();
-      var w = img.naturalWidth;
-      if (w !== lastRev) { var first = lastRev === -1; lastRev = w; if (!first) reloadCss(); }
-      // The height is the efforts' own revision (76-effort.js), carried by the same request.
-      try { effortProbe(img.naturalHeight); } catch (e) {}
-    };
-    img.onerror = done;
     forget(lastProbeUrl);
     lastProbeUrl = base + LIVE_REV + '?t=' + sentAt;
-    img.src = lastProbeUrl;
+    req.url = lastProbeUrl;
+    var answered = function(text){
+      if (inFlight !== req) return;
+      done();
+      var w = revOf(text, 'width');
+      if (!w) return;
+      if (w !== lastRev) { var first = lastRev === -1; lastRev = w; if (!first) reloadCss(); }
+      // The height is the efforts' own revision (76-effort.js), carried by the same request.
+      try { effortProbe(revOf(text, 'height')); } catch (e) {}
+    };
+    try {
+      fetch(lastProbeUrl, req.ctl ? { signal: req.ctl.signal } : undefined)
+        .then(function(r){ return r && r.ok ? r.text() : ''; })
+        .then(answered, function(){ if (inFlight === req) done(); });
+    } catch (e) { done(); }
   };
   /*
    * Held between stylesheet loads. getComputedStyle is a synchronous read that forces style resolution, and while a

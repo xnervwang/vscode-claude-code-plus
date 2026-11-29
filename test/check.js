@@ -126,7 +126,7 @@ const JS_KEYWORDS = new Set(['if', 'for', 'while', 'switch', 'catch', 'function'
 // Everything the page may legitimately reach without declaring it. Adding to this list is the correct fix when a check
 // failure names a real browser or language global; declaring the missing function is the fix for anything else.
 const PAGE_GLOBALS = new Set(['window', 'document', 'console', 'navigator', 'performance', 'localStorage',
-  'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'requestAnimationFrame', 'requestIdleCallback',
+  'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'requestAnimationFrame', 'requestIdleCallback', 'AbortController',
   'getComputedStyle', 'fetch', 'atob', 'btoa', 'encodeURIComponent', 'decodeURIComponent', 'isFinite', 'isNaN',
   'parseInt', 'parseFloat', 'String', 'Number', 'Boolean', 'Array', 'Object', 'JSON', 'Math', 'Date', 'RegExp',
   'Error', 'Map', 'Set', 'WeakMap', 'WeakSet', 'Promise', 'Symbol', 'Image', 'MutationObserver', 'ResizeObserver', 'AudioContext',
@@ -371,6 +371,11 @@ console.log('\nwhat the page costs, in a browser');
         bad('a stalled request piles up others, each holding a service-worker permit: '
           + (stalled.error || `${stalled.probesMade} started, ${stalled.probesCancelled} given up on`));
       }
+      /* On macOS, Chromium keeps a Mach port for every SVG it decodes from a new address, and the renderer that holds the
+         panels was killed at the system's limit; the revision image is read as text instead. */
+      const setup = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '05-page-setup.js'), 'utf8');
+      if (!/new Image\(/.test(setup) && /fetch\(lastProbeUrl/.test(setup)) ok('the panel reads the revision image as text and never decodes it');
+      else bad('the panel decodes the revision image again, which on macOS keeps a port in the renderer for every new address');
       /* Left alone, a panel asks for the revision once when it starts and then only every few minutes. Told the revision
          moved, it asks at once, and asks once more a second later for anything told while that request was out, so a
          burst of telling costs two requests and a lone telling one. */
@@ -1684,7 +1689,7 @@ console.log('\nreply efforts');
 
   /* The page learns of a change from the request it already makes: no timer and no image of its own. */
   const setup = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '05-page-setup.js'), 'utf8');
-  if (!/setInterval|setTimeout|new Image/.test(fragment) && setup.includes('effortProbe(img.naturalHeight)')) {
+  if (!/setInterval|setTimeout|new Image/.test(fragment) && setup.includes("effortProbe(revOf(text, 'height'))")) {
     ok('the efforts ride the revision probe the page already runs, with no request of their own');
   } else bad('the effort code polls on its own, or the revision probe no longer hands it the height');
 }
