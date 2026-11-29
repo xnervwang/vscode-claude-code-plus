@@ -133,7 +133,7 @@ const PAGE_GLOBALS = new Set(['window', 'document', 'console', 'navigator', 'per
   'structuredClone', 'queueMicrotask', 'Uint8Array', 'Uint16Array', 'Float32Array', 'ArrayBuffer', 'acquireVsCodeApi']);
 
 /* Comments and string literals have to go first, or the scan reports the prose and the CSS: `content:attr(...)` and
-   `rgba(...)` and `var(--vscode-…)` are stylesheet text, and a sentence like "call __cceStats() any time" is a hint
+   `rgba(...)` and `var(--vscode-…)` are stylesheet text, and a sentence like "call __ccpStats() any time" is a hint
    printed to a console. Comments are stripped before strings so an apostrophe in English prose cannot open a string
    and swallow the code after it. */
 function stripCommentsAndStrings(src) {
@@ -247,6 +247,8 @@ console.log('\nwhat the page costs, in a browser');
         ok('the stand-in panel brings up the view button and the Focus view button');
       } else bad('the stand-in panel did not reach the code under test: '
         + JSON.stringify(runs.map(([what, r]) => [what, r.viewButton, r.focusButton])));
+      if (runs.every(([, r]) => r.alias)) ok('the page keeps __cceStats(), the name from before the rename, beside __ccpStats()');
+      else bad('the page has no __cceStats() beside __ccpStats()');
       /* The button is only a control for Claude Code's Focus view, so what it says has to come from there, and a press has
          to go there - nothing of its own to fall out of step with another page. */
       if (/^Focus view is on/.test(short.focusLabel) && /^Showing thinking and tool calls/.test(off.focusLabel)) {
@@ -6979,6 +6981,11 @@ console.log('\nnames the rename leaves alone');
 {
   const pi = require('../src/plugin-install');
   const src = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  /* The lines the page prints to its devtools console are read by people, not matched by anything, so they carry the
+     new name. */
+  const sweep = src('src/page/99-sweep.js');
+  if (/\[claude-code-plus\] /.test(sweep) && !/\[claude-code-extras\]/.test(sweep)) ok('the page\'s console lines start with [claude-code-plus]');
+  else bad('src/page/99-sweep.js still prints [claude-code-extras]');
   const wv = src('src/webview.js'), hs = src('src/host.js'), ext = src('extension.js');
   const market = JSON.parse(src('claude-plugin/.claude-plugin/marketplace.json'));
   const checks = [
@@ -6988,7 +6995,6 @@ console.log('\nnames the rename leaves alone');
       && /const TMP_SUFFIX = '\.claude-code-extras-host\.tmp';/.test(hs) && /const TMP_TAG = '\.claude-code-extras-webview';/.test(wv)],
     ['the files written beside the panel', /const LIVE_CSS = 'claude-code-extras\.css';/.test(wv) && /const LIVE_REV = 'claude-code-extras\.rev\.svg';/.test(wv)
       && webview.EFFORT_PREFIX === 'claude-code-extras.effort.' && /var OURS = '\/webview\/claude-code-extras\.';/.test(src('src/page/05-page-setup.js'))],
-    ['the page\'s console tag', /\[claude-code-extras\] /.test(src('src/page/99-sweep.js'))],
     ['the marketplace, the plugin and the plan directory', pi.MARKETPLACE === 'claude-code-extras' && market.name === 'claude-code-extras'
       && pi.PLUGIN === 'agent-work-plan' && pi.DATA_DIR === 'agent-work-plan-claude-code-extras'
       && /"agent-work-plan-claude-code-extras"\)/.test(planPathSource())],

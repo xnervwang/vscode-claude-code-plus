@@ -330,7 +330,7 @@
     if (s.total > stats.max) { stats.max = s.total; stats.worst = s; }
     if (s.total > SLOW_MS && clock() - lastMoan > QUIET_MS) {
       lastMoan = clock();
-      try { console.warn('[claude-code-extras] slow sweep ' + Math.round(s.total) + 'ms - ' + where(s)); } catch (e) {}
+      try { console.warn('[claude-code-plus] slow sweep ' + Math.round(s.total) + 'ms - ' + where(s)); } catch (e) {}
     }
   };
   /** The phases of one sweep, worst first, so the line names its own culprit. */
@@ -344,11 +344,12 @@
     return bits.join('; ');
   };
   /*
-   * Printed on demand from the panel's devtools console: __cceStats(). The one-line startup report cannot answer
+   * Printed on demand from the panel's devtools console: __ccpStats(), or __cceStats(), its name from before the
+   * extension was renamed, which says to use the new one. The one-line startup report cannot answer
    * "where is the time going" for a conversation that is already open, and this is the only channel a page script
    * has - it has no file system, and the channel to the extension side runs one way.
    */
-  window.__cceStats = function() {
+  window.__ccpStats = function() {
     try {
       var up = clock() - T0, rows = [];
       for (var i = 0; i < PHASES.length; i++) {
@@ -356,7 +357,7 @@
         rows.push('  ' + LEGEND[k] + ': ' + Math.round(stats.sum_[k] || 0) + 'ms total, worst sweep '
                   + Math.round(stats.max_[k] || 0) + 'ms');
       }
-      console.log('[claude-code-extras] ' + stats.n + ' sweeps over ' + (up / 1000).toFixed(1) + 's of panel life\n'
+      console.log('[claude-code-plus] ' + stats.n + ' sweeps over ' + (up / 1000).toFixed(1) + 's of panel life\n'
         + '  main thread spent in them: ' + Math.round(stats.sum) + 'ms ('
         + (stats.sum / Math.max(1, up) * 100).toFixed(1) + '% of that time)\n'
         + '  slowest single sweep: ' + Math.round(stats.max) + 'ms\n'
@@ -366,6 +367,10 @@
         + (stats.worst ? '\n  slowest sweep: ' + where(stats.worst) : ''));
       return stats;
     } catch (e) { return null; }
+  };
+  window.__cceStats = function() {
+    try { console.log('[claude-code-plus] __cceStats() is the old name of __ccpStats(); call __ccpStats() from now on.'); } catch (e) {}
+    return window.__ccpStats();
   };
   var run = function(){
     queued = false; last = Date.now();
@@ -550,9 +555,9 @@
         'first sweep ' + Math.round(firstSweepMs) + 'ms over ' + sweptElements + ' elements'];
       if (css !== undefined) bits.push('stylesheet ' + css + 'ms');
       if (rev !== undefined) bits.push('revision probe ' + rev + 'ms');
-      console.log('[claude-code-extras] ' + bits.join(' | ')
+      console.log('[claude-code-plus] ' + bits.join(' | ')
         + '\n  first sweep: ' + (stats.last ? where(stats.last) : 'nothing on the page yet')
-        + '\n  call __cceStats() at any time for where the sweeps have spent the main thread since.');
+        + '\n  call __ccpStats() at any time for where the sweeps have spent the main thread since.');
     } catch (e) {}
   };
 
