@@ -1720,8 +1720,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const listWaiting = await until(async () => { const d = await listDot(tab0); return d && d.dot === 'red' && d; }, 10000, 500);
       check(!!listWaiting, 'and in Agent Plus\'s session list its logo has the red dot too', await listDot(tab0));
       /* The conversation in front of the window that has the focus is the one the user is looking at, so Agent Plus
-         neither tells of it nor counts it. Checked only after Agent Plus has written that it sees the conversation
-         waiting in front. */
+         shows no notice of it, but its count still has it once. Checked only after Agent Plus has written that it sees
+         the conversation waiting in front. */
       const inSight = await until(() => { const a = attentionOf(tab0.id); return a && a.activity === 'waiting' && a.front && a; }, 20000, 300);
       const quiet = inSight ? await noticesWithin(tab0) : null;
       const seen = inSight ? await needCount() : null;
@@ -2765,7 +2765,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         check(!!await until(() => !(attentionOf(tab0.id) || {}).unseen, 20000, 300), 'and once the tab is in front, Agent Plus clears the reply\'s unread mark', attentionOf(tab0.id));
         await setNotify('finished', null);
 
-        /* A choice box with the tab in front of the focused window: the dot turns red, and Agent Plus shows nothing. */
+        /* A choice box with the tab in front of the focused window: the dot turns red, and Agent Plus shows no notice
+           but counts the conversation once. */
         const before = model.seen.length;
         await conv.locator('[contenteditable][role="textbox"]').first().click();
         await page.keyboard.type(`Please ${ASK_FOR_CHOICE}.`);
