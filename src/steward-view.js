@@ -425,6 +425,9 @@ function shell(list, nonce) {
   .eyes:hover .pop, .eyes:focus-within .pop { display: flex; }
   .eyes .pop a { color: var(--vscode-textLink-foreground); text-decoration: none; }
   .box input:disabled, .ghead[data-why] input:disabled, .every[data-why] input:disabled { opacity: 0.4; }
+  /* On a light theme the browser draws a disabled box almost white, and fading it as on a dark theme leaves it nearly
+     invisible; it is darkened there instead, which keeps it grey and its tick visible. */
+  :is(body.vscode-light, body.vscode-high-contrast-light) :is(.box, .ghead[data-why], .every[data-why]) input:disabled { opacity: 1; filter: brightness(0.8); }
   ul { list-style: none; margin: 0; padding: 0; }
   .row { display: flex; align-items: center; gap: 6px; padding: 2px 0; white-space: nowrap; }
   .row:not(.managed) { opacity: 0.7; }

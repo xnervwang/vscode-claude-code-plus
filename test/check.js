@@ -15789,6 +15789,18 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
     } else bad(`supervisor rows ${JSON.stringify(rows)}, dots ${JSON.stringify(dots)}, envelopes ${envs}, long title kept apart ${cut}`);
   }
 
+  /* On a light theme a greyed box in the Supervisor panel is darkened rather than faded, which there would leave it
+     almost white on white. */
+  {
+    const shell = require('../src/steward-view').shell('', 'n');
+    const light = /:is\(body\.vscode-light, body\.vscode-high-contrast-light\) :is\(\.box, \.ghead\[data-why\], \.every\[data-why\]\) input:disabled \{([^}]*)\}/.exec(shell);
+    const dark = /\.box input:disabled, \.ghead\[data-why\] input:disabled, \.every\[data-why\] input:disabled \{ opacity: 0\.4; \}/.test(shell);
+    if (light && /opacity: 1;/.test(light[1]) && /filter: brightness\(0\.\d+\)/.test(light[1]) && dark
+        && shell.indexOf(light[0]) > shell.search(/\.box input:disabled, /)) {
+      ok('a greyed box in the Supervisor panel is faded on a dark theme and darkened on a light one, where fading leaves it almost invisible');
+    } else bad(`greyed box rules: light ${light && light[1]}, dark ${dark}`);
+  }
+
   /* A supervisor hears that a conversation finished only once it has stayed stopped; a turn ending with background work
      left running counts, and so does that work ending. */
   {

@@ -1753,7 +1753,8 @@ const STEPS = [
       {
         name: `steward-eye${sfx}`, features,
         expect: `The Supervisor panel at the bottom, in a ${tone} theme, for the demo conversation in front. The header line reads "Managed by", the demo `
-          + 'conversation\'s title with one crown after it, then ": 1, 1 observed". The row of "' + LEADER + '" has a greyed box and says "a supervisor" '
+          + 'conversation\'s title with one crown after it, then ": 1, 1 observed". The row of "' + LEADER + '" has a greyed box, plainly visible '
+          + 'against the panel\'s background yet fainter than the ticked box below it, and says "a supervisor" '
           + 'after its title. The row of "' + LED + '" is ticked; right after its box, before its dot and title, it reads "Observer" in small green '
           + 'text, easy to read on this theme; further along, just before the time, it has a small button "Lead it from here"; and at its far right end, after the time, stands a small '
           + 'eye with the number 1 beside it, drawn in a lighter grey than the row\'s text and about as tall as the text. The button has a thin border '
