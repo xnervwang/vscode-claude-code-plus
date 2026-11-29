@@ -12123,9 +12123,11 @@ console.log('\nthe Supervisor panel');
     {
       const counts = skill.indexOf('\n## What counts as the user\'s own words\n'), each = skill.indexOf('\n## Each message from the user\n');
       const first = counts > 0 ? skill.slice(counts).split('\n')[3] : '';
+      /* A handoff notice elsewhere in the skill may say it approves nothing; this section may not say it of any message. */
       if (counts > 0 && counts < each && first.startsWith('A message you send with `steward-relay.py` is the user\'s own message in that conversation.')
-          && !/approves nothing/.test(skill)) {
-        ok('the supervisor skill says what counts as the user\'s own words before it says how to pass a message on, and starts with a message sent with steward-relay.py');
+          && !/approves nothing/.test(skill.slice(counts, each))) {
+        ok('the supervisor skill says what counts as the user\'s own words before it says how to pass a message on, starts with a message '
+          + 'sent with steward-relay.py, and does not say there that any message approves nothing');
       } else bad(`the supervisor skill's section on the user's own words: ${JSON.stringify([counts, each, first])}`);
     }
 
