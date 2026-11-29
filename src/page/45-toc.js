@@ -430,7 +430,7 @@
       PROMPT_EL = []; SIG = '';
       return;
     }
-    var texts = [], nodes = [], whens = [];
+    var texts = [], nodes = [], whens = [], sups = [];
     for (var i = 0; i < items.length; i++) {
       var t = items[i].text;
       if (!t) continue;
@@ -439,7 +439,7 @@
       var when = items[i].when;
       if (typeof when !== 'string') when = items[i].when = fmt(items[i].ts);
       /* Landing goes to where the message starts, which is not always the block the text was read from. */
-      texts.push(t); nodes.push(items[i].top || items[i].node); whens.push(when);
+      texts.push(t); nodes.push(items[i].top || items[i].node); whens.push(when); sups.push(!!items[i].sup);
     }
     if (!texts.length) {
       if (RAILBOX) RAILBOX.style.display = 'none';
@@ -499,7 +499,7 @@
     };
     for (var j = 0; j < texts.length; j++) {
       placeMarks(j);
-      (function(node, text, when){
+      (function(node, text, when, sup){
         var row = document.createElement('div');
         var s = row.style;
         s.padding = '4px 10px'; s.cursor = 'pointer';
@@ -512,7 +512,13 @@
           at.textContent = when;
           row.appendChild(at);
         }
-        row.appendChild(document.createTextNode((when ? '  ' : '') + (text.length > 44 ? text.slice(0, 44) + String.fromCharCode(8230) : text)));
+        var shown = text.length > 44 ? text.slice(0, 44) + String.fromCharCode(8230) : text;
+        // A supervisor's message has the badge's compass in front of its text (97-supervisor-rows.js).
+        if (sup && typeof supIconEl === 'function') {
+          if (when) row.appendChild(document.createTextNode('  '));
+          row.appendChild(supIconEl());
+          row.appendChild(document.createTextNode(shown));
+        } else row.appendChild(document.createTextNode((when ? '  ' : '') + shown));
         row.addEventListener('mouseenter', function(){
           row.style.background = 'var(--vscode-list-hoverBackground, rgba(255,255,255,0.08))';
           showTip(row, (when ? when + String.fromCharCode(10) : '') + text.slice(0, 220));
@@ -529,7 +535,7 @@
         });
         PLIST.appendChild(row);
         ROWS.push({ row: row, hay: (when + ' ' + text).toLowerCase() });
-      })(nodes[j], texts[j], whens[j]);
+      })(nodes[j], texts[j], whens[j], sups[j]);
     }
     placeMarks(texts.length);
     applyFilter();

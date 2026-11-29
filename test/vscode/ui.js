@@ -1569,20 +1569,29 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const sheet = document.querySelector('style[data-cce-sup]');
         return { steward: h.getAttribute('data-cce-sup-head'), lang: sheet ? sheet.getAttribute('data-cce-sup-lang') : null, full: said('data-cce-sup-full'),
           short: said('data-cce-sup-short'), open: said('data-cce-sup-open'), href: h.querySelector('[data-cce-sup-open]').getAttribute('href'), text: row.innerText,
-          stamp: h.hasAttribute('data-cce-ts'), bar: getComputedStyle(row).borderLeftColor, shaded: hl ? [...hl].map((r) => r.toString()) : [] };
+          stamp: h.hasAttribute('data-cce-ts'), bar: getComputedStyle(row).borderLeftColor, shaded: hl ? [...hl].map((r) => r.toString()) : [],
+          icon: (() => {
+            const i = h.querySelector('[data-cce-sup-badge] > svg[data-cce-sup-icon]');
+            if (!i) return null;
+            const r = i.getBoundingClientRect();
+            return { first: i === i.parentElement.firstElementChild, w: Math.round(r.width), h: Math.round(r.height), stroke: getComputedStyle(i).stroke,
+              color: getComputedStyle(i.parentElement).color };
+          })() };
       }).catch(() => null);
       const en = await until(async () => { const b = await badgeOf(); return b && b.stamp && b.shaded.length && b; }, 30000, 500) || await badgeOf();
-      check(!!en && en.steward === lead.id && en.lang === 'en' && en.full === `\u{1F9ED} Instruction from supervisor ${lead.title}` && en.open === 'Open supervisor ↗'
+      check(!!en && en.steward === lead.id && en.lang === 'en' && en.full === `Instruction from supervisor ${lead.title}` && en.open === 'Open the supervisor ↗'
+        && !!en.icon && en.icon.first && en.icon.w >= 8 && en.icon.w <= 20 && en.icon.w === en.icon.h && en.icon.stroke === en.icon.color
         && en.href === `vscode://xnervwang.claude-code-plus/open?session=${lead.id}&source=claude-code` && !en.text.includes('Sent by the supervisor')
         && en.text.includes('Check the retry delay once more.') && en.stamp && en.bar === 'rgb(192, 132, 252)'
         && JSON.stringify(en.shaded) === JSON.stringify(['Look at the cache first. (the supervisor\'s arrangement)']),
-      'the panel draws a badge naming the supervisor in place of its line, in English as VS Code\'s display language is English here; the time comes first, the bar is purple and the supervisor\'s own sentence is shaded', en);
+      'the panel draws a badge naming the supervisor in place of its line, in English as VS Code\'s display language is English here, behind a drawn compass in the badge\'s text colour; '
+        + 'the time comes first, the bar is purple and the supervisor\'s own sentence is shaded', en);
       await shot('supervisor-badge-english');
       const setLang = (v) => call(`await vscode.workspace.getConfiguration('claudeCodePlus').update('supervisorBadgeLanguage', arg === null ? undefined : arg, vscode.ConfigurationTarget.Global); return true;`, v);
       try {
         await setLang('chinese');
         const zh = await until(async () => { const b = await badgeOf(); return b && b.lang === 'zh' && b; }, 20000, 500);
-        check(!!zh && zh.full === `\u{1F9ED} 主管「${lead.title}」的指示` && zh.open === '打开主管对话 ↗',
+        check(!!zh && zh.full === `主管「${lead.title}」的指示` && zh.open === '打开主管对话 ↗',
           'with claudeCodePlus.supervisorBadgeLanguage set to chinese the badge is in Chinese at once', zh || await badgeOf());
         await shot('supervisor-badge-chinese');
       } finally { await setLang(null); }

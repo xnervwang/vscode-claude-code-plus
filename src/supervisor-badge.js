@@ -19,7 +19,7 @@ const CHOICES = ['auto', 'chinese', 'english'];
 const FOLD_SETTING = 'longSupervisorMessages';
 const FOLD_CHOICES = ['fold', 'showAll'];
 const SENT = 'Instruction from supervisor {0}';
-const OPEN = 'Open supervisor';
+const OPEN = 'Open the supervisor';
 /* The l10n keys of the badge's words. */
 const KEYS = [SENT, OPEN];
 const L10N_DIR = path.join(__dirname, 'l10n');

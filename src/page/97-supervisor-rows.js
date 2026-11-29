@@ -29,8 +29,29 @@
   var SUP_MARK = new RegExp('[(\\uff08]\\s*(?:\\u4e3b\\u7ba1(?:\\u7684\\u5b89\\u6392|\\u67e5\\u5230\\u7684)'
     + '|the supervisor[\\u0027\\u2019]s (?:arrangement|findings?)|what the supervisor found)\\s*[)\\uff09]', 'gi');
   var SUP_STOP = /[\u3002\uff01\uff1f!?\n]/;
-  var SUP_EN = { sent: 'Instruction from supervisor {0}', open: 'Open supervisor' };
-  var SUP_COMPASS = '\ud83e\udded ', SUP_ARROW = ' \u2197';
+  var SUP_EN = { sent: 'Instruction from supervisor {0}', open: 'Open the supervisor' };
+  var SUP_ARROW = ' \u2197';
+  /* The compass in front of the badge's words, drawn rather than an emoji, which a system without an emoji font shows
+     as a box. Its colour is the text's (currentColor), so it follows the badge in every theme. */
+  var SUP_ICON_RING = { cx: '8', cy: '8', r: '6.5' }, SUP_ICON_NEEDLE = 'M10.9 5.1 9.1 9.1 5.1 10.9 6.9 6.9Z';
+  /* The compass as the panel's element, from its element function `h`; stroke and fill come from the stylesheet. */
+  var supIcon = function(h){
+    return h('svg', { 'data-cce-sup-icon': '', viewBox: '0 0 16 16', 'aria-hidden': 'true', children: [
+      h('circle', SUP_ICON_RING, 'ring'), h('path', { d: SUP_ICON_NEEDLE }, 'needle')] }, 'icon');
+  };
+  /* The same compass as a DOM element, for the list of your messages (45-toc.js). SVG_NS is 87-focus-view.js's. */
+  var supIconEl = function(){
+    var s = document.createElementNS(SVG_NS, 'svg'), attrs = { viewBox: '0 0 16 16', width: '1em', height: '1em', fill: 'none',
+      stroke: 'currentColor', 'stroke-width': '1.4', 'aria-hidden': 'true' };
+    for (var k in attrs) s.setAttribute(k, attrs[k]);
+    s.style.verticalAlign = '-0.15em'; s.style.flex = 'none'; s.style.marginInlineEnd = '.35em';
+    var c = document.createElementNS(SVG_NS, 'circle');
+    for (var r in SUP_ICON_RING) c.setAttribute(r, SUP_ICON_RING[r]);
+    var p = document.createElementNS(SVG_NS, 'path');
+    p.setAttribute('d', SUP_ICON_NEEDLE); p.setAttribute('fill', 'currentColor'); p.setAttribute('stroke', 'none');
+    s.appendChild(c); s.appendChild(p);
+    return s;
+  };
   var supWeak = function(){ return typeof WeakMap === 'function' ? new WeakMap() : null; };
   var supInfos = supWeak(), supBodies = supWeak(), supMarks = supWeak();
   /* { steward, title, rest } for a block that starts with the line, or null. */
@@ -90,8 +111,8 @@
   var supQuote = function(t){ return '"' + String(t).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\a ') + '"'; };
   var supWordsCss = function(lang){
     var t = supTemplate(lang), cut = t.sent.split('{0}');
-    return SUP_IN + '[data-cce-sup-full]::before{content:' + supQuote(SUP_COMPASS + cut[0]) + ' attr(data-cce-sup-name) ' + supQuote(cut.slice(1).join('')) + ';}'
-      + SUP_IN + '[data-cce-sup-short]::before{content:' + supQuote(SUP_COMPASS) + ' attr(data-cce-sup-name);}'
+    return SUP_IN + '[data-cce-sup-full]::before{content:' + supQuote(cut[0]) + ' attr(data-cce-sup-name) ' + supQuote(cut.slice(1).join('')) + ';}'
+      + SUP_IN + '[data-cce-sup-short]::before{content:attr(data-cce-sup-name);}'
       + SUP_IN + '[data-cce-sup-open]::before{content:' + supQuote(t.open + SUP_ARROW) + ';}';
   };
 
@@ -111,6 +132,9 @@
       + 'color:#e9d5ff !important;font-size:.9em;line-height:1.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'
       + 'text-decoration:none !important;cursor:pointer;}',
     SUP_IN + '[data-cce-sup-short]{display:none;}',
+    SUP_IN + '[data-cce-sup-icon]{display:inline-block;width:1em;height:1em;vertical-align:-0.15em;flex:none;margin-inline-end:.35em;'
+      + 'fill:none;stroke:currentColor;stroke-width:1.4;}',
+    SUP_IN + '[data-cce-sup-icon] path{fill:currentColor;stroke:none;}',
     SUP_IN + '[data-cce-sup-open]{flex:none;color:#a78bfa !important;font-size:.85em;text-decoration:underline;cursor:pointer;white-space:nowrap;}',
     'body.vscode-light ' + SUP_IN + '[data-cce-sup-badge]{background:#ede9fe;border-color:#7c3aed;color:#5b21b6 !important;}',
     'body.vscode-light ' + SUP_IN + '[data-cce-sup-open]{color:#6d28d9 !important;}',
@@ -158,6 +182,7 @@
       /* The badge opens the supervisor too, which is the only way to open it while a narrow panel hides the link. */
       return h('div', { 'data-cce-sup-head': info.steward, children: [
         h('a', { 'data-cce-sup-badge': '', role: 'button', href: href, children: [
+          supIcon(h),
           h('span', { 'data-cce-sup-full': '', 'data-cce-sup-name': name }, 'full'),
           h('span', { 'data-cce-sup-short': '', 'data-cce-sup-name': name }, 'short')] }, 'badge'),
         h('a', { 'data-cce-sup-open': '', role: 'button', href: href }, 'open')] });
@@ -173,13 +198,13 @@
     var h = b && b.firstElementChild;
     return h && h.hasAttribute && h.hasAttribute('data-cce-sup-head') ? h : null;
   };
-  /* For the list of your messages: the message's text after its badge row, behind the compass. */
+  /* For the list of your messages: the message's text after its badge row. The list draws the compass in front of it
+     (45-toc.js). */
   var supRowText = function(b, live){
     var h = supHeadOf(b);
     if (!h) return '';
     var all = textOf(b, live), head = String(h.textContent || '').replace(/\s+/g, ' ').trim();
-    var rest = all.indexOf(head) === 0 ? all.slice(head.length).trim() : all;
-    return SUP_COMPASS + rest;
+    return all.indexOf(head) === 0 ? all.slice(head.length).trim() : all;
   };
 
   /* [start, end] of each sentence in `text` that the supervisor marked as its own, the mark and one stop after it

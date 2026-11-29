@@ -16937,7 +16937,9 @@ let supervisorSends = Promise.resolve();
     const name = find(h, 'data-cce-sup-full').props['data-cce-sup-name'];
     return { lang: style.attrs['data-cce-sup-lang'], steward: h.props['data-cce-sup-head'], full: generated(style.textContent, 'full', name),
       short: generated(style.textContent, 'short', find(h, 'data-cce-sup-short').props['data-cce-sup-name']), open: generated(style.textContent, 'open', ''),
-      href: find(h, 'data-cce-sup-open').props.href, badgeHref: find(h, 'data-cce-sup-badge').props.href };
+      href: find(h, 'data-cce-sup-open').props.href, badgeHref: find(h, 'data-cce-sup-badge').props.href,
+      icon: (() => { const i = find(h, 'data-cce-sup-icon'), b = find(h, 'data-cce-sup-badge');
+        return i && { type: i.type, props: i.props, first: [].concat(b.props.children || [])[0] === i, parts: [].concat(i.props.children || []).map((c) => c.type) }; })() };
   };
   const zhTyped = ['这个徽章的颜色不对，改一下', '然后跑一下测试'];
   const enTyped = ['please make the badge purple', 'then run the window tests again'];
@@ -16952,15 +16954,18 @@ let supervisorSends = Promise.resolve();
     oldSheet: drawn({ live: false, browser: 'zh-CN' }),
     noWords: drawn({ noWords: true, ui: 'zh-cn' }),
   };
-  const zhFull = '🧭 主管「Multi lead」的指示', enFull = '🧭 Instruction from supervisor Multi lead';
-  const exp = { zh: [zhFull, '打开主管对话 ↗'], en: [enFull, 'Open supervisor ↗'], zhTypedEnUi: [enFull], enTypedZhUi: [zhFull], setEn: [enFull], setZh: [zhFull],
-    tw: ['🧭 主管「Multi lead」的指示', '打開主管對話 ↗'], oldSheet: [enFull], noWords: [enFull] };
+  const zhFull = '主管「Multi lead」的指示', enFull = 'Instruction from supervisor Multi lead';
+  const exp = { zh: [zhFull, '打开主管对话 ↗'], en: [enFull, 'Open the supervisor ↗'], zhTypedEnUi: [enFull], enTypedZhUi: [zhFull], setEn: [enFull], setZh: [zhFull],
+    tw: ['主管「Multi lead」的指示', '打開主管對話 ↗'], oldSheet: [enFull], noWords: [enFull] };
   const off = Object.keys(exp).filter((k) => !cases[k] || cases[k].full !== exp[k][0] || (exp[k][1] && cases[k].open !== exp[k][1]));
-  if (!off.length && cases.zh.short === '🧭 Multi lead' && cases.zh.steward === 'aca6238e-6640-4377-beec-cf1363596a9d'
+  if (!off.length && cases.zh.short === 'Multi lead' && cases.zh.steward === 'aca6238e-6640-4377-beec-cf1363596a9d'
+      && cases.zh.icon && cases.zh.icon.type === 'svg' && cases.zh.icon.props.viewBox === '0 0 16 16' && cases.zh.icon.first
+      && JSON.stringify(cases.zh.icon.parts) === '["circle","path"]' && !/\\ud83e\\udded/.test(read('97-supervisor-rows.js'))
       && cases.zh.href === 'vscode://xnervwang.claude-code-plus/open?session=aca6238e-6640-4377-beec-cf1363596a9d&source=claude-code' && cases.zh.badgeHref === cases.zh.href && cases.zh.lang === 'zh' && cases.en.lang === 'en') {
     ok('the badge reads Instruction from supervisor <title> in VS Code\'s display language, whatever the user writes in the conversation, unless the setting '
       + 'names another; it is in traditional Chinese with a traditional display language and in English when the stylesheet has no words; the words are '
-      + 'the page\'s own generated content; the link and the badge open the supervisor through Agent Plus; in a narrow panel the badge is the title alone');
+      + 'the page\'s own generated content, after a drawn compass rather than an emoji; the link and the badge open the supervisor through Agent Plus; in a narrow panel '
+      + 'the badge is the compass and the title alone');
   } else bad(`the badge's words: ${JSON.stringify({ off, cases })}`);
   /* A long message: while the setting says to show it all, the page's stylesheet lifts the fold on a supervisor's
      message and hides the cover and Show more; otherwise it leaves the panel's fold alone. */
@@ -17028,8 +17033,9 @@ let supervisorSends = Promise.resolve();
   const sweepSrc = read('99-sweep.js');
   if (/marksFollowSwitches\(\);\s*try \{ supSweep\(bubbles\); \} catch \(e\) \{\}\s*if \(!isOn\(\)\) \{ sweep\(\); return; \}/.test(sweepSrc)
       && sweepSrc.includes('var badge = supHeadOf(b);\n        set(badge || b, row.mark, !!badge);')
-      && sweepSrc.includes('var line = supRowText(b, b === lastBubble) || textOf(b, b === lastBubble);')) {
-    ok('each sweep shades the supervisor\'s sentences and redraws badges in a new language with the marks off too; the time goes on the badge\'s row, and the list of your messages shows the text that follows the supervisor\'s line');
+      && sweepSrc.includes('var sup = !!supHeadOf(b), line = sup ? supRowText(b, b === lastBubble) : textOf(b, b === lastBubble);')
+      && read('45-toc.js').includes("if (sup && typeof supIconEl === 'function') {")) {
+    ok('each sweep shades the supervisor\'s sentences and redraws badges in a new language with the marks off too; the time goes on the badge\'s row, and the list of your messages shows the text that follows the supervisor\'s line, behind the drawn compass');
   } else bad('99-sweep.js does not reach the supervisor rows as expected');
 }
 

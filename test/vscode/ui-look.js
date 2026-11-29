@@ -1504,10 +1504,10 @@ const STEPS = [
       + 'the demo conversation "CSV export and budgets", passed on the last message from you. Both the relayed message and your '
       + 'own messages have a bar down the left edge and a faint tint across the message. The relayed message uses purple for '
       + 'both; your own messages use blue. The two tints are about equally strong, and the text is easy to read on both. The '
-      + 'relayed message\'s first row shows the time on the left, then a rounded purple badge with a compass emoji followed by '
-      + '"Instruction from supervisor CSV export and budgets", then an underlined "Open supervisor" with an arrow pointing up '
-      + 'and right, all three on one row. If the title is too long for the row, the badge is cut short with an ellipsis. The compass may '
-      + 'appear as a box if no emoji font is installed. The opening line "Sent by the supervisor ..." is not shown. Below '
+      + 'relayed message\'s first row shows the time on the left, then a rounded purple badge with a small drawn compass (a circle with a needle across it) in the badge\'s text colour, followed by '
+      + '"Instruction from supervisor CSV export and budgets", then an underlined "Open the supervisor" with an arrow pointing up '
+      + 'and right, all three on one row. If the title is too long for the row, the badge is cut short with an ellipsis. '
+      + 'The opening line "Sent by the supervisor ..." is not shown. Below '
       + 'that: "Please check the export query once more, then stop." and then "Compare it with the archived rows first. (the '
       + 'supervisor\'s arrangement)" on a slightly lighter purple shade of its own. Nothing overlaps or is cut off; the fake '
       + 'model\'s reply follows.',
@@ -1538,7 +1538,7 @@ const STEPS = [
   {
     name: 'steward-relayed-chinese', features: ['supervisor-badge'],
     expect: 'The same conversation and message, with claudeCodePlus.supervisorBadgeLanguage set to chinese: the badge now reads '
-      + 'the compass emoji, then the Chinese word for supervisor, the title "CSV export and budgets" inside Chinese corner brackets, and the Chinese for '
+      + 'the drawn compass, then the Chinese word for supervisor, the title "CSV export and budgets" inside Chinese corner brackets, and the Chinese for '
       + '"instruction"; the link beside it is the Chinese for "open the supervisor conversation", with the arrow. The supervisor\'s title is unchanged; '
       + 'the message text below is still in English. The time, the badge and the link stay on one row; a badge too long for it ends '
       + 'in an ellipsis. On a machine without a Chinese font the Chinese characters are drawn as boxes; then judge only that they '
@@ -1559,7 +1559,7 @@ const STEPS = [
   {
     name: 'steward-relayed-narrow', features: ['supervisor-badge', 'narrow-panel'],
     expect: 'The same conversation in a narrow editor, about 400 px wide. The supervisor\'s message keeps its purple bar and tint; '
-      + 'its badge is shortened to the compass emoji and "CSV export and budgets" after the time, and the "Open supervisor" link is not shown. '
+      + 'its badge is shortened to the drawn compass and "CSV export and budgets" after the time, and the "Open the supervisor" link is not shown. '
       + 'The message text wraps inside the panel and nothing is cut off at the right edge.',
     unchanged: 'The side bar shows the same view as before, only wider.',
     act: async (d) => {
@@ -1576,7 +1576,7 @@ const STEPS = [
     name: 'steward-relayed-light', features: ['supervisor-badge', 'light-theme'],
     expect: 'The editor is back at its usual width and shows the same conversation in the light theme. The supervisor\'s '
       + 'message has a darker purple bar and a very faint purple tint on the white background; the badge is pale purple '
-      + 'with dark purple text, the "Open supervisor" link dark purple, and the supervisor\'s marked sentence a slightly '
+      + 'with dark purple text and a dark purple compass, the "Open the supervisor" link dark purple, and the supervisor\'s marked sentence a slightly '
       + 'deeper purple shade. Everything reads clearly against the light background.',
     unchanged: 'The messages and the layout, apart from the colours.',
     act: async (d) => {
@@ -1650,8 +1650,8 @@ const STEPS = [
     expect: 'The supervisor opened that conversation again, in a tab of this window: "Why does the nightly export skip archived '
       + 'rows?" is in front and ends with your message "Carry on where you left off, please." and the fake model\'s reply. Your '
       + 'message has a purple bar down its left edge and a faint purple tint across it. Its first row shows the time, then a rounded '
-      + 'purple badge, then the underlined link "Open supervisor". Inside the badge, a compass emoji precedes "Instruction from '
-      + 'supervisor CSV export and budgets". The compass may appear as a box if no emoji font is installed. The opening line "Sent by '
+      + 'purple badge, then the underlined link "Open the supervisor". Inside the badge, a small drawn compass (a circle with a needle across it) in the badge\'s text colour precedes "Instruction from '
+      + 'supervisor CSV export and budgets". The opening line "Sent by '
       + 'the supervisor ..." is not shown.',
     unchanged: null,
     act: async (d) => {
@@ -1674,9 +1674,9 @@ const STEPS = [
     name: 'steward-opened', features: ['steward-open'],
     expect: 'A new conversation, which the supervisor started in this window\'s folder, is in a new tab in front: the first message '
       + 'reads "Start a new piece of work: list the scripts in the repository." A purple bar runs down its left edge, and the message '
-      + 'has a faint purple tint. On the first row, the time is followed by a rounded purple badge containing a compass emoji and '
-      + 'then "Instruction from supervisor CSV export and budgets". The underlined link "Open supervisor" follows the badge on the '
-      + 'same row. The compass may appear as a box if no emoji font is installed. The opening line "Sent by the supervisor ..." is '
+      + 'has a faint purple tint. On the first row, the time is followed by a rounded purple badge containing a small drawn compass (a circle with a needle across it) in the badge\'s text colour and '
+      + 'then "Instruction from supervisor CSV export and budgets". The underlined link "Open the supervisor" follows the badge on the '
+      + 'same row. The opening line "Sent by the supervisor ..." is '
       + 'not shown. The fake model\'s reply follows.',
     unchanged: null,
     act: async (d) => {
@@ -2185,9 +2185,9 @@ const STEPS = [
     name: 'steward-take-lead-handed', features: ['steward-take-lead'],
     expect: '"Add a dry-run flag to the cleanup script" is in front. Its last message from you is the hand-over note its lead until '
       + 'now sent it, with a purple bar down the left edge and a faint purple tint across the note. A rounded purple badge sits '
-      + 'between the time and the underlined link "Open supervisor" on the note\'s first row. The badge starts with a compass emoji '
-      + 'followed by "Instruction from supervisor Find where the retry delay for the inventory sync is set". The compass may appear '
-      + 'as a box if no emoji font is installed. The opening line "Sent by the supervisor ..." is not shown. Below the badge, the '
+      + 'between the time and the underlined link "Open the supervisor" on the note\'s first row. The badge starts with a small drawn compass (a circle with a needle across it) in the badge\'s text colour, '
+      + 'followed by "Instruction from supervisor Find where the retry delay for the inventory sync is set". '
+      + 'The opening line "Sent by the supervisor ..." is not shown. Below the badge, the '
       + 'first line reads: From your lead supervisor "Find where the retry delay for the inventory sync is set": from now on your '
       + 'lead supervisor is "Why does the nightly export skip archived rows?". The next line reads "I asked it to keep the dry-run '
       + 'flag off by default; the other supervisor takes over from here." The fake model\'s reply follows.',

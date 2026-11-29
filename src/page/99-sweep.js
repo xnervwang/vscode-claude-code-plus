@@ -119,11 +119,11 @@
         applyOwner(b, 'main');
         var row = live ? null : PROMPT_OF.get(b);
         if (!row) {
-          var line = supRowText(b, b === lastBubble) || textOf(b, b === lastBubble);
+          var sup = !!supHeadOf(b), line = sup ? supRowText(b, b === lastBubble) : textOf(b, b === lastBubble);
           // An attachment or image has no text line and gets no row; a message that is only an attachment still gets
           // its mark from the block below. `null` until built, since an empty mark is valid and must not be rebuilt
           // every sweep. The message is kept for grouping the blocks; syncMap adds the time shown in the contents list.
-          row = { node: b, top: b, ts: m.timestamp, text: line, mark: null, message: m, when: null };
+          row = { node: b, top: b, ts: m.timestamp, text: line, sup: sup, mark: null, message: m, when: null };
           if (!live) PROMPT_OF.set(b, row);
         }
         if (live || row.mark === null) {
