@@ -3,8 +3,9 @@
 # All rights reserved.
 
 # A diagnostic for its own branch: on macOS, how many Mach ports the renderer that holds the Claude Code panels gains
-# while they sit idle, with each variant of the page's revision poll in a job of its own (test/vscode/port-leak.js). A
-# push to that branch runs the variants and the length test/vscode/port-leak.json names.
+# while they sit idle (test/vscode/port-leak.js). A push to that branch runs what test/vscode/port-leak.json names:
+# builds, each this extension built from a commit, with the Agent Plus and Claude Code that commit's tests are pinned
+# at and one variant of the page's revision poll; and kinds of the plain-Chrome loop (test/vscode/port-leak-chrome.sh).
 name: port-leak
 
 on:
@@ -19,19 +20,15 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     outputs:
-      matrix: ${{ steps.plan.outputs.matrix }}
-      agentPlus: ${{ steps.plan.outputs.agentPlus }}
-      claudeCode: ${{ steps.plan.outputs.claudeCode }}
-      minutes: ${{ steps.plan.outputs.minutes }}
-      chrome: ${{ steps.plan.outputs.chrome }}
+      builds: ${{ steps.plan.outputs.builds }}
       some: ${{ steps.plan.outputs.some }}
+      chrome: ${{ steps.plan.outputs.chrome }}
+      minutes: ${{ steps.plan.outputs.minutes }}
+      args: ${{ steps.plan.outputs.args }}
     steps:
       - uses: actions/checkout@v7
         with:
-          sparse-checkout: |
-            supported-versions.json
-            test/vscode/agent-plus-commit
-            test/vscode/port-leak.json
+          sparse-checkout: test/vscode/port-leak.json
           sparse-checkout-cone-mode: false
       - id: plan
         shell: bash
@@ -39,34 +36,46 @@ jobs:
           node -e '
             const fs = require("fs");
             const conf = JSON.parse(fs.readFileSync("test/vscode/port-leak.json", "utf8"));
-            const variant = conf.variants;
-            const num = (v) => v.split(".").map(Number);
-            const later = (a, b) => { const x = num(a), y = num(b); for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0) ? a : b; return a; };
+            const builds = (conf.builds || []).map((b) => ({ label: b.label, ref: b.ref, variant: b.variant || "A" }));
             const kind = conf.chrome || [];
-            const out = { matrix: JSON.stringify({ variant: variant.length ? variant : ["none"] }), minutes: String(conf.minutes),
-              some: String(variant.length > 0), chrome: JSON.stringify({ kind: kind.length ? kind : ["none"] }),
-              agentPlus: fs.readFileSync("test/vscode/agent-plus-commit", "utf8").trim(),
-              claudeCode: Object.keys(JSON.parse(fs.readFileSync("supported-versions.json", "utf8")).claudeCode).reduce(later) };
+            const args = `--panels ${conf.panels || 14} --long ${conf.long || 0} --busy ${conf.busy || 0}`;
+            const out = { builds: JSON.stringify({ include: builds.length ? builds : [{ label: "none", ref: "", variant: "A" }] }),
+              some: String(builds.length > 0), chrome: JSON.stringify({ kind: kind.length ? kind : ["none"] }),
+              minutes: String(conf.minutes || 10), args };
             fs.appendFileSync(process.env.GITHUB_OUTPUT, Object.entries(out).map(([k, v]) => `${k}=${v}\n`).join(""));
             console.log(JSON.stringify(out));'
 
+  # Each build from its own commit, with the Agent Plus its tests are pinned at, and the newest Claude Code it supports.
   package:
     needs: plan
+    if: needs.plan.outputs.some == 'true'
+    name: package ${{ matrix.label }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.builds) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.ref }}
+          path: target
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
       - name: Build the .vsix
         shell: bash
         run: |
-          vsix=$(bash build/pack.sh | tail -n 1)
+          vsix=$(cd target && bash build/pack.sh | tail -n 1)
           mv "$vsix" extension.vsix
+          echo "agentPlus=$(cat target/test/vscode/agent-plus-commit)" >> "$GITHUB_ENV"
+          node -e '
+            const num = (v) => v.split(".").map(Number);
+            const later = (a, b) => { const x = num(a), y = num(b); for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0) ? a : b; return a; };
+            console.log(Object.keys(require("./target/supported-versions.json").claudeCode).reduce(later));' > claude-code.txt
       - uses: actions/checkout@v7
         with:
           repository: xnervwang/vscode-agent-plus
-          ref: ${{ needs.plan.outputs.agentPlus }}
+          ref: ${{ env.agentPlus }}
           path: agent-plus
       - name: Build Agent Plus's .vsix
         shell: bash
@@ -75,21 +84,20 @@ jobs:
           mv "$core" core.vsix
       - uses: actions/upload-artifact@v7
         with:
-          name: vsix
+          name: vsix-${{ matrix.label }}
           path: |
             extension.vsix
             core.vsix
+            claude-code.txt
 
   run:
     needs: [plan, package]
     if: needs.plan.outputs.some == 'true'
-    name: variant ${{ matrix.variant }}
+    name: run ${{ matrix.label }}
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+      matrix: ${{ fromJSON(needs.plan.outputs.builds) }}
     runs-on: macos-latest
-    env:
-      CLAUDE_CODE_PLUS_UI_CLAUDE_CODE: ${{ needs.plan.outputs.claudeCode }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -97,17 +105,19 @@ jobs:
           node-version: '22'
       - uses: actions/download-artifact@v8
         with:
-          name: vsix
+          name: vsix-${{ matrix.label }}
       - name: Install the test runner
         shell: bash
         run: npm install --no-save --no-package-lock @vscode/test-electron@3 playwright-core@1
       - name: Sample the ports
         shell: bash
-        run: node test/vscode/port-leak.js extension.vsix core.vsix ${{ matrix.variant }} --out leak-results --minutes ${{ needs.plan.outputs.minutes }}
+        run: |
+          CLAUDE_CODE_PLUS_UI_CLAUDE_CODE=$(cat claude-code.txt) node test/vscode/port-leak.js extension.vsix core.vsix ${{ matrix.variant }} \
+            --out leak-results --minutes ${{ needs.plan.outputs.minutes }} ${{ needs.plan.outputs.args }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: leak-${{ matrix.variant }}
+          name: leak-${{ matrix.label }}
           path: leak-results
           if-no-files-found: warn
 
