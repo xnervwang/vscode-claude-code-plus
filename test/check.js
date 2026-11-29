@@ -18011,8 +18011,12 @@ const repo = path.join(__dirname, '..');
       const NOW = START + 40 * DAY;
       const row = (n, extra) => Object.assign({ key: L(n), seenAt: NOW }, rows.find((r) => r.sessionId === L(n)), extra || {});
       const users = rows.filter((r) => r.kind === 'user').map((r) => row(Number(r.sessionId.slice(-2))));
-      eq([rows.length, [2, 3, 4, 5, 1, 7].map((n) => rules.dotOf(row(n))), rules.counts(users), rows.filter((r) => r.kind !== 'user').map((r) => [r.sessionId, r.kind])],
-        [9, ['red', 'red', 'green', 'greenRing', '', ''], { all: 7, open: 0, running: 2, needs: 2 }, [[L(8), 'background'], [L(9), 'empty']]],
+      const counts = rules.counts(users);
+      /* An Agent Plus whose list has the Pinned chip also counts pinned rows, and none of these is pinned. The unit checks
+         on a push read Agent Plus's main, which can be ahead of the commit the window tests are pinned at. */
+      const pinned = Object.prototype.hasOwnProperty.call(counts, 'pinned') ? { pinned: 0 } : {};
+      eq([rows.length, [2, 3, 4, 5, 1, 7].map((n) => rules.dotOf(row(n))), counts, rows.filter((r) => r.kind !== 'user').map((r) => [r.sessionId, r.kind])],
+        [9, ['red', 'red', 'green', 'greenRing', '', ''], Object.assign({ all: 7, open: 0, running: 2, needs: 2 }, pinned), [[L(8), 'background'], [L(9), 'empty']]],
         'Agent Plus draws a permission or question wait as the red dot, a turn as the green dot and background work as the green ring, counts the waits as needing you, and gives the background run and the empty conversation the kinds it hides');
       eq([rules.stripeOf(row(7)), row(7).processes, row(7).elsewhere.map((e) => [e.kind, e.label]), rules.unread(row(6)), rules.unread(row(1))],
         ['elsewhere', 2, [['terminal', 'terminal pts/3 in ~/rows']], true, false],
