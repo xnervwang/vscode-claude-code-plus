@@ -439,11 +439,14 @@ function start(context, log, renamed, handing = false) {
      the failed write could not move is moved by the next try (src/webview.js). */
   let liveAgain = 0, liveFails = 0;
   let liveAfterScan = false;
-  /* Tells this window's panels when any window moves the revision image (src/rev-watch.js). It watches the folders this
-     window writes the live files into, and none once this window stops writing them. */
+  /* Tells this window's panels when any window rewrites the files beside Claude Code's panel (src/rev-watch.js): all of
+     them for a change of settings, a conversation's own panels for a change of its work or efforts. It watches the
+     folders this window writes the live files into, and none once this window stops writing them. */
+  const STYLE_REV = { type: 'cce_style_rev' };
   const revWatch = require('./src/rev-watch').create({
-    name: webview.LIVE_REV,
-    tell: () => { if (typeof globalThis.__cceToAllPanels === 'function') globalThis.__cceToAllPanels({ type: 'cce_style_rev' }); },
+    name: webview.LIVE_REV, css: webview.LIVE_CSS,
+    tellAll: () => { if (typeof globalThis.__cceToAllPanels === 'function') globalThis.__cceToAllPanels(STYLE_REV); },
+    tellSession: (id) => { if (typeof globalThis.__cceToPanel === 'function') globalThis.__cceToPanel(id, STYLE_REV); },
     log: (m) => log.appendLine(m),
   });
   context.subscriptions.push({ dispose: () => revWatch.dispose() });

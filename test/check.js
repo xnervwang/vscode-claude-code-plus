@@ -17136,33 +17136,43 @@ const repo = path.join(__dirname, '..');
 
   /* ── the revision image's watch ──
      The panels no longer ask for the revision image every few seconds; the extension tells them when it moves
-     (src/rev-watch.js). It is replaced by a rename, as src/webview.js writes it, which a watch on the file itself would
+     (src/rev-watch.js): every panel when the settings changed, only a conversation's own panels when only its work or its
+     efforts did. The files are replaced by a rename, as src/webview.js writes them, which a watch on a file itself would
      lose. */
   console.log('\nthe revision image\'s watch tells this window\'s panels');
   {
     const rw = require('../src/rev-watch');
-    const name = require('../src/webview').LIVE_REV;
+    const wv = require('../src/webview');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-revwatch-'));
     const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-    let told = 0;
+    const A = 'aaaaaaaa-0000-4000-8000-00000000000a', B = 'bbbbbbbb-0000-4000-8000-00000000000b';
+    const told = [];
     const logs = [];
-    const w = rw.create({ name, tell: () => { told++; }, log: (m) => logs.push(m), settleMs: 400 });
+    const put = (file, text) => { const tmp = path.join(dir, file + '.part'); fs.writeFileSync(tmp, text); fs.renameSync(tmp, path.join(dir, file)); };
+    let rev = 0;
+    const live = (opts) => { put(wv.LIVE_CSS, wv.liveCss(opts)); put(wv.LIVE_REV, `<svg width="${++rev}" height="1"></svg>`); };
+    const work = (tokens) => [{ session: A, id: '11111111', name: 'nightly', state: 'working', tokens },
+      { session: B, id: '22222222', name: 'bench', state: 'working', tokens: 5000 }];
+    live({ background: work(10000) });
+    const w = rw.create({ name: wv.LIVE_REV, css: wv.LIVE_CSS, tellAll: () => told.push('all'), tellSession: (id) => told.push(id),
+      log: (m) => logs.push(m), settleMs: 400 });
     const none = path.join(dir, 'none');
     w.watch([dir, none]);
     w.watch([dir, none]);
-    const put = (file, text) => { const tmp = path.join(dir, file + '.part'); fs.writeFileSync(tmp, text); fs.renameSync(tmp, path.join(dir, file)); };
-    const count = async (write) => { const before = told; write(); await pause(1500); return told - before; };
-    const burst = await count(() => { for (const n of [1, 2, 3]) put(name, `<svg width="${n}" height="1"></svg>`); });
-    const other = await count(() => put('claude-code-extras.live.css', '#x{}'));
-    const again = await count(() => put(name, '<svg width="4" height="1"></svg>'));
+    const count = async (write) => { const before = told.length; write(); await pause(1500); return told.slice(before); };
+    const tokens = await count(() => live({ background: work(20000) }));
+    const setting = await count(() => { for (const n of [1, 2, 3]) live({ background: work(20000), off: n === 3 ? ['chime'] : [] }); });
+    const efforts = await count(() => put(`claude-code-extras.effort.${B}.css`, '#cce-effort{}'));
+    const other = await count(() => put('notes.txt', 'x'));
     const watched = w.watched();
     w.watch([]);
-    const dropped = await count(() => put(name, '<svg width="5" height="1"></svg>'));
+    const dropped = await count(() => live({ background: work(30000) }));
     w.dispose();
-    eq([burst, other, again, dropped, watched, logs.filter((l) => l.includes('not started')).length],
-      [1, 0, 1, 0, [dir], 1],
-      'three quick rewrites of the revision image are told once, another file in its folder is not told, a later rewrite is told again, '
-      + 'a folder that cannot be watched is logged once, and a folder no longer given is not watched');
+    eq([tokens, setting, efforts, other, dropped, watched, logs.filter((l) => l.includes('not started')).length],
+      [[A], ['all'], [B], [], [], [dir], 1],
+      'a change of one conversation\'s work is told to its panels alone, a change of the settings to every panel once for a burst, '
+      + 'a conversation\'s efforts to its own panels; another file is not told, a folder that cannot be watched is logged once, '
+      + 'and a folder no longer given is not watched');
     fs.rmSync(dir, { recursive: true, force: true });
   }
 

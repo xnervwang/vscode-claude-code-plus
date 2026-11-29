@@ -844,6 +844,6 @@ module.exports = {
   id: 'anthropic.claude-code', name: 'Claude Code panel',
   VERSION, MARK, ANY_MARK, BACKUP_SUFFIX, EDITS, SCRIPT, TITLE_MARKS, WAITS_LEFT,
   safeColor, patchSource, status: target.status, apply, restore: target.restore, wholeScript, findInstalls, webviewFile, targetFile: webviewFile,
-  writeLive, liveCss, liveFiles, LIVE_REV,
+  writeLive, liveCss, liveFiles, LIVE_REV, LIVE_CSS,
   writeEffort, pruneEfforts, EFFORT_PREFIX,
 };
