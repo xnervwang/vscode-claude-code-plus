@@ -58,10 +58,12 @@ const NOTICE_GAP_MS = 60000;
    list (syncEvery). */
 const GONE_MS = 10 * 60000;
 /* Whether the newer notice entry x supersedes c. For a conversation's state only the newest change is kept; each ended
-   job and each stopped process is kept; for the processes running a conversation, the newest set. */
+   job and each stopped process is kept; for the processes running a conversation and for the questions it no longer
+   asks, the newest. */
 const STATE_KINDS = new Set(['done', 'waiting']);
 const replaces = (x, c) => x.id === c.id && (STATE_KINDS.has(c.what) ? STATE_KINDS.has(x.what)
-  : x.what === c.what && (c.what === 'twice' || (c.what === 'ended' ? x.why === c.why : x.stop.pid === c.stop.pid)));
+  : x.what === c.what && (c.what === 'twice' || c.what === 'answered'
+    || (c.what === 'ended' ? x.why === c.why : x.stop.pid === c.stop.pid)));
 /* How often the background work of the conversations a supervisor manages is looked at. */
 const WORK_CHECK_MS = 15000;
 /* <plan dir>/windows/<pid>.json: what each window shows (src/window-entries.js). */
@@ -813,6 +815,16 @@ function create(vscode, deps) {
       const list = stewards.changes(states, after, manages)
         .filter((c) => (c.what === 'waiting' && ownerOf(c.id) === steward) || more(c.id) || waited.has(c.id)
           || (c.what === 'done' && starterOf(c.id) === steward));
+      /* Questions this supervisor was told of that the conversation no longer asks: the user answered them there, or the
+         conversation took them back. Told until a notice carrying them is sent, which records the questions asked now. */
+      const toldNow = toldOf(steward);
+      for (const id of manages) {
+        const cur = last.get(id), was = toldNow.asked[id];
+        if (!cur || !Array.isArray(was) || !was.length || ownerOf(id) !== steward) continue;
+        const open = new Set((cur.askRows || []).map((r) => r.slice(r.indexOf('\n') + 1)));
+        const gone = was.filter((q) => !open.has(q));
+        if (gone.length) list.push({ id, what: 'answered', questions: gone });
+      }
       if (now - (workAt.get(steward) || 0) >= WORK_CHECK_MS) {
         workAt.set(steward, now);
         const t = toldOf(steward), running = {};

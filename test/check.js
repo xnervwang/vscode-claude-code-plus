@@ -9802,6 +9802,11 @@ console.log('\nthe Supervisor panel');
         && text.includes('the supervisor skill\'s steward-peek.py only if you need its latest reply') && !/\bSteward\b/.test(text)) {
       ok('the notice starts with "Supervisor notice", says it is not from the user and gives each conversation\'s name, state, rows in progress and questions');
     } else bad(`the notice read ${JSON.stringify(text)}`);
+    const noLongerText = st.noticeText([{ id: S(4), what: 'answered', questions: ['Publish it?'] }], { [S(4)]: 'Four' });
+    if (noLongerText.includes(`- "Four" (${S(4)}) no longer asks the user this question, which you were told of: "Publish it?". The user may have `
+        + 'answered in the conversation, or the conversation took it back; do not pass it on again.')) {
+      ok('a supervisor is told when a conversation no longer asks a question it was told of, and not to pass it on again');
+    } else bad(`the notice of a question no longer asked read ${JSON.stringify(noLongerText)}`);
     /* Titles as stored: an older build put a bell, with or without the emoji variation selector, after a supervisor's
        title, and a title can carry the crown and envelopes drawn now. */
     const stored = ['Many conversations \u{1F6CE}\uFE0F', 'Many conversations \u{1F6CE}', 'Many \u{1F6CE}\uFE0F conversations \u{1F451} \u{1F4E9}',
@@ -12420,6 +12425,12 @@ console.log('\nthe Supervisor panel');
           records = records.map((r) => r.sessionId === P(2) ? Object.assign({}, r, { status: 'idle' }) : r);
           await v._pass();
           await v._notify(T0 + 5 * sv.NOTICE_GAP_MS);
+          // The user answers the first question in the conversation: its row is no longer waiting for them.
+          plans[P(2)].nodes = plans[P(2)].nodes.filter((n) => n.question !== 'First?');
+          await v._pass();
+          await v._notify(T0 + 7 * sv.NOTICE_GAP_MS);
+          await v._pass();
+          await v._notify(T0 + 9 * sv.NOTICE_GAP_MS);
           v.dispose();
           process.stdout.write(JSON.stringify({ page, posts }));
         })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack })));`], { encoding: 'utf8', timeout: 30000 }));
@@ -12441,9 +12452,14 @@ console.log('\nthe Supervisor panel');
             && out.posts.some((t) => t.includes("Waiting on the user's answer to a permission prompt for Bash: make test && make check"))) {
           ok('a supervisor is told which command a conversation\'s permission prompt is for, and of background work of a conversation it manages that ended without finishing');
         } else bad(`the notices were ${JSON.stringify(out.posts)}`);
-        if (first && later.includes('Question for the user: Second?') && !later.includes('First?')) {
+        const noLonger = out.posts.filter((t) => t.includes('no longer asks the user'));
+        if (first && later.includes('Question for the user: Second?') && !later.replace(noLonger.join('\n'), '').includes('First?')) {
           ok('a question is given to a supervisor once: a later notice lists only the questions that are new');
         } else bad(`the questions in the notices: ${JSON.stringify(out.posts)}`);
+        if (noLonger.length === 1 && noLonger[0].includes(`"Two" (${P(2)}) no longer asks the user this question, which you were told of: "First?".`)
+            && !noLonger[0].includes('Second?".')) {
+          ok('once the user answers a question in the conversation, its supervisor is told once that it is no longer asked');
+        } else bad(`the notices of a question no longer asked: ${JSON.stringify(noLonger)}`);
       }
       /* When two processes run one conversation, no window's entry lists it, since each host sees the other's process
          as running elsewhere; its row is still listed, with the window whose host runs one of its processes, and its
@@ -15773,13 +15789,14 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
     } else bad(`supervisor rows ${JSON.stringify(rows)}, dots ${JSON.stringify(dots)}, envelopes ${envs}, long title kept apart ${cut}`);
   }
 
-  /* A supervisor hears that a conversation finished only once it has stayed stopped; background work ending counts. */
+  /* A supervisor hears that a conversation finished only once it has stayed stopped; a turn ending with background work
+     left running counts, and so does that work ending. */
   {
     const st = require('../src/stewards');
     const ch = (a, b) => st.changes(new Map([['x', a]]), new Map([['x', b]]), ['x']).map((c) => c.what).join(',');
     const got = [ch('working', 'background'), ch('background', 'idle'), ch('background', 'unread'), ch('working', 'unread'), ch('background', 'prompt'), ch('idle', 'working')];
-    if (JSON.stringify(got) === '["","done","done","done","waiting",""]') {
-      ok('a turn that ends with background work running is not finished yet; the work ending is');
+    if (JSON.stringify(got) === '["done","done","done","done","waiting",""]') {
+      ok('a turn that ends with background work still running has ended, and the work ending is told too');
     } else bad('supervisor changes ' + JSON.stringify(got));
   }
 

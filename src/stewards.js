@@ -577,8 +577,9 @@ const isNotice = (text) => NOTICE.test(String(text || ''));
 /*
  * The notices a supervisor is sent when one of its conversations stops: a turn that ended, or a conversation that started
  * waiting for the user. `before` and `after` map a session id to its state in the Conversations view's words
- * (working, background, prompt, unread, idle). One that had only background work left stops when that work ends. A
- * conversation seen for the first time sends nothing.
+ * (working, background, prompt, unread, idle). A turn that ends with background work still running has ended too: a
+ * conversation that keeps such work for hours would otherwise report none of its turns. One that had only background
+ * work left stops again when that work ends. A conversation seen for the first time sends nothing.
  */
 function changes(before, after, manages) {
   const out = [];
@@ -586,7 +587,8 @@ function changes(before, after, manages) {
     const was = before.get(id), now = after.get(id);
     if (was === undefined || now === undefined || was === now) continue;
     if (now === 'prompt') out.push({ id, what: 'waiting' });
-    else if ((was === 'working' || was === 'background') && (now === 'idle' || now === 'unread')) out.push({ id, what: 'done' });
+    else if (was === 'working' && (now === 'idle' || now === 'unread' || now === 'background')) out.push({ id, what: 'done' });
+    else if (was === 'background' && (now === 'idle' || now === 'unread')) out.push({ id, what: 'done' });
   }
   return out;
 }
@@ -603,7 +605,8 @@ function stopLine(procs) {
  * id, { state, doing, asks, waitingOn, held }: carrying them saves the supervisor a tool call per conversation, and each
  * call makes it read its whole context again. `asks` holds only questions no supervisor has been given. `held` lists
  * { text, steward, title } for a question or a wait another supervisor of the conversation was given, so that the user is
- * asked once. On an "ended" entry of `list`, `why` is the notice's words for the work that stopped.
+ * asked once. On an "ended" entry of `list`, `why` is the notice's words for the work that stopped; on an "answered" one,
+ * `questions` are the ones the supervisor was told of that the conversation no longer asks.
  */
 function noticeText(list, names, details = {}) {
   const said = new Set();
@@ -616,7 +619,10 @@ function noticeText(list, names, details = {}) {
           + `${c.procs.map(duplicates.describe).join('; ')}. ${stopLine(c.procs)}`
           : c.what === 'stopped' ? `- ${name} (${c.id}): Claude Code Plus stopped its process ${duplicates.describe(c.stop)}, `
             + `${c.stop.how === 'auto' ? 'as it was idle and its window was gone' : 'from the Stop the old process button'}.`
-            : `- ${name} (${c.id}) finished its turn.`;
+            : c.what === 'answered' ? `- ${name} (${c.id}) no longer asks the user ${c.questions.length === 1 ? 'this question' : 'these questions'}, `
+              + `which you were told of: ${c.questions.map((q) => `"${q}"`).join(', ')}. The user may have answered in the conversation, or the `
+              + `conversation took ${c.questions.length === 1 ? 'it' : 'them'} back; do not pass ${c.questions.length === 1 ? 'it' : 'them'} on again.`
+              : `- ${name} (${c.id}) finished its turn.`;
     if (!d || said.has(c.id)) return head;
     said.add(c.id);
     const more = [`  Now: ${d.state}${d.doing && d.doing.length ? '; doing: ' + d.doing.join(' · ') : ''}`];
