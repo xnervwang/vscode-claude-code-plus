@@ -142,12 +142,8 @@ function foreground(sessions, { isBackground = bgSessions.isBackground } = {}) {
   return out;
 }
 
-/**
- * The titles a transcript carries near its end: the one the user gave, and the one Claude Code generated. Claude Code
- * writes both again every turn, so the last few hundred kilobytes hold the current ones however long the file is.
- */
-function transcriptTitles(file) {
-  const out = { custom: '', ai: '' };
+/* The lines of the last TAIL_BYTES of `file`, or [] when it cannot be read. */
+function tailLines(file) {
   let fd;
   try {
     fd = fs.openSync(file, 'r');
@@ -155,50 +151,52 @@ function transcriptTitles(file) {
     const len = Math.min(size, TAIL_BYTES);
     const buf = Buffer.alloc(len);
     fs.readSync(fd, buf, 0, len, size - len);
-    const lines = buf.toString('utf8').split('\n');
-    for (let i = lines.length - 1; i >= 0 && !(out.custom && out.ai); i--) {
-      const l = lines[i];
-      if (!out.custom && l.includes('"type":"custom-title"')) {
-        try { out.custom = String(JSON.parse(l).customTitle || '').trim(); } catch (_) { /* cut at the start of the tail */ }
-      } else if (!out.ai && l.includes('"type":"ai-title"')) {
-        try { out.ai = String(JSON.parse(l).aiTitle || '').trim(); } catch (_) { /* cut at the start of the tail */ }
-      }
-    }
-  } catch (_) { /* no transcript yet, or unreadable: the other names stand in */ }
+    return buf.toString('utf8').split('\n');
+  } catch (_) { /* no transcript yet, or unreadable */ return []; }
   finally { if (fd !== undefined) try { fs.closeSync(fd); } catch (_) { /* closed */ } }
+}
+
+function titlesIn(lines) {
+  const out = { custom: '', ai: '' };
+  for (let i = lines.length - 1; i >= 0 && !(out.custom && out.ai); i--) {
+    const l = lines[i];
+    if (!out.custom && l.includes('"type":"custom-title"')) {
+      try { out.custom = String(JSON.parse(l).customTitle || '').trim(); } catch (_) { /* cut at the start of the tail */ }
+    } else if (!out.ai && l.includes('"type":"ai-title"')) {
+      try { out.ai = String(JSON.parse(l).aiTitle || '').trim(); } catch (_) { /* cut at the start of the tail */ }
+    }
+  }
   return out;
 }
 
-/** When the transcript in `file` last got an assistant message in its main conversation, not a sub-agent's, in
-    milliseconds, or 0. */
-function lastReplyAt(file) {
-  let fd;
-  try {
-    fd = fs.openSync(file, 'r');
-    const size = fs.fstatSync(fd).size;
-    const len = Math.min(size, TAIL_BYTES);
-    const buf = Buffer.alloc(len);
-    fs.readSync(fd, buf, 0, len, size - len);
-    const lines = buf.toString('utf8').split('\n');
-    for (let i = lines.length - 1; i >= 0; i--) {
-      const l = lines[i];
-      if (!l.includes('"type":"assistant"') || l.includes('"isSidechain":true')) continue;
-      let d;
-      try { d = JSON.parse(l); } catch (_) { continue; }
-      const at = d && d.type === 'assistant' ? Date.parse(d.timestamp) : NaN;
-      if (at > 0) return at;
-    }
-  } catch (_) { /* no transcript yet, or unreadable */ }
-  finally { if (fd !== undefined) try { fs.closeSync(fd); } catch (_) { /* closed */ } }
+function replyIn(lines) {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const l = lines[i];
+    if (!l.includes('"type":"assistant"') || l.includes('"isSidechain":true')) continue;
+    let d;
+    try { d = JSON.parse(l); } catch (_) { continue; }
+    const at = d && d.type === 'assistant' ? Date.parse(d.timestamp) : NaN;
+    if (at > 0) return at;
+  }
   return 0;
 }
 
 /**
- * Transcript lookups, kept between calls: a transcript's path, the titles near its end, and its first prompt when it
- * has neither title. The titles and the prompt are read again only when the file has changed.
+ * The titles a transcript carries near its end: the one the user gave, and the one Claude Code generated. Claude Code
+ * writes both again every turn, so the last few hundred kilobytes hold the current ones however long the file is.
+ */
+function transcriptTitles(file) { return titlesIn(tailLines(file)); }
+
+/** When the transcript in `file` last got an assistant message in its main conversation, not a sub-agent's, in
+    milliseconds, or 0. */
+function lastReplyAt(file) { return replyIn(tailLines(file)); }
+
+/**
+ * Transcript lookups, kept between calls: a transcript's path, the titles and the time of the last reply near its end,
+ * and its first prompt when it has neither title. The end is read again, once for both, only when the file has changed.
  */
 function reader() {
-  const paths = new Map(), seen = new Map(), replies = new Map();
+  const paths = new Map(), tails = new Map();
   const fileOf = (sessionId) => {
     const known = paths.get(sessionId);
     if (known && fs.existsSync(known)) return known;
@@ -207,26 +205,27 @@ function reader() {
     return found;
   };
   const stat = (file) => { try { return fs.statSync(file); } catch (_) { return null; } };
+  const tailOf = (s) => {
+    const file = fileOf(s.sessionId), st = file && stat(file);
+    if (!st) return null;
+    const key = st.size + ':' + st.mtimeMs, hit = tails.get(file);
+    if (hit && hit.key === key) return hit;
+    const lines = tailLines(file);
+    const next = { key, file, titles: titlesIn(lines), at: replyIn(lines) };
+    tails.set(file, next);
+    return next;
+  };
   return {
     titles(s) {
-      const file = fileOf(s.sessionId), st = file && stat(file);
-      if (!st) return { custom: '', ai: '', first: '' };
-      const key = st.size + ':' + st.mtimeMs, hit = seen.get(file);
-      if (hit && hit.key === key) return hit.titles;
-      const titles = transcriptTitles(file);
-      titles.first = titles.custom || titles.ai ? '' : firstPromptOf(file);
-      seen.set(file, { key, titles });
-      return titles;
+      const t = tailOf(s);
+      if (!t) return { custom: '', ai: '', first: '' };
+      if (t.titles.first === undefined) t.titles.first = t.titles.custom || t.titles.ai ? '' : firstPromptOf(t.file);
+      return t.titles;
     },
-    /* lastReplyAt for the conversation, kept until its transcript changes. */
+    /* lastReplyAt for the conversation. */
     replyAt(s) {
-      const file = fileOf(s.sessionId), st = file && stat(file);
-      if (!st) return 0;
-      const key = st.size + ':' + st.mtimeMs, hit = replies.get(file);
-      if (hit && hit.key === key) return hit.at;
-      const at = lastReplyAt(file);
-      replies.set(file, { key, at });
-      return at;
+      const t = tailOf(s);
+      return t ? t.at : 0;
     },
     /* Claude Code does not report when a wait began. A waiting session stops writing its transcript, so the transcript's
        modification time stands in for it. */

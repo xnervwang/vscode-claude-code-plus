@@ -15838,6 +15838,48 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
         } else bad(`lastReplyAt: ${JSON.stringify(got)}`);
       } finally { fs.rmSync(rdir, { recursive: true, force: true }); }
     }
+    {
+      /* Each listing asks the reader for every running conversation's titles and the time of its last reply. Both come from
+         one read of the transcript's end, made again only when the file has changed. */
+      const thome = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-tail-once-')));
+      try {
+        const script = `
+          const fs = require('fs'), path = require('path');
+          const w = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'waiting.js'))});
+          const dir = path.join(process.env.HOME, '.claude', 'projects', '-w');
+          fs.mkdirSync(dir, { recursive: true });
+          const A = 'abababab-1111-4222-8333-444444444441', B = 'abababab-1111-4222-8333-444444444442';
+          const fa = path.join(dir, A + '.jsonl'), fb = path.join(dir, B + '.jsonl');
+          const row = (o) => JSON.stringify(o) + '\\n';
+          const reply = (t) => row({ type: 'assistant', timestamp: t, message: { content: [{ type: 'text', text: 'done' }] } });
+          const typed = (text) => row({ type: 'user', timestamp: '2026-11-22T10:00:00.000Z', message: { role: 'user', content: [{ type: 'text', text }] } });
+          fs.writeFileSync(fa, typed('go') + reply('2026-11-22T10:00:05.000Z') + row({ type: 'ai-title', aiTitle: 'One' }));
+          fs.writeFileSync(fb, typed('first words') + reply('2026-11-22T10:01:00.000Z'));
+          let opens = 0;
+          const realOpen = fs.openSync;
+          fs.openSync = function (p, ...rest) { if (p === fa) opens++; return realOpen.call(this, p, ...rest); };
+          const r = w.reader(), a = { sessionId: A }, b = { sessionId: B };
+          const out = {};
+          out.first = [r.titles(a).ai, r.replyAt(a), r.titles(a).ai, r.replyAt(a), opens];
+          fs.appendFileSync(fa, reply('2026-11-22T10:02:00.000Z') + row({ type: 'ai-title', aiTitle: 'Two' }));
+          opens = 0;
+          out.changed = [r.replyAt(a), r.titles(a).ai, r.replyAt(a), opens];
+          out.untitled = [r.replyAt(b), r.titles(b).first, r.titles(b).ai];
+          process.stdout.write(JSON.stringify(out));`;
+        const env = Object.assign({}, process.env, { HOME: thome, USERPROFILE: thome });
+        delete env.CLAUDE_CONFIG_DIR;
+        let o;
+        try { o = JSON.parse(cp.execFileSync(process.execPath, ['-e', script], { encoding: 'utf8', timeout: 30000, env })); }
+        catch (e) { o = { threw: e.message }; }
+        const t = (s) => Date.parse('2026-11-22T' + s + '.000Z');
+        const want = { first: ['One', t('10:00:05'), 'One', t('10:00:05'), 1], changed: [t('10:02:00'), 'Two', t('10:02:00'), 1],
+          untitled: [t('10:01:00'), 'first words', ''] };
+        if (JSON.stringify(o) === JSON.stringify(want)) {
+          ok('a transcript\'s titles and the time of its last reply are read from its end once, and once more after the file changes; '
+            + 'one with no title still gets its first prompt');
+        } else bad(`titles and the last reply from one read: got ${JSON.stringify(o)}, want ${JSON.stringify(want)}`);
+      } finally { fs.rmSync(thome, { recursive: true, force: true }); }
+    }
     const svBody = require(path.join(__dirname, '..', 'src', 'steward-view.js')).body;
     const row = (over) => Object.assign({ sessionId: 'x', title: 'x', cwd: '', state: 'idle', dot: '', unseen: false, running: true, processes: [],
       lastActiveAt: 0, doing: [], questions: 0, managed: false }, over);
