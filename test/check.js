@@ -810,8 +810,8 @@ console.log('\nwhat a reply holds, read from a bundle');
   else bad(`a reply with advice read as "${kinds(advised)}"`);
 }
 
-/* The class name parts and test ids the page script finds Claude Code's elements by (test/class-names-shape.js), looked
-   for in each installed panel's pristine bundle; test/against-latest.js looks for them in the marketplace's build. */
+/* Looked for with test/class-names-shape.js in each installed panel's pristine bundle; test/against-latest.js looks in
+   the marketplace's build. */
 console.log('\nthe class names and test ids the page script looks for, in Claude Code\'s bundle');
 {
   const shape = require('./class-names-shape');
@@ -824,7 +824,7 @@ console.log('\nthe class names and test ids the page script looks for, in Claude
   const js = 'var k={tasks:"tasks_ab12CD"},n=spinnerRow_x,a={"data-testid":"assistant-message"};';
   const gone = shape.missing(css, js, { classes: ['userMessage_', 'menuButton', 'tasks_', 'row_', 'spinnerRow_'], testIds: ['assistant-message', 'focus-fold-row'] });
   if (JSON.stringify(gone) === JSON.stringify({ classes: ['row_', 'spinnerRow_'], testIds: ['focus-fold-row'] })) {
-    ok('a class name part counts when a class selector of the stylesheet or a quoted name of the script holds it, not in a comment or a bare name, '
+    ok('a class name part counts when it is in a class selector of the stylesheet or in a quoted name of the script, not in a comment or a bare name, '
       + 'and a test id when the script quotes it');
   } else bad(`what counts as found: ${JSON.stringify(gone)}`);
   let seen = 0;
@@ -840,7 +840,7 @@ console.log('\nthe class names and test ids the page script looks for, in Claude
       else bad(`${path.basename(install)}: gone from the panel's bundle: ${m.classes.concat(m.testIds).join(', ')}`);
     }
   }
-  if (!seen) note('no Claude Code install here with its stylesheet to look for the page script\'s class names in');
+  if (!seen) note('no Claude Code install here has a stylesheet to check');
 }
 
 console.log('\nedits');
@@ -7385,10 +7385,9 @@ console.log('\nwhat a tick and a change of setting cost');
     } else bad(`against a stand-in editor: ${JSON.stringify(r).slice(0, 600)}`);
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 
-  /* The 30-second tick and the 10-second scan of running work fall due together, and Node runs the tick first. What the
-     tick holds of the detached commands is then the previous scan's, so writing it would put an older list into the
-     stylesheet all windows share, for the scan to put the newer one back a moment later. The timers are run here by
-     hand, with a scan that ends only when told and the stylesheet's writes recorded. */
+  /* The 10-second scan of running work falls due with the 30-second tick, and Node runs the tick first. The detached
+     commands the tick holds are then the previous scan's, so writing them would put an older list into the stylesheet
+     all windows share. */
   const tsHome = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-tick-scan-')));
   try {
     const cc = path.join(tsHome, 'ext', 'anthropic.claude-code-2.1.999-linux-x64');
@@ -7469,7 +7468,7 @@ console.log('\nwhat a tick and a change of setting cost');
     const want = { threw: '', timers: [1, 1], tickThenScan: [], itsScanEnds: ['2'], scanThenTick: [], newListComes: ['4'],
       scanThenTickAgain: [], sameListComes: ['4'], scanStuck: [], nextTick: ['4'], stuckScanEnds: ['5'] };
     if (JSON.stringify(r) === JSON.stringify(want)) {
-      ok('the 30-second tick writes the live stylesheet once the scan of running work that runs with it has ended, never the previous scan\'s '
+      ok('the 30-second tick writes the live stylesheet when the scan of running work due with it ends, never with the previous scan\'s '
         + 'detached commands, and writes anyway at the next tick if that scan has not ended by then');
     } else bad(`the tick and the scan of running work: got ${JSON.stringify(r).slice(0, 600)}, want ${JSON.stringify(want)}`);
   } finally { fs.rmSync(tsHome, { recursive: true, force: true }); }
@@ -7554,9 +7553,9 @@ console.log('\nconversation links, wired up at activation');
     'claudeCodePlus.show.conversationLinks off stops listening and sends nothing, a panel\'s question included; on again it listens and sends what changed meanwhile');
 }
 
-/* As the window closes, the editor disposes what activation registered in that order, the output channel first, and
-   writing to a closed channel throws. Unhooking Agent Plus comes later and decides the waits and Ctrl+Shift+T again;
-   a line logged there would stop the rest of that cleanup, and a command sent to Claude Code then is cancelled. */
+/* As the window closes, the editor disposes what activation registered in the order it was registered: the output
+   channel first. Writing to a closed channel throws. Unhooking Agent Plus comes later; a line logged there would stop
+   the rest of that cleanup, and a command sent to Claude Code is cancelled. */
 console.log('\nclosing the window with Agent Plus registered');
 {
   const r = activateStub({ after: 1500, preamble: `
@@ -7583,8 +7582,8 @@ console.log('\nclosing the window with Agent Plus registered');
     logged: ['Claude Code\'s notices of waits are left to Agent Plus', 'Ctrl+Shift+T is left to the session list'] };
   const got = { threw: r.threw || '', open: o.open, panels: o.panels, reopen: o.reopen, reopensAtEnd: o.reopensAtEnd, logged };
   if (JSON.stringify(got) === JSON.stringify(want)) {
-    ok('closing the window after its output channel unhooks Agent Plus to the end, Ctrl+Shift+T included, '
-      + 'and neither logs on the closed channel nor sends the panels or Claude Code anything');
+    ok('when the window closes, its output channel first, unhooking Agent Plus still finishes, Ctrl+Shift+T included, '
+      + 'and nothing is logged or sent to the panels or Claude Code');
   } else bad(`closing with Agent Plus registered: got ${JSON.stringify(got).slice(0, 600)}, want ${JSON.stringify(want)}`);
 }
 
@@ -8460,8 +8459,8 @@ console.log('\ndeleting an archived conversation');
     const live = del.runningSessions(root);
     if (live.has(A) && !live.has(B)) ok('a conversation with a live process in Claude Code\'s register counts as running, one whose process is gone does not');
     else bad(`the running check gave ${JSON.stringify([...live])}`);
-    /* A record outlives a process that died without removing it, and its pid can be given to another process: /proc then
-       shows a start time other than the one the record carries. */
+    /* A record can outlive its process, and its pid can then go to another process, whose start time in /proc differs
+       from the record's. */
     {
       const C = 'cccccccc-0000-4000-8000-000000000001', E = 'cccccccc-0000-4000-8000-000000000002', F = 'cccccccc-0000-4000-8000-000000000003';
       const stat = (pid, start) => put(`proc/${pid}/stat`, `${pid} (claude) S ${Array(18).fill('0').join(' ')} ${start} 0 0\n`);
@@ -15350,8 +15349,6 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
         + 'and a list counts as fresh for 30 s from when it was read, not from when it came back');
   }
   {
-    /* The 30-second tick asks for the list to be read again; the dots go on trusting the list held, by when it was read,
-       until a new one comes. Only a tab closing has the held list stop counting at once. */
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-agents-again-'));
     const stub = path.join(dir, 'vscode-stub.js');
     fs.writeFileSync(stub, `module.exports = { TabInputWebview: class { constructor(v) { this.viewType = v; } } };`);
@@ -15399,13 +15396,13 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
     let o = {};
     try { o = JSON.parse(r.stdout); } catch (_) { o = { threw: r.stdout + r.stderr }; }
     eqWait(o, { once: 1, kept: true, again: 2, newer: true, fresh: 2, failedKeeps: true, afterFailure: 4, distrusted: 0, afterDistrust: 5, trustedAgain: true },
-      'invalidate() leaves the held claude agents list and the time it was read, and has the next freshAgents() read it again, '
-        + 'again after a failed read; distrust() also has the held list stop counting at once');
+      'invalidate() keeps the held claude agents list and the time it was read, and makes the next freshAgents() read it again, '
+        + 'also after a failed read; distrust() also makes the held list untrusted at once');
     const src = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
     const closedHook = src.slice(src.indexOf('globalThis.__cceClosedHook = '), src.indexOf('globalThis.__cceClosedHook = ') + 400);
     if (/claude\.distrust\(\);/.test(closedHook) && /const tick = setInterval\(\(\) => \{\n\s+claude\.invalidate\(\);/.test(src)
         && /const listAgain = \(\) => \{ claude\.invalidate\(\);/.test(src)) {
-      ok('a tab closing has the claude agents list stop counting at once; the tick and a change of folders only have it read again');
+      ok('closing a tab makes the held claude agents list untrusted at once; the tick and a change of folders only ask for it to be read again');
     } else bad('extension.js does not distrust the claude agents list when a tab closes, or does more than ask for it again on the tick or a change of folders');
   }
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
@@ -15869,8 +15866,7 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
       } finally { fs.rmSync(rdir, { recursive: true, force: true }); }
     }
     {
-      /* Each listing asks the reader for every running conversation's titles and the time of its last reply. Both come from
-         one read of the transcript's end, made again only when the file has changed. */
+      /* Each listing gets every running conversation's titles and the time of its last reply from reader(). */
       const thome = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-tail-once-')));
       try {
         const script = `

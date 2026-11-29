@@ -1718,7 +1718,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       check(!!waiting, 'and while it waits the tab\'s logo carries the red dot', await dotsOn(t.label));
       check(!!waiting && waiting.blue === 0, 'and nothing blue, the colour of Claude Code\'s own dot for this', waiting);
       const listWaiting = await until(async () => { const d = await listDot(tab0); return d && d.dot === 'red' && d; }, 10000, 500);
-      check(!!listWaiting, 'and on its row in Agent Plus\'s session list the logo has the red dot Agent Plus uses for a dialog that waits for you, as for a question', await listDot(tab0));
+      check(!!listWaiting, 'and in Agent Plus\'s session list its logo has the red dot too', await listDot(tab0));
       /* The conversation in front of the window that has the focus is the one the user is looking at, so Agent Plus
          neither tells of it nor counts it. Checked only after Agent Plus has written that it sees the conversation
          waiting in front. */

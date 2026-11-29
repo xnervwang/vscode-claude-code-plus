@@ -612,10 +612,11 @@ function createClaudeSource(deps) {
 
   return {
     source,
-    /* The next list of conversations and the next freshAgents() read `claude agents` again. The list held until then
-       still counts for what runs, as of when it was read (agentsNow). */
+    /* The next list of conversations and the next freshAgents() read `claude agents` again. Until a new list comes, the
+       dots go on trusting the held one by the time it was read (agentsNow). */
     invalidate() { stale = true; reread = true; },
-    /* As invalidate(), and the list held stops counting at once, for when a process it lists is about to end. */
+    /* For when a process the held list names is about to end: as invalidate(), and the dots stop trusting that list
+       now. */
     distrust() { stale = true; reread = true; agentsAt = 0; },
     changed() { changed.fire(); if (list) list.changed(); },
     /*

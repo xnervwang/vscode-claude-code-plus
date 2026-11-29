@@ -89,8 +89,9 @@ async function run() {
     { title: 'Merge', state: 'waiting', waitingOn: 'user', question: 'Merge it?', since: new Date().toISOString() },
     { title: 'Tag', state: 'waiting', waitingOn: 'user', question: 'Tag it?', since: new Date().toISOString() },
   ] }));
-  /* And its transcript: Agent Plus counts the conversations that need the user from its session list, which lists the
-     transcripts of this window's folders. The user's last message is an hour old, so the plan's questions came after it. */
+  /* And its transcript: Agent Plus counts the conversations that need the user from its session list, which is built
+     from the transcripts of this window's folders. The user's last message is dated an hour back: a plan's questions
+     count only when they were asked after it. */
   const projectDir = path.join(home, '.claude', 'projects', require('./vscode/lib/fake-home').folderName(ws));
   fs.mkdirSync(projectDir, { recursive: true });
   const recordAt = new Date(Date.now() - 3600000).toISOString();
@@ -156,8 +157,7 @@ async function run() {
     globalThis.__cceStatesHook([], '', [], []);
     await until(() => rowsNow().length, 5000);
     const rows = rowsNow();
-    /* Agent Plus counts from its session list, which reads the transcripts on its own 30-second tick or when the tabs
-       change; a tab event has it read them now. */
+    /* The session list reads the transcripts every 30 seconds and whenever the tabs change. */
     control.fireTabs();
     const statusNow = () => control.state.status.find((i) => i.id === 'agentPlus.conversations' && !i.disposed);
     await until(() => { const st = statusNow(); return !!st && /\d+ conversations? needs? you$/.test(st.text); }, 15000);
@@ -212,9 +212,7 @@ async function run() {
     eq([control.state.said.length - said, control.state.commands.some((c) => c[0] === 'claude-vscode.editor.open' && c[1] === SID)], [1, true],
       'a conversation shown in this window is brought to front with no message');
 
-    /* Notices: this window's unread reply, and a permission prompt in a folder no window here has open. Agent Plus's
-       status bar entry counts the conversations that need the user on this whole machine: the one here, whose plan
-       asks two questions, and the one that waits in the other folder. */
+    /* Notices: this window's unread reply, and a permission prompt in a folder no window here has open. */
     globalThis.__cceStatesHook([], '', [], [SID]);
     const tipNow = () => String((control.state.status.find((i) => i.id === 'agentPlus.conversations' && !i.disposed && i.shown) || {}).tooltip || '');
     /* Agent Plus's list of the conversations that need the user. */
@@ -235,7 +233,7 @@ async function run() {
     eq([/^2 conversations need you:/.test(tip), /\bAsks two questions · 2 questions\b/.test(tip), waits >= 0 && /\nRuns elsewhere\b/.test(tip.slice(waits)),
       listed.map(([label]) => label).sort()],
     [true, true, true, ['Asks two questions', 'Runs elsewhere']],
-    'Agent Plus counts the conversation here whose plan asks the user two questions and one that waits for a permission in a folder no window here has open, and lists both among those that need you');
+    'Agent Plus counts and lists two conversations that need you: this one, whose plan asks two questions, and another that waits for a permission in a folder no window here has open');
 
     /* Answers: the first is sent by the panel, the second finds the input already holding text. */
     const conv = () => tree.getChildren().find((e) => e.kind === 'conversation');

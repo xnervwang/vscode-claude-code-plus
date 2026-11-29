@@ -124,8 +124,8 @@ function find(id, opts = {}) {
   return findAll([id], Object.assign({}, opts, { extra: () => extra })).get(id) || [];
 }
 
-/** Session ids in Claude Code's session registry (sessions/<pid>.json) whose process is alive now, leaving out a record
-    whose pid another process has been given since (background.liveRecords). `alive` and `proc` are for tests. */
+/** Session ids in Claude Code's session registry (sessions/<pid>.json) whose process is alive now. A record whose pid
+    now belongs to another process does not count (background.liveRecords). `alive` and `proc` are for tests. */
 function runningSessions(root = claudeDir(), alive = undefined, proc = undefined) {
   const out = new Set();
   for (const d of background.liveRecords(path.join(root, 'sessions'), alive, proc)) {

@@ -45,7 +45,7 @@
     { "id": "self-check", "what": "A warning the page shows when its lookups stop finding the panel's messages; a working panel shows none." },
     { "id": "dot-working", "what": "A filled green dot on a Claude Code tab's logo, at its top right, and on its logo in Agent Plus's session list, while a turn runs." },
     { "id": "dot-background", "what": "A green ring, hollow in the middle, on a Claude Code tab's logo and on its logo in Agent Plus's session list, once the turn has ended and only background work still runs." },
-    { "id": "dot-waiting", "what": "While Claude Code waits for you to answer a permission prompt or a choice: a filled red dot on a Claude Code tab's logo, and on its logo in Agent Plus's session list the same filled red dot." },
+    { "id": "dot-waiting", "what": "While Claude Code waits for you to answer a permission prompt or a choice: a filled red dot on a Claude Code tab's logo and on its logo in Agent Plus's session list." },
     { "id": "dot-stopped", "what": "Once the conversation has stopped and nothing runs: no dot on a Claude Code tab's logo, blue or any other, and none on its row in Agent Plus's session list." },
     { "id": "unread-envelope", "what": "A white envelope (U+2709) at the end of a Claude Code tab's title, after a supervisor's crown, and an envelope icon after its title in Agent Plus's session list, while the conversation has a reply not read yet; it goes once the conversation is shown." },
     { "id": "hide-official-session-list", "what": "Claude Code's own session list, its icon in the Activity Bar, is hidden while the setting is on, and shown again when it is turned off.",

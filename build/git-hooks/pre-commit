@@ -13,9 +13,9 @@
 # this hook added to the index would be left out of exactly the commit it was meant to accompany. A message naming the
 # one command to run is the version that cannot fail silently.
 #
-# It runs the whole check suite rather than the record alone. The suite takes about three minutes, most of them spent in
-# checks that wait out real timeouts, but it is what has to pass before a commit anyway, and one entry point means there
-# is no second list of what gets checked to keep in step.
+# It runs the whole check suite rather than the record alone. The suite takes about three minutes, most of them in
+# checks that wait out real timeouts. It has to pass before a commit anyway, and with one entry point there is no second
+# list of checks to keep in step.
 #
 # Git exports GIT_DIR, GIT_INDEX_FILE and the like to a hook. The suite runs git in scratch repositories of its own, and
 # with those set every such call would act on this repository instead, so they are cleared first.

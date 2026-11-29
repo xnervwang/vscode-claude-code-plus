@@ -2684,10 +2684,9 @@ const STEPS = [
   {
     name: 'live-permission', features: ['dot-waiting', 'timestamps'],
     expect: 'Claude Code asks for permission to run "npm test": the question and its Yes and No choices are in '
-      + 'the panel. The tab\'s logo carries a filled red dot at its top right, and the tab has no blue dot. Agent '
-      + 'Plus marks a dialog that waits for you with a filled red dot on the conversation\'s logo in the session '
-      + 'list in the side bar. The tool row of that call has its time on a line of its own above "Bash" and its '
-      + 'description, which stays on one line.',
+      + 'the panel. The tab\'s logo carries a filled red dot at its top right, and the tab has no blue dot. In '
+      + 'Agent Plus\'s session list in the side bar, the conversation\'s logo has a filled red dot too. The tool '
+      + 'row of that call has its time on a line of its own above "Bash" and its description, which stays on one line.',
     unchanged: 'The earlier messages are as before, but higher and dimmed: the conversation has scrolled to show the question. '
       + 'Claude Code keeps a message of yours pinned at the top of the conversation while the rows that answer it '
       + 'scroll up behind it, so some of those rows may be hidden under it. The tab\'s title has no envelope now that the tab '

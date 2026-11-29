@@ -438,7 +438,6 @@ function start(context, log, renamed, handing = false) {
   /* A failed write is tried again a second later, up to five times, rather than waiting for the next change; a counter
      the failed write could not move is moved by the next try (src/webview.js). */
   let liveAgain = 0, liveFails = 0;
-  /* Set by the 30-second tick, which leaves its write to the end of the scan of running work (readBgWorking). */
   let liveAfterScan = false;
   const writeLiveNow = () => {
     if (removed() || uninstalling() || replaced()) return;
@@ -753,8 +752,8 @@ function start(context, log, renamed, handing = false) {
       log.appendLine('client time zone: ' + e.message);
     }
   };
-  /* Set as the window closes. The output channel was registered first, so it is closed by then and a line written to it
-     throws, and a command sent to Claude Code is cancelled as the extension host shuts down. */
+  /* Set as the window closes. The output channel was registered first, so it is closed by then and writing a line to it
+     throws. A command sent to Claude Code is cancelled, as the extension host is shutting down. */
   let closing = false;
   context.subscriptions.push({ dispose: () => { closing = true; } });
   let liveStates = new Map(), unreadKeys = new Set(), statesTimer = 0;
@@ -2301,10 +2300,9 @@ function start(context, log, renamed, handing = false) {
     scanBackground();
     scanEffort();
     watchEffort();
-    /* The 10-second scan of running work falls due with this timer and runs just after it. Until that scan ends, the
-       detached commands held here are the ones the scan before found, and another window may already have written newer
-       ones into the shared stylesheet. So the write waits for the end of that scan, unless the previous tick's write is
-       still waiting for one. */
+    /* The 10-second scan of running work is due at the same time as this timer and runs right after it. Until it ends,
+       the detached commands held here come from the scan before, and another window may already have written newer
+       ones into the shared stylesheet. */
     if (liveAfterScan) writeLiveNow(); else liveAfterScan = true;
     sampleLatency();
   }, REFRESH_MS);

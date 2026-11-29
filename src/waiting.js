@@ -142,7 +142,6 @@ function foreground(sessions, { isBackground = bgSessions.isBackground } = {}) {
   return out;
 }
 
-/* The lines of the last TAIL_BYTES of `file`, or [] when it cannot be read. */
 function tailLines(file) {
   let fd;
   try {
@@ -193,7 +192,7 @@ function lastReplyAt(file) { return replyIn(tailLines(file)); }
 
 /**
  * Transcript lookups, kept between calls: a transcript's path, the titles and the time of the last reply near its end,
- * and its first prompt when it has neither title. The end is read again, once for both, only when the file has changed.
+ * and its first prompt when it has neither title.
  */
 function reader() {
   const paths = new Map(), tails = new Map();
@@ -222,7 +221,6 @@ function reader() {
       if (t.titles.first === undefined) t.titles.first = t.titles.custom || t.titles.ai ? '' : firstPromptOf(t.file);
       return t.titles;
     },
-    /* lastReplyAt for the conversation. */
     replyAt(s) {
       const t = tailOf(s);
       return t ? t.at : 0;
