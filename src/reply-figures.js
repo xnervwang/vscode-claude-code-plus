@@ -6,23 +6,21 @@
 /*
  * Each reply's context share and estimated cost, kept per conversation so that a panel opened again still shows them.
  *
- * The page works a reply's figures out only while that reply is the newest one (src/page/75-turn-stats.js); after
- * that the reply keeps what it last showed, in the page's memory. So a reloaded panel had figures for none of its
- * history. The page now hands its replies' figures here as they settle (src/page/77-kept-figures.js says which and
- * when), keyed by the uuid of the reply's message, and asks for its conversation's figures when it starts to show
- * one. Nothing is read from the transcript and nothing is priced again: what is kept is what the page showed.
+ * The page works out a reply's figures only while that reply is the newest one (src/page/75-turn-stats.js), and after
+ * that holds what the reply last showed in memory. So the page hands its replies' figures here as they settle
+ * (src/page/77-kept-figures.js says which and when), keyed by the uuid of the reply's message, and asks for a
+ * conversation's figures when it starts to show that conversation.
  *
- * One small file per conversation under this extension's global storage, replaced whole through a temporary file, and
- * read tolerantly: a file that is missing, cut short or not of this shape counts as holding nothing. Two windows that
- * show one conversation each read the file again just before writing, so they lose nothing to each other short of
- * writing in the same instant.
+ * One small file per conversation under this extension's global storage, replaced whole through a temporary file. A
+ * file that is missing, cut short or of another shape is read as empty. Two windows that show one conversation each
+ * read the file again just before writing, so they lose nothing to each other short of writing in the same instant.
  *
- * Bounded twice. A file keeps the newest MAX_REPLIES replies, the oldest going first; and when a new file makes more
- * than MAX_FILES, the files changed longest ago go. Deleting a conversation from the session list deletes its file too,
+ * A file keeps the newest MAX_REPLIES replies, dropping the oldest first, and when a new file makes more than MAX_FILES
+ * files, the ones changed longest ago are deleted. Deleting a conversation from the session list deletes its file too,
  * with this extension's other records of it (forget, called by deleteChecked in src/claude-session-list.js).
  *
- * The file holds { v: 1, replies: [[uuid, percent or null, dollars or null], ...] }, oldest first. The numbers rather
- * than the labels, so that the page labels kept replies exactly as it labels the newest one.
+ * The file holds { v: 1, replies: [[uuid, percent or null, dollars or null], ...] }, oldest first. It holds numbers,
+ * which the page labels for kept replies exactly as it does for the newest one.
  */
 const fs = require('fs');
 const path = require('path');
@@ -78,7 +76,7 @@ function prune(dir, max, spare) {
 
 /**
  * Merges `rows` into the conversation's file, each one taking its place as the newest. Returns whether the file was
- * written: rows that change nothing write nothing.
+ * written.
  */
 function keep(dir, id, rows, { max = MAX_REPLIES, maxFiles = MAX_FILES } = {}) {
   const file = fileOf(dir, id);
@@ -106,7 +104,7 @@ function keep(dir, id, rows, { max = MAX_REPLIES, maxFiles = MAX_FILES } = {}) {
 /*
  * The extension's side of it. `dir()` is the folder the files go in; `sendTo(sessionId, message)` posts to the panel
  * showing that conversation and says whether one was found, and `sendAll(message)` posts to every panel, each of which
- * keeps only its own conversation's. `on()` is false while the extension is removed or being uninstalled.
+ * keeps only the figures of its own conversation. `on()` is false while the extension is removed or being uninstalled.
  */
 function create({ dir, sendTo, sendAll, on = () => true, log = () => {} }) {
   const say = (e) => log(`reply figures: ${(e && e.message) || e}`);

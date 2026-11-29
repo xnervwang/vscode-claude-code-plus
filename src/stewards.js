@@ -362,8 +362,8 @@ function transfer(dir, from, to, list, { names = {}, paths = {}, title = '', now
     }
     if (!moved.length) return;
     if (title) t.title = String(title).slice(0, MAX_NAME);
-    /* The target leaves being managed before it becomes a supervisor: it comes off every list it is on. All stops
-       covering it by itself once it is a supervisor, and "New conversations" skips one that has been (former). */
+    /* All stops covering the target by itself once it is a supervisor, and "New conversations" skips one that has been
+       (former). */
     if (!supervisor) {
       for (const [h, s] of Object.entries(table)) {
         if (h === to) continue;
@@ -438,8 +438,9 @@ const byUser = (list, userAt) => list.map((s) => ({ s, at: Number(userAt(s)) || 
  * title. Supervisors are left out of the list. An empty list removes the supervisor from the table unless a switch is on.
  */
 /*
- * Takes conversations `gone`, deleted ones, out of the table: a supervisor among them loses its entry and each leaves
- * every list and skip list it is on. The conversations a supervisor among them led get their leads worked out again.
+ * Takes the deleted conversations `gone` out of the table: a supervisor among them loses its entry, and each of them
+ * leaves every list and skip list it is on. The leads of the conversations a deleted supervisor led are worked out
+ * again.
  */
 function forget(dir, gone, { now = Date.now() } = {}) {
   const drop = new Set((Array.isArray(gone) ? gone : []).map((k) => keys.managedId(k)).filter(Boolean));
@@ -467,7 +468,8 @@ function setManaged(steward, list, names = {}, { dir = planDir(), now = Date.now
 }
 
 /* Applies setManaged's change to `all`, the settled table, and returns it. A conversation another supervisor manages
-   is not made a supervisor: it leaves being managed first, by being unticked there or moved to (transfer). */
+   is not made a supervisor: it has to come off that list first, by being unticked there or by having conversations
+   moved to it (transfer). */
 function setIn(all, id, list, names, { now, every, ticked, paths, title, later, before }) {
   const was = all[id];
   if (!was && stewardsOf(all, id).length) return all;

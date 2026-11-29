@@ -4,10 +4,10 @@
 
 'use strict';
 /*
- * Claude Code does not count a message from another session as the user's consent, but it does count one its panel
- * sends as the user's, as it sends what is typed into the input. A supervisor speaks for the user in the conversations
- * it manages, so the plugin's hooks/steward-relay.py leaves its message as a request in RELAY_DIR of the plan
- * directory, and the panel of a window showing the conversation sends it as the user's message
+ * Claude Code does not count a message from another session as the user's consent, but it does count one that its panel
+ * sends as the user's own, the way it sends what is typed into the input. A supervisor speaks for the user in the
+ * conversations it manages, so the plugin's hooks/steward-relay.py leaves its message as a request in RELAY_DIR of the
+ * plan directory, and the panel of a window showing the conversation sends it as the user's message
  * (src/page/91-direct-send.js), or types it into the input where it cannot (src/page/91-answer.js).
  *
  * The same requests carry the supervisor's other actions on the conversations it manages: `rename` gives one a new title,
@@ -60,7 +60,7 @@
  *
  * `draft` gives Agent Plus's answerDraft() `text` as the suggested answer to the question on plan row `row`; nothing is
  * sent, and the user reads, changes and sends it from the Answer view. Only the lead may ask, and the window that shows
- * the supervisor takes it, whatever conversation it names; the result's outcome is the one Agent Plus gives.
+ * the supervisor takes the request, whatever conversation it names, and reports the outcome Agent Plus returns.
  *
  * A conversation a supervisor opened with `open` or `resume` is then ticked for it in stewards.json, as the user would
  * tick it in the Supervisor panel, and the supervisor leads it unless another one already does. The window that opened
@@ -102,7 +102,7 @@ const RAN_MS = 5 * 60000;
 /* Bytes read from the end of the supervisor's transcript to find that call. */
 const TAIL_BYTES = 2 * 1024 * 1024;
 const MAX_TEXT = 4000;
-/* How much of the user's message that asked for a move the answer quotes. */
+/* The answer quotes at most this many characters of the user's message that asked for a move. */
 const MAX_SAID = 200;
 const MAX_TITLE = 200;
 /* The flag each action is run with; a plain message has none. */
@@ -116,7 +116,7 @@ const ROW = /^[0-9]+(\.[0-9]+)*$/;
 const ASK = '--ask';
 const ACTIONS = ['send', ...Object.keys(FLAGS)];
 const LIST = ['take', 'drop', 'all', 'new'];
-/* Actions only the user asks for, typing in the supervisor conversation; the window showing that supervisor takes them. */
+/* Actions only the user asks for, typing in the supervisor conversation; the supervisor's window carries them out. */
 const USER_ONLY = [...LIST, 'archive', 'transfer'];
 /* Agent Plus archives at most this many in one call (src/steward-core.js). */
 const ARCHIVE_MAX = 50;
@@ -128,7 +128,7 @@ const SAID_MS = 30 * 60000;
 const SAID_BYTES = 64 * 1024 * 1024;
 
 /* The complete lines at the end of transcript `file`, read back from TAIL_BYTES, doubling, until the first of them is
-   older than `since`, the whole file is read, or SAID_BYTES. */
+   older than `since`, the whole file is read, or SAID_BYTES have been read. */
 function tailSince(file, since) {
   let size = 0;
   try { size = fs.statSync(file).size; } catch (_) { return []; }
@@ -690,10 +690,11 @@ function typedBefore(file, callId, planDir, now = Date.now(), found = {}) {
 }
 
 /*
- * The message the user typed in the conversation of transcript `file` to ask for the tool call `callId`, for a request
- * that may come after notices and tool calls of its own turn: the user's message at `at` (to the second), or with `at`
- * 0 the latest one the user typed before the call. Returns { at, text, why }: `why` is '' when that message counts, the
- * user typed it in this conversation no more than SAID_MS before the call, and otherwise says why not.
+ * Finds the message with which the user asked, in the conversation of transcript `file`, for the tool call `callId`;
+ * notices and tool calls of the same turn may come between them. With `at`, it is the user's message at that time (to
+ * the second); with `at` 0, the latest one the user typed before the call. Returns { at, text, why }: `why` is '' when
+ * that message counts, the user typed it in this conversation no more than SAID_MS before the call, and otherwise says
+ * why not.
  */
 function saidBefore(file, callId, at, planDir, now = Date.now()) {
   const lines = file ? tailSince(file, now - SAID_MS - 60000) : [];
@@ -963,7 +964,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
   const row = action === 'draft' ? String(req.row || '') : '';
   if (action === 'draft' && !ROW.test(row)) return { outcome: 'refused', reason: 'the row is not a row number such as 3 or 2.1' };
   const confirmed = action === 'close' && req.confirmed === true;
-  /* Only a conversation opened new can start out temporary; an existing one is made temporary by the user alone. */
+  /* The user alone makes an existing conversation temporary. */
   if (req.temp === true && action !== 'open') return { outcome: 'refused', reason: 'only a new conversation opened with --open can be temporary' };
   const file = deps.transcriptOf(asker);
   const seen = {};

@@ -31,8 +31,7 @@
   // character comes out of the body width. Spell them out here if you prefer the long form.
   var shareLabel = function(pct){ return 'ctx ' + pct + '%'; };
   var costLabel = function(usd){ return 'cost $' + (usd < 1 ? usd.toFixed(3) : usd.toFixed(2)); };
-  /* The figures as the line shows them, with the numbers they came from: those are what is kept on disk
-     (77-kept-figures.js), so that a kept reply is labelled exactly as the newest one is. */
+  /* The figures as the line shows them, with the numbers they came from. */
   var figuresOf = function(pct, usd){
     var share = typeof pct === 'number' ? shareLabel(pct) : '';
     var cost = typeof usd === 'number' && usd > 0 ? costLabel(usd) : '';
@@ -85,7 +84,7 @@
   // conversation. Its own share and spend were never seen, and the current ones are not its, so it gets its model and
   // effort and no figures. Handing it the current figures would put the same total under every reply in the history.
   // The exception is a reply whose figures an earlier page kept on disk (77-kept-figures.js): those are its own, and
-  // they are shown. `rows` is how many rows the reply has on the page, which tells that file when a kept reply grows.
+  // they are shown. That file tells from `rows` when a kept reply grows.
   var statAt = function(m, live, effort, rows){
     if (!m) return '';
     var fig = atMsg.get(m);

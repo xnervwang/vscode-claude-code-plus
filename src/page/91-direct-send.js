@@ -8,12 +8,13 @@
   /*
    * The panel's session has the method its message input calls on Enter: send(text, files, withSelection, origin,
    * options). Given the origin {kind:"human"} it sends what the input would send, as the user's own message. While a
-   * turn runs it queues the message as the panel queues one typed meanwhile (its heldPrompts), and the CLI takes it in
-   * at its next step. The input, and whatever the user is typing there, is left as it is.
+   * turn runs it adds the message to the panel's queue of held messages (heldPrompts), where a message typed during the
+   * turn also goes, and the CLI takes it in at its next step. The input, and whatever the user is typing there, is left
+   * as it is.
    *
    * The method has no published contract, so its shape is checked before it is used (sendShape): five parameters, the
    * fourth compared with the origin "human" and sent along as the message's origin, the fifth read for expandMentions,
-   * and the queue. When any of that is missing, the message goes into the input and Enter sends it (91-answer.js).
+   * and the queue. When any of that is missing, the message is typed into the input instead (91-answer.js).
    * test/send-shape.js runs the same check against each Claude Code build's bundle, and test/against-latest.js against
    * the newest one on the marketplace.
    *

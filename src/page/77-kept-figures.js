@@ -6,25 +6,26 @@
 // Fragment of the in-page script - see README.md in this folder.
 
   /*
-   * A reply's figures are worked out only while it is the newest reply (75-turn-stats.js), so a panel opened again had
-   * none for its history. This hands the extension each reply's figures as they settle, keyed by the uuid of the
-   * reply's message, and asks it for the conversation's kept ones when the panel starts to show the conversation
-   * (src/reply-figures.js keeps one small file per conversation).
+   * A reply's figures are worked out only while it is the newest reply (75-turn-stats.js). This hands the extension
+   * each reply's figures as they settle, keyed by the uuid of the reply's message, and asks it for the figures kept for
+   * the conversation when the panel starts to show it (src/reply-figures.js keeps one small file per conversation).
    *
    * What is kept is what the page shows: the newest reply's figures whenever no turn runs, and a reply's last figures
    * when a newer reply takes its place, each time only if they differ from what was last sent for it. The exception is
    * a reply whose figures were in the file when the page loaded. What the page works out for such a reply now is not
-   * what it showed when its turn ended - a conversation opened again starts its cost from nothing - so it shows the kept
-   * figures, even while it is the newest, and is not kept again unless it grows during a turn. Nothing is kept before
-   * the file's figures have arrived, since until then the page cannot tell such a reply from any other. A reply from
-   * before anything was kept has nothing in the file and shows what it showed before.
+   * what it showed when its turn ended, since a conversation opened again starts its cost from nothing. So it shows the
+   * kept figures, even while it is the newest, and is not kept again unless it grows during a turn. Nothing is kept
+   * before the file's figures have arrived, since until then the page cannot tell such a reply from any other. A reply
+   * from before anything was kept has nothing in the file, so it shows no figures (75-turn-stats.js).
    *
    * With both claudeCodePlus.show.contextShare and claudeCodePlus.show.cost off, nothing is asked or kept: there is
-   * nothing to show. With one of them off both numbers are still kept, as 75-turn-stats.js keeps both.
+   * nothing to show. With only one of them off, both numbers are still kept, so that the one turned off shows if it is
+   * turned on again.
    *
-   * Growth is told by the reply's row count and its figures both changing during a turn, not by either alone: when the
-   * next turn starts, the usage moves with the new reply's first message, and a sweep can see that a moment before the
-   * new reply is drawn, while the old one is still the newest; a row count alone moves when Claude Code redraws a fold.
+   * A reply has grown only when its row count and its figures both change during a turn. The figures move alone when
+   * the next turn starts: the usage moves with the new reply's first message, and a sweep can see that a moment before
+   * the new reply is drawn, while the old one is still the newest. The row count moves alone when Claude Code redraws a
+   * fold.
    */
   var KEPT = new Map(), FROM_DISK = new Set(), GREW = new Set(), keptSent = new Map();
   var keptFor = '', keptHas = '', keptAsks = 0, keptAskedAt = 0, keptWired = false;
@@ -79,8 +80,9 @@
     keptAsks++;
     keptPost({ type: 'cce_figures_ask', sessionId: sid });
   };
-  /* The conversation's kept figures. A reply this page already kept keeps what it sent; the rest take the file's, and
-     the replies on the page that have some are labelled again, since a settled reply is not visited otherwise. */
+  /* The conversation's kept figures have arrived. A reply this page has already sent figures for holds on to them;
+     every other reply takes the file's, and the replies on the page that the file has figures for are labelled again,
+     since a settled reply is not visited otherwise. */
   var keptArrived = function(list){
     for (var i = 0; i < list.length; i++) {
       var r = list[i];
@@ -102,14 +104,14 @@
   };
 
   /*
-   * The figures to show for the newest reply, `now` being what 75-turn-stats.js just worked out for it, and the
-   * keeping of them. `rows` is the reply's row count on the page.
+   * The figures to show for the newest reply, `now` being what 75-turn-stats.js just worked out for it; it also keeps
+   * them when keeps() allows. `rows` is the reply's row count on the page.
    */
   var keptLive = function(m, now, rows){
     var id = m && typeof m.uuid === 'string' ? m.uuid.toLowerCase() : '';
     if (!id || !keptFor || figuresOff()) return now;
     if (id !== liveUuid) {
-      // A newer reply has taken over: the one before it keeps what it last showed, as the page does.
+      // A newer reply has taken over: keep what the one before it last showed.
       if (liveUuid && liveLast && keeps(liveUuid)) keepOne(liveUuid, liveLast);
       liveUuid = id; liveLast = null; liveBase = null;
     }

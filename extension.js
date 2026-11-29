@@ -904,8 +904,8 @@ function start(context, log, renamed, handing = false) {
     open: (id, where) => vscode.commands.executeCommand('claude-vscode.editor.open', id, undefined, undefined, undefined, AS_FULL_EDITOR,
       { programmatic: where === 'sidebar' ? 'cce-pin-to-sidebar' : 'pin-to-panel' }),
     /* A new conversation has no id until its first message is sent, so the core is answered without one. A temporary
-       one is registered once its panel has that id (src/temporary.js); the sidebar shows one conversation after
-       another in the same view, so a new one there cannot be told apart, and it is refused. */
+       one is registered once its panel has that id (src/temporary.js). The sidebar shows one conversation after
+       another in the same view, where a new one cannot be told apart, so a temporary one is refused there. */
     create: async (where, { temporary: temp = false } = {}) => {
       if (temp && where === 'sidebar') return { refused: 'Claude Code Plus starts a temporary conversation only in a tab' };
       if (temp && !temporary.available()) return { refused: 'Agent Plus has no temporary conversations' };
@@ -920,8 +920,8 @@ function start(context, log, renamed, handing = false) {
     },
     rename: (id, title) => renameAnywhere(id, title),
     remove: async (ids, { temporary: temp = false } = {}) => {
-      /* With `temporary`, the delete Agent Plus asks for once a temporary conversation's grace period is over: only one
-         it holds as temporary. Every delete takes the conversation's scratch session folder as well. */
+      /* With `temporary`, Agent Plus is deleting temporary conversations whose grace period is over, and only the ones
+         it holds as temporary are deleted. Every delete also removes the conversation's scratch session folder. */
       const refusedNow = temp ? ids.filter((id) => !temporary.isTemporary(id)) : [];
       if (temp) ids = ids.filter((id) => temporary.isTemporary(id));
       let shown;

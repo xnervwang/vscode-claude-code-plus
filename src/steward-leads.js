@@ -26,7 +26,7 @@ const keys = require('./steward-keys');
 const WHY = ['first', 'opened', 'new', 'migrated', 'takeover', 'panel', 'dead', 'dropped', 'archived', 'none', 'handover'];
 const KINDS = ['handover', 'intro', 'farewell'];
 /* Why a new lead's first message must say how it got the conversation: the old lead did not hand it over, was gone,
-   or there was none, or the user moved the conversation to it from the old lead (src/stewards.js transfer). */
+   or there was none; or the user moved the conversation to it from the old lead (src/stewards.js transfer). */
 const INTROS = ['unhanded', 'dead', 'archived', 'dropped', 'none', 'moved'];
 const SESSION = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MAX_TELL = 4000;

@@ -63,9 +63,9 @@ function deliverTo(core, key, text) {
 }
 
 /*
- * A supervisor's suggested answer to the question on plan row `row` of `key`'s conversation, through Agent Plus's
- * answerDraft(); `from` is the supervisor's title. A Claude Code conversation is named to it by this extension's own
- * source id. Resolves to { outcome, reason } with Agent Plus's outcome as given, and never rejects.
+ * Gives Agent Plus's answerDraft() `text`, a supervisor's suggested answer for the question on plan row `row` in
+ * conversation `key`; `from` is the supervisor's title. For a Claude Code conversation, the source id passed is this
+ * extension's own. Resolves to { outcome, reason } with Agent Plus's outcome as given, and never rejects.
  */
 const DRAFT_UPDATE = 'Agent Plus in this window is too old to take a suggested answer';
 function draftIn(core, key, row, text, from) {

@@ -18,9 +18,9 @@
  *   todos/<id>-*.json                its todo lists, from Claude Code versions that kept them
  *
  * and this extension's own files for it: the work plan, its side files and lock directory, and its efforts stylesheet,
- * as well as its scratch session folder, scratch/<project>/<id>/, where the conversation keeps files of its own work.
+ * as well as its scratch session folder, scratch/<project>/<id>/.
  * A background session started with `claude --bg` is a conversation of its own and is not touched; the confirmation
- * lists the ones it started (startedBackground), which Claude Code removes after its own retention period.
+ * lists the ones it started, which Claude Code removes after its own retention period.
  *
  * Paths are built only from IDs that match the session-id format, so nothing outside these locations can be targeted,
  * and a session folder that is a symlink is unlinked, not followed. Open and running conversations are refused: the
@@ -97,9 +97,9 @@ function findAll(ids, { root = claudeDir(), planDir, extra = () => [], scratch =
 }
 
 /*
- * The `claude --bg` sessions conversation `id` started, as recorded beside its plan in `planDir` (src/background.js),
- * each { id, name, sessionId, bytes }: its short id, its name, its own session id and how much its job record,
- * transcripts and session data take on disk. A session whose job record is gone is left out.
+ * The sessions conversation `id` started with `claude --bg`, as recorded beside its plan in `planDir`
+ * (src/background.js), each { id, name, sessionId, bytes }, with `id` the job's short id and `bytes` the space its job
+ * record, transcripts and session data take on disk. A session whose job record is gone is left out.
  */
 function startedBackground(id, { planDir, root = claudeDir() } = {}) {
   if (!planDir || typeof id !== 'string' || !SESSION.test(id)) return [];
@@ -152,8 +152,8 @@ function size(bytes) {
   return (v >= 10 ? Math.round(v) : Math.round(v * 10) / 10) + ' ' + units[u];
 }
 
-/** One line saying what a conversation's paths hold, for the confirmation, and the background sessions it started
-    (startedBackground), which stay. */
+/** One line for the confirmation: what a conversation's paths hold, and the background sessions it started
+    (startedBackground). */
 function describe(found, started = []) {
   const count = (kind) => found.filter((f) => f.kind === kind).reduce((n, f) => n + f.files, 0);
   const parts = [];

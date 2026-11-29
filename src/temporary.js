@@ -9,10 +9,10 @@
  *
  * Claude Code may give a new conversation its session id only when its first message is sent, so a conversation started
  * as temporary is first known by its panel. Right before this extension runs Claude Code's open command for one, it
- * arms; the first panel the tab icon hook (src/host.js) reports for the first time while armed is the new one. The hook
- * reports every panel on each change, and every panel already open when this extension starts, so a panel reported
- * before is never taken for it. Once that panel reports a session id, at once or later, the id is registered with
- * Agent Plus (by 'source'). A panel closed before it has an id leaves nothing on disk and is forgotten with it.
+ * arms. The tab icon hook (src/host.js) reports every panel on each change, and every panel already open when this
+ * extension starts, so the first panel it reports while armed that it has not reported before is the new one. As soon
+ * as that panel reports a session id, the id is registered with Agent Plus (by 'source'). A panel closed before it has
+ * an id leaves nothing on disk and is forgotten with it.
  *
  * A temporary conversation's tab title starts with the hourglass (src/title-marks.js withTemporary), from the moment
  * its panel is set up.
@@ -56,8 +56,8 @@ function create(deps) {
     /* Called right before Claude Code's open command for a temporary conversation; disarm() after it returns. */
     arm(now = Date.now()) { armedUntil = now + ARM_MS; },
     disarm() { armedUntil = 0; },
-    /* Each report of a panel by the tab icon hook. A panel reported for the first time while armed is the new temporary
-       one; a new temporary panel with a session id registers it, once. Returns that registration, or null. */
+    /* Called for each report of a panel by the tab icon hook; registers the new temporary panel's session id once it
+       has one. Returns that registration, or null. */
     report(panel, sessionId, now = Date.now()) {
       if (!panel || typeof panel !== 'object') return null;
       if (!known.has(panel)) {
@@ -71,15 +71,14 @@ function create(deps) {
     /* A conversation a supervisor opened with --open --temp (src/relay.js). */
     register,
     isTemporary,
-    /* Whether a tab shows a temporary conversation: its panel is waiting for its id, or the id is registered. */
+    /* Whether a tab shows a temporary conversation, including one whose panel has no id yet. */
     marks: (panel, sessionId) => (!!panel && pending.has(panel)) || isTemporary(sessionId),
   };
 }
 
 /*
  * The scratch session folders a delete removes beyond Claude Code's own files and the work plan (src/deletesession.js
- * findAll), for a temporary conversation and any other: ~/.claude/scratch/<project folder>/<session id>, under each of
- * `projectNames`.
+ * findAll): scratch/<project folder>/<session id> in the Claude folder `claudeDir`, one for each of `projectNames`.
  */
 function scratchDirs(claudeDir, projectNames, sessionId) {
   return projectNames.map((name) => path.join(claudeDir, 'scratch', name, sessionId));

@@ -3,8 +3,8 @@
 // All rights reserved.
 
 // An answer from the Conversations tab (src/answers.js) or a supervisor's message, sent from this panel as the user's own
-// message: handed straight to the conversation (91-direct-send.js), which queues it like one typed while a turn runs,
-// and with the input and any draft in it left alone. Where that cannot be done, the text goes into the message input
+// message. It is handed straight to the conversation (91-direct-send.js), which queues it like one typed while a turn
+// runs and leaves the input and any draft in it alone. Where that cannot be done, the text goes into the message input
 // and Enter sends it. The host only hands it to the panel showing that conversation. A prefill from Agent Plus's Work
 // plan view goes into the same input and is left there for the user to send.
 // Fragment of the in-page script - see README.md in this folder.
@@ -65,7 +65,7 @@
   };
   /* Why the answer cannot be sent now, or null. Handed straight to the conversation, it is refused only when the panel
      shows another one. Typed, it is also refused when the input holds text; that text comes back with 'draft', so that
-     the host can see whether it typed it itself. */
+     the host can tell whether the host typed it. */
   var MAX_DRAFT = 8000;
   /* Text still being composed with an input method is not in the input yet; typing an answer meanwhile would mix the
      two. */
@@ -92,8 +92,7 @@
     if (m.confirm === true) { waitForGo(m); return; }
     sendNow(m);
   };
-  /* Straight to the conversation when it can take the text, and typed otherwise. `sendBy` is when a typed answer has to
-     be sent by. */
+  /* `sendBy` is when a typed answer has to be sent by. */
   var sendNow = function(m, sendBy){
     var text = answerText(m), s = directSession(text);
     if (!s) { typeAnswer(m, sendBy); return; }

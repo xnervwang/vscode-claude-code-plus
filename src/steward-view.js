@@ -192,7 +192,6 @@ function observerWhy(c) {
 }
 /* The hover label of every control that would change the supervisors table while this window may not write it. */
 const STALE_WHY = 'Reload the window first: it runs an earlier build of Claude Code Plus than the one now installed, so a change made here would not be saved';
-/* The same for a conversation another supervisor manages, which leaves being managed before it can be a supervisor. */
 const MANAGED_WHY = 'Another supervisor manages this conversation, so it cannot be a supervisor until it leaves that supervisor\'s list';
 function takeWhy(c) {
   if (c.pending) return c.pending.mine ? observerWhy(c) : `It is being handed over to ${quoted(c.pending.name, c.pending.to)}`;
@@ -357,8 +356,7 @@ function body(model) {
   const named = (e) => `<a href="#" data-open="${esc(e.id)}">${esc(e.name)}</a>`;
   const led = model.ledBy ? `<p class="led">${model.ledBy.lead ? `Led by ${named(model.ledBy.lead)}` : 'No supervisor leads it now'}${
     model.ledBy.observers.length ? `; observed by ${model.ledBy.observers.map(named).join(', ')}` : ''}</p>` : '';
-  /* A managed conversation leaves every list it is on before it can be a supervisor: the line says who manages it and
-     the two ways out. */
+  /* For a managed conversation, a line saying who manages it and the two ways out. */
   const by = model.ledBy ? [model.ledBy.lead].concat(model.ledBy.observers).filter(Boolean) : [];
   const managedLine = model.ledBy ? `<p class="stale" data-cce-managed="1">This conversation is managed by ${by.map(named).join(', ') || 'another supervisor'}, so it
       cannot be a supervisor and the boxes here are greyed out. To make it one, untick it in the Supervisor panel of ${by.length > 1 ? 'each of them' : 'that supervisor'},
@@ -1039,9 +1037,9 @@ function create(vscode, deps) {
   };
 
   /*
-   * Carries out a supervisor's request to move conversations it leads to `target` (stewards.transfer), which the user
-   * asked for in that supervisor conversation; src/relay.js checks that. The target is sent one notice that lists them
-   * (leadChanged).
+   * Carries out a supervisor's request to move conversations it leads to `target` (stewards.transfer); src/relay.js
+   * has checked that the user asked for it in that supervisor conversation. The target is sent one notice that lists
+   * them (leadChanged).
    */
   const transferFor = async (steward, target, ids) => {
     if (!writes()) return { outcome: 'refused', reason: 'this window runs an earlier build of Claude Code Plus than the one now installed, so it does not save the list; reload the window' };
@@ -1204,10 +1202,11 @@ function create(vscode, deps) {
   let toldNewer = false;
   /*
    * A supervisor whose conversation is no longer on disk, deleted some other way than through this extension, is
-   * forgotten: its entry would otherwise go on managing, and with All on lock every conversation's panel. Its entry must
-   * have been unchanged for MISSING_AFTER_MS and its conversation shown in no window and not listed here, so that one
-   * just started and not yet written is kept; a projects folder that cannot be read keeps everything. Only with
-   * deps.projectsDir, the folder Claude Code keeps transcripts in.
+   * forgotten: its entry would otherwise go on managing, and with All on lock every conversation's panel. To keep one
+   * just started and not yet written, an entry is forgotten only once it has been unchanged for MISSING_AFTER_MS, its
+   * conversation is open in no window and missing from this panel's list, and no project folder has its transcript. A
+   * projects folder that cannot be read keeps every entry. Only with deps.projectsDir, the folder Claude Code keeps
+   * transcripts in.
    */
   const MISSING_AFTER_MS = 3600e3, MISSING_EVERY_MS = 5 * 60e3;
   let missingAt = 0;
@@ -1299,8 +1298,8 @@ function create(vscode, deps) {
       return;
     }
     const table = stewards.read(deps.dir);
-    /* A conversation another supervisor manages leaves that list before it can be a supervisor (stewards.js setIn): its
-       panel is greyed out, and a click that reaches here anyway changes nothing. */
+    /* The conversation in front is managed by another supervisor (stewards.js setIn): its panel is greyed out, and a
+       click that reaches here anyway changes nothing. */
     if (!table[front] && stewards.stewardsOf(table, front).length) { render(true); return; }
     if (m.type === 'take-lead' && typeof m.id === 'string') { await takeOver(front, m.id); return; }
     const mine = new Set(table[front] ? table[front].manages : []);

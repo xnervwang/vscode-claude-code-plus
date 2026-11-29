@@ -125,10 +125,10 @@ const STAMP_CSS = `[${ATTR}]::before{content:attr(${ATTR});display:inline-block;
  *
  * The panel does tell your messages apart already, with a one pixel border and a background from theme variables, and in
  * most themes both land within a shade of the editor's own background, so a question and the reply to it read as one
- * stream. This raises the contrast of that distinction with a bar and a faint fill in the theme's blue, at the opacity
- * of the purple fill on a supervisor's message (src/page/97-supervisor-rows.js), so the two kinds of message look alike
- * but for their hue. The fill is an inset shadow over the panel's own background rather than a background of its own,
- * so with the switch off nothing of the panel's is replaced.
+ * stream. A bar and a faint fill in the theme's blue make that distinction easier to see. The fill has the opacity of
+ * the purple fill on a supervisor's message (src/page/97-supervisor-rows.js), so the two kinds of message differ only
+ * in hue. It is an inset shadow drawn over the panel's own background, so with the switch off nothing the panel sets is
+ * replaced.
  *
  * It lives here because the live stylesheet is a single file shared by every window, and the rule kept appearing and
  * disappearing: a window still running an older build of this extension overwrites that file without knowing the rule
@@ -187,7 +187,7 @@ function detachedProperty(list) {
   return `:root{--cce-detached:"${Buffer.from(JSON.stringify(rows), 'utf8').toString('base64')}";}\n`;
 }
 
-/* What the page needs for the badge on a supervisor's message (src/supervisor-badge.js live()) - same encoding. Written
+/* The badge's data for the page (src/supervisor-badge.js live()), in the same encoding as the property above. Written
    whether or not the marks are on, since the badge is not one of them. */
 function supervisorProperty(list) {
   if (!Array.isArray(list) || !list.length) return '';

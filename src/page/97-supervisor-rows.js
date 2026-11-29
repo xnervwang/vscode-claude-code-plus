@@ -2,27 +2,25 @@
 // Copyright (c) 2026, Xnerv Wang
 // All rights reserved.
 
-// A supervisor's message sent for the user: drawn with a badge that names the supervisor, in place of the line naming it.
+// A supervisor's message sent for the user, drawn with a badge.
 // Fragment of the in-page script - see README.md in this folder.
 
   /*
-   * Every message a supervisor sends for the user starts with a line naming it, 'Sent by the supervisor "<title>"
-   * (<session id>) for the user:' (fromLine in src/stewards.js). The model reads that line. The panel draws the
-   * message without it, through the edit "supervisor messages drawn with a badge" (src/webview.js), which asks this
-   * fragment for the block without the line (__cceSupBody) and for a row to put in front of it (__cceSupHead): a badge
-   * with the supervisor's title, and a link that opens the supervisor's conversation through Agent Plus
-   * (93-steward-links.js takes the click). For any other message both return null and the panel draws it as before.
-   * The badge's words are generated content of this fragment's own stylesheet, so a change of language rewrites that
-   * stylesheet and needs nothing of the panel drawn again. The message gets a purple bar and
-   * tint in place of the bar on the user's own messages, and each sentence the supervisor marked as its own, with "(the
-   * supervisor's arrangement)" or the like, a lighter shade. That shade is a CSS highlight, so nothing is written into
-   * the text the panel draws.
+   * The message's first line is 'Sent by the supervisor "<title>" (<session id>) for the user:' (fromLine in
+   * src/stewards.js), which the model reads. The panel draws the message without it through the edit "supervisor
+   * messages drawn with a badge" (src/webview.js), which asks this fragment for two things: __cceSupBody gives the
+   * block without the line, and __cceSupHead a row to put in front of it, with a badge showing the supervisor's title
+   * and a link that opens the supervisor's conversation through Agent Plus (93-steward-links.js takes the click). For
+   * any other message both return null and the panel draws it as before. The badge's words are generated content of
+   * this fragment's own stylesheet, so a change of language rewrites that stylesheet and the panel redraws nothing. The
+   * message gets a purple bar and tint in place of the bar on the user's own messages, and each sentence the supervisor
+   * marked as its own, with "(the supervisor's arrangement)" or the like, a lighter shade. That shade is a CSS
+   * highlight, so nothing is written into the text the panel draws.
    *
-   * The badge's words follow VS Code's display language: Chinese when it is Chinese, English otherwise.
-   * claudeCodePlus.supervisorBadgeLanguage can fix them to one language. The host writes that setting, the display
-   * language and the Chinese words, which live in src/l10n, into the live stylesheet (--cce-supervisor, src/webview.js);
-   * a stylesheet without them leaves the badge in English unless the browser's language is Chinese. The supervisor's
-   * title is shown as it is.
+   * The badge is in Chinese when VS Code's display language is Chinese and in English for any other, unless
+   * claudeCodePlus.supervisorBadgeLanguage fixes it to one language. The host writes that setting, the display language
+   * and the Chinese words, which live in src/l10n, into the live stylesheet (--cce-supervisor, src/webview.js); without
+   * them the badge is in English.
    */
   var SUP_FROM = new RegExp('^\\s*Sent by the (?:supervisor|steward) (?:"(.*)" )?\\(([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-'
     + '[0-9a-fA-F]{12})\\) for the user:[ \\t]*(?:\\r?\\n|$)', 'i');
@@ -46,8 +44,8 @@
     if (supInfos) supInfos.set(block, info);
     return info;
   };
-  /* The same block without the line, made by the block's own class and kept, so that the panel's memoized block is
-     drawn again only when the message changes. */
+  /* The same block without the line, built with the block's own class and cached per block, so that the panel's
+     memoized block is drawn again only when the message changes. */
   var supBody = function(block){
     var info = supInfo(block);
     if (!info) return null;
@@ -79,8 +77,8 @@
     var ui = String(live.ui || (typeof navigator === 'object' && navigator && navigator.language) || '').toLowerCase();
     return ui.indexOf('zh') === 0 ? 'zh' : 'en';
   };
-  /* { sent, open } in `lang`: Chinese in the traditional script when VS Code's display language is written in it, and
-     English when the stylesheet carries no Chinese. */
+  /* { sent, open } in `lang`. For Chinese, the traditional-script words when VS Code's display language is zh-tw,
+     zh-hk, zh-mo or zh-hant, and the simplified ones otherwise; English when the stylesheet carries no Chinese. */
   var supTemplate = function(lang){
     var live = supLive(), all = live.words || {}, ui = String(live.ui || '').toLowerCase(), set = null;
     if (lang === 'zh') set = all[/^zh-(?:tw|hk|mo|hant)/.test(ui) ? 'zh-tw' : 'zh-cn'] || all['zh-cn'];
@@ -105,7 +103,8 @@
     SUP_ROW + '{border-left:3px solid #c084fc !important;padding-left:8px !important;background:rgba(192,132,252,.10) !important;box-shadow:none !important;}',
     'body.vscode-light ' + SUP_ROW + '{border-left-color:#7c3aed !important;background:rgba(124,58,237,.06) !important;}',
     'body.vscode-high-contrast ' + SUP_ROW + ',body.vscode-high-contrast-light ' + SUP_ROW + '{background:transparent !important;}',
-    /* One row: the time and the link keep their width, and a long title is cut short with an ellipsis. */
+    /* The head row does not wrap: the time and the link keep their width, and a long title is cut short with an
+       ellipsis. */
     '[data-cce-sup-head]{display:flex;flex-wrap:nowrap;align-items:center;column-gap:.6em;margin:0 0 .4em;min-width:0;container-type:inline-size;}',
     SUP_IN.trim() + '::before{flex:none;white-space:nowrap !important;margin-inline-end:0 !important;}',
     SUP_IN + '[data-cce-sup-badge]{display:block;flex:0 1 auto;min-width:0;padding:0 .7em;border:1px solid #c084fc;border-radius:999px;background:#3b2a52;'
@@ -120,17 +119,18 @@
     '::highlight(cce-sup-own){background-color:rgba(192,132,252,.24);color:#e9d5ff;}',
     'body.vscode-light ::highlight(cce-sup-own){background-color:rgba(124,58,237,.13);color:#4c1d95;}',
   ].join('\n');
-  /* A long message: the panel folds a user message past 60 pixels behind Show more, with a fading cover over its end.
-     While claudeCodePlus.longSupervisorMessages is showAll, a supervisor's message is shown whole: the stylesheet lifts
-     the height the panel sets on it and hides the cover and the button, which works on a message already drawn too.
-     With other class names in a later Claude Code the message stays folded. */
+  /* The panel folds a user message taller than 60 pixels behind Show more, with a fading cover over its end. While
+     claudeCodePlus.longSupervisorMessages is showAll, a supervisor's message is shown whole: the stylesheet lifts the
+     height the panel sets on it and hides the cover and the button. Being in the stylesheet, this also applies to a
+     message already drawn. The rules match the panel's class names, so a Claude Code that renames them leaves the
+     message folded. */
   var SUP_UNFOLD_CSS = [
     SUP_ROW + ' [style*="max-height"]{max-height:none !important;}',
     SUP_ROW + ' [class*="truncationGradient_"]{display:none !important;}',
     SUP_ROW + ' div:has(> button[class*="expandButton_"]){display:none !important;}',
   ].join('\n');
-  /* The stylesheet, written again only when the language, its words or the fold setting change; data-cce-sup-lang on it
-     says which language. */
+  /* The stylesheet is written again only when the language, its words or the fold setting change; data-cce-sup-lang on
+     it says which language. */
   var supCss = null, supCssText = '';
   var supStyle = function(lang){
     var text = SUP_CSS + '\n' + supWordsCss(lang) + (supLive().showAll ? '\n' + SUP_UNFOLD_CSS : '');
@@ -147,7 +147,8 @@
     } catch (e) { /* drawn with the panel's own look */ }
   };
 
-  /* The row in front of a supervisor's message, built with the panel's own element function `h`, or null. */
+  /* Builds the row in front of a supervisor's message with the panel's own element function `h`; null for any other
+     message. */
   var supHead = function(block, h){
     try {
       var info = supInfo(block);
@@ -167,7 +168,7 @@
     window.__cceSupBody = function(block){ try { return supBody(block); } catch (e) { return null; } };
   }
 
-  /* The badge row of a user message the panel drew, or null. */
+  /* The row with the badge at the top of user message `b`, if it has one. */
   var supHeadOf = function(b){
     var h = b && b.firstElementChild;
     return h && h.hasAttribute && h.hasAttribute('data-cce-sup-head') ? h : null;
@@ -182,8 +183,8 @@
   };
 
   /* [start, end] of each sentence in `text` that the supervisor marked as its own, the mark and one stop after it
-     included. A sentence starts after the last stop before it: a full stop, question or exclamation mark, a line break,
-     or the end of the mark before it. */
+     included. Sentences are split at stops: a full stop, question or exclamation mark, a line break, or the end of the
+     mark before it. */
   var supOwnSpans = function(text){
     var out = [], last = 0, m, s = String(text || '');
     var stop = function(j){ var c = s.charAt(j); return SUP_STOP.test(c) || (c === '.' && /\s/.test(s.charAt(j + 1) || ' ')); };
@@ -242,8 +243,9 @@
     for (var k = 0; k < all.length; k++) supHighlight.add(all[k]);
     supShaded = all;
   };
-  /* Each sweep (99-sweep.js), given the user messages on the page: keeps the badges' words in the language now in
-     effect, and shades the supervisor's own sentences. Nothing happens on a page without a supervisor's message. */
+  /* Called by each sweep (99-sweep.js) with the user messages on the page. It keeps the badges' words in the language
+     now in effect and shades the supervisor's own sentences; on a page without a supervisor's message it does
+     nothing. */
   var supSweep = function(bubbles){
     var rows = [];
     for (var i = 0; i < bubbles.length; i++) if (supHeadOf(bubbles[i])) rows.push(bubbles[i]);

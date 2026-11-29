@@ -117,8 +117,9 @@ function envValue(env, key) {
 /*
  * Whether a process's environment names the same Claude folder as `home` (CLAUDE_CONFIG_DIR, else ~/.claude): one with
  * another folder belongs to conversations this window does not have, such as the machine's own while a test window runs
- * with a home of its own. Both sides are compared with links resolved, since a home can be reached through a link, and a
- * folder not yet made through its parent's; an environment that names no folder is taken as the same.
+ * with a home of its own. Both sides are compared after resolving symbolic links, since a home can be reached through
+ * one; a folder that does not exist yet is resolved through its parent. An environment that names no folder is taken as
+ * the same.
  */
 const canonical = new Map();
 const canon = (p) => {
