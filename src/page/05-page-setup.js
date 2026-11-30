@@ -293,8 +293,8 @@
    * text (--cce-fold-lines in the live stylesheet). The patched bundle asks for it where it folds such a
    * message and falls back to its own 60 pixels without this page. A message no taller than this is shown whole.
    *
-   * A new count applies to the messages drawn after it, and to the rest once the panel is opened again: the panel does
-   * not draw a message again when the count changes. The count
+   * A new count applies to each message the next time the panel draws it. The panel does not draw a message again
+   * because the count changed, so one already on screen may keep its height until the panel is opened again. The count
    * and the line height, read from a message of the user's, are kept until the next stylesheet: reading them on every
    * render would make the browser recalculate the page's styles each time.
    */
