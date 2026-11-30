@@ -1681,6 +1681,17 @@ console.log('\nreply efforts');
     else if (fb && fb.settled > 0 && fb.marked === fb.settled) {
       ok(`replies left on the page while most were folded away keep their marks once all are back (${fb.marked} of ${fb.settled})`);
     } else bad(`replies left on the page while most were folded away, once all are back: ${JSON.stringify(fb)}`);
+    /* Claude Code sends a message of its own when a background command ends or a scheduled prompt comes due, and draws no
+       user box for it. The reply to it is timed from that message, not from the message typed five minutes before; a
+       message of another origin with no box is no turn start, and its reply is timed from the one typed. */
+    const noticeLabel = (kind) => {
+      const n = harness.run(browser, { turns: 6, focus: false, subagent: false, listMessages: true, notice: kind });
+      return n.error ? 'error: ' + n.error : plain(n.noticeLabel);
+    };
+    const fromNotice = noticeLabel('task-notification'), fromTyped = noticeLabel('sdk');
+    if (/\s3s(\s|$)/.test(fromNotice) && /\s5m3s(\s|$)/.test(fromTyped)) {
+      ok('a reply to the message Claude Code sends when a background command ends is timed from that message');
+    } else bad(`the reply to a background command's end notice reads "${fromNotice}", and to a message of another origin "${fromTyped}"`);
   }
 
   /* The page learns of a change from the revisions the extension sends: no timer and no image of its own. */
