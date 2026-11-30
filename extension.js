@@ -2113,14 +2113,12 @@ function start(context, log, renamed, handing = false) {
     if (globalThis.__cceSessionsChanged) delete globalThis.__cceSessionsChanged;
   } });
   /* The patched host reports each tab the person closes; Agent Plus's session list shows it under Recently closed. A
-     process can take a while longer to end on Windows, so after a close the list of what runs is read twice more. */
+     process can take a while longer to end on Windows, so after a close the `claude agents` list is read twice more. */
   const CLOSED_REREAD_MS = [3000, 10000];
   let closedRereads = [];
   globalThis.__cceClosedHook = (id) => {
     try { sessionList.closed(id, 'tab'); } catch (_) { /* the core finds it closed itself */ }
-    /* Its process ends a moment later; a list of what runs read before then must not stand for 30 s. A list read at
-       once can still hold the process, so the list is read again once it has had time to end, and Agent Plus, which
-       counts the running conversations from it, is told. */
+    /* Agent Plus counts the running conversations from this list, so it is told each time the list is read again. */
     try { claude.distrust(); } catch (_) { /* read again on the next tick */ }
     for (const t of closedRereads) clearTimeout(t);
     closedRereads = CLOSED_REREAD_MS.map((ms) => setTimeout(() => {

@@ -611,8 +611,8 @@
     } catch (e) { return official; }
   };
   var WORK_RUNS_TITLE = 'Background work is running · Click to open the agent map';
-  /* `count` is the agents the button counts, as for __cceAgentsLabel; with a label that sums some kinds as "N more",
-     the hover names every kind first. */
+  /* `count` is the number of agents the button counts, as for __cceAgentsLabel. When the label sums some kinds of work
+     as "N more", the hover lists every kind first. */
   window.__cceAgentsTitle = function(text, dot, was, count){
     try {
       var said = dot === 'running' && was !== 'running' ? WORK_RUNS_TITLE : text;
