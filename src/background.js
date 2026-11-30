@@ -27,6 +27,7 @@ const fs = require('fs');
 const path = require('path');
 const { claudeDir, planDir, SESSION, transcriptOf, readLines, oneAtATime, writeAtomic } = require('./claude-files');
 const detached = require('./detached');
+const origin = require('./detached-origin');
 const planNames = require('./plan-names');
 
 const jobsDir = () => path.join(claudeDir(), 'jobs');
@@ -586,23 +587,65 @@ function working(opts = {}) {
  */
 const SNAPSHOT_FILE = 'detached.json';
 const SHARE_MS = 9000;
+/*
+ * Each job is judged once (src/detached-origin.js), by the window that first sees it, and the verdicts go into the file
+ * under `checked` for the next scan of any window. A job that is not the conversation's own is moved from `jobs` to
+ * `foreign`, and its conversation leaves `shells` unless something else keeps it there, so that a window of an earlier
+ * build that reads the file shows the same. A conversation whose transcript cannot be found yet is judged on a later
+ * scan, and counts meanwhile.
+ */
+const verdicts = new Map();
+function settle(snap, before, transcriptOf) {
+  const checked = new Map(), jobs = [], foreign = [], gone = new Set();
+  for (const j of Array.isArray(snap.jobs) ? snap.jobs : []) {
+    const key = origin.keyOf(j);
+    let v = before.get(key) || verdicts.get(key) || null;
+    if (!v && typeof transcriptOf === 'function') {
+      try { v = origin.judge(j, transcriptOf(j.session)); } catch (_) { v = null; }
+    }
+    if (v) checked.set(key, v);
+    if (v && !v.own) { foreign.push(j); gone.add(j.session + '\0' + j.pid + ':' + j.start); continue; }
+    jobs.push(v ? Object.assign({}, j, { ran: v.ran }) : j);
+  }
+  verdicts.clear();
+  for (const [k, v] of checked) verdicts.set(k, v);
+  let shells = snap.shells;
+  if (gone.size && snap.sources instanceof Map) {
+    shells = new Set();
+    for (const id of snap.shells) {
+      const from = snap.sources.get(id);
+      if (!from || [...from].some((x) => !gone.has(id + '\0' + x))) shells.add(id);
+    }
+  }
+  return Object.assign({}, snap, { shells, jobs, foreign, checked });
+}
+/* The verdicts in a file, of whatever age: the jobs they name may still be running. */
+function checkedIn(d) {
+  const m = new Map();
+  for (const e of d && Array.isArray(d.checked) ? d.checked : []) {
+    if (Array.isArray(e) && typeof e[0] === 'string' && e[1] && typeof e[1].own === 'boolean') m.set(e[0], { own: e[1].own, ran: !!e[1].ran });
+  }
+  return m;
+}
 /* A window running an earlier build writes no jobs, or no workers; such a file is read again from /proc rather than
    taken to mean that every job has stopped, or that no job holds a worker. */
 async function sharedSnapshot(records, opts) {
-  if (opts.proc) return detached.snapshot({ proc: opts.proc, records });
+  if (opts.proc) return settle(await detached.snapshot({ proc: opts.proc, records }), new Map(), opts.transcriptOf);
   const file = path.join(opts.dir || planDir(), SNAPSHOT_FILE), now = Date.now();
+  let d = null;
   try {
-    const d = JSON.parse(fs.readFileSync(file, 'utf8'));
+    d = JSON.parse(fs.readFileSync(file, 'utf8'));
     if (d.at <= now && now - d.at < SHARE_MS && Array.isArray(d.shells) && Array.isArray(d.launchers) && Array.isArray(d.jobs)
         && Array.isArray(d.workers)) {
-      return { shells: new Set(d.shells), launchers: new Map(d.launchers), jobs: d.jobs, workers: d.workers };
+      return { shells: new Set(d.shells), launchers: new Map(d.launchers), jobs: d.jobs, workers: d.workers,
+        foreign: Array.isArray(d.foreign) ? d.foreign : [] };
     }
   } catch (_) { /* none yet, or caught mid-write */ }
-  const snap = await detached.snapshot({ records });
+  const snap = settle(await detached.snapshot({ records }), checkedIn(d), opts.transcriptOf);
   if (opts.write !== false) {
     try {
       writeAtomic(file, JSON.stringify({ at: Date.now(), shells: [...snap.shells], launchers: [...snap.launchers], jobs: snap.jobs,
-        workers: snap.workers || [] }) + '\n');
+        workers: snap.workers || [], foreign: snap.foreign, checked: [...snap.checked] }) + '\n');
     } catch (_) { /* the next window reads /proc itself */ }
   }
   return snap;
@@ -655,22 +698,26 @@ function jobRows({ jobs = [], dir = planDir() } = {}) {
   });
 }
 
-let lastJobs = null, lastWorkers = null;
+let lastJobs = null, lastWorkers = null, lastForeign = [];
 const jobsNow = () => lastJobs;
 const workersNow = () => lastWorkers;
+/* The jobs of the last scan that were found not to be their conversation's own work. */
+const foreignNow = () => lastForeign;
 
-/* Reads /proc, or what another window read from it a moment ago, then calls working(). */
+/* Reads /proc, or what another window read from it a moment ago, then calls working(). `transcriptOf(session)` gives
+   the transcript a new job is judged by. */
 async function workingNow(opts = {}) {
   const records = liveRecords(opts.sessions);
-  const { shells, launchers, jobs, workers } = await sharedSnapshot(records, opts);
+  const { shells, launchers, jobs, workers, foreign } = await sharedSnapshot(records, opts);
   lastJobs = Array.isArray(jobs) ? jobs : [];
+  lastForeign = Array.isArray(foreign) ? foreign : [];
   const set = working(Object.assign({}, opts, { records, shells, launchers }));
   lastWorkers = workerRows({ records, found: Array.isArray(workers) ? workers : [], dir: opts.dir });
   return set;
 }
 
 module.exports = {
-  scan, collect, readState, readLink, busyJobs, liveRecords, working, workingNow, jobsNow, workersNow, workerRows, jobRows, hookWork,
-  SUFFIX, TASKS_SUFFIX, LINK_FILE, MAX_SESSIONS, MAX_PER_SESSION, MAX_ENTRIES, PERSIST_EVERY, SNAPSHOT_FILE, SHARE_MS,
+  scan, collect, readState, readLink, busyJobs, liveRecords, working, workingNow, jobsNow, workersNow, foreignNow, workerRows, jobRows, hookWork,
+  settle, checkedIn, SUFFIX, TASKS_SUFFIX, LINK_FILE, MAX_SESSIONS, MAX_PER_SESSION, MAX_ENTRIES, PERSIST_EVERY, SNAPSHOT_FILE, SHARE_MS,
   MAX_WORKER_ROWS,
 };

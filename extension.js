@@ -1671,6 +1671,21 @@ function start(context, log, renamed, handing = false) {
     return file && fs.existsSync(file) ? file : '';
   };
   let detachedListed = '', delivering = false;
+  /* A job left out of the agent map because the conversation's commands do not name it, logged once, so that a command
+     missing from the map can be looked up. */
+  const foreignLogged = new Set();
+  const noteForeign = () => {
+    const now = new Set();
+    for (const j of background.foreignNow() || []) {
+      const key = `${j.session}:${j.pid}:${j.start}`;
+      now.add(key);
+      if (foreignLogged.has(key)) continue;
+      foreignLogged.add(key);
+      log.appendLine(`detached commands: pid ${j.pid} (${String(j.command || '').slice(0, 80)}) carries ${String(j.session).slice(0, 8)} `
+        + 'but is not its work: none of its commands names it, or it runs a tool\'s own subcommand');
+    }
+    for (const key of foreignLogged) if (!now.has(key)) foreignLogged.delete(key);
+  };
   const noteDetached = () => {
     const jobs = background.jobsNow();
     const on = endNoticesOn();
@@ -1709,7 +1724,8 @@ function start(context, log, renamed, handing = false) {
     const began = Date.now();
     let next;
     try {
-      next = removed() || !enabled() ? new Set() : await background.workingNow({ write: keepsWork() });
+      next = removed() || !enabled() ? new Set() : await background.workingNow({ write: keepsWork(), transcriptOf: transcriptNow });
+      noteForeign();
       readDuplicates();
     } finally { bgReading = false; }
     if (Date.now() - began > SLOW_SCAN_MS) log.appendLine(`work running: a scan took ${Math.round((Date.now() - began) / 1000)} s`);

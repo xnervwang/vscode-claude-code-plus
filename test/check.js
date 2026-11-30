@@ -9671,6 +9671,71 @@ console.log('\nconversations whose background sessions are busy');
       ok('the jobs list the top process of each tree with its command and start, the dynamic loader left out of the command; not a process below a claude process, one that leads no session, or one with no conversation');
     } else bad(`the jobs were ${JSON.stringify(jobs)}`);
   } finally { fs.rmSync(root4, { recursive: true, force: true }); }
+  /* Which detached jobs are the conversation's own work (src/detached-origin.js): a session leader that none of the
+     conversation's commands from the half hour before it started names, or that runs a tool's own "__" subcommand, is
+     left out of the jobs and of the running set; a shell always counts. Each job is judged once. */
+  const root4b = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-proc-origin-'));
+  try {
+    const eqo = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
+    const S = (n) => `cccccccc-0000-4000-8000-0000000000${n}`;
+    const proc = path.join(root4b, 'proc'), tr = path.join(root4b, 'tr'), plans = path.join(root4b, 'plans');
+    for (const d of [proc, tr, plans, path.join(plans, 'sessions')]) fs.mkdirSync(d, { recursive: true });
+    const put = (pid, { comm, ppid = 1, sid = 0, start = 100, argv, env = {} }) => {
+      const d = path.join(proc, String(pid));
+      fs.mkdirSync(d);
+      fs.writeFileSync(path.join(d, 'stat'), `${pid} (${comm}) S ${ppid} 0 ${sid} ${Array(15).fill(0).join(' ')} ${start} 0 0\n`);
+      fs.writeFileSync(path.join(d, 'cmdline'), (argv || [comm]).join('\0') + '\0');
+      fs.writeFileSync(path.join(d, 'environ'), Object.entries(Object.assign({}, OWN_ENV, env)).map(([k, v]) => `${k}=${v}`).join('\0') + '\0');
+    };
+    fs.writeFileSync(path.join(proc, 'stat'), 'cpu 0 0 0 0\nbtime 1700000000\n');
+    // Every job starts at tick 120: 1700000001200 ms.
+    const at = 1700000001200;
+    const call = (command, ms) => JSON.stringify({ type: 'assistant', timestamp: new Date(ms).toISOString(),
+      message: { content: [{ type: 'tool_use', id: 'x', name: 'Bash', input: { command } }] } });
+    put(100, { comm: 'claude' });
+    put(910, { comm: 'widget', sid: 910, start: 120, argv: ['/opt/w/bin/widget', 'run', '__serve'], env: { CLAUDE_CODE_SESSION_ID: S('1a') } });
+    put(911, { comm: 'trainer', sid: 911, start: 120, argv: ['trainer', '--epochs', '3'], env: { CLAUDE_CODE_SESSION_ID: S('1a') } });
+    put(912, { comm: 'uploader', sid: 912, start: 120, argv: ['/opt/u/uploader', '-t', 'x'], env: { CLAUDE_CODE_SESSION_ID: S('1b') } });
+    put(913, { comm: 'bash', start: 120, argv: ['bash', 'batch.sh'], env: { CLAUDE_CODE_SESSION_ID: S('1b') } });
+    put(914, { comm: 'uploader', sid: 914, start: 120, argv: ['/opt/u/uploader', '-t', 'y'], env: { CLAUDE_CODE_SESSION_ID: S('1c') } });
+    put(915, { comm: 'indexer', sid: 915, start: 120, argv: ['indexer', '--all'], env: { CLAUDE_CODE_SESSION_ID: S('1d') } });
+    fs.writeFileSync(path.join(tr, S('1a') + '.jsonl'), [call('widget run --help', at - 60e3), call("setsid nohup trainer --epochs 3 > t.log 2>&1 &", at - 1000)].join('\n') + '\n');
+    fs.writeFileSync(path.join(tr, S('1b') + '.jsonl'), call('./batch.sh &', at - 1000) + '\n');
+    fs.writeFileSync(path.join(tr, S('1c') + '.jsonl'), call('ls', at - 1000) + '\n');
+    fs.writeFileSync(path.join(tr, S('1d') + '.jsonl'), call('setsid indexer --all &', at - 40 * 60e3) + '\n');
+    const got = JSON.parse(cp.execFileSync(process.execPath, ['-e', `
+      const bg = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'background.js'))});
+      const path = require('path');
+      let looked = 0;
+      const transcriptOf = (id) => { looked++; return path.join(${JSON.stringify(tr)}, id + '.jsonl'); };
+      const opts = { proc: ${JSON.stringify(proc)}, dir: ${JSON.stringify(plans)}, sessions: ${JSON.stringify(path.join(plans, 'sessions'))}, transcriptOf };
+      (async () => {
+        const first = await bg.workingNow(opts);
+        const jobs = bg.jobsNow().map((j) => [j.pid, j.ran]), foreign = bg.foreignNow().map((j) => j.pid), firstLooked = looked;
+        await bg.workingNow(opts);
+        process.stdout.write(JSON.stringify({ running: [...first].sort(), jobs, foreign, firstLooked, againLooked: looked - firstLooked,
+          map: bg.jobRows({ jobs: bg.jobsNow(), dir: opts.dir }).map((j) => j.pid) }));
+      })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack })));`], { encoding: 'utf8', timeout: 60000 }));
+    eqo([got.foreign, got.jobs], [[910, 912, 914, 915], [[911, true], [913, true]]],
+      'a session leader is the conversation\'s work only when one of its commands from the half hour before it started names it, and not when it runs a "__" subcommand; a shell always is');
+    eqo(got.map, [911, 913], 'the agent map lists only the jobs that are the conversation\'s work');
+    eqo(got.running, [S('1a'), S('1b')], 'a conversation whose only running job is not its work is not counted as running work');
+    eqo([got.firstLooked, got.againLooked], [6, 0], 'each job is judged once, by its first scan');
+    const bgm = require('../src/background');
+    const job = { session: S('1e'), pid: 920, start: '120', startedAt: at, kind: 'leader', command: 'svc' };
+    const snap = { shells: new Set([S('1e')]), launchers: new Map(), jobs: [job], workers: [], sources: new Map([[S('1e'), new Set(['920:120'])]]) };
+    const before = new Map([[`${S('1e')}:920:120`, { own: false, ran: false }]]);
+    let asked = 0;
+    const settled = bgm.settle(snap, before, () => { asked++; return ''; });
+    eqo([settled.jobs.length, settled.foreign.length, [...settled.shells], asked], [0, 1, [], 0],
+      'a verdict the shared file already holds is used as it is, without reading the transcript again');
+    eqo([...bgm.checkedIn({ checked: [[`${S('1e')}:920:120`, { own: true, ran: true }], ['bad'], ['k', { own: 'x' }]] })],
+      [[`${S('1e')}:920:120`, { own: true, ran: true }]], 'only well-formed verdicts are taken from the shared file');
+    const unseen = Object.assign({}, job, { pid: 921 });
+    const none = bgm.settle(Object.assign({}, snap, { jobs: [unseen], sources: new Map([[S('1e'), new Set(['921:120'])]]) }), new Map(), () => '');
+    eqo([none.jobs.length, none.foreign.length, [...none.shells]], [1, 0, [S('1e')]],
+      'a job of a conversation whose transcript is not found yet still counts, and is judged on a later scan');
+  } finally { fs.rmSync(root4b, { recursive: true, force: true }); }
   /* `claude -p` workers on a made-up /proc: the one a detached command holds, as a launch through `setsid nohup env -u
      CLAUDE_CODE_SESSION_ID claude -p` leaves it (the launching shell, two of the CLI's own stubs, then the process with
      the session record), a worker that worker started, one whose launcher has exited, and one still inside a Bash call
@@ -9743,7 +9808,7 @@ console.log('\nconversations whose background sessions are busy');
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
   if (/i && i\.state === 'idle' && bgWorking\.has\(i\.sessionId\) \? Object\.assign\(\{\}, i, \{ state: 'running' \}\)/.test(ext)
       && /globalThis\.__cceRefreshTabIcons\(\)/.test(ext) && /globalThis\.__cceSendSessionStates\(\)/.test(ext)
-      && /await background\.workingNow\(\{ write: keepsWork\(\) \}\)/.test(ext)) {
+      && /await background\.workingNow\(\{ write: keepsWork\(\), transcriptOf: transcriptNow \}\)/.test(ext)) {
     ok('an idle conversation with work still running is reported as running, and a replaced window writes link files only when keepsWork allows it');
   } else bad('extension.js does not mark conversations whose background sessions are busy');
   if (/log\.appendLine\('work running: ' \+ \(\[\.\.\.next\]\.map/.test(ext) && /work running: a scan took/.test(ext)) {
@@ -10229,7 +10294,7 @@ console.log('\nthe Supervisor panel');
            ended only once a window is reloaded. */
         const extEnds = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
         const gate = (/const keepsWork = \(\) => ([^;]*);/.exec(extEnds) || [])[1] || '';
-        const uses = ['const write = keepsWork();\n    background.scan(id, { write })', 'background.workingNow({ write: keepsWork() })',
+        const uses = ['const write = keepsWork();\n    background.scan(id, { write })', 'background.workingNow({ write: keepsWork(), transcriptOf: transcriptNow })',
           'if (keepsWork()) shareWorking(next);', 'if (keepsWork()) noteDetached();', 'keepsShared = () => steward.keepsShared();'];
         const missing = uses.filter((u) => !extEnds.includes(u));
         if (JSON.stringify(out2.keeps) === JSON.stringify([true, false, true]) && /keepsShared\(\)/.test(gate) && /!replaced\(\) \|\|/.test(gate)
@@ -18993,6 +19058,27 @@ const repo = path.join(__dirname, '..');
       de.update({ dir, jobs: [job(20, 'python3 job.py'), job(21, '/opt/tools/usage-uploader -t ada')], now: t0 });
       const ends = de.update({ dir, jobs: [], now: t0 + 10e3, ran: (id, command, at) => de.ranBy(file, command, at) });
       eq(ends.map((e) => e.pid), [20], 'a program the conversation did not start is not reported when it stops');
+      // The verdict the scan stored when the job was first seen decides, whatever the transcript's end holds now.
+      de.update({ dir, jobs: [Object.assign(job(30, 'python3 job.py'), { ran: false }), Object.assign(job(31, '/opt/tools/other-uploader'), { ran: true })], now: t0 + 20e3 });
+      const stored = de.update({ dir, jobs: [], now: t0 + 30e3, ran: (id, command, at) => de.ranBy(file, command, at) });
+      eq(stored.map((e) => e.pid), [31], 'a job\'s end is reported by the verdict stored when it was first seen');
+      // A command from long ago, before more than 2 MB of later lines, still counts when it falls in the half hour.
+      const long = path.join(dir, 'long.jsonl');
+      const filler = callAt('echo ' + 'x'.repeat(1000), at + 120e3);
+      fs.writeFileSync(long, [callAt('setsid nohup ./train.sh &', at - 1000)].concat(Array(3200).fill(filler)).join('\n') + '\n');
+      const o = require('../src/detached-origin');
+      eq([fs.statSync(long).size > 3 * 1024 * 1024, de.ranBy(long, 'bash ./train.sh', at), o.namedBy(long, 'bash ./train.sh', at, { maxBytes: 64 * 1024 }),
+        o.namedBy(long, 'bash ./train.sh', at, { chunkBytes: 4096 })],
+        [true, true, true, true], 'the start of a long job is found more than 2 MB back from the end, and past the read limit the job counts');
+      const edges = path.join(dir, 'edges.jsonl');
+      fs.writeFileSync(edges, [callAt('run-a', at - 29 * 60e3), callAt('run-b', at - 31 * 60e3), callAt('run-c', at + 4000), callAt('run-d', at + 6000)].join('\n') + '\n');
+      eq(['run-a', 'run-b', 'run-c', 'run-d'].map((c) => o.namedBy(edges, c, at)), [true, false, true, false],
+        'a command counts from 30 minutes before the job started to 5 seconds after');
+      const leader = (command) => ({ session: 'aaaaaaaa-1111-4111-8111-00000000000c', pid: 40, start: '5', startedAt: at, kind: 'leader', command });
+      eq([o.judge(leader('bash ./train.sh'), timed), o.judge(leader('/opt/w/widget __serve --port 1'), edges),
+        o.judge(leader('run-a __serve'), edges), o.judge(Object.assign(leader('bash ./idle.sh'), { kind: 'shell' }), edges), o.judge(leader('x'), '')],
+        [{ own: true, ran: true }, { own: false, ran: false }, { own: false, ran: true }, { own: true, ran: false }, null],
+        'a session leader is the conversation\'s when a command names it and it runs no "__" subcommand; a shell always is; with no transcript there is no verdict');
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
   /* A conversation continued from another folder has a transcript in each; the newest is the one still written. */

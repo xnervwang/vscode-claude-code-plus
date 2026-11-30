@@ -2248,7 +2248,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
 
     /* A program started with setsid leads a session of its own, outside Claude Code's account of its background work.
        It is found through /proc, so on Linux only: the dot stays green while it runs, the agent map lists it, and once
-       it is gone the conversation is told. */
+       it is gone the conversation is told. Another program in the conversation's name that none of its commands names,
+       as a tool can leave running for itself, is not counted, listed or reported. */
     await step('a command left running detached', async () => {
       if (process.platform !== 'linux') { note('a detached command is found through /proc, so this runs on Linux only'); return; }
       if (!conv) throw new Error('the conversation did not open');
@@ -2263,6 +2264,13 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         }
         return null;
       };
+      const foreignMark = `CLAUDE_CODE_SESSION_ID=${tab0.id}`;
+      const foreignPids = () => fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x)).filter((x) => {
+        try { return fs.readFileSync(`/proc/${x}/comm`, 'utf8').trim() === 'perl' && fs.readFileSync(`/proc/${x}/environ`, 'utf8').split('\0').includes(foreignMark); } catch (_) { return false; }
+      }).map(Number);
+      require('child_process').spawnSync('sh', ['-c', "setsid perl -e 'sleep 600' < /dev/null > /dev/null 2>&1 &"],
+        { env: Object.assign({}, env, { CLAUDE_CODE_SESSION_ID: tab0.id }), cwd: profile.folder, stdio: 'ignore' });
+      check(foreignPids().length === 1, 'a program no command of the conversation names runs in its name', foreignPids());
       const before = model.seen.length;
       await conv.locator('[contenteditable][role="textbox"]').first().click();
       await page.keyboard.type(`Please ${ASK_TO_DETACH}.`);
@@ -2301,6 +2309,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         return status() === 'idle' && d && d.running === 0 && d.waiting === 0 && d;
       }, 60000, 1000);
       check(!!cleared, 'and once that turn is answered, the dot goes', { status: status(), dots: await dotsOn(t.label) });
+      check(foreignPids().length === 1 && !model.seen.slice(before).some((x) => /\bperl\b/.test(x.ask || '')),
+        'the program no command named still runs, and was neither counted nor reported', foreignPids());
+      for (const pid of foreignPids()) { try { process.kill(pid, 'SIGTERM'); } catch (_) { /* gone */ } }
     });
 
     /* A `claude -p` worker started through a shell that stays behind as its parent, as a `( setsid nohup ... claude -p

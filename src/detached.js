@@ -274,12 +274,17 @@ async function bootMs(proc) {
   return ms;
 }
 
+/* `sources` maps each conversation in `shells` to what put it there: INSIDE for a Bash tool shell, or "<pid>:<start>"
+   of the job whose tree holds the counted process, so that a job found not to be the conversation's own takes its
+   conversation out of `shells` only when nothing else keeps it there (src/background.js). */
+const INSIDE = 'in';
+const addSource = (m, id, s) => { if (!m.has(id)) m.set(id, new Set()); m.get(id).add(s); };
 /* Per /proc root, the pids that were counted as running shells in the last snapshot: their state is read every time. */
 const shellPids = new Map();
 async function snapshot({ proc = '/proc', records = [], home = claudeDir() } = {}) {
-  const shells = new Set(), launchers = new Map(), counted = new Set(), jobs = [], workers = [];
+  const shells = new Set(), launchers = new Map(), counted = new Set(), jobs = [], workers = [], sources = new Map();
   const procs = await processes(proc, { fresh: shellPids.get(proc) });
-  if (!procs.size) return { shells, launchers, jobs, workers };
+  if (!procs.size) return { shells, launchers, jobs, workers, sources };
   const { isClaude, under } = claudeTest(procs, new Set(records.map((r) => r.pid)));
   const candidates = [...procs].filter(([pid, p]) => p.state !== 'Z' && p.state !== 'X' && !isClaude(pid));
   const keep = new Map(), outside = new Map();
@@ -304,21 +309,23 @@ async function snapshot({ proc = '/proc', records = [], home = claudeDir() } = {
     shells.add(found.id);
     counted.add(pid);
     if (!below) outside.set(pid, found);
+    else addSource(sources, found.id, INSIDE);
   });
   shellPids.set(proc, counted);
   startedBy.clear();
   for (const [k, v] of keep) startedBy.set(k, v);
   const boot = outside.size ? await bootMs(proc) : null;
   for (const [pid, f] of outside) {
-    let top = true;
+    let top = pid;
     for (let q = procs.get(pid).ppid, hops = 0; q > 1 && hops < MAX_DEPTH; hops++) {
       const o = outside.get(q);
-      if (o && o.id === f.id) { top = false; break; }
+      if (o && o.id === f.id) top = q;
       const info = procs.get(q);
       if (!info) break;
       q = info.ppid;
     }
-    if (!top) continue;
+    addSource(sources, f.id, top + ':' + procs.get(top).start);
+    if (top !== pid) continue;
     const start = procs.get(pid).start;
     jobs.push({ session: f.id, pid, start: String(start), startedAt: boot === null ? null : boot + Math.round(Number(start) * 1000 / TICKS),
       kind: f.kind, command: f.command, ...(f.title ? { title: f.title } : {}) });
@@ -365,7 +372,7 @@ async function snapshot({ proc = '/proc', records = [], home = claudeDir() } = {
     workers.push({ id, pid: r.pid, launcher, ...(inside ? { inside: true } : {}) });
   });
   workers.sort((a, b) => a.pid - b.pid);
-  return { shells, launchers, jobs, workers };
+  return { shells, launchers, jobs, workers, sources };
 }
 
-module.exports = { snapshot, processes, titleOf, isWorkerRecord, STARTERS, SNAPSHOT };
+module.exports = { snapshot, processes, titleOf, isWorkerRecord, STARTERS, SNAPSHOT, INSIDE };

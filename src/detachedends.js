@@ -22,6 +22,7 @@
 const fs = require('fs');
 const path = require('path');
 const { writeAtomic } = require('./claude-files');
+const origin = require('./detached-origin');
 
 const SEEN_FILE = 'detached-seen.json';
 const GONE_DIR = 'detached-gone';
@@ -39,59 +40,18 @@ const keyOf = (j) => `${j.pid}-${j.start}`;
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { return null; } };
 const validJob = (j) => !!j && SESSION.test(j.session || '') && Number.isInteger(j.pid) && /^\d+$/.test(String(j.start || ''));
 
-/* Launchers and interpreters: the program they run is the word after them. */
-const LAUNCHERS = new Set(['bash', 'sh', 'dash', 'zsh', 'ksh', 'timeout', 'nohup', 'setsid', 'env', 'nice', 'stdbuf',
-  'python', 'python3', 'node', 'perl', 'ruby']);
-const RAN_BYTES = 2 * 1024 * 1024;
-
-/* The command that detaches a job runs at most this long before the job starts. */
-const RAN_BEFORE_MS = 30 * 60000;
-const RAN_SLACK_MS = 5000;
-
 /*
  * Whether one of the conversation's Bash commands from the half hour before the job started names the program the job
- * runs. Tools those commands run, and hooks run as a conversation starts, can leave programs of their own detached,
- * such as an uploader of usage data, and those carry the conversation's id too. False when the conversation has no
- * transcript yet, true when one exists but cannot be read.
+ * runs (src/detached-origin.js). Tools those commands run, and hooks run as a conversation starts, can leave programs
+ * of their own detached, such as an uploader of usage data, and those carry the conversation's id too. A job the scan
+ * already judged carries the verdict as `ran`, which update() keeps.
  */
-function ranBy(file, command, startedAt = 0) {
-  const words = String(command).split(/\s+/).filter((w) => w && !w.startsWith('-') && !/^\d+[smhd]?$/.test(w));
-  const names = [];
-  for (const w of words.slice(0, 4)) {
-    const base = path.basename(w);
-    if (base.length > 1) names.push(base);
-    if (!LAUNCHERS.has(base)) break;
-  }
-  const own = names.filter((n) => !LAUNCHERS.has(n));
-  if (!own.length) return true;
-  if (!file) return false;
-  let text = '';
-  let fd;
-  try {
-    fd = fs.openSync(file, 'r');
-    const size = fs.fstatSync(fd).size, from = Math.max(0, size - RAN_BYTES);
-    const buf = Buffer.alloc(size - from);
-    text = buf.toString('utf8', 0, fs.readSync(fd, buf, 0, buf.length, from));
-  } catch (e) { return !(e && e.code === 'ENOENT'); } finally { if (fd !== undefined) try { fs.closeSync(fd); } catch (_) { /* closed */ } }
-  for (const line of text.split('\n')) {
-    if (line.indexOf('"tool_use"') === -1) continue;
-    let r;
-    try { r = JSON.parse(line); } catch (_) { continue; }
-    const at = Date.parse(r && r.timestamp);
-    if (startedAt > 0 && isFinite(at) && (at > startedAt + RAN_SLACK_MS || at < startedAt - RAN_BEFORE_MS)) continue;
-    const content = r && r.message && Array.isArray(r.message.content) ? r.message.content : [];
-    for (const b of content) {
-      const c = b && b.type === 'tool_use' && b.input && typeof b.input.command === 'string' ? b.input.command : '';
-      if (c && own.some((n) => c.includes(n))) return true;
-    }
-  }
-  return false;
-}
+const ranBy = (file, command, startedAt = 0) => origin.namedBy(file, command, startedAt);
 
 /*
  * `jobs` is every job running now. `claim` is false while the notices are off: nothing is recorded then, so turning them
  * on does not report commands that stopped in the meantime. `ran(session, command, startedAt)` is false for a job the
- * conversation did not start (ranBy).
+ * conversation did not start (ranBy); it is asked only about a job seen without a verdict of the scan.
  */
 function update({ dir, jobs, now = Date.now(), claim = true, ran = () => true }) {
   if (!Array.isArray(jobs)) return [];
@@ -101,8 +61,8 @@ function update({ dir, jobs, now = Date.now(), claim = true, ran = () => true })
   const cur = {};
   for (const j of jobs) {
     if (!validJob(j)) continue;
-    (cur[j.session] = cur[j.session] || []).push({ pid: j.pid, start: String(j.start), startedAt: j.startedAt || null,
-      command: String(j.command || '') });
+    (cur[j.session] = cur[j.session] || []).push(Object.assign({ pid: j.pid, start: String(j.start), startedAt: j.startedAt || null,
+      command: String(j.command || '') }, typeof j.ran === 'boolean' ? { ran: j.ran } : {}));
   }
   const recorded = [];
   if (claim) {
@@ -110,7 +70,8 @@ function update({ dir, jobs, now = Date.now(), claim = true, ran = () => true })
       if (!SESSION.test(session) || !Array.isArray(list)) continue;
       const still = new Set((cur[session] || []).map(keyOf));
       for (const j of list) {
-        if (!j || !Number.isInteger(j.pid) || still.has(keyOf(j)) || !ran(session, String(j.command || ''), j.startedAt || 0)) continue;
+        if (!j || !Number.isInteger(j.pid) || still.has(keyOf(j))) continue;
+        if (!(typeof j.ran === 'boolean' ? j.ran : ran(session, String(j.command || ''), j.startedAt || 0))) continue;
         const end = { session, pid: j.pid, start: String(j.start), startedAt: j.startedAt || null, command: String(j.command || ''), goneAt: now };
         try {
           fs.mkdirSync(path.join(dir, GONE_DIR), { recursive: true });

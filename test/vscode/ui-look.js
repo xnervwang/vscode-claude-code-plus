@@ -709,10 +709,12 @@ async function openCard(d, frame, re) {
   await rest(d, frame);
   await d.away();
 }
-/* Starts `argv` with setsid in conversation `sid`'s name, as a command it left running detached (Linux only). */
+/* Starts `argv` with setsid in conversation `sid`'s name, as a command it left running detached (Linux only). It runs
+   under `timeout`, which counts as a shell, since the demo transcript has no command from the last half hour that
+   names the program (src/detached-origin.js); the card is titled by the command timeout runs. */
 function detachFor(d, sid, argv) {
   const env = Object.assign(require('./lib/env').cleanEnv(path.dirname(d.profile.home)), { CLAUDE_CODE_SESSION_ID: sid });
-  require('child_process').spawnSync('sh', ['-c', 'setsid "$@" < /dev/null > /dev/null 2>&1 &', 'sh', ...argv], { env, cwd: d.profile.folder, stdio: 'ignore' });
+  require('child_process').spawnSync('sh', ['-c', 'setsid timeout 3600 "$@" < /dev/null > /dev/null 2>&1 &', 'sh', ...argv], { env, cwd: d.profile.folder, stdio: 'ignore' });
 }
 const scheduleFile = (d) => path.join(d.profile.folder, '.claude', 'scheduled_tasks.json');
 function addSchedules(d, sid) {
