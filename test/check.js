@@ -2736,6 +2736,22 @@ console.log('\nworkers in the agent map, and the dots that follow background wor
   ['running', 'running', 'waiting', 'running', 'Background work is running · Click to open the agent map',
     'Agents are working · Click to open the agent map', 'Click to open the agent map'],
   'with work running the button\'s dot is green and says why; an agent waiting for permission keeps its own colour');
+  /* Past three kinds the label names two and adds up the rest, which Claude Code's footer would otherwise drop for an
+     icon in a tab of ordinary width; the hover names every kind. Up to three are all named, the hover as before. */
+  {
+    const many = webview.liveCss({ enabled: true, workers, detached: jobs,
+      tasks: [{ id: 'cafe1234', cron: '*/5 * * * *', prompt: 'Check the build.', session: SID, recurring: true }] });
+    const four = make({ sheet: many, tasks: 2 });
+    same([four.__cceAgentsLabel('0 agents', 0), four.__cceAgentsLabel('2 agents', 2),
+      four.__cceAgentsTitle('Click to open the agent map', 'running', 'idle', 0),
+      four.__cceAgentsTitle('Agents are working · Click to open the agent map', 'running', 'running', 2),
+      api.__cceAgentsTitle('Click to open the agent map', 'running', 'idle', 0)],
+    ['1 detached · 1 timer · 3 more', '2 agents · 1 detached · 1 timer · 3 more',
+      '1 detached · 1 timer · 2 tasks · 1 worker · Background work is running · Click to open the agent map',
+      '2 agents · 1 detached · 1 timer · 2 tasks · 1 worker · Agents are working · Click to open the agent map',
+      'Background work is running · Click to open the agent map'],
+    'past three kinds of background work the button names two and adds up the rest as "N more", and its hover names them all');
+  }
 
   const noWorkers = make({ off: ['backgroundSessions'] });
   calls.length = 0;
@@ -2772,13 +2788,13 @@ console.log('\nworkers in the agent map, and the dots that follow background wor
     k: (type, p) => ({ type, p }), m: (type, p) => ({ type, p }) });
   const dotOf = (tree) => tree.p.children[0].p.children[0].p;
   const stub = { __cceAgentsDot: (d) => (d === 'idle' ? 'running' : d), __cceAgentsLabel: (t) => t + ' · 1 task',
-    __cceAgentsTitle: (t, d, was) => `${t} (${was} -> ${d})`, __cceMainDot: (busy, s) => ({ state: busy ? 'running' : 'idle', ring: s.ring }) };
+    __cceAgentsTitle: (t, d, was, n) => `${t} (${was} -> ${d}, ${n})`, __cceMainDot: (busy, s) => ({ state: busy ? 'running' : 'idle', ring: s.ring }) };
   same([button.error || null, row.error || null,
     button.out && run(button.out, 'szn({count:0,dot:"idle",onOpen:null})', stub),
     button.out && run(button.out, 'szn({count:2,dot:"waiting",onOpen:null})', {}),
     row.out && dotOf(run(row.out, 'dDn({session:{summary:{value:"x"},visiblyBusy:{value:false},ring:true}})', stub)),
     row.out && dotOf(run(row.out, 'dDn({session:{summary:{value:"x"},visiblyBusy:{value:true}}})', {}))],
-  [null, null, { dot: 'running', title: 'says running (idle -> running)', label: '0 agents · 1 task' },
+  [null, null, { dot: 'running', title: 'says running (idle -> running, 0)', label: '0 agents · 1 task' },
     { dot: 'waiting', title: 'says waiting', label: '2 agents' }, { state: 'idle', ring: true }, { state: 'running' }],
   'the button takes its dot, label and hover text from the page and the map\'s own row its dot; without the page both are Claude Code\'s');
 }

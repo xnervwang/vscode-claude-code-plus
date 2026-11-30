@@ -569,19 +569,36 @@
 
   // The button's own label counts agents, so on a session with only our kinds it would read "0 agents". Detached
   // sessions are counted while they run or wait; finished ones are named only when nothing else would be.
+  var ourParts = function(count){
+    var c = ourCounts(), parts = [];
+    // Running work first.
+    if (c.detached) parts.push({ n: c.detached, text: c.detached + ' detached' });
+    if (c.timers) parts.push({ n: c.timers, text: c.timers + (c.timers === 1 ? ' timer' : ' timers') });
+    if (c.tasks) parts.push({ n: c.tasks, text: c.tasks + (c.tasks === 1 ? ' task' : ' tasks') });
+    if (c.counted) parts.push({ n: c.counted, text: c.counted + (c.counted === 1 ? ' worker' : ' workers') });
+    if (c.live) parts.push({ n: c.live, text: c.live + ' bg' + (c.waiting ? ' (' + c.waiting + ' waiting)' : '') });
+    else if (c.bg && !(count > 0) && !c.timers && !c.tasks && !c.detached && !c.workers) parts.push({ n: c.bg, text: c.bg + ' bg done' });
+    return parts;
+  };
+  /* Claude Code's footer drops the button's text for an icon when its row does not fit, and a label naming five kinds
+     made it not fit in a tab of ordinary width. So past LABEL_KINDS + 1 kinds the label names the first LABEL_KINDS
+     and adds up the rest as "N more", and the button's hover names them all (__cceAgentsTitle). */
+  var LABEL_KINDS = 2;
+  var shortened = function(parts){ return parts.length > LABEL_KINDS + 1; };
+  var joinParts = function(official, count, texts){ return count > 0 ? [official].concat(texts).join(' · ') : texts.join(' · '); };
   window.__cceAgentsLabel = function(official, count){
     try {
       if (typeof official !== 'string') return official;
-      var c = ourCounts(), extra = [];
-      // Running work first.
-      if (c.detached) extra.push(c.detached + ' detached');
-      if (c.timers) extra.push(c.timers + (c.timers === 1 ? ' timer' : ' timers'));
-      if (c.tasks) extra.push(c.tasks + (c.tasks === 1 ? ' task' : ' tasks'));
-      if (c.counted) extra.push(c.counted + (c.counted === 1 ? ' worker' : ' workers'));
-      if (c.live) extra.push(c.live + ' bg' + (c.waiting ? ' (' + c.waiting + ' waiting)' : ''));
-      else if (c.bg && !(count > 0) && !c.timers && !c.tasks && !c.detached && !c.workers) extra.push(c.bg + ' bg done');
-      if (!extra.length) return official;
-      return count > 0 ? official + ' · ' + extra.join(' · ') : extra.join(' · ');
+      var parts = ourParts(count);
+      if (!parts.length) return official;
+      var texts = [];
+      for (var i = 0; i < parts.length && (!shortened(parts) || i < LABEL_KINDS); i++) texts.push(parts[i].text);
+      if (shortened(parts)) {
+        var rest = 0;
+        for (var k = LABEL_KINDS; k < parts.length; k++) rest += parts[k].n;
+        texts.push(rest + ' more');
+      }
+      return joinParts(official, count, texts);
     } catch (e) { return official; }
   };
 
@@ -594,8 +611,17 @@
     } catch (e) { return official; }
   };
   var WORK_RUNS_TITLE = 'Background work is running · Click to open the agent map';
-  window.__cceAgentsTitle = function(text, dot, was){
-    try { return dot === 'running' && was !== 'running' ? WORK_RUNS_TITLE : text; } catch (e) { return text; }
+  /* `count` is the agents the button counts, as for __cceAgentsLabel; with a label that sums some kinds as "N more",
+     the hover names every kind first. */
+  window.__cceAgentsTitle = function(text, dot, was, count){
+    try {
+      var said = dot === 'running' && was !== 'running' ? WORK_RUNS_TITLE : text;
+      var parts = ourParts(count);
+      if (!shortened(parts)) return said;
+      var texts = [];
+      for (var i = 0; i < parts.length; i++) texts.push(parts[i].text);
+      return joinParts(count === 1 ? '1 agent' : count + ' agents', count, texts) + ' · ' + said;
+    } catch (e) { return text; }
   };
 
   /*

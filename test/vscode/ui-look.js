@@ -3541,7 +3541,9 @@ const STEPS = [
     expect: 'The same map once the conversation has two scheduled prompts: a section headed SCHEDULED PROMPTS, count badge '
       + '"2", after DETACHED COMMANDS where there is one. Each card has a grey dot (nothing runs before its '
       + 'prompt is due), the start of its prompt as its title, cut with an ellipsis, and a second line saying when it fires and when '
-      + 'it last fired: "every 20 min . last fired 7 min ago" and "daily at 9:30 . never fired".',
+      + 'it last fired: "every 20 min . last fired 7 min ago" and "daily at 9:30 . never fired". Behind the map, the footer\'s '
+      + 'background work button still has its text, not only an icon and a dot: with this many kinds it names the first two and '
+      + 'adds up the rest, as in "1 detached . 2 timers . 3 more" (with middle dots).',
     unchanged: 'The conversation behind the map is as before.',
     act: async (d) => {
       const frame = await thread(d, mapThread(d));
