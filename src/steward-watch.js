@@ -160,9 +160,49 @@ function howEnded(key, session, deps, last = '') {
 }
 
 /*
+ * Until when the conversation of transcript `file` waits for an alarm of its own, in ms: the time its latest
+ * ScheduleWakeup is due, Infinity when the latest of its CronCreate and CronDelete calls set up a recurring job, or 0.
+ * Such a conversation wakes by itself, so it has not stalled. A one-shot CronCreate is not counted, as the time it fires
+ * is in a cron expression.
+ */
+const ALARM_SLACK_MS = 2 * 60000;
+function alarmUntil(file) {
+  let wake = 0, cron = null;
+  for (const r of file ? tailRecords(file) : []) {
+    if (r.type !== 'assistant') continue;
+    const at = Date.parse(r.timestamp) || 0;
+    for (const b of blocks(r)) {
+      if (!b || b.type !== 'tool_use' || !b.input) continue;
+      if (b.name === 'ScheduleWakeup') wake = b.input.stop === true ? 0 : at + (Number(b.input.delaySeconds) || 0) * 1000 + ALARM_SLACK_MS;
+      else if (b.name === 'CronCreate' && b.input.recurring !== false) cron = true;
+      else if (b.name === 'CronDelete') cron = false;
+    }
+  }
+  return cron ? Infinity : wake;
+}
+
+/*
+ * The first `n` lines of the latest reply in transcript `file` written after `since`, each cut to MAX_SUMMARY
+ * characters, or none.
+ */
+function replyStart(file, since, n = 2) {
+  const records = file ? tailRecords(file) : [];
+  for (let i = records.length - 1; i >= 0; i--) {
+    const r = records[i];
+    if (!(Date.parse(r.timestamp) >= since)) break;
+    if (r.type !== 'assistant') continue;
+    const text = blocks(r).filter((b) => b && b.type === 'text').map((b) => String(b.text || '')).join('\n');
+    const lines = text.split('\n').map((l) => oneLine(l)).filter(Boolean);
+    if (lines.length) return lines.slice(0, n);
+  }
+  return [];
+}
+
+/*
  * What this supervisor has been told: { running: { <session>: { <key>: <state at the last look> } }, asked: { <session>:
- * [questions] }, twice: { <session>: <pids of the processes running it> }, stoppedAt: <time of the last stop told> }.
- * A file from the build before states were kept lists the keys alone.
+ * [questions] }, twice: { <session>: <pids of the processes running it> }, stoppedAt: <time of the last stop told>,
+ * stalled: { <session>: <when the turn it was told had stalled ended> }, typed: { <session>: <time of the message the
+ * user typed there that it was told of> } }. A file from the build before states were kept lists the keys alone.
  */
 function load(dir, steward) {
   let d = null;
@@ -172,7 +212,8 @@ function load(dir, steward) {
   for (const [id, v] of Object.entries(map(d && d.running))) {
     running[id] = Array.isArray(v) ? Object.fromEntries(v.filter((k) => typeof k === 'string').map((k) => [k, ''])) : map(v);
   }
-  return { running, asked: map(d && d.asked), twice: map(d && d.twice), stoppedAt: Number(d && d.stoppedAt) || 0 };
+  return { running, asked: map(d && d.asked), twice: map(d && d.twice), stoppedAt: Number(d && d.stoppedAt) || 0,
+    stalled: map(d && d.stalled), typed: map(d && d.typed) };
 }
 
 function save(dir, steward, state) {
@@ -212,4 +253,4 @@ function saveGiven(dir, given, { now = Date.now(), current = () => null } = {}) 
   try { writeAtomic(path.join(dir, GIVEN_FILE), JSON.stringify(out) + '\n'); } catch (_) { /* given again after a reload */ }
 }
 
-module.exports = { pendingCall, waitingOn, runningWork, howEnded, stoppedBy, load, save, loadGiven, saveGiven, NOTICES_DIR, GIVEN_FILE };
+module.exports = { pendingCall, waitingOn, runningWork, howEnded, stoppedBy, alarmUntil, replyStart, load, save, loadGiven, saveGiven, NOTICES_DIR, GIVEN_FILE };

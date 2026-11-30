@@ -102,6 +102,11 @@ const PREFILL_NOT_RECEIVED = {
    conversation's send failed; the text may already be in it. */
 const DIRECT_FAILED = 'the panel handed it to the conversation, but sending it failed, so it may or may not have arrived; check the conversation\'s latest messages before sending it again';
 
+/*
+ * A notReceived of deliver() carries `unanswered: true` when the panel did not answer in time, or answered too late
+ * to type the text: it typed nothing, and the same text can be handed to it again once it answers (src/relay.js keeps
+ * a supervisor's message for that).
+ */
 function outcomeOf(sent, reason, detail) {
   if (sent === true) return { outcome: 'submitted' };
   if (Object.prototype.hasOwnProperty.call(NOT_RECEIVED, reason)) return { outcome: 'notReceived', reason: NOT_RECEIVED[reason] };
@@ -303,7 +308,7 @@ function createClaudeSource(deps) {
       const expire = () => {
         pending.delete(key);
         if (confirm && !went) {
-          resolve({ outcome: 'notReceived', reason: `the panel showing it did not answer within ${ANSWER_READY_MS / 1000} seconds, as when its window has lost its connection, and it never types the text after that` });
+          resolve({ outcome: 'notReceived', reason: `the panel showing it did not answer within ${ANSWER_READY_MS / 1000} seconds, as when its window has lost its connection, and it never types the text after that`, unanswered: true });
           return;
         }
         resolve(recheck(sessionId, text, since, { outcome: 'uncertain', reason: went
@@ -323,6 +328,7 @@ function createClaudeSource(deps) {
         clearTimeout(timer);
         if (!sent && detail && reason !== 'draft') log(`answer to ${sessionId}: ${reason || 'not sent'} (${detail.slice(0, 300)})`);
         const r = sent ? outcomeOf(true, reason) : refused(reason, detail);
+        if (!sent && reason === 'late') r.unanswered = true;
         resolve(!sent && reason === 'left-in-input' ? recheck(sessionId, text, since, r) : r);
       };
       pending.set(key, result);

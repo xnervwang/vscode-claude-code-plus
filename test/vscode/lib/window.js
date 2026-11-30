@@ -20,6 +20,9 @@ const SECRETS = ['--use-inmemory-secretstorage', ...(process.platform === 'linux
    of ten minutes (CLAUDE_CODE_PLUS_LEAD_DEAD_MS, src/steward-view.js). Longer than a reload, so that a window that
    reloads keeps its leads. */
 const LEAD_DEAD_MS = 60000;
+/* How soon a supervisor's message that a panel did not answer is tried again, in place of a minute
+   (CLAUDE_CODE_PLUS_QUEUE_RETRY_MS, src/relay.js). */
+const QUEUE_RETRY_MS = 5000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /* The flags @vscode/test-electron's runTests passes, for the same reasons, and secrets kept in memory, since HOME is a
@@ -52,7 +55,7 @@ async function open({ exe, profile, env, playwright, log }) {
   /* AGENT_PLUS_TEST_FOCUS lets a step say through the test helper whether a window has the focus (Agent Plus's
      src/views.js): under xvfb-run every window VS Code has once focused says it is focused for good. */
   const proc = spawn(exe, args, { env: { ...env, CLAUDE_CODE_PLUS_UI_CONTROL: profile.control, AGENT_PLUS_TEST_FOCUS: '1',
-    CLAUDE_CODE_PLUS_LEAD_DEAD_MS: String(LEAD_DEAD_MS) }, stdio: ['ignore', 'pipe', 'pipe'] });
+    CLAUDE_CODE_PLUS_LEAD_DEAD_MS: String(LEAD_DEAD_MS), CLAUDE_CODE_PLUS_QUEUE_RETRY_MS: String(QUEUE_RETRY_MS) }, stdio: ['ignore', 'pipe', 'pipe'] });
   const out = fs.createWriteStream(log);
   proc.stdout.pipe(out);
   proc.stderr.pipe(out);

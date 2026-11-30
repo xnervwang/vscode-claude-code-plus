@@ -4377,6 +4377,56 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           const rowIs = (want) => until(async () => { const r = await panelRow(target.id); return r && want(r) && r; }, 30000, 500);
           const sendTo = async (words) => { const said2 = await act([target.id], words); if (!/^Sent: /.test(said2)) throw new Error(`the supervisor could not pass "${words}" on: ${said2}`); };
           const front2 = async () => { await exec('claude-vscode.editor.open', front.id); await sleep(800); };
+          /* A message the conversation's panel does not answer in time, as when its window has lost its connection: the
+             page is kept busy for longer than the 10 seconds the window waits for it. The window keeps the message, the
+             script says so, and the message is typed once, as it was, after the page answers again
+             (CLAUDE_CODE_PLUS_QUEUE_RETRY_MS, test/vscode/lib/window.js, sets how soon it is tried again). */
+          const sentCount = (words) => { try { return fs.readFileSync(transcriptOf(target), 'utf8').split('\n').filter((l) => l.includes('"type":"user"') && l.includes(JSON.stringify(words).slice(1, -1))).length; } catch (_) { return 0; } };
+          const busyFrame = await conversation(target, 30000);
+          const keptWords = 'Then write the summary into notes.txt.';
+          const busy = busyFrame ? busyFrame.evaluate(() => { const end = Date.now() + 13000; while (Date.now() < end) { /* busy */ } return true; }).catch(() => false) : null;
+          const keptSaid = busy ? await act([target.id], keptWords) : '';
+          await busy;
+          const keptIn = /^Not sent: the panel showing it did not answer within 10 seconds, .* so nothing was typed\. Claude Code Plus has queued the message: /.test(keptSaid)
+            ? await until(() => sentCount(keptWords) > 0, 60000, 500) : false;
+          await sleep(3000);
+          check(!!busyFrame && !!keptIn && sentCount(keptWords) === 1,
+            'a message whose panel does not answer within 10 seconds is kept, and the supervisor is told so; it reaches the conversation once, as it was, after the panel answers again',
+            { keptSaid, arrived: sentCount(keptWords) });
+          await rowIs((r) => r.dot !== 'working');
+          /* The user types in the managed conversation directly while the supervisor's plan names it: once that turn is
+             over, the supervisor is told, with the first line of what the user typed and the reply's first lines. */
+          if (process.platform !== 'win32') {
+            const supPlan = path.join(dataDir, front.id + '.json');
+            const hadPlan = fs.existsSync(supPlan) ? fs.readFileSync(supPlan, 'utf8') : null;
+            fs.mkdirSync(dataDir, { recursive: true });
+            fs.writeFileSync(supPlan, JSON.stringify({ nodes: [{ title: `Wait for "${target.title}" to finish the summary`, state: 'waiting', waitingOn: 'session' }] }));
+            const typedWords = 'Use the shorter name for the summary file.';
+            const typedNotice = () => {
+              try {
+                return fs.readFileSync(transcriptOf(front), 'utf8').split('\n').some((l) => l.includes('notice from Claude Code Plus')
+                  && l.includes(`(${target.id}) finished a turn the user started by typing in it directly, not through you: \\"${typedWords}\\".`) && l.includes('Its reply began: '));
+              } catch (_) { return false; }
+            };
+            try {
+              await exec('claude-vscode.editor.open', target.id);
+              await sleep(800);
+              const tf = await conversation(target, 30000);
+              if (tf) {
+                await tf.locator(SUP_INPUT).first().click();
+                await page.keyboard.type(typedWords);
+                await page.keyboard.press('Enter');
+              }
+              const reached = tf ? await until(() => sentCount(typedWords) > 0, 30000, 500) : false;
+              const gap = require('../../src/steward-view').NOTICE_GAP_MS;
+              check(!!reached && !!await until(typedNotice, gap + 45000, 1000),
+                'a turn the user starts by typing in a managed conversation directly is told to its supervisor, whose plan names the conversation, once the turn is over, '
+                + 'with the first line of what the user typed and the first lines of the reply', { reached: !!reached });
+            } finally {
+              if (hadPlan === null) { try { fs.unlinkSync(supPlan); } catch (_) { /* never written */ } } else fs.writeFileSync(supPlan, hadPlan);
+            }
+            await front2();
+          }
           model.hold();
           try {
             await sendTo('Please look at the build log, then stop.');

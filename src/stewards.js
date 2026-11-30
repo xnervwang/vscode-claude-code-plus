@@ -606,8 +606,13 @@ function stopLine(procs) {
  * call makes it read its whole context again. `asks` holds only questions no supervisor has been given. `held` lists
  * { text, steward, title } for a question or a wait another supervisor of the conversation was given, so that the user is
  * asked once. On an "ended" entry of `list`, `why` is the notice's words for the work that stopped; on an "answered" one,
- * `questions` are those the supervisor was told of and the conversation no longer asks.
+ * `questions` are those the supervisor was told of and the conversation no longer asks. A "stalled" entry has `since`,
+ * when its turn ended, `now`, and `rows`, its plan rows in progress as { num, title }. A "typed" entry has `said`, the
+ * first line of what the user typed in the conversation, and `status` ({ doing, progress, next } from its plan's brief)
+ * or `reply`, the first lines of its reply.
  */
+const clockOf = (ms) => new Date(ms).toISOString().slice(11, 16) + ' UTC';
+const ROW_TITLE = 120;
 function noticeText(list, names, details = {}) {
   const said = new Set();
   const line = (c) => {
@@ -622,7 +627,14 @@ function noticeText(list, names, details = {}) {
             : c.what === 'answered' ? `- ${name} (${c.id}) no longer asks the user ${c.questions.length === 1 ? 'this question' : 'these questions'}, `
               + `which you were told of: ${c.questions.map((q) => `"${q}"`).join(', ')}. The user may have answered in the conversation, or the `
               + `conversation took ${c.questions.length === 1 ? 'it' : 'them'} back; do not pass ${c.questions.length === 1 ? 'it' : 'them'} on again.`
-              : `- ${name} (${c.id}) finished its turn.`;
+              : c.what === 'stalled' ? `- ${name} (${c.id}) has been stopped for ${Math.max(1, Math.round((c.now - c.since) / 60000))} minutes, `
+                + `since ${clockOf(c.since)}, with rows of its plan still in progress: `
+                + `${c.rows.map((r) => `${r.num} "${String(r.title || '').slice(0, ROW_TITLE)}"`).join('; ')}. Its turn has ended, `
+                + 'it is not waiting for the user and runs no background work; see whether it is stuck.'
+                : c.what === 'typed' ? `- ${name} (${c.id}) finished a turn the user started by typing in it directly, not through you: "${c.said}".`
+                  + (c.status ? `\n  Its plan says: ${['doing', 'progress', 'next'].filter((k) => c.status[k]).map((k) => `${k}: ${c.status[k]}`).join('; ')}`
+                    : c.reply && c.reply.length ? `\n  Its reply began: ${c.reply.map((l) => `"${l}"`).join(' / ')}` : '')
+                  : `- ${name} (${c.id}) finished its turn.`;
     if (!d || said.has(c.id)) return head;
     said.add(c.id);
     const more = [`  Now: ${d.state}${d.doing && d.doing.length ? '; doing: ' + d.doing.join(' · ') : ''}`];

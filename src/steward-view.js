@@ -67,11 +67,23 @@ const GONE_MS = 10 * 60000;
    job and each stopped process is kept; for the processes running a conversation and for the questions it no longer
    asks, the newest. */
 const STATE_KINDS = new Set(['done', 'waiting']);
-const replaces = (x, c) => x.id === c.id && (STATE_KINDS.has(c.what) ? STATE_KINDS.has(x.what)
-  : x.what === c.what && (c.what === 'twice' || c.what === 'answered'
+/* Of these the newest is kept. A turn the user typed is also a turn that ended, so it takes the place of that one. */
+const NEWEST_KINDS = new Set(['twice', 'answered', 'stalled', 'typed']);
+const replaces = (x, c) => x.id === c.id && (STATE_KINDS.has(c.what) ? STATE_KINDS.has(x.what) || x.what === 'typed'
+  : x.what === c.what && (NEWEST_KINDS.has(c.what)
     || (c.what === 'ended' ? x.why === c.why : x.stop.pid === c.stop.pid)));
 /* How often the background work of the conversations a supervisor manages is looked at. */
 const WORK_CHECK_MS = 15000;
+/*
+ * How long a conversation a supervisor leads may stay stopped before its lead is told, while its plan has rows in
+ * progress and it waits for nothing: not for the user, not for background work, not for an alarm of its own. A turn
+ * that pauses between two steps goes on within seconds, so one stopped this long with work in progress has most
+ * likely stopped for good, and its lead still hears of it well within the hour.
+ */
+const STALL_MS = 20 * 60000;
+/* The rows in progress a stall notice names, and how much of the user's words a typed-turn notice quotes. */
+const MAX_STALL_ROWS = 5;
+const MAX_SAID = 200;
 /* <plan dir>/windows/<pid>.json: what each window shows (src/window-entries.js). */
 const WINDOWS_DIR = windowEntries.WINDOWS_DIR;
 /* <plan dir>/windows/<pid>.open.json asks window <pid> to show a conversation. Requests older than OPEN_FRESH_MS are
@@ -96,6 +108,26 @@ function doingRows(nodes, out = []) {
     doingRows(n.children, out);
   }
   return out.slice(0, MAX_DOING);
+}
+
+/* A plan's rows in progress as { num, title }, depth first, numbered as the plan's tools number them. */
+function doingList(nodes, prefix = '', out = []) {
+  (nodes || []).forEach((n, i) => {
+    if (out.length >= MAX_STALL_ROWS || !n) return;
+    const num = (prefix ? prefix + '.' : '') + (i + 1);
+    if (n.state === 'doing') out.push({ num, title: String(n.title || '') });
+    doingList(n.children, num, out);
+  });
+  return out;
+}
+
+/* The status part of a plan's brief ({ doing, progress, next }) and when it was written, or null. */
+function briefStatus(plan) {
+  const b = plan && plan.brief, st = b && b.status;
+  if (!st || typeof st !== 'object') return null;
+  const out = {};
+  for (const k of ['doing', 'progress', 'next']) if (typeof st[k] === 'string' && st[k].trim()) out[k] = st[k].replace(/\s+/g, ' ').trim().slice(0, MAX_SAID);
+  return Object.keys(out).length ? { status: out, at: Date.parse(b.statusAt) || 0 } : null;
 }
 
 /* A conversation's state for the panel and the notices, from what it is doing (src/activity.js) and whether it has a
@@ -148,6 +180,8 @@ function gather(records, deps) {
       processes: on && twice.get(s.sessionId) ? twice.get(s.sessionId).slice() : [],
       lastActiveAt: deps.since(s) || 0,
       doing: doingRows(nodes),
+      doingAt: doingList(nodes),
+      brief: briefStatus(plan),
       questions: qs.length,
       asks: qs.slice(0, MAX_ASKS).map((q) => String(q.question || '').slice(0, MAX_ASK)),
       askRows: qs.map((q) => q.num + '\n' + String(q.question || '').slice(0, MAX_ASK)),
@@ -163,7 +197,7 @@ function gather(records, deps) {
     const act = st ? st.activity : 'stopped', unseen = !!(st && st.unseen);
     out.set(o.key, { sessionId: o.key, sourceId: o.sourceId, label: o.label, title: o.title, cwd: o.cwd,
       state: STATE_OF[act] || (unseen ? 'unread' : 'idle'), dot: activity.dotOf(act, false), unseen, running: true, processes: [],
-      lastActiveAt: o.lastActiveAt, doing: doingRows(plan && plan.nodes), questions: qs.length,
+      lastActiveAt: o.lastActiveAt, doing: doingRows(plan && plan.nodes), doingAt: doingList(plan && plan.nodes), brief: briefStatus(plan), questions: qs.length,
       asks: qs.slice(0, MAX_ASKS).map((q) => String(q.question || '').slice(0, MAX_ASK)),
       askRows: qs.map((q) => q.num + '\n' + String(q.question || '').slice(0, MAX_ASK)), waitingFor: act === 'waiting' && st ? st.waitingFor : null });
   }
@@ -806,6 +840,40 @@ function create(vscode, deps) {
     if (!told.has(steward)) told.set(steward, watch.load(deps.dir, steward));
     return told.get(steward);
   };
+  /* Until when each conversation waits for an alarm of its own (watch.alarmUntil), read again once its transcript
+     changes. */
+  const alarms = new Map();
+  const alarmOf = (id, file, mark) => {
+    const hit = alarms.get(id);
+    if (hit && hit.mark === mark) return hit.until;
+    if (alarms.size > 500) alarms.clear();
+    const until = watch.alarmUntil(file);
+    alarms.set(id, { mark, until });
+    return until;
+  };
+  /*
+   * { since, rows } when conversation `id` has stalled: it runs, its turn ended at `since` (its transcript was last
+   * written then) at least STALL_MS before `now`, its plan has rows in progress and no question for the user, and it
+   * waits for no background work (t.running, just read) and no alarm of its own. Another agent's conversation goes by
+   * its last activity and its state, which counts its background work. Otherwise null.
+   */
+  const STOPPED = new Set(['idle', 'unread']);
+  const stallOf = (id, after, t, now) => {
+    const c = last.get(id);
+    if (!c || !c.running || !STOPPED.has(c.state) || !STOPPED.has(after.get(id)) || c.questions || !(c.doingAt || []).length) return null;
+    if (keys.isOther(id)) {
+      const since = Number(c.lastActiveAt) || 0;
+      return since && now - since >= STALL_MS ? { since, rows: c.doingAt } : null;
+    }
+    if (Object.keys(t.running[id] || {}).length) return null;
+    const file = deps.transcriptOf(id);
+    let stat;
+    try { stat = file ? fs.statSync(file) : null; } catch (_) { stat = null; }
+    if (!stat) return null;
+    const since = Math.floor(stat.mtimeMs);
+    if (now - since < STALL_MS || alarmOf(id, file, stat.size + ':' + stat.mtimeMs) > now) return null;
+    return { since, rows: c.doingAt };
+  };
   const notify = async (now = Date.now()) => {
     const st = stewards.state(deps.dir), table = st.table;
     const after = settled(now);
@@ -822,13 +890,32 @@ function create(vscode, deps) {
       const manages = table[steward].manages;
       const more = (id) => last.get(id) && asked.has(id) && last.get(id).questions > asked.get(id) && ownerOf(id) === steward;
       const waited = waitedOn(readPlan(steward), manages, table[steward].names);
-      const list = stewards.changes(states, after, manages)
+      const changed = stewards.changes(states, after, manages);
+      let list = changed
         .filter((c) => (c.what === 'waiting' && ownerOf(c.id) === steward) || more(c.id) || waited.has(c.id)
           || (c.what === 'done' && starterOf(c.id) === steward));
+      const toldNow = toldOf(steward);
+      /* A turn the user started by typing in the conversation itself, not through a supervisor: its lead is told when it
+         has something on that conversation, a row of its own plan naming it or a question of it the user had not
+         answered yet, which the user may just have answered there. */
+      for (const c of changed) {
+        if (c.what !== 'done' || ownerOf(c.id) !== steward || !keys.isClaude(c.id) || starterOf(c.id)) continue;
+        const cur = last.get(c.id);
+        if (!waited.has(c.id) && !(cur && cur.questions) && !(toldNow.asked[c.id] || []).length) continue;
+        const file = deps.transcriptOf(c.id);
+        const typed = relay.typedTurn(file, deps.dir, now);
+        if (!typed || Number(toldNow.typed[c.id]) === typed.at) continue;
+        toldNow.typed[c.id] = typed.at;
+        watch.save(deps.dir, steward, toldNow);
+        const line = (typed.text.split(/\r?\n/).find((l) => l.trim()) || '').replace(/\s+/g, ' ').trim();
+        const brief = cur && cur.brief && cur.brief.at >= typed.at ? cur.brief.status : null;
+        list = list.filter((x) => !(x.id === c.id && x.what === 'done'));
+        list.push({ id: c.id, what: 'typed', said: line.length > MAX_SAID ? line.slice(0, MAX_SAID) + '...' : line,
+          status: brief, reply: brief ? [] : watch.replyStart(file, typed.at) });
+      }
       /* Questions told to this supervisor that the conversation has stopped asking: the user answered them there, or
          the conversation took them back. They stay in the list until a notice names them; that notice records the questions
          still asked. */
-      const toldNow = toldOf(steward);
       for (const id of manages) {
         const cur = last.get(id), was = toldNow.asked[id];
         if (!cur || !Array.isArray(was) || !was.length || ownerOf(id) !== steward) continue;
@@ -867,6 +954,16 @@ function create(vscode, deps) {
           if (manages.includes(e.session) && ownerOf(e.session) === steward) list.push({ id: e.session, what: 'stopped', stop: e });
           t.stoppedAt = Math.max(t.stoppedAt, e.at);
         }
+        /* Conversations stopped for STALL_MS with rows in progress, told once for each turn that ended so. */
+        const stalled = {};
+        for (const id of manages) {
+          if (ownerOf(id) !== steward) continue;
+          const s = stallOf(id, after, t, now);
+          if (s && Number(t.stalled[id]) !== s.since) list.push({ id, what: 'stalled', since: s.since, now, rows: s.rows });
+          if (s) stalled[id] = s.since;
+          else if (t.stalled[id] !== undefined) stalled[id] = t.stalled[id];
+        }
+        t.stalled = stalled;
         watch.save(deps.dir, steward, t);
       }
       if (list.length) pending.set(steward, (pending.get(steward) || []).filter((c) => !list.some((x) => replaces(x, c))).concat(list));
@@ -1079,7 +1176,7 @@ function create(vscode, deps) {
      started in such a folder, and handoffs to a supervisor this window shows (src/relay.js).
      The folder is watched, and each pass also looks, in case the watch missed one or the folder did not exist yet when
      the watch was set. */
-  let relayWatch = null, relaying = false;
+  let relayWatch = null, relaying = false, retrying = false;
   /*
    * Who is alive, for the table's leads (stewards.setLiveness): a supervisor shown in some live window. One that none
    * has shown for DEAD_AFTER_MS, as far as this window has seen, is gone; this window counts that time from when it
@@ -1181,7 +1278,7 @@ function create(vscode, deps) {
           || conversations.claudeTitle({ sessionId: id, name: '', cwd: '' }, deps.titles({ sessionId: id }), () => deps.readPlan(id));
         return t && t !== id ? t : '';
       };
-      for (const r of await relay.take(deps.dir, { shownHere: deps.shownHere, stewards: () => stewards.read(deps.dir),
+      const relayDeps = { shownHere: deps.shownHere, stewards: () => stewards.read(deps.dir),
         leadState: () => stewards.state(deps.dir), update: (fn, o) => (writes() ? stewards.update(deps.dir, fn, o) : null),
         alive: aliveNow, gone: goneNow, postNotice: (id, text) => postNotice(id, text),
         shownAnywhere: (id) => shownNow().has(id),
@@ -1204,8 +1301,19 @@ function create(vscode, deps) {
         list: listChange,
         archive: archiveFor,
         transfer: transferFor,
-        pid: process.pid })) {
+        pageAt: () => (deps.pageAt ? deps.pageAt() : 0),
+        pid: process.pid };
+      for (const r of await relay.take(deps.dir, relayDeps)) {
         deps.log(`supervisor ${r.action === 'send' ? 'relay' : r.action} to ${r.to}: ${r.outcome}${r.reason ? ' (' + r.reason + ')' : ''}`);
+      }
+      /* Not awaited: a try waits up to 10 seconds for a panel, and the next requests should not wait behind it. */
+      if (!retrying) {
+        retrying = true;
+        relay.retryQueued(deps.dir, relayDeps)
+          .then((list) => {
+            for (const r of list) if (r.outcome !== 'kept' || r.reason) deps.log(`supervisor relay kept for ${r.to}: ${r.outcome}${r.reason ? ' (' + r.reason + ')' : ''}`);
+          }, (e) => deps.log('supervisor relay kept: ' + ((e && e.message) || e)))
+          .then(() => { retrying = false; });
       }
     } catch (e) { deps.log('supervisor relay: ' + ((e && e.message) || e)); } finally { relaying = false; }
   };

@@ -25,6 +25,13 @@
  * Every message a supervisor sends starts with a line naming that supervisor (fromLine in src/stewards.js). A window that
  * sends one records it in SENDS_FILE; the supervisors' lists show the latest one.
  *
+ * A plain message that the panel showing the conversation did not answer, as when its window has lost its connection
+ * or its Mac's screen is off, is kept in QUEUED_DIR rather than given up; the panel typed nothing. retryQueued() sends it
+ * as it is once a window showing the conversation hears from its panels again. It is dropped once the same supervisor
+ * sends that conversation a newer message, and it is not sent once the supervisor no longer leads the conversation or
+ * the conversation is gone. A message still not sent QUEUE_GIVE_UP_MS after it was kept is given up, and the
+ * supervisor that sent it gets one notice saying which message, to whom and why.
+ *
  * Only a conversation's lead acts on it (src/steward-leads.js): a send, draft, rename, close, resume, archive or hand-over
  * from any other supervisor is refused, with the lead named, and so is one written under an earlier lead term. The
  * check is made against the table as it is when the window acts: it is read again after waiting for the transcript.
@@ -77,6 +84,9 @@
  *                                       read and removed by steward-relay.py
  *   <plan dir>/relay/sent.json          { "<asker> <to> <tool call id> <action>": <ms> }
  *   <plan dir>/relay/sends.json         { "<key>": [{ steward, title, at, text }] }, the last SENDS_KEEP_MS
+ *   <plan dir>/relay/queued/<id>.json   { id, steward, to, text, signed, title, at, term, intro, key, queuedAt, lastTry,
+ *                                       tries, reason, gaveUp }: a message kept to be sent again
+ *   <plan dir>/relay/queued/<id>.trying-<pid>  the same, claimed by window <pid> while it tries
  *   <plan dir>/typed/<hash>             the time Claude Code Plus typed a text with that hash (textHash in
  *                                       src/stewards.js) into a panel for someone else; kept TYPED_KEEP_MS
  */
@@ -169,6 +179,23 @@ const RESUME_SCRIPT_WAIT_MS = 110000;
 const MAX_LATE_TEXT = 600;
 const RESUME_ASK_MS = 500;
 const RESUME_RETRY_MS = 1000;
+const QUEUED_DIR = 'queued';
+/* How long a kept message is tried before it is given up; CLAUDE_CODE_PLUS_QUEUE_GIVE_UP_MS shortens it for the window
+   tests. Thirty minutes covers a screen that went dark for a while, and a message older than that may no longer fit. */
+const QUEUE_GIVE_UP_MS = Number(process.env.CLAUDE_CODE_PLUS_QUEUE_GIVE_UP_MS) > 0 ? Number(process.env.CLAUDE_CODE_PLUS_QUEUE_GIVE_UP_MS) : 30 * 60000;
+/* A kept message is tried at most once per QUEUE_RETRY_MS, once a panel of the window has sent its heartbeat
+   (src/page/99-sweep.js, every minute) since the last try, and every QUEUE_IDLE_RETRY_MS without one. Each try
+   holds the conversation's line for up to the 10 seconds a panel has to answer. CLAUDE_CODE_PLUS_QUEUE_RETRY_MS sets
+   both for the window tests. */
+const RETRY_ENV = Number(process.env.CLAUDE_CODE_PLUS_QUEUE_RETRY_MS) > 0 ? Number(process.env.CLAUDE_CODE_PLUS_QUEUE_RETRY_MS) : 0;
+const QUEUE_RETRY_MS = RETRY_ENV || 60000;
+const QUEUE_IDLE_RETRY_MS = RETRY_ENV || 5 * 60000;
+/* A give-up notice that no inbox took is posted again on later passes until then, and the message is then dropped. */
+const QUEUE_KEEP_MS = 24 * 3600000;
+const QUEUED = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.json$/i;
+const TRYING = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.trying-(\d+)$/i;
+/* How much of a dropped message the answer of the newer one quotes. */
+const MAX_DROPPED = 80;
 
 /*
  * The tool call in the asker's transcript that ran steward-relay.py for this request, as { id, at }, or null: the
@@ -427,7 +454,7 @@ function take(planDir, deps) {
       return Object.assign({ id, action, to }, result);
     };
     const run = enqueue(dir + ' ' + queueOf(action, to, req),
-      () => (holding.get(id) === held ? carryOut(req, action, to, dir, deps, now, begin) : { outcome: 'released', reason: '' }))
+      () => (holding.get(id) === held ? carryOut(Object.assign({}, req, { id }), action, to, dir, deps, now, begin) : { outcome: 'released', reason: '' }))
       .catch((e) => ({ outcome: 'uncertain', reason: String((e && e.message) || e).slice(0, 200) }))
       .then(finish)
       .then(async (r) => { if (action === 'resume' && !r.released) await tellLate(req, r, dir, deps); return r; });
@@ -461,6 +488,159 @@ async function tellLate(req, r, dir, deps) {
   r.told = told.outcome === 'submitted';
   /* No command reads it now. */
   if (r.told) { try { fs.unlinkSync(path.join(dir, r.id + '.result.json')); } catch (_) { /* gone */ } }
+}
+
+/* The beginning of a message, for the answer of one that replaces it. */
+const firstWords = (text) => {
+  const t = String(text || '').replace(/\s+/g, ' ').trim();
+  return t.length > MAX_DROPPED ? t.slice(0, MAX_DROPPED) + '...' : t;
+};
+const clockOf = (ms) => new Date(ms).toISOString().slice(11, 16) + ' UTC';
+/* A panel's reason without the clause that says it will not type the text later, which a kept message makes moot. */
+const plainWhy = (why) => String(why || '').replace(/, and it never types the text after that$/, '');
+const spanOf = (ms) => (ms >= 60000 ? `${Math.round(ms / 60000)} minutes` : `${Math.round(ms / 1000)} seconds`);
+
+function readQueued(qdir) {
+  let names;
+  try { names = fs.readdirSync(qdir); } catch (_) { return []; }
+  const out = [];
+  for (const name of names) {
+    const m = QUEUED.exec(name);
+    if (!m) continue;
+    const file = path.join(qdir, name);
+    let e = null;
+    try { e = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { continue; }
+    if (e && e.id === m[1] && typeof e.to === 'string' && typeof e.steward === 'string') out.push({ file, e });
+  }
+  return out.sort((a, b) => Number(a.e.at) - Number(b.e.at));
+}
+
+/* Drops the messages that supervisor `steward` kept for conversation `to` and wrote before `before`; returns their
+   first words. */
+function dropQueued(dir, steward, to, before) {
+  const out = [];
+  for (const { file, e } of readQueued(path.join(dir, QUEUED_DIR))) {
+    if (e.steward !== steward || e.to !== to || !(Number(e.at) < before)) continue;
+    try { fs.unlinkSync(file); out.push(firstWords(e.text)); } catch (_) { /* being tried meanwhile */ }
+  }
+  return out;
+}
+
+/* Keeps message `e` of a send that the panel did not answer (`why`), in place of the ones the same supervisor kept
+   for the conversation before it; returns the answer for steward-relay.py, which prints its reason after "Not sent:". */
+function keep(dir, e, why, now) {
+  const qdir = path.join(dir, QUEUED_DIR);
+  const replaced = dropQueued(dir, e.steward, e.to, Number(e.at) + 1);
+  try {
+    fs.mkdirSync(qdir, { recursive: true });
+    writeAtomic(path.join(qdir, e.id + '.json'), JSON.stringify(Object.assign({}, e, { queuedAt: now, lastTry: now, tries: 1, reason: plainWhy(why) })) + '\n');
+  } catch (_) { return { outcome: 'notReceived', reason: why }; }
+  return { outcome: 'queued', reason: `${plainWhy(why)}, so nothing was typed. Claude Code Plus has queued the message: it sends it as it is once that panel answers again, `
+    + 'unless you send this conversation a newer message first, which replaces it, or you no longer lead it by then. '
+    + `If it is still not sent ${spanOf(QUEUE_GIVE_UP_MS)} from now, a notice tells you; do not send it again meanwhile.`
+    + (replaced.length ? ` It replaces the earlier message you sent it that was still kept: ${replaced.map((w) => `"${w}"`).join(', ')}.` : '') };
+}
+
+/* The notice that a kept message was given up, or, with `unclear`, that it may have been sent. */
+function queuedText(e, title, why, unclear) {
+  const words = String(e.text || '');
+  const name = title ? `"${title}" (${e.to})` : e.to;
+  const kept = `queued at ${clockOf(Number(e.queuedAt))} because the panel showing it did not answer`;
+  return `${stewardTable.NOTICE_HEAD}, not a message from the user: ` + (unclear
+    ? `it is unclear whether the message you sent ${name}, ${kept}, reached it: ${why}. Check its latest messages before you send it again.`
+    : `the message you sent ${name}, ${kept}, was not sent: ${why}. Claude Code Plus no longer tries to send it; send it again if it still applies.`)
+    + ' The message was:\n' + (words.length > MAX_LATE_TEXT ? words.slice(0, MAX_LATE_TEXT) + '...' : words);
+}
+
+/* The kept messages being tried in this window, by id. */
+const trying = new Set();
+
+/*
+ * Tries the kept messages (keep()). A window tries one for a conversation it shows when it is due (QUEUE_RETRY_MS);
+ * any window drops one that a newer message of the same supervisor replaces, and gives up one that has been kept
+ * QUEUE_GIVE_UP_MS, posting the notice to its supervisor. deps as for take(), with pageAt() for the time a panel of
+ * this window last sent its heartbeat. Returns { id, to, steward, outcome, reason } for each it looked at: submitted,
+ * superseded, gaveUp, uncertain (given up as maybe sent), or kept.
+ */
+function retryQueued(planDir, deps) {
+  const dir = path.join(planDir, RELAY_DIR), qdir = path.join(dir, QUEUED_DIR);
+  let names;
+  try { names = fs.readdirSync(qdir); } catch (_) { return Promise.resolve([]); }
+  const now = deps.now ? deps.now() : Date.now();
+  /* One claimed by a window that went away is put back; the transcript check below keeps it from being sent twice. */
+  for (const name of names) {
+    const m = TRYING.exec(name);
+    if (!m || Number(m[2]) === deps.pid || alive(Number(m[2]))) continue;
+    try { fs.renameSync(path.join(qdir, name), path.join(qdir, m[1] + '.json')); } catch (_) { /* put back by another window */ }
+  }
+  const all = readQueued(qdir);
+  const heard = deps.pageAt ? Number(deps.pageAt()) || 0 : 0;
+  const runs = [];
+  for (const { file, e } of all) {
+    if (trying.has(e.id)) continue;
+    const newer = all.some((o) => o.e !== e && o.e.steward === e.steward && o.e.to === e.to && Number(o.e.at) > Number(e.at));
+    const expired = now - Number(e.queuedAt) >= QUEUE_GIVE_UP_MS;
+    const here = !!deps.shownHere && deps.shownHere(e.to);
+    const last = Number(e.lastTry) || 0;
+    const due = now - last >= QUEUE_RETRY_MS && (heard > last || now - last >= QUEUE_IDLE_RETRY_MS);
+    if (!newer && !e.gaveUp && !expired && !(here && due)) continue;
+    const claimed = path.join(qdir, `${e.id}.trying-${deps.pid}`);
+    try { fs.renameSync(file, claimed); } catch (_) { continue; }
+    trying.add(e.id);
+    const job = () => tryQueued(e, { dir, qdir, claimed, newer, expired, here, deps });
+    runs.push((here && !newer ? enqueue(dir + ' ' + e.to, job) : Promise.resolve().then(job))
+      .catch((err) => {
+        try { fs.renameSync(claimed, path.join(qdir, e.id + '.json')); } catch (_) { /* put back by a sweep */ }
+        return { id: e.id, to: e.to, steward: e.steward, outcome: 'kept', reason: String((err && err.message) || err).slice(0, 200) };
+      })
+      .then((r) => { trying.delete(e.id); return r; }));
+  }
+  const p = Promise.all(runs);
+  inFlight.add(p);
+  p.then(() => inFlight.delete(p));
+  return p;
+}
+
+async function tryQueued(e, { dir, qdir, claimed, newer, expired, here, deps }) {
+  const clock = () => (deps.now ? deps.now() : Date.now());
+  const said = (outcome, reason) => ({ id: e.id, to: e.to, steward: e.steward, outcome, reason });
+  const done = (outcome, reason = '') => { try { fs.unlinkSync(claimed); } catch (_) { /* gone */ } return said(outcome, reason); };
+  const back = (changes, reason) => {
+    Object.assign(e, changes);
+    try { writeAtomic(path.join(qdir, e.id + '.json'), JSON.stringify(e) + '\n'); fs.unlinkSync(claimed); } catch (_) { /* a sweep puts the claim back */ }
+    return said('kept', reason);
+  };
+  const title = (deps.titleOf && deps.titleOf(e.to)) || '';
+  const giveUp = async (why, unclear = false) => {
+    const told = await postHandoff(e.steward, queuedText(e, title, why, unclear), deps);
+    if (told.outcome === 'submitted' || clock() - Number(e.queuedAt) >= QUEUE_KEEP_MS) return done(unclear ? 'uncertain' : 'gaveUp', why);
+    return back({ gaveUp: { why, unclear } }, `its supervisor was not told that it was given up: ${told.reason}`);
+  };
+  if (newer) return done('superseded', 'the supervisor sent the conversation a newer message');
+  if (e.gaveUp) return giveUp(String(e.gaveUp.why || ''), e.gaveUp.unclear === true);
+  const file = deps.transcriptOf ? deps.transcriptOf(e.to) : '';
+  if (!file) return giveUp('the conversation is no longer on disk');
+  const st = leadState(deps);
+  if (!manages(st.table, e.steward, e.to)) return giveUp('you no longer manage that conversation');
+  const no = notLead(st, e.steward, e.to, { term: e.term }, deps);
+  if (no) return giveUp(no.replace(/\.$/, ''));
+  if (sentCheck.seen(sentCheck.tail(file), e.signed, Number(e.queuedAt) - 1000) === 'sent') return done('submitted', 'the conversation has it already');
+  const stale = () => `it could not be sent for ${spanOf(QUEUE_GIVE_UP_MS)}; the last try said that ${e.reason}`
+    + (deps.shownAnywhere && !deps.shownAnywhere(e.to) ? ', and no VS Code window shows the conversation now' : '');
+  if (!here) return expired ? giveUp(stale()) : back({}, '');
+  const r = await deps.deliver(e.to, e.signed);
+  if (r && r.outcome === 'submitted') {
+    noteSend(dir, e.to, e.steward, e.title || '', e.text, clock());
+    if (e.intro && deps.update) {
+      deps.update(({ leads: L }) => { if (L[e.to] && L[e.to].lead === e.steward) { L[e.to] = Object.assign({}, L[e.to]); delete L[e.to].intro; } });
+    }
+    return done('submitted');
+  }
+  if (r && r.outcome === 'uncertain') return giveUp(r.reason || 'the panel gave no answer', true);
+  e.reason = plainWhy((r && r.reason) || 'it was not sent');
+  e.tries = (Number(e.tries) || 0) + 1;
+  if (expired) return giveUp(stale());
+  return back({ lastTry: clock() }, e.reason);
 }
 
 /*
@@ -630,6 +810,26 @@ function turnStart(file) {
 }
 
 const turnStarter = (file) => { const f = stewardTable.senderOf(turnStart(file)); return f ? f.steward : ''; };
+
+/*
+ * The message that started the current turn of transcript `file`, as { at, text }, when the user typed it in that
+ * conversation: not a supervisor's message (it names its sender) nor one of those notTyped() rules out. Otherwise null.
+ * `planDir` is the plan directory.
+ */
+function typedTurn(file, planDir, now = Date.now()) {
+  const lines = file ? sentCheck.tail(file, TAIL_BYTES) : [];
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (lines[i].indexOf('"user"') === -1) continue;
+    let r;
+    try { r = JSON.parse(lines[i]); } catch (_) { continue; }
+    if (!r || r.type !== 'user' || r.isSidechain || r.isMeta || r.isCompactSummary || isToolResult(r)) continue;
+    const text = textOf(r.message && r.message.content).trim();
+    if (!text || text.startsWith('[Request interrupted')) continue;
+    if (stewardTable.senderOf(text) || notTyped(lines[i], text, planDir, now)) return null;
+    return { at: Date.parse(r.timestamp) || 0, text };
+  }
+  return null;
+}
 
 /* Says why `text` (in transcript row `line`) does not count as typed by the user in this conversation; '' when it
    does. */
@@ -1056,6 +1256,14 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
                 : archiving ? (deps.archive ? await deps.archive(asker, ownIds) : missing)
                 : transferring ? (deps.transfer ? await deps.transfer(asker, to, ids, said) : missing)
                 : (deps.open ? await deps.open(to, signed) : missing);
+    /* Only a plain message to a Claude Code conversation is kept: the panel's handshake says it typed nothing. */
+    if (action === 'send' && !keys.isOther(to) && r && r.outcome === 'notReceived' && r.unanswered === true) {
+      r = keep(dir, { id: String(req.id || ''), steward: asker, to, text, signed, title, at: Number(req.at) || now,
+        term: typeof req.term === 'number' ? req.term : null, intro: !!intro, key }, r.reason || 'the panel did not answer', deps.now ? deps.now() : Date.now());
+    } else if (action === 'send' && !keys.isOther(to) && r && r.outcome === 'submitted') {
+      const dropped = dropQueued(dir, asker, to, Number(req.at) || now);
+      if (dropped.length) r = Object.assign({}, r, { dropped });
+    }
     if (r && r.outcome === 'submitted' && text && (action === 'send' || action === 'resume')) noteSend(dir, to, asker, title, text, now);
     if (intro && r && r.outcome === 'submitted' && deps.update) {
       deps.update(({ leads: L }) => { if (L[to] && L[to].lead === asker) { L[to] = Object.assign({}, L[to]); delete L[to].intro; } });
@@ -1064,7 +1272,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
     carrying.delete(key);
     if (opening) { resuming.delete(to); doneOpening(dir, to, deps.pid); }
   }
-  if (r && (r.outcome === 'submitted' || r.opened === true || (action === 'draft' && r.outcome === 'drafted'))) {
+  if (r && (r.outcome === 'submitted' || r.outcome === 'queued' || r.opened === true || (action === 'draft' && r.outcome === 'drafted'))) {
     // Read again under the lock: other requests run alongside this one, here and in other windows.
     try {
       withLock(path.join(dir, SENT_FILE), () => {
@@ -1103,6 +1311,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
   if (r && typeof r.lead === 'string' && r.lead) { out.lead = r.lead; out.leadTitle = r.leadTitle || ''; }
   if (said && !said.why) out.said = { at: said.at, text: said.text };
   if (r && typeof r.targetLine === 'string' && r.targetLine) out.targetLine = r.targetLine;
+  if (r && Array.isArray(r.dropped) && r.dropped.length) out.dropped = r.dropped;
   return out;
 }
 
@@ -1158,6 +1367,6 @@ async function handOff(stewards, from, text, table, deps) {
   return { outcome: 'notReceived', reason: `no supervisor of this conversation could be reached (${missed.join('; ')})` };
 }
 
-module.exports = { take, release, settled, handOverAsked, introWhy, saidBefore, SAID_MS, TRANSFER_MAX, ranBy, resume, heldBy, opensHere, handoffText, lastUserAt, lastUserCache, turnStart, turnStarter,
+module.exports = { take, release, settled, retryQueued, typedTurn, QUEUED_DIR, QUEUE_GIVE_UP_MS, QUEUE_RETRY_MS, QUEUE_IDLE_RETRY_MS, QUEUE_KEEP_MS, handOverAsked, introWhy, saidBefore, SAID_MS, TRANSFER_MAX, ranBy, resume, heldBy, opensHere, handoffText, lastUserAt, lastUserCache, turnStart, turnStarter,
   typedBefore, noteTyped, typedForOthers, RELAY_DIR, MAX_AGE_MS, RAN_MS, RAN_WAITS_MS, SENT_FILE, SENDS_FILE, SENDS_KEEP_MS, TYPED_DIR,
   TYPED_KEEP_MS, FLAGS, LIST, USER_ONLY, ARCHIVE_MAX, RESUME_LOAD_MS, MAX_TITLE, RESUME_SHOW_MS, RESUME_SEND_MS, RESUME_SCRIPT_WAIT_MS, lateText, tellLate };

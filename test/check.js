@@ -12123,6 +12123,265 @@ console.log('\nthe Supervisor panel');
         } else bad(`late resume notices: ${JSON.stringify({ lateRun, scriptWaits })}`);
       }
 
+      /* A message whose panel did not answer, as when its window has lost its connection or its Mac's screen is off: it is
+         kept and sent as it is once a panel of the window speaks again, replaced by a newer message of the same supervisor,
+         and given up after QUEUE_GIVE_UP_MS with one notice to the supervisor. */
+      {
+        const qroot = path.join(root, 'relay-queued');
+        const eqj = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+        const queued = JSON.parse(cp.execFileSync(process.execPath, ['-e', `
+          const fs = require('fs'), path = require('path');
+          const relay = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'relay.js'))});
+          const st = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'stewards.js'))});
+          const plan = ${JSON.stringify(qroot)}, rdir = path.join(plan, relay.RELAY_DIR), qdir = path.join(rdir, relay.QUEUED_DIR);
+          const tdir = path.join(plan, 'transcripts');
+          fs.mkdirSync(rdir, { recursive: true }); fs.mkdirSync(tdir, { recursive: true });
+          const S = (n) => 'abcdabcd-0000-4000-8000-00000000000' + n, R = (n) => 'cdcdcdcd-0000-4000-8000-0000000000' + String(n).padStart(2, '0');
+          const T = (id) => path.join(tdir, id + '.jsonl');
+          const t0 = 1800000000000, GIVE_UP = relay.QUEUE_GIVE_UP_MS;
+          let now = t0, heard = 0, answer = 'unanswered', records = [{ sessionId: S(1), messagingSocketPath: '/run/s1.sock' }];
+          const table = { [S(1)]: { manages: [S(2), S(4)], ticked: [], names: {}, at: 0 } };
+          fs.writeFileSync(T(S(1)), '');
+          fs.writeFileSync(T(S(2)), '');
+          const delivered = [], posted = [];
+          const ANSWERS = {
+            unanswered: { outcome: 'notReceived', reason: 'the panel showing it did not answer within 10 seconds, as when its window has lost its connection, and it never types the text after that', unanswered: true },
+            draft: { outcome: 'notReceived', reason: 'the message input already had text in it' },
+            submitted: { outcome: 'submitted' },
+            uncertain: { outcome: 'uncertain', reason: 'the panel was told to type it but did not report back within 12 seconds' },
+          };
+          const deps = { shownHere: (id) => id === S(2), stewards: () => table, transcriptOf: (id) => (fs.existsSync(T(id)) ? T(id) : ''),
+            titleOf: (id) => (id === S(2) ? 'Two' : ''), pid: process.pid, now: () => now, sleep: async () => {}, pageAt: () => heard,
+            records: () => records, post: async (a, t) => { if (!records.length) return false; posted.push([a, t]); return true; },
+            deliver: async (id, text) => { delivered.push(text); return Object.assign({}, ANSWERS[answer]); } };
+          let n = 0;
+          const ask = async (k, text) => {
+            fs.appendFileSync(T(S(1)), JSON.stringify({ type: 'assistant', uuid: 'a' + (++n), timestamp: new Date(now - 500).toISOString(), isSidechain: false,
+              message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_q' + n, name: 'Bash',
+                input: { command: 'python3 /p/hooks/steward-relay.py ' + S(2) + " <<'EOF'\\n" + text + '\\nEOF' } }] } }) + '\\n');
+            fs.writeFileSync(path.join(rdir, R(k) + '.v4.json'), JSON.stringify({ id: R(k), steward: S(1), to: S(2), text, at: now - 400 }));
+            const r = (await relay.take(plan, deps)).find((x) => x.id === R(k)) || null;
+            try { fs.unlinkSync(path.join(rdir, R(k) + '.result.json')); } catch (_) { /* none */ }
+            return r;
+          };
+          const kept = () => (fs.existsSync(qdir) ? fs.readdirSync(qdir).sort() : []);
+          const retry = async () => (await relay.retryQueued(plan, deps)).map((r) => [r.id, r.outcome, r.reason]);
+          (async () => {
+            const out = {};
+            out.first = await ask(1, 'First note');
+            out.keptFirst = kept();
+            now = t0 + 30000; heard = t0 + 20000;
+            out.early = await retry();
+            now = t0 + 61000; heard = t0;
+            out.quiet = await retry();
+            heard = t0 + 60000;
+            out.again = await retry();
+            out.triesAfter = JSON.parse(fs.readFileSync(path.join(qdir, R(1) + '.json'), 'utf8')).tries;
+            answer = 'submitted'; now = t0 + 122000; heard = t0 + 121000;
+            out.sent = await retry();
+            out.keptAfterSent = kept();
+            out.sends = JSON.parse(fs.readFileSync(path.join(rdir, 'sends.json'), 'utf8'))[S(2)].map((e) => e.text);
+            out.sameText = delivered.length === 3 && delivered.every((t) => t === delivered[0]) && st.senderOf(delivered[0]) && st.senderOf(delivered[0]).steward === S(1);
+            answer = 'unanswered'; now = t0 + 200000;
+            out.second = await ask(2, 'Second note');
+            now = t0 + 201000;
+            out.third = await ask(3, 'Third note');
+            out.keptThird = kept();
+            answer = 'submitted'; now = t0 + 202000;
+            out.fourth = await ask(4, 'Fourth note');
+            out.keptFourth = kept();
+            answer = 'draft';
+            out.fifth = await ask(5, 'Fifth note');
+            out.keptFifth = kept();
+            answer = 'unanswered'; now = t0 + 300000;
+            out.sixth = await ask(6, 'Sixth note');
+            const before = delivered.length;
+            now = t0 + 300000 + GIVE_UP + 1000; heard = 0;
+            out.gaveUp = await retry();
+            out.triedAtEnd = delivered.length - before;
+            out.keptGaveUp = kept();
+            out.postedSixth = posted.slice();
+            out.once = await retry();
+            /* A notice no inbox takes is posted on a later pass. */
+            records = [];
+            const t1 = now;
+            out.seventh = await ask(7, 'Seventh note');
+            now = t1 + GIVE_UP + 1000;
+            out.notTold = await retry();
+            out.keptNotTold = kept();
+            records = [{ sessionId: S(1), messagingSocketPath: '/run/s1.sock' }];
+            now += 1000;
+            out.toldLater = await retry();
+            out.postedSeventh = posted.slice(1);
+            /* One whose supervisor no longer manages the conversation. */
+            const t2 = now;
+            out.eighth = await ask(8, 'Eighth note');
+            table[S(1)].manages = [S(4)];
+            now = t2 + 61000; heard = now;
+            out.unmanaged = await retry();
+            table[S(1)].manages = [S(2), S(4)];
+            /* One a window that went away was trying, which the conversation already has. */
+            const t3 = now;
+            out.ninth = await ask(9, 'Ninth note');
+            const e9 = JSON.parse(fs.readFileSync(path.join(qdir, R(9) + '.json'), 'utf8'));
+            fs.renameSync(path.join(qdir, R(9) + '.json'), path.join(qdir, R(9) + '.trying-2147483646'));
+            fs.appendFileSync(T(S(2)), JSON.stringify({ type: 'user', uuid: 'u9', timestamp: new Date(t3 + 5000).toISOString(), isSidechain: false,
+              message: { role: 'user', content: e9.signed } }) + '\\n');
+            const sentBefore = delivered.length;
+            now = t3 + 61000; heard = now;
+            out.already = await retry();
+            out.alreadyDelivered = delivered.length - sentBefore;
+            out.keptNinth = kept();
+            /* A try whose outcome is unclear is given up at once, with a notice saying so. */
+            out.tenth = await ask(10, 'Tenth note');
+            answer = 'uncertain'; now += 61000; heard = now;
+            out.unclear = await retry();
+            out.postedLast = posted.slice(2);
+            out.left = kept();
+            process.stdout.write(JSON.stringify(out));
+          })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack })));`], { encoding: 'utf8', timeout: 60000 }));
+        const q = queued, QS = (n) => 'abcdabcd-0000-4000-8000-00000000000' + n, QR = (n) => 'cdcdcdcd-0000-4000-8000-0000000000' + String(n).padStart(2, '0');
+        const head = require('../src/stewards').NOTICE_HEAD + ', not a message from the user: ';
+        const sixth = (q.postedSixth || [])[0];
+        if (!q.error && q.first && q.first.outcome === 'queued'
+            && /^the panel showing it did not answer within 10 seconds, as when its window has lost its connection, so nothing was typed\. Claude Code Plus has queued the message: it sends it as it is once that panel answers again, unless you send this conversation a newer message first, which replaces it, or you no longer lead it by then\. If it is still not sent 30 minutes from now, a notice tells you; do not send it again meanwhile\.$/.test(q.first.reason)
+            && eqj(q.keptFirst, [QR(1) + '.json']) && eqj(q.early, []) && eqj(q.quiet, []) && q.again.length === 1 && q.again[0][1] === 'kept' && q.triesAfter === 2
+            && q.sent.length === 1 && q.sent[0][1] === 'submitted' && eqj(q.keptAfterSent, []) && eqj(q.sends, ['First note']) && q.sameText) {
+          ok('a message the panel did not answer is kept, and steward-relay.py is told so; it is tried again at most once a minute and only once a panel of the window has spoken '
+            + 'since the last try, and sent as it is once the panel answers');
+        } else bad(`a kept message: ${JSON.stringify(q).slice(0, 3000)}`);
+        if (!q.error && q.second && q.second.outcome === 'queued' && q.third && q.third.outcome === 'queued' && q.third.reason.endsWith('It replaces the earlier message you sent it that was still kept: "Second note".')
+            && eqj(q.keptThird, [QR(3) + '.json']) && q.fourth && q.fourth.outcome === 'submitted' && eqj(q.fourth.dropped, ['Third note']) && eqj(q.keptFourth, [])
+            && q.fifth && q.fifth.outcome === 'notReceived' && eqj(q.keptFifth, [])) {
+          ok('a newer message from the same supervisor replaces the one kept for the conversation, whether it is kept too or sent at once, and its answer names the one it replaced; '
+            + 'a message the panel refused, as for text already in the input, is not kept');
+        } else bad(`replacing a kept message: ${JSON.stringify([q.second, q.third, q.keptThird, q.fourth, q.keptFourth, q.fifth, q.keptFifth])}`);
+        if (!q.error && q.gaveUp.length === 1 && q.gaveUp[0][1] === 'gaveUp' && q.triedAtEnd === 1 && eqj(q.keptGaveUp, []) && (q.postedSixth || []).length === 1 && sixth[0] === '/run/s1.sock'
+            && new RegExp('^' + head.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + `the message you sent "Two" \\(${QS(2)}\\), queued at \\d\\d:\\d\\d UTC because the panel showing it did not answer, was not sent: it could not be sent for 30 minutes; the last try said that the panel showing it did not answer within 10 seconds, as when its window has lost its connection\\. Claude`).test(sixth[1])
+            && sixth[1].includes('Claude Code Plus no longer tries to send it; send it again if it still applies.') && sixth[1].endsWith('The message was:\nSixth note')
+            && require('../src/stewards').isNotice(sixth[1]) && eqj(q.once, [])
+            && q.notTold.length === 1 && q.notTold[0][1] === 'kept' && /^its supervisor was not told that it was given up/.test(q.notTold[0][2]) && eqj(q.keptNotTold, [QR(7) + '.json'])
+            && q.toldLater.length === 1 && q.toldLater[0][1] === 'gaveUp' && (q.postedSeventh || []).length === 1 && q.postedSeventh[0][1].endsWith('The message was:\nSeventh note')) {
+          ok('a message still not sent 30 minutes after it was kept is tried once more and given up, with one notice to its supervisor that says which message, to whom and why, '
+            + 'and quotes it; a notice no inbox took is posted on a later pass, once');
+        } else bad(`giving a kept message up: ${JSON.stringify([q.gaveUp, q.triedAtEnd, q.keptGaveUp, q.postedSixth, q.once, q.notTold, q.keptNotTold, q.toldLater, q.postedSeventh])}`);
+        const last = (q.postedLast || []).map((p) => p[1]);
+        if (!q.error && q.unmanaged.length === 1 && q.unmanaged[0][1] === 'gaveUp' && q.unmanaged[0][2] === 'you no longer manage that conversation'
+            && q.already.length === 1 && q.already[0][1] === 'submitted' && q.alreadyDelivered === 0 && eqj(q.keptNinth, [])
+            && q.unclear.length === 1 && q.unclear[0][1] === 'uncertain' && last.length === 2 && last[0].includes('was not sent: you no longer manage that conversation.')
+            && last[1].startsWith(head + `it is unclear whether the message you sent "Two" (${QS(2)}), queued at `)
+            && last[1].includes('reached it: the panel was told to type it but did not report back within 12 seconds. Check its latest messages before you send it again.')
+            && eqj(q.left, [])) {
+          ok('a kept message is not sent once its supervisor no longer manages the conversation, nor when the conversation already has it after a window went away while trying it; '
+            + 'a try whose outcome is unclear is given up with a notice saying it may have arrived');
+        } else bad(`kept messages that are not sent: ${JSON.stringify([q.unmanaged, q.already, q.alreadyDelivered, q.keptNinth, q.unclear, last, q.left])}`);
+      }
+
+      /* Two notices to a conversation's lead: it has stopped for STALL_MS with rows in progress and nothing to wait for, and
+         the user started a turn by typing in it directly while the lead had something on it. */
+      {
+        const sroot = path.join(root, 'stall-typed');
+        const eqj = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+        const told = JSON.parse(cp.execFileSync(process.execPath, ['-e', `
+          const fs = require('fs'), path = require('path');
+          const sv = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'steward-view.js'))});
+          const st = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'stewards.js'))});
+          const STABLE = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'activity.js'))}).STABLE_MS;
+          const dir = ${JSON.stringify(sroot)}, tdir = path.join(dir, 'transcripts');
+          fs.mkdirSync(tdir, { recursive: true });
+          const S = (n) => 'efefefef-0000-4000-8000-0000000000' + String(n).padStart(2, '0');
+          const T = (id) => path.join(tdir, id + '.jsonl');
+          const iso = (ms) => new Date(ms).toISOString();
+          const t0 = Date.now(), MIN = 60000;
+          const ids = [2, 3, 4, 5, 6, 7, 8, 10, 11].map(S);
+          const ledBy = (lead) => ({ lead, term: 1, at: 1, why: 'first', was: '' });
+          const leads = {};
+          for (const id of ids) leads[id] = ledBy(S(1));
+          leads[S(6)] = ledBy(S(9));
+          fs.writeFileSync(path.join(dir, st.FILE), JSON.stringify({ version: 4, rev: 1, stewards: {
+            [S(1)]: { manages: ids, names: {}, at: 1 }, [S(9)]: { manages: [S(6)], names: {}, at: 2 } }, leads }));
+          const doing = { nodes: [{ title: 'Port the reader', state: 'doing' }, { title: 'Tests', state: 'todo', children: [{ title: 'Write unit tests', state: 'doing' }] }] };
+          const plans = {
+            [S(1)]: { nodes: [{ title: 'Tell Seven to rebase', state: 'waiting', waitingOn: 'session' }] },
+            [S(2)]: doing,
+            [S(3)]: { nodes: [{ title: 'Port', state: 'doing' }, { title: 'Ask', state: 'waiting', waitingOn: 'user', question: 'Which grammar?' }] },
+            [S(4)]: doing, [S(5)]: { nodes: [{ title: 'Done', state: 'done' }] }, [S(6)]: doing,
+            [S(7)]: { nodes: [{ title: 'Rebase', state: 'doing' }], brief: { status: { doing: 'Rebasing on main', progress: 'two of three commits', next: 'run the tests' }, statusAt: iso(t0 + 1000) } },
+            [S(8)]: { nodes: [] },
+            [S(10)]: { nodes: [{ title: 'Ask', state: 'waiting', waitingOn: 'user', question: 'Keep the old tests?' }] },
+            [S(11)]: { nodes: [] },
+          };
+          const row = (r) => JSON.stringify(r) + '\\n';
+          const user = (ms, text, human = true) => row(Object.assign({ type: 'user', uuid: 'u' + ms, timestamp: iso(ms), isSidechain: false, message: { role: 'user', content: text } },
+            human ? { origin: { kind: 'human' } } : {}));
+          const reply = (ms, text, extra = []) => row({ type: 'assistant', uuid: 'a' + ms, timestamp: iso(ms), isSidechain: false, message: { role: 'assistant', content: [{ type: 'text', text }].concat(extra) } });
+          for (const id of [S(2), S(3), S(5), S(6)]) fs.writeFileSync(T(id), user(t0 - 30 * MIN, 'Go on') + reply(t0 - 25 * MIN, 'Working on it.'));
+          fs.writeFileSync(T(S(4)), user(t0 - 30 * MIN, 'Go on') + reply(t0 - 25 * MIN, 'I will look again in an hour.',
+            [{ type: 'tool_use', id: 'toolu_w', name: 'ScheduleWakeup', input: { delaySeconds: 3600, prompt: 'check', reason: 'r' } }]));
+          for (const id of [S(2), S(3), S(4), S(5), S(6)]) fs.utimesSync(T(id), new Date(t0 - 25 * MIN), new Date(t0 - 25 * MIN));
+          fs.writeFileSync(T(S(7)), user(t0, 'Use the second grammar\\nand keep the old tests') + reply(t0 + 500, 'Switched to the second grammar.\\n\\nThe tests pass.'));
+          fs.writeFileSync(T(S(8)), user(t0, 'Something unrelated') + reply(t0 + 500, 'Done.'));
+          fs.writeFileSync(T(S(10)), user(t0, 'Keep them') + reply(t0 + 500, 'Kept the old tests.\\nNext I will port the rest.\\nThird line.'));
+          fs.writeFileSync(T(S(11)), user(t0, st.withFrom(S(1), '', 'Rebase on main')) + reply(t0 + 500, 'Rebased.'));
+          const names = { [S(2)]: 'Two', [S(3)]: 'Three', [S(4)]: 'Four', [S(5)]: 'Five', [S(6)]: 'Six', [S(7)]: 'Seven', [S(8)]: 'Eight', [S(10)]: 'Ten', [S(11)]: 'Eleven' };
+          let busy = new Set();
+          const records = () => [{ sessionId: S(1), kind: 'interactive', cwd: '/w/a', name: 'Sup', status: 'idle' }]
+            .concat(ids.map((id) => ({ sessionId: id, kind: 'interactive', cwd: '/w/' + id.slice(-2), name: names[id], status: busy.has(id) ? 'busy' : 'idle' })));
+          const posts = [];
+          const vscode = { window: { registerWebviewViewProvider: () => ({ dispose() {} }), showInformationMessage() {} } };
+          const v = sv.create(vscode, { activeChat: () => S(1), freshAgents: async () => ({ records: records() }), readPlan: (id) => plans[id] || null,
+            titles: () => ({ custom: '', ai: '' }), since: () => 0, live: () => new Map(), unread: () => new Set(), reveal: async () => true,
+            shownHere: (id) => id === S(1), canWrite: () => true, canShare: () => true, enabled: () => true, log: () => {}, home: '/', dir,
+            isBackground: () => false, records: () => [{ sessionId: S(1), messagingSocketPath: 'uds:/x' }], post: async (a, t) => { posts.push(t); return true; },
+            windowName: () => 'proj', windowFolders: () => ['/w'], shownList: () => [S(1)].concat(ids), alive: () => false, duplicates: () => new Map(),
+            transcriptOf: (id) => (fs.existsSync(T(id)) ? T(id) : ''), readState: () => null });
+          (async () => {
+            const out = {};
+            await v._pass();
+            out.first = posts.slice();
+            await v._notify(Date.now() + 16000 + sv.NOTICE_GAP_MS);
+            out.again = posts.length;
+            fs.utimesSync(T(S(2)), new Date(t0 - 21 * MIN), new Date(t0 - 21 * MIN));
+            await v._notify(Date.now() + 32000 + 2 * sv.NOTICE_GAP_MS);
+            out.newTurn = posts.slice(out.first.length);
+            busy = new Set([S(7), S(8), S(10), S(11)]);
+            await v._pass();
+            busy = new Set();
+            await v._pass();
+            await v._notify(Date.now() + STABLE + 48000 + 4 * sv.NOTICE_GAP_MS);
+            out.typed = posts.slice(out.first.length + out.newTurn.length);
+            out.toldFile = JSON.parse(fs.readFileSync(path.join(dir, 'steward-notices', S(1) + '.json'), 'utf8'));
+            out.ids = { S2: S(2), S7: S(7), S10: S(10), S11: S(11) };
+            process.stdout.write(JSON.stringify(out), () => process.exit(0));
+          })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack }), () => process.exit(0)));`], { encoding: 'utf8', timeout: 60000 }));
+        const I = told.ids || {};
+        const first = (told.first || [])[0] || '', later = (told.newTurn || [])[0] || '';
+        const stallLine = (text) => text.split('\n').filter((l) => / has been stopped for /.test(l));
+        if (!told.error && (told.first || []).length === 1 && stallLine(first).length === 1
+            && new RegExp(`^- "Two" \\(${I.S2}\\) has been stopped for 25 minutes, since \\d\\d:\\d\\d UTC, with rows of its plan still in progress: 1 "Port the reader"; 2\\.1 "Write unit tests"\\. `
+              + 'Its turn has ended, it is not waiting for the user and runs no background work; see whether it is stuck\\.$').test(stallLine(first)[0])
+            && told.again === 1 && (told.newTurn || []).length === 1 && stallLine(later).length === 1 && stallLine(later)[0] !== stallLine(first)[0]) {
+          ok('the lead of a conversation stopped for 20 minutes with rows in progress is told once, with the rows and when it stopped; not for one with a question for the user, '
+            + 'one with an alarm of its own, one with nothing in progress or one it only observes; and again only once another turn of it has ended so');
+        } else bad(`stall notices: ${JSON.stringify([told.error, told.first, told.again, told.newTurn])}`);
+        const typedText = (told.typed || [])[0] || '';
+        const at = (id) => typedText.split('\n').findIndex((l) => l.startsWith('- ') && l.includes(`(${id})`));
+        const lines = typedText.split('\n');
+        if (!told.error && (told.typed || []).length === 1
+            && lines[at(I.S7)] === `- "Seven" (${I.S7}) finished a turn the user started by typing in it directly, not through you: "Use the second grammar".`
+            && lines[at(I.S7) + 1] === '  Its plan says: doing: Rebasing on main; progress: two of three commits; next: run the tests'
+            && lines[at(I.S10)] === `- "Ten" (${I.S10}) finished a turn the user started by typing in it directly, not through you: "Keep them".`
+            && lines[at(I.S10) + 1] === '  Its reply began: "Kept the old tests." / "Next I will port the rest."'
+            && !/Eight/.test(typedText) && !typedText.includes(`"Seven" (${I.S7}) finished its turn.`)
+            && lines[at(I.S11)] === `- "Eleven" (${I.S11}) finished its turn.`
+            && told.toldFile && told.toldFile.typed && Object.keys(told.toldFile.typed).sort().join() === [I.S10, I.S7].sort().join()
+            && Object.keys(told.toldFile.stalled || {}).join() === I.S2) {
+          ok('when the user starts a turn by typing in a conversation directly, its lead is told at the turn\'s end with the first line of what the user typed and the plan\'s '
+            + 'brief, or the reply\'s first lines when the brief is older, in place of the plain turn notice; only when the lead\'s plan names the conversation or it has '
+            + 'a question for the user, and not for a turn the lead\'s own message started');
+        } else bad(`typed-turn notices: ${JSON.stringify([told.error, told.typed, told.toldFile])}`);
+      }
+
       /* Handoffs: to the conversation's lead alone (on a table with no leads written, the one that started managing it first,
          and between equal times the lower session id). */
       const hdir = path.join(root, 'relay-handoff'), htdir = path.join(root, 'relay-handoff-transcripts');
@@ -12434,7 +12693,7 @@ console.log('\nthe Supervisor panel');
       watch.save(ST, C(7), { running: { [C(1)]: ['job:2'] }, asked: {} });
       const back = watch.load(ST, C(9)), older = watch.load(ST, C(7)), none = watch.load(ST, C(8));
       if (back.running[C(1)]['job:1'] === 'working' && back.asked[C(1)][0] === 'Q' && older.running[C(1)]['job:2'] === ''
-          && JSON.stringify(none) === '{"running":{},"asked":{},"twice":{},"stoppedAt":0}') {
+          && JSON.stringify(none) === '{"running":{},"asked":{},"twice":{},"stoppedAt":0,"stalled":{},"typed":{}}') {
         ok('what a supervisor has been told, with each running job\'s last state, is kept in a file of its own beside the plans, so a reload does not tell it again; a file listing keys alone still reads');
       } else bad(`kept ${JSON.stringify([back, none])}`);
 
@@ -13247,6 +13506,13 @@ console.log('\nthe Supervisor panel');
         ok('steward-relay.py keeps an OpenCode key\'s case, says a message reached the conversation or was only drafted, refuses --rename, --close and --resume '
           + 'for such a key without leaving a request but asks for --take-lead --ask, waits 55 seconds for an answer, and, when no window takes the request, says that no window showing the supervisor took it');
       } else bad(`steward-relay.py with an OpenCode key: ${JSON.stringify([sub, dra, asking, flagged.map((r) => [r.status, r.stdout]), [noTaker.status, noTaker.stdout, noTaker.stderr]])}`);
+      /* A message the window keeps because the panel did not answer: steward-relay.py prints the window's answer, which
+         says that the message is queued and what happens to it. */
+      const keptWhy = 'the panel showing it did not answer within 10 seconds, so nothing was typed. Claude Code Plus has queued the message: it sends it as it is once that panel answers again.';
+      const keptOut = parsed(answering('queued', [S(2)], { reason: keptWhy }));
+      if (keptOut.code === 1 && keptOut.out.trim() === 'Not sent: ' + keptWhy) {
+        ok('steward-relay.py prints the whole answer for a message the window queued, which says that it is queued');
+      } else bad(`steward-relay.py for a kept message: ${JSON.stringify(keptOut)}`);
 
       /* steward.py and steward-peek.py. */
       const odata = path.join(root, 'oc-data');
