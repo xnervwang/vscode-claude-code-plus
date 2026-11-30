@@ -3704,11 +3704,16 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const supT = Object.assign({ folder: profile.folder }, sup), seenT = Object.assign({ folder: profile.folder }, seen);
       const ledT = Object.assign({ folder: profile.folder }, led);
       const tabOf = (t) => async () => (await claudeTabs()).find((x) => titled(String(x.label || '').replace(TRAILING_MARKS, ''), t.title));
-      /* The Answer view's page once it shows that question. */
-      const answerShows = (ms) => frameWhere((q) => {
-        const m = document.getElementById('main'), quest = document.getElementById('question');
-        return !!m && m.style.display === 'flex' && !!quest && quest.textContent === q && !!document.getElementById('text');
-      }, ms, QUESTION);
+      /* The Answer view's page once it shows that question and draws, so is on screen. A step before this one that
+         showed the Answer view and then closed the panel leaves its page in place, still running but not drawn, at the
+         default size of a frame, where Send is never visible to be clicked. */
+      const answerShows = (ms) => until(async () => {
+        const f = await frameWhere((q) => {
+          const m = document.getElementById('main'), quest = document.getElementById('question');
+          return !!m && m.style.display === 'flex' && !!quest && quest.textContent === q && !!document.getElementById('text');
+        }, 1000, QUESTION);
+        return f && await draws(f) ? f : null;
+      }, ms, 500);
       const said = (f) => f.evaluate(() => ({ text: document.getElementById('text').value, hint: (document.getElementById('suggested') || {}).textContent || '',
         open: !document.getElementById('text').disabled, send: !document.getElementById('send').disabled }));
       try {
