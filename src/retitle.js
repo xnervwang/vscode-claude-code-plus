@@ -14,15 +14,22 @@
  *
  * Any process can write a request, so a window renames only when the conversation's own transcript has the Bash call
  * that ran retitle.py with this title in its command, within the last RAN_MS; each such call is used once.
+ *
+ * The title must also fit (src/title-record.js MAX_WIDTH) and be one the conversation's present title allows: one the
+ * user gave, or one it or a supervisor gave less than a day ago, is replaced only when the request says the user asked
+ * for it (`asked`). That is believed when the latest message the user typed in the conversation before the call is
+ * less than 30 minutes older than it, as for a supervisor moving conversations (src/relay.js saidBefore).
  */
 const fs = require('fs');
 const path = require('path');
 const titleMarks = require('./title-marks');
+const titleRecord = require('./title-record');
+const { saidBefore } = require('./relay');
+const { FROM_HEAD } = require('./stewards');
 
 const DIR = 'retitle';
 const KEY = /^[0-9a-z]{12,40}$/;
 const FORMAT = 1;
-const MAX_TITLE = 80;
 /* How long a window that does not show the conversation waits before it takes a request, so that a window showing it
    takes it first. */
 const OTHERS_WAIT_MS = 2000;
@@ -32,10 +39,10 @@ const OLD_MS = 10 * 60000;
 const TAIL_BYTES = 2 * 1024 * 1024;
 const SCRIPT = 'retitle.py';
 
-/* The title cleaned as the protocol says (Agent Plus's docs/protocol.md, "Retitle requests"). */
+/* The title cleaned as the protocol says (Agent Plus's docs/protocol.md, "Retitle requests"). It is not cut: one too
+   wide is refused, so the conversation shortens it itself. */
 function cleanTitle(raw) {
-  const one = titleMarks.withoutMarks(String(raw || '').replace(/\s+/g, ' ').trim()).replace(/\s+/g, ' ').trim();
-  return [...one].slice(0, MAX_TITLE).join('').trim();
+  return titleMarks.withoutMarks(String(raw || '').replace(/\s+/g, ' ').trim()).replace(/\s+/g, ' ').trim();
 }
 
 /*
@@ -80,7 +87,8 @@ function writeJson(file, data) {
 
 /*
  * deps: dir (the plan dir), shows(id) whether a panel of this window shows the conversation, transcriptOf(id),
- * rename(id, title) -> { outcome: 'done' | 'refused' | 'failed', reason }, now(), sleep(ms), log(line).
+ * rename(id, title, { by }) -> { outcome: 'done' | 'refused' | 'failed', reason }, titleRecordOf(id) the conversation's
+ * title record or null, now(), sleep(ms), log(line).
  * Returns { scan, folder }. scan() takes the requests waiting in the folder and resolves when it has answered them.
  */
 function create(deps) {
@@ -109,8 +117,21 @@ function create(deps) {
     used.add(call);
     const title = cleanTitle(raw);
     if (!title) return answer(key, 'refused', 'the title is empty once white space and marks are taken out', '');
+    const wide = titleRecord.tooWide(title);
+    if (wide) return answer(key, 'refused', wide, '');
+    let asked = false;
+    if (req.asked === true) {
+      const said = saidBefore(file, call, 0, deps.dir, now());
+      if (said.why) return answer(key, 'refused', `--asked needs the user's own message, typed in this conversation in the last 30 minutes before the call. ${said.why}`, '');
+      /* A supervisor's message speaks for the user, but a rename the user asked a supervisor for is the supervisor's to
+         make, with steward-relay.py --rename --said-at, where the user's own words are checked. */
+      if (said.text.startsWith(FROM_HEAD)) return answer(key, 'refused', '--asked needs the user\'s own message, and the latest one before the call came from a supervisor', '');
+      asked = true;
+    }
+    const no = titleRecord.refusal(deps.titleRecordOf ? deps.titleRecordOf(id) : null, { asked, now: now() });
+    if (no) return answer(key, 'refused', no, '');
     let r;
-    try { r = await deps.rename(id, title); } catch (e) { r = { outcome: 'failed', reason: (e && e.message) || String(e) }; }
+    try { r = await deps.rename(id, title, { by: asked ? 'user' : 'self' }); } catch (e) { r = { outcome: 'failed', reason: (e && e.message) || String(e) }; }
     const outcome = r && (r.outcome === 'done' || r.outcome === 'refused') ? r.outcome : 'failed';
     answer(key, outcome, outcome === 'done' ? '' : (r && r.reason) || 'renaming failed', outcome === 'done' ? title : '');
     if (deps.log) deps.log(`retitle ${id}: ${outcome}${outcome === 'done' ? ` "${title}"` : ` (${(r && r.reason) || ''})`}`);
@@ -154,4 +175,4 @@ function create(deps) {
   return { scan, folder };
 }
 
-module.exports = { create, cleanTitle, ranRetitle, DIR, MAX_TITLE, OTHERS_WAIT_MS, RAN_MS };
+module.exports = { create, cleanTitle, ranRetitle, DIR, OTHERS_WAIT_MS, RAN_MS };

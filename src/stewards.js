@@ -674,6 +674,6 @@ function post(address, text, { from = 'claude-code-plus', timeoutMs = POST_TIMEO
   });
 }
 
-module.exports = { read, state, former, forget, update, takeLead, transfer, setManaged, rename, migrate, newer, settle, entriesOf, isSteward, manages, stewardsOf, byUser, changes,
+module.exports = { FROM_HEAD, read, state, former, forget, update, takeLead, transfer, setManaged, rename, migrate, newer, settle, entriesOf, isSteward, manages, stewardsOf, byUser, changes,
   noticeText, post, setLiveness, onLeadChange, NOTICE_HEAD, isNotice, fromLine, senderOf, withFrom, withoutFrom, titleOfWords, textHash, FILE,
   VERSION, MAX_MANAGED, HAND_OVER_MS, TICKET_MS };

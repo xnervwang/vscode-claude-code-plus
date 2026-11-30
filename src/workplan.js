@@ -66,15 +66,17 @@ const { readBounded } = require('./bounded');
  *   .injected    what the plan looked like when the injection hook last showed it, so an unchanged plan is one line
  *   .effort      where each reply's effort changed (src/efforts.js)
  *   .steward-seen  how the conversations a supervisor manages stood at its previous turn (hooks/steward.py)
+ *   .title.json    who gave the conversation its title (src/title-record.js)
+ *   .titling.json  the renames and title suggestions the conversation has made, kept by the shared scripts
  *
  * The row command also moves rows closed for a day to closed/<session id>.json (CLOSED_DIR), deleted with the rest.
  */
 const TOLD_DIR = 'stewards-told';
 const SIDE_SUFFIXES = ['.json', '.offered', '.nudged', '.settled', require('./background').SUFFIX,
   require('./background').TASKS_SUFFIX, '.turn', '.watermark', '.tz', '.compacted', '.briefed', '.injected',
-  require('./efforts').SUFFIX, '.steward-seen', '.images-told'];
+  require('./efforts').SUFFIX, '.steward-seen', '.images-told', require('./title-record').SUFFIX, '.titling.json'];
 const CLOSED_DIR = 'closed';
-const SIDE_FILE = new RegExp('^[0-9a-f][0-9a-f-]{7,}(?:' + SIDE_SUFFIXES.map((s) => s.replace('.', '\\.')).join('|') + ')$', 'i');
+const SIDE_FILE = new RegExp('^[0-9a-f][0-9a-f-]{7,}(?:' + SIDE_SUFFIXES.map((s) => s.replace(/\./g, '\\.')).join('|') + ')$', 'i');
 const PLAN_FILE = /^[0-9a-f][0-9a-f-]{7,}\.json$/i;
 /* Plan lock directories (<plan>.lock), made with mkdir around a read-change-write. Writers give up on one older than
    ten seconds (LOCK_STALE in plan_path.py), so the sweep can remove any older than LOCK_STALE_MS, a day. */

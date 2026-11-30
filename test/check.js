@@ -8918,8 +8918,8 @@ console.log('\na conversation asking for a title of its own');
   const rt = require('../src/retitle');
   const marks = [rt.cleanTitle('  Port   the\n reader  '), rt.cleanTitle('Fix the import \u{1F451} \u{1F4E9}'), [...rt.cleanTitle('x'.repeat(30) + ' ' + 'y'.repeat(80))].length,
     rt.cleanTitle(' \u{1F451} ')];
-  eq(marks, ['Port the reader', 'Fix the import', 80, ''],
-    'a requested title gets one space for each run of white space, loses the crown and the envelope, and is cut to 80 characters');
+  eq(marks, ['Port the reader', 'Fix the import', 111, ''],
+    'a requested title gets one space for each run of white space and loses the crown and the envelope, and is not cut');
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-retitle-'));
   const NOW = Date.parse('2026-11-27T20:00:00Z');
@@ -8976,6 +8976,95 @@ console.log('\na conversation asking for a title of its own');
     ok('a window showing the conversation takes its retitle request at once, renames it with the cleaned title and answers done; one it cannot match to the conversation\'s own call is refused; '
       + 'a request for a conversation this window does not show is left 2 seconds to the window that does before this one takes it; and an answer older than 10 minutes is removed');
   } else bad(`retitle host: ${r.stdout || r.stderr}`);
+}
+
+console.log('\nwho gave a conversation its title');
+{
+  const eq = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
+  const tr = require('../src/title-record');
+  eq([tr.tooWide('x'.repeat(32)), !!tr.tooWide('x'.repeat(33)), tr.tooWide('中'.repeat(16)), !!tr.tooWide('中'.repeat(17))], ['', true, '', true],
+    'a title a conversation or a supervisor gives is at most 32 wide, where a Chinese character counts 2');
+  const NOW = Date.parse('2026-11-30T12:00:00Z'), H = 3600000;
+  eq([!!tr.refusal({ by: 'user', at: NOW - 48 * H }, { now: NOW }), tr.refusal({ by: 'user', at: NOW }, { now: NOW, asked: true }),
+    !!tr.refusal({ by: 'self', at: NOW - H }, { now: NOW }), !!tr.refusal({ by: 'supervisor', at: NOW - 23 * H }, { now: NOW }),
+    tr.refusal({ by: 'supervisor', at: NOW - 25 * H }, { now: NOW }), tr.refusal({ by: 'extension', at: NOW }, { now: NOW }),
+    tr.refusal(null, { now: NOW }), tr.refusal({ by: 'self', at: NOW - H }, { now: NOW, asked: true })],
+  [true, '', true, true, '', '', '', ''],
+  'a title the user gave is replaced only when the user asks; one a conversation or a supervisor gave, not again within a day unless the user asks; one Claude Code gave, at any time');
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-titles-'));
+  const id = (n) => '7e000000-0000-4000-8000-00000000000' + n, SUP = '5e000000-0000-4000-8000-000000000001';
+  let t = NOW;
+  const here = tr.create({ dir: () => dir, now: () => t });
+  here.saw(id(1), { ai: 'Generated title', firstPrompt: 'hello' });
+  here.saw(id(2), { custom: 'Mine \u{1F451}', ai: 'Generated' });
+  here.saw(id(3), { firstPrompt: 'Fix the build' });
+  const first = [1, 2, 3].map((n) => [here.read(id(n)).by, here.read(id(n)).title]);
+  t += 1000;
+  here.set(id(1), 'Parser rewrite', 'supervisor', SUP);
+  here.saw(id(1), { custom: 'Parser rewrite', ai: 'Generated title' });
+  const afterSet = [here.read(id(1)).by, here.read(id(1)).steward, here.read(id(1)).title];
+  /* Another window, whose list does not show the new title yet. */
+  t += 1000;
+  const other = tr.create({ dir: () => dir, now: () => t });
+  other.saw(id(1), { ai: 'Generated title' });
+  const landing = other.read(id(1)).by;
+  t += 2 * 60000;
+  other.saw(id(1), { custom: 'User named it', ai: 'Generated title' });
+  const renamedInPanel = [other.read(id(1)).by, other.read(id(1)).title];
+  const kept = here.set(id(2), 'Other', 'self');
+  here.restore(id(2), kept);
+  const restored = [here.read(id(2)).by, here.read(id(2)).title];
+  here.restore(id(4), here.set(id(4), 'New', 'extension'));
+  const removed = fs.existsSync(here.fileOf(id(4)));
+  fs.rmSync(dir, { recursive: true, force: true });
+  eq({ first, afterSet, landing, renamedInPanel, restored, removed },
+    { first: [['extension', 'Generated title'], ['user', 'Mine'], ['extension', 'Fix the build']], afterSet: ['supervisor', SUP, 'Parser rewrite'],
+      landing: 'supervisor', renamedInPanel: ['user', 'User named it'], restored: ['user', 'Mine'], removed: false },
+  'a conversation seen first is recorded as named by the user when it has a custom title and by Claude Code otherwise; a rename made here is recorded before it is made, '
+    + 'is not taken for someone else\'s while the list does not show it yet, and is put back when it fails; a custom title that appears later is the user\'s');
+
+  /* A conversation's own rename request against the title it has, in a child process as above. */
+  const script = `const fs = require('fs'), os = require('os'), path = require('path');
+    const rt = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'retitle.js'))});
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-retitle-rec-'));
+    const folder = path.join(dir, rt.DIR); fs.mkdirSync(folder);
+    const t = Date.parse('2026-11-30T12:00:00Z');
+    const ids = { wide: 1, user: 2, asked: 3, relayed: 4, fresh: 5 }, S = (n) => '6e000000-0000-4000-8000-00000000000' + n;
+    const typed = (text, at) => JSON.stringify({ type: 'user', timestamp: new Date(at).toISOString(), isSidechain: false, origin: { kind: 'human' }, message: { role: 'user', content: text } });
+    const call = (cid, title, at) => JSON.stringify({ type: 'assistant', timestamp: new Date(at).toISOString(),
+      message: { role: 'assistant', content: [{ type: 'tool_use', id: cid, name: 'Bash', input: { command: "python3 retitle.py --asked <<'EOF'\\n" + title + "\\nEOF" } }] } });
+    const titles = { wide: 'x'.repeat(40), user: 'Port the reader', asked: 'Port the reader', relayed: 'Port the reader', fresh: 'Port the reader' };
+    const before = { wide: 'Call it that please', user: 'Go on', asked: 'Call it Port the reader', relayed: 'Sent by the supervisor (' + S(9) + ') for the user:\\nrename it', fresh: 'Go on' };
+    const tr = {};
+    for (const [k, n] of Object.entries(ids)) {
+      tr[S(n)] = path.join(dir, k + '.jsonl');
+      fs.writeFileSync(tr[S(n)], typed(before[k], t - 60000) + '\\n' + call('call-' + k, titles[k], t - 1000) + '\\n');
+      fs.writeFileSync(path.join(folder, k.padEnd(12, 'k') + '.json'), JSON.stringify({ format: 1, key: k.padEnd(12, 'k'), agent: 'Claude Code', sessionId: S(n),
+        title: titles[k], at: t, via: 'command', asked: k === 'asked' || k === 'relayed' }));
+    }
+    const records = { [S(2)]: { format: 1, title: 'Mine', by: 'user', at: t - 9e7 }, [S(3)]: { format: 1, title: 'Mine', by: 'user', at: t - 9e7 },
+      [S(4)]: { format: 1, title: 'Mine', by: 'user', at: t - 9e7 }, [S(5)]: { format: 1, title: 'Before', by: 'self', at: t - 3600000 } };
+    const renamed = [];
+    const host = rt.create({ dir, now: () => t, sleep: async () => {}, transcriptOf: (id) => tr[id], shows: () => true, titleRecordOf: (id) => records[id] || null,
+      rename: async (id, title, how) => { renamed.push([id, title, how]); return { outcome: 'done' }; } });
+    (async () => {
+      await host.scan();
+      const out = {};
+      for (const k of Object.keys(ids)) { const r = JSON.parse(fs.readFileSync(path.join(folder, k.padEnd(12, 'k') + '.result.json'), 'utf8')); out[k] = [r.outcome, r.reason]; }
+      console.log(JSON.stringify({ out, renamed }));
+      fs.rmSync(dir, { recursive: true, force: true });
+    })();`;
+  const r = cp.spawnSync(process.execPath, ['-e', script], { encoding: 'utf8' });
+  let got = null;
+  try { got = JSON.parse(r.stdout); } catch (_) { got = null; }
+  if (got && got.out.wide[0] === 'refused' && /40 wide/.test(got.out.wide[1]) && got.out.user[0] === 'refused' && /the user named/.test(got.out.user[1])
+      && got.out.asked[0] === 'done' && got.out.relayed[0] === 'refused' && /from a supervisor/.test(got.out.relayed[1])
+      && got.out.fresh[0] === 'refused' && /once a day/.test(got.out.fresh[1])
+      && JSON.stringify(got.renamed) === JSON.stringify([['6e000000-0000-4000-8000-000000000003', 'Port the reader', { by: 'user' }]])) {
+    ok('a conversation\'s rename is refused when the title is too wide, when the user named it and the user did not ask, when the message before the call came from a supervisor, '
+      + 'and within a day of its last one; one the user asked for in the conversation is made and recorded as the user\'s');
+  } else bad(`rename requests against the title record: ${r.stdout || r.stderr}`);
 }
 
 console.log('\nconversation tabs opened by this extension');
@@ -11870,6 +11959,48 @@ console.log('\nthe Supervisor panel');
           + 'leaves an open for a folder that is not its first folder (Claude Code starts a new conversation there) to another window, and refuses a close not confirmed in the command, a title the supervisor did not send, '
           + 'an open from a conversation that is not a supervisor, and an unknown action');
       } else bad(`supervisor actions gave ${JSON.stringify(acted)}`);
+
+      /* A supervisor's rename against the title the conversation has (src/title-record.js): too wide, the user's title
+         without the user asking, and the user's title with the user's own message named by --said-at. */
+      {
+        const rdir = path.join(root, 'relay-rename-titles');
+        fs.mkdirSync(path.join(rdir, relay.RELAY_DIR), { recursive: true });
+        const rt = path.join(rdir, S(1) + '.jsonl'), asked = now - 60000;
+        fs.writeFileSync(rt, [
+          { type: 'user', uuid: 'u1', timestamp: iso(asked), isSidechain: false, origin: { kind: 'human' }, message: { role: 'user', content: 'Rename that one to User asked' } },
+          call('r2', 'toolu_r2', `${py} --rename ${S(2)} <<'EOF'\nShort title\nEOF`),
+          call('r3', 'toolu_r3', `${py} --rename ${S(3)} <<'EOF'\n${'x'.repeat(40)}\nEOF`),
+          call('r4', 'toolu_r4', `${py} --rename ${S(4)} <<'EOF'\nNot allowed\nEOF`),
+          call('r5', 'toolu_r5', `${py} --rename ${S(5)} --said-at ${asked} <<'EOF'\nUser asked\nEOF`),
+        ].map((x) => JSON.stringify(x)).join('\n') + '\n');
+        const named = JSON.parse(cp.execFileSync(process.execPath, ['-e', `
+          const fs = require('fs'), path = require('path');
+          const relay = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'relay.js'))});
+          const dir = ${JSON.stringify(rdir)}, S = (n) => '5e5e5e5e-0000-4000-8000-00000000000' + n, now = ${now};
+          const R = (n) => 'cccccccc-0000-4000-8000-00000000000' + n;
+          const table = { [S(1)]: { manages: [S(2), S(3), S(4), S(5)], names: {}, at: 0, all: false } };
+          const put = (n, req) => fs.writeFileSync(path.join(dir, relay.RELAY_DIR, R(n) + '.json'), JSON.stringify(Object.assign({ id: R(n), steward: S(1), at: now, action: 'rename' }, req)));
+          put(2, { to: S(2), text: 'Short title' });
+          put(3, { to: S(3), text: '${'x'.repeat(40)}' });
+          put(4, { to: S(4), text: 'Not allowed' });
+          put(5, { to: S(5), text: 'User asked', asked: true, saidAt: ${asked} });
+          const user = { format: 1, title: 'Mine', by: 'user', at: now - 9e7 };
+          const records = { [S(4)]: user, [S(5)]: user };
+          const did = [];
+          const deps = { shownHere: () => true, folders: () => [], stewards: () => table, transcriptOf: (id) => (id === S(1) ? ${JSON.stringify(rt)} : ''),
+            pid: 78, now: () => now, sleep: async () => {}, titleRecordOf: (id) => records[id] || null,
+            rename: async (id, title, how) => { did.push([id, title, how]); return { outcome: 'submitted' }; } };
+          (async () => {
+            const results = Object.fromEntries((await relay.take(dir, deps)).map((r) => [r.to, [r.outcome, String(r.reason || '').slice(0, 50)]]));
+            process.stdout.write(JSON.stringify({ did, results }));
+          })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack })));`], { encoding: 'utf8', timeout: 30000 }));
+        const res = named.results || {};
+        if (JSON.stringify(named.did) === JSON.stringify([[S(2), 'Short title', { by: 'supervisor', steward: S(1) }], [S(5), 'User asked', { by: 'user', steward: S(1) }]])
+            && res[S(3)] && res[S(3)][0] === 'refused' && /40 wide/.test(res[S(3)][1]) && res[S(4)] && res[S(4)][0] === 'refused' && /the user named/.test(res[S(4)][1])) {
+          ok('a supervisor\'s rename is refused when the title is too wide or the user named the conversation, is made for a title the user gave when --said-at names the user\'s own message, '
+            + 'and says who asked for it');
+        } else bad(`supervisor renames against the title record gave ${JSON.stringify(named)}`);
+      }
 
       /* The script's new options: the action and confirmation in the request, the new id printed, and the open windows. */
       const script = path.join(__dirname, '..', 'claude-plugin', 'agent-work-plan', 'hooks', 'steward-relay.py');

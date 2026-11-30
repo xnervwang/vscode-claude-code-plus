@@ -83,6 +83,7 @@ const unsupported = require('./src/unsupported');
 const sentCheck = require('./src/sent-check');
 const officialList = require('./src/official-list');
 const claudeSessionList = require('./src/claude-session-list');
+const titleRecord = require('./src/title-record');
 const claudeLogin = require('./src/claude-login');
 const claudeElsewhere = require('./src/claude-elsewhere');
 const sessionTotalsOf = require('./src/session-totals');
@@ -796,6 +797,16 @@ function start(context, log, renamed, handing = false) {
   /* Conversations renamed from the session list or by a supervisor, whose new conversation is then not named after its
      first message (nameOpened). */
   const renamedByOthers = new Set();
+  /* Who gave each conversation its title (src/title-record.js). `recorded` records a rename here before making it, and
+     puts the earlier record back if it was not made. */
+  const titles = titleRecord.create({ dir: () => planDir() });
+  const recorded = async (id, title, how, rename) => {
+    const before = titles.set(id, title, how.by, how.steward);
+    let r;
+    try { r = await rename(); } catch (e) { titles.restore(id, before); throw e; }
+    if (!r || !['done', 'submitted', 'uncertain'].includes(r.outcome)) titles.restore(id, before);
+    return r;
+  };
   /* Account & usage is asked again when the conversation in front or the ones running here change, not only when the
      figures do: one that stopped before it had any would otherwise keep its "No figures yet" line. */
   let accountKey = '';
@@ -914,7 +925,8 @@ function start(context, log, renamed, handing = false) {
     return temporaryConversations.scratchDirs(claudeDir(), names, id);
   };
   /* Through the panel showing it, so its CLI hears of it too; otherwise in its transcript, which no process has open. */
-  const renameAnywhere = async (id, title) => {
+  const renameAnywhere = (id, title, how = {}) => recorded(id, title, { by: how.by || 'user', steward: how.steward || '' }, () => renameHere(id, title));
+  const renameHere = async (id, title) => {
     if (claude.source.shows(id)) {
       renamedByOthers.add(id);
       const r = await renameConversation(id, title);
@@ -957,7 +969,8 @@ function start(context, log, renamed, handing = false) {
       }
       return '';
     },
-    rename: (id, title) => renameAnywhere(id, title),
+    rename: (id, title, how) => renameAnywhere(id, title, how),
+    sawTitle: (id, sum) => titles.saw(id, sum),
     remove: async (ids, { temporary: temp = false } = {}) => {
       /* With `temporary`, Agent Plus is deleting temporary conversations whose grace period is over, and only the ones
          it holds as temporary are deleted. Every delete also removes the conversation's scratch session folder. */
@@ -1187,7 +1200,7 @@ function start(context, log, renamed, handing = false) {
     for (let i = 0; i < 20; i++) {
       await new Promise((r) => setTimeout(r, 1000));
       if (renamedByOthers.has(sessionId) || (readTitles.titles({ sessionId }) || {}).custom) return;
-      const r = await renameConversation(sessionId, title).catch(() => null);
+      const r = await recorded(sessionId, title, { by: 'extension' }, () => renameConversation(sessionId, title)).catch(() => null);
       if (r && r.outcome === 'submitted') return;
     }
   };
@@ -1271,7 +1284,11 @@ function start(context, log, renamed, handing = false) {
     focusWindow: () => focusThisWindow(),
     deliver: (sessionId, text, opts) => claude.source.deliverAnswer(sessionId, text, Object.assign({}, opts)),
     pageAt: () => pageAt, duplicates: () => dupGroups, rereadDuplicates: () => readDuplicates(), stopDuplicate, otherFront: () => otherFront,
-    rename: (sessionId, title) => { renamedByOthers.add(sessionId); return renameConversation(sessionId, title); },
+    rename: (sessionId, title, how = {}) => {
+      renamedByOthers.add(sessionId);
+      return recorded(sessionId, title, { by: how.by || 'supervisor', steward: how.steward || '' }, () => renameConversation(sessionId, title));
+    },
+    titleRecordOf: (sessionId) => titles.read(sessionId),
     close: closeConversation, open: openConversation,
     windowName: () => vscode.workspace.name || '', windowFolders: () => (vscode.workspace.workspaceFolders || []).map((f) => f.uri.fsPath),
   });
@@ -2157,7 +2174,8 @@ function start(context, log, renamed, handing = false) {
     dir: planDir(),
     transcriptOf: (id) => transcriptOf(id),
     shows: (id) => { try { return claude.source.shows(id); } catch (_) { return false; } },
-    rename: (id, title) => renameAnywhere(id, title),
+    rename: (id, title, how) => renameAnywhere(id, title, how),
+    titleRecordOf: (id) => titles.read(id),
     log: (line) => log.appendLine(line),
     later: (ms) => { setTimeout(() => { scanRetitles(); }, ms); },
   });
