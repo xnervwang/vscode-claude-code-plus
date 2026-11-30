@@ -607,11 +607,16 @@ function stopLine(procs) {
  * { text, steward, title } for a question or a wait another supervisor of the conversation was given, so that the user is
  * asked once. On an "ended" entry of `list`, `why` is the notice's words for the work that stopped; on an "answered" one,
  * `questions` are those the supervisor was told of and the conversation no longer asks. A "stalled" entry has `since`,
- * when its turn ended, `now`, and `rows`, its plan rows in progress as { num, title }. A "typed" entry has `said`, the
+ * when its turn ended, `now`, and `rows`, its plan rows in progress as { num, title }. An "unwatched" entry has `row`,
+ * a plan row waiting on something outside the conversation as { num, title, waitingOn, note }, `since`, `now`, `told`,
+ * when its lead was first told of it (0 for this first notice), and `last`, whether this is its last. A "typed" entry has `said`, the
  * first line of what the user typed in the conversation, and `status` ({ doing, progress, next } from its plan's brief)
  * or `reply`, the first lines of its reply.
  */
 const clockOf = (ms) => new Date(ms).toISOString().slice(11, 16) + ' UTC';
+/* What an "unwatched" row waits on, as its notice says it. */
+const WAITS_ON = { build: 'the build', someone: 'someone else', other: 'something outside the conversation' };
+const hoursAgo = (ms) => { const h = Math.max(1, Math.round(ms / 3600000)); return h === 1 ? '1 hour' : `${h} hours`; };
 const ROW_TITLE = 120;
 function noticeText(list, names, details = {}) {
   const said = new Set();
@@ -631,6 +636,17 @@ function noticeText(list, names, details = {}) {
                 + `since ${clockOf(c.since)}, with rows of its plan still in progress: `
                 + `${c.rows.map((r) => `${r.num} "${String(r.title || '').slice(0, ROW_TITLE)}"`).join('; ')}. Its turn has ended, `
                 + 'it is not waiting for the user and runs no background work; see whether it is stuck.'
+                : c.what === 'unwatched' ? (c.told
+                  ? `- ${name} (${c.id}) is still idle, since ${clockOf(c.since)}, and row ${c.row.num} "${String(c.row.title || '').slice(0, ROW_TITLE)}" `
+                    + `still waits on ${WAITS_ON[c.row.waitingOn] || WAITS_ON.other}, with nothing of its own watching for it; you were told `
+                    + `${hoursAgo(c.now - c.told)} ago. If no command can tell when this has happened, ask it to check once now whether it has.`
+                    + (c.last ? ' This is the last notice about this row.' : '')
+                  : `- ${name} (${c.id}) has been idle for ${Math.max(1, Math.round((c.now - c.since) / 60000))} minutes, since ${clockOf(c.since)}, `
+                    + `and row ${c.row.num} of its plan, "${String(c.row.title || '').slice(0, ROW_TITLE)}", waits on ${WAITS_ON[c.row.waitingOn] || WAITS_ON.other}`
+                    + `${c.row.note ? `: "${c.row.note}"` : ''}. Nothing of its own watches for that: no background command, claude --bg or claude -p job, `
+                    + 'helper, scheduled prompt or alarm runs in its name. If a command can tell when that has happened, ask it to start one background '
+                    + 'command that exits then, so that the command\'s end wakes it; if none can, ask it to check once now; if the row waits for a person '
+                    + 'to act, leave it.')
                 : c.what === 'typed' ? `- ${name} (${c.id}) finished a turn the user started by typing in it directly, not through you: "${c.said}".`
                   + (c.status ? `\n  Its plan says: ${['doing', 'progress', 'next'].filter((k) => c.status[k]).map((k) => `${k}: ${c.status[k]}`).join('; ')}`
                     : c.reply && c.reply.length ? `\n  Its reply began: ${c.reply.map((l) => `"${l}"`).join(' / ')}` : '')

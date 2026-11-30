@@ -68,9 +68,10 @@ const GONE_MS = 10 * 60000;
 const STATE_KINDS = new Set(['done', 'waiting']);
 /* Of these the newest is kept. A typed-turn notice replaces the plain notice of the turn that ended. */
 const NEWEST_KINDS = new Set(['twice', 'answered', 'stalled', 'typed']);
+/* Of a row waiting with nothing watching for it, the newest notice of that row. */
 const replaces = (x, c) => x.id === c.id && (STATE_KINDS.has(c.what) ? STATE_KINDS.has(x.what) || x.what === 'typed'
   : x.what === c.what && (NEWEST_KINDS.has(c.what)
-    || (c.what === 'ended' ? x.why === c.why : x.stop.pid === c.stop.pid)));
+    || (c.what === 'ended' ? x.why === c.why : c.what === 'unwatched' ? x.row.num === c.row.num : x.stop.pid === c.stop.pid)));
 /* How often the background work of the conversations a supervisor manages is looked at. */
 const WORK_CHECK_MS = 15000;
 /*
@@ -82,6 +83,21 @@ const WORK_CHECK_MS = 15000;
 const STALL_MS = 20 * 60000;
 /* The rows in progress a stall notice names, and how much of the user's words a typed-turn notice quotes. */
 const MAX_STALL_ROWS = 5;
+/*
+ * A led conversation whose plan has a row waiting on something outside it (WAITING_OUTSIDE) gets its lead told once it
+ * has been stopped UNWATCHED_MS while nothing of its own watches for that: no background work, no job or worker it
+ * started, no alarm. The lead can then have it start a command that ends when the wait does, so that it wakes by itself
+ * rather than through a timer of its own or the lead's. While that row still waits so, the lead is told again
+ * UNWATCHED_AGAIN_MS after the first notice, once at each and only while the conversation is stopped as long, in case no
+ * command can watch for it; the row's turn to be told ends with the last of these, when something starts to watch, or
+ * when the row stops waiting on that. A conversation's own turns in between do not start it again, so a lead that has
+ * the conversation look once is not told every half hour.
+ */
+const UNWATCHED_MS = 30 * 60000;
+const UNWATCHED_AGAIN_MS = [60, 120, 240].map((m) => m * 60000);
+const WAITING_OUTSIDE = new Set(['build', 'other', 'someone']);
+const MAX_WAIT_ROWS = 5;
+const MAX_NOTE = 300;
 const MAX_SAID = 200;
 /* The lead hears of a message the user typed in a managed conversation only within this long after it was typed. The
    end of its turn is looked for every WORK_CHECK_MS. */
@@ -119,6 +135,19 @@ function doingList(nodes, prefix = '', out = []) {
     const num = (prefix ? prefix + '.' : '') + (i + 1);
     if (n.state === 'doing') out.push({ num, title: String(n.title || '') });
     doingList(n.children, num, out);
+  });
+  return out;
+}
+
+/* A plan's rows waiting on something outside the conversation as { num, title, waitingOn, note }, depth first. */
+function waitingOutside(nodes, prefix = '', out = []) {
+  (nodes || []).forEach((n, i) => {
+    if (out.length >= MAX_WAIT_ROWS || !n) return;
+    const num = (prefix ? prefix + '.' : '') + (i + 1);
+    if (n.state === 'waiting' && WAITING_OUTSIDE.has(n.waitingOn)) {
+      out.push({ num, title: String(n.title || ''), waitingOn: n.waitingOn, note: String(n.note || '').replace(/\s+/g, ' ').trim().slice(0, MAX_NOTE) });
+    }
+    waitingOutside(n.children, num, out);
   });
   return out;
 }
@@ -183,6 +212,7 @@ function gather(records, deps) {
       lastActiveAt: deps.since(s) || 0,
       doing: doingRows(nodes),
       doingAt: doingList(nodes),
+      waitsAt: waitingOutside(nodes),
       brief: briefStatus(plan),
       questions: qs.length,
       asks: qs.slice(0, MAX_ASKS).map((q) => String(q.question || '').slice(0, MAX_ASK)),
@@ -875,6 +905,26 @@ function create(vscode, deps) {
     if (now - since < STALL_MS || alarmOf(id, file, stat.size + ':' + stat.mtimeMs) > now) return null;
     return { since, rows: c.doingAt };
   };
+  /*
+   * For a Claude Code conversation `id` with plan rows waiting on something outside it: { rows, watched, since, ready }.
+   * watched: background work, a job or worker it started (t.running, just read), or an alarm of its own watches for
+   * something. ready: it runs, stopped since `since` (its transcript was last written then) at least UNWATCHED_MS
+   * before `now`, with nothing watching. Null when no row waits so.
+   */
+  const unwatchedOf = (id, after, t, now) => {
+    const c = last.get(id);
+    if (!c || !(c.waitsAt || []).length || keys.isOther(id)) return null;
+    const out = { rows: c.waitsAt, watched: c.state === 'background' || Object.keys(t.running[id] || {}).length > 0, since: 0, ready: false };
+    if (out.watched || !c.running || !STOPPED.has(c.state) || !STOPPED.has(after.get(id))) return out;
+    const file = deps.transcriptOf(id);
+    let stat;
+    try { stat = file ? fs.statSync(file) : null; } catch (_) { stat = null; }
+    if (!stat) return out;
+    out.since = Math.floor(stat.mtimeMs);
+    if (alarmOf(id, file, stat.size + ':' + stat.mtimeMs) > now) { out.watched = true; return out; }
+    out.ready = now - out.since >= UNWATCHED_MS;
+    return out;
+  };
   const notify = async (now = Date.now()) => {
     const st = stewards.state(deps.dir), table = st.table;
     const after = settled(now);
@@ -974,6 +1024,30 @@ function create(vscode, deps) {
           else if (t.stalled[id] !== undefined) stalled[id] = t.stalled[id];
         }
         t.stalled = stalled;
+        /* Rows waiting on something outside with nothing watching for it: told when the conversation has been stopped
+           UNWATCHED_MS, and again at each of UNWATCHED_AGAIN_MS after that while it still is; forgotten once the row
+           stops waiting so or something watches. */
+        const unwatched = {};
+        for (const id of manages) {
+          if (ownerOf(id) !== steward) continue;
+          const u = unwatchedOf(id, after, t, now);
+          if (!u || u.watched) continue;
+          const was = (t.unwatched && t.unwatched[id]) || {}, rows = {};
+          for (const r of u.rows) {
+            const key = r.num + '\n' + r.title, w = was[key];
+            if (!w) {
+              if (u.ready) { list.push({ id, what: 'unwatched', since: u.since, now, row: r, told: 0, last: false }); rows[key] = { first: now, sent: 1 }; }
+              continue;
+            }
+            const due = w.sent <= UNWATCHED_AGAIN_MS.length && now - w.first >= UNWATCHED_AGAIN_MS[w.sent - 1];
+            if (u.ready && due) {
+              list.push({ id, what: 'unwatched', since: u.since, now, row: r, told: w.first, last: w.sent === UNWATCHED_AGAIN_MS.length });
+              rows[key] = { first: w.first, sent: w.sent + 1 };
+            } else rows[key] = w;
+          }
+          if (Object.keys(rows).length) unwatched[id] = rows;
+        }
+        t.unwatched = unwatched;
         watch.save(deps.dir, steward, t);
       }
       if (list.length) pending.set(steward, (pending.get(steward) || []).filter((c) => !list.some((x) => replaces(x, c))).concat(list));

@@ -12368,6 +12368,92 @@ console.log('\nthe Supervisor panel');
         } else bad(`kept messages that are not sent: ${JSON.stringify([q.unmanaged, q.already, q.alreadyDelivered, q.keptNinth, q.unclear, last, q.left])}`);
       }
 
+      /* A row waiting on something outside the conversation while nothing of the conversation's watches for it: its lead is
+         told once the conversation has been stopped 30 minutes, again 1, 2 and 4 hours after that while it still is, and
+         no more; not for a row waiting on the user, not while an alarm of its own is set, not before 30 minutes, and not an
+         observer. Once the row stops waiting so, the record of it goes. */
+      {
+        const uroot = path.join(root, 'unwatched');
+        const got = JSON.parse(cp.execFileSync(process.execPath, ['-e', `
+          const fs = require('fs'), path = require('path');
+          const sv = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'steward-view.js'))});
+          const st = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'stewards.js'))});
+          const dir = ${JSON.stringify(uroot)}, tdir = path.join(dir, 'transcripts');
+          fs.mkdirSync(tdir, { recursive: true });
+          const S = (n) => 'abababab-0000-4000-8000-0000000000' + String(n).padStart(2, '0');
+          const T = (id) => path.join(tdir, id + '.jsonl');
+          const iso = (ms) => new Date(ms).toISOString();
+          const t0 = Date.now(), MIN = 60000, H = 60 * MIN;
+          const ids = [2, 3, 4, 5, 6].map(S);
+          const ledBy = (lead) => ({ lead, term: 1, at: 1, why: 'first', was: '' });
+          const leads = {};
+          for (const id of ids) leads[id] = ledBy(S(1));
+          leads[S(6)] = ledBy(S(9));
+          fs.writeFileSync(path.join(dir, st.FILE), JSON.stringify({ version: 4, rev: 1, stewards: {
+            [S(1)]: { manages: ids, names: {}, at: 1 }, [S(9)]: { manages: [S(6)], names: {}, at: 2 } }, leads }));
+          const build = { title: 'Wait for the nightly build', state: 'waiting', waitingOn: 'build', note: 'CI run on main' };
+          const plans = {
+            [S(2)]: { nodes: [{ title: 'Port the reader', state: 'done' }, build] },
+            [S(3)]: { nodes: [{ title: 'Ask', state: 'waiting', waitingOn: 'user', question: 'Which grammar?' }] },
+            [S(4)]: { nodes: [build] }, [S(5)]: { nodes: [Object.assign({}, build, { waitingOn: 'someone' })] }, [S(6)]: { nodes: [build] },
+          };
+          const row = (r) => JSON.stringify(r) + '\\n';
+          const user = (ms) => row({ type: 'user', uuid: 'u' + ms, timestamp: iso(ms), isSidechain: false, origin: { kind: 'human' }, message: { role: 'user', content: 'Go on' } });
+          const reply = (ms, extra = []) => row({ type: 'assistant', uuid: 'a' + ms, timestamp: iso(ms), isSidechain: false, message: { role: 'assistant', content: [{ type: 'text', text: 'Waiting.' }].concat(extra) } });
+          for (const id of ids) fs.writeFileSync(T(id), user(t0 - 45 * MIN) + reply(t0 - 40 * MIN, id === S(4)
+            ? [{ type: 'tool_use', id: 'toolu_w', name: 'ScheduleWakeup', input: { delaySeconds: 86400, prompt: 'check', reason: 'r' } }] : []));
+          for (const id of ids) fs.utimesSync(T(id), new Date(t0 - (id === S(5) ? 10 : 40) * MIN), new Date(t0 - (id === S(5) ? 10 : 40) * MIN));
+          const names = { [S(2)]: 'Two', [S(3)]: 'Three', [S(4)]: 'Four', [S(5)]: 'Five', [S(6)]: 'Six' };
+          const records = () => [{ sessionId: S(1), kind: 'interactive', cwd: '/w/a', name: 'Sup', status: 'idle' }]
+            .concat(ids.map((id) => ({ sessionId: id, kind: 'interactive', cwd: '/w/' + id.slice(-2), name: names[id], status: 'idle' })));
+          const posts = [];
+          const vscode = { window: { registerWebviewViewProvider: () => ({ dispose() {} }), showInformationMessage() {} } };
+          const v = sv.create(vscode, { activeChat: () => S(1), freshAgents: async () => ({ records: records() }), readPlan: (id) => plans[id] || null,
+            titles: () => ({ custom: '', ai: '' }), since: () => 0, live: () => new Map(), unread: () => new Set(), reveal: async () => true,
+            shownHere: (id) => id === S(1), canWrite: () => true, canShare: () => true, enabled: () => true, log: () => {}, home: '/', dir,
+            isBackground: () => false, records: () => [{ sessionId: S(1), messagingSocketPath: 'uds:/x' }], post: async (a, t) => { posts.push(t); return true; },
+            windowName: () => 'proj', windowFolders: () => ['/w'], shownList: () => [S(1)].concat(ids), alive: () => false, duplicates: () => new Map(),
+            transcriptOf: (id) => (fs.existsSync(T(id)) ? T(id) : ''), readState: () => null });
+          const lines = (from) => posts.slice(from).join('\\n').split('\\n').filter((l) => / waits on /.test(l));
+          (async () => {
+            const out = {};
+            await v._pass();
+            out.first = lines(0);
+            let n = posts.length;
+            const at = async (ms) => { await v._notify(t0 + ms); const l = lines(n); n = posts.length; return l; };
+            out.early = await at(59 * MIN);
+            out.fiveFirst = out.early.filter((l) => l.includes('(' + S(5) + ') has been idle for 69 minutes'));
+            out.hour = await at(61 * MIN);
+            out.twoHours = await at(2 * H + MIN);
+            out.fourHours = await at(4 * H + MIN);
+            out.after = await at(9 * H);
+            out.toldRows = JSON.parse(fs.readFileSync(path.join(dir, 'steward-notices', S(1) + '.json'), 'utf8')).unwatched;
+            plans[S(2)].nodes[1] = Object.assign({}, build, { state: 'done' });
+            await v._pass();
+            await at(10 * H);
+            out.forgot = JSON.parse(fs.readFileSync(path.join(dir, 'steward-notices', S(1) + '.json'), 'utf8')).unwatched;
+            out.ids = { S2: S(2), S5: S(5) };
+            process.stdout.write(JSON.stringify(out), () => process.exit(0));
+          })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack }), () => process.exit(0)));`], { encoding: 'utf8', timeout: 60000 }));
+        const I = got.ids || {};
+        const first = new RegExp(`^- "Two" \\(${I.S2}\\) has been idle for 40 minutes, since \\d\\d:\\d\\d UTC, and row 2 of its plan, "Wait for the nightly build", `
+          + 'waits on the build: "CI run on main"\\. Nothing of its own watches for that: .* if the row waits for a person to act, leave it\\.$');
+        const again = (h) => new RegExp(`^- "Two" \\(${I.S2}\\) is still idle, since \\d\\d:\\d\\d UTC, and row 2 "Wait for the nightly build" still waits on the build, `
+          + `with nothing of its own watching for it; you were told ${h} ago\\. If no command can tell when this has happened, ask it to check once now whether it has\\.`);
+        /* Five had been stopped 10 minutes at the first pass, so its first notice comes at the next look after 30. */
+        const two = (l) => (l || []).filter((x) => x.includes(`(${I.S2})`));
+        got.early = two(got.early); got.hour = two(got.hour); got.twoHours = two(got.twoHours); got.fourHours = two(got.fourHours); got.after = two(got.after);
+        if (!got.error && (got.first || []).length === 1 && first.test(got.first[0]) && got.early.length === 0 && (got.fiveFirst || []).length === 1
+            && got.hour.length === 1 && again('1 hour').test(got.hour[0]) && !/last notice/.test(got.hour[0])
+            && got.twoHours.length === 1 && again('2 hours').test(got.twoHours[0])
+            && got.fourHours.length === 1 && again('4 hours').test(got.fourHours[0]) && / This is the last notice about this row\.$/.test(got.fourHours[0])
+            && got.after.length === 0 && got.toldRows && JSON.stringify(Object.keys(got.toldRows).sort()) === JSON.stringify([I.S2, I.S5].sort())
+            && JSON.stringify(Object.keys(got.forgot || {})) === JSON.stringify([I.S5])) {
+          ok('a row waiting on the build with nothing watching for it is told to the lead after 30 minutes stopped, again after 1, 2 and 4 hours, the last saying so, and no more; '
+            + 'not a row waiting on the user, one with an alarm set, or one the supervisor only observes, and one stopped 10 minutes only once it has been stopped 30; the record of it goes once the row is done');
+        } else bad(`unwatched waits: ${JSON.stringify(got)}`);
+      }
+
       /* Two notices to a conversation's lead: it has stopped for STALL_MS with rows in progress and nothing to wait for, and
          the user started a turn by typing in it directly while the lead had something on it. */
       {
@@ -12791,7 +12877,7 @@ console.log('\nthe Supervisor panel');
       watch.save(ST, C(7), { running: { [C(1)]: ['job:2'] }, asked: {} });
       const back = watch.load(ST, C(9)), older = watch.load(ST, C(7)), none = watch.load(ST, C(8));
       if (back.running[C(1)]['job:1'] === 'working' && back.asked[C(1)][0] === 'Q' && older.running[C(1)]['job:2'] === ''
-          && JSON.stringify(none) === '{"running":{},"asked":{},"twice":{},"stoppedAt":0,"stalled":{},"typed":{}}') {
+          && JSON.stringify(none) === '{"running":{},"asked":{},"twice":{},"stoppedAt":0,"stalled":{},"typed":{},"unwatched":{}}') {
         ok('what a supervisor has been told, with each running job\'s last state, is kept in a file of its own beside the plans, so a reload does not tell it again; a file listing keys alone still reads');
       } else bad(`kept ${JSON.stringify([back, none])}`);
 
