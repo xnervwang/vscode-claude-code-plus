@@ -1068,8 +1068,9 @@ function start(context, log, renamed, handing = false) {
       return { light: file, dark: file };
     },
     canDeliver: (sessionId) => panelHolds(sessionId),
-    hand: (sessionId, text, key, confirm) => (confirm && typeof globalThis.__cceToPanel === 'function'
-      ? globalThis.__cceToPanel(sessionId, { type: 'cce_answer', sessionId, text, id: key, confirm: true, goWaitMs: ANSWER_GO_WAIT_MS, sendMs: ANSWER_SEND_MS }) === true
+    hand: (sessionId, text, key, confirm, times) => (confirm && typeof globalThis.__cceToPanel === 'function'
+      ? globalThis.__cceToPanel(sessionId, { type: 'cce_answer', sessionId, text, id: key, confirm: true,
+        goWaitMs: (times && times.goWaitMs) || ANSWER_GO_WAIT_MS, sendMs: (times && times.sendMs) || ANSWER_SEND_MS }) === true
       : globalThis.__cceAnswer(sessionId, text, key) === true),
     confirms: (sessionId) => confirming.has(sessionId),
     /* Every panel: only the one holding the answer acts on it, and the conversation may have moved to another panel. */
@@ -1268,7 +1269,7 @@ function start(context, log, renamed, handing = false) {
     log: (m) => log.appendLine(m), home: os.homedir(), dir: planDir(), shownList, projectsDir,
     changed: () => redrawStewards(),
     focusWindow: () => focusThisWindow(),
-    deliver: (sessionId, text) => claude.source.deliverAnswer(sessionId, text, {}),
+    deliver: (sessionId, text, opts) => claude.source.deliverAnswer(sessionId, text, Object.assign({}, opts)),
     pageAt: () => pageAt, duplicates: () => dupGroups, rereadDuplicates: () => readDuplicates(), stopDuplicate, otherFront: () => otherFront,
     rename: (sessionId, title) => { renamedByOthers.add(sessionId); return renameConversation(sessionId, title); },
     close: closeConversation, open: openConversation,

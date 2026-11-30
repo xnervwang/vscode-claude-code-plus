@@ -4377,30 +4377,36 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           const rowIs = (want) => until(async () => { const r = await panelRow(target.id); return r && want(r) && r; }, 30000, 500);
           const sendTo = async (words) => { const said2 = await act([target.id], words); if (!/^Sent: /.test(said2)) throw new Error(`the supervisor could not pass "${words}" on: ${said2}`); };
           const front2 = async () => { await exec('claude-vscode.editor.open', front.id); await sleep(800); };
-          /* A message the conversation's panel does not answer in time, as when its window has lost its connection: the
-             panel's answers are kept from this window while the supervisor sends it, for longer than the 10 seconds the
-             window waits. The window keeps the message, the script says so, and the message is typed once, as it was,
-             after the panel's answers come through again (CLAUDE_CODE_PLUS_QUEUE_RETRY_MS, test/vscode/lib/window.js, sets
-             how soon it is tried again). The window is first told that the panel types only on its go, as the panel
-             says when its page loads (src/page/91-answer.js): a panel that does not wait for it types the message, and the
-             window finds it in the transcript. */
+          /* A message whose panel answers late, as a window in the background on the user's machine passes on what its
+             panels post about once a minute: each of the panel's answers reaches this window 15 seconds after the panel
+             gives it, more than the 10 seconds the first try waits. The window keeps the message, the script says so,
+             and a later try, which waits longer, gets it typed once, as it was, while the answers are still late
+             (CLAUDE_CODE_PLUS_QUEUE_RETRY_MS, test/vscode/lib/window.js, sets how soon it is tried again). The window is
+             first told that the panel types only on its go, as the panel says when its page loads (src/page/91-answer.js):
+             a panel that does not wait for it types the message, and the window finds it in the transcript. */
           const sentCount = (words) => { try { return fs.readFileSync(transcriptOf(target), 'utf8').split('\n').filter((l) => l.includes('"type":"user"') && l.includes(JSON.stringify(words).slice(1, -1))).length; } catch (_) { return 0; } };
           const keptWords = 'Then write the summary into notes.txt.';
           const muted = await call(`const prev = globalThis.__cceAnswerHook;
             if (typeof prev !== 'function') return false;
             prev('cce-answers-ready', false, 'confirms', arg);
             globalThis.__cceTestAnswerHook = prev;
-            globalThis.__cceAnswerHook = (key, sent, reason, detail) => (key === 'cce-answers-ready' ? prev(key, sent, reason, detail) : undefined);
+            globalThis.__cceAnswerHook = (key, sent, reason, detail) => {
+              if (key === 'cce-answers-ready') return prev(key, sent, reason, detail);
+              setTimeout(() => prev(key, sent, reason, detail), 15000);
+              return undefined;
+            };
             return true;`, target.id);
-          let keptSaid = '';
-          try { keptSaid = muted ? await act([target.id], keptWords) : ''; } finally {
+          let keptSaid = '', keptIn = false;
+          try {
+            keptSaid = muted ? await act([target.id], keptWords) : '';
+            keptIn = /^Queued, not sent yet: the panel showing it did not answer within 10 seconds, .* so nothing was typed\. Claude Code Plus has queued the message: /.test(keptSaid)
+              ? await until(() => sentCount(keptWords) > 0, 120000, 500) : false;
+          } finally {
             await call('if (globalThis.__cceTestAnswerHook) { globalThis.__cceAnswerHook = globalThis.__cceTestAnswerHook; delete globalThis.__cceTestAnswerHook; } return true;');
           }
-          const keptIn = /^Queued, not sent yet: the panel showing it did not answer within 10 seconds, .* so nothing was typed\. Claude Code Plus has queued the message: /.test(keptSaid)
-            ? await until(() => sentCount(keptWords) > 0, 60000, 500) : false;
           await sleep(3000);
           check(!!muted && !!keptIn && sentCount(keptWords) === 1,
-            'a message whose panel does not answer within 10 seconds is kept and the supervisor is told it is queued; after the panel answers again, the message arrives unchanged, exactly once',
+            'a message whose panel answers 15 seconds late is kept and the supervisor is told it is queued; a later try, which waits longer, gets it through while the answers are still late, unchanged and exactly once',
             { keptSaid, arrived: sentCount(keptWords) });
           await rowIs((r) => r.dot !== 'working');
           /* The user types in the managed conversation directly while the supervisor's plan names it: once that turn is

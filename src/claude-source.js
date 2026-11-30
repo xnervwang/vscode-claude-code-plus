@@ -60,6 +60,13 @@ const ANSWER_READY_MS = 10000;
 const ANSWER_GO_WAIT_MS = 6000;
 const ANSWER_SEND_MS = 8000;
 const ANSWER_GO_MS = 12000;
+/*
+ * The same four waits for a supervisor's message that src/relay.js kept after its first try, which nobody waits on
+ * any more. A VS Code window left in the background on the user's machine runs its timers about once a minute, and VS
+ * Code sends what the window's panels post to this host on such a timer: a panel's ready and result can each arrive
+ * up to a minute late, while what this host sends reaches the panel at once. Each wait leaves room for one such minute.
+ */
+const PATIENT_TIMES = { ready: 75000, goWait: 80000, send: 85000, go: 90000 };
 
 /*
  * The reasons the panel script (src/page/91-answer.js) gives for not sending. In each of these the answer is not in the
@@ -161,7 +168,8 @@ const isPanelTab = (tab) => !!tab && tab.input instanceof vscode.TabInputWebview
  *   canDeliver(sessionId)           whether a panel in this window shows it, in a tab or the sidebar
  *   waitingFor(sessionId)           optional: the request or dialog this window's panel last reported showing,
  *                                   { tool } or { dialog }, or null
- *   hand(sessionId, text, key, confirm)  gives the answer to the panel; its result comes back through answered().
+ *   hand(sessionId, text, key, confirm, times)  gives the answer to the panel, with the page's { goWaitMs, sendMs };
+ *                                   its result comes back through answered().
  *                                   With `confirm` the panel says when it is ready and waits for go(key) to type it
  *   confirms(sessionId)             optional: whether the panel showing it waits for a go (src/page/91-answer.js)
  *   go(key)                         optional: tells the panel holding that answer to type it; false if none got it
@@ -295,34 +303,36 @@ function createClaudeSource(deps) {
     }
     return r;
   };
-  const deliver = (sessionId, text) => {
+  const deliver = (sessionId, text, opts) => {
+    const t = opts && opts.patient === true ? PATIENT_TIMES
+      : { ready: ANSWER_READY_MS, goWait: ANSWER_GO_WAIT_MS, send: ANSWER_SEND_MS, go: ANSWER_GO_MS };
     const key = 'cc-' + Date.now().toString(36) + '-' + (++keys);
     const since = Date.now();
     let handed = false;
     try { if (typeof deps.typed === 'function') deps.typed(text); } catch (_) { /* a supervisor's list check then lets it through */ }
     const confirm = yes('confirms', sessionId);
-    try { handed = deps.hand(sessionId, text, key, confirm) === true; } catch (_) { handed = false; }
+    try { handed = deps.hand(sessionId, text, key, confirm, { goWaitMs: t.goWait, sendMs: t.send }) === true; } catch (_) { handed = false; }
     if (!handed) return Promise.resolve({ outcome: 'notReceived', reason: 'no Claude Code panel in this window shows the conversation' });
     return new Promise((resolve) => {
       let went = false, timer = 0;
       const expire = () => {
         pending.delete(key);
         if (confirm && !went) {
-          resolve({ outcome: 'notReceived', reason: `the panel showing it did not answer within ${ANSWER_READY_MS / 1000} seconds, as when its window has lost its connection, and it never types the text after that`, unanswered: true });
+          resolve({ outcome: 'notReceived', reason: `the panel showing it did not answer within ${t.ready / 1000} seconds, as when its window has lost its connection, and it never types the text after that`, unanswered: true });
           return;
         }
         resolve(recheck(sessionId, text, since, { outcome: 'uncertain', reason: went
-          ? `the panel was told to type it but did not report back within ${ANSWER_GO_MS / 1000} seconds; it will not type it after this, so check the conversation's latest messages before sending it again`
+          ? `the panel was told to type it but did not report back within ${t.go / 1000} seconds; it will not type it after this, so check the conversation's latest messages before sending it again`
           : `the panel did not report within ${ANSWER_WAIT_MS / 1000} seconds; check the conversation's latest messages before sending it again` }));
       };
-      timer = setTimeout(expire, confirm ? ANSWER_READY_MS : ANSWER_WAIT_MS);
+      timer = setTimeout(expire, confirm ? t.ready : ANSWER_WAIT_MS);
       const result = (sent, reason, detail) => {
         if (confirm && !went && !sent && reason === 'ready') {
           went = true;
           clearTimeout(timer);
           if (!yes('go', key)) { resolve({ outcome: 'notReceived', reason: 'the panel holding the text could not be reached, so it did not type it' }); return; }
           pending.set(key, result);
-          timer = setTimeout(expire, ANSWER_GO_MS);
+          timer = setTimeout(expire, t.go);
           return;
         }
         clearTimeout(timer);
@@ -781,6 +791,6 @@ function createClaudeSource(deps) {
   };
 }
 
-module.exports = { createClaudeSource, isPanelTab, outcomeOf, prefillOutcomeOf, emitter, PROTOCOL, ID, EXTENSION_ID, ANSWER_WAIT_MS, ANSWER_READY_MS, ANSWER_GO_MS,
+module.exports = { createClaudeSource, isPanelTab, outcomeOf, prefillOutcomeOf, emitter, PROTOCOL, ID, EXTENSION_ID, ANSWER_WAIT_MS, ANSWER_READY_MS, ANSWER_GO_MS, PATIENT_TIMES,
   ANSWER_GO_WAIT_MS, ANSWER_SEND_MS,
   PREFILL_MS };

@@ -12143,7 +12143,7 @@ console.log('\nthe Supervisor panel');
           const table = { [S(1)]: { manages: [S(2), S(4)], ticked: [], names: {}, at: 0 } };
           fs.writeFileSync(T(S(1)), '');
           fs.writeFileSync(T(S(2)), '');
-          const delivered = [], posted = [];
+          const delivered = [], posted = [], patient = [];
           const ANSWERS = {
             unanswered: { outcome: 'notReceived', reason: 'the panel showing it did not answer within 10 seconds, as when its window has lost its connection, and it never types the text after that', unanswered: true },
             draft: { outcome: 'notReceived', reason: 'the message input already had text in it' },
@@ -12153,7 +12153,7 @@ console.log('\nthe Supervisor panel');
           const deps = { shownHere: (id) => id === S(2), stewards: () => table, transcriptOf: (id) => (fs.existsSync(T(id)) ? T(id) : ''),
             titleOf: (id) => (id === S(2) ? 'Two' : ''), pid: process.pid, now: () => now, sleep: async () => {}, pageAt: () => heard,
             records: () => records, post: async (a, t) => { if (!records.length) return false; posted.push([a, t]); return true; },
-            deliver: async (id, text) => { delivered.push(text); return Object.assign({}, ANSWERS[answer]); } };
+            deliver: async (id, text, opts) => { delivered.push(text); patient.push(!!(opts && opts.patient === true)); return Object.assign({}, ANSWERS[answer]); } };
           let n = 0;
           const ask = async (k, text) => {
             fs.appendFileSync(T(S(1)), JSON.stringify({ type: 'assistant', uuid: 'a' + (++n), timestamp: new Date(now - 500).toISOString(), isSidechain: false,
@@ -12182,6 +12182,7 @@ console.log('\nthe Supervisor panel');
             out.keptAfterSent = kept();
             out.sends = JSON.parse(fs.readFileSync(path.join(rdir, 'sends.json'), 'utf8'))[S(2)].map((e) => e.text);
             out.sameText = delivered.length === 3 && delivered.every((t) => t === delivered[0]) && st.senderOf(delivered[0]) && st.senderOf(delivered[0]).steward === S(1);
+            out.patient = patient.slice(0, 3);
             answer = 'unanswered'; now = t0 + 200000;
             out.second = await ask(2, 'Second note');
             now = t0 + 201000;
@@ -12246,9 +12247,9 @@ console.log('\nthe Supervisor panel');
         if (!q.error && q.first && q.first.outcome === 'queued'
             && /^the panel showing it did not answer within 10 seconds, as when its window has lost its connection, so nothing was typed\. Claude Code Plus has queued the message: it sends it as it is once that panel answers again, unless you send this conversation a newer message first, which replaces it, or you no longer lead it by then\. If it is still not sent 30 minutes from now, a notice tells you; do not send it again meanwhile\.$/.test(q.first.reason)
             && eqj(q.keptFirst, [QR(1) + '.json']) && eqj(q.early, []) && eqj(q.quiet, []) && q.again.length === 1 && q.again[0][1] === 'kept' && q.triesAfter === 2
-            && q.sent.length === 1 && q.sent[0][1] === 'submitted' && eqj(q.keptAfterSent, []) && eqj(q.sends, ['First note']) && q.sameText) {
+            && q.sent.length === 1 && q.sent[0][1] === 'submitted' && eqj(q.keptAfterSent, []) && eqj(q.sends, ['First note']) && q.sameText && eqj(q.patient, [false, true, true])) {
           ok('a message the panel did not answer is kept and steward-relay.py reports it as queued; it is tried again at most once a minute, and only after a panel of the window has sent '
-            + 'its heartbeat since the last try, and sent as it is once the panel answers');
+            + 'its heartbeat since the last try, with the longer waits a window in the background needs, and sent as it is once the panel answers');
         } else bad(`a kept message: ${JSON.stringify(q).slice(0, 3000)}`);
         if (!q.error && q.second && q.second.outcome === 'queued' && q.third && q.third.outcome === 'queued' && q.third.reason.endsWith('It replaces the earlier message you sent it that was still kept: "Second note".')
             && eqj(q.keptThird, [QR(3) + '.json']) && q.fourth && q.fourth.outcome === 'submitted' && eqj(q.fourth.dropped, ['Third note']) && eqj(q.keptFourth, [])
@@ -15333,7 +15334,8 @@ console.log('\nClaude Code\'s own source');
       Module._resolveFilename = function (request, ...rest) { return request === 'vscode' ? ${JSON.stringify(stub)} : realResolve.call(this, request, ...rest); };
       const C = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'claude-source.js'))});
       const realTimeout = setTimeout;
-      const short = { [C.ANSWER_WAIT_MS]: 20, [C.ANSWER_READY_MS]: 30, [C.ANSWER_GO_MS]: 30 };
+      const short = { [C.ANSWER_WAIT_MS]: 20, [C.ANSWER_READY_MS]: 30, [C.ANSWER_GO_MS]: 30,
+        [C.PATIENT_TIMES.ready]: 400, [C.PATIENT_TIMES.go]: 400 };
       global.setTimeout = (fn, ms, ...a) => realTimeout(fn, short[ms] || ms, ...a);
       const handed = [], gone = [];
       let goes = true;
@@ -15342,7 +15344,7 @@ console.log('\nClaude Code\'s own source');
         titles: () => ({ custom: '', ai: '' }), since: () => 0, live: () => new Map(), unread: () => new Set(),
         activeChat: () => '', logo: () => null, canDeliver: () => true, reveal: async () => false,
         confirms: (id) => id === 'A',
-        hand: (id, text, key, confirm) => { handed.push([id, text, key, confirm]); return true; },
+        hand: (id, text, key, confirm, times) => { handed.push([id, text, key, confirm, times]); return true; },
         go: (key) => { gone.push(key); return goes; },
         typedFor: (text) => text === 'From the supervisor.\\nalready sent' });
       const last = () => handed[handed.length - 1][2];
@@ -15390,6 +15392,28 @@ console.log('\nClaude Code\'s own source');
         out.olderFlag = handed[handed.length - 1][3];
         out.older = await p;
         out.goes = gone.length;
+        /* A ready that comes after the usual wait, as from a window in the background: a plain try has given up by
+           then, and a patient one, as for a kept message, still sends the go and takes the result. */
+        out.plainTimes = handed[0][4];
+        p = c.source.deliverAnswer('A', 'ready late, plain', {});
+        await null;
+        const plainKey = last();
+        await wait(100);
+        c.answered(plainKey, false, 'ready');
+        out.plainLate = await p;
+        out.goesAfterPlainLate = gone.length;
+        p = c.source.deliverAnswer('A', 'ready late, patient', { patient: true });
+        await null;
+        out.patientTimes = handed[handed.length - 1][4];
+        const patientKey = last();
+        await wait(100);
+        c.answered(patientKey, false, 'ready');
+        out.goesAfterPatientReady = gone.length;
+        await wait(100);
+        c.answered(patientKey, true, '');
+        out.patientLate = await p;
+        p = c.source.deliverAnswer('A', 'never ready, patient', { patient: true });
+        out.patientSilent = await p;
         process.stdout.write(JSON.stringify(out));
       })().catch((e) => process.stdout.write(JSON.stringify({ threw: String(e && e.stack) })));`;
     const rc = cp.spawnSync(process.execPath, ['-e', confirmScript], { encoding: 'utf8', timeout: 30000 });
@@ -15403,6 +15427,14 @@ console.log('\nClaude Code\'s own source');
         && q.olderFlag === false && is(q.older, 'uncertain') && /check the conversation's latest messages/.test(said(q.older))) {
       ok('a panel that waits for a go is told to type only after it says it is ready and while the host still waits; one that never says so is reported as not sent, and one told to type that does not answer as unclear, and neither types the text later; a panel of an earlier build is not asked to wait');
     } else bad(`deliveries a panel confirms: ${JSON.stringify(q).slice(0, 900)}`);
+    const timesOf = (x) => JSON.stringify(x || null);
+    if (timesOf(q.plainTimes) === JSON.stringify({ goWaitMs: 6000, sendMs: 8000 })
+        && timesOf(q.patientTimes) === JSON.stringify({ goWaitMs: 80000, sendMs: 85000 })
+        && is(q.plainLate, 'notReceived') && q.goesAfterPlainLate === 4
+        && q.goesAfterPatientReady === 5 && is(q.patientLate, 'submitted')
+        && is(q.patientSilent, 'notReceived') && /did not answer within 75 seconds/.test(said(q.patientSilent))) {
+      ok('a patient delivery, as for a kept message, gives the page longer limits and still takes a ready that comes after the usual 10 seconds, so a panel whose window delivers its messages about once a minute receives the message; a plain one has given up by then and sends no go');
+    } else bad(`patient deliveries: ${JSON.stringify([q.plainTimes, q.patientTimes, q.plainLate, q.goesAfterPlainLate, q.goesAfterPatientReady, q.patientLate, q.patientSilent])}`);
     if (is(q.ownDraft, 'notReceived') && /Claude Code Plus typed into a panel/.test(said(q.ownDraft))
         && is(q.userDraft, 'notReceived') && said(q.userDraft) === 'the message input already had text in it') {
       ok('text left in the input that Claude Code Plus typed there for someone else is named as such, and the user\'s own text is not');

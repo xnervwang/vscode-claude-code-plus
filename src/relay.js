@@ -630,7 +630,8 @@ async function tryQueued(e, { dir, qdir, claimed, newer, expired, here, deps }) 
   const stale = () => `it could not be sent for ${spanOf(QUEUE_GIVE_UP_MS)}; the last try said that ${e.reason}`
     + (deps.shownAnywhere && !deps.shownAnywhere(e.to) ? ', and no VS Code window shows the conversation now' : '');
   if (!here) return expired ? giveUp(stale()) : back({}, '');
-  const r = await deps.deliver(e.to, e.signed);
+  /* Nobody waits on this try, so the panel gets the longer waits for a window in the background (src/claude-source.js). */
+  const r = await deps.deliver(e.to, e.signed, { patient: true });
   if (r && r.outcome === 'submitted') {
     noteSend(dir, e.to, e.steward, e.title || '', e.text, clock());
     if (e.intro && deps.update) {
