@@ -446,10 +446,9 @@
     for (var d = 0; d < rec.removedNodes.length; d++) if (!ours(rec.removedNodes[d])) return false;
     return true;
   };
-  /* Replies that are empty, a single dash, or [[quiet]] (what a supervisor writes for a notice that needed nothing from
-     the user) are hidden. Rows are checked again on every sweep, so a reply still streaming shows once it has text. */
+  /* Quiet replies (QUIET_REPLY, 27-quiet-reply.js) are hidden. Rows are checked again on every sweep, so a reply still
+     streaming shows once it has text. */
   var ALIVE_MS = 60000;
-  var QUIET_REPLY = /^\s*(?:[-\u2013\u2014\u00b7\u2022]|\[\[quiet\]\])?\s*$/;
   /* A quiet reply is hidden as a whole element, since with only its rows hidden it still took up a line and drew its
      dot. The rule is !important because the view filter sets the element's display inline (applyOwner). */
   var QUIET_MSG_ATTR = 'data-cce-quiet-msg';

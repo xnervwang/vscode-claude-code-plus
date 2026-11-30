@@ -24,6 +24,7 @@ const bgSessions = require('./bgsessions');
 const { firstPromptOf } = require('./claude-session-list');
 /* Real paths are compared, so a folder reached through a symbolic link still matches. */
 const { folderTest } = require('./folders');
+const { lastShownReplyAt } = require('./quiet-reply');
 
 const AGENTS_TIMEOUT_MS = 15000;
 /* The end of a transcript, where Claude Code appends the conversation's title again every turn. */
@@ -170,17 +171,7 @@ function titlesIn(lines) {
   return out;
 }
 
-function replyIn(lines) {
-  for (let i = lines.length - 1; i >= 0; i--) {
-    const l = lines[i];
-    if (!l.includes('"type":"assistant"') || l.includes('"isSidechain":true')) continue;
-    let d;
-    try { d = JSON.parse(l); } catch (_) { continue; }
-    const at = d && d.type === 'assistant' ? Date.parse(d.timestamp) : NaN;
-    if (at > 0) return at;
-  }
-  return 0;
-}
+const replyIn = lastShownReplyAt;
 
 /**
  * The titles a transcript carries near its end: the one the user gave, and the one Claude Code generated. Claude Code
@@ -189,7 +180,7 @@ function replyIn(lines) {
 function transcriptTitles(file) { return titlesIn(tailLines(file)); }
 
 /** When the transcript in `file` last got an assistant message in its main conversation, not a sub-agent's, in
-    milliseconds, or 0. */
+    milliseconds, or 0; a turn that ended with a quiet reply is passed over (src/quiet-reply.js). */
 function lastReplyAt(file) { return replyIn(tailLines(file)); }
 
 /**

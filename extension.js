@@ -871,14 +871,14 @@ function start(context, log, renamed, handing = false) {
     if (next) waits.set(sessionId, next); else waits.delete(sessionId);
     if (!statesTimer) statesTimer = setTimeout(() => { statesTimer = 0; claude.changed(); }, 300);
   };
-  globalThis.__cceTurnHook = (sessionId, busy, bg, farewell, wait) => {
+  globalThis.__cceTurnHook = (sessionId, busy, bg, farewell, wait, quiet) => {
     try {
       noteWait(sessionId, wait, farewell);
       const r = turns.report(sessionId, busy, bg, farewell);
       if (!r.changed) return;
       if (r.ended && enabled() && !removed()) {
         const shown = typeof globalThis.__cceShownVisibly === 'function' ? globalThis.__cceShownVisibly(sessionId) === true : true;
-        if (activity.marksUnread(true, r.bg || bgWorking.has(sessionId), shown)
+        if (activity.marksUnread(true, r.bg || bgWorking.has(sessionId), shown, quiet === true)
             && typeof globalThis.__cceSetUnread === 'function' && globalThis.__cceSetUnread(sessionId, true)) {
           log.appendLine(`marked ${sessionId} unread: its turn ended out of sight while background work runs`);
         }

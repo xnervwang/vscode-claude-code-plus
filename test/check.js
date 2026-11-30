@@ -16038,7 +16038,7 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
   const rr = applyEdits(report, [wedit('panel state says whether a turn runs')]);
   const waitsOf = (perm, dialogs) => {
     let sent = null;
-    const env = { Zt: (f) => f(), u: { updateSessionState: (...a) => { sent = a; } }, d: 'S',
+    const env = { Zt: (f) => f(), u: { updateSessionState: (...a) => { sent = a; } }, d: 'S', window: {},
       c: { permissionRequests: { value: perm }, userDialogRequests: { value: dialogs }, busy: { value: true }, backgroundTaskIds: { value: new Set() },
         summary: { value: 'T' }, sessionIdFromCli: { value: 'S' } } };
     vm.createContext(env);
@@ -16048,6 +16048,71 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
   eqWait(rr.error || [waitsOf([{ toolName: 'Bash' }, { toolName: 'Edit' }], []), waitsOf([], [{ dialogKind: 'auto_mode_continue' }]), waitsOf([], [])],
     [['waiting_input', { tool: 'Bash' }], ['waiting_input', { dialog: 'auto_mode_continue' }], ['running', 'none']],
     'the panel reports the tool of the permission request in front of it, or the kind of its dialog, with the state that makes the dot red');
+
+  /* Whether a turn ended with a quiet reply, as the page works it out from the conversation's messages. */
+  {
+    const frag = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '27-quiet-reply.js'), 'utf8');
+    const env = { window: {}, agentOf: (m) => (m && typeof m.parentToolUseId === 'string' ? m.parentToolUseId : '') };
+    new vm.Script(`(function(){${frag}})()`, { filename: '27-quiet-reply.js' }).runInNewContext(env);
+    const q = env.window.__cceQuietEnd;
+    const blk = (type, extra) => ({ content: Object.assign({ type }, extra) });
+    const say = (...bs) => ({ type: 'assistant', content: bs });
+    const text = (t) => blk('text', { text: t });
+    const prompt = { type: 'user', content: [blk('text', { text: 'A notice' })] };
+    const result = { type: 'user', content: [blk('tool_result', {})] };
+    let peeks = 0;
+    const conv = (...ms) => ({ messages: { get value() { throw new Error('read, not peeked'); }, peek: () => { peeks++; return ms; } } });
+    const got = [
+      q(conv(prompt, say(blk('thinking', {})), say(text('[[quiet]]')))),
+      q(conv(prompt, say(text('-')))),
+      q(conv(prompt, say(text(' \n')))),
+      q(conv(say(text('An answer.')), prompt, say(blk('tool_use', {})), result, say(text('[[quiet]]')))),
+      q(conv(prompt, say(text('[[quiet]]')), Object.assign(say(text('A helper\'s words')), { parentToolUseId: 'toolu_1' }))),
+      q({ messages: { value: [prompt, say(text('[[quiet]]'))] } }),
+      q(conv(prompt, say(text('Done.')))),
+      q(conv(prompt, say(text('Looking.')), say(text('[[quiet]]')))),
+      q(conv(prompt, say(text('[[quiet]]'), blk('tool_use', {})))),
+      q(conv(prompt, say(blk('thinking', {})))),
+      q(conv(prompt)),
+      q(null),
+      q({}),
+    ];
+    eqWait([got, peeks > 0], [[true, true, true, true, true, true, false, false, false, false, false, false, false], true],
+      'a turn ends quietly when the main thread\'s replies after its last user message have text, all of it empty, a dash or [[quiet]], '
+      + 'and nothing but thinking besides; the messages are peeked at, so asking from a signal effect does not make it depend on them');
+  }
+
+  /* The panel's report carries that, and its own marking of a turn that ends out of sight leaves a quiet one alone. */
+  {
+    const qr = applyEdits(report, [wedit('panel state says whether a turn runs')]);
+    const quietOf = (answer) => {
+      let sent = null;
+      const env = { Zt: (f) => f(), u: { updateSessionState: (...a) => { sent = a; } }, d: 'S', window: answer === undefined ? {} : { __cceQuietEnd: () => answer },
+        c: { permissionRequests: { value: [] }, userDialogRequests: { value: [] }, busy: { value: false }, backgroundTaskIds: { value: new Set() },
+          summary: { value: 'T' }, sessionIdFromCli: { value: 'S' } } };
+      vm.createContext(env);
+      vm.runInContext(qr.out, env);
+      return sent && sent[3].cceQuiet;
+    };
+    const ending = 'Ne(()=>{let d=this.activeSession.value,c=this.comms.connection.value,p=c?.isVisible.value??!0,'
+      + 'f=(d?.busy.value??!1)||(d?.backgroundTaskIds.value.size??0)>0;if(this.previousBusyState&&!f&&!p)this.hasUnseenCompletion.value=!0,'
+      + 'this.pendingUnreadMirror=this.reportActiveSessionUnread(d,c,!0)==="feed_not_ready"?d??void 0:void 0;if(this.previousBusyState=f,p&&this.hasUnseenCompletion.value)'
+      + 'this.hasUnseenCompletion.value=!1,this.pendingUnreadMirror=void 0,this.reportActiveSessionUnread(d,c,!1)})';
+    const er = applyEdits(ending, [wedit('a quiet reply is not marked unread')]);
+    const marked = (answer, visible) => {
+      const asked = [];
+      const panel = { previousBusyState: true, hasUnseenCompletion: { value: false }, activeSession: { value: { busy: { value: false }, backgroundTaskIds: { value: new Set() } } },
+        comms: { connection: { value: { isVisible: { value: visible } } } }, reportActiveSessionUnread: (d, c, on) => { asked.push(on); return 'sent'; } };
+      const env = { Ne: (f) => f.call(panel), panel, window: answer === undefined ? {} : { __cceQuietEnd: (d) => d === panel.activeSession.value && answer } };
+      vm.createContext(env);
+      vm.runInContext(`Ne(function(){${er.out.slice('Ne(()=>{'.length, -2)}})`, env);
+      return [panel.hasUnseenCompletion.value, asked];
+    };
+    eqWait(qr.error || er.error || [quietOf(true), quietOf(false), quietOf(undefined), marked(true, false), marked(false, false), marked(undefined, false), marked(true, true)],
+      [true, false, false, [false, []], [true, [true]], [true, [true]], [false, []]],
+      'the panel reports whether its turn ended with a quiet reply, and a turn that ends so out of sight marks neither the tab nor the conversation unread; '
+      + 'any other turn, or a page without the function, is marked as before');
+  }
 
   /* The panel's two notices of a wait as 2.1.330 builds them, each run with the page's __cceWaitsAnnounced answering
      true, answering false, or not there. */
@@ -16386,11 +16451,11 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
       t.report('B', false, true)];
     const shape = seq.map((r) => `${r.changed ? 'c' : '-'}${r.ended ? 'e' : '-'}${r.bg ? 'b' : '-'}`);
     const marks = [act.marksUnread(true, true, false), act.marksUnread(true, true, true), act.marksUnread(true, false, false),
-      act.marksUnread(false, true, false), act.marksUnread(true, true, undefined)];
+      act.marksUnread(false, true, false), act.marksUnread(true, true, undefined), act.marksUnread(true, true, false, true)];
     if (JSON.stringify(shape) === '["c--","---","ceb","--b","c-b","ce-","---","c--","c-b"]' && t.get('A') === null && t.get('B').bg === true
-        && JSON.stringify(marks) === '[true,false,false,false,false]') {
-      ok('a turn that ends with background work running, while nothing shows the conversation on screen, is marked unread here; '
-        + 'one on screen, or with nothing left running, is left to Claude Code');
+        && JSON.stringify(marks) === '[true,false,false,false,false,false]') {
+      ok('a turn that ends with background work running, while nothing shows the conversation on screen, is marked unread here unless it ended '
+        + 'with a quiet reply; one on screen, or with nothing left running, is left to Claude Code');
     } else bad(`turn reports ${JSON.stringify(shape)}, marks ${JSON.stringify(marks)}`);
   }
 
@@ -16409,11 +16474,14 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
       vm.createContext(env);
       vm.runInContext(r.out + ';eT({info:(q)=>out=q},{type:"request",requestId:"1",request:{type:"update_session_state",sessionId:"S",state:"running",cceBusy:false,cceBg:true}});'
         + 'eT({info:(q)=>out=q},{type:"request",requestId:"1b",request:{type:"update_session_state",sessionId:"S",state:"waiting_input",cceBusy:true,cceBg:false,cceWait:{tool:"Bash"}}});'
+        + 'eT({info:(q)=>out=q},{type:"request",requestId:"1c",request:{type:"update_session_state",sessionId:"S",state:"idle",cceBusy:false,cceBg:true,cceQuiet:true}});'
         + 'eT({info:(q)=>out=q},{type:"request",requestId:"2",request:{type:"update_session_state",sessionId:"S",state:"idle",isFarewell:true}});'
         + 'eT({info:(q)=>out=q},{type:"request",requestId:"3",request:{type:"update_session_state",sessionId:7}});'
         + 'eT({info:(q)=>out=q},{type:"request",requestId:"4",request:{type:"set_session_unread",sessionKey:"S"}});', env);
-      if (JSON.stringify(heard) === '[["S",false,true,false,null],["S",true,false,false,{"tool":"Bash"}],["S",null,null,true,null]]' && /^Received message from webview: /.test(env.out)) {
-        ok('the patched host passes a panel\'s report of its conversation, with whether a turn runs and what it waits for, to this extension, and still logs it');
+      if (JSON.stringify(heard) === '[["S",false,true,false,null,false],["S",true,false,false,{"tool":"Bash"},false],["S",false,true,false,null,true],["S",null,null,true,null,false]]'
+          && /^Received message from webview: /.test(env.out)) {
+        ok('the patched host passes a panel\'s report of its conversation, with whether a turn runs, what it waits for and whether it ended quietly, '
+          + 'to this extension, and still logs it');
       } else bad(`the turn hook heard ${JSON.stringify(heard)}`);
     }
     const rec = host.EDITS.find((e) => e.name === 'tab record at start');
@@ -16464,7 +16532,7 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
     const rr = applyEdits(report, [wedit('panel state says whether a turn runs')]);
     let sent = null;
     if (!rr.error) {
-      const env = { Zt: (f) => f(), u: { updateSessionState: (...a) => { sent = a; } }, d: 'S',
+      const env = { Zt: (f) => f(), u: { updateSessionState: (...a) => { sent = a; } }, d: 'S', window: {},
         c: { permissionRequests: { value: [] }, userDialogRequests: { value: [] }, busy: { value: false }, backgroundTaskIds: { value: new Set(['t']) },
           summary: { value: 'T' }, sessionIdFromCli: { value: 'S' } } };
       vm.createContext(env);
@@ -16770,6 +16838,30 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
             && /if \(reply > 0\) out\.lastReplyAt = reply;/.test(srcText) && /replyAt: readTitles\.replyAt,/.test(extText2)) {
           ok('each conversation the source lists carries lastReplyAt, and a rename or a hook\'s text written later leaves it as it was');
         } else bad(`lastReplyAt: ${JSON.stringify(got)}`);
+        /* Turns that end with a quiet reply leave the last reply where it was, the tool calls folded before one included;
+           the session list reads the same time, and the page and the extension test replies with the same pattern. */
+        const at = (m) => `2026-11-22T11:${String(m).padStart(2, '0')}:00.000Z`;
+        const said = (m, content) => ({ type: 'user', timestamp: at(m), message: { content } });
+        const reply = (m, ...content) => ({ type: 'assistant', timestamp: at(m), message: { content } });
+        const qf = path.join(rdir, 'q.jsonl');
+        const write = (rs) => fs.writeFileSync(qf, rs.map((r) => JSON.stringify(r)).join('\n') + '\n');
+        const quietTurns = [said(0, 'go'), reply(1, { type: 'text', text: 'Done.' }),
+          said(2, 'A notice'), reply(3, { type: 'thinking', thinking: '' }), reply(4, { type: 'text', text: '[[quiet]]' }),
+          said(5, 'Another notice'), reply(6, { type: 'tool_use', id: 'toolu_q', name: 'Bash', input: {} }),
+          said(7, [{ type: 'tool_result', tool_use_id: 'toolu_q', content: 'ok' }]), reply(8, { type: 'text', text: '-' }),
+          Object.assign(said(9, 'hook text'), { isMeta: true })];
+        const list = require(path.join(__dirname, '..', 'src', 'claude-session-list.js'));
+        write(quietTurns);
+        const quietAt = [w.lastReplyAt(qf), list.summarize(qf).lastReplyAt];
+        write(quietTurns.concat([said(10, 'A question'), reply(11, { type: 'text', text: '[[quiet]] but then words' })]));
+        quietAt.push(w.lastReplyAt(qf), list.summarize(qf).lastReplyAt);
+        write([said(0, 'A notice'), reply(1, { type: 'text', text: '' })]);
+        quietAt.push(w.lastReplyAt(qf), list.summarize(qf).lastReplyAt);
+        const pageText = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '27-quiet-reply.js'), 'utf8');
+        const same = pageText.includes(`var QUIET_REPLY = ${require(path.join(__dirname, '..', 'src', 'quiet-reply.js')).QUIET_REPLY.toString()};`);
+        eqWait([quietAt, same], [[Date.parse(at(1)), Date.parse(at(1)), Date.parse(at(11)), Date.parse(at(11)), 0, 0], true],
+          'turns that end with a quiet reply leave the last reply time, for the source and for the session list, at the reply before them, '
+          + 'tool calls in those turns included; the page and the extension test replies with the same pattern');
       } finally { fs.rmSync(rdir, { recursive: true, force: true }); }
     }
     {
@@ -16848,7 +16940,8 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
   }
 
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
-  if (/globalThis\.__cceTurnHook = \(sessionId, busy, bg, farewell, wait\) =>/.test(ext) && /activity\.marksUnread\(true, r\.bg \|\| bgWorking\.has\(sessionId\), shown\)/.test(ext)
+  if (/globalThis\.__cceTurnHook = \(sessionId, busy, bg, farewell, wait, quiet\) =>/.test(ext)
+      && /activity\.marksUnread\(true, r\.bg \|\| bgWorking\.has\(sessionId\), shown, quiet === true\)/.test(ext)
       && /globalThis\.__cceSetUnread\(sessionId, true\)/.test(ext) && /globalThis\.__cceActivityMap = \(\) =>/.test(ext)
       && /activity: \(id\) => activityFor\(id\), question: \(id\) => freshQuestionOf\(id\),/.test(ext)
       && /activity: \(id\) => activityFor\(id\),\n\s+waitingFor: \(id\) => \{[^\n]*waits\.get\(id\)[^\n]*\},\n\s+lastUserAt: \(id\) => lastUser\.at\(transcriptOf\(id\)\),/.test(ext)

@@ -1715,6 +1715,49 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         'the new reply carries its time, how long it took, the context share, the estimated cost and the model', latest);
       await shot('tab-dot-read');
 
+      /* A reply that is only [[quiet]], a dash or nothing, which a supervisor writes for a notice that needed nothing
+         from the user, is hidden on the page (src/page/99-sweep.js). A turn that ends with one out of sight leaves
+         nothing to read, so nothing marks it unread and Agent Plus tells of nothing. */
+      {
+        const quietTurns = model.turns(), quietBefore = model.seen.length;
+        const hushed = () => conv.evaluate(() => document.querySelectorAll('[data-cce-quiet-msg="reply"]').length).catch(() => -1);
+        const hushedBefore = await hushed();
+        const readBefore = await until(async () => { const r = await rowParts(tab0); return r && !r.unread && r; }, 20000, 500);
+        check(!!readBefore, 'before that turn, the conversation\'s row in the session list has no envelope: its last reply has been read', await rowParts(tab0));
+        model.hold();
+        await conv.locator('[contenteditable][role="textbox"]').first().click();
+        await page.keyboard.type(`Please reply with the base64 text ${Buffer.from('[[quiet]]').toString('base64')}`);
+        await page.keyboard.press('Enter');
+        check(!!await until(() => model.turns() > quietTurns, 30000, 300), 'a message asking for a quiet reply reaches the fake model',
+          model.seen.slice(quietBefore));
+        const quietBusy = await until(() => { const a = attentionOf(tab0.id); return a && a.activity === 'working' && a; }, SEEN_MS, 300);
+        check(!!quietBusy, 'Agent Plus sees that turn working', attentionOf(tab0.id));
+        await openNotes(t.column);
+        const behind = await until(async () => {
+          const x = (await claudeTabs()).find((y) => titled(y.label.replace(ENVELOPE, ''), tab0.title));
+          return x && !x.active;
+        }, 5000, 200);
+        check(!!behind, 'the notes put the tab in the background again', await tabs());
+        const quietTimeline = attentionTimeline(tab0.id);
+        await sleep(800);
+        model.release();
+        const quietEnded = await until(() => { const a = attentionOf(tab0.id); return a && a.activity === 'stopped' && a; }, SEEN_MS, 300);
+        const told = quietEnded ? await noticesWithin(tab0, 'finished') : [];
+        const quietTab = (await claudeTabs()).find((y) => titled(y.label.replace(ENVELOPE, ''), tab0.title));
+        const quietRow = await rowParts(tab0);
+        const quietSeen = quietTimeline();
+        check(!!quietEnded && !!quietTab && !quietTab.label.endsWith(ENVELOPE) && !quietSeen.some(([, a]) => a && a.unseen) && !told.length
+          && !!quietRow && !quietRow.unread,
+          'once that turn ends with the tab in the background, the tab and its row in the session list have no envelope, Agent Plus never '
+          + 'marks the reply unread, and it shows no notice that the conversation finished',
+          { tab: quietTab, row: quietRow, agentPlus: quietSeen, notices: told });
+        await page.locator('.tabs-container .tab').filter({ hasText: t.label.slice(0, 16) }).first().click();
+        await page.bringToFront().catch(() => {});
+        const landed = await until(async () => { const n = await hushed(); return n > hushedBefore && n; }, 20000, 500);
+        check(!!landed, 'the turn ended with a quiet reply, which the page hides once the tab is in front', { before: hushedBefore, now: await hushed() });
+        await exec('notifications.clearAll');
+      }
+
       /* A tool call, so Claude Code waits for permission. */
       const before = model.seen.length;
       await conv.locator('[contenteditable][role="textbox"]').first().click();
