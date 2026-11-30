@@ -840,7 +840,7 @@ function typedTurn(file, planDir, now = Date.now()) {
 /* Says why `text` (in transcript row `line`) does not count as typed by the user in this conversation; '' when it
    does. */
 function notTyped(line, text, planDir, now) {
-  if (stewardTable.isNotice(text)) return 'it is a supervisor notice from Claude Code Plus';
+  if (stewardTable.isNotice(text)) return `it is a supervisor notice from ${stewardTable.noticeFrom(text)}`;
   if (text.startsWith('Handoff from ')) return 'it is a handoff from a managed conversation';
   if (text.startsWith('<cross-session-message')) return 'it is a message from another session';
   if (text.startsWith('<task-notification')) return 'it is a task notification';
