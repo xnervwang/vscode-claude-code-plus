@@ -53,6 +53,12 @@ const VIEW = 'claudeCodePlus.steward';
 /* How often the list and the notices are refreshed. `claude agents --json` is asked at most every half minute
    (freshAgents in src/claude-source.js), so most passes only reread plans. */
 const REFRESH_MS = 5000;
+/* What the header calls the conversation in front while it has no title yet. */
+const UNTITLED_FRONT = 'this new conversation';
+/* The title the header shows for the conversation in front, '' for none. A conversation just opened has no title, nor a
+   first message in its transcript, until a moment after its first message is sent, and the title it is given meanwhile
+   is its session id. */
+const frontTitle = (known, front) => (front && String(known || '').trim().toLowerCase() === String(front).toLowerCase() ? '' : known || '');
 const NOTICE_GAP_MS = 60000;
 /* How long a conversation managed under "All, including new ones" may be out of every window before it leaves the
    list (syncEvery). */
@@ -365,7 +371,7 @@ function body(model) {
       or ask a supervisor, in its own conversation, to move conversations to it.</p>` : '';
   return !model.front
     ? '<p class="empty">Open a Claude Code conversation. The conversations ticked here are the ones it manages.</p>'
-    : `${led}<div class="head"><span class="who"><span>Managed by </span><b><span class="t">${esc(titleMarks.withoutMarks(model.front.title))}</span>${
+    : `${led}<div class="head"><span class="who"><span>Managed by </span><b><span class="t">${esc(titleMarks.withoutMarks(model.front.title) || UNTITLED_FRONT)}</span>${
         model.managed || model.every || model.later ? `<span class="crown"> ${titleMarks.CROWN}</span>` : ''}</b><span>: ${model.managed}${
         model.observed ? `, ${model.observed} observed` : ''}</span></span>
          <label class="every" ${sw('Ticks every conversation listed and every one opened later. Supervisors are never ticked.')}>
@@ -590,8 +596,9 @@ function create(vscode, deps) {
     const hidden = [...mine].filter((id) => !open(id) && !rows.some((c) => c.sessionId === id));
     const self = front && all.get(front);
     // The conversation in front may not be in the list yet: `claude agents --json` is read at most every half minute.
-    const title = self ? self.title : front ? titleMarks.withoutMarks(conversations.claudeTitle({ sessionId: front, name: '', cwd: '' },
+    const known = self ? self.title : front ? titleMarks.withoutMarks(conversations.claudeTitle({ sessionId: front, name: '', cwd: '' },
       deps.titles({ sessionId: front }), () => deps.readPlan(front))) : '';
+    const title = frontTitle(known, front);
     const later = !!(front && table[front] && table[front].newSince);
     const of = front && !table[front] ? stewards.stewardsOf(table, front) : [], lead = of.length ? leadsMod.leadOf(table, st.leads, front) : '';
     const ledBy = of.length ? { lead: lead ? { id: lead, name: nameOf(lead, all) } : null,
@@ -1389,4 +1396,5 @@ function create(vscode, deps) {
   };
 }
 
-module.exports = { create, gather, grouped, doingRows, waitedOn, otherWait, body, shell, writesTable, VIEW, REFRESH_MS, NOTICE_GAP_MS, WORK_CHECK_MS, WINDOWS_DIR };
+module.exports = { create, gather, grouped, doingRows, waitedOn, otherWait, body, shell, writesTable, frontTitle, VIEW, REFRESH_MS, NOTICE_GAP_MS,
+  WORK_CHECK_MS, WINDOWS_DIR, UNTITLED_FRONT };

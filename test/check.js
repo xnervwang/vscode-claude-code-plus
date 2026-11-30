@@ -16114,6 +16114,18 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
         && headText(free) === 'Managed by Not yet: 0' && !free.includes('class="crown"')) {
       ok('the Supervisor panel draws one crown after a supervisor\'s title, in its rows and in its header, and none with a conversation that manages nothing');
     } else bad(`supervisor panel names ${JSON.stringify(shownNames)} / ${html.slice(0, 200)} / ${free.slice(0, 120)}`);
+    /* A conversation just opened is named by its session id until its transcript has its first message; the header does
+       not show that id. */
+    {
+      const sv = require(path.join(__dirname, '..', 'src', 'steward-view.js'));
+      const id = '51b05dcf-e245-4aed-9e0f-4204fae5fbeb';
+      const fresh = svBody({ front: { id, title: sv.frontTitle(id.toUpperCase(), id) }, managed: 0, rows: [], groups: [], hidden: 0, every: false });
+      const named = sv.frontTitle('Start a new piece of work', id);
+      if (headText(fresh) === `Managed by ${sv.UNTITLED_FRONT}: 0` && !fresh.includes(id) && named === 'Start a new piece of work'
+          && sv.frontTitle('', id) === '' && sv.frontTitle(id, '') === id) {
+        ok('the Supervisor panel\'s header calls a conversation with no title yet "this new conversation" rather than showing its session id');
+      } else bad(`the header of a conversation with no title yet: ${headText(fresh)} / ${named}`);
+    }
     const extText = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
     if (/isSteward: \(id\) => enabled\(\) && !removed\(\) && stewardMarks\.stewardIds\(stewardTable\(\)\)\.includes\(String\(id\)\.toLowerCase\(\)\),/.test(extText)) {
       ok('the extension tells its source which conversations are supervisors, from the same table the tabs and the session list draw the crown from');

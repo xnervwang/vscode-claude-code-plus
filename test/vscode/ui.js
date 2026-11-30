@@ -4837,7 +4837,21 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       if (!fresh) throw new Error(`no new conversation opened: ${JSON.stringify(await tabs())}`);
       await fresh.locator('[contenteditable][role="textbox"]').first().click();
       await page.keyboard.type(TEXT);
+      /* The Supervisor panel's header names the conversation in front. This one has a session id as soon as its first
+         message goes, and that message in its transcript only a moment later; meanwhile the header must not show the id. */
+      await exec('workbench.view.extension.claudeCodePlusSteward');
+      const header = await frameWhere(() => /Managed by|Open a Claude Code conversation/.test(document.body ? document.body.innerText : ''), 30000);
+      await fresh.locator('[contenteditable][role="textbox"]').first().click();
       await page.keyboard.press('Enter');
+      const heads = [];
+      for (const t0 = Date.now(); header && Date.now() - t0 < 10000;) {
+        heads.push(await header.evaluate(() => { const w = document.querySelector('.head .who'); return w ? w.textContent.replace(/\s+/g, ' ').trim() : ''; }).catch(() => ''));
+        await sleep(200);
+      }
+      const ids = heads.filter((h) => /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(h));
+      check(!!header && heads.some((h) => /^Managed by /.test(h)) && !ids.length,
+        'while the new conversation has no title yet, the Supervisor panel\'s header never shows its session id', { ids: [...new Set(ids)], heads: [...new Set(heads)] });
+      await exec('workbench.action.closePanel').catch(() => {});
       const dir = path.join(profile.home, '.claude', 'projects', folderName(profile.folder));
       const id = await until(() => {
         try {
