@@ -1180,7 +1180,8 @@ const STEPS = [
     name: 'off-reply-images', features: ['reply-images'], ...off('claudeCodePlus.show.replyImages'),
     expect: 'The mute button is back. In the reply where the chart was, there is no picture: a box shows the image\'s text and '
       + 'its file path instead (or Claude Code\'s own "[Image]" placeholder), readable and inside the column.',
-    unchanged: 'The tab bar, side bar and footer are as before.',
+    unchanged: 'The tab bar and side bar are as before, and so is the footer except for the Focus view button, now on: the test '
+      + 'turns Focus view on and scrolls to your last message to bring the reply with the chart into view.',
     area: async (d) => {
       await demoAt(d, '', { focus: true });
       await d.conv.evaluate(() => { const m = [...document.querySelectorAll('[class*="userMessage_"]')].pop(); if (m) m.scrollIntoView({ block: 'start' }); });
@@ -1193,7 +1194,8 @@ const STEPS = [
     expect: 'The chart is drawn again in the reply. The footer\'s button for background work '
       + (LINUX ? 'no longer counts the detached command: it says only "1 timer"' : 'says "1 timer", as before')
       + ' (or is gone if nothing else is counted), and its dot is grey, since a scheduled prompt alone does not turn it green.',
-    unchanged: 'The conversation above the message box is as before.',
+    unchanged: 'The conversation above the message box has the same messages and rows as before, scrolled further down to bring '
+      + 'the chart into view.',
     area: async (d) => { await demoAt(d, '', { focus: true }); await toImage(d); return d.editor(); },
   },
   {
@@ -1756,8 +1758,9 @@ const STEPS = [
         expect: `The Supervisor panel at the bottom, in a ${tone} theme, for the demo conversation in front. The header line reads "Managed by", the demo `
           + 'conversation\'s title with one crown after it, then ": 1, 1 observed". The row of "' + LEADER + '" has a greyed box, plainly visible '
           + 'against the panel\'s background yet fainter than the ticked box above it, and says "a supervisor" '
-          + 'after its title. The row of "' + LED + '" is ticked; right after its box, before its dot and title, it reads "Observer" in small green '
-          + 'text, easy to read on this theme; further along, just before the time, it has a small button "Lead it from here"; and at its far right end, after the time, stands a small '
+          + 'after its title. The row of "' + LED + '" is ticked; right after its box, before its title, it reads "Observer" in small green '
+          + 'text, easy to read on this theme (the conversation is idle, and an idle row has no dot between the two); further along, '
+          + 'just before the time, it has a small button "Lead it from here"; and at its far right end, after the time, stands a small '
           + 'eye with the number 1 beside it, drawn in a lighter grey than the row\'s text and about as tall as the text. The button has a thin border '
           + 'and stays on the row\'s line. In every row the title starts '
           + 'the same distance after the box. No row names a supervisor after its title. The "All, including new ones" and "New conversations" switches at '
@@ -2626,7 +2629,8 @@ const STEPS = [
       + 'demo conversation is in front, and the Supervisor panel is open at the bottom. In Agent Plus\'s list, the '
       + 'renamed conversation\'s row shows "Where the retry delay..." cut short with an ellipsis, then exactly '
       + 'one envelope icon, whole and not inside the title, and then the time; no crown. In the Supervisor panel its '
-      + 'row\'s title is cut short the same way and is followed by one envelope. Its tab\'s title ends in one '
+      + 'row shows the new name without the marks, in full where the panel is wide enough (a longer name wraps there rather '
+      + 'than being cut short), followed by one envelope. Its tab\'s title ends in one '
       + 'envelope and has no crown.',
     unchanged: 'The other conversations\' rows are as before.',
     act: async (d) => {
