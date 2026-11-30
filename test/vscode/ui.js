@@ -4395,7 +4395,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           const record = readRecord();
           const again = /^Renamed\./.test(renamed) ? await act(['--rename', target.id], 'Renamed twice in a day') : '';
           check(!!record && record.by === 'supervisor' && record.steward === front.id && record.title === title
-            && /^Not sent: .*once a day/.test(again),
+            && /^Not done: .*once a day/.test(again),
           'the title is recorded as the supervisor\'s, and a second rename by it the same day is refused', { record, again });
           // Later steps find this conversation's tab by its own title, given back through its panel as the user would.
           if (/^Renamed\./.test(renamed)) {
