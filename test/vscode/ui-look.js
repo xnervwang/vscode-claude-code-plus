@@ -296,10 +296,13 @@ async function thread(d, t) {
   await d.sleep(1200);
   return frame;
 }
+/* Closes a conversation's tab, found by its title. The label is compared without the marks Claude Code Plus puts in it
+   (a supervisor's crown, for one), which would otherwise keep a supervisor's tab open. */
 async function closeTab(d, t) {
-  await d.call(`const t = vscode.window.tabGroups.all.flatMap((g) => g.tabs).find((x) => x.input && x.input.viewType === ${JSON.stringify(PANEL_VIEW)}
-    && x.label && arg.startsWith(x.label.replace(/\u2026$/, '')) && x.label.length >= 12);
-    if (t) await vscode.window.tabGroups.close(t); return !!t;`, t.title);
+  await d.call(`const clean = (l) => String(l || '').replace(new RegExp(arg.mark, 'gu'), '').replace(/[\uFE0E\uFE0F]/g, '').trim().replace(/\u2026$/, '');
+    const t = vscode.window.tabGroups.all.flatMap((g) => g.tabs).find((x) => x.input && x.input.viewType === ${JSON.stringify(PANEL_VIEW)}
+      && clean(x.label).length >= 12 && arg.title.startsWith(clean(x.label)));
+    if (t) await vscode.window.tabGroups.close(t); return !!t;`, { title: t.title, mark: MARK_RE.source });
   await d.sleep(800);
 }
 /* Sends `text` from a conversation's message box. */
@@ -665,9 +668,25 @@ const panelsRunning = (d) => liveRecords(d).filter((r) => r.entrypoint === 'clau
 const mapThread = (d) => d.threads[1];
 const MAP_WORKER = 'c0ffee00-2222-4222-8333-555555555555';
 const MAP_SCHEDULES = [
-  { id: 'c4d5e6f7', cron: '7,27,47 * * * *', prompt: 'Check whether the nightly build has finished, and report the tests that failed.', firedAgo: 7 * 60000 },
-  { id: 'd5e6f7a8', cron: '30 9 * * *', prompt: 'Summarise yesterday\'s merged pull requests for the stand-up.' },
+  { id: 'c4d5e6f7', prompt: 'Check whether the nightly build has finished, and report the tests that failed.' },
+  { id: 'd5e6f7a8', prompt: 'Summarise yesterday\'s merged pull requests for the stand-up.' },
 ];
+/*
+ * When the two prompts fire, chosen from the clock so that neither comes due while the steps run: Claude Code fires a
+ * due prompt of the folder itself, in a conversation of its own choosing, which would change the cards and that
+ * conversation. Cron fields are in the machine's local time, as Claude Code reads them. The 20-minute prompt last fired
+ * 7 minutes ago, in the slot at the start of that minute, so its next slot is 12 to 13 minutes away; the daily one fires
+ * at half past the hour 12 hours from now, and its last time was before the prompt was made.
+ */
+function mapScheduleTimes(now) {
+  const fired = now - 7 * 60000;
+  const slot = new Date(fired).getMinutes() % 20;
+  const daily = new Date(now + 12 * 3600000).getHours();
+  return [
+    { cron: `${slot},${slot + 20},${slot + 40} * * * *`, lastFiredAt: fired },
+    { cron: `30 ${daily} * * *` },
+  ];
+}
 /* Whether `frame` shows the agent map. */
 const mapShown = (frame) => frame.evaluate(() => [...document.querySelectorAll('[role="dialog"] h3')].some((h) => h.textContent.trim() === 'Agent map' && !!h.offsetParent));
 /* Opens the agent map of `frame`'s conversation: with the footer's agents button where there is one, and otherwise with
@@ -720,8 +739,10 @@ const scheduleFile = (d) => path.join(d.profile.folder, '.claude', 'scheduled_ta
 function addSchedules(d, sid) {
   const file = scheduleFile(d);
   const held = JSON.parse(fs.readFileSync(file, 'utf8'));
-  held.tasks = (held.tasks || []).filter((t) => !MAP_SCHEDULES.some((m) => m.id === t.id)).concat(MAP_SCHEDULES.map((m) => ({ id: m.id, cron: m.cron,
-    prompt: m.prompt, createdAt: Date.now() - 3600000, ...(m.firedAgo ? { lastFiredAt: Date.now() - m.firedAgo } : {}), recurring: true,
+  const now = Date.now();
+  const times = mapScheduleTimes(now);
+  held.tasks = (held.tasks || []).filter((t) => !MAP_SCHEDULES.some((m) => m.id === t.id)).concat(MAP_SCHEDULES.map((m, i) => ({ id: m.id,
+    cron: times[i].cron, prompt: m.prompt, createdAt: now - 3600000, ...times[i], recurring: true,
     createdBySessionId: sid, createdInProject: d.profile.folder })));
   fs.writeFileSync(file, JSON.stringify(held, null, 2));
 }
@@ -2218,9 +2239,10 @@ const STEPS = [
       await d.away();
       return d.editor();
     },
+    /* The supervisor steps opened all three threads' tabs, the lead's too. */
     undo: async (d) => {
       try { fs.unlinkSync(stewardsFile(d)); } catch (_) { /* gone */ }
-      for (const t of d.threads.slice(1)) await closeTab(d, t);
+      for (const t of d.threads) await closeTab(d, t);
       await d.exec('workbench.action.closePanel').catch(() => {});
       await d.sleep(800);
     },
@@ -2892,7 +2914,9 @@ const STEPS = [
     expect: 'The same close-up of the footer once the worker and the command have both ended and the conversation has '
       + 'answered the notices of their ends. The agents button counts neither: it reads "0 agents" (the helper of an earlier '
       + 'step has finished), and its dot is grey, not green.',
-    unchanged: 'The conversation is as before, with the answers to those notices at its end.',
+    unchanged: 'The conversation is as before, with the answers to those notices at its end. The first line of the answer to '
+      + 'Claude Code\'s notice that the background command completed says that turn took a few seconds, not the time since '
+      + 'the message before it.',
     act: async (d) => {
       const frame = await live(d);
       const due = (d.workStarted || Date.now()) + 150000 - Date.now();
@@ -3549,7 +3573,7 @@ const STEPS = [
     expect: 'The same map once the conversation has two scheduled prompts: a section headed SCHEDULED PROMPTS, count badge '
       + '"2", after DETACHED COMMANDS where there is one. Each card has a grey dot (nothing runs before its '
       + 'prompt is due), the start of its prompt as its title, cut with an ellipsis, and a second line saying when it fires and when '
-      + 'it last fired: "every 20 min . last fired 7 min ago" and "daily at 9:30 . never fired". Behind the map, the footer\'s '
+      + 'it last fired: "every 20 min . last fired 7 min ago" and "daily at H:30 . never fired", where H is an hour of the day. Behind the map, the footer\'s '
       + 'background work button still has its text, not only an icon and a dot: with this many kinds it names the first two and '
       + 'adds up the rest, as in "1 detached . 2 timers . 3 more" (with middle dots).',
     unchanged: 'The conversation behind the map is as before.',
