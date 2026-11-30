@@ -3539,15 +3539,15 @@ console.log('\none live stylesheet, several windows');
   const onByDefault = /var\(--cce-edge,\s*1\)/.test(webview.SCRIPT);
   const notInSheet = !webview.liveCss({ enabled: true, userEdge: true }).includes('--cce-edge');
   const offWhenAsked = webview.liveCss({ enabled: true, userEdge: false }).includes('--cce-edge:0');
-  /* Your own messages have a faint fill of the theme's blue, as strong as a supervisor message's purple. The bar's switch
-     turns it on and off, and high-contrast themes have none. */
+  /* Your own messages have a fill of the theme's blue that reads as blue, more opaque than a supervisor message's purple
+     because it lies over the panel's grey box. The bar's switch turns it on and off, and high-contrast themes have none. */
   const sup = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '97-supervisor-rows.js'), 'utf8');
   const purple = [/SUP_ROW \+ '\{border-left:3px solid #c084fc !important;padding-left:8px !important;background:rgba\(192,132,252,\.10\) !important;box-shadow:none !important;\}'/.test(sup),
     /'body\.vscode-light ' \+ SUP_ROW \+ '\{border-left-color:#7c3aed !important;background:rgba\(124,58,237,\.06\) !important;\}'/.test(sup)];
   const fill = (a) => `rgb(from var(--vscode-charts-blue, #3794ff) r g b / calc(${a} * var(--cce-edge, 1) * var(--cce-on, 1)))`;
-  const filled = webview.SCRIPT.includes(fill('0.1')) && webview.SCRIPT.includes(fill('0.06'))
+  const filled = webview.SCRIPT.includes(fill('0.18')) && webview.SCRIPT.includes(fill('0.12'))
     && webview.SCRIPT.includes('body.vscode-high-contrast [class*=\\"userMessage_\\"],body.vscode-high-contrast-light [class*=\\"userMessage_\\"]{box-shadow:none !important;}');
-  if (filled && purple.every(Boolean)) ok('your own messages have a faint fill of the theme\'s blue, as strong as a supervisor message\'s purple; the bar\'s switch turns it on and off, and high-contrast themes have none');
+  if (filled && purple.every(Boolean)) ok('your own messages have a fill of the theme\'s blue, more opaque than a supervisor message\'s purple, which lies on no grey box; the bar\'s switch turns it on and off, and high-contrast themes have none');
   else bad(`the fill of your own messages: ${JSON.stringify({ filled, purple })}`);
   if (edge && onByDefault && notInSheet && offWhenAsked) {
     ok('the bar is in the injected script and defaults to on, so an older build cannot drop it');

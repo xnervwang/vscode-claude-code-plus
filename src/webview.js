@@ -124,10 +124,11 @@ const STAMP_CSS = `[${ATTR}]::before{content:attr(${ATTR});display:inline-block;
  *
  * The panel does tell your messages apart already, with a one pixel border and a background from theme variables, and in
  * most themes both land within a shade of the editor's own background, so a question and the reply to it read as one
- * stream. A bar and a faint fill in the theme's blue make that distinction easier to see. The fill has the opacity of
- * the purple fill on a supervisor's message (src/page/97-supervisor-rows.js), so the two kinds of message differ only
- * in hue. It is an inset shadow drawn over the panel's own background, so with the switch off nothing the panel sets is
- * replaced.
+ * stream. A bar and a fill in the theme's blue make that distinction easier to see. The fill is meant to look about as
+ * strong as the purple fill on a supervisor's message (src/page/97-supervisor-rows.js), and is more opaque than it,
+ * since it lies over the panel's own grey box rather than the conversation's background, which at the same opacity
+ * left it reading as grey. It is an inset shadow drawn over the panel's own background, so with the switch off nothing
+ * the panel sets is replaced.
  *
  * It lives here because the live stylesheet is a single file shared by every window, and the rule kept appearing and
  * disappearing: a window still running an older build of this extension overwrites that file without knowing the rule
@@ -142,8 +143,8 @@ const EDGE_CSS = `${USER_SELECTOR}{`
   + 'border-left:calc(3px * var(--cce-edge, 1) * var(--cce-on, 1)) solid '
   + 'var(--vscode-focusBorder, var(--vscode-textLink-foreground)) !important;'
   + 'padding-left:calc(6px + 2px * var(--cce-edge, 1) * var(--cce-on, 1)) !important;'
-  + `${USER_FILL(0.10)}}`
-  + `body.vscode-light ${USER_SELECTOR}{${USER_FILL(0.06)}}`
+  + `${USER_FILL(0.18)}}`
+  + `body.vscode-light ${USER_SELECTOR}{${USER_FILL(0.12)}}`
   + `body.vscode-high-contrast ${USER_SELECTOR},body.vscode-high-contrast-light ${USER_SELECTOR}{box-shadow:none !important;}`;
 
 /* The tab icons' green and red (src/tabdot.js) for the dot on the footer's agents button and for every dot in the agent map it opens, whose

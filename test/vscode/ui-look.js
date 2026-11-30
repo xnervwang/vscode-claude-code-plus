@@ -787,7 +787,7 @@ const STEPS = [
     name: 'conversation', features: ['timestamps', 'reply-figures', 'user-messages', 'navigation', 'self-check', 'dot-background'],
     expect: 'A conversation in an editor tab with its tool rows shown (rows headed Bash, Read, Edit, Write and the like, with IN '
       + 'and OUT boxes). Each of your own messages starts with a date and time and appears in a box with a blue bar down '
-      + 'its left edge. The box has a faint blue tint, and the text is easy to read against it. Every row of a reply starts with a small grey date and time: a thinking row, a text row, and each tool row, where '
+      + 'its left edge. The box is filled with a blue that reads plainly as blue, not grey, and about as strong as the purple fill of a supervisor\'s message; the text is easy to read against it. Every row of a reply starts with a small grey date and time: a thinking row, a text row, and each tool row, where '
       + 'the time is the tool\'s start and end joined by an arrow, on a line of its own above the tool\'s name. The first row of '
       + 'each reply also shows, after its time, how long the turn had taken, the model and its effort (for example "22s . '
       + 'opus-5-5 xhigh"). A narrow column of buttons runs down the right edge and covers no letters. No warning banner from '
@@ -1199,13 +1199,13 @@ const STEPS = [
   {
     name: 'off-user-edge', features: ['user-messages'], ...off('claudeCodePlus.userMessageEdge'),
     expect: 'The footer counts the detached command again. Your own messages no longer have the blue bar down their left '
-      + 'edge or the faint blue tint; the boxes are otherwise unchanged and their text does not shift oddly.',
+      + 'edge or the blue fill; the boxes are otherwise unchanged and their text does not shift oddly.',
     unchanged: 'The replies and tool rows are as in the first picture of this conversation.',
     area: async (d) => { await demoAt(d, CSV); return d.editor(); },
   },
   {
     name: 'user-color', features: ['user-messages'],
-    expect: 'Your messages have their bar and faint blue tint back. Their text is now light green and still easy to read on the '
+    expect: 'Your messages have their bar and blue fill back. Their text is now light green and still easy to read on the '
       + 'tint. Replies keep their usual colors.',
     unchanged: 'The same messages and rows in the same place.',
     act: async (d) => { await setting(d, 'claudeCodePlus.userMessageColor', '#90EE90'); await d.sleep(2000); await demoAt(d, CSV); return d.editor(); },
@@ -3242,7 +3242,7 @@ const STEPS = [
     name: 'light-conversation', features: ['light-theme', 'timestamps', 'reply-figures', 'navigation', 'footer-buttons', 'user-messages'],
     expect: 'The whole window in a light theme, with the demo conversation and its tool rows. All text is dark on a light '
       + 'background and readable, including this extension\'s own parts: the times and figures on the rows, the bar beside '
-      + 'your messages and the faint blue tint over them, the column of buttons on the right edge and the footer\'s buttons. Nothing is light text on a light '
+      + 'your messages and the blue fill over them, plainly blue on the light background, the column of buttons on the right edge and the footer\'s buttons. Nothing is light text on a light '
       + 'background, and no dark box or strip is left over from the dark theme.',
     unchanged: 'The same conversation, scrolled to the same place as the first picture of it.',
     act: async (d) => {
@@ -3403,6 +3403,20 @@ const STEPS = [
     unchanged: 'The editor is as before.',
     /* The demo conversation in front, the one with a plan; the previous step left another conversation there. */
     act: async (d) => { await demoAt(d, ''); await d.exec('workbench.view.extension.agentPlus'); await d.sleep(1500); await d.away(); return d.sidebar(); },
+    undo: async (d) => { await theme(d, 'Default Dark Modern'); await d.sleep(2000); },
+  },
+  {
+    name: 'high-contrast-conversation', features: ['user-messages', 'timestamps'],
+    expect: 'The demo conversation in the dark High Contrast theme. Your messages keep the bar down their left edge, plainly '
+      + 'visible, and have no fill of their own: their box is the theme\'s, outlined as the theme draws it. All text, the times '
+      + 'and figures on the rows included, is readable against the black background.',
+    unchanged: 'The tab bar has the same tabs as before.',
+    act: async (d) => {
+      await theme(d, 'Default High Contrast');
+      await d.sleep(2500);
+      await demoAt(d, CSV);
+      return d.body();
+    },
     undo: async (d) => { await theme(d, 'Default Dark Modern'); await d.sleep(2000); },
   },
 
