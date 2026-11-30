@@ -2266,15 +2266,17 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       };
       const foreignMark = `CLAUDE_CODE_SESSION_ID=${tab0.id}`;
       const foreignPids = () => fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x)).filter((x) => {
-        try { return fs.readFileSync(`/proc/${x}/comm`, 'utf8').trim() === 'idle-helper' && fs.readFileSync(`/proc/${x}/environ`, 'utf8').split('\0').includes(foreignMark); } catch (_) { return false; }
+        try {
+          return fs.readFileSync(`/proc/${x}/cmdline`, 'utf8').includes('idle-helper.pl') && fs.readFileSync(`/proc/${x}/environ`, 'utf8').split('\0').includes(foreignMark);
+        } catch (_) { return false; }
       }).map(Number);
-      // sleep under a name that no command of the fake model contains.
-      const helper = path.join(profile.folder, 'idle-helper');
-      fs.copyFileSync(require('child_process').execFileSync('sh', ['-c', 'command -v sleep'], { encoding: 'utf8' }).trim(), helper);
-      fs.chmodSync(helper, 0o755);
-      require('child_process').spawnSync('sh', ['-c', 'setsid ./idle-helper 600 < /dev/null > /dev/null 2>&1 &'],
-        { env: Object.assign({}, env, { CLAUDE_CODE_SESSION_ID: tab0.id }), cwd: profile.folder, stdio: 'ignore' });
-      check(!!await until(() => foreignPids().length === 1, 5000, 200), 'a program no command of the conversation names runs in its name', foreignPids());
+      // A script whose name no command of the fake model contains, left by setsid from a shell that exits at once.
+      const helper = path.join(profile.folder, 'idle-helper.pl');
+      fs.writeFileSync(helper, 'sleep 600;\n');
+      const started = require('child_process').spawnSync('sh', ['-c', 'setsid perl "$0" < /dev/null > /dev/null 2>&1 &', helper],
+        { env: Object.assign({}, env, { CLAUDE_CODE_SESSION_ID: tab0.id }), cwd: profile.folder, encoding: 'utf8' });
+      check(!!await until(() => foreignPids().length === 1, 10000, 200), 'a program no command of the conversation names runs in its name',
+        { pids: foreignPids(), status: started.status, error: String(started.error || ''), stderr: started.stderr });
       const before = model.seen.length;
       await conv.locator('[contenteditable][role="textbox"]').first().click();
       await page.keyboard.type(`Please ${ASK_TO_DETACH}.`);
