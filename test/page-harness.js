@@ -69,7 +69,7 @@ const SETUP = String.raw`
   /* The extension's side of the revisions (extension.js): an ask from the page is answered with the revision image's
      two numbers, its width moved by a flip as the extension moves it when it rewrites the live stylesheet, and a
      telling carries them too. With unanswered the asks go nowhere. The page's other messages are dropped. */
-  var PROBES = { asks: 0, fetches: 0, svgImages: 0 };
+  var PROBES = { asks: 0, fetches: 0, svgImages: 0, cssLoads: 0 };
   var revMessage = function(){
     return { type: 'cce_style_rev', w: window.__cceTestRev || 1, h: (CFG.efforts && CFG.efforts.height) || 7 };
   };
@@ -85,6 +85,10 @@ const SETUP = String.raw`
        SVG image. */
     var realFetch = window.fetch;
     window.fetch = function(){ PROBES.fetches++; return realFetch.apply(this, arguments); };
+    /* Each load of the live stylesheet, which the page starts by setting a link's address. */
+    var href = Object.getOwnPropertyDescriptor(HTMLLinkElement.prototype, 'href');
+    Object.defineProperty(HTMLLinkElement.prototype, 'href', { configurable: true, enumerable: href.enumerable, get: href.get,
+      set: function(v){ if (String(v).indexOf('claude-code-extras.css') >= 0) PROBES.cssLoads++; href.set.call(this, v); } });
     var src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
     Object.defineProperty(HTMLImageElement.prototype, 'src', { configurable: true, enumerable: src.enumerable, get: src.get,
       set: function(v){ if (/\.svg(\?|$)|^data:image\/svg/i.test(String(v))) PROBES.svgImages++; src.set.call(this, v); } });
@@ -381,7 +385,7 @@ const PHASES = String.raw`
       b = snap(); mut.on = false;
       R.idleSweeps = b.n - a.n;
       R.idleChild = mut.child; R.idleAttr = mut.attr; R.idleChars = mut.chars; R.idleText = b.text - a.text;
-      R.asks = PROBES.asks; R.fetches = PROBES.fetches; R.svgImages = PROBES.svgImages;
+      R.asks = PROBES.asks; R.fetches = PROBES.fetches; R.svgImages = PROBES.svgImages; R.cssLoads = PROBES.cssLoads;
       // The page's own observers; the harness's, the one that watches attributes, is left out.
       R.observed = OBSERVED.filter(function(o){ return !o.attributes; });
       var clock = document.querySelector('[data-cce-toolclock]');

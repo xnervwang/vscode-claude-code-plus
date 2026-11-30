@@ -466,6 +466,9 @@ function start(context, log, renamed, handing = false) {
     } catch (e) { log.appendLine('revision answer: ' + e.message); }
   };
   context.subscriptions.push({ dispose: () => { revWatch.dispose(); delete globalThis.__cceStyleRevAskHook; } });
+  /* Panels restored with the window can start, and ask, before this extension is running to answer; they are told once
+     the first write is done. */
+  let revsToldOnce = false;
   const writeLiveNow = () => {
     if (removed() || uninstalling() || replaced()) { revWatch.watch([]); return; }
     liveAfterScan = false;
@@ -475,6 +478,7 @@ function start(context, log, renamed, handing = false) {
       revWatch.watch(dirs.map((dir) => path.dirname(webview.liveFiles(dir).rev)).filter((d) => fs.existsSync(d)));
       for (const dir of dirs) webview.writeLive(dir, opts);
       liveFails = 0;
+      if (!revsToldOnce) { revsToldOnce = true; tellAllRevs(); }
     } catch (e) {
       log.appendLine('live refresh failed: ' + e.message);
       if (!liveAgain && ++liveFails <= 5) liveAgain = setTimeout(() => { liveAgain = 0; writeLiveNow(); }, 1000);

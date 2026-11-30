@@ -210,9 +210,11 @@
     asked = true;
     askSoon(ASK_GAP_MS - (Date.now() - sentAt));
   };
+  /* The first revision heard loads the stylesheet again as well: the one loaded at the start may be older than it, and
+     a panel is told only of changes that are for it, so nothing else would bring the newer one. */
   var heardRevs = function(w, h){
     revsHeard++;
-    if (w > 0 && w !== lastRev) { var first = lastRev === -1; lastRev = w; if (!first) reloadCss(); }
+    if (w > 0 && w !== lastRev) { lastRev = w; reloadCss(); }
     if (h > 0) { try { effortProbe(h); } catch (e) { /* the next message brings it again */ } }
   };
   try {

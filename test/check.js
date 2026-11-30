@@ -367,6 +367,13 @@ console.log('\nwhat the page costs, in a browser');
         idleMs: 9000, efforts: { sid: '00000000-0000-4000-8000-00000000abcd', css: '#cce-effort{--cce-effort:""}\n' } },
         opts));
       const quiet = probeRate({}), told = probeRate({ nudges: [2000, 2100, 2300, 6000] });
+      /* The stylesheet loaded at the start may be older than the first revision the panel hears, which comes from an
+         ask the extension may not have been running to answer; that revision loads it again, and a later telling of the
+         same revision does not. */
+      const late = probeRate({ unanswered: true, nudges: [2000, 2100, 6000] });
+      if (!quiet.error && !late.error && quiet.cssLoads === 2 && late.cssLoads === 2) {
+        ok('the first revision a panel hears loads the stylesheet again, also when its own ask went unanswered, and the same revision told again does not');
+      } else bad('stylesheet loads around the first revision heard: ' + (quiet.error || late.error || JSON.stringify({ answered: quiet.cssLoads, unanswered: late.cssLoads })));
       if (!quiet.error && !told.error && quiet.asks >= 1 && quiet.asks <= 2 && told.asks === quiet.asks
           && quiet.fetches + told.fetches === 0 && quiet.svgImages + told.svgImages === 0) {
         ok(`a panel asks the extension for the revisions when it starts and not when told them, and never fetches or decodes an image for them `
@@ -17152,6 +17159,13 @@ const repo = path.join(__dirname, '..');
      efforts did. The files are replaced by a rename, as src/webview.js writes them, which a watch on a file itself would
      lose. */
   console.log('\nthe revision image\'s watch tells this window\'s panels');
+  {
+    /* Panels restored with the window ask before this extension runs, so it tells them all once its first write is done. */
+    const extText = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
+    const write = (/const writeLiveNow = \(\) => \{[\s\S]*?\n  \};/.exec(extText) || [''])[0];
+    eq(/for \(const dir of dirs\) webview\.writeLive\(dir, opts\);\s*liveFails = 0;\s*if \(!revsToldOnce\) \{ revsToldOnce = true; tellAllRevs\(\); \}/.test(write), true,
+      'the first write of the live stylesheet in a window tells every panel the revisions, for the asks made before the extension ran');
+  }
   {
     const rw = require('../src/rev-watch');
     const wv = require('../src/webview');
