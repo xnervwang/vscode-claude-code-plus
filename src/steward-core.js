@@ -63,6 +63,26 @@ function deliverTo(core, key, text) {
 }
 
 /*
+ * Asks Agent Plus's rename() to give another agent's conversation `key` the title `title`, saying who asks for it:
+ * how.by is user (a rename the user asked for, checked by the window) or supervisor, with that supervisor's id in
+ * how.steward. Agent Plus passes it to the extension showing that conversation, which records it. Resolves to
+ * { outcome, reason }, submitted when Agent Plus says done and otherwise its reason as given, and never rejects.
+ */
+const RENAME_UPDATE = 'Agent Plus in this window is too old to rename another agent\'s conversation; update Agent Plus';
+function renameIn(core, key, title, how = {}) {
+  const p = keys.isOther(key) ? keys.parse(key) : null;
+  if (!p) return Promise.resolve({ outcome: 'refused', reason: 'the key names no other agent\'s conversation' });
+  if (!(core && Array.isArray(core.features) && core.features.includes('rename') && typeof core.rename === 'function')) {
+    return Promise.resolve({ outcome: 'refused', reason: RENAME_UPDATE });
+  }
+  const by = how.by === 'user' ? 'user' : 'supervisor';
+  return Promise.resolve().then(() => core.rename({ sourceId: p.sourceId, sessionId: p.sessionId, title, by, steward: by === 'supervisor' ? String(how.steward || '') : '' }))
+    .then((r) => (r && r.outcome === 'done' ? { outcome: 'submitted', reason: '' }
+      : { outcome: r && r.outcome === 'failed' ? 'failed' : 'refused', reason: (r && typeof r.reason === 'string' && r.reason) || 'Agent Plus did not rename it' }),
+    (e) => ({ outcome: 'notReceived', reason: String((e && e.message) || e).slice(0, 200) }));
+}
+
+/*
  * Gives Agent Plus's answerDraft() `text`, a supervisor's suggested answer for the question on plan row `row` in
  * conversation `key`; `from` is the supervisor's title. For a Claude Code conversation, the source id passed is this
  * extension's own. Resolves to { outcome, reason } with Agent Plus's outcome as given, and never rejects.
@@ -122,4 +142,4 @@ function archiveIn(core, ids) {
     }), (e) => each('refused', String((e && e.message) || e).slice(0, 200)));
 }
 
-module.exports = { ready, others, planPathOf, deliverTo, draftIn, archiveIn, link, FEATURES, UPDATE, ARCHIVE_MAX, ARCHIVE_UPDATE, DRAFT_UPDATE };
+module.exports = { renameIn, RENAME_UPDATE, ready, others, planPathOf, deliverTo, draftIn, archiveIn, link, FEATURES, UPDATE, ARCHIVE_MAX, ARCHIVE_UPDATE, DRAFT_UPDATE };
