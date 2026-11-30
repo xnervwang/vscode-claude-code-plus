@@ -3550,6 +3550,16 @@ console.log('\none live stylesheet, several windows');
     && webview.SCRIPT.includes('body.vscode-high-contrast [class*=\\"userMessage_\\"],body.vscode-high-contrast-light [class*=\\"userMessage_\\"]{box-shadow:none !important;}');
   if (filled && purple.every(Boolean)) ok('your own messages have a fill of the theme\'s blue, more opaque than the purple of a supervisor\'s message; the bar\'s switch turns it on and off, and high-contrast themes have none');
   else bad(`the fill of your own messages: ${JSON.stringify({ filled, purple })}`);
+  /* The times and figures on the rows are fainter than the text, except in the High Contrast themes, where the panel
+     already draws rows such as Thinking in a dimmer colour. Both the injected script and the live stylesheet carry it. */
+  {
+    const hc = /body\.vscode-high-contrast \[([\w-]+)\]::before,body\.vscode-high-contrast-light \[\1\]::before\{opacity:1;\}/;
+    const sheet = webview.liveCss({ enabled: true });
+    const faint = /\]::before\{content:attr\([\w-]+\);[^}]*opacity:\.6;/;
+    if (hc.test(sheet) && faint.test(sheet) && hc.test(webview.SCRIPT.replace(/\\"/g, '"'))) {
+      ok('the times and figures on the rows are drawn fainter than the text, but at full strength in the High Contrast themes');
+    } else bad(`the stamp in High Contrast: ${JSON.stringify({ sheet: hc.test(sheet), faint: faint.test(sheet), script: hc.test(webview.SCRIPT) })}`);
+  }
   if (edge && onByDefault && notInSheet && offWhenAsked) {
     ok('the bar is in the injected script and defaults to on, so an older build cannot drop it');
   } else {

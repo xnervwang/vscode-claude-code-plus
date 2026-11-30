@@ -124,11 +124,15 @@ const USER_SELECTOR = '[class*="userMessage_"]';
  *
  * Its size is the panel's text size, the one its body is set in, rather than the size of the element it goes on: on a
  * reply that starts with a heading, that element is the heading.
+ *
+ * It is drawn fainter than the text it stands on, except in the High Contrast themes: there the panel already draws some
+ * rows, such as Thinking, in a dimmer colour, and the stamp dimmed on top of that fell to about 3.4:1 on black.
  */
 const STAMP_CSS = `[${ATTR}]::before{content:attr(${ATTR});display:inline-block;margin-inline-end:.7em;`
   + 'unicode-bidi:isolate;vertical-align:baseline;font-family:var(--vscode-editor-font-family,monospace);'
   + 'font-size:calc(var(--vscode-chat-font-size, 13px) * .8);font-weight:normal;font-style:normal;opacity:.6;white-space:normal;'
-  + 'overflow-wrap:anywhere;}';
+  + 'overflow-wrap:anywhere;}'
+  + `body.vscode-high-contrast [${ATTR}]::before,body.vscode-high-contrast-light [${ATTR}]::before{opacity:1;}`;
 
 /*
  * A bar down the left edge of what you said - carried by the injected script rather than by the live stylesheet.
