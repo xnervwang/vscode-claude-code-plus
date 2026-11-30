@@ -39,10 +39,11 @@ const LANDING_MS = 60000;
 const clean = (raw) => titleMarks.withoutMarks(String(raw || '').replace(/\s+/g, ' ').trim()).replace(/\s+/g, ' ').trim();
 const clock = (ms) => new Date(ms).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
 
-/* Why a conversation or a supervisor may not give `title`, or ''. */
+/* Why a conversation or a supervisor may not give `title`, or ''. The reasons here are worded as the shared scripts word
+   theirs (Agent Plus docs/protocol.md), so a refusal reads the same whichever side made it. */
 function tooWide(title) {
   const w = textWidth.width(title);
-  return w > MAX_WIDTH ? `the title is ${w} wide and at most ${MAX_WIDTH} is allowed, where a Chinese, Japanese or Korean `
+  return w > MAX_WIDTH ? `the title is ${w} wide and the limit is ${MAX_WIDTH}, where a Chinese, Japanese or Korean `
     + `character counts 2; shorten it to ${MAX_WIDTH} or less` : '';
 }
 
@@ -58,7 +59,7 @@ function refusal(rec, { asked = false, now = Date.now() } = {}) {
   }
   if ((rec.by === 'self' || rec.by === 'supervisor') && Number(rec.at) > 0 && now - Number(rec.at) < DAY_MS) {
     return `it was renamed by ${rec.by === 'self' ? 'itself' : 'a supervisor'} at ${clock(Number(rec.at))}, and is renamed `
-      + `at most once a day; the next rename can be after ${clock(Number(rec.at) + DAY_MS)}`;
+      + `at most once a day; the next rename can come after ${clock(Number(rec.at) + DAY_MS)}`;
   }
   return '';
 }
