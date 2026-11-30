@@ -3547,13 +3547,18 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         'a request for a conversation whose transcript does not have the command that asked is refused, and its title stays',
         { said: forged, titles: customTitles(shut) });
 
-      const SHUT_TITLE = 'Nightly export waits on the vacuum lock';
+      const SHUT_TITLE = 'Export waits on the vacuum lock';
       const said = await ask(shut, SHUT_TITLE);
       const relisted = await until(async () => { const r = await slRowsOf(shut.id); return r.length && r.every((x) => x.title === SHUT_TITLE) && r; }, 15000, 500);
       check(/^Renamed: /.test(said) && customTitles(shut).includes(SHUT_TITLE) && !!relisted
         && !(await claudeTabs()).some((x) => titled(x.label, shut.title) || titled(x.label, SHUT_TITLE)),
         'a conversation no process has open asks for a title with retitle.py: the title is written into its transcript, its row shows it, the script says it was renamed, and nothing is opened',
         { said, titles: customTitles(shut), rows: await slRowsOf(shut.id), tabs: await claudeTabs() });
+      const shutRecord = (() => { try { return JSON.parse(fs.readFileSync(path.join(dataDir, shut.id + '.title.json'), 'utf8')); } catch (_) { return null; } })();
+      const WIDE = 'Nightly export waits on the vacuum lock again';
+      const wide = await ask(shown, WIDE);
+      check(!!shutRecord && shutRecord.by === 'self' && shutRecord.title === SHUT_TITLE && /^Not renamed: .*45 wide/.test(wide) && !customTitles(shown).includes(WIDE),
+        'its title is recorded as its own, and a title wider than 32 is refused rather than cut', { record: shutRecord, said: wide });
 
       const SHOWN_TITLE = 'Open tickets per team';
       const shownTab = async () => (await claudeTabs()).find((x) => titled(x.label, shown.title) || titled(x.label, SHOWN_TITLE));
@@ -4383,8 +4388,19 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             try { return fs.readFileSync(transcriptOf(target), 'utf8').includes(`"customTitle":"${title}"`); } catch (_) { return false; }
           }, 20000, 500) : false;
           check(/^Renamed\./.test(renamed) && !!titled2, 'the supervisor renames a conversation it manages, and Claude Code records the title', { renamed });
-          // Later steps find this conversation's tab by its own title.
-          if (/^Renamed\./.test(renamed)) await act(['--rename', target.id], target.title);
+          /* Who gave the title is recorded beside the conversation's plan (src/title-record.js), and a supervisor renames
+             a conversation at most once a day. */
+          const titleFile = path.join(dataDir, target.id + '.title.json');
+          const readRecord = () => { try { return JSON.parse(fs.readFileSync(titleFile, 'utf8')); } catch (_) { return null; } };
+          const record = readRecord();
+          const again = /^Renamed\./.test(renamed) ? await act(['--rename', target.id], 'Renamed twice in a day') : '';
+          check(!!record && record.by === 'supervisor' && record.steward === front.id && record.title === title
+            && /^Not sent: .*once a day/.test(again),
+          'the title is recorded as the supervisor\'s, and a second rename by it the same day is refused', { record, again });
+          // Later steps find this conversation's tab by its own title, given back through its panel as the user would.
+          if (/^Renamed\./.test(renamed)) {
+            await call('const r = globalThis.__cceRename(arg.id, arg.title); if (r) await r; return !!r;', { id: target.id, title: target.title });
+          }
 
           /* The managed conversation, in a tab behind the supervisor's, as the Supervisor panel's row shows it: a filled green
              dot while a turn runs, an envelope once its reply has landed unread, a red dot while it waits for permission,
