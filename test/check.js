@@ -9997,23 +9997,28 @@ console.log('\nthe Supervisor panel');
       const words = forms.map((l) => st.withoutFrom(l + '\nList the scripts.'));
       const noticeForms = ['Supervisor notice from Claude Code Plus, not a message from the user.', 'Steward notice from Claude Code Plus, not a message from the user.',
         'steward notice from claude code plus, not a message from the user.', 'SUPERVISOR NOTICE FROM CLAUDE CODE PLUS'];
-      const notNotices = ['The Supervisor notice from Claude Code Plus said so.', 'Supervisor notice', 'Steward notes from Claude Code Plus'];
+      const ocNotice = 'Supervisor notice from OpenCode Agent Plus, not a message from the user. Conversations you manage changed:';
+      const notNotices = ['The Supervisor notice from Claude Code Plus said so.', 'Supervisor notice', 'Steward notes from Claude Code Plus',
+        'Supervisor notice from OpenCode Plus, not a message from the user.'];
       const tdir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-forms-'));
       const at = (m) => new Date(Date.UTC(2026, 10, 21, 10, m)).toISOString();
       const row = (m, text) => ({ type: 'user', timestamp: at(m), message: { role: 'user', content: text } });
       const callRow = (m, id) => ({ type: 'assistant', timestamp: at(m), message: { role: 'assistant', content: [{ type: 'tool_use', id, name: 'Bash', input: { command: 'x' } }] } });
       const file = path.join(tdir, `${S(8)}.jsonl`);
       fs.writeFileSync(file, [row(0, 'Take the docs one.'), row(1, noticeForms[0]), callRow(2, 'toolu_new'), row(3, noticeForms[1]), callRow(4, 'toolu_old'),
-        row(5, noticeForms[2]), callRow(6, 'toolu_lower')].map((r) => JSON.stringify(r)).join('\n') + '\n');
+        row(5, noticeForms[2]), callRow(6, 'toolu_lower'), row(7, ocNotice), callRow(8, 'toolu_oc')].map((r) => JSON.stringify(r)).join('\n') + '\n');
       const why = ['toolu_new', 'toolu_old', 'toolu_lower'].map((id) => relay.typedBefore(file, id, tdir));
+      const ocWhy = relay.typedBefore(file, 'toolu_oc', tdir);
       const last = relay.lastUserAt(file);
       if (senders.every((x) => x && x.steward === S(1) && x.title === 'Docs') && words.every((w) => w === 'List the scripts.')
           && st.titleOfWords(forms[1] + '\nList the scripts.') === 'List the scripts.'
           && noticeForms.every((t) => st.isNotice(t)) && !notNotices.some((t) => st.isNotice(t))
-          && why.every((w) => w === 'it is a supervisor notice from Claude Code Plus') && last === Date.parse(at(0))) {
+          && why.every((w) => w === 'it is a supervisor notice from Claude Code Plus') && last === Date.parse(at(0))
+          && st.isNotice(ocNotice) && st.noticeFrom(ocNotice) === 'OpenCode Agent Plus' && st.noticeFrom('Take the docs one.') === ''
+          && ocWhy === 'it is a supervisor notice from OpenCode Agent Plus') {
         ok('the line before a supervisor\'s message and a notice\'s opening are read in both wordings, "supervisor" and "steward", in upper or lower case; '
-          + 'a notice in either wording is not taken for the user\'s words');
-      } else bad(`reading both wordings gave ${JSON.stringify({ senders, words, why, last, notices: noticeForms.map((t) => st.isNotice(t)), not: notNotices.map((t) => st.isNotice(t)) })}`);
+          + 'a notice in either wording, or one OpenCode Agent Plus sends under its own name, is not taken for the user\'s words');
+      } else bad(`reading both wordings gave ${JSON.stringify({ senders, words, why, ocWhy, last, notices: noticeForms.map((t) => st.isNotice(t)), not: notNotices.map((t) => st.isNotice(t)) })}`);
       fs.rmSync(tdir, { recursive: true, force: true });
     }
     const sockDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-sk-'));

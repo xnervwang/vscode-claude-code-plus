@@ -571,8 +571,14 @@ const textHash = (text) => crypto.createHash('sha256').update(String(text || '')
 
 /* Notices from earlier builds begin with "Steward notice". */
 const NOTICE_HEAD = 'Supervisor notice from Claude Code Plus';
-const NOTICE = /^(?:Supervisor|Steward) notice from Claude Code Plus/i;
+/* OpenCode Agent Plus sends its own supervisor notices into the lead's conversation, under its own name. */
+const NOTICE = /^(?:Supervisor|Steward) notice from (Claude Code Plus|OpenCode Agent Plus)/i;
 const isNotice = (text) => NOTICE.test(String(text || ''));
+/** The extension a notice says it is from, or '' when `text` is not a notice. */
+const noticeFrom = (text) => {
+  const m = NOTICE.exec(String(text || ''));
+  return !m ? '' : /^opencode/i.test(m[1]) ? 'OpenCode Agent Plus' : 'Claude Code Plus';
+};
 
 /*
  * The notices a supervisor is sent when one of its conversations stops: a turn that ended, or a conversation that started
@@ -691,5 +697,5 @@ function post(address, text, { from = 'claude-code-plus', timeoutMs = POST_TIMEO
 }
 
 module.exports = { read, state, former, forget, update, takeLead, transfer, setManaged, rename, migrate, newer, settle, entriesOf, isSteward, manages, stewardsOf, byUser, changes,
-  noticeText, post, setLiveness, onLeadChange, NOTICE_HEAD, isNotice, fromLine, senderOf, withFrom, withoutFrom, titleOfWords, textHash, FILE,
+  noticeText, post, setLiveness, onLeadChange, NOTICE_HEAD, isNotice, noticeFrom, fromLine, senderOf, withFrom, withoutFrom, titleOfWords, textHash, FILE,
   VERSION, MAX_MANAGED, HAND_OVER_MS, TICKET_MS };
