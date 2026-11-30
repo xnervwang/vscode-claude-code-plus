@@ -2466,8 +2466,9 @@ console.log('\nbackground sessions');
      it is a light dim instead, and on a dark theme Claude Code's own is kept. */
   {
     const frag = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '82-scheduled-tasks.js'), 'utf8');
-    const rules = (frag.match(/\[class\*="overlay_"\]:has\(' \+ MAP_BOX \+ '\)\{--app-modal-background:[^}]*\}/g) || []);
-    const light = /':is\(body\.vscode-light,body\.vscode-high-contrast-light\) \[class\*="overlay_"\]:has\(' \+ MAP_BOX \+ '\)\{--app-modal-background:rgba\(0,0,0,\.(\d+)\)\}'/.exec(frag);
+    const rules = (frag.match(/\[class\*="overlay_"\]:has\([^)]*\)\{--app-modal-background:[^}]*\}/g) || []);
+    /* One :has() only: a selector with one inside another is invalid, and the browser drops the whole rule. */
+    const light = /':is\(body\.vscode-light,body\.vscode-high-contrast-light\) \[class\*="overlay_"\]:has\(\[data-cce-map-me\]\)\{--app-modal-background:rgba\(0,0,0,\.(\d+)\)\}'/.exec(frag);
     if (rules.length === 1 && light && Number('0.' + light[1]) <= 0.4) ok('behind the agent map on a light theme the panel is dimmed to a light grey rather than near black');
     else bad(`the backdrop behind the agent map: ${rules.length} rule(s), light ${light && light[0]}`);
   }

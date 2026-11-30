@@ -1502,8 +1502,9 @@ const STEPS = [
     name: 'steward-relayed', features: ['steward-send', 'supervisor-badge'],
     expect: 'The conversation "Why does the nightly export skip archived rows?" is in front. This conversation\'s supervisor, '
       + 'the demo conversation "CSV export and budgets", passed on the last message from you. Both the relayed message and your '
-      + 'own messages have a bar down the left edge and a faint tint across the message. The relayed message uses purple for '
-      + 'both; your own messages use blue. The two tints are about equally strong, and the text is easy to read on both. The '
+      + 'own messages have a bar down the left edge and a tint across the message. The relayed message uses purple for '
+      + 'both; your own messages use blue. Each tint reads plainly as its colour, the blue on the panel\'s grey message box a '
+      + 'little stronger than the purple, and the text is easy to read on both. The '
       + 'relayed message\'s first row shows the time on the left, then a rounded purple badge with a small drawn compass (a circle with a needle across it) in the badge\'s text colour, followed by '
       + '"Instruction from supervisor CSV export and budgets", then an underlined "Open the supervisor" with an arrow pointing up '
       + 'and right, all three on one row. If the title is too long for the row, the badge is cut short with an ellipsis. '
@@ -1754,7 +1755,7 @@ const STEPS = [
         name: `steward-eye${sfx}`, features,
         expect: `The Supervisor panel at the bottom, in a ${tone} theme, for the demo conversation in front. The header line reads "Managed by", the demo `
           + 'conversation\'s title with one crown after it, then ": 1, 1 observed". The row of "' + LEADER + '" has a greyed box, plainly visible '
-          + 'against the panel\'s background yet fainter than the ticked box below it, and says "a supervisor" '
+          + 'against the panel\'s background yet fainter than the ticked box above it, and says "a supervisor" '
           + 'after its title. The row of "' + LED + '" is ticked; right after its box, before its dot and title, it reads "Observer" in small green '
           + 'text, easy to read on this theme; further along, just before the time, it has a small button "Lead it from here"; and at its far right end, after the time, stands a small '
           + 'eye with the number 1 beside it, drawn in a lighter grey than the row\'s text and about as tall as the text. The button has a thin border '
