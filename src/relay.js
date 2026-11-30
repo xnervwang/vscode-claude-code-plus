@@ -25,12 +25,12 @@
  * Every message a supervisor sends starts with a line naming that supervisor (fromLine in src/stewards.js). A window that
  * sends one records it in SENDS_FILE; the supervisors' lists show the latest one.
  *
- * A plain message that the panel showing the conversation did not answer, as when its window has lost its connection
- * or its Mac's screen is off, is kept in QUEUED_DIR rather than given up; the panel typed nothing. retryQueued() sends it
- * as it is once a window showing the conversation hears from its panels again. It is dropped once the same supervisor
- * sends that conversation a newer message, and it is not sent once the supervisor no longer leads the conversation or
- * the conversation is gone. A message still not sent QUEUE_GIVE_UP_MS after it was kept is given up, and the
- * supervisor that sent it gets one notice saying which message, to whom and why.
+ * When the panel showing the conversation does not answer a plain message, as when its window has lost its connection
+ * or its Mac's screen is off, the message is kept in QUEUED_DIR rather than given up; the panel typed nothing.
+ * retryQueued() sends it as it is once a window showing the conversation hears from its panels again. It is dropped
+ * once the same supervisor sends that conversation a newer message, and it is not sent once the supervisor no longer
+ * leads the conversation or the conversation is gone. Retrying stops QUEUE_GIVE_UP_MS after the message was kept, and
+ * the supervisor that sent it gets one notice saying which message, to whom and why.
  *
  * Only a conversation's lead acts on it (src/steward-leads.js): a send, draft, rename, close, resume, archive or hand-over
  * from any other supervisor is refused, with the lead named, and so is one written under an earlier lead term. The
@@ -180,8 +180,9 @@ const MAX_LATE_TEXT = 600;
 const RESUME_ASK_MS = 500;
 const RESUME_RETRY_MS = 1000;
 const QUEUED_DIR = 'queued';
-/* How long a kept message is tried before it is given up; CLAUDE_CODE_PLUS_QUEUE_GIVE_UP_MS shortens it for the window
-   tests. Thirty minutes covers a screen that went dark for a while, and a message older than that may no longer fit. */
+/* How long the window keeps trying a kept message before giving it up; CLAUDE_CODE_PLUS_QUEUE_GIVE_UP_MS shortens it
+   for the window tests. Thirty minutes covers a screen that went dark for a while, and a message older than that may
+   no longer fit. */
 const QUEUE_GIVE_UP_MS = Number(process.env.CLAUDE_CODE_PLUS_QUEUE_GIVE_UP_MS) > 0 ? Number(process.env.CLAUDE_CODE_PLUS_QUEUE_GIVE_UP_MS) : 30 * 60000;
 /* A kept message is tried at most once per QUEUE_RETRY_MS, once a panel of the window has sent its heartbeat
    (src/page/99-sweep.js, every minute) since the last try, and every QUEUE_IDLE_RETRY_MS without one. Each try
@@ -190,11 +191,12 @@ const QUEUE_GIVE_UP_MS = Number(process.env.CLAUDE_CODE_PLUS_QUEUE_GIVE_UP_MS) >
 const RETRY_ENV = Number(process.env.CLAUDE_CODE_PLUS_QUEUE_RETRY_MS) > 0 ? Number(process.env.CLAUDE_CODE_PLUS_QUEUE_RETRY_MS) : 0;
 const QUEUE_RETRY_MS = RETRY_ENV || 60000;
 const QUEUE_IDLE_RETRY_MS = RETRY_ENV || 5 * 60000;
-/* A give-up notice that no inbox took is posted again on later passes until then, and the message is then dropped. */
+/* A give-up notice that no inbox took is posted again on later passes for up to this long; after that the message is
+   deleted. */
 const QUEUE_KEEP_MS = 24 * 3600000;
 const QUEUED = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.json$/i;
 const TRYING = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.trying-(\d+)$/i;
-/* How much of a dropped message the answer of the newer one quotes. */
+/* Characters of a dropped message quoted in the answer to the message that replaced it. */
 const MAX_DROPPED = 80;
 
 /*
@@ -490,13 +492,13 @@ async function tellLate(req, r, dir, deps) {
   if (r.told) { try { fs.unlinkSync(path.join(dir, r.id + '.result.json')); } catch (_) { /* gone */ } }
 }
 
-/* The beginning of a message, for the answer of one that replaces it. */
+/* A message on one line, cut to MAX_DROPPED characters. */
 const firstWords = (text) => {
   const t = String(text || '').replace(/\s+/g, ' ').trim();
   return t.length > MAX_DROPPED ? t.slice(0, MAX_DROPPED) + '...' : t;
 };
 const clockOf = (ms) => new Date(ms).toISOString().slice(11, 16) + ' UTC';
-/* A panel's reason without the clause that says it will not type the text later, which a kept message makes moot. */
+/* A panel's reason minus its closing clause that it never types the text: a kept message may still be sent later. */
 const plainWhy = (why) => String(why || '').replace(/, and it never types the text after that$/, '');
 const spanOf = (ms) => (ms >= 60000 ? `${Math.round(ms / 60000)} minutes` : `${Math.round(ms / 1000)} seconds`);
 
@@ -515,8 +517,8 @@ function readQueued(qdir) {
   return out.sort((a, b) => Number(a.e.at) - Number(b.e.at));
 }
 
-/* Drops the messages that supervisor `steward` kept for conversation `to` and wrote before `before`; returns their
-   first words. */
+/* Drops the messages that supervisor `steward` sent conversation `to` before time `before` and that are still kept;
+   returns their first words. */
 function dropQueued(dir, steward, to, before) {
   const out = [];
   for (const { file, e } of readQueued(path.join(dir, QUEUED_DIR))) {
@@ -814,7 +816,7 @@ const turnStarter = (file) => { const f = stewardTable.senderOf(turnStart(file))
 /*
  * The message that started the current turn of transcript `file`, as { at, text }, when the user typed it in that
  * conversation: not a supervisor's message (it names its sender) nor one of those notTyped() rules out. Otherwise null.
- * `text` leaves out the blocks about the editor (IDE_BLOCK). `planDir` is the plan directory.
+ * `text` leaves out the blocks about the editor (IDE_BLOCK).
  */
 /* A block Claude Code's VS Code panel puts before what the user typed, such as <ide_opened_file>…</ide_opened_file>. */
 const IDE_BLOCK = /^\s*<(ide_[a-z_]+)>[\s\S]*<\/\1>\s*$/;

@@ -3566,8 +3566,8 @@ console.log('\none live stylesheet, several windows');
     && webview.SCRIPT.includes('body.vscode-high-contrast [class*=\\"userMessage_\\"],body.vscode-high-contrast-light [class*=\\"userMessage_\\"]{box-shadow:none !important;}');
   if (filled && purple.every(Boolean)) ok('your own messages have a fill of the theme\'s blue, more opaque than the purple of a supervisor\'s message; the bar\'s switch turns it on and off, and high-contrast themes have none');
   else bad(`the fill of your own messages: ${JSON.stringify({ filled, purple })}`);
-  /* The times and figures on the rows are fainter than the text, except in the High Contrast themes, where the panel
-     already draws rows such as Thinking in a dimmer colour. Both the injected script and the live stylesheet carry it. */
+  /* The High Contrast themes already draw rows such as Thinking in a dimmer colour. Both the injected script and the
+     live stylesheet carry the rule. */
   {
     const hc = /body\.vscode-high-contrast \[([\w-]+)\]::before,body\.vscode-high-contrast-light \[\1\]::before\{opacity:1;\}/;
     const sheet = webview.liveCss({ enabled: true });
@@ -12247,13 +12247,13 @@ console.log('\nthe Supervisor panel');
             && /^the panel showing it did not answer within 10 seconds, as when its window has lost its connection, so nothing was typed\. Claude Code Plus has queued the message: it sends it as it is once that panel answers again, unless you send this conversation a newer message first, which replaces it, or you no longer lead it by then\. If it is still not sent 30 minutes from now, a notice tells you; do not send it again meanwhile\.$/.test(q.first.reason)
             && eqj(q.keptFirst, [QR(1) + '.json']) && eqj(q.early, []) && eqj(q.quiet, []) && q.again.length === 1 && q.again[0][1] === 'kept' && q.triesAfter === 2
             && q.sent.length === 1 && q.sent[0][1] === 'submitted' && eqj(q.keptAfterSent, []) && eqj(q.sends, ['First note']) && q.sameText) {
-          ok('a message the panel did not answer is kept, and steward-relay.py is told so; it is tried again at most once a minute and only once a panel of the window has spoken '
-            + 'since the last try, and sent as it is once the panel answers');
+          ok('a message the panel did not answer is kept and steward-relay.py reports it as queued; it is tried again at most once a minute, and only after a panel of the window has sent '
+            + 'its heartbeat since the last try, and sent as it is once the panel answers');
         } else bad(`a kept message: ${JSON.stringify(q).slice(0, 3000)}`);
         if (!q.error && q.second && q.second.outcome === 'queued' && q.third && q.third.outcome === 'queued' && q.third.reason.endsWith('It replaces the earlier message you sent it that was still kept: "Second note".')
             && eqj(q.keptThird, [QR(3) + '.json']) && q.fourth && q.fourth.outcome === 'submitted' && eqj(q.fourth.dropped, ['Third note']) && eqj(q.keptFourth, [])
             && q.fifth && q.fifth.outcome === 'notReceived' && eqj(q.keptFifth, [])) {
-          ok('a newer message from the same supervisor replaces the one kept for the conversation, whether it is kept too or sent at once, and its answer names the one it replaced; '
+          ok('a newer message from the same supervisor replaces the kept one, both when the newer one is kept as well and when it is sent at once, and the answer to it quotes the replaced one; '
             + 'a message the panel refused, as for text already in the input, is not kept');
         } else bad(`replacing a kept message: ${JSON.stringify([q.second, q.third, q.keptThird, q.fourth, q.keptFourth, q.fifth, q.keptFifth])}`);
         if (!q.error && q.gaveUp.length === 1 && q.gaveUp[0][1] === 'gaveUp' && q.triedAtEnd === 1 && eqj(q.keptGaveUp, []) && (q.postedSixth || []).length === 1 && sixth[0] === '/run/s1.sock'
@@ -12263,8 +12263,8 @@ console.log('\nthe Supervisor panel');
             && q.notTold.length === 1 && q.notTold[0][1] === 'kept' && /^its supervisor was not told that it was given up/.test(q.notTold[0][2]) && eqj(q.keptNotTold, [QR(7) + '.json'])
             && q.toldLater.length === 1 && q.toldLater[0][1] === 'gaveUp' && (q.postedSeventh || []).length === 1 && q.postedSeventh[0][1].endsWith('The message was:\nSeventh note')) {
           ok('a message still not sent 30 minutes after it was kept is tried once more and given up, with one notice to its supervisor that says which message, to whom and why, '
-            + 'and quotes it; a notice no inbox took is posted on a later pass, once');
-        } else bad(`giving a kept message up: ${JSON.stringify([q.gaveUp, q.triedAtEnd, q.keptGaveUp, q.postedSixth, q.once, q.notTold, q.keptNotTold, q.toldLater, q.postedSeventh])}`);
+            + 'and quotes it; if no inbox took the notice, it is posted once more on a later pass');
+        } else bad(`a kept message given up: ${JSON.stringify([q.gaveUp, q.triedAtEnd, q.keptGaveUp, q.postedSixth, q.once, q.notTold, q.keptNotTold, q.toldLater, q.postedSeventh])}`);
         const last = (q.postedLast || []).map((p) => p[1]);
         if (!q.error && q.unmanaged.length === 1 && q.unmanaged[0][1] === 'gaveUp' && q.unmanaged[0][2] === 'you no longer manage that conversation'
             && q.already.length === 1 && q.already[0][1] === 'submitted' && q.alreadyDelivered === 0 && eqj(q.keptNinth, [])
@@ -12272,8 +12272,8 @@ console.log('\nthe Supervisor panel');
             && last[1].startsWith(head + `it is unclear whether the message you sent "Two" (${QS(2)}), queued at `)
             && last[1].includes('reached it: the panel was told to type it but did not report back within 12 seconds. Check its latest messages before you send it again.')
             && eqj(q.left, [])) {
-          ok('a kept message is not sent once its supervisor no longer manages the conversation, nor when the conversation already has it after a window went away while trying it; '
-            + 'a try whose outcome is unclear is given up with a notice saying it may have arrived');
+          ok('a kept message is not sent once its supervisor no longer manages the conversation, nor when a window went away while trying it and the conversation already has it; '
+            + 'when the outcome of a try is unclear, the message is given up with a notice saying it may have arrived');
         } else bad(`kept messages that are not sent: ${JSON.stringify([q.unmanaged, q.already, q.alreadyDelivered, q.keptNinth, q.unclear, last, q.left])}`);
       }
 
@@ -12368,8 +12368,8 @@ console.log('\nthe Supervisor panel');
             && new RegExp(`^- "Two" \\(${I.S2}\\) has been stopped for 25 minutes, since \\d\\d:\\d\\d UTC, with rows of its plan still in progress: 1 "Port the reader"; 2\\.1 "Write unit tests"\\. `
               + 'Its turn has ended, it is not waiting for the user and runs no background work; see whether it is stuck\\.$').test(stallLine(first)[0])
             && told.again === 1 && (told.newTurn || []).length === 1 && stallLine(later).length === 1 && stallLine(later)[0] !== stallLine(first)[0]) {
-          ok('the lead of a conversation stopped for 20 minutes with rows in progress is told once, with the rows and when it stopped; not for one with a question for the user, '
-            + 'one with an alarm of its own, one with nothing in progress or one it only observes; and again only once another turn of it has ended so');
+          ok('after a conversation has been stopped for 20 minutes with rows in progress, its lead gets one notice naming the rows and when it stopped. There is no notice when the conversation has a question '
+            + 'for the user, an alarm of its own or nothing in progress, or when the supervisor only observes it, and a second notice comes only after a later turn has also stopped that long');
         } else bad(`stall notices: ${JSON.stringify([told.error, told.first, told.again, told.newTurn])}`);
         const typedText = (told.typed || [])[0] || '';
         const at = (id) => typedText.split('\n').findIndex((l) => l.startsWith('- ') && l.includes(`(${id})`));
@@ -12383,8 +12383,8 @@ console.log('\nthe Supervisor panel');
             && lines[at(I.S11)] === `- "Eleven" (${I.S11}) finished its turn.`
             && told.toldFile && told.toldFile.typed && Object.keys(told.toldFile.typed).sort().join() === [I.S10, I.S7].sort().join()
             && Object.keys(told.toldFile.stalled || {}).join() === I.S2) {
-          ok('when the user starts a turn by typing in a conversation directly, its lead is told at the turn\'s end with the first line of what the user typed and the plan\'s '
-            + 'brief, or the reply\'s first lines when the brief is older, in place of the plain turn notice, leaving out the block about the file open in the editor; '
+          ok('when the user starts a turn by typing in a conversation directly, its lead is told at the turn\'s end, in place of the plain turn notice, with the first line of '
+            + 'what the user typed (without the block about the file open in the editor) and the plan\'s brief, or the reply\'s first lines when the brief is older; '
             + 'only when the lead\'s plan names the conversation or it has a question for the user, and not for a turn the lead\'s own message started');
         } else bad(`typed-turn notices: ${JSON.stringify([told.error, told.typed, told.toldFile])}`);
       }
@@ -13517,9 +13517,13 @@ console.log('\nthe Supervisor panel');
          says that the message is queued and what happens to it. */
       const keptWhy = 'the panel showing it did not answer within 10 seconds, so nothing was typed. Claude Code Plus has queued the message: it sends it as it is once that panel answers again.';
       const keptOut = parsed(answering('queued', [S(2)], { reason: keptWhy }));
-      if (keptOut.code === 1 && keptOut.out.trim() === 'Not sent: ' + keptWhy) {
-        ok('steward-relay.py prints the whole answer for a message the window queued, which says that it is queued');
+      if (keptOut.code === 0 && keptOut.out.trim() === 'Queued, not sent yet: ' + keptWhy) {
+        ok('steward-relay.py prints the whole answer for a message the window queued, says that it is queued rather than sent, and exits 0');
       } else bad(`steward-relay.py for a kept message: ${JSON.stringify(keptOut)}`);
+      const replacing = parsed(answering('submitted', [S(2)], { dropped: ['Please run the slow tests'] }));
+      if (replacing.code === 0 && replacing.out.includes('Your earlier message to it, kept unsent until its panel answered, is dropped, since this one came after it: "Please run the slow tests".')) {
+        ok('when a message replaces an earlier one the window had kept unsent, steward-relay.py says the earlier one is dropped');
+      } else bad(`steward-relay.py for a message that replaces a kept one: ${JSON.stringify(replacing)}`);
 
       /* steward.py and steward-peek.py. */
       const odata = path.join(root, 'oc-data');
@@ -13899,7 +13903,7 @@ console.log('\nconversations');
       })();`], { encoding: 'utf8' });
     fs.rmSync(shareDir, { recursive: true, force: true });
     if (r.stdout.trim() === JSON.stringify(['shared', 0, 'ran', 1])) {
-      ok('a shared list of running conversations read before the given moment is not reused, however young it is; one read after it is');
+      ok('a shared list of running conversations is reused only if it was read at or after the given moment');
     } else bad(`a shared list read before notBefore: ${r.stdout} ${r.stderr}`);
   }
   {
@@ -15815,7 +15819,7 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
     const later = closedBody.indexOf('setTimeout(');
     const timer = later < 0 ? '' : closedBody.slice(later, later + 200);
     if (/const CLOSED_REREAD_MS = \[\d+(?:, \d+)*\];/.test(src) && /claude\.distrust\(\); claude\.changed\(\);/.test(timer) && /CLOSED_REREAD_MS\.map\(/.test(closedBody)) {
-      ok('a while after a tab closes, the claude agents list is read again and Agent Plus is told, so its count does not hold the closed conversation until the tick');
+      ok('a while after a tab closes, the claude agents list is read again and Agent Plus is told, so its count drops the closed conversation without waiting for the next regular read');
     } else bad('extension.js does not read the claude agents list again a while after a tab closes, or does not tell Agent Plus');
   }
   {

@@ -160,7 +160,7 @@ function howEnded(key, session, deps, last = '') {
 }
 
 /*
- * Until when the conversation of transcript `file` waits for an alarm of its own, in ms: the time its latest
+ * When the alarm of the conversation of transcript `file` is next due, in ms: the time its latest
  * ScheduleWakeup is due, Infinity when the latest of its CronCreate and CronDelete calls set up a recurring job, or 0.
  * Such a conversation wakes by itself, so it has not stalled. A one-shot CronCreate is not counted, as the time it fires
  * is in a cron expression.
@@ -201,7 +201,7 @@ function replyStart(file, since, n = 2) {
 /*
  * What this supervisor has been told: { running: { <session>: { <key>: <state at the last look> } }, asked: { <session>:
  * [questions] }, twice: { <session>: <pids of the processes running it> }, stoppedAt: <time of the last stop told>,
- * stalled: { <session>: <when the turn it was told had stalled ended> }, typed: { <session>: <time of the message the
+ * stalled: { <session>: <end time of the stalled turn it was told of> }, typed: { <session>: <time of the message the
  * user typed there that it was told of> } }. A file from the build before states were kept lists the keys alone.
  */
 function load(dir, steward) {

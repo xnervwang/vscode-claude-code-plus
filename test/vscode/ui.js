@@ -3212,7 +3212,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         return { rows, has: rows.some((r) => r.startsWith(title)) };
       }, t.title);
       const before = await until(async () => { const l = await listed(); return !l.has && l; }, 40000, 1000);
-      check(!!before, 'before its tab opens, a fake conversation that no tab shows is not in Agent Plus\'s Conversations view', before || await listed());
+      check(!!before, 'a fake conversation is not in Agent Plus\'s Conversations view before its tab opens', before || await listed());
       const opened = Date.now();
       await openTab(t.id);
       const came = await until(async () => { const l = await listed(); return l.has && l; }, 10000, 300);
@@ -3223,7 +3223,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       await call(`const t = vscode.window.tabGroups.all.flatMap((g) => g.tabs).find((x) => x.input && x.input.viewType === ${JSON.stringify(PANEL_VIEW)} && x.label === arg);
         if (t) await vscode.window.tabGroups.close(t); return !!t;`, label || '');
       const went = await until(async () => { const l = await listed(); return !l.has && l; }, 15000, 500);
-      check(!!went, 'and once its tab is closed it leaves the view within 15 s, after its process has ended',
+      check(!!went, 'after its tab closes and its process ends, it leaves the view within 15 s',
         Object.assign({ seconds: (Date.now() - closedAt) / 1000 }, went || await listed()));
       await shot('running-follows-tabs');
       await exec('workbench.action.closePanel').catch(() => {});
@@ -4396,11 +4396,11 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           try { keptSaid = muted ? await act([target.id], keptWords) : ''; } finally {
             await call('if (globalThis.__cceTestAnswerHook) { globalThis.__cceAnswerHook = globalThis.__cceTestAnswerHook; delete globalThis.__cceTestAnswerHook; } return true;');
           }
-          const keptIn = /^Not sent: the panel showing it did not answer within 10 seconds, .* so nothing was typed\. Claude Code Plus has queued the message: /.test(keptSaid)
+          const keptIn = /^Queued, not sent yet: the panel showing it did not answer within 10 seconds, .* so nothing was typed\. Claude Code Plus has queued the message: /.test(keptSaid)
             ? await until(() => sentCount(keptWords) > 0, 60000, 500) : false;
           await sleep(3000);
           check(!!muted && !!keptIn && sentCount(keptWords) === 1,
-            'a message whose panel does not answer within 10 seconds is kept, and the supervisor is told so; it reaches the conversation once, as it was, after the panel answers again',
+            'a message whose panel does not answer within 10 seconds is kept and the supervisor is told it is queued; after the panel answers again, the message arrives unchanged, exactly once',
             { keptSaid, arrived: sentCount(keptWords) });
           await rowIs((r) => r.dot !== 'working');
           /* The user types in the managed conversation directly while the supervisor's plan names it: once that turn is
@@ -4429,8 +4429,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
               const reached = tf ? await until(() => sentCount(typedWords) > 0, 30000, 500) : false;
               const gap = require('../../src/steward-view').NOTICE_GAP_MS;
               check(!!reached && !!await until(typedNotice, gap + 45000, 1000),
-                'a turn the user starts by typing in a managed conversation directly is told to its supervisor, whose plan names the conversation, once the turn is over, '
-                + 'with the first line of what the user typed and the first lines of the reply', { reached: !!reached });
+                'when the user types directly in a managed conversation that its supervisor\'s plan names, the supervisor is told once that turn is over, '
+                + 'with the user\'s first line and the start of the reply', { reached: !!reached });
             } finally {
               if (hadPlan === null) { try { fs.unlinkSync(supPlan); } catch (_) { /* never written */ } } else fs.writeFileSync(supPlan, hadPlan);
             }

@@ -38,6 +38,8 @@ While the conversation is in a turn, Claude Code queues the supervisor's message
 
 If another supervisor sent that conversation a message in the last 30 minutes, Claude Code Plus skips the first attempt to send the new message and shows the supervisor the earlier message, which supervisor sent it, and how long ago. The supervisor sends its message without asking unless it would conflict with the earlier message, in which case it asks you first.
 
+A supervisor's plain message to a managed conversation goes through the Claude Code panel showing it; if the panel does not answer in time, for example while your Mac's screen is off, Claude Code Plus keeps the message. Once one of its panels answers again, a VS Code window showing the conversation retries the message unchanged at most once a minute, unless the conversation already has the message or the supervisor no longer manages or leads it. A newer message from the same supervisor to the same conversation replaces the kept message; if a message stays unsent for 30 minutes, Claude Code Plus drops it and notifies its supervisor once.
+
 In its replies, conversation names and session IDs link to the conversation in whatever window has it; see Links to other conversations in [Other features](features.md#in-a-conversation).
 
 ### How a supervisor's message looks
@@ -89,6 +91,10 @@ Claude Code Plus sends a notice when a managed conversation needs you. If severa
 When the conversation stops, Claude Code Plus sends a notice only to the supervisor that started the turn with a message and to supervisors with an open row naming the conversation in their own work plans. It also sends a notice if a managed conversation has a background session or `claude -p` worker that ended without finishing.
 
 "Stops" means the turn has ended, no background work is left, and that is still so two seconds later. The wait keeps a conversation that starts its next turn at once, for a message you sent while it was working, from counting as stopped.
+
+When a managed conversation has been stopped for 20 minutes, its lead supervisor gets a notice if it still has work plan rows in progress, no question for you, no background work and no alarm of its own. The notice names up to five rows in progress and says when the conversation stopped. Claude Code Plus sends it once per such stop.
+
+If you typed a message directly in a managed Claude Code conversation within the last 30 minutes, its lead supervisor gets a notice at the end of that turn only if the lead's own work plan has a row naming the conversation or the conversation has a question for you. The notice quotes the first line you typed and the conversation's brief (its summary and where it stands). If the brief is older than your message, the first lines of the conversation's reply appear in its place.
 
 For a conversation waiting on a permission prompt, the supervisor is told which command it is for, and each question is passed to the supervisor once. When nothing in a notice needs you, the supervisor replies with only `[[quiet]]` or a single dash. The Claude Code panel where the supervisor conversation is shown hides such a reply, along with the folded row of tool calls just before it.
 

@@ -104,8 +104,8 @@ const DIRECT_FAILED = 'the panel handed it to the conversation, but sending it f
 
 /*
  * A notReceived of deliver() carries `unanswered: true` when the panel did not answer in time, or answered too late
- * to type the text: it typed nothing, and the same text can be handed to it again once it answers (src/relay.js keeps
- * a supervisor's message for that).
+ * to type anything. The message can be handed to the panel again once it answers; src/relay.js keeps a supervisor's
+ * message for that.
  */
 function outcomeOf(sent, reason, detail) {
   if (sent === true) return { outcome: 'submitted' };

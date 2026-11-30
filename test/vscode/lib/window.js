@@ -20,8 +20,7 @@ const SECRETS = ['--use-inmemory-secretstorage', ...(process.platform === 'linux
    of ten minutes (CLAUDE_CODE_PLUS_LEAD_DEAD_MS, src/steward-view.js). Longer than a reload, so that a window that
    reloads keeps its leads. */
 const LEAD_DEAD_MS = 60000;
-/* How soon a supervisor's message that a panel did not answer is tried again, in place of a minute
-   (CLAUDE_CODE_PLUS_QUEUE_RETRY_MS, src/relay.js). */
+/* The retry interval for a kept message, 5 s here instead of a minute (CLAUDE_CODE_PLUS_QUEUE_RETRY_MS, src/relay.js). */
 const QUEUE_RETRY_MS = 5000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

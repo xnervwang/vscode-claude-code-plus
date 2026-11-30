@@ -55,9 +55,8 @@ const VIEW = 'claudeCodePlus.steward';
 const REFRESH_MS = 5000;
 /* What the header calls the conversation in front while it has no title yet. */
 const UNTITLED_FRONT = 'this new conversation';
-/* The title the header shows for the conversation in front, '' for none. A conversation just opened has no title, nor a
-   first message in its transcript, until a moment after its first message is sent, and the title it is given meanwhile
-   is its session id. */
+/* '' when no conversation is in front. A conversation just opened has no title, nor a first message in its transcript,
+   until a moment after its first message is sent, and the title it is given meanwhile is its session id. */
 const frontTitle = (known, front) => (front && String(known || '').trim().toLowerCase() === String(front).toLowerCase() ? '' : known || '');
 const NOTICE_GAP_MS = 60000;
 /* How long a conversation managed under "All, including new ones" may be out of every window before it leaves the
@@ -67,7 +66,7 @@ const GONE_MS = 10 * 60000;
    job and each stopped process is kept; for the processes running a conversation and for the questions it no longer
    asks, the newest. */
 const STATE_KINDS = new Set(['done', 'waiting']);
-/* Of these the newest is kept. A turn the user typed is also a turn that ended, so it takes the place of that one. */
+/* Of these the newest is kept. A typed-turn notice replaces the plain notice of the turn that ended. */
 const NEWEST_KINDS = new Set(['twice', 'answered', 'stalled', 'typed']);
 const replaces = (x, c) => x.id === c.id && (STATE_KINDS.has(c.what) ? STATE_KINDS.has(x.what) || x.what === 'typed'
   : x.what === c.what && (NEWEST_KINDS.has(c.what)
@@ -75,7 +74,7 @@ const replaces = (x, c) => x.id === c.id && (STATE_KINDS.has(c.what) ? STATE_KIN
 /* How often the background work of the conversations a supervisor manages is looked at. */
 const WORK_CHECK_MS = 15000;
 /*
- * How long a conversation a supervisor leads may stay stopped before its lead is told, while its plan has rows in
+ * How long a led conversation may stay stopped before its lead is told, while its plan has rows in
  * progress and it waits for nothing: not for the user, not for background work, not for an alarm of its own. A turn
  * that pauses between two steps goes on within seconds, so one stopped this long with work in progress has most
  * likely stopped for good, and its lead still hears of it well within the hour.
@@ -84,8 +83,8 @@ const STALL_MS = 20 * 60000;
 /* The rows in progress a stall notice names, and how much of the user's words a typed-turn notice quotes. */
 const MAX_STALL_ROWS = 5;
 const MAX_SAID = 200;
-/* A message the user typed in a managed conversation is told of only this long after it, as its turn's end is looked
-   for every WORK_CHECK_MS. */
+/* The lead hears of a message the user typed in a managed conversation only within this long after it was typed. The
+   end of its turn is looked for every WORK_CHECK_MS. */
 const TYPED_RECENT_MS = 30 * 60000;
 /* <plan dir>/windows/<pid>.json: what each window shows (src/window-entries.js). */
 const WINDOWS_DIR = windowEntries.WINDOWS_DIR;
@@ -843,8 +842,7 @@ function create(vscode, deps) {
     if (!told.has(steward)) told.set(steward, watch.load(deps.dir, steward));
     return told.get(steward);
   };
-  /* Until when each conversation waits for an alarm of its own (watch.alarmUntil), read again once its transcript
-     changes. */
+  /* When each conversation's own alarm is next due (watch.alarmUntil), read again whenever its transcript changes. */
   const alarms = new Map();
   const alarmOf = (id, file, mark) => {
     const hit = alarms.get(id);
@@ -940,8 +938,8 @@ function create(vscode, deps) {
           t.stoppedAt = Math.max(t.stoppedAt, e.at);
         }
         /* A turn the user started by typing in the conversation itself, not through a supervisor, once it is over: its
-           lead is told when it has something on that conversation, a row of its own plan naming it or a question of it
-           the user had not answered yet, which the user may just have answered there. Each message the user typed is
+           lead is told if its own plan has a row naming the conversation, or if the conversation has a question the user
+           had not answered yet, which the user may just have answered there. Each message the user typed is
            looked at once, and only within TYPED_RECENT_MS, so that a window that starts does not report old turns. */
         for (const id of manages) {
           const cur = last.get(id);
