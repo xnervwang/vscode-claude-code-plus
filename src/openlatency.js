@@ -462,17 +462,23 @@ const secs = (ms) => (ms / 1000).toFixed(1) + 's';
 function report(records, thresholdMs = THRESHOLD_MS) {
   const rows = summarise(records);
   if (!rows.length) return ['open latency: nothing recorded yet'];
+  /* Each column is as wide as its longest cell, header included, so the rows line up under the header whatever the
+     triggers and versions are. Text columns are left-aligned and figures right-aligned. */
+  const cols = [
+    ['what', 'left', (r) => r.what], ['trigger', 'left', (r) => r.trigger],
+    ['slow', 'right', (r) => String(r.n)], ['fast', 'right', (r) => String(r.fast)],
+    ['median', 'right', (r) => secs(r.median)], ['p90', 'right', (r) => secs(r.p90)], ['worst', 'right', (r) => secs(r.worst)],
+    ['version', 'left', (r) => r.version],
+  ];
+  const cells = rows.map((r) => cols.map(([, , get]) => String(get(r) == null ? '' : get(r))));
+  const widths = cols.map(([head], i) => Math.max(head.length, ...cells.map((c) => c[i].length)));
+  const line = (values) => ('  ' + values.map((v, i) => (cols[i][1] === 'right' ? v.padStart(widths[i]) : v.padEnd(widths[i])))
+    .join('  ')).trimEnd();
   const out = [
     `open latency: waits of ${secs(thresholdMs)} or more are recorded one by one; faster ones are counted only`,
-    '  what    trigger                                    slow   fast   median      p90    worst  version',
+    line(cols.map(([head]) => head)),
   ];
-  for (const r of rows) {
-    out.push('  ' + [
-      r.what.padEnd(6), r.trigger.padEnd(41),
-      String(r.n).padStart(4), String(r.fast).padStart(6),
-      secs(r.median).padStart(8), secs(r.p90).padStart(8), secs(r.worst).padStart(8), r.version,
-    ].join(' '));
-  }
+  for (const c of cells) out.push(line(c));
   return out;
 }
 

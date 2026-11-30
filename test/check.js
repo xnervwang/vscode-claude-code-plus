@@ -4077,6 +4077,31 @@ console.log('\nthe waiting, paired out of the official log');
     else bad('still there: ' + left.concat(/busy|patched file/.test(said) ? ['the report still talks about them'] : []).join(', '));
   }
   {
+    /* The table in the output channel: every row's cells line up under the header, text columns by their first character
+       and figures by their last, however long a trigger, a kind or a version is. */
+    const lines = L.report([
+      { what: 'panel', trigger: 'window', waited: 94297, version: 'v1', at: 'x' },
+      { what: 'abandoned', trigger: 'click', waited: 1000, version: 'v1', at: 'x' },
+      { what: 'host', trigger: 'Closing the tab of the conversation in front of you now', waited: 10000, version: '1.11.0/2.1.332', at: 'x' },
+    ]).slice(1);
+    const head = lines[0];
+    const start = (s, w) => s.indexOf(w), end = (s, w) => s.indexOf(w) + w.length;
+    const at = { what: start(head, 'what'), trigger: start(head, 'trigger'), slow: end(head, 'slow'), fast: end(head, 'fast'),
+      median: end(head, 'median'), p90: end(head, 'p90'), worst: end(head, 'worst'), version: start(head, 'version') };
+    const off = [];
+    for (const row of lines.slice(1)) {
+      const m = /^ {2}(\S+) +(.+?) +(\d+) +(\d+) +(\S+s) +(\S+s) +(\S+s) +(\S+)$/.exec(row);
+      if (!m) { off.push(`unreadable row "${row}"`); continue; }
+      const cell = (i) => { let from = 0; for (let k = 1; k < i; k++) from = row.indexOf(m[k], from) + m[k].length; return row.indexOf(m[i], from); };
+      const checks = [['what', cell(1), at.what], ['trigger', cell(2), at.trigger], ['slow', cell(3) + m[3].length, at.slow],
+        ['fast', cell(4) + m[4].length, at.fast], ['median', cell(5) + m[5].length, at.median], ['p90', cell(6) + m[6].length, at.p90],
+        ['worst', cell(7) + m[7].length, at.worst], ['version', cell(8), at.version]];
+      for (const [name, got, want] of checks) if (got !== want) off.push(`${name} of "${row.trim()}" at ${got}, header at ${want}`);
+    }
+    if (lines.length === 4 && !off.length) ok('the latency table in the output channel keeps every row under its header');
+    else bad(`the latency table does not line up: ${off.join('; ') || lines.join(' | ')}`);
+  }
+  {
     /* Closing the window is the other moment the count is complete; losing it would lose the denominator. */
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-lat6-'));
     const n = L.flush({ dir, state: { day: '2026-09-29', version: 'v1', counts: { 'panel/click': 5 } }, pid: 707 });
