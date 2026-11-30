@@ -88,17 +88,29 @@ On each turn, Claude Code Plus gives a managed conversation the title and sessio
 
 Claude Code Plus sends a notice when a managed conversation needs you, including when it adds a question for you to its work plan during a turn. If several supervisors watch it, only one gets the question from the conversation's plan or the item waiting for your response, such as a permission prompt: the conversation's lead supervisor. If another supervisor gets a notice about that conversation for a different reason, it also learns which supervisor is handling the question or prompt.
 
+For a conversation waiting on a permission prompt, the supervisor is told which command it is for, and each question is passed to the supervisor once.
+
+#### When a turn ends
+
 When the conversation stops, Claude Code Plus sends a notice only to the supervisor that started the turn with a message and to supervisors with an open row naming the conversation in their own work plans. It also sends a notice if a managed conversation has a background session or `claude -p` worker that ended without finishing.
 
 "Stops" means the turn has ended, no background work is left, and that is still so two seconds later. The wait keeps a conversation that starts its next turn at once, for a message you sent while it was working, from counting as stopped.
 
-When a managed conversation has been stopped for 20 minutes, its lead supervisor gets a notice if it still has work plan rows in progress, no question for you, no background work and no alarm of its own. The notice names up to five rows in progress and says when the conversation stopped. Claude Code Plus sends it once per such stop.
-
-When a managed Claude Code conversation has been stopped for 30 minutes, its lead supervisor gets a notice if a work plan row is marked as waiting on a build, a person other than you, or something else outside the conversation and nothing running on the conversation's behalf watches that wait: no background command, `claude --bg` or `claude -p` job, helper (subagent), scheduled prompt or alarm. The notice gives the row's number, title and note and says what the row is waiting on. The supervisor's skill tells it to leave the row alone if it waits for a person to act; otherwise, it asks the conversation to start one background command that exits when the wait is over so its exit wakes the conversation, or to check once if no command can tell. While the wait continues and nothing watches it, the lead gets one reminder each at 1, 2 and 4 hours after the first notice, each time only once the conversation has been stopped for 30 minutes; the 4-hour notice says it is the last one about that row. Conversation turns between notices do not restart the clock; it stops when the row stops waiting on something outside the conversation or the conversation starts watching the wait, and a later outside wait on the same row starts a new clock.
-
 If you typed a message directly in a managed Claude Code conversation within the last 30 minutes, its lead supervisor gets a notice at the end of that turn only if the lead's own work plan has a row naming the conversation or the conversation has a question for you. The notice quotes the first line you typed and the conversation's brief (its summary and where it stands). If the brief is older than your message, the first lines of the conversation's reply appear in its place.
 
-For a conversation waiting on a permission prompt, the supervisor is told which command it is for, and each question is passed to the supervisor once. When nothing in a notice needs you, the supervisor replies with only `[[quiet]]` or a single dash. The Claude Code panel where the supervisor conversation is shown hides such a reply, along with the folded row of tool calls just before it. A turn that ends with such a reply is not marked unread, so it adds no envelope to the tab or the session list, and Agent Plus does not tell you the supervisor finished.
+#### A conversation that stays stopped
+
+When a managed conversation has been stopped for 20 minutes, its lead supervisor gets a notice if it still has work plan rows in progress, no question for you, no background work and no alarm of its own. The notice names up to five rows in progress and says when the conversation stopped. Claude Code Plus sends it once per such stop.
+
+When a managed Claude Code conversation has been stopped for 30 minutes, its lead supervisor gets a notice if a work plan row is marked as waiting on a build, a person other than you, or something else outside the conversation and nothing running on the conversation's behalf watches that wait: no background command, `claude --bg` or `claude -p` job, helper (subagent), scheduled prompt or alarm. The notice gives the row's number, title and note and says what the row is waiting on.
+
+The supervisor's skill tells it to leave the row alone if it waits for a person to act; otherwise, it asks the conversation to start one background command that exits when the wait is over so its exit wakes the conversation, or to check once if no command can tell.
+
+While the wait continues and nothing watches it, the lead gets one reminder each at 1, 2 and 4 hours after the first notice, each time only once the conversation has been stopped for 30 minutes; the 4-hour notice says it is the last one about that row. Conversation turns between notices do not restart the clock; it stops when the row stops waiting on something outside the conversation or the conversation starts watching the wait, and a later outside wait on the same row starts a new clock.
+
+#### Quiet replies
+
+When nothing in a notice needs you, the supervisor replies with only `[[quiet]]` or a single dash. The Claude Code panel where the supervisor conversation is shown hides such a reply, along with the folded row of tool calls just before it. A turn that ends with such a reply is not marked unread, so it adds no envelope to the tab or the session list, and Agent Plus does not tell you the supervisor finished.
 
 ### Suggested answers
 
