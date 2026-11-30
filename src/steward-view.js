@@ -796,15 +796,15 @@ function create(vscode, deps) {
   /*
    * Notices for the supervisors whose panel this window shows. A notice starts a turn in an idle supervisor, so it is
    * sent only when a conversation starts to wait for the user or has more questions than at the last pass, when it ends
-   * a turn that this supervisor's message started or ends one while the supervisor's plan names it, or when its
-   * background work ends without finishing. Waits, questions, ended work and duplicate processes go to the
-   * conversation's lead alone (src/steward-leads.js), and only the lead is given its questions; an observer hears of a
-   * conversation only when its own plan names it, without the questions. A lead that no window shows hears nothing
-   * until a window shows it again, or until another supervisor leads the conversation; that supervisor is then told
-   * where it stands. The record of which supervisor was given each question (src/steward-watch.js given) keeps it from
-   * being put to the user twice. A supervisor gets at most one notice per NOTICE_GAP_MS; conversations often stop
-   * within a minute of each other. What a supervisor has been told is read from its file once and written back as it
-   * changes.
+   * a turn that this supervisor's message started, ends one while the supervisor's plan names it or ends one with a
+   * question for the user its lead has not been told of, or when its background work ends without finishing. Waits,
+   * questions, ended work and duplicate processes go to the conversation's lead alone (src/steward-leads.js), and only
+   * the lead is given its questions; an observer hears of a conversation only when its own plan names it, without the
+   * questions. A lead that no window shows hears nothing until a window shows it again, or until another supervisor
+   * leads the conversation; that supervisor is then told where it stands. The record of which supervisor was given each
+   * question (src/steward-watch.js given) keeps it from being put to the user twice. A supervisor gets at most one
+   * notice per NOTICE_GAP_MS; conversations often stop within a minute of each other. What a supervisor has been told
+   * is read from its file once and written back as it changes.
    */
   const pending = new Map(), sentAt = new Map(), asked = new Map(), told = new Map(), workAt = new Map();
   /* When each conversation was first seen stopped after working or running background work. Its state counts as
@@ -889,13 +889,20 @@ function create(vscode, deps) {
     for (const steward of Object.keys(table)) {
       if (!deps.shownHere(steward)) { pending.delete(steward); continue; }
       const manages = table[steward].manages;
+      const toldNow = toldOf(steward);
       const more = (id) => last.get(id) && asked.has(id) && last.get(id).questions > asked.get(id) && ownerOf(id) === steward;
+      /* A conversation writes its question to the user into its plan before its turn ends, so the pass that sees the turn
+         end has counted that question already and `more` misses it. A question this supervisor, as the lead, has not
+         been told of counts at the turn end instead. */
+      const untold = (id) => {
+        const cur = last.get(id), before = toldNow.asked[id] || [];
+        return !!cur && ownerOf(id) === steward && (cur.asks || []).some((q) => !before.includes(q));
+      };
       const waited = waitedOn(readPlan(steward), manages, table[steward].names);
       const changed = stewards.changes(states, after, manages);
       let list = changed
-        .filter((c) => (c.what === 'waiting' && ownerOf(c.id) === steward) || more(c.id) || waited.has(c.id)
+        .filter((c) => (c.what === 'waiting' && ownerOf(c.id) === steward) || more(c.id) || untold(c.id) || waited.has(c.id)
           || (c.what === 'done' && starterOf(c.id) === steward));
-      const toldNow = toldOf(steward);
       /* Questions told to this supervisor that the conversation has stopped asking: the user answered them there, or
          the conversation took them back. They stay in the list until a notice names them; that notice records the questions
          still asked. */
