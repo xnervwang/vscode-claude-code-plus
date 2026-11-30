@@ -9843,7 +9843,7 @@ console.log('\nconversations whose background sessions are busy');
       'a session leader is the conversation\'s work only when one of its commands from the half hour before it started names it, and not when it runs a "__" subcommand; a shell always is');
     eqo(got.map, [911, 913], 'the agent map lists only the jobs that are the conversation\'s work');
     eqo(got.running, [S('1a'), S('1b')], 'a conversation whose only running job is not its work is not counted as running work');
-    eqo([got.firstLooked, got.againLooked], [6, 0], 'each job is judged once, by its first scan');
+    eqo([got.firstLooked, got.againLooked], [6, 0], 'each job is judged once, by the first scan that finds its transcript');
     const bgm = require('../src/background');
     const job = { session: S('1e'), pid: 920, start: '120', startedAt: at, kind: 'leader', command: 'svc' };
     const snap = { shells: new Set([S('1e')]), launchers: new Map(), jobs: [job], workers: [], sources: new Map([[S('1e'), new Set(['920:120'])]]) };

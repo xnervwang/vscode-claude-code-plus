@@ -9,12 +9,13 @@
  * a server that the first program to need it starts and then shares with every later one, which never ends and
  * belongs to no conversation. Such a program carries the id of whichever conversation happened to start it.
  *
- * A job is the conversation's when one of its Bash commands from the half hour before the job started names the
- * program the job runs (namedBy). A program that leads its session is not, whatever names it, when one of its
- * arguments starts with "__", which command-line tools use for subcommands of their own that no user types.
+ * A program that leads its session, other than a shell or `timeout`, is the conversation's only when one of its Bash
+ * commands from the half hour before the job started names it (namedBy), and never when one of its arguments starts
+ * with "__", which command-line tools use for subcommands of their own that no user types.
  *
- * Each job is judged once, when it is first seen; the windows share the verdict (src/background.js), so a long job's
- * end notice does not depend on the command that started it still being near the end of the transcript.
+ * Each job is judged once, the first time it is seen with a transcript to judge by; the windows share the verdict
+ * (src/background.js), so a long job's end notice does not depend on the command that started it still being near the
+ * end of the transcript.
  */
 const fs = require('fs');
 const path = require('path');
@@ -28,7 +29,7 @@ const RAN_SLACK_MS = 5000;
 /* How much of a transcript's end is read when the job's start time is not known. */
 const RAN_BYTES = 2 * 1024 * 1024;
 /* A transcript is read back from its end a chunk at a time, and no further than this; a job whose start lies further
-   back still counts, as it did before jobs were judged. */
+   back still counts. */
 const CHUNK_BYTES = 1024 * 1024;
 const MAX_BYTES = 128 * 1024 * 1024;
 const TIME = /"timestamp":"([^"]+)"/;
@@ -45,7 +46,7 @@ function programNames(command) {
   return names.filter((n) => !LAUNCHERS.has(n));
 }
 
-/* Whether transcript line `line` is a tool call whose command names one of `names`, and false for any other line. */
+/* Whether transcript line `line` is a tool call whose command names one of `names`. */
 function lineNames(line, names) {
   if (line.indexOf('"tool_use"') === -1) return false;
   let r;
@@ -61,8 +62,9 @@ function lineNames(line, names) {
 /*
  * Whether one of the conversation's Bash commands from RAN_BEFORE_MS before `startedAt` to RAN_SLACK_MS after it names
  * the program `command` runs. Read back from the end of transcript `file` until a line older than that, or MAX_BYTES.
- * Without a start time, any command in the last RAN_BYTES counts. True for a command that names only launchers, for a
- * transcript that cannot be read, and past MAX_BYTES; false when there is no transcript.
+ * Without a start time, any command in the last RAN_BYTES counts. True for a command that names only launchers, and
+ * where it cannot be told: a transcript that cannot be read, or MAX_BYTES read without an answer. False when there is
+ * no transcript.
  */
 function namedBy(file, command, startedAt = 0, { maxBytes = MAX_BYTES, chunkBytes = CHUNK_BYTES } = {}) {
   const names = programNames(command);
@@ -110,7 +112,7 @@ const internal = (command) => String(command).split(/\s+/).slice(1).some((w) => 
 /*
  * The verdict on job `j` of the process scan: { own, ran }, `own` false for a program that leads its own session but is
  * not the conversation's work, `ran` whether the conversation's commands name it (for the job's end notice). A shell
- * or script is always the conversation's. Null when the conversation has no transcript to judge by yet.
+ * or `timeout` is always the conversation's. Null when the conversation has no transcript to judge by yet.
  */
 function judge(j, file, opts) {
   if (!file) return null;

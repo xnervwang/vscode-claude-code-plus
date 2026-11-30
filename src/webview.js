@@ -374,7 +374,7 @@ const WAIT_OF = (s) => `(()=>{try{let cceR=${s}.permissionRequests.value[0];if(c
 /* The check the two notice edits insert: whether the page knows that Agent Plus shows the notices of waits
    (95-wait-notices.js). Without the page's function the notice is shown as in Claude Code. */
 const WAITS_LEFT = '(typeof window.__cceWaitsAnnounced==="function"&&window.__cceWaitsAnnounced()===!0)';
-/* Whether conversation `s` ended its last turn with a quiet reply (27-quiet-reply.js); false without the page's function. */
+/* Whether conversation `s` ended its last turn with a quiet reply (27-quiet-reply.js). */
 const QUIET_OF = (s) => `(typeof window.__cceQuietEnd==="function"&&window.__cceQuietEnd(${s})===!0)`;
 
 /* Regex source for a supervisor link; 93-steward-links.js accepts the same form. */
@@ -403,10 +403,10 @@ const EDITS = [
       + `cceWait:${WAIT_OF(session)},cceQuiet:${QUIET_OF(session)},`,
   },
   {
-    /* When a turn ends while the panel is not on screen, the panel marks the tab as holding a reply not seen yet and
-       asks the host to mark the conversation unread. A turn that ended with a quiet reply leaves nothing on the page to
-       read, so neither is done for it: no envelope on the tab or in the session list, and nothing for Agent Plus to
-       tell of. */
+    /* When a turn ends with nothing left running while the panel is not on screen, the panel marks the tab as holding a
+       reply not seen yet and asks the host to mark the conversation unread. A turn that ended with a quiet reply leaves
+       nothing on the page to read, so neither is done for it: no envelope on the tab or in the session list, and
+       nothing for Agent Plus to tell of. */
     name: 'a quiet reply is not marked unread',
     re: /let ([\w$]+)=this\.activeSession\.value,([\w$]+)=this\.comms\.connection\.value,([\w$]+)=[^,;]*?\2\?\.isVisible\.value[^,;]*,([\w$]+)=\(\1\?\.busy\.value\?\?!1\)\|\|\(\1\?\.backgroundTaskIds\.value\.size\?\?0\)>0;if\(this\.previousBusyState&&!\4&&!\3\)/g,
     to: (m, session) => `${m.slice(0, -1)}&&!${QUIET_OF(session)})`,

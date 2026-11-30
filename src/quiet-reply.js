@@ -22,9 +22,9 @@ const blocksOf = (rec) => {
 const opensTurn = (rec) => blocksOf(rec).some((b) => b && b.type !== 'tool_result');
 
 /**
- * When the main conversation in transcript lines `lines` last got a reply the page shows, in milliseconds, or 0. The
- * lines are walked from the end one turn at a time. A turn whose replies after its last user record hold text, all of
- * it quiet, and nothing but thinking besides, is passed over whole.
+ * When the main conversation in transcript lines `lines` last got a reply the page shows, in milliseconds, or 0. A
+ * turn whose replies after its last user record hold text, all of it quiet, and nothing but thinking besides, is passed
+ * over whole.
  */
 function lastShownReplyAt(lines) {
   let latest = 0, open = true, texts = 0, loud = false;

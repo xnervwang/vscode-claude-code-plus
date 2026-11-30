@@ -1283,7 +1283,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
                 : archiving ? (deps.archive ? await deps.archive(asker, ownIds) : missing)
                 : transferring ? (deps.transfer ? await deps.transfer(asker, to, ids, said) : missing)
                 : (deps.open ? await deps.open(to, signed) : missing);
-    /* The answer names the user's message a rename the user asked for went by, as a transfer's does. */
+    /* As a transfer's answer does, the answer to a rename the user asked for names the user's message it went by. */
     if (action === 'rename' && renameSaid && r) r = Object.assign({}, r, { said: renameSaid });
     /* Only a plain message to a Claude Code conversation is kept: the panel's handshake says it typed nothing. */
     if (action === 'send' && !keys.isOther(to) && r && r.outcome === 'notReceived' && r.unanswered === true) {

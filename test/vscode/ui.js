@@ -4689,10 +4689,11 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
                shown while another tab has its label, and a new conversation's tab is labelled Claude Code, as is the
                empty one an earlier step leaves. */
             const ownTitle = await act(['--rename', newId], 'A new piece of work');
-            /* The supervisor renamed or suggested a title a few minutes earlier in this step, so the script reminds it to ask
-               the user before another one within 30 minutes, and still renames. */
+            /* The supervisor renamed or suggested a title for another conversation a few minutes earlier in this
+               step, so the script reminds it to ask the user before another one within 30 minutes, and still
+               renames. */
             check(/(^|\r?\n)Renamed\.\s*$/.test(ownTitle) && /^Your last rename or title suggestion was \d+ minutes? ago\./.test(ownTitle),
-              'the supervisor gives the new conversation a title, and is reminded that its last rename was less than 30 minutes before', { ownTitle });
+              'the supervisor gives the new conversation a title, and is told how many minutes ago its last rename or title suggestion was', { ownTitle });
             /* With a turn of the new conversation running, closing it needs --confirmed. */
             const idleNew = await until(() => sessionStatus(newId) === 'idle', 60000, 500);
             let refusedClose = '', closed = '';

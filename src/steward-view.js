@@ -827,14 +827,15 @@ function create(vscode, deps) {
    * Notices for the supervisors whose panel this window shows. A notice starts a turn in an idle supervisor, so it is
    * sent only when a conversation starts to wait for the user or has more questions than at the last pass, when it ends
    * a turn that this supervisor's message started, ends one while the supervisor's plan names it or ends one with a
-   * question for the user its lead has not been told of, or when its background work ends without finishing. Waits,
-   * questions, ended work and duplicate processes go to the conversation's lead alone (src/steward-leads.js), and only
-   * the lead is given its questions; an observer hears of a conversation only when its own plan names it, without the
-   * questions. A lead that no window shows hears nothing until a window shows it again, or until another supervisor
-   * leads the conversation; that supervisor is then told where it stands. The record of which supervisor was given each
-   * question (src/steward-watch.js given) keeps it from being put to the user twice. A supervisor gets at most one
-   * notice per NOTICE_GAP_MS; conversations often stop within a minute of each other. What a supervisor has been told
-   * is read from its file once and written back as it changes.
+   * question for the user its lead has not been told of, when its background work ends without finishing, or when it
+   * has stayed stopped too long (STALL_MS, UNWATCHED_MS). Waits, questions, ended work and duplicate processes go to
+   * the conversation's lead alone (src/steward-leads.js), and only the lead is given its questions; an observer hears
+   * of a conversation only when its own plan names it, without the questions. A lead that no window shows hears nothing
+   * until a window shows it again, or until another supervisor leads the conversation; that supervisor is then told
+   * where it stands. The record of which supervisor was given each question (src/steward-watch.js given) keeps it from
+   * being put to the user twice. A supervisor gets at most one notice per NOTICE_GAP_MS; conversations often stop
+   * within a minute of each other. What a supervisor has been told is read from its file once and written back as it
+   * changes.
    */
   const pending = new Map(), sentAt = new Map(), asked = new Map(), told = new Map(), workAt = new Map();
   /* When each conversation was first seen stopped after working or running background work. Its state counts as
@@ -908,8 +909,8 @@ function create(vscode, deps) {
   /*
    * For a Claude Code conversation `id` with plan rows waiting on something outside it: { rows, watched, since, ready }.
    * watched: background work, a job or worker it started (t.running, just read), or an alarm of its own watches for
-   * something. ready: it runs, stopped since `since` (its transcript was last written then) at least UNWATCHED_MS
-   * before `now`, with nothing watching. Null when no row waits so.
+   * something. ready: its process runs, and it has been stopped since `since` (its transcript was last written then),
+   * at least UNWATCHED_MS before `now`, with nothing watching. Null when no row waits so.
    */
   const unwatchedOf = (id, after, t, now) => {
     const c = last.get(id);
@@ -1024,9 +1025,7 @@ function create(vscode, deps) {
           else if (t.stalled[id] !== undefined) stalled[id] = t.stalled[id];
         }
         t.stalled = stalled;
-        /* Rows waiting on something outside with nothing watching for it: told when the conversation has been stopped
-           UNWATCHED_MS, and again at each of UNWATCHED_AGAIN_MS after that while it still is; forgotten once the row
-           stops waiting so or something watches. */
+        /* Rows waiting on something outside with nothing watching for it (UNWATCHED_MS). */
         const unwatched = {};
         for (const id of manages) {
           if (ownerOf(id) !== steward) continue;

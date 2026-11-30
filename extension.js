@@ -797,8 +797,7 @@ function start(context, log, renamed, handing = false) {
   /* Conversations renamed from the session list or by a supervisor, whose new conversation is then not named after its
      first message (nameOpened). */
   const renamedByOthers = new Set();
-  /* Who gave each conversation its title (src/title-record.js). `recorded` records a rename here before making it, and
-     puts the earlier record back if it was not made. */
+  /* Who gave each conversation its title (src/title-record.js). */
   const titles = titleRecord.create({ dir: () => planDir() });
   const recorded = async (id, title, how, rename) => {
     const before = titles.set(id, title, how.by, how.steward);

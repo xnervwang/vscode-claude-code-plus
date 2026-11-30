@@ -182,10 +182,10 @@ async function open({ pack, vsix, core, cache, root, salt, settings, prepare }) 
   writeSettings(p.user, model, settings);
   /* Detached commands are found through /proc, so the agent map lists this one on Linux only. Started
      by setsid from a shell that exits at once, it leads its own session and has init as its parent, like a command a
-     conversation detaches. It runs under `timeout`, which counts as a shell: a program that leads its session is the
-     conversation's only when one of its commands from the half hour before named it (src/detached-origin.js), and the
-     demo transcripts are older than that. The card is titled by the command timeout runs. The cleanup finds the sleep
-     by the session id in its environment. */
+     conversation detaches. It runs under `timeout`, which counts as a shell: any other program that leads its session
+     is the conversation's only when one of its commands from the half hour before named it (src/detached-origin.js),
+     and the demo transcripts are older than that. The card is titled by the command timeout runs. The cleanup finds the
+     sleep by the session id in its environment. */
   const mark = `CLAUDE_CODE_SESSION_ID=${sid}`;
   const sleepers = () => (process.platform !== 'linux' ? [] : fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d)).filter((d) => {
     try { return fs.readFileSync(`/proc/${d}/comm`, 'utf8').trim() === 'sleep' && fs.readFileSync(`/proc/${d}/environ`, 'utf8').split('\0').includes(mark); } catch (_) { return false; }

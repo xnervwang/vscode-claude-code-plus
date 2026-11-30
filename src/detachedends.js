@@ -49,11 +49,12 @@ const validJob = (j) => !!j && SESSION.test(j.session || '') && Number.isInteger
 const ranBy = (file, command, startedAt = 0) => origin.namedBy(file, command, startedAt);
 
 /*
- * `jobs` is every job running now. `claim` is false while the notices are off: nothing is recorded then, so turning them
- * on does not report commands that stopped in the meantime. `ran(session, command, startedAt)` is false for a job the
- * conversation did not start (ranBy); it is asked only about a job seen without a verdict of the scan. `foreign` are
- * jobs still running that the scan found not to be the conversation's work: one counted before its transcript could be
- * read and judged since has not ended, and is dropped from the jobs seen without a record.
+ * `jobs` is every job running now that the scan counts as its conversation's work. `claim` is false while the notices
+ * are off: nothing is recorded then, so turning them on does not report commands that stopped in the meantime.
+ * `ran(session, command, startedAt)` is false for a job the conversation did not start (ranBy); it is asked only about
+ * a job seen without a verdict of the scan. `foreign` are jobs still running that the scan found not to be the
+ * conversation's work: one counted before its transcript could be read and judged since has not ended, and is dropped
+ * from the jobs seen without a record.
  */
 function update({ dir, jobs, foreign = [], now = Date.now(), claim = true, ran = () => true }) {
   if (!Array.isArray(jobs)) return [];
