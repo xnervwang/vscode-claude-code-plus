@@ -1717,7 +1717,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
 
       /* A reply that is only [[quiet]], a dash or nothing, which a supervisor writes for a notice that needed nothing
          from the user, is hidden on the page (src/page/99-sweep.js). A turn that ends with one out of sight leaves
-         nothing to read, so nothing marks it unread and Agent Plus tells of nothing. */
+         nothing to read: neither the tab nor the session list marks it unread, and Agent Plus sends no notice. */
       {
         const quietTurns = model.turns(), quietBefore = model.seen.length;
         const hushed = () => conv.evaluate(() => document.querySelectorAll('[data-cce-quiet-msg="reply"]').length).catch(() => -1);
@@ -1748,7 +1748,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const quietSeen = quietTimeline();
         check(!!quietEnded && !!quietTab && !quietTab.label.endsWith(ENVELOPE) && !quietSeen.some(([, a]) => a && a.unseen) && !told.length
           && !!quietRow && !quietRow.unread,
-          'once that turn ends with the tab in the background, the tab and its row in the session list have no envelope, Agent Plus never '
+          'once that turn ends in a background tab, neither the tab nor its row in the session list has an envelope, Agent Plus never '
           + 'marks the reply unread, and it shows no notice that the conversation finished',
           { tab: quietTab, row: quietRow, agentPlus: quietSeen, notices: told });
         await page.locator('.tabs-container .tab').filter({ hasText: t.label.slice(0, 16) }).first().click();
@@ -2291,8 +2291,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
 
     /* A program started with setsid leads a session of its own, outside Claude Code's account of its background work.
        It is found through /proc, so on Linux only: the dot stays green while it runs, the agent map lists it, and once
-       it is gone the conversation is told. Another program in the conversation's name that none of its commands names,
-       as a tool can leave running for itself, is not counted, listed or reported. */
+       it is gone the conversation is told. A program that a tool leaves running for itself, which carries the
+       conversation's id but which none of its commands names, is not counted, listed or reported. */
     await step('a command left running detached', async () => {
       if (process.platform !== 'linux') { note('a detached command is found through /proc, so this runs on Linux only'); return; }
       if (!conv) throw new Error('the conversation did not open');
@@ -2318,7 +2318,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       fs.writeFileSync(helper, 'sleep 600;\n');
       const started = require('child_process').spawnSync('sh', ['-c', 'setsid perl "$0" < /dev/null > /dev/null 2>&1 &', helper],
         { env: Object.assign({}, env, { CLAUDE_CODE_SESSION_ID: tab0.id }), cwd: profile.folder, encoding: 'utf8' });
-      check(!!await until(() => foreignPids().length === 1, 10000, 200), 'a program no command of the conversation names runs in its name',
+      check(!!await until(() => foreignPids().length === 1, 10000, 200), 'a program carrying the conversation\'s id that none of its commands names is running',
         { pids: foreignPids(), status: started.status, error: String(started.error || ''), stderr: started.stderr });
       const before = model.seen.length;
       await conv.locator('[contenteditable][role="textbox"]').first().click();
@@ -4442,7 +4442,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           'the title is recorded as the supervisor\'s, and a second rename by it the same day is refused', { record, again });
           const suggested = /^Renamed\./.test(renamed) ? await act(['--suggest-title', target.id], 'Supervisor test title\nIt names the work better') : '';
           check(/is recorded as a suggestion for /.test(suggested) && fs.readFileSync(transcriptOf(target), 'utf8').indexOf('"customTitle":"Supervisor test title"') < 0,
-            'a title the supervisor may not give yet is recorded as a suggestion to put to the user, and nothing is renamed', { suggested });
+            'a title the supervisor may not give yet is only recorded as a suggestion to put to the user', { suggested });
           // Later steps find this conversation's tab by its own title, given back through its panel as the user would.
           if (/^Renamed\./.test(renamed)) {
             await call('const r = globalThis.__cceRename(arg.id, arg.title); if (r) await r; return !!r;', { id: target.id, title: target.title });

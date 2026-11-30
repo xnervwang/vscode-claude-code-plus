@@ -8945,7 +8945,7 @@ console.log('\na conversation asking for a title of its own');
   const marks = [rt.cleanTitle('  Port   the\n reader  '), rt.cleanTitle('Fix the import \u{1F451} \u{1F4E9}'), [...rt.cleanTitle('x'.repeat(30) + ' ' + 'y'.repeat(80))].length,
     rt.cleanTitle(' \u{1F451} ')];
   eq(marks, ['Port the reader', 'Fix the import', 111, ''],
-    'a requested title gets one space for each run of white space and loses the crown and the envelope, and is not cut');
+    'a requested title gets one space for each run of white space, loses the crown and the envelope, and keeps its full length');
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-retitle-'));
   const NOW = Date.parse('2026-11-27T20:00:00Z');
@@ -8962,7 +8962,7 @@ console.log('\na conversation asking for a title of its own');
   fs.writeFileSync(file, [call('asked', `python3 /p/hooks/retitle.py --asked <<'EOF'\nAsked for\nEOF`, NOW - 2000),
     call('suggest', `python3 /p/hooks/retitle.py --suggest <<'EOF'\nOnly suggested\nwhy\nEOF`, NOW - 1000)].join('\n') + '\n');
   eq([rt.ranRetitle(file, 'Asked for', { now: NOW }), rt.ranRetitle(file, 'Only suggested', { now: NOW })], ['asked', ''],
-    'a call of retitle.py --asked counts for a request, and one of retitle.py --suggest, which asks for no rename, does not');
+    'a call of retitle.py --asked counts for a request, and one of retitle.py --suggest does not, since it asks for no rename');
   fs.rmSync(dir, { recursive: true, force: true });
 
   /* In a child process: the host answers asynchronously and this script ends synchronously. */
@@ -9020,7 +9020,7 @@ console.log('\nwho gave a conversation its title');
     tr.refusal({ by: 'supervisor', at: NOW - 25 * H }, { now: NOW }), tr.refusal({ by: 'extension', at: NOW }, { now: NOW }),
     tr.refusal(null, { now: NOW }), tr.refusal({ by: 'self', at: NOW - H }, { now: NOW, asked: true })],
   [true, '', true, true, '', '', '', ''],
-  'a title the user gave is replaced only when the user asks; one a conversation or a supervisor gave, not again within a day unless the user asks; one Claude Code gave, at any time');
+  'a title the user gave is replaced only when the user asks, a title the conversation or a supervisor gave is not replaced again within a day unless the user asks, and a title Claude Code gave can be replaced at any time');
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-titles-'));
   const id = (n) => '7e000000-0000-4000-8000-00000000000' + n, SUP = '5e000000-0000-4000-8000-000000000001';
@@ -9092,8 +9092,8 @@ console.log('\nwho gave a conversation its title');
       && got.out.asked[0] === 'done' && got.out.relayed[0] === 'refused' && /typed nothing in this conversation/.test(got.out.relayed[1])
       && got.out.fresh[0] === 'refused' && /once a day/.test(got.out.fresh[1])
       && JSON.stringify(got.renamed) === JSON.stringify([['6e000000-0000-4000-8000-000000000003', 'Port the reader', { by: 'user' }]])) {
-    ok('a conversation\'s rename is refused when the title is too wide, when the user named it and the user did not ask, when the message before the call came from a supervisor, '
-      + 'and within a day of its last one; one the user asked for in the conversation is made and recorded as the user\'s');
+    ok('a conversation\'s rename is refused for a title too wide, for a title the user gave when the user did not ask, when a supervisor\'s message came just before the call, '
+      + 'and within a day of its last rename; one the user asked for in the conversation is made and recorded as the user\'s');
   } else bad(`rename requests against the title record: ${r.stdout || r.stderr}`);
 }
 
@@ -9842,7 +9842,7 @@ console.log('\nconversations whose background sessions are busy');
     eqo([got.foreign, got.jobs], [[910, 912, 914, 915], [[911, true], [913, true]]],
       'a session leader is the conversation\'s work only when one of its commands from the half hour before it started names it, and not when it runs a "__" subcommand; a shell always is');
     eqo(got.map, [911, 913], 'the agent map lists only the jobs that are the conversation\'s work');
-    eqo(got.running, [S('1a'), S('1b')], 'a conversation whose only running job is not its work is not counted as running work');
+    eqo(got.running, [S('1a'), S('1b')], 'a conversation whose only job is not its own is not counted as having background work');
     eqo([got.firstLooked, got.againLooked], [6, 0], 'each job is judged once, by the first scan that finds its transcript');
     const bgm = require('../src/background');
     const job = { session: S('1e'), pid: 920, start: '120', startedAt: at, kind: 'leader', command: 'svc' };
@@ -11995,8 +11995,8 @@ console.log('\nthe Supervisor panel');
           + 'an open from a conversation that is not a supervisor, and an unknown action');
       } else bad(`supervisor actions gave ${JSON.stringify(acted)}`);
 
-      /* A supervisor's rename against the title the conversation has (src/title-record.js): too wide, the user's title
-         without the user asking, and the user's title with the user's own message named by --said-at. */
+      /* A supervisor's rename against the title record (src/title-record.js): a title too wide, and a title the user
+         gave, without and then with --said-at naming the user's own message. */
       {
         const rdir = path.join(root, 'relay-rename-titles');
         fs.mkdirSync(path.join(rdir, relay.RELAY_DIR), { recursive: true });
@@ -12045,8 +12045,8 @@ console.log('\nthe Supervisor panel');
             && res[S(3)] && res[S(3)][0] === 'refused' && /40 wide/.test(res[S(3)][1]) && res[S(4)] && res[S(4)][0] === 'refused' && /the user named/.test(res[S(4)][1])
             && res[S(5)] && res[S(5)][2] && res[S(5)][2].at === asked && res[S(5)][2].text === 'Rename that one to User asked' && res[S(2)] && res[S(2)][2] === null
             && !res[OK]) {
-          ok('a supervisor\'s rename is refused when the title is too wide or the user named the conversation, is made for a title the user gave when --said-at names the user\'s own message, '
-            + 'whose time and words the answer gives, says who asked for it, and goes to Agent Plus for another agent\'s conversation, whose answer comes later as Agent Plus gives it');
+          ok('a supervisor\'s rename is refused when the title is too wide or the user named the conversation, and made for a title the user gave when --said-at names the user\'s own message; '
+            + 'its answer gives that message\'s time and words and says who asked, and a rename of another agent\'s conversation goes to Agent Plus, whose answer comes later as Agent Plus gives it');
         } else bad(`supervisor renames against the title record gave ${JSON.stringify(named)}`);
         const vc = named.viaCore || [];
         if (vc[0] && vc[0].outcome === 'refused' && vc[0].reason === named.update && vc[1] && vc[1].outcome === 'submitted'
@@ -12533,10 +12533,10 @@ console.log('\nthe Supervisor panel');
         } else bad(`kept messages that are not sent: ${JSON.stringify([q.unmanaged, q.already, q.alreadyDelivered, q.keptNinth, q.unclear, last, q.left])}`);
       }
 
-      /* A row waiting on something outside the conversation while nothing of the conversation's watches for it: its lead is
-         told once the conversation has been stopped 30 minutes, again 1, 2 and 4 hours after that while it still is, and
-         no more; not for a row waiting on the user, not while an alarm of its own is set, not before 30 minutes, and not an
-         observer. Once the row stops waiting so, the record of it goes. */
+      /* A row waiting on something outside the conversation, with nothing of the conversation's watching for it: its
+         lead is told once the conversation has been stopped 30 minutes, then 1, 2 and 4 hours after that while it still
+         is, and no more. A row waiting on the user, one with an alarm set and an observer get nothing, and a
+         conversation stopped less than 30 minutes nothing yet. The record of the row is removed once it stops waiting. */
       {
         const uroot = path.join(root, 'unwatched');
         const got = JSON.parse(cp.execFileSync(process.execPath, ['-e', `
@@ -12614,8 +12614,8 @@ console.log('\nthe Supervisor panel');
             && got.fourHours.length === 1 && again('4 hours').test(got.fourHours[0]) && / This is the last notice about this row\.$/.test(got.fourHours[0])
             && got.after.length === 0 && got.toldRows && JSON.stringify(Object.keys(got.toldRows).sort()) === JSON.stringify([I.S2, I.S5].sort())
             && JSON.stringify(Object.keys(got.forgot || {})) === JSON.stringify([I.S5])) {
-          ok('a row waiting on the build with nothing watching for it is told to the lead after 30 minutes stopped, again after 1, 2 and 4 hours, the last saying so, and no more; '
-            + 'not a row waiting on the user, one with an alarm set, or one the supervisor only observes, and one stopped 10 minutes only once it has been stopped 30; the record of it goes once the row is done');
+          ok('the lead hears of a row waiting on the build with nothing watching for it after 30 minutes stopped, again after 1, 2 and 4 hours, the last saying so, and no more; '
+            + 'not of a row waiting on the user, one with an alarm set, or one the supervisor only observes; of one stopped 10 minutes only once it has been stopped 30; and the record goes once the row is done');
         } else bad(`unwatched waits: ${JSON.stringify(got)}`);
       }
 
@@ -16485,8 +16485,8 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
         + 'eT({info:(q)=>out=q},{type:"request",requestId:"4",request:{type:"set_session_unread",sessionKey:"S"}});', env);
       if (JSON.stringify(heard) === '[["S",false,true,false,null,false],["S",true,false,false,{"tool":"Bash"},false],["S",false,true,false,null,true],["S",null,null,true,null,false]]'
           && /^Received message from webview: /.test(env.out)) {
-        ok('the patched host passes a panel\'s report of its conversation, with whether a turn runs, what it waits for and whether it ended quietly, '
-          + 'to this extension, and still logs it');
+        ok('the patched host passes a panel\'s report of its conversation to this extension (whether a turn runs, what it waits for, whether it ended quietly), '
+          + 'and still logs it');
       } else bad(`the turn hook heard ${JSON.stringify(heard)}`);
     }
     /* 2.1.333's distinct tab titles, as its build writes them, against the titles of the tabs as VS Code lists them. */

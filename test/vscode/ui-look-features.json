@@ -88,7 +88,7 @@
       "window": ["several stewards for one conversation", "a supervisor archiving conversations", "a lead supervisor whose window goes away", "requests for one conversation in their order across a reload"] },
     { "id": "steward-take-lead", "what": "A supervisor that observes a conversation takes it over only once you agree: --take-lead --ask has it ask you a question the window words, after your yes --take-lead asks the lead to hand the conversation over, and the lead's --hand-over sends the conversation a short note; from then on the other supervisor leads it and the old one observes it.",
       "relay": ["--take-lead", "--ask", "--hand-over"], "window": ["taking over a conversation from its lead with the user's yes"] },
-    { "id": "steward-renames-managed", "what": "A supervisor renames a conversation it manages: Claude Code records the new title, and Claude Code Plus records that the supervisor gave it; it renames it at most once a day, and only suggests a title it may not give.",
+    { "id": "steward-renames-managed", "what": "A supervisor renames a conversation it manages: Claude Code records the new title, and Claude Code Plus records that the supervisor gave it; a supervisor renames a conversation at most once a day, and only suggests a title it may not give.",
       "relay": ["--rename", "--suggest-title"], "window": ["the steward panel"] },
     { "id": "steward-close", "what": "A supervisor closes a managed conversation's editor tab, deleting nothing; one that is working, waiting for an answer or running background work only once the user has confirmed.",
       "relay": ["--close", "--confirmed"], "window": ["the steward panel"] },

@@ -1630,8 +1630,8 @@ const STEPS = [
       await d.away();
       return d.body();
     },
-    /* Given back through its panel, as the user would: a supervisor renames a conversation once a day, and its first
-       title is wider than a supervisor may give. */
+    /* The undo renames the thread through its panel, as a user would, since a supervisor renames a conversation once a
+       day and the thread's first title is wider than a supervisor may give. */
     undo: async (d) => {
       await d.call('const r = globalThis.__cceRename(arg.id, arg.title); if (r) await r; return !!r;', { id: d.threads[1].id, title: d.threads[1].title });
       await d.sleep(2000);
