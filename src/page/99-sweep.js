@@ -148,14 +148,16 @@
       promptTs.push(pts);
     }
     /* A message that came through the inbox starts a turn as well: a supervisor's notice, a handoff or another session's
-       message. Claude Code draws no user box for such a message, and draws nothing at all when a script posted it.
-       Without its time a reply to it was timed from the last message typed, hours or days before. One folded into a
-       turn already running starts no new turn. */
+       message. So does one Claude Code itself sends when a background command ends or a scheduled prompt comes due.
+       Claude Code draws no user box for such a message, and draws nothing at all when a script posted it. Without its
+       time a reply to it was timed from the last message typed, hours or days before. One folded into a turn already
+       running starts no new turn. */
     var inbox = sessionRef && sessionRef.messages && sessionRef.messages.value;
     if (Array.isArray(inbox)) {
       for (var li = 0; li < inbox.length; li++) {
         var lm = inbox[li];
-        if (!lm || lm.type !== 'user' || !lm.origin || lm.origin.kind !== 'peer' || lm.foldedIntoTurn || lm.notAPrompt) continue;
+        var lk = lm && lm.origin && lm.origin.kind;
+        if (!lm || lm.type !== 'user' || (lk !== 'peer' && lk !== 'task-notification') || lm.foldedIntoTurn || lm.notAPrompt) continue;
         if (typeof lm.timestamp !== 'number') continue;
         ordered = false;
         promptTs.push(lm.timestamp);

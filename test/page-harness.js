@@ -251,6 +251,13 @@ const SETUP = String.raw`
     for (var k = 0; k < 3; k++) reply(ts + 1000 * (k + 1), CFG.subagent && i === agentAt && k === 1 ? SUB : '');
   };
   for (var i = 0; i < CFG.turns; i++) turn(i);
+  /* With notice, a message of that origin five minutes after the last turn, such as the one Claude Code sends when a
+     background command ends: it is in the panel's list only, with no box on the page, and its reply comes 3 s later. */
+  if (CFG.notice) {
+    var tsn = t0 + (CFG.turns - 1) * 600000 + 300000;
+    session.messages.value.push({ type: 'user', uuid: 'u' + (++uuid), timestamp: tsn, origin: { kind: CFG.notice } });
+    reply(tsn + 3000, '');
+  }
   // With quietFold, eight folded rows after the last turn, each with its reply. Only the second fold is part of the
   // user's own turn and only the third is answered in words. In the fourth, an empty thinking block (Bedrock's) is a
   // reply ahead of the dash; in the fifth, it shares the dash's reply. The last three are marked as Claude Code marks
@@ -412,6 +419,11 @@ const PHASES = String.raw`
         R.figuresAt.push(at);
       }
       readTimes('');
+      if (CFG.notice) {
+        var replied = [].slice.call(document.querySelectorAll('[data-testid="assistant-message"]')).pop();
+        var noted = replied && replied.querySelector('[data-cce-ts]');
+        R.noticeLabel = noted ? noted.getAttribute('data-cce-ts') : null;
+      }
       R.viewButton = !!document.querySelector('[data-cce-view]');
       var fb = document.querySelector('[data-cce-focus-btn]');
       R.focusButton = !!fb;
@@ -638,8 +650,9 @@ function page(cfg, script) {
  * Run one simulated panel to completion. `cfg`: turns, compactEvery, focus, focusCtx, clickFocus, handFolds, subagent,
  * subagentTurn, switchSession, offSwitches (off from the start), pickView, flip (switches turned off later), listMessages
  * and foldFirst (the session's message list, and how many replies have no row), redraw (the oldest reply's rows drawn
- * again), foldBack (most replies taken off the page and put back), and the phase lengths. Resolves to the page's counts
- * or { error }.
+ * again), foldBack (most replies taken off the page and put back), notice (the origin of a message with no box, and a
+ * reply to it, after the last turn; needs listMessages), and the phase lengths. Resolves to the page's counts or
+ * { error }.
  */
 const DEFAULTS = { turns: 100, compactEvery: 20, focus: true, subagent: true, settleCapMs: 6000, idleMs: 3000, grows: 8 };
 
