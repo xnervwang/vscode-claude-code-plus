@@ -96,6 +96,7 @@ const { SESSION, writeAtomic, filedUnder } = require('./claude-files');
 const { realPath } = require('./folders');
 const os = require('os');
 const sentCheck = require('./sent-check');
+const titleRecord = require('./title-record');
 const stewardTable = require('./stewards');
 const leads = require('./steward-leads');
 const keys = require('./steward-keys');
@@ -114,7 +115,6 @@ const TAIL_BYTES = 2 * 1024 * 1024;
 const MAX_TEXT = 4000;
 /* The answer quotes at most this many characters of the user's message that asked for a move. */
 const MAX_SAID = 200;
-const MAX_TITLE = 200;
 /* The flag each action is run with; a plain message has none. */
 const FLAGS = { rename: '--rename', close: '--close', open: '--open', resume: '--resume', handoff: '--handoff',
   take: '--take', drop: '--drop', all: '--all', new: '--new', archive: '--archive', 'take-lead': '--take-lead', 'hand-over': '--hand-over',
@@ -993,7 +993,9 @@ function textFor(action, raw) {
   if (action === 'resume' && !text) return { text };
   if (action === 'rename') {
     const title = text.replace(/\s+/g, ' ');
-    return title && title.length <= MAX_TITLE ? { text: title } : { why: `there is no title, or it is longer than ${MAX_TITLE} characters` };
+    if (!titleRecord.clean(title)) return { why: 'there is no title' };
+    const wide = titleRecord.tooWide(titleRecord.clean(title));
+    return wide ? { why: wide } : { text: title };
   }
   return text && text.length <= MAX_TEXT ? { text } : { why: `there is no text, or it is longer than ${MAX_TEXT} characters` };
 }
@@ -1212,6 +1214,24 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
         + `supervisor conversation, in the last 30 minutes. ${said.why}` };
     }
   }
+  /* A rename the user asked for names the user's message (--said-at), which is checked as for a transfer; it may replace
+     a title the user gave and is not held to once a day. Otherwise the title the conversation has must allow it
+     (src/title-record.js). */
+  let renameHow = null;
+  if (action === 'rename') {
+    let asked = false;
+    if (req.asked === true || Number(req.saidAt) > 0) {
+      const s = saidBefore(file, call.id, req.saidAt, path.dirname(dir), deps.now ? deps.now() : Date.now());
+      if (s.why) {
+        return { outcome: 'refused', reason: 'a rename the user asked for needs the user\'s own message, typed in this supervisor '
+          + `conversation in the last 30 minutes. ${s.why}` };
+      }
+      asked = true;
+    }
+    const no = titleRecord.refusal(deps.titleRecordOf ? deps.titleRecordOf(to) : null, { asked, now: deps.now ? deps.now() : Date.now() });
+    if (no) return { outcome: 'refused', reason: no };
+    renameHow = { by: asked ? 'user' : 'supervisor', steward: asker };
+  }
   if (action === 'take-lead') return takeLead(req, asker, to, file, call, dir, deps, deps.now ? deps.now() : Date.now());
   /* Read again now: the table may have changed while this window waited for the transcript. */
   const st = leadState(deps);
@@ -1254,7 +1274,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
       : action === 'send' && keys.isOther(to) ? (deps.deliverOther ? await deps.deliverOther(to, signed) : missing)
       : action === 'send' ? await deps.deliver(to, signed)
       : action === 'hand-over' ? await handOver(asker, to, signed, entry.pending.to, deps)
-      : action === 'rename' ? (deps.rename ? await deps.rename(to, text) : missing)
+      : action === 'rename' ? (deps.rename ? await deps.rename(to, text, renameHow) : missing)
         : action === 'close' ? (deps.close ? await deps.close(to, confirmed) : missing)
           : action === 'resume' ? (deps.resume ? await deps.resume(to, signed) : missing)
             : handoff ? await handOff(theirs, asker, text, table, deps)
@@ -1375,4 +1395,4 @@ async function handOff(stewards, from, text, table, deps) {
 
 module.exports = { take, release, settled, retryQueued, typedTurn, QUEUED_DIR, QUEUE_GIVE_UP_MS, QUEUE_RETRY_MS, QUEUE_IDLE_RETRY_MS, QUEUE_KEEP_MS, handOverAsked, introWhy, saidBefore, SAID_MS, TRANSFER_MAX, ranBy, resume, heldBy, opensHere, handoffText, lastUserAt, lastUserCache, turnStart, turnStarter,
   typedBefore, noteTyped, typedForOthers, RELAY_DIR, MAX_AGE_MS, RAN_MS, RAN_WAITS_MS, SENT_FILE, SENDS_FILE, SENDS_KEEP_MS, TYPED_DIR,
-  TYPED_KEEP_MS, FLAGS, LIST, USER_ONLY, ARCHIVE_MAX, RESUME_LOAD_MS, MAX_TITLE, RESUME_SHOW_MS, RESUME_SEND_MS, RESUME_SCRIPT_WAIT_MS, lateText, tellLate };
+  TYPED_KEEP_MS, FLAGS, LIST, USER_ONLY, ARCHIVE_MAX, RESUME_LOAD_MS, RESUME_SHOW_MS, RESUME_SEND_MS, RESUME_SCRIPT_WAIT_MS, lateText, tellLate };

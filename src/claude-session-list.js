@@ -181,7 +181,7 @@ function projectOf(dir, folder) {
  *   open(sessionId, where)        Promise; opens it in a tab or the sidebar of this window
  *   create(where, { temporary })  Promise<session id, '', or { refused: reason }>; a temporary one is registered by
  *                                 this extension once it has an id (src/temporary.js)
- *   rename(sessionId, title)      Promise<{ outcome, reason }>
+ *   rename(sessionId, title, how)  Promise<{ outcome, reason }>; how is { by, steward }, who asks for it
  *   remove(sessionIds, { temporary })  Promise<[{ sessionId, outcome, reason }]>; with temporary, only conversations
  *                                 Agent Plus holds as temporary, and their scratch session folders too
  *   describe(sessionIds)          Promise<[{ sessionId, what }]>
@@ -193,6 +193,7 @@ function projectOf(dir, folder) {
  *   front()                       the session id in front in this window, or ''
  *   titleOf(sessionId)            its title, for the Account & usage section
  *   notice()                      the note to show above the list, { text, actions }, or null
+ *   sawTitle(id, summary)         a transcript was read again: its custom title, generated title and first message
  */
 function create(deps) {
   const seenLog = [];
@@ -244,6 +245,7 @@ function create(deps) {
     if (hit && hit.key === key) return hit;
     const sum = summarize(file);
     if (!sum) return null;
+    safe(deps.sawTitle, null, id, sum);
     let kind = hit && hit.sure ? hit.kind : bgSessions.kindOf(file);
     const sure = kind !== null && kind !== 'empty';
     if (kind === null) kind = sum.messages ? '' : 'empty';
@@ -329,8 +331,11 @@ function create(deps) {
       if (action === 'rename') {
         const title = titleMarks.withoutMarks(String((args && args.title) || '')).trim();
         if (!title) return { results: ids.map((id) => ({ sessionId: id, outcome: 'refused', reason: 'a title needs at least one character' })) };
+        /* Agent Plus says who asks: the user, from its list, or a supervisor (src/title-record.js). */
+        const by = args && args.by === 'supervisor' ? 'supervisor' : 'user';
+        const steward = by === 'supervisor' ? String((args && args.steward) || '') : '';
         return each(async (id) => {
-          const r = await deps.rename(id, title);
+          const r = await deps.rename(id, title, { by, steward });
           if (!r || r.outcome === 'submitted' || r.outcome === 'done') return {};
           return { outcome: r.outcome === 'refused' ? 'refused' : 'failed', reason: r.reason || '' };
         });

@@ -1,5 +1,5 @@
 {
-  "core": "47d156b7039cb2e1fcc99e9a358c7dd8c531593a",
+  "core": "84a19d7445da6a0a663cc65e391b4c2ff55aac44",
   "files": [
     {
       "path": "build/sync-shared.js",
@@ -177,6 +177,11 @@
       "path": "src/title-marks.js",
       "from": "src/title-marks.js",
       "sha256": "a13c007949cad8461bbe36e7be9568b3c64e33de36999b056104d26488846e06"
+    },
+    {
+      "path": "src/text-width.js",
+      "from": "shared/host/text-width.js",
+      "sha256": "d160b9fa419e3f866c00d8960ed37786b5dc9b41ba84be78d145ba37f0007abb"
     },
     {
       "path": "src/window-entries.js",
