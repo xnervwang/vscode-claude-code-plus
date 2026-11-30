@@ -61,10 +61,10 @@ const ANSWER_GO_WAIT_MS = 6000;
 const ANSWER_SEND_MS = 8000;
 const ANSWER_GO_MS = 12000;
 /*
- * The same four waits for a supervisor's message that src/relay.js kept after its first try, which nobody waits on
- * any more. A VS Code window left in the background on the user's machine runs its timers about once a minute, and VS
- * Code sends what the window's panels post to this host on such a timer: a panel's ready and result can each arrive
- * up to a minute late, while what this host sends reaches the panel at once. Each wait leaves room for one such minute.
+ * The four waits again, for the retries of a message src/relay.js kept; no script is waiting for those. A VS Code
+ * window left in the background on the user's machine runs its timers about once a minute, and VS Code sends what the
+ * window's panels post to this host on such a timer: a panel's ready and result can each arrive up to a minute late,
+ * while what this host sends reaches the panel at once.
  */
 const PATIENT_TIMES = { ready: 75000, goWait: 80000, send: 85000, go: 90000 };
 

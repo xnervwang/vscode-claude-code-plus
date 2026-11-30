@@ -12249,7 +12249,7 @@ console.log('\nthe Supervisor panel');
             && eqj(q.keptFirst, [QR(1) + '.json']) && eqj(q.early, []) && eqj(q.quiet, []) && q.again.length === 1 && q.again[0][1] === 'kept' && q.triesAfter === 2
             && q.sent.length === 1 && q.sent[0][1] === 'submitted' && eqj(q.keptAfterSent, []) && eqj(q.sends, ['First note']) && q.sameText && eqj(q.patient, [false, true, true])) {
           ok('a message the panel did not answer is kept and steward-relay.py reports it as queued; it is tried again at most once a minute, and only after a panel of the window has sent '
-            + 'its heartbeat since the last try, with the longer waits a window in the background needs, and sent as it is once the panel answers');
+            + 'its heartbeat since the last try; each retry uses the longer waits, and the message is sent as it is once the panel answers');
         } else bad(`a kept message: ${JSON.stringify(q).slice(0, 3000)}`);
         if (!q.error && q.second && q.second.outcome === 'queued' && q.third && q.third.outcome === 'queued' && q.third.reason.endsWith('It replaces the earlier message you sent it that was still kept: "Second note".')
             && eqj(q.keptThird, [QR(3) + '.json']) && q.fourth && q.fourth.outcome === 'submitted' && eqj(q.fourth.dropped, ['Third note']) && eqj(q.keptFourth, [])
@@ -15433,7 +15433,7 @@ console.log('\nClaude Code\'s own source');
         && is(q.plainLate, 'notReceived') && q.goesAfterPlainLate === 4
         && q.goesAfterPatientReady === 5 && is(q.patientLate, 'submitted')
         && is(q.patientSilent, 'notReceived') && /did not answer within 75 seconds/.test(said(q.patientSilent))) {
-      ok('a patient delivery, as for a kept message, gives the page longer limits and still takes a ready that comes after the usual 10 seconds, so a panel whose window delivers its messages about once a minute receives the message; a plain one has given up by then and sends no go');
+      ok('a retry of a kept message gives the page longer limits and still accepts a ready that comes after the usual 10 seconds, so the message reaches a panel whose window passes messages on about once a minute; a first try has given up by then and sends no go');
     } else bad(`patient deliveries: ${JSON.stringify([q.plainTimes, q.patientTimes, q.plainLate, q.goesAfterPlainLate, q.goesAfterPatientReady, q.patientLate, q.patientSilent])}`);
     if (is(q.ownDraft, 'notReceived') && /Claude Code Plus typed into a panel/.test(said(q.ownDraft))
         && is(q.userDraft, 'notReceived') && said(q.userDraft) === 'the message input already had text in it') {

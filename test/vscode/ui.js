@@ -4411,7 +4411,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           }
           await sleep(3000);
           check(!!muted && !!keptIn && sentCount(keptWords) === 1,
-            'a message whose panel answers 15 seconds late is kept and the supervisor is told it is queued; a later try, which waits longer, gets it through while the answers are still late, unchanged and exactly once',
+            'when every answer of the panel comes 15 seconds late, the first try keeps the message and tells the supervisor it is queued; a retry with longer waits delivers it unchanged, exactly once',
             { keptSaid, arrived: sentCount(keptWords) });
           await rowIs((r) => r.dot !== 'working');
           /* The user types in the managed conversation directly while the supervisor's plan names it: once that turn is
