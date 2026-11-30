@@ -4378,19 +4378,25 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           const sendTo = async (words) => { const said2 = await act([target.id], words); if (!/^Sent: /.test(said2)) throw new Error(`the supervisor could not pass "${words}" on: ${said2}`); };
           const front2 = async () => { await exec('claude-vscode.editor.open', front.id); await sleep(800); };
           /* A message the conversation's panel does not answer in time, as when its window has lost its connection: the
-             page is kept busy for longer than the 10 seconds the window waits for it. The window keeps the message, the
-             script says so, and the message is typed once, as it was, after the page answers again
-             (CLAUDE_CODE_PLUS_QUEUE_RETRY_MS, test/vscode/lib/window.js, sets how soon it is tried again). */
+             panel's answers are kept from this window while the supervisor sends it, for longer than the 10 seconds the
+             window waits. The window keeps the message, the script says so, and the message is typed once, as it was,
+             after the panel's answers come through again (CLAUDE_CODE_PLUS_QUEUE_RETRY_MS, test/vscode/lib/window.js, sets
+             how soon it is tried again). */
           const sentCount = (words) => { try { return fs.readFileSync(transcriptOf(target), 'utf8').split('\n').filter((l) => l.includes('"type":"user"') && l.includes(JSON.stringify(words).slice(1, -1))).length; } catch (_) { return 0; } };
-          const busyFrame = await conversation(target, 30000);
           const keptWords = 'Then write the summary into notes.txt.';
-          const busy = busyFrame ? busyFrame.evaluate(() => { const end = Date.now() + 25000; while (Date.now() < end) { /* busy */ } return true; }).catch(() => false) : null;
-          const keptSaid = busy ? await act([target.id], keptWords) : '';
-          await busy;
+          const muted = await call(`const prev = globalThis.__cceAnswerHook;
+            if (typeof prev !== 'function') return false;
+            globalThis.__cceTestAnswerHook = prev;
+            globalThis.__cceAnswerHook = (key, sent, reason, detail) => (key === 'cce-answers-ready' ? prev(key, sent, reason, detail) : undefined);
+            return true;`);
+          let keptSaid = '';
+          try { keptSaid = muted ? await act([target.id], keptWords) : ''; } finally {
+            await call('if (globalThis.__cceTestAnswerHook) { globalThis.__cceAnswerHook = globalThis.__cceTestAnswerHook; delete globalThis.__cceTestAnswerHook; } return true;');
+          }
           const keptIn = /^Not sent: the panel showing it did not answer within 10 seconds, .* so nothing was typed\. Claude Code Plus has queued the message: /.test(keptSaid)
             ? await until(() => sentCount(keptWords) > 0, 60000, 500) : false;
           await sleep(3000);
-          check(!!busyFrame && !!keptIn && sentCount(keptWords) === 1,
+          check(!!muted && !!keptIn && sentCount(keptWords) === 1,
             'a message whose panel does not answer within 10 seconds is kept, and the supervisor is told so; it reaches the conversation once, as it was, after the panel answers again',
             { keptSaid, arrived: sentCount(keptWords) });
           await rowIs((r) => r.dot !== 'working');
