@@ -68,7 +68,7 @@ const GONE_MS = 10 * 60000;
 const STATE_KINDS = new Set(['done', 'waiting']);
 /* Of these the newest is kept. A typed-turn notice replaces the plain notice of the turn that ended. */
 const NEWEST_KINDS = new Set(['twice', 'answered', 'stalled', 'typed']);
-/* Of a row waiting with nothing watching for it, the newest notice of that row. */
+/* For an unwatched row, a newer notice of the same row replaces the older one. */
 const replaces = (x, c) => x.id === c.id && (STATE_KINDS.has(c.what) ? STATE_KINDS.has(x.what) || x.what === 'typed'
   : x.what === c.what && (NEWEST_KINDS.has(c.what)
     || (c.what === 'ended' ? x.why === c.why : c.what === 'unwatched' ? x.row.num === c.row.num : x.stop.pid === c.stop.pid)));
@@ -84,14 +84,14 @@ const STALL_MS = 20 * 60000;
 /* The rows in progress a stall notice names, and how much of the user's words a typed-turn notice quotes. */
 const MAX_STALL_ROWS = 5;
 /*
- * A led conversation whose plan has a row waiting on something outside it (WAITING_OUTSIDE) gets its lead told once it
- * has been stopped UNWATCHED_MS while nothing of its own watches for that: no background work, no job or worker it
- * started, no alarm. The lead can then have it start a command that ends when the wait does, so that it wakes by itself
- * rather than through a timer of its own or the lead's. While that row still waits so, the lead is told again
- * UNWATCHED_AGAIN_MS after the first notice, once at each and only while the conversation is stopped as long, in case no
- * command can watch for it; the row's turn to be told ends with the last of these, when something starts to watch, or
- * when the row stops waiting on that. A conversation's own turns in between do not start it again, so a lead that has
- * the conversation look once is not told every half hour.
+ * When a led conversation has a plan row waiting on something outside it (WAITING_OUTSIDE) and has been stopped
+ * UNWATCHED_MS with nothing of its own watching for that (no background work, no job or worker it started, no alarm),
+ * its lead is told. The lead can then have it start a command that ends when the wait does, so that it wakes by itself
+ * rather than through a timer of its own or the lead's. In case no command can watch for it, the lead is reminded once
+ * at each of UNWATCHED_AGAIN_MS after the first notice, as soon as the conversation has been stopped UNWATCHED_MS and
+ * the row still waits unwatched. The reminders end after the last of these, or when something starts to watch or the
+ * row stops waiting. The conversation's own turns in between do not restart them, so a lead that has it look once is
+ * not told every half hour.
  */
 const UNWATCHED_MS = 30 * 60000;
 const UNWATCHED_AGAIN_MS = [60, 120, 240].map((m) => m * 60000);
@@ -910,7 +910,7 @@ function create(vscode, deps) {
    * For a Claude Code conversation `id` with plan rows waiting on something outside it: { rows, watched, since, ready }.
    * watched: background work, a job or worker it started (t.running, just read), or an alarm of its own watches for
    * something. ready: its process runs, and it has been stopped since `since` (its transcript was last written then),
-   * at least UNWATCHED_MS before `now`, with nothing watching. Null when no row waits so.
+   * at least UNWATCHED_MS before `now`, with nothing watching. Null when no row waits on something outside.
    */
   const unwatchedOf = (id, after, t, now) => {
     const c = last.get(id);

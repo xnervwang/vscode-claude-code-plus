@@ -1776,8 +1776,8 @@ function start(context, log, renamed, handing = false) {
    * showed a wait the user has since answered.
    */
   const hostStates = () => gone.over(liveStates);
-  /* While this window's pages are quiet, the host's states stay as they were when the pages stopped, and a turn that
-     ends meanwhile would never be seen here, by the dots or by a supervisor's notices; `claude agents` decides then. */
+  /* While this window's pages are quiet (activity.pagesSilent), a turn that ends would otherwise never be seen here, by
+     the dots or by a supervisor's notices. */
   const silent = () => {
     const a = claude.agentsNow();
     return activity.pagesSilent({ pageAt, agentsAt: a.records ? a.at : 0, quietMs: duplicates.NO_PAGE_MS, trustMs: AGENTS_TRUST_MS });

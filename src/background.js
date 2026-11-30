@@ -590,9 +590,9 @@ const SHARE_MS = 9000;
 /*
  * Each job is judged once (src/detached-origin.js), by the window that first sees it with its transcript, and the
  * verdicts go into the file under `checked` for the next scan of any window. A job that is not the conversation's own
- * is moved from `jobs` to `foreign`, and its conversation leaves `shells` unless something else keeps it there, so
- * that a window of an earlier build that reads the file shows the same. A conversation whose transcript cannot be found
- * yet is judged on a later scan, and counts meanwhile.
+ * is moved from `jobs` to `foreign`, and its conversation is taken out of `shells` as `sources` allows
+ * (src/detached.js), so that a window of an earlier build that reads the file shows the same. A conversation whose
+ * transcript cannot be found yet is judged on a later scan, and counts meanwhile.
  */
 const verdicts = new Map();
 function settle(snap, before, transcriptOf) {
@@ -627,9 +627,8 @@ function checkedIn(d) {
   }
   return m;
 }
-/* A window running an earlier build writes no jobs, no workers, or no verdicts; such a file is read again from /proc
-   rather than taken to mean that every job has stopped, that no job holds a worker, or that every job is the work of
-   the conversation it carries. */
+/* A window running an earlier build leaves out jobs, workers or verdicts; such a file is read again from /proc rather
+   than read as empty. */
 async function sharedSnapshot(records, opts) {
   if (opts.proc) return settle(await detached.snapshot({ proc: opts.proc, records }), new Map(), opts.transcriptOf);
   const file = path.join(opts.dir || planDir(), SNAPSHOT_FILE), now = Date.now();

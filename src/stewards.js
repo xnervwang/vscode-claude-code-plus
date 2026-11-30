@@ -608,16 +608,16 @@ function stopLine(procs) {
 
 /*
  * The notice text, which opens by saying it is from this extension and not from the user. `details` gives, by session
- * id, { state, doing, asks, waitingOn, held }: carrying them saves the supervisor a tool call per conversation, and each
- * call makes it read its whole context again. `asks` holds only questions no supervisor has been given. `held` lists
- * { text, steward, title } for a question or a wait another supervisor of the conversation was given, so that the user is
- * asked once. On an "ended" entry of `list`, `why` is the notice's words for the work that stopped; on an "answered" one,
- * `questions` are those the supervisor was told of and the conversation no longer asks. A "stalled" entry has `since`,
- * when its turn ended, `now`, and `rows`, its plan rows in progress as { num, title }. An "unwatched" entry has `row`,
- * a plan row waiting on something outside the conversation as { num, title, waitingOn, note }, `since`, `now`, `told`,
- * when its lead was first told of it (0 for this first notice), and `last`, whether this is its last. A "typed" entry has `said`, the
- * first line of what the user typed in the conversation, and `status` ({ doing, progress, next } from its plan's brief)
- * or `reply`, the first lines of its reply.
+ * id, { state, doing, asks, waitingOn, held }: carrying them saves the supervisor a tool call per conversation, and
+ * each call makes it read its whole context again. `asks` holds only questions no supervisor has been given. `held`
+ * lists { text, steward, title } for a question or a wait another supervisor of the conversation was given, so that the
+ * user is asked once. On an "ended" entry of `list`, `why` is the notice's words for the work that stopped; on an
+ * "answered" one, `questions` are those the supervisor was told of and the conversation no longer asks. A "stalled"
+ * entry has `since`, when its turn ended, `now`, and `rows`, its plan rows in progress as { num, title }. An
+ * "unwatched" entry has `row`, a plan row waiting on something outside the conversation as { num, title, waitingOn,
+ * note }, `since`, `now`, `told`, when its lead was first told of it (0 for this first notice), and `last`, true for
+ * the last notice of that row. A "typed" entry has `said`, the first line of what the user typed in the conversation,
+ * and `status` ({ doing, progress, next } from its plan's brief) or `reply`, the first lines of its reply.
  */
 const clockOf = (ms) => new Date(ms).toISOString().slice(11, 16) + ' UTC';
 /* What an "unwatched" row waits on, as its notice says it. */

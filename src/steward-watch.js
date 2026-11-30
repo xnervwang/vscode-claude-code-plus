@@ -202,9 +202,9 @@ function replyStart(file, since, n = 2) {
  * What this supervisor has been told: { running: { <session>: { <key>: <state at the last look> } }, asked: { <session>:
  * [questions] }, twice: { <session>: <pids of the processes running it> }, stoppedAt: <time of the last stop told>,
  * stalled: { <session>: <end time of the stalled turn it was told of> }, typed: { <session>: <time of the message the
- * user typed there that it was told of> }, unwatched: { <session>: { <row number and title>: { first, sent } } }, when
- * it was first told that a plan row waits on something nothing watches for and how many notices of it it has had }. A
- * file from the build before states were kept lists the keys alone.
+ * user typed there that it was told of> }, unwatched: { <session>: { <row number and title>: { first, sent } } }, the
+ * time of the first notice that the row waits with nothing watching and how many notices of it were sent }. A file
+ * from the build before states were kept lists the keys alone.
  */
 function load(dir, steward) {
   let d = null;

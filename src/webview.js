@@ -405,8 +405,7 @@ const EDITS = [
   {
     /* When a turn ends with nothing left running while the panel is not on screen, the panel marks the tab as holding a
        reply not seen yet and asks the host to mark the conversation unread. A turn that ended with a quiet reply leaves
-       nothing on the page to read, so neither is done for it: no envelope on the tab or in the session list, and
-       nothing for Agent Plus to tell of. */
+       nothing on the page to read, so neither is done for it, and Agent Plus has no unread reply to tell of. */
     name: 'a quiet reply is not marked unread',
     re: /let ([\w$]+)=this\.activeSession\.value,([\w$]+)=this\.comms\.connection\.value,([\w$]+)=[^,;]*?\2\?\.isVisible\.value[^,;]*,([\w$]+)=\(\1\?\.busy\.value\?\?!1\)\|\|\(\1\?\.backgroundTaskIds\.value\.size\?\?0\)>0;if\(this\.previousBusyState&&!\4&&!\3\)/g,
     to: (m, session) => `${m.slice(0, -1)}&&!${QUIET_OF(session)})`,

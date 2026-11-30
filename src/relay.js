@@ -1215,8 +1215,8 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
     }
   }
   /* A rename the user asked for names the user's message (--said-at), which is checked as for a transfer; it may replace
-     a title the user gave and is not held to once a day. Otherwise the title the conversation has must allow it
-     (src/title-record.js). */
+     a title the user gave and is not held to once a day. Otherwise it is refused for a title the user gave, or one the
+     conversation or a supervisor gave less than a day ago (src/title-record.js). */
   let renameHow = null, renameSaid = null;
   if (action === 'rename') {
     if (req.asked === true || Number(req.saidAt) > 0) {
@@ -1283,7 +1283,6 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
                 : archiving ? (deps.archive ? await deps.archive(asker, ownIds) : missing)
                 : transferring ? (deps.transfer ? await deps.transfer(asker, to, ids, said) : missing)
                 : (deps.open ? await deps.open(to, signed) : missing);
-    /* As a transfer's answer does, the answer to a rename the user asked for names the user's message it went by. */
     if (action === 'rename' && renameSaid && r) r = Object.assign({}, r, { said: renameSaid });
     /* Only a plain message to a Claude Code conversation is kept: the panel's handshake says it typed nothing. */
     if (action === 'send' && !keys.isOther(to) && r && r.outcome === 'notReceived' && r.unanswered === true) {

@@ -15,9 +15,9 @@
  * Any process can write a request, so a window renames only when the conversation's own transcript has the Bash call
  * that ran retitle.py with this title in its command, within the last RAN_MS; each such call is used once.
  *
- * The title must also fit (src/title-record.js MAX_WIDTH) and be one the conversation's present title allows: one the
- * user gave, or one it or a supervisor gave less than a day ago, is replaced only when the request says the user asked
- * for it (`asked`). That is believed when the latest message the user typed in the conversation before the call is
+ * The title must also fit (src/title-record.js MAX_WIDTH). A title the user gave, or one the conversation or a
+ * supervisor gave less than a day ago, is replaced only when the request says the user asked for it (`asked`). That is
+ * believed when the latest message the user typed in the conversation before the call is
  * less than 30 minutes older than it, as for a supervisor moving conversations (src/relay.js saidBefore).
  */
 const fs = require('fs');
@@ -76,7 +76,7 @@ function ranRetitle(file, title, { now = Date.now(), used = new Set() } = {}) {
     for (const blk of blocks) {
       const command = blk && blk.type === 'tool_use' && blk.name === 'Bash' && blk.input ? String(blk.input.command || '') : '';
       if (!command.includes(SCRIPT) || !command.includes(title) || used.has(blk.id)) continue;
-      /* retitle.py --suggest only records a suggestion and sends no request, so its call asks for no rename. */
+      /* retitle.py --suggest only records a suggestion and sends no rename request. */
       const line = command.slice(command.lastIndexOf('\n', command.indexOf(SCRIPT)) + 1).split('\n')[0];
       if (/(^|\s)--suggest(\s|$)/.test(line)) continue;
       return String(blk.id || '');

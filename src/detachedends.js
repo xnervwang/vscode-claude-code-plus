@@ -53,8 +53,8 @@ const ranBy = (file, command, startedAt = 0) => origin.namedBy(file, command, st
  * are off: nothing is recorded then, so turning them on does not report commands that stopped in the meantime.
  * `ran(session, command, startedAt)` is false for a job the conversation did not start (ranBy); it is asked only about
  * a job seen without a verdict of the scan. `foreign` are jobs still running that the scan found not to be the
- * conversation's work: one counted before its transcript could be read and judged since has not ended, and is dropped
- * from the jobs seen without a record.
+ * conversation's work. A job counted before its transcript could be read and found foreign later has not ended: it is
+ * dropped from the jobs seen without a record.
  */
 function update({ dir, jobs, foreign = [], now = Date.now(), claim = true, ran = () => true }) {
   if (!Array.isArray(jobs)) return [];

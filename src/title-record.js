@@ -32,18 +32,17 @@ const BY = ['user', 'self', 'supervisor', 'extension'];
 /* The widest title a conversation or a supervisor may set, where a Chinese, Japanese or Korean character counts 2 (the
    same limit and count as the shared scripts). A title the user sets in a list is not held to it. */
 const MAX_WIDTH = 32;
-/* A conversation renamed by itself or by a supervisor is not renamed that way again within a day, unless the user
-   asks. */
 const DAY_MS = 24 * 60 * 60 * 1000;
-/* A rename is recorded before it is made, and the list shows it only once Claude Code has written it. A record younger
-   than this that the list does not show yet is a rename still landing, not a title someone else set. */
+/* A record younger than this that the list does not show yet is a rename still landing, not a title someone else
+   set. */
 const LANDING_MS = 60000;
 
 const clean = (raw) => titleMarks.withoutMarks(String(raw || '').replace(/\s+/g, ' ').trim()).replace(/\s+/g, ' ').trim();
 const clock = (ms) => new Date(ms).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
 
-/* Why a conversation or a supervisor may not give `title`, or ''. The reasons here are worded as the shared scripts word
-   theirs (Agent Plus docs/protocol.md), so a refusal reads the same whichever side made it. */
+/* The reason `title` is too wide for a conversation or a supervisor to give, or '' when it fits. The reasons here are
+   worded as the shared scripts word theirs (Agent Plus docs/protocol.md), so a refusal reads the same whichever side
+   made it. */
 function tooWide(title) {
   const w = textWidth.width(title);
   return w > MAX_WIDTH ? `the title is ${w} wide and the limit is ${MAX_WIDTH}, where a Chinese, Japanese or Korean `

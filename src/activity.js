@@ -57,10 +57,10 @@ function activityOf({ host = '', turn = null, bg = false, agent = null, silent =
 
 /*
  * Whether this window's pages have gone quiet: the page of each Claude Code panel messages the host every minute
- * (src/page/99-sweep.js), even while its window is hidden, and none has for `quietMs` since `pageAt`, the last time one
- * did. That happens when the computer showing the window sleeps or loses its connection, while the extension host and
- * the conversations it runs go on. It counts only while `claude agents` was read within `trustMs` (`agentsAt`), as it
- * then stands in for the host. A window that has not heard from a page yet is not quiet.
+ * (src/page/99-sweep.js), even while its window is hidden, and none has done so for `quietMs` since the last time one
+ * did (`pageAt`). That happens when the computer showing the window sleeps or loses its connection, while the extension
+ * host and the conversations it runs go on. It counts only while `claude agents` was read within `trustMs`
+ * (`agentsAt`), as it then stands in for the host. A window that has not heard from a page yet is not quiet.
  */
 function pagesSilent({ pageAt = 0, agentsAt = 0, now = Date.now(), quietMs, trustMs } = {}) {
   return pageAt > 0 && now - pageAt > quietMs && agentsAt > 0 && now - agentsAt <= trustMs;
