@@ -2747,8 +2747,9 @@ console.log('\nworkers in the agent map, and the dots that follow background wor
   ['running', 'running', 'waiting', 'running', 'Background work is running · Click to open the agent map',
     'Agents are working · Click to open the agent map', 'Click to open the agent map'],
   'with work running the button\'s dot is green and says why; an agent waiting for permission keeps its own colour');
-  /* Past three kinds the label names two and adds up the rest, which Claude Code's footer would otherwise drop for an
-     icon in a tab of ordinary width; the hover names every kind. Up to three are all named, the hover as before. */
+  /* Past three parts the label names the first and adds up the rest, which Claude Code's footer would otherwise drop
+     for an icon in a tab of ordinary width; Claude Code's count of agents is one of the three. The hover names every
+     kind. Up to three parts are all named, the hover as before. */
   {
     const many = webview.liveCss({ enabled: true, workers, detached: jobs,
       tasks: [{ id: 'cafe1234', cron: '*/5 * * * *', prompt: 'Check the build.', session: SID, recurring: true }] });
@@ -2757,11 +2758,11 @@ console.log('\nworkers in the agent map, and the dots that follow background wor
       four.__cceAgentsTitle('Click to open the agent map', 'running', 'idle', 0),
       four.__cceAgentsTitle('Agents are working · Click to open the agent map', 'running', 'running', 2),
       api.__cceAgentsTitle('Click to open the agent map', 'running', 'idle', 0)],
-    ['1 detached · 1 timer · 3 more', '2 agents · 1 detached · 1 timer · 3 more',
+    ['1 detached · 1 timer · 3 more', '2 agents · 1 detached · 4 more',
       '1 detached · 1 timer · 2 tasks · 1 worker · Background work is running · Click to open the agent map',
       '2 agents · 1 detached · 1 timer · 2 tasks · 1 worker · Agents are working · Click to open the agent map',
       'Background work is running · Click to open the agent map'],
-    'past three kinds of background work the button names two and adds up the rest as "N more", and its hover names them all');
+    'past three parts the button names the first ones and adds up the rest as "N more", counting Claude Code\'s agents as a part, and its hover names them all');
   }
 
   const noWorkers = make({ off: ['backgroundSessions'] });
