@@ -395,9 +395,10 @@ const EDITS = [
     /* The panel's report of its conversation's state carries whether a turn runs and whether background tasks run,
        which its state alone does not tell apart (src/activity.js). Claude Code reads only the fields it knows; the
        patched host passes these two to this extension (src/host.js). The panel's own set of background tasks holds
-       only subagents and workflows; a command put in the background is in its list of tasks, which counts too. */
+       only subagents and workflows; a command put in the background is in its list of tasks, which counts too. From
+       2.1.333 the state has one more branch, a wait for messages from other sessions that it holds back. */
     name: 'panel state says whether a turn runs',
-    re: /(let [\w$]+=\(([\w$]+)\.permissionRequests\.value\.length\?\?0\)>0\|\|\2\.userDialogRequests\.value\.length>0,([\w$]+)=\2\.busy\.value,([\w$]+)=\2\.backgroundTaskIds\.value\.size>0,[\w$]+;[^;]*;else if\(\3\|\|\4\)[^;]*;else [^;]*;[\w$]+\.updateSessionState\([\w$]+,[\w$]+,\2\.summary\.value,\{)/g,
+    re: /(let [\w$]+=\(([\w$]+)\.permissionRequests\.value\.length\?\?0\)>0\|\|\2\.userDialogRequests\.value\.length>0,([\w$]+)=\2\.busy\.value,([\w$]+)=\2\.backgroundTaskIds\.value\.size>0,[\w$]+;[^;]*;else if\(\3\|\|\4\)[^;]*;(?:else [^;]*;)+[\w$]+\.updateSessionState\([\w$]+,[\w$]+,\2\.summary\.value,\{)/g,
     to: (m, head, session, busy, bg) => `${head}cceBusy:${busy},cceBg:${bg}||((${session}.backgroundTasks&&${session}.backgroundTasks.value&&${session}.backgroundTasks.value.size)>0),`
       + `cceWait:${WAIT_OF(session)},cceQuiet:${QUIET_OF(session)},`,
   },
@@ -407,7 +408,7 @@ const EDITS = [
        read, so neither is done for it: no envelope on the tab or in the session list, and nothing for Agent Plus to
        tell of. */
     name: 'a quiet reply is not marked unread',
-    re: /let ([\w$]+)=this\.activeSession\.value,([\w$]+)=this\.comms\.connection\.value,([\w$]+)=\2\?\.isVisible\.value\?\?!0,([\w$]+)=\(\1\?\.busy\.value\?\?!1\)\|\|\(\1\?\.backgroundTaskIds\.value\.size\?\?0\)>0;if\(this\.previousBusyState&&!\4&&!\3\)/g,
+    re: /let ([\w$]+)=this\.activeSession\.value,([\w$]+)=this\.comms\.connection\.value,([\w$]+)=[^,;]*?\2\?\.isVisible\.value[^,;]*,([\w$]+)=\(\1\?\.busy\.value\?\?!1\)\|\|\(\1\?\.backgroundTaskIds\.value\.size\?\?0\)>0;if\(this\.previousBusyState&&!\4&&!\3\)/g,
     to: (m, session) => `${m.slice(0, -1)}&&!${QUIET_OF(session)})`,
   },
   {
@@ -464,8 +465,8 @@ const EDITS = [
   },
   {
     name: 'message builder',
-    re: /return new ([\w$]+)\(([\w$]+)\.type,([\w$]+),\{uuid:\2\.uuid,foldedIntoTurn:/g,
-    to: (m, cls, msg, content) => `return new ${cls}(${msg}.type,${content},{uuid:${msg}.uuid,timestamp:(typeof ${msg}.timestamp==="string"&&Date.parse(${msg}.timestamp))||void 0,foldedIntoTurn:`,
+    re: /(return |[\w$]+=)new ([\w$]+)\(([\w$]+)\.type,([\w$]+),\{uuid:\3\.uuid,foldedIntoTurn:/g,
+    to: (m, lead, cls, msg, content) => `${lead}new ${cls}(${msg}.type,${content},{uuid:${msg}.uuid,timestamp:(typeof ${msg}.timestamp==="string"&&Date.parse(${msg}.timestamp))||void 0,foldedIntoTurn:`,
   },
   {
     name: 'tool result',
@@ -570,14 +571,16 @@ const EDITS = [
        Its dot follows the agents alone, so a conversation whose only work running is a command, a worker or a
        session it started had a grey dot beside a label counting that work; the page gets to amend the dot too, and
        the hover text that names the dot's state. Parameters after onOpen (2.1.331 adds `failed`, 2.1.332 `words`) are
-       kept as they are, as are the declarations that follow the hover text's own (2.1.332 adds one). */
+       kept as they are, as are the declarations that follow the hover text's own (2.1.332 adds one). From 2.1.333 the
+       label and the hover text are each one expression, which depends on `words` and on Claude Code's new look; the
+       whole expression is what the page amends. */
     name: 'agent button label and dot',
-    re: /function ([\w$]+)\(\{count:([\w$]+),dot:([\w$]+),onOpen:([\w$]+)((?:,[\w$]+:[\w$]+(?:=[\w$.!"]+)?)*)\}\)\{let ([\w$]+)=([\w$]+)\(\2\),([\w$]+)=([\w$]+)\(\3\)([,;])/g,
-    to: (m, fn, count, dot, onOpen, rest, label, make, title, says, next) =>
+    re: /function ([\w$]+)\(\{count:([\w$]+),dot:([\w$]+),onOpen:([\w$]+)((?:,[\w$]+:[\w$]+(?:=[\w$.!"]+)?)*)\}\)\{let ([\w$]+)=([^,;]+),([\w$]+)=([^,;]+)([,;])/g,
+    to: (m, fn, count, dot, onOpen, rest, label, made, title, said, next) =>
       `function ${fn}({count:${count},dot:${dot},onOpen:${onOpen}${rest}}){let cceDotWas=${dot};`
       + `${dot}=(typeof window.__cceAgentsDot==="function"?window.__cceAgentsDot(${dot}):${dot});`
-      + `let ${label}=(typeof window.__cceAgentsLabel==="function"?window.__cceAgentsLabel(${make}(${count}),${count}):${make}(${count})),`
-      + `${title}=(typeof window.__cceAgentsTitle==="function"?window.__cceAgentsTitle(${says}(${dot}),${dot},cceDotWas,${count}):${says}(${dot}))${next}`,
+      + `let ${label}=(typeof window.__cceAgentsLabel==="function"?window.__cceAgentsLabel((${made}),${count}):(${made})),`
+      + `${title}=(typeof window.__cceAgentsTitle==="function"?window.__cceAgentsTitle((${said}),${dot},cceDotWas,${count}):(${said}))${next}`,
   },
   {
     /* The conversation's own row in the agent map has a green dot only while a turn runs. The page draws it as the
@@ -621,11 +624,12 @@ const EDITS = [
   },
   {
     /* src/page/95-conversation-links.js adds a rehype plugin that puts a link where a reply names another
-       conversation; `links` is "text" where Claude Code draws links as plain text, and gets none. */
+       conversation; `links` is "text" where Claude Code draws links as plain text, and gets none. From 2.1.333 the list
+       of plugins is an expression that adds one in Claude Code's new look; the plugin goes after all of them. */
     name: 'conversation links in replies',
-    re: /(\{source:([\w$]+),fileOpener:[\w$]+,platform:[\w$]+,links:([\w$]+),[^{}]*\}\)\{let\{remarkPlugins:[\w$]+,urlTransform:[\w$]+\}=[\s\S]{0,1600}?)rehypePlugins:([\w$]+)\.rehypePlugins,/g,
-    to: (m, head, source, links, f) => `${head}rehypePlugins:(typeof window.__cceMentionPlugins==="function"`
-      + `?window.__cceMentionPlugins(${f}.rehypePlugins,${links}):${f}.rehypePlugins),`,
+    re: /(\{source:([\w$]+),fileOpener:[\w$]+,platform:[\w$]+,links:([\w$]+),[^{}]*\}\)\{let\{remarkPlugins:[\w$]+,urlTransform:[\w$]+\}=[\s\S]{0,1600}?)rehypePlugins:([^{}]*?),urlTransform:/g,
+    to: (m, head, source, links, plugins) => `${head}rehypePlugins:(typeof window.__cceMentionPlugins==="function"`
+      + `?window.__cceMentionPlugins((${plugins}),${links}):(${plugins})),urlTransform:`,
   },
   {
     /* A reply's blocks are memoized, so the plugin above would run again only when a block's text changed. Each block

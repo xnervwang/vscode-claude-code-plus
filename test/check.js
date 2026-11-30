@@ -733,7 +733,9 @@ function checkEdits(adapter, src, label) {
 /* The panel's notices with a View button, shown only while the conversation is off screen, are all notices of a wait,
    and each is left to Agent Plus while Agent Plus shows the notices of waits (src/waiting-for.js). A build with a third
    such notice would show it beside Agent Plus's. From 2.1.331 one function shows that notice for each wait it is given,
-   so each call to it counts as one notice; from 2.1.332 it puts the conversation's title in front of the text. */
+   so each call to it counts as one notice; from 2.1.332 it puts the conversation's title in front of the text. From
+   2.1.333 it also tells of a message from another session that the panel holds for review; Agent Plus has no name
+   for that wait, so Claude Code's own notice of it is kept. */
 function checkWaitNotices(out, label) {
   let shown = out.split('"info",["View"],!0)').length - 1;
   const left = out.split('(' + webview.WAITS_LEFT + '?void 0:').length - 1;
@@ -743,8 +745,11 @@ function checkWaitNotices(out, label) {
     const own = out.slice(0, out.indexOf(webview.MARK)), name = shows[1].replace(/\$/g, '\\$');
     shown += own.split(new RegExp(`(?<![\\w$.])${name}\\(`)).length - 1 - 2;
   }
-  if (shown === 2 && left === 2) ok(`${label}: while Agent Plus shows the notices of waits, the panel leaves both of its own to it`);
-  else bad(`${label}: ${shown} notices with a View button, ${left} of them left to Agent Plus (expected 2 and 2)`);
+  const held = out.includes('"A message from another session is waiting for your review"') ? 1 : 0;
+  if (shown === 2 + held && left === 2) {
+    ok(`${label}: while Agent Plus shows the notices of waits, the panel leaves both of its own to it`
+      + (held ? ', and keeps its notice of a message from another session held for review' : ''));
+  } else bad(`${label}: ${shown} notices with a View button, ${left} of them left to Agent Plus (expected ${2 + held} and 2)`);
 }
 
 /* What a reply holds, read out of the real bundle (test/reply-shape.js says why the stand-in panel cannot tell). The
@@ -753,7 +758,7 @@ function checkWaitNotices(out, label) {
    call the build verified, and in the scheduled run against the marketplace before the update arrives. */
 const replyShape = require('./reply-shape');
 // Refusal rows render only for a gateway refusal, in place of the blocks; advice and a bare null come after the blocks.
-const KNOWN_REPLY_CHILDREN = ['time line', 'mod rows', 'refusal', 'blocks', 'nothing', 'advice', 'actions'];
+const KNOWN_REPLY_CHILDREN = ['time line', 'mod rows', 'refusal', 'blocks', 'nothing', 'new look only', 'advice', 'actions'];
 function checkReplyShape(src, label) {
   const r = replyShape.replyChildren(src);
   if (r.error) { bad(`${label}: what a reply holds could not be read: ${r.error}`); return; }

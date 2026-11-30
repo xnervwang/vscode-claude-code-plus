@@ -304,17 +304,20 @@ const EDITS = [
    *
    * Claude Code's pick says a reply is unread only while nothing runs and no permission is pending. The same pick, asked
    * again as if neither held, says whether one is unread at all, for the envelope after the tab's title.
+   *
+   * From 2.1.333, in Claude Code's new look, a block between the pick and the icon sets a coloured icon of its own and
+   * returns; this extension's icon is set ahead of it, and the block runs only when none comes back.
    */
   {
     name: 'tab dot',
-    re: /(let ([\w$]+)=([\w$]+)\(this\.lastRenameTabFlags,this\.([\w$]+),(\{[^;{}]*\})\);)this\.panelTab\.iconPath=([\w$]+\.Uri\.file\([\w$]+\.join\(this\.context\.extensionPath,"resources",[\w$]+\[\2\]\)\))\}/g,
-    to: (m, pick, state, fn, anchor, opts, icon) => `${pick}let cceIcon,cceUnread=!1;`
+    re: /(let ([\w$]+)=([\w$]+)\(this\.lastRenameTabFlags,this\.([\w$]+),(\{[^;{}]*\})\);)(\{[^{}]*\{[^{}]*\}\})?this\.panelTab\.iconPath=([\w$]+\.Uri\.file\([\w$]+\.join\(this\.context\.extensionPath,"resources",[\w$]+\[\2\]\)\))\}/g,
+    to: (m, pick, state, fn, anchor, opts, own, icon) => `${pick}let cceIcon,cceUnread=!1;`
       + `try{cceUnread=${fn}(Object.assign({},this.lastRenameTabFlags,{hasPendingPermissions:!1}),`
       + `this.${anchor}&&Object.assign({},this.${anchor},{state:"idle"}),${opts})==="done"}catch(cceE){}`
       + `try{cceIcon=globalThis.__cceTabIcon&&`
       + `globalThis.__cceTabIcon(this.panelTab,${state},this.${anchor}&&this.${anchor}.state,`
       + `this.context.extensionPath,this.${anchor}&&this.${anchor}.sessionId,cceUnread)}catch(cceE){}`
-      + `this.panelTab.iconPath=cceIcon||${icon}}`,
+      + `if(cceIcon){this.panelTab.iconPath=cceIcon;return}${own || ''}this.panelTab.iconPath=${icon}}`,
   },
   /*
    * setupPanel sets the plain logo before applyTabIcon runs, so a new tab opened in full orange and dimmed a moment

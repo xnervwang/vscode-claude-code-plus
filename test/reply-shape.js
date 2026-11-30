@@ -77,8 +77,9 @@ function drawsStamp(src, name, depth = 2) {
  * stamp drawn ahead of them, `mod rows` for what a Claude Code mod draws for the reply (2.1.300 and later, through the
  * `engineRow` prop, and nothing at all while no mod draws one), `refusal` for the sentence and sign-in button a gateway
  * refusal shows in place of the blocks (2.1.319 and later), `advice` for the box a reply that failed for a prompt too long
- * gets after its blocks (2.1.331 and later), `nothing` for a bare null, `actions` for the bar of buttons drawn after them,
- * `unknown` for anything else. Returns { error } when the element cannot be found or read.
+ * gets after its blocks (2.1.331 and later), `nothing` for a bare null, `new look only` for what Claude Code draws after
+ * them only in its new look (2.1.333 and later), `actions` for the bar of buttons drawn after them, `unknown` for
+ * anything else. Returns { error } when the element cannot be found or read.
  */
 function replyChildren(src) {
   const at = src.indexOf(TESTID);
@@ -92,11 +93,19 @@ function replyChildren(src) {
   return {
     children: items(src.slice(open + 1, end)).map((code) => {
       if (/^[\w$]+\.content\.map\(/.test(code)) return { kind: 'blocks', code };
-      // From 2.1.319 the blocks map a local that is message.content, or [] for a gateway refusal.
+      // From 2.1.319 the blocks map a local that is message.content, or [] for a gateway refusal; from 2.1.333 Claude
+      // Code's new look may mark the first words of a failed reply's content first.
       const list = /^([\w$]+)\.map\(/.exec(code);
-      if (list && new RegExp('[,;{(\\s]' + list[1].replace(/\$/g, '\\$') + '=[\\w$]+\\?\\.sentence===void 0\\?[\\w$]+\\.content:\\[\\]')
+      if (list && new RegExp('[,;{(\\s]' + list[1].replace(/\$/g, '\\$') + '=[\\w$]+\\?\\.sentence===void 0\\?(?:[^;]{0,200}?:)?[\\w$]+\\.content:\\[\\]')
         .test(before)) return { kind: 'blocks', code };
       if (/^[\w$]+\?\.(?:sentence|signInLabel)!==void 0&&/.test(code)) return { kind: 'refusal', code };
+      // From 2.1.333 the refusal's sign-in button shares a row with a button that copies the prompt.
+      if (/^\([\w$]+\|\|[\w$]+\?\.copyLabel!==void 0\)&&/.test(code) && code.includes('signInLabel')) return { kind: 'refusal', code };
+      // From 2.1.333 a child drawn only in Claude Code's new look (body[data-look="new"]), and null otherwise.
+      const look = /^([\w$]+)\(\)&&/.exec(code);
+      if (look && code.endsWith(':null') && new RegExp('function ' + look[1].replace(/\$/g, '\\$') + '\\(\\)\\{return [^}]*dataset\\.look==="new"').test(src)) {
+        return { kind: 'new look only', code };
+      }
       const comp = /^[\w$]+\(([\w$]+),\{message:[\w$]+,context:[\w$]+,placement:"response"/.exec(code);
       if (comp && drawsStamp(src, comp[1])) return { kind: 'time line', code };
       const ink = /^([\w$]+)\?\.ink\(/.exec(code);
