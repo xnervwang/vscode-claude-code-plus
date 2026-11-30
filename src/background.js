@@ -701,7 +701,7 @@ function jobRows({ jobs = [], dir = planDir() } = {}) {
 let lastJobs = null, lastWorkers = null, lastForeign = [];
 const jobsNow = () => lastJobs;
 const workersNow = () => lastWorkers;
-/* The jobs of the last scan that were found not to be their conversation's own work. */
+/* The last scan's `foreign` jobs. */
 const foreignNow = () => lastForeign;
 
 /* Reads /proc, or what another window read from it a moment ago, then calls working(). `transcriptOf(session)` gives

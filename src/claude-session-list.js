@@ -128,8 +128,7 @@ function summarize(file) {
       return last;
     };
     if (!scan(Math.min(size, TAIL_BYTES)) && size > TAIL_BYTES) scan(Math.min(size, LONG_TAIL_BYTES));
-    /* The last reply the page shows: a turn that ended with a quiet reply leaves nothing unread (src/quiet-reply.js). A
-       tail of only such turns is read again further back. */
+    /* The last reply the page shows (src/quiet-reply.js); a tail of only quiet turns is read again further back. */
     const raw = out.lastReplyAt;
     out.lastReplyAt = lastShownReplyAt(tail);
     if (!out.lastReplyAt && raw > 0 && tailLen < Math.min(size, LONG_TAIL_BYTES)) {

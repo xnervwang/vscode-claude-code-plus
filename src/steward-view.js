@@ -86,12 +86,12 @@ const MAX_STALL_ROWS = 5;
 /*
  * When a led conversation has a plan row waiting on something outside it (WAITING_OUTSIDE) and has been stopped
  * UNWATCHED_MS with nothing of its own watching for that (no background work, no job or worker it started, no alarm),
- * its lead is told. The lead can then have it start a command that ends when the wait does, so that it wakes by itself
- * rather than through a timer of its own or the lead's. In case no command can watch for it, the lead is reminded once
- * at each of UNWATCHED_AGAIN_MS after the first notice, as soon as the conversation has been stopped UNWATCHED_MS and
- * the row still waits unwatched. The reminders end after the last of these, or when something starts to watch or the
- * row stops waiting. The conversation's own turns in between do not restart them, so a lead that has it look once is
- * not told every half hour.
+ * its lead is told. The lead can then have the conversation start a command that exits when the wait is over, which
+ * wakes it by itself rather than through a timer of its own or the lead's. In case no command can watch for it, the
+ * lead is reminded once at each of UNWATCHED_AGAIN_MS after the first notice, as soon as the conversation has been
+ * stopped UNWATCHED_MS and the row still waits unwatched. The reminders end after the last of these, or when something
+ * starts to watch or the row stops waiting. The conversation's own turns in between do not restart them, so a lead that
+ * has it look once is not told every half hour.
  */
 const UNWATCHED_MS = 30 * 60000;
 const UNWATCHED_AGAIN_MS = [60, 120, 240].map((m) => m * 60000);
@@ -826,16 +826,15 @@ function create(vscode, deps) {
   /*
    * Notices for the supervisors whose panel this window shows. A notice starts a turn in an idle supervisor, so it is
    * sent only when a conversation starts to wait for the user or has more questions than at the last pass, when it ends
-   * a turn that this supervisor's message started, ends one while the supervisor's plan names it or ends one with a
-   * question for the user its lead has not been told of, when its background work ends without finishing, or when it
-   * has stayed stopped too long (STALL_MS, UNWATCHED_MS). Waits, questions, ended work and duplicate processes go to
-   * the conversation's lead alone (src/steward-leads.js), and only the lead is given its questions; an observer hears
-   * of a conversation only when its own plan names it, without the questions. A lead that no window shows hears nothing
-   * until a window shows it again, or until another supervisor leads the conversation; that supervisor is then told
-   * where it stands. The record of which supervisor was given each question (src/steward-watch.js given) keeps it from
-   * being put to the user twice. A supervisor gets at most one notice per NOTICE_GAP_MS; conversations often stop
-   * within a minute of each other. What a supervisor has been told is read from its file once and written back as it
-   * changes.
+   * a turn that this supervisor's message started, while the supervisor's plan names it, or with a question for the
+   * user its lead has not been told of, when its background work ends without finishing, or when it has stayed stopped
+   * too long (STALL_MS, UNWATCHED_MS). Waits, questions, ended work and duplicate processes go to the conversation's
+   * lead alone (src/steward-leads.js), and only the lead is given its questions; an observer hears of a conversation
+   * only when its own plan names it, without the questions. A lead that no window shows hears nothing until a window
+   * shows it again, or until another supervisor leads the conversation; that supervisor is then told where it stands.
+   * The record of which supervisor was given each question (src/steward-watch.js given) keeps it from being put to the
+   * user twice. A supervisor gets at most one notice per NOTICE_GAP_MS; conversations often stop within a minute of
+   * each other. What a supervisor has been told is read from its file once and written back as it changes.
    */
   const pending = new Map(), sentAt = new Map(), asked = new Map(), told = new Map(), workAt = new Map();
   /* When each conversation was first seen stopped after working or running background work. Its state counts as
@@ -1025,7 +1024,6 @@ function create(vscode, deps) {
           else if (t.stalled[id] !== undefined) stalled[id] = t.stalled[id];
         }
         t.stalled = stalled;
-        /* Rows waiting on something outside with nothing watching for it (UNWATCHED_MS). */
         const unwatched = {};
         for (const id of manages) {
           if (ownerOf(id) !== steward) continue;

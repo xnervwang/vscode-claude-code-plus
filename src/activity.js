@@ -43,7 +43,8 @@ const MAX_BACK = 16 * 1024 * 1024;
  * a command put in the background as idle, and src/background.js finds that command only on its next scan.
  *
  * silent: this window's pages have gone quiet (pagesSilent). The host's state and the panel's last report are then the
- * ones from before the page stopped, so `claude agents` decides, as for a conversation no panel here shows.
+ * ones from before the page stopped, so `claude agents` decides, as it does for a conversation that no panel here
+ * shows.
  */
 function activityOf({ host = '', turn = null, bg = false, agent = null, silent = false } = {}) {
   if (silent) { host = ''; turn = null; }

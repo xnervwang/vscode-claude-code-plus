@@ -4,10 +4,10 @@
 
 'use strict';
 /*
- * Whether a detached job is the conversation's own work. The process scan (src/detached.js) counts a program that leads
- * its own session and carries the conversation's id, and that also catches programs a tool or hook started on the way:
- * a server that a tool starts the first time it needs one and then shares with every later caller, which never ends
- * and belongs to no conversation. Such a program carries the id of whichever conversation happened to start it.
+ * Tells whether a detached job is the conversation's own work. The process scan (src/detached.js) counts a program that
+ * leads its own session and carries the conversation's id, and that also catches programs a tool or hook started on the
+ * way: a server that a tool starts the first time it needs one and then shares with every later caller, which never
+ * ends and belongs to no conversation. Such a program carries the id of whichever conversation happened to start it.
  *
  * A program that leads its session, other than a shell or `timeout`, is the conversation's when one of its Bash
  * commands from the half hour before the job started names it (namedBy), and never when one of its arguments starts

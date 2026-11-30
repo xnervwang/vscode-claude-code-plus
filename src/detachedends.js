@@ -52,7 +52,7 @@ const ranBy = (file, command, startedAt = 0) => origin.namedBy(file, command, st
  * `jobs` is every job running now that the scan counts as its conversation's work. `claim` is false while the notices
  * are off: nothing is recorded then, so turning them on does not report commands that stopped in the meantime.
  * `ran(session, command, startedAt)` is false for a job the conversation did not start (ranBy); it is asked only about
- * a job seen without a verdict of the scan. `foreign` are jobs still running that the scan found not to be the
+ * a job the scan has no verdict for. `foreign` are jobs still running that the scan found not to be the
  * conversation's work. A job counted before its transcript could be read and found foreign later has not ended: it is
  * dropped from the jobs seen without a record.
  */

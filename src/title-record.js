@@ -50,7 +50,8 @@ function tooWide(title) {
 }
 
 /*
- * Why the title recorded in `rec` may not be replaced by a rename from a conversation or a supervisor, or ''. `asked`
+ * The reason the title recorded in `rec` may not be replaced by a rename from a conversation or a supervisor, or ''
+ * when it may. `asked`
  * says the user asked for this rename in their own words, which lifts both limits.
  */
 function refusal(rec, { asked = false, now = Date.now() } = {}) {
