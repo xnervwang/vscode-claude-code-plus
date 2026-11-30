@@ -40,7 +40,7 @@ const LANDING_MS = 60000;
 const clean = (raw) => titleMarks.withoutMarks(String(raw || '').replace(/\s+/g, ' ').trim()).replace(/\s+/g, ' ').trim();
 const clock = (ms) => new Date(ms).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
 
-/* The reason `title` is too wide for a conversation or a supervisor to give, or '' when it fits. The reasons here are
+/* The reason `title` is too wide for a conversation or a supervisor to give. The reasons here are
    worded as the shared scripts word theirs (Agent Plus docs/protocol.md), so a refusal reads the same whichever side
    made it. */
 function tooWide(title) {

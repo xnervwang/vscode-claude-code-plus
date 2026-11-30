@@ -85,13 +85,13 @@ const STALL_MS = 20 * 60000;
 const MAX_STALL_ROWS = 5;
 /*
  * When a led conversation has a plan row waiting on something outside it (WAITING_OUTSIDE) and has been stopped
- * UNWATCHED_MS with nothing of its own watching for that (no background work, no job or worker it started, no alarm),
- * its lead is told. The lead can then have the conversation start a command that exits when the wait is over, which
- * wakes it by itself rather than through a timer of its own or the lead's. In case no command can watch for it, the
- * lead is reminded once at each of UNWATCHED_AGAIN_MS after the first notice, as soon as the conversation has been
- * stopped UNWATCHED_MS and the row still waits unwatched. The reminders end after the last of these, or when something
- * starts to watch or the row stops waiting. The conversation's own turns in between do not restart them, so a lead that
- * has it look once is not told every half hour.
+ * UNWATCHED_MS with nothing of its own watching for that (unwatchedOf), its lead is told. The lead can then have the
+ * conversation start a command that exits when the wait is over, which wakes it by itself rather than through a timer
+ * of its own or the lead's. In case no command can watch for it, the lead is reminded once at each of
+ * UNWATCHED_AGAIN_MS after the first notice, as soon as the conversation has been stopped UNWATCHED_MS and the row
+ * still waits unwatched. The reminders end after the last of these, or when something starts to watch or the row stops
+ * waiting. The conversation's own turns in between do not restart them, so a lead that has it look once is not told
+ * every half hour.
  */
 const UNWATCHED_MS = 30 * 60000;
 const UNWATCHED_AGAIN_MS = [60, 120, 240].map((m) => m * 60000);

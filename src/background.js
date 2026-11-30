@@ -591,8 +591,8 @@ const SHARE_MS = 9000;
  * Each job is judged once (src/detached-origin.js), by the window that first sees it with its transcript, and the
  * verdicts go into the file under `checked` for the next scan of any window. A job that is not the conversation's own
  * is moved from `jobs` to `foreign`, and its conversation is taken out of `shells` as `sources` allows
- * (src/detached.js), so that a window of an earlier build that reads the file shows the same. A conversation whose
- * transcript cannot be found yet is judged on a later scan, and counts meanwhile.
+ * (src/detached.js), so that a window of an earlier build that reads the file leaves out the same jobs. A conversation
+ * whose transcript cannot be found yet is judged on a later scan, and counts meanwhile.
  */
 const verdicts = new Map();
 function settle(snap, before, transcriptOf) {

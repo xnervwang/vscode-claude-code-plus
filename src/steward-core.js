@@ -64,8 +64,8 @@ function deliverTo(core, key, text) {
 
 /*
  * Asks Agent Plus's rename() to give another agent's conversation `key` the title `title`, saying who asks for it:
- * how.by is user (a rename the user asked for, checked by the window) or supervisor, with that supervisor's id in
- * how.steward. Agent Plus passes it to the extension showing that conversation, which records it. Resolves to
+ * how.by is user when the user asked for it (checked by the window), otherwise supervisor, with that supervisor's id
+ * in how.steward. Agent Plus passes it to the extension showing that conversation, which records it. Resolves to
  * { outcome, reason }: submitted when Agent Plus says done, otherwise Agent Plus's own reason. Never rejects.
  */
 const RENAME_UPDATE = 'Agent Plus in this window is too old to rename another agent\'s conversation; update Agent Plus';

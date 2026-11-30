@@ -17,8 +17,8 @@
  *
  * The title must also fit (src/title-record.js MAX_WIDTH). A title the user gave, or one the conversation or a
  * supervisor gave less than a day ago, is replaced only when the request says the user asked for it (`asked`). That is
- * believed when the latest message the user typed in the conversation before the call is
- * less than 30 minutes older than it, as for a supervisor moving conversations (src/relay.js saidBefore).
+ * believed when the user typed a message in the conversation less than 30 minutes before the call, as for a supervisor
+ * moving conversations (src/relay.js saidBefore).
  */
 const fs = require('fs');
 const path = require('path');
@@ -43,7 +43,7 @@ const NOT_ASKED = 'the user typed nothing in this conversation in the 30 minutes
   + 'rename it without asked, or suggest the title in your reply';
 
 /* The title cleaned as the protocol says (Agent Plus's docs/protocol.md, "Retitle requests"). It is not cut: one too
-   wide is refused, so the conversation shortens it itself. */
+   wide is refused, and the conversation shortens it. */
 function cleanTitle(raw) {
   return titleMarks.withoutMarks(String(raw || '').replace(/\s+/g, ' ').trim()).replace(/\s+/g, ' ').trim();
 }

@@ -1214,8 +1214,8 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
         + `supervisor conversation, in the last 30 minutes. ${said.why}` };
     }
   }
-  /* A rename the user asked for names the user's message (--said-at), which is checked as for a transfer; it may replace
-     a title the user gave and is not held to once a day. */
+  /* A rename the user asked for carries the user's message (--said-at), which is checked as for a transfer; it may
+     replace a title the user gave and is not held to once a day. */
   let renameHow = null, renameSaid = null;
   if (action === 'rename') {
     if (req.asked === true || Number(req.saidAt) > 0) {
@@ -1226,7 +1226,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
       }
       renameSaid = { at: s.at, text: s.text };
     }
-    /* Another agent's conversation is held to its title by the extension showing it, through Agent Plus. */
+    /* For another agent's conversation, the extension showing it applies the title rules, through Agent Plus. */
     const no = keys.isOther(to) ? '' : titleRecord.refusal(deps.titleRecordOf ? deps.titleRecordOf(to) : null, { asked: !!renameSaid, now: deps.now ? deps.now() : Date.now() });
     if (no) return { outcome: 'refused', reason: no };
     renameHow = renameSaid ? { by: 'user', steward: '' } : { by: 'supervisor', steward: asker };

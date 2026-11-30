@@ -23,8 +23,7 @@ const opensTurn = (rec) => blocksOf(rec).some((b) => b && b.type !== 'tool_resul
 
 /**
  * The time in milliseconds of the last reply the page shows in the main conversation of transcript lines `lines`, or
- * 0. A turn that ended with a quiet reply, as __cceQuietEnd in src/page/27-quiet-reply.js tells it, is passed over
- * whole.
+ * 0. A turn that ended with a quiet reply is passed over whole.
  */
 function lastShownReplyAt(lines) {
   let latest = 0, open = true, texts = 0, loud = false;
