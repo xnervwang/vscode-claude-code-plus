@@ -12054,7 +12054,7 @@ console.log('\nthe Supervisor panel');
             && vc[2] && vc[2].outcome === 'refused' && vc[2].reason === 'the user named it'
             && JSON.stringify(named.asks) === JSON.stringify([{ sourceId: 'opencode-plus', sessionId: 'ses_Ren00001', title: 'T', by: 'user', steward: '' },
               { sourceId: 'opencode-plus', sessionId: 'ses_Ren00001', title: 'T', by: 'supervisor', steward: S(1) }])) {
-          ok('another agent\'s conversation is renamed through Agent Plus\'s rename() with who asks for it, done reads as submitted and a refusal keeps its reason, and an Agent Plus without rename is refused as too old');
+          ok('another agent\'s conversation is renamed through Agent Plus\'s rename() with who asks for it, Agent Plus\'s done reads as submitted and a refusal comes back with its reason, and an Agent Plus without rename is refused as too old');
         } else bad(`renaming through Agent Plus gave ${JSON.stringify([vc, named.asks])}`);
       }
 
@@ -13134,8 +13134,8 @@ console.log('\nthe Supervisor panel');
         } else bad(`the notices of a question no longer asked: ${JSON.stringify(noLonger)}`);
       }
       /* A conversation writes its question for the user into its plan during a turn, several passes before the turn
-         ends, and here the turn ends with background work still running. Its lead is told the question at the turn end,
-         once; the supervisor that only observes it is not told. */
+         ends, and here the turn ends with background work still running. Its lead is told the question then, once;
+         the supervisor that only observes it is not told. */
       {
         const qdir = path.join(root, 'question-plans');
         fs.mkdirSync(qdir, { recursive: true });

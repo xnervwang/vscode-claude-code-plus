@@ -1715,15 +1715,15 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         'the new reply carries its time, how long it took, the context share, the estimated cost and the model', latest);
       await shot('tab-dot-read');
 
-      /* A reply that is only [[quiet]], a dash or nothing, which a supervisor writes for a notice that needed nothing
-         from the user, is hidden on the page (src/page/99-sweep.js). A turn that ends with one out of sight leaves
+      /* A reply that is only [[quiet]], a dash or empty, which a supervisor writes when a notice needed nothing from
+         the user, is hidden on the page (src/page/99-sweep.js). A turn that ends with one out of sight leaves
          nothing to read: neither the tab nor the session list marks it unread, and Agent Plus sends no notice. */
       {
         const quietTurns = model.turns(), quietBefore = model.seen.length;
         const hushed = () => conv.evaluate(() => document.querySelectorAll('[data-cce-quiet-msg="reply"]').length).catch(() => -1);
         const hushedBefore = await hushed();
         const readBefore = await until(async () => { const r = await rowParts(tab0); return r && !r.unread && r; }, 20000, 500);
-        check(!!readBefore, 'before that turn, the conversation\'s row in the session list has no envelope: its last reply has been read', await rowParts(tab0));
+        check(!!readBefore, 'before that turn, the conversation\'s last reply has been read, so its row in the session list has no envelope', await rowParts(tab0));
         model.hold();
         await conv.locator('[contenteditable][role="textbox"]').first().click();
         await page.keyboard.type(`Please reply with the base64 text ${Buffer.from('[[quiet]]').toString('base64')}`);
