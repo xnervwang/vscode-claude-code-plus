@@ -12325,7 +12325,8 @@ console.log('\nthe Supervisor panel');
             plans[S(7)].brief.statusAt = iso(t1 + 1000);
             fs.writeFileSync(T(S(7)), user(t1, 'Use the second grammar\\nand keep the old tests') + reply(t1 + 500, 'Switched to the second grammar.\\n\\nThe tests pass.'));
             fs.writeFileSync(T(S(8)), user(t1, 'Something unrelated') + reply(t1 + 500, 'Done.'));
-            fs.writeFileSync(T(S(10)), user(t1, 'Keep them') + reply(t1 + 500, 'Kept the old tests.\\nNext I will port the rest.\\nThird line.'));
+            fs.writeFileSync(T(S(10)), user(t1, [{ type: 'text', text: '<ide_opened_file>The user opened the file /w/notes.txt in the IDE. This may or may not be related to the current task.</ide_opened_file>' },
+              { type: 'text', text: 'Keep them' }]) + reply(t1 + 500, 'Kept the old tests.\\nNext I will port the rest.\\nThird line.'));
             fs.writeFileSync(T(S(11)), user(t1, st.withFrom(S(1), '', 'Rebase on main')) + reply(t1 + 500, 'Rebased.'));
           };
           const names = { [S(2)]: 'Two', [S(3)]: 'Three', [S(4)]: 'Four', [S(5)]: 'Five', [S(6)]: 'Six', [S(7)]: 'Seven', [S(8)]: 'Eight', [S(10)]: 'Ten', [S(11)]: 'Eleven' };
@@ -12383,8 +12384,8 @@ console.log('\nthe Supervisor panel');
             && told.toldFile && told.toldFile.typed && Object.keys(told.toldFile.typed).sort().join() === [I.S10, I.S7].sort().join()
             && Object.keys(told.toldFile.stalled || {}).join() === I.S2) {
           ok('when the user starts a turn by typing in a conversation directly, its lead is told at the turn\'s end with the first line of what the user typed and the plan\'s '
-            + 'brief, or the reply\'s first lines when the brief is older, in place of the plain turn notice; only when the lead\'s plan names the conversation or it has '
-            + 'a question for the user, and not for a turn the lead\'s own message started');
+            + 'brief, or the reply\'s first lines when the brief is older, in place of the plain turn notice, leaving out the block about the file open in the editor; '
+            + 'only when the lead\'s plan names the conversation or it has a question for the user, and not for a turn the lead\'s own message started');
         } else bad(`typed-turn notices: ${JSON.stringify([told.error, told.typed, told.toldFile])}`);
       }
 

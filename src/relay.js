@@ -814,8 +814,12 @@ const turnStarter = (file) => { const f = stewardTable.senderOf(turnStart(file))
 /*
  * The message that started the current turn of transcript `file`, as { at, text }, when the user typed it in that
  * conversation: not a supervisor's message (it names its sender) nor one of those notTyped() rules out. Otherwise null.
- * `planDir` is the plan directory.
+ * `text` leaves out the blocks about the editor (IDE_BLOCK). `planDir` is the plan directory.
  */
+/* A block Claude Code's VS Code panel puts before what the user typed, such as <ide_opened_file>…</ide_opened_file>. */
+const IDE_BLOCK = /^\s*<(ide_[a-z_]+)>[\s\S]*<\/\1>\s*$/;
+const ownText = (c) => (typeof c === 'string' ? c
+  : Array.isArray(c) ? c.filter((p) => p && p.type === 'text' && !IDE_BLOCK.test(String(p.text || ''))).map((p) => String(p.text || '')).join('\n') : '');
 function typedTurn(file, planDir, now = Date.now()) {
   const lines = file ? sentCheck.tail(file, TAIL_BYTES) : [];
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -823,7 +827,7 @@ function typedTurn(file, planDir, now = Date.now()) {
     let r;
     try { r = JSON.parse(lines[i]); } catch (_) { continue; }
     if (!r || r.type !== 'user' || r.isSidechain || r.isMeta || r.isCompactSummary || isToolResult(r)) continue;
-    const text = textOf(r.message && r.message.content).trim();
+    const text = ownText(r.message && r.message.content).trim();
     if (!text || text.startsWith('[Request interrupted')) continue;
     if (stewardTable.senderOf(text) || notTyped(lines[i], text, planDir, now)) return null;
     return { at: Date.parse(r.timestamp) || 0, text };
