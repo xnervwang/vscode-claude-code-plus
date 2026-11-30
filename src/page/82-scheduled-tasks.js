@@ -581,21 +581,23 @@
     return parts;
   };
   /* Claude Code's footer drops the button's text for an icon when its row does not fit, and a label naming five kinds
-     made it not fit in a tab of ordinary width. So past LABEL_KINDS + 1 kinds the label names the first LABEL_KINDS
-     and adds up the rest as "N more", and the button's hover names them all (__cceAgentsTitle). */
+     made it not fit in a tab of ordinary width. So the label has at most LABEL_KINDS + 1 parts: past that it names the
+     first kinds and adds up the rest as "N more", and the button's hover names them all (__cceAgentsTitle). Claude
+     Code's own count of agents, when there is one, is the first of those parts. */
   var LABEL_KINDS = 2;
-  var shortened = function(parts){ return parts.length > LABEL_KINDS + 1; };
+  var named = function(count){ return count > 0 ? LABEL_KINDS - 1 : LABEL_KINDS; };
+  var shortened = function(parts, count){ return parts.length > named(count) + 1; };
   var joinParts = function(official, count, texts){ return count > 0 ? [official].concat(texts).join(' · ') : texts.join(' · '); };
   window.__cceAgentsLabel = function(official, count){
     try {
       if (typeof official !== 'string') return official;
       var parts = ourParts(count);
       if (!parts.length) return official;
-      var texts = [];
-      for (var i = 0; i < parts.length && (!shortened(parts) || i < LABEL_KINDS); i++) texts.push(parts[i].text);
-      if (shortened(parts)) {
+      var texts = [], cut = shortened(parts, count), keep = named(count);
+      for (var i = 0; i < parts.length && (!cut || i < keep); i++) texts.push(parts[i].text);
+      if (cut) {
         var rest = 0;
-        for (var k = LABEL_KINDS; k < parts.length; k++) rest += parts[k].n;
+        for (var k = keep; k < parts.length; k++) rest += parts[k].n;
         texts.push(rest + ' more');
       }
       return joinParts(official, count, texts);
@@ -617,7 +619,7 @@
     try {
       var said = dot === 'running' && was !== 'running' ? WORK_RUNS_TITLE : text;
       var parts = ourParts(count);
-      if (!shortened(parts)) return said;
+      if (!shortened(parts, count)) return said;
       var texts = [];
       for (var i = 0; i < parts.length; i++) texts.push(parts[i].text);
       return joinParts(count === 1 ? '1 agent' : count + ' agents', count, texts) + ' · ' + said;
