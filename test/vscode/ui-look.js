@@ -2285,8 +2285,9 @@ const STEPS = [
   {
     name: 'session-twice-stopped', features: ['session-twice'],
     expect: 'Stop the old process was clicked: a notification at the bottom right says "Stopped process <a number> of that '
-      + 'conversation." ' + NOTICE_TIME_SAID + ' In the Supervisor panel the row of "Add a dry-run flag to the cleanup script" '
-      + 'no longer says "2 processes" and has no "Stop the old process" button.',
+      + 'conversation." ' + NOTICE_TIME_SAID + ' In the Supervisor panel no row says "2 processes" or has a "Stop the old process" '
+      + 'button. The row of "Add a dry-run flag to the cleanup script" may be gone: the process stopped was the one its tab ran, '
+      + 'so for now no window shows it running.',
     unchanged: 'The tab bar is as before.',
     act: async (d) => {
       const t = d.threads[2];
@@ -2296,7 +2297,7 @@ const STEPS = [
       if (!await d.until(said, 15000, 300)) throw new Error('no notice that the old process was stopped appeared within 15 s');
       /* The panel reads the processes again every half second until the stopped one has ended, for five seconds at most. */
       const once = () => d.twiceFrame.evaluate((id) => { const a = document.querySelector(`li.row a.name[data-open="${id}"]`), li = a && a.closest('li.row');
-        return !!li && !li.querySelector('.twice') && !li.querySelector('[data-stop-old]'); }, t.id).catch(() => false);
+        return !document.querySelector(`[data-stop-old="${id}"]`) && !(li && li.querySelector('.twice')); }, t.id).catch(() => false);
       if (!await d.until(once, 8000, 300)) throw new Error('the Supervisor panel still says the conversation runs in two processes 8 s after the stop');
       await d.sleep(500);
       await d.away();
@@ -3081,7 +3082,8 @@ const STEPS = [
   {
     name: 'command-latency', features: ['open-latency'],
     expect: 'After Claude Code Plus: Show How Long Opening a Panel Took, the recorded panel-opening times are shown (in an '
-      + 'editor, an output panel or a notification), readable. An empty record is fine if it says so.',
+      + 'editor, an output panel or a notification), readable, and when they are a table each value sits under its heading. An '
+      + 'empty record is fine if it says so.',
     unchanged: 'The settings editor is closed.',
     act: async (d) => { await d.exec('claudeCodePlus.showOpenLatency'); await d.sleep(2500); return d.body(); },
     undo: async (d) => { await d.page.keyboard.press('Escape'); await d.exec('workbench.action.closePanel').catch(() => {}); await d.sleep(600); },
