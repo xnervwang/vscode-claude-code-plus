@@ -143,8 +143,9 @@ const isPanelTab = (tab) => !!tab && tab.input instanceof vscode.TabInputWebview
  * `deps`:
  *   planDir()                       the companion plugin's data directory
  *   enabled()                       claudeCodePlus.workPlan: off, no conversation has a plan
- *   listAgents()                    `claude agents --json`, as { records, error, at }, `at` when the list was read
- *                                   (when the call started if not given)
+ *   listAgents(notBefore)           `claude agents --json`, as { records, error, at }, `at` when the list was read
+ *                                   (when the call started if not given); a list shared by another window counts only
+ *                                   if it was read at `notBefore` or later
  *   readPlan(sessionId)             for titles taken from the plan, and for stopped conversations
  *   titles(s), since(s)             from waiting.reader()
  *   replyAt(s)                      optional, from waiting.reader(): when its last reply was written, in milliseconds
@@ -214,14 +215,19 @@ function createClaudeSource(deps) {
   /* listConversations and freshAgents can each have a read of `claude agents` in flight, and the one that started
      earlier can return later with an older list. So a list read before the one held is dropped, and agentsAt records
      when the held list was read, so its age counts from then. A failed read from listConversations replaces the
-     list, so that it reports the error; one from freshAgents keeps it. */
+     list, so that it reports the error; one from freshAgents keeps it. A list read before the last distrust() is held
+     until a newer one comes, but the next list and the next freshAgents() read again. */
+  let notBefore = 0;
   const take = (started, r, keep) => {
     const at = r && Number.isFinite(r.at) ? r.at : started;
     if (r.records && agentsLast.records && at < agentsAt) return agentsLast;
-    if (r.records || !keep) { agentsLast = r; agentsAt = at; reread = false; }
+    if (r.records || !keep) {
+      agentsLast = r; agentsAt = at;
+      if (r.records && at < notBefore) { stale = true; reread = true; } else reread = false;
+    }
     return r;
   };
-  const read = (keep) => { const started = Date.now(); return deps.listAgents().then((r) => take(started, r, keep)); };
+  const read = (keep) => { const started = Date.now(); return deps.listAgents(notBefore).then((r) => take(started, r, keep)); };
   const ask = () => read(false);
   const freshAgents = () => {
     if (!reread && agentsLast.records && Date.now() - agentsAt < AGENTS_FRESH_MS) return Promise.resolve(agentsLast);
@@ -530,13 +536,25 @@ function createClaudeSource(deps) {
       const { records, error } = agentsLast;
       const folders = deps.folders();
       const all = records ? waiting.merge(records) : new Map();
-      const running = waiting.inFolders(all, folders, deps.isBackground ? { isBackground: deps.isBackground } : undefined);
+      const bg = deps.isBackground ? { isBackground: deps.isBackground } : undefined;
+      const running = waiting.inFolders(all, folders, bg);
       if (fresh) {
         stoppedLast = enabled() ? conversations.stoppedWithOpenRows(folders, new Set(all.keys()), { readPlan: deps.readPlan }) : new Map();
       }
       const live = deps.live(), unread = deps.unread();
+      /* `claude agents` is read at most every half minute, and a conversation opened since is missing from it. Until
+         then, a panel of this window that shows such a conversation stands in for it, in the folder its transcript
+         names, or this window's first folder for one with no transcript yet. */
+      for (const [id] of live) {
+        if (all.has(id) || !SESSION.test(String(id)) || !yes('canDeliver', id)) continue;
+        let file = '';
+        try { file = typeof deps.transcriptOf === 'function' ? deps.transcriptOf(id) || '' : ''; } catch (_) { file = ''; }
+        const cwd = (file && conversations.transcriptCwd(file)) || (folders || [])[0] || '';
+        const s = { sessionId: id, id: '', kind: '', cwd, name: '', waitingFor: '', busy: false, processes: 1 };
+        for (const [k, v] of waiting.inFolders(new Map([[id, s]]), folders, bg)) running.set(k, v);
+      }
       const out = [...running.values()].map((s) => listed(s, true, live, unread))
-        .concat([...stoppedLast.values()].map((s) => listed(s, false, live, unread)));
+        .concat([...stoppedLast.values()].filter((s) => !running.has(s.sessionId)).map((s) => listed(s, false, live, unread)));
       if (!records) out.problem = error;
       return out;
     },
@@ -616,8 +634,8 @@ function createClaudeSource(deps) {
        dots go on trusting the held one by the time it was read (agentsNow). */
     invalidate() { stale = true; reread = true; },
     /* For when a process the held list names is about to end: as invalidate(), and the dots stop trusting that list
-       now. */
-    distrust() { stale = true; reread = true; agentsAt = 0; },
+       now. A list read before now, such as the one another window shared, no longer counts as fresh. */
+    distrust() { stale = true; reread = true; agentsAt = 0; notBefore = Date.now(); },
     changed(now) { changed.fire(); if (list) list.changed(now === true); },
     /*
      * For the session list's rows: { activity, waitingFor } of a conversation that some process has open, by the latest

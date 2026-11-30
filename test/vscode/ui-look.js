@@ -2282,7 +2282,8 @@ const STEPS = [
   {
     name: 'session-twice-stopped', features: ['session-twice'],
     expect: 'Stop the old process was clicked: a notification at the bottom right says "Stopped process <a number> of that '
-      + 'conversation." ' + NOTICE_TIME_SAID,
+      + 'conversation." ' + NOTICE_TIME_SAID + ' In the Supervisor panel the row of "Add a dry-run flag to the cleanup script" '
+      + 'no longer says "2 processes" and has no "Stop the old process" button.',
     unchanged: 'The tab bar is as before.',
     act: async (d) => {
       const t = d.threads[2];
@@ -2290,6 +2291,10 @@ const STEPS = [
       await d.twiceFrame.locator(`[data-stop-old="${t.id}"]`).first().click({ timeout: 5000 });
       const said = () => d.page.evaluate(() => [...document.querySelectorAll('.notification-list-item-message')].some((e) => /^(?:\[[^\]]+\] )?Stopped process \d+/.test(e.innerText)));
       if (!await d.until(said, 15000, 300)) throw new Error('no notice that the old process was stopped appeared within 15 s');
+      /* The panel reads the processes again every half second until the stopped one has ended, for five seconds at most. */
+      const once = () => d.twiceFrame.evaluate((id) => { const a = document.querySelector(`li.row a.name[data-open="${id}"]`), li = a && a.closest('li.row');
+        return !!li && !li.querySelector('.twice') && !li.querySelector('[data-stop-old]'); }, t.id).catch(() => false);
+      if (!await d.until(once, 8000, 300)) throw new Error('the Supervisor panel still says the conversation runs in two processes 8 s after the stop');
       await d.sleep(500);
       await d.away();
       return d.body();
@@ -2392,7 +2397,9 @@ const STEPS = [
     expect: 'An answer typed into the Answer view, "One amount for every month.", has been sent: in the demo conversation your '
       + 'newest message, with its time and the colored bar, reads My answer to row 3.1.1 ("Should a category have one budget '
       + '..."): and then, on a line of its own, One amount for every month. A reply follows it.',
-    unchanged: 'The rest of the demo conversation is as before.',
+    unchanged: 'The rest of the demo conversation is as before. In its earlier reply about "Add a dry-run flag to the cleanup '
+      + 'script", a conversation\'s name or short id is a link only while that conversation is listed as running, as the step that '
+      + 'shows those links says.',
     act: async (d) => {
       if (!d.answer) throw new Error('the Answer view is not open');
       await d.answer.locator('textarea[placeholder^="Your answer"]').first().fill('One amount for every month.');

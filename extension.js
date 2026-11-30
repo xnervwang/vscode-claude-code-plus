@@ -1048,8 +1048,8 @@ function start(context, log, renamed, handing = false) {
     stewardsOf: (sourceId, sessionId) => (enabled() && !removed() ? stewardsOfKey(stewardKeys.keyOf(sourceId, sessionId)) : []),
     temporary: () => !removed(),
     typed: (text) => relay.noteTyped(planDir(), text),
-    listAgents: () => waiting.listAgents(pluginInstall.findClaude(claudeFolders()), undefined,
-      { file: path.join(planDir(), AGENTS_FILE), ms: AGENTS_SHARE_MS, write: !replaced() && !uninstalling() }),
+    listAgents: (notBefore) => waiting.listAgents(pluginInstall.findClaude(claudeFolders()), undefined,
+      { file: path.join(planDir(), AGENTS_FILE), ms: AGENTS_SHARE_MS, write: !replaced() && !uninstalling(), notBefore }),
     folders: () => (vscode.workspace.workspaceFolders || []).map((f) => f.uri.fsPath),
     readPlan,
     titles: readTitles.titles,
@@ -2112,13 +2112,24 @@ function start(context, log, renamed, handing = false) {
   context.subscriptions.push({ dispose: () => {
     if (globalThis.__cceSessionsChanged) delete globalThis.__cceSessionsChanged;
   } });
-  /* The patched host reports each tab the person closes; Agent Plus's session list shows it under Recently closed. */
+  /* The patched host reports each tab the person closes; Agent Plus's session list shows it under Recently closed. A
+     process can take a while longer to end on Windows, so after a close the list of what runs is read twice more. */
+  const CLOSED_REREAD_MS = [3000, 10000];
+  let closedRereads = [];
   globalThis.__cceClosedHook = (id) => {
     try { sessionList.closed(id, 'tab'); } catch (_) { /* the core finds it closed itself */ }
-    /* Its process ends a moment later; a list of what runs read before then must not stand for 30 s. */
+    /* Its process ends a moment later; a list of what runs read before then must not stand for 30 s. A list read at
+       once can still hold the process, so the list is read again once it has had time to end, and Agent Plus, which
+       counts the running conversations from it, is told. */
     try { claude.distrust(); } catch (_) { /* read again on the next tick */ }
+    for (const t of closedRereads) clearTimeout(t);
+    closedRereads = CLOSED_REREAD_MS.map((ms) => setTimeout(() => {
+      try { claude.distrust(); claude.changed(); } catch (_) { /* read again on the next tick */ }
+    }, ms));
   };
   context.subscriptions.push({ dispose: () => {
+    for (const t of closedRereads) clearTimeout(t);
+    closedRereads = [];
     if (globalThis.__cceClosedHook) delete globalThis.__cceClosedHook;
     if (globalThis.__cceSendSessionStates) delete globalThis.__cceSendSessionStates;
   } });

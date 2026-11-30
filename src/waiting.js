@@ -42,17 +42,19 @@ function parseAgents(stdout) {
  * and `at` is when the run started, which is as old as the list can be.
  *
  * A run starts Claude Code's whole binary, about 0.4 s of CPU and 160 MB, and every window asks about twice a minute
- * for the same machine-wide list. With `share` ({ file, ms, write }), a list another window wrote to `file` less than
- * `ms` ago is returned without running anything, with that window's `at`, and a list fetched here is written there
- * unless `write` is false. Runs in several windows overlap, and one that started earlier can end later with an older
- * list, so a run does not write its list over one from a run that started after it.
+ * for the same machine-wide list. With `share` ({ file, ms, write, notBefore }), a list another window wrote to `file`
+ * less than `ms` ago, and not before `notBefore`, is returned without running anything, with that window's `at`, and a
+ * list fetched here is written there unless `write` is false. Runs in several windows overlap, and one that started
+ * earlier can end later with an older list, so a run does not write its list over one from a run that started after it.
  */
 function listAgents(bin, run = cp.execFile, share = null) {
   const started = Date.now();
   if (share && share.file) {
     try {
       const d = JSON.parse(fs.readFileSync(share.file, 'utf8')), now = Date.now();
-      if (d.at <= now && now - d.at < share.ms && Array.isArray(d.records)) return Promise.resolve({ records: d.records, error: '', at: d.at });
+      if (d.at <= now && d.at >= (Number(share.notBefore) || 0) && now - d.at < share.ms && Array.isArray(d.records)) {
+        return Promise.resolve({ records: d.records, error: '', at: d.at });
+      }
     } catch (_) { /* none yet, or caught mid-write */ }
   }
   return new Promise((resolve) => {

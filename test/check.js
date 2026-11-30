@@ -13581,6 +13581,29 @@ console.log('\nconversations');
     } else bad(`the shared list of running conversations: ${shared.stdout} ${shared.stderr}`);
   }
   {
+    /* After a tab closes here, a list another window read before the close may still hold its process, so it is not
+       reused however young it is. */
+    const shareDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-agents-'));
+    const shareFile = path.join(shareDir, 'agents.json');
+    const r = cp.spawnSync(process.execPath, ['-e', `const w = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'waiting.js'))});
+      const fs = require('fs'), file = ${JSON.stringify(shareFile)};
+      let runs = 0;
+      const fake = (bin, args, opts, cb) => { runs++; cb(null, '[{"sessionId":"ran","status":"idle"}]', ''); };
+      (async () => {
+        const read = Date.now() - 2000;
+        fs.writeFileSync(file, JSON.stringify({ at: read, records: [{ sessionId: 'shared' }] }));
+        const after = await w.listAgents('claude', fake, { file, ms: 20000, notBefore: read - 1000 });
+        const r1 = runs;
+        fs.writeFileSync(file, JSON.stringify({ at: read, records: [{ sessionId: 'shared' }] }));
+        const before = await w.listAgents('claude', fake, { file, ms: 20000, notBefore: read + 1000 });
+        console.log(JSON.stringify([after.records[0].sessionId, r1, before.records[0].sessionId, runs]));
+      })();`], { encoding: 'utf8' });
+    fs.rmSync(shareDir, { recursive: true, force: true });
+    if (r.stdout.trim() === JSON.stringify(['shared', 0, 'ran', 1])) {
+      ok('a shared list of running conversations read before the given moment is not reused, however young it is; one read after it is');
+    } else bad(`a shared list read before notBefore: ${r.stdout} ${r.stderr}`);
+  }
+  {
     /* Another window writes the shared file while a run here is still going: the run's list is the older one. */
     const shareDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-agents-'));
     const shareFile = path.join(shareDir, 'agents.json');
@@ -15483,11 +15506,73 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
       'invalidate() keeps the held claude agents list and the time it was read, and makes the next freshAgents() read it again, '
         + 'also after a failed read; distrust() also makes the held list untrusted at once');
     const src = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
-    const closedHook = src.slice(src.indexOf('globalThis.__cceClosedHook = '), src.indexOf('globalThis.__cceClosedHook = ') + 400);
-    if (/claude\.distrust\(\);/.test(closedHook) && /const tick = setInterval\(\(\) => \{\n\s+claude\.invalidate\(\);/.test(src)
+    const closedHook = src.slice(src.indexOf('globalThis.__cceClosedHook = '), src.indexOf('globalThis.__cceClosedHook = ') + 1000);
+    const closedEnd = closedHook.indexOf('\n  };');
+    const closedBody = closedEnd < 0 ? closedHook : closedHook.slice(0, closedEnd);
+    if (/claude\.distrust\(\);/.test(closedBody) && /const tick = setInterval\(\(\) => \{\n\s+claude\.invalidate\(\);/.test(src)
         && /const listAgain = \(\) => \{ claude\.invalidate\(\);/.test(src)) {
       ok('closing a tab makes the held claude agents list untrusted at once; the tick and a change of folders only ask for it to be read again');
     } else bad('extension.js does not distrust the claude agents list when a tab closes, or does more than ask for it again on the tick or a change of folders');
+    const later = closedBody.indexOf('setTimeout(');
+    const timer = later < 0 ? '' : closedBody.slice(later, later + 200);
+    if (/const CLOSED_REREAD_MS = \[\d+(?:, \d+)*\];/.test(src) && /claude\.distrust\(\); claude\.changed\(\);/.test(timer) && /CLOSED_REREAD_MS\.map\(/.test(closedBody)) {
+      ok('a while after a tab closes, the claude agents list is read again and Agent Plus is told, so its count does not hold the closed conversation until the tick');
+    } else bad('extension.js does not read the claude agents list again a while after a tab closes, or does not tell Agent Plus');
+  }
+  {
+    /* The conversations this source reports running, which Agent Plus counts in its status bar entry and lists in its
+       Conversations view, follow this window's tabs. One a panel here shows counts before `claude agents` lists it, in
+       its transcript's folder, and once; one whose panel has gone does not. After distrust(), a list read before it is
+       read again on the next ask. */
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-agents-tabs-'));
+    const stub = path.join(dir, 'vscode-stub.js');
+    fs.writeFileSync(stub, `module.exports = { TabInputWebview: class { constructor(v) { this.viewType = v; } } };`);
+    const away = path.join(dir, 'away.jsonl');
+    fs.writeFileSync(away, JSON.stringify({ type: 'user', cwd: '/other/project' }) + '\n');
+    const script = `
+      const Module = require('module'), realResolve = Module._resolveFilename;
+      Module._resolveFilename = function (request, ...rest) { return request === 'vscode' ? ${JSON.stringify(stub)} : realResolve.call(this, request, ...rest); };
+      const C = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'claude-source.js'))});
+      const LISTED = 'aaaaaaaa-1111-4222-8333-444444444444', NEW = 'bbbbbbbb-1111-4222-8333-444444444444';
+      const AWAY = 'cccccccc-1111-4222-8333-444444444444', GONE = 'dddddddd-1111-4222-8333-444444444444';
+      let records = [{ sessionId: LISTED, cwd: '/w/a', status: 'idle' }], readAt = Date.now() - 5000, reads = 0;
+      const asked = [];
+      const c = C.createClaudeSource({ planDir: () => '/plans', enabled: () => false, folders: () => ['/w'],
+        listAgents: async (notBefore) => { reads++; asked.push(notBefore); return { records, error: '', at: readAt }; },
+        readPlan: () => null, titles: () => ({ custom: '', ai: '' }), since: () => 0,
+        live: () => new Map([[LISTED, 'idle'], [NEW, 'idle'], [AWAY, 'idle'], [GONE, 'idle']]), unread: () => new Set(),
+        activeChat: () => '', logo: () => null, canDeliver: (id) => id !== GONE, hand: () => false, reveal: async () => false,
+        activity: () => 'stopped', waitingFor: () => null, isBackground: () => false,
+        transcriptOf: (id) => (id === AWAY ? ${JSON.stringify(away)} : '') });
+      const running = async () => (await c.source.listConversations()).filter((x) => x.running).map((x) => x.sessionId).sort();
+      (async () => {
+        const out = {};
+        out.first = await running();
+        out.cwd = (await c.source.listConversations()).find((x) => x.sessionId === NEW).cwd;
+        const before = reads;
+        records = records.concat([{ sessionId: NEW, cwd: '/w', status: 'idle' }]);
+        c.distrust();
+        const at = Date.now();
+        readAt = at - 1000;
+        out.listedOnce = (await running()).filter((id) => id === NEW).length;
+        await c.source.listConversations();
+        out.olderReadAgain = reads - before;
+        readAt = Date.now();
+        await c.source.listConversations();
+        const settled = reads;
+        await c.source.listConversations();
+        out.settled = reads === settled;
+        out.askedNotBefore = asked[asked.length - 1] >= at;
+        process.stdout.write(JSON.stringify(out));
+      })().catch((e) => process.stdout.write(JSON.stringify({ threw: String(e && e.stack) })));`;
+    const r = cp.spawnSync(process.execPath, ['-e', script], { encoding: 'utf8', timeout: 30000 });
+    fs.rmSync(dir, { recursive: true, force: true });
+    let o = {};
+    try { o = JSON.parse(r.stdout); } catch (_) { o = { threw: r.stdout + r.stderr }; }
+    eqWait(o, { first: ['aaaaaaaa-1111-4222-8333-444444444444', 'bbbbbbbb-1111-4222-8333-444444444444'], cwd: '/w', listedOnce: 1,
+      olderReadAgain: 2, settled: true, askedNotBefore: true },
+    'a conversation a panel here shows counts as running before claude agents lists it, in its transcript\'s folder and only once; '
+      + 'one whose panel has gone does not; after distrust() a list read before it is read again, and the next read asks for one read after it');
   }
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
   if (/const next = waitingFor\.leftToAgentPlus\(\{ core: agentCore, on: enabled\(\) && !removed\(\), announcesWaits: coreLink\.announcesWaits \}\);/.test(ext)

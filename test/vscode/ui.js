@@ -3197,6 +3197,38 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       await shot('recently-closed');
     });
 
+    /* Agent Plus counts the running conversations in its status bar entry and lists them in its Conversations view from
+       what this extension reports (listConversations in src/claude-source.js). `claude agents`, which says what runs,
+       is read at most every 30 s, so a tab opened here counts as soon as its panel reports, and one closed here stops
+       counting once its process has ended, which the extension reads again 3 and 10 s after the close. */
+    await step('Agent Plus\'s running conversations following the tabs', async () => {
+      const open = (await claudeTabs()).map((x) => x.label);
+      const t = tabThreads().find((x) => !open.some((l) => titled(l, x.title)));
+      if (!t) throw new Error(`both fake conversations that open in a tab already have one: ${JSON.stringify(open)}`);
+      await exec('agentPlus.showConversations');
+      const listed = () => page.evaluate((title) => {
+        const panel = document.getElementById('workbench.parts.panel');
+        const rows = panel ? [...panel.querySelectorAll('.monaco-list-row')].map((r) => (r.innerText || r.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim()) : [];
+        return { rows, has: rows.some((r) => r.startsWith(title)) };
+      }, t.title);
+      const before = await until(async () => { const l = await listed(); return !l.has && l; }, 40000, 1000);
+      check(!!before, 'before its tab opens, a fake conversation that no tab shows is not in Agent Plus\'s Conversations view', before || await listed());
+      const opened = Date.now();
+      await openTab(t.id);
+      const came = await until(async () => { const l = await listed(); return l.has && l; }, 10000, 300);
+      check(!!came, 'once it opens in a tab it is listed there within 10 s, without waiting for claude agents to be read again',
+        Object.assign({ seconds: (Date.now() - opened) / 1000 }, came || await listed()));
+      const label = await until(async () => { const x = (await claudeTabs()).find((c) => titled(c.label, t.title)); return x && x.label; }, 10000, 300);
+      const closedAt = Date.now();
+      await call(`const t = vscode.window.tabGroups.all.flatMap((g) => g.tabs).find((x) => x.input && x.input.viewType === ${JSON.stringify(PANEL_VIEW)} && x.label === arg);
+        if (t) await vscode.window.tabGroups.close(t); return !!t;`, label || '');
+      const went = await until(async () => { const l = await listed(); return !l.has && l; }, 15000, 500);
+      check(!!went, 'and once its tab is closed it leaves the view within 15 s, after its process has ended',
+        Object.assign({ seconds: (Date.now() - closedAt) / 1000 }, went || await listed()));
+      await shot('running-follows-tabs');
+      await exec('workbench.action.closePanel').catch(() => {});
+    });
+
     await step('the sidebar and new conversations', async () => {
       await showSl();
       const t2 = threads[2];
