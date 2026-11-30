@@ -9,9 +9,9 @@
  * a server that the first program to need it starts and then shares with every later one, which never ends and
  * belongs to no conversation. Such a program carries the id of whichever conversation happened to start it.
  *
- * A program that leads its session, other than a shell or `timeout`, is the conversation's only when one of its Bash
- * commands from the half hour before the job started names it (namedBy), and never when one of its arguments starts
- * with "__", which command-line tools use for subcommands of their own that no user types.
+ * A program that leads its session, other than a shell or `timeout`, is the conversation's when one of its Bash
+ * commands from the half hour before the job started names it, or when that cannot be told (namedBy), and never when
+ * one of its arguments starts with "__", which command-line tools use for subcommands of their own that no user types.
  *
  * Each job is judged once, the first time it is seen with a transcript to judge by; the windows share the verdict
  * (src/background.js), so a long job's end notice does not depend on the command that started it still being near the
@@ -64,7 +64,7 @@ function lineNames(line, names) {
  * the program `command` runs. Read back from the end of transcript `file` until a line older than that, or MAX_BYTES.
  * Without a start time, any command in the last RAN_BYTES counts. True for a command that names only launchers, and
  * where it cannot be told: a transcript that cannot be read, or MAX_BYTES read without an answer. False when there is
- * no transcript.
+ * no transcript, since then no command can have named the program.
  */
 function namedBy(file, command, startedAt = 0, { maxBytes = MAX_BYTES, chunkBytes = CHUNK_BYTES } = {}) {
   const names = programNames(command);

@@ -8,9 +8,10 @@
  *
  *   { format: 1, title, by, at, steward }
  *
- * `by` is user, self (the conversation itself, through retitle.py), supervisor (steward-relay.py --rename, with the
- * supervisor's session id in `steward`) or extension (Claude Code's generated title, its first message while it has no
- * title, or the name this extension gives a conversation a supervisor opened). `title` is without the marks the
+ * `by` is user (a title the user set, or a rename the user asked for), self (the conversation itself, through
+ * retitle.py), supervisor (steward-relay.py --rename, with the supervisor's session id in `steward`) or extension
+ * (Claude Code's generated title, its first message while it has no title, or the name this extension gives a
+ * conversation a supervisor opened). `title` is without the marks the
  * extensions draw. The shared scripts read the file to refuse a rename the title does not allow (Agent Plus
  * docs/protocol.md); only the extension showing the conversation writes it.
  *
