@@ -1609,28 +1609,37 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       if (opened) await call('const t = vscode.window.tabGroups.activeTabGroup.activeTab; if (t) await vscode.window.tabGroups.close(t); return true;');
       await exec('claude-vscode.editor.open', tab0.id);
       conv = await conversation(tab0, 30000) || conv;
-      /* A long message is folded behind Show more, as the user's own are, until claudeCodePlus.longSupervisorMessages is
-         showAll; then it is drawn whole at once, without a reload. */
-      const long = `Sent by the supervisor "${lead.title}" (${lead.id}) for the user:\n`
-        + Array.from({ length: 14 }, (_, i) => `Step ${i + 1}: check the retry delay in the staging config once more.`).join('\n');
-      const sentLong = await handTo(tab0, long);
-      check(!!sentLong && sentLong.outcome === 'submitted' && !!await until(() => arrivedIn(tab0, long), 30000, 500), 'a long supervisor message reaches the conversation', sentLong);
-      const foldOf = () => conv.evaluate(() => {
-        const h = [...document.querySelectorAll('[data-cce-sup-head]')].pop(), row = h && h.parentElement;
-        if (!row) return null;
-        const box = row.querySelector('[style*="max-height"]');
+      /* A message the user sent folds behind Show more once it is taller than claudeCodePlus.foldedMessageLines lines,
+         8 unless set, and one no taller is drawn whole with no Show more; a new count applies to the messages drawn
+         after it. Supervisor messages are messages the user sent, and the panel draws them as it draws the user's own. */
+      const stepsOf = (n) => Array.from({ length: n }, (_, i) => `Step ${i + 1}: check the retry delay in the staging config once more.`).join('\n');
+      const supSays = (n) => `Sent by the supervisor "${lead.title}" (${lead.id}) for the user:\n${stepsOf(n)}`;
+      const handLines = async (text, what) => {
+        const sent = await handTo(tab0, text);
+        check(!!sent && sent.outcome === 'submitted' && !!await until(() => arrivedIn(tab0, text), 30000, 500), `${what} reaches the conversation`, sent);
+      };
+      /* For the last `n` supervisor messages, oldest first: whether a visible Show more follows it, and how many of its
+         text's lines its fold leaves showing (0 when it is not folded). */
+      const foldsOf = (n) => conv.evaluate((k) => [...document.querySelectorAll('[data-cce-sup-head]')].slice(-k).map((h) => {
+        const row = h.parentElement, box = row && row.querySelector('[style*="max-height"]');
+        const lh = parseFloat(getComputedStyle(row).lineHeight) || parseFloat(getComputedStyle(row).fontSize) * 1.2;
         return { more: [...row.querySelectorAll('button')].some((b) => /^Show more/.test(b.textContent.trim()) && b.getClientRects().length > 0),
-          capped: !!box && getComputedStyle(box).maxHeight !== 'none' };
-      }).catch(() => null);
-      const folded = await until(async () => { const f = await foldOf(); return f && f.capped && f; }, 20000, 500) || await foldOf();
-      check(!!folded && folded.capped && folded.more, 'by default a long supervisor message is folded behind Show more, as the user\'s own messages are', folded);
-      const setFold = (v) => call(`await vscode.workspace.getConfiguration('claudeCodePlus').update('longSupervisorMessages', arg === null ? undefined : arg, vscode.ConfigurationTarget.Global); return true;`, v);
+          lines: box ? Math.round(parseFloat(getComputedStyle(box).maxHeight) / lh) : 0 };
+      }), n).catch(() => null);
+      const shaped = (want) => async () => { const f = await foldsOf(want.length); return f && JSON.stringify(f) === JSON.stringify(want) && f; };
+      await handLines(supSays(14), 'a supervisor message of 15 lines');
+      await handLines(supSays(4), 'a supervisor message of 5 lines');
+      const byDefault = await until(shaped([{ more: true, lines: 8 }, { more: false, lines: 0 }]), 20000, 500);
+      check(!!byDefault, 'a 15-line supervisor message is folded to 8 lines behind Show more, and a 5-line one is drawn whole with no Show more', byDefault || await foldsOf(2));
+      const setLines = (v) => call(`await vscode.workspace.getConfiguration('claudeCodePlus').update('foldedMessageLines', arg === null ? undefined : arg, vscode.ConfigurationTarget.Global); return true;`, v);
       try {
-        await setFold('showAll');
-        const whole = await until(async () => { const f = await foldOf(); return f && !f.capped && !f.more && f; }, 20000, 500);
-        check(!!whole, 'with claudeCodePlus.longSupervisorMessages set to showAll it is drawn whole at once, with no Show more', whole || await foldOf());
-      } finally { await setFold(null); }
-      check(!!await until(async () => { const f = await foldOf(); return f && f.capped && f; }, 20000, 500), 'and with fold set again, it is folded behind Show more', await foldOf());
+        await setLines(3);
+        /* The stylesheet carrying the new count reaches the panel before the next message is drawn. */
+        await until(() => conv.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--cce-fold-lines').trim() === '3').catch(() => false), 20000, 300);
+        await handLines(supSays(4).replace('Step 1:', 'Then, step 1:'), 'with claudeCodePlus.foldedMessageLines set to 3, another 5-line supervisor message');
+        const three = await until(shaped([{ more: false, lines: 0 }, { more: true, lines: 3 }]), 20000, 500);
+        check(!!three, 'and it is folded to 3 lines behind Show more, while the one drawn before the change keeps its height', three || await foldsOf(2));
+      } finally { await setLines(null); }
     });
 
     await step('the dots on a tab', async () => {

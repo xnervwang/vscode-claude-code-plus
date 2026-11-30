@@ -169,6 +169,7 @@
       var asked = offCache;
       sheet = l; loadedOnce = true; onCache = null; offCache = {}; propCache = {};
       try { switchesMoved(asked); } catch (e) { /* the next render of each part reads the switches anyway */ }
+      try { foldMoved(); } catch (e) { /* the next render that asks reads the count anyway */ }
       if (fallback && fallback.parentNode) { fallback.parentNode.removeChild(fallback); fallback = null; }
       try { if (typeof window.__cceStyleArrived === 'function') window.__cceStyleArrived(); } catch (e) { /* the next render reads it */ }
       schedule();
@@ -286,5 +287,39 @@
     offCache[key] = v;
     return v;
   };
+  /*
+   * The height the panel folds a message the user sent to, in pixels: claudeCodePlus.foldedMessageLines lines of the
+   * message's text (--cce-fold-lines in the live stylesheet). The patched bundle asks for it where it folds such a
+   * message and falls back to its own 60 pixels without this page. A message no taller than this is shown whole.
+   *
+   * A message already drawn keeps the height it was drawn with: the panel does not draw it again when the count changes,
+   * so a new count applies to the messages drawn after it, and to the others once the panel is opened again. The count
+   * and the line height, read from a message of the user's, are kept until the next stylesheet: reading them on every
+   * render would work the page's styles out each time.
+   */
+  var PANEL_FOLD_PX = 60;
+  var foldLinesKept = null, foldLineKept = 0;
+  var foldLinesNow = function(){
+    try {
+      var n = parseInt(String(getComputedStyle(document.documentElement).getPropertyValue('--cce-fold-lines') || '').trim(), 10);
+      return n > 0 ? n : 0;
+    } catch (e) { return 0; }
+  };
+  var foldLineHeight = function(){
+    try {
+      var el = document.querySelector(USER) || document.body, cs = getComputedStyle(el);
+      var lh = parseFloat(cs.lineHeight);
+      return lh > 0 ? lh : (parseFloat(cs.fontSize) || 13) * 1.2;
+    } catch (e) { return 0; }
+  };
+  window.__cceFoldPx = function(){
+    if (!isOn()) return PANEL_FOLD_PX;
+    if (foldLinesKept === null) foldLinesKept = foldLinesNow();
+    if (!foldLinesKept) return PANEL_FOLD_PX;
+    if (!foldLineKept) foldLineKept = foldLineHeight();
+    return foldLineKept > 0 ? Math.round(foldLinesKept * foldLineKept) : PANEL_FOLD_PX;
+  };
+  /* Run when a stylesheet arrives: the next message drawn reads the count and the line height again. */
+  var foldMoved = function(){ foldLinesKept = null; foldLineKept = 0; };
 
   // ── marks ──

@@ -16996,26 +16996,37 @@ let supervisorSends = Promise.resolve();
       + 'the page\'s own generated content, after a drawn compass rather than an emoji; the link and the badge open the supervisor through Agent Plus; in a narrow panel '
       + 'the badge is the compass and the title alone');
   } else bad(`the badge's words: ${JSON.stringify({ off, cases })}`);
-  /* A long message: while the setting says to show it all, the page's stylesheet lifts the fold on a supervisor's
-     message and hides the cover and Show more; otherwise it leaves the panel's fold alone. */
+  /* The height a message the user sent is folded to: claudeCodePlus.foldedMessageLines lines of its text, from the
+     live stylesheet, turned into pixels with the text's line height; the panel's own 60 pixels with the marks off or no
+     count. A new stylesheet's count applies to the next message drawn. */
   {
-    const sheet = (fold) => {
-      const style = { attrs: {}, textContent: '', setAttribute(k, v) { this.attrs[k] = v; } };
-      const fctx = { window: {}, navigator: { language: 'en-US' }, STEWARD_LINK: '', textOf: (el) => el.text,
-        document: { createElement: () => style, head: { appendChild() {} } },
-        readProp: (name) => (name === '--cce-supervisor' ? ['auto', 'en', words, fold] : []), sessionRef: { messages: { value: [] } }, out: {} };
+    const setup = read('05-page-setup.js');
+    const body = /  var PANEL_FOLD_PX = 60;[\s\S]*?\n  var foldMoved = function\(\)\{[^\n]*\};/.exec(setup);
+    let got = null;
+    if (body) {
+      const props = { '--cce-fold-lines': '8' }, line = { lineHeight: '19.5px', fontSize: '13px' };
+      let on = true, reads = 0;
+      const signal = (v) => ({ value: v });
+      const win = { __cceSignal: signal };
+      const fctx = { window: win, USER: '[class*="userMessage_"]', isOn: () => on,
+        document: { documentElement: { id: 'root' }, body: { id: 'body' }, querySelector: () => ({ id: 'msg' }) },
+        getComputedStyle: (el) => { reads++; return el.id === 'root' ? { getPropertyValue: (k) => props[k] || '' } : line; } };
       vm.createContext(fctx);
-      vm.runInContext(read('97-supervisor-rows.js') + '\nout.head = supHead;', fctx);
-      fctx.out.head(b1, (type, props) => ({ type, props }));
-      return style.textContent;
-    };
-    const unfold = rows.SUP_UNFOLD_CSS, all = sheet('all'), folded = sheet('fold');
-    if (all.includes(unfold) && !folded.includes(unfold) && /\[style\*="max-height"\]\{max-height:none !important;\}/.test(unfold)
-        && /button\[class\*="expandButton_"\]/.test(unfold) && /\[class\*="truncationGradient_"\]/.test(unfold)
-        && unfold.split('\n').every((r) => r.startsWith('[class*="userMessage_"]:has(> [data-cce-sup-head]) '))) {
-      ok('while claudeCodePlus.longSupervisorMessages is showAll the page\'s stylesheet lifts the fold on supervisor messages only and hides the cover and Show more; '
-        + 'with fold it leaves the panel\'s fold alone');
-    } else bad(`the stylesheet for a long supervisor message: ${JSON.stringify({ unfold, all: all.includes(unfold), folded: folded.includes(unfold) })}`);
+      vm.runInContext(body[0] + '\nwindow.__foldMoved = foldMoved;', fctx);
+      const px = () => win.__cceFoldPx();
+      const eight = px(), again = px(), readsAfter = reads;
+      props['--cce-fold-lines'] = '3';
+      const before = px();
+      win.__foldMoved();
+      const three = px();
+      on = false; const off = px(); on = true;
+      props['--cce-fold-lines'] = ''; win.__foldMoved(); const none = px();
+      line.lineHeight = 'normal'; props['--cce-fold-lines'] = '4'; win.__foldMoved(); const normal = px();
+      got = [eight, again, readsAfter, before, three, off, none, normal];
+    }
+    (JSON.stringify(got) === JSON.stringify([156, 156, 2, 156, 59, 60, 60, 62]) ? ok : (d) => bad(d + ': ' + JSON.stringify(got)))(
+      'a message the user sent folds at claudeCodePlus.foldedMessageLines lines of its text (8 lines of 19.5px is 156px), read once and kept; '
+      + 'the next message drawn after a new stylesheet with another count folds at that count, and with the marks off, or no count, at the panel\'s own 60px');
   }
   const css = read('97-supervisor-rows.js');
   if (/@container \(max-width: 420px\)\{' \+ SUP_IN \+ '\[data-cce-sup-full\]\{display:none;\}' \+ SUP_IN \+ '\[data-cce-sup-short\]\{display:inline;\}'/.test(css)
@@ -17031,30 +17042,49 @@ let supervisorSends = Promise.resolve();
   const patched = applyEdits(line, [webview.EDITS.find((e) => e.name === 'supervisor messages drawn with a badge')]);
   const runLine = (win) => new Function('window', 'g', 'u', 'Re', 'Se', 'U5', 'Bp', 'N', 'q', 'le', 'r', patched.out + ';return R;')(win,
     (t, p) => ({ t, p }), (t, p) => ({ t, p }), { userMessage: 'um' }, 'files', 'fold', 'block', [undefined], 0, 'shown', 'ctx');
-  const withPage = patched.error ? null : runLine({ __cceSupHead: (b, h) => h('div', { b }), __cceSupBody: (b) => b + ' without the line' });
+  const withPage = patched.error ? null : runLine({ __cceSupHead: (b, h) => h('div', { b }), __cceSupBody: (b) => b + ' without the line', __cceFoldPx: () => 156 });
   const without = patched.error ? null : runLine({});
   if (withPage && withPage.p.children[0].p.b === 'shown' && withPage.p.children[1] === 'files' && withPage.p.children[2].p.children.p.content === 'shown without the line'
-      && without.p.children[0] === null && without.p.children[2].p.children.p.content === 'shown') {
-    ok('the patched user message draws the page\'s badge row first and its block without the line, and without the page draws the message unchanged');
+      && withPage.p.children[2].p.maxHeight === 156
+      && without.p.children[0] === null && without.p.children[2].p.children.p.content === 'shown' && without.p.children[2].p.maxHeight === 60) {
+    ok('the patched user message draws the page\'s badge row first and its block without the line, folded at the page\'s height, and without the page draws the message unchanged');
   } else bad(`the badge edit: ${patched.error || JSON.stringify({ withPage, without })}`);
+
+  const slash = 'return de=!1,g("div",{className:Re.userMessage,children:[Oe,u(U5,{maxHeight:60,children:u("div",{className:Re.slashCommandMessage,children:Ys(ie.text)})})]},q)';
+  const slashPatched = applyEdits(slash, [webview.EDITS.find((e) => e.name === 'folded height of a slash command message')]);
+  const runSlash = (win) => new Function('window', 'g', 'u', 'Re', 'Oe', 'U5', 'Ys', 'ie', 'q', 'de', slashPatched.out)(win,
+    (t, p) => ({ t, p }), (t, p) => ({ t, p }), { userMessage: 'um', slashCommandMessage: 'sc' }, null, 'fold', (x) => x, { text: '/review' }, 0, true);
+  const slashFolds = slashPatched.error ? null : [runSlash({ __cceFoldPx: () => 156 }).p.children[1].p.maxHeight, runSlash({}).p.children[1].p.maxHeight];
+  (JSON.stringify(slashFolds) === JSON.stringify([156, 60]) ? ok : (d) => bad(d + ': ' + (slashPatched.error || JSON.stringify(slashFolds))))('a message typed as a slash command is folded at the page\'s height too, and at the panel\'s 60px without the page');
+
+  /* claudeCodePlus.foldedMessageLines in the live stylesheet: 8 lines unless set, kept within 2 to 50; a change
+     rewrites the stylesheet. */
+  {
+    const set = require('../package.json').contributes.configuration.properties['claudeCodePlus.' + webview.FOLD_LINES_SETTING];
+    const lines = (v) => (/--cce-fold-lines:(\d+);/.exec(webview.liveCss(v === undefined ? {} : { foldLines: v })) || [])[1];
+    const extFold = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
+    const foldGot = [set && set.type, set && set.default, set && set.minimum, set && set.maximum, lines(), lines(12), lines(1), lines(99), lines('x'),
+      extFold.includes("foldLines: cfg().get(PREFIX + webview.FOLD_LINES_SETTING, webview.FOLD_LINES),"),
+      /const LIVE_SETTINGS = \[[^\]]*PREFIX \+ webview\.FOLD_LINES_SETTING\]/.test(extFold),
+      'claudeCodePlus.longSupervisorMessages' in require('../package.json').contributes.configuration.properties];
+    (JSON.stringify(foldGot) === JSON.stringify(['integer', 8, 2, 50, '8', '12', '2', '50', '8', true, true, false]) ? ok : (d) => bad(d + ': ' + JSON.stringify(foldGot)))(
+    'claudeCodePlus.foldedMessageLines is a count of lines, 8 unless set and kept within 2 to 50, carried by the live stylesheet, which a change to it rewrites');
+  }
 
   const badge = require('../src/supervisor-badge');
   const prop = /--cce-supervisor:"([A-Za-z0-9+/=]+)"/.exec(webview.liveCss({ supervisor: badge.live('chinese', 'zh-CN') }));
   const back = prop ? JSON.parse(Buffer.from(prop[1], 'base64').toString('utf8')) : null;
   const pkg = require('../package.json').contributes.configuration.properties['claudeCodePlus.' + badge.SETTING];
-  const fold = require('../package.json').contributes.configuration.properties['claudeCodePlus.' + badge.FOLD_SETTING];
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
   if (back && back[0] === 'zh' && back[1] === 'zh-cn' && back[2]['zh-cn'].sent === '主管「{0}」的指示'
       && back[2]['zh-tw'].open === '打開主管對話' && back[2].en.sent === badge.SENT
-      && JSON.stringify(badge.live('fr', 'x;y{')) === JSON.stringify(['auto', '', badge.words(), 'fold'])
-      && badge.live('auto', 'en', { fold: 'showAll' })[3] === 'all' && badge.live('auto', 'en', { fold: 'odd' })[3] === 'fold'
+      && JSON.stringify(badge.live('fr', 'x;y{')) === JSON.stringify(['auto', '', badge.words()])
       && webview.liveCss({ enabled: false, supervisor: badge.live('auto', 'en') }).includes('--cce-supervisor')
       && pkg && JSON.stringify(pkg.enum) === '["auto","chinese","english"]' && pkg.default === 'auto' && badge.live('english', 'en')[0] === 'en'
-      && ext.includes('supervisor: supervisorBadge.live(cfg().get(PREFIX + supervisorBadge.SETTING, \'auto\'), vscode.env.language,\n        { fold: cfg().get(PREFIX + supervisorBadge.FOLD_SETTING, \'fold\') }),')
-      && /const LIVE_SETTINGS = \[[^\]]*PREFIX \+ supervisorBadge\.SETTING, PREFIX \+ supervisorBadge\.FOLD_SETTING\]/.test(ext)
-      && fold && JSON.stringify(fold.enum) === '["fold","showAll"]' && fold.default === 'fold') {
-    ok('the live stylesheet carries the badge setting, the display language, the words from src/l10n and the fold setting, with marks off too; '
-      + 'an unknown setting is auto or fold and a strange language is dropped; a change to either setting rewrites the stylesheet');
+      && ext.includes('supervisor: supervisorBadge.live(cfg().get(PREFIX + supervisorBadge.SETTING, \'auto\'), vscode.env.language),')
+      && /const LIVE_SETTINGS = \[[^\]]*PREFIX \+ supervisorBadge\.SETTING,/.test(ext)) {
+    ok('the live stylesheet carries the badge setting, the display language and the words from src/l10n, with marks off too; '
+      + 'an unknown setting is auto and a strange language is dropped; a change to the setting rewrites the stylesheet');
   } else bad(`the badge in the live stylesheet: ${JSON.stringify({ back, pkg })}`);
 
   /* Where the sweep reaches the badge: before the marks' switch, so it is drawn with the marks off too, and the time on

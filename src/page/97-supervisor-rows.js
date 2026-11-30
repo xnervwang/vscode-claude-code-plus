@@ -90,7 +90,7 @@
   var supLive = function(){
     var p = typeof readProp === 'function' ? readProp('--cce-supervisor') : [];
     return { choice: typeof p[0] === 'string' ? p[0] : 'auto', ui: typeof p[1] === 'string' ? p[1] : '',
-      words: p[2] && typeof p[2] === 'object' ? p[2] : null, showAll: p[3] === 'all' };
+      words: p[2] && typeof p[2] === 'object' ? p[2] : null };
   };
   var supLangNow = function(){
     var live = supLive();
@@ -143,21 +143,11 @@
     '::highlight(cce-sup-own){background-color:rgba(192,132,252,.24);color:#e9d5ff;}',
     'body.vscode-light ::highlight(cce-sup-own){background-color:rgba(124,58,237,.13);color:#4c1d95;}',
   ].join('\n');
-  /* The panel folds a user message taller than 60 pixels behind Show more, with a fading cover over its end. While
-     claudeCodePlus.longSupervisorMessages is showAll, a supervisor's message is shown whole: the stylesheet lifts the
-     height the panel sets on it and hides the cover and the button. Being in the stylesheet, this also applies to a
-     message already drawn. The rules match the panel's class names, so a Claude Code that renames them leaves the
-     message folded. */
-  var SUP_UNFOLD_CSS = [
-    SUP_ROW + ' [style*="max-height"]{max-height:none !important;}',
-    SUP_ROW + ' [class*="truncationGradient_"]{display:none !important;}',
-    SUP_ROW + ' div:has(> button[class*="expandButton_"]){display:none !important;}',
-  ].join('\n');
-  /* The stylesheet is written again only when the language, its words or the fold setting change; data-cce-sup-lang on
-     it says which language. */
+  /* The stylesheet is written again only when the language or its words change; data-cce-sup-lang on it says which
+     language. */
   var supCss = null, supCssText = '';
   var supStyle = function(lang){
-    var text = SUP_CSS + '\n' + supWordsCss(lang) + (supLive().showAll ? '\n' + SUP_UNFOLD_CSS : '');
+    var text = SUP_CSS + '\n' + supWordsCss(lang);
     try {
       if (!supCss) {
         supCss = document.createElement('style');
@@ -281,5 +271,5 @@
 
   if (typeof module === 'object' && module && module.exports) {
     module.exports = { SUP_FROM: SUP_FROM, supInfo: supInfo, supBody: supBody,
-      supOwnSpans: supOwnSpans, supTemplate: supTemplate, supWordsCss: supWordsCss, SUP_UNFOLD_CSS: SUP_UNFOLD_CSS };
+      supOwnSpans: supOwnSpans, supTemplate: supTemplate, supWordsCss: supWordsCss };
   }

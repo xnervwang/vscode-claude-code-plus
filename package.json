@@ -141,18 +141,12 @@
           "default": true,
           "markdownDescription": "Mark **your own messages** in the Claude Code panel with a bar down their left edge, in the theme's focus colour, and a faint fill of the theme's blue. The panel already outlines them, but in most themes that outline lands within a shade of the editor background, so a question and a reply read as one stream. Off leaves the panel's own outline alone. Changes apply live."
         },
-        "claudeCodePlus.longSupervisorMessages": {
-          "type": "string",
-          "enum": [
-            "fold",
-            "showAll"
-          ],
-          "enumDescriptions": [
-            "Fold a long message behind Show more, as the panel does for your own messages.",
-            "Always show the whole message."
-          ],
-          "default": "fold",
-          "markdownDescription": "How the Claude Code panel draws a long message a supervisor sent for you. Changes apply live."
+        "claudeCodePlus.foldedMessageLines": {
+          "type": "integer",
+          "default": 8,
+          "minimum": 2,
+          "maximum": 50,
+          "markdownDescription": "How many lines of **your own message**, or of a message a supervisor sent for you, the Claude Code panel shows before it folds the rest behind Show more. A message no longer than this is shown whole, with no Show more; a longer one is folded to this height, and so is its copy pinned at the top of the panel while you scroll through the replies. Show more, Show less and the pinned copy otherwise behave as the panel's own. A change applies to the messages drawn after it; reopen a panel to fold again the messages it already shows."
         },
         "claudeCodePlus.supervisorBadgeLanguage": {
           "type": "string",

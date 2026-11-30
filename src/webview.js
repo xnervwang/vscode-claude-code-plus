@@ -93,6 +93,17 @@ const BACKUP_SUFFIX = '.claude-code-extras-webview.bak';
 const ATTR = 'data-cce-ts';
 const LIVE_CSS = 'claude-code-extras.css';
 const LIVE_REV = 'claude-code-extras.rev.svg';
+/*
+ * claudeCodePlus.foldedMessageLines: how many lines of a message the user sent, theirs or a supervisor's for them, the
+ * panel shows before it folds the rest behind Show more. The panel's own fold is 60 pixels, three or four lines; the
+ * page turns the line count into pixels with the message text's own line height (05-page-setup.js).
+ */
+const FOLD_LINES_SETTING = 'foldedMessageLines';
+const FOLD_LINES = 8, FOLD_LINES_MIN = 2, FOLD_LINES_MAX = 50;
+const foldLinesOf = (v) => {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) ? Math.min(FOLD_LINES_MAX, Math.max(FOLD_LINES_MIN, n)) : FOLD_LINES;
+};
 /* One per conversation: where each reply's effort changed, written by src/efforts.js and read by the page. */
 const EFFORT_PREFIX = 'claude-code-extras.effort.';
 const EFFORT_FILE = /^claude-code-extras\.effort\.([0-9a-f-]{36})\.css$/i;
@@ -284,6 +295,7 @@ function liveCss(opts = {}) {
   /* The bar itself is in the injected script; this is only the switch that turns it off, written as nothing at all when
      it is on so that a stylesheet carries no trace of a setting left at its default. */
   if (opts.userEdge === false) css += ':root{--cce-edge:0;}\n';
+  css += `:root{--cce-fold-lines:${foldLinesOf(opts.foldLines === undefined ? FOLD_LINES : opts.foldLines)};}\n`;
   /* One property per addition switched off; absent means on, so the stylesheet lists only departures from the defaults
      and a build that predates a switch treats it as on. Written in SWITCHES order so that every window produces the
      same bytes.
@@ -362,6 +374,8 @@ const WAITS_LEFT = '(typeof window.__cceWaitsAnnounced==="function"&&window.__cc
 /* Regex source for a supervisor link; 93-steward-links.js accepts the same form. */
 const STEWARD_HREF = String.raw`/^vscode:\/\/xnervwang\.claude-code-plus\/open\?session=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:&|$)/i`;
 
+/* The page's height for a folded message, or the panel's own 60 pixels without it. */
+const FOLD_PX = '(typeof window.__cceFoldPx==="function"?window.__cceFoldPx():60)';
 const EDITS = [
   {
     /* A rename typed in the session list's box is shown at once, before the title is stored, and the stored one
@@ -502,6 +516,16 @@ const EDITS = [
     ],
   },
   {
+    /* A message the user sent is folded behind Show more once it is taller than its fold, which the panel fixes at 60
+       pixels; it asks the page instead (claudeCodePlus.foldedMessageLines, 05-page-setup.js), and keeps its 60 when the
+       page is not there. The same container draws the copy pinned at the top while the replies scroll, so that copy is
+       folded to the same height. Two places draw it: a message typed as a slash command, here, and any other, which
+       'supervisor messages drawn with a badge' below rewrites whole and folds to the same height. */
+    name: 'folded height of a slash command message',
+    re: /,\{maxHeight:60,children:([\w$]+)\("div",\{className:([\w$]+)\.slashCommandMessage,/g,
+    to: (m, h, cls) => `,{maxHeight:${FOLD_PX},children:${h}("div",{className:${cls}.slashCommandMessage,`,
+  },
+  {
     /*
      * This extension's part of the agent map, as the first child of the dialog's content: the heading over the
      * conversation's own row and a section for each kind of work Claude Code does not list (src/page/82-scheduled-tasks.js).
@@ -617,7 +641,7 @@ const EDITS = [
       const content = `(${shown})`;
       return `${rows}("div",{className:${css}.userMessage,children:[`
         + `(typeof window.__cceSupHead==="function"?window.__cceSupHead(${content},${h}):null),${files},`
-        + `${h}(${fold},{maxHeight:60,children:${h}(${block},{content:(typeof window.__cceSupBody==="function"&&window.__cceSupBody(${content}))||${content},`
+        + `${h}(${fold},{maxHeight:${FOLD_PX},children:${h}(${block},{content:(typeof window.__cceSupBody==="function"&&window.__cceSupBody(${content}))||${content},`
         + `context:${ctx},plainText:!0})})]})`;
     },
   },
@@ -842,6 +866,6 @@ module.exports = {
   id: 'anthropic.claude-code', name: 'Claude Code panel',
   VERSION, MARK, ANY_MARK, BACKUP_SUFFIX, EDITS, SCRIPT, TITLE_MARKS, WAITS_LEFT,
   safeColor, patchSource, status: target.status, apply, restore: target.restore, wholeScript, findInstalls, webviewFile, targetFile: webviewFile,
-  writeLive, liveCss, liveFiles, readRev, LIVE_REV, LIVE_CSS,
+  writeLive, liveCss, liveFiles, readRev, LIVE_REV, LIVE_CSS, FOLD_LINES_SETTING, FOLD_LINES, FOLD_LINES_MIN, FOLD_LINES_MAX, foldLinesOf,
   writeEffort, pruneEfforts, EFFORT_PREFIX,
 };
