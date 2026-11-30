@@ -75,7 +75,11 @@ function ranRetitle(file, title, { now = Date.now(), used = new Set() } = {}) {
     const blocks = r.message && Array.isArray(r.message.content) ? r.message.content : [];
     for (const blk of blocks) {
       const command = blk && blk.type === 'tool_use' && blk.name === 'Bash' && blk.input ? String(blk.input.command || '') : '';
-      if (command.includes(SCRIPT) && command.includes(title) && !used.has(blk.id)) return String(blk.id || '');
+      if (!command.includes(SCRIPT) || !command.includes(title) || used.has(blk.id)) continue;
+      /* retitle.py --suggest only records a suggestion and sends no request, so its call asks for no rename. */
+      const line = command.slice(command.lastIndexOf('\n', command.indexOf(SCRIPT)) + 1).split('\n')[0];
+      if (/(^|\s)--suggest(\s|$)/.test(line)) continue;
+      return String(blk.id || '');
     }
   }
   return '';

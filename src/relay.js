@@ -80,7 +80,7 @@
  *   <plan dir>/relay/<id>.doing-<pid>   the same once the window has started to act on the conversation
  *   <plan dir>/relay/<id>.opening       the window process opening conversation <id> for a resume
  *   <plan dir>/relay/<id>.result.json   { outcome, reason, sessionId, opened, ticked, temporary, temporaryReason, window,
- *                                       steward, stewardTitle }
+ *                                       steward, stewardTitle, said }
  *                                       read and removed by steward-relay.py
  *   <plan dir>/relay/sent.json          { "<asker> <to> <tool call id> <action>": <ms> }
  *   <plan dir>/relay/sends.json         { "<key>": [{ steward, title, at, text }] }, the last SENDS_KEEP_MS
@@ -1163,8 +1163,8 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
   if (keys.isOther(to)) {
     const label = keys.labelOf(to);
     if (!keys.allowed(to)) return { outcome: 'refused', reason: `a supervisor cannot send to ${label} conversations` };
-    if (action !== 'send' && action !== 'take-lead' && action !== 'hand-over' && action !== 'draft') {
-      return { outcome: 'refused', reason: `${label} conversations take only a plain message; the user renames, closes or reopens one in ${label}` };
+    if (action !== 'send' && action !== 'take-lead' && action !== 'hand-over' && action !== 'draft' && action !== 'rename') {
+      return { outcome: 'refused', reason: `${label} conversations take only a plain message and a rename; the user closes or reopens one in ${label}` };
     }
   }
   const { text, why } = listing || archiving || transferring || action === 'take-lead' ? { text: '' } : textFor(action === 'hand-over' ? 'send' : action, req.text);
@@ -1217,20 +1217,20 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
   /* A rename the user asked for names the user's message (--said-at), which is checked as for a transfer; it may replace
      a title the user gave and is not held to once a day. Otherwise the title the conversation has must allow it
      (src/title-record.js). */
-  let renameHow = null;
+  let renameHow = null, renameSaid = null;
   if (action === 'rename') {
-    let asked = false;
     if (req.asked === true || Number(req.saidAt) > 0) {
       const s = saidBefore(file, call.id, req.saidAt, path.dirname(dir), deps.now ? deps.now() : Date.now());
       if (s.why) {
         return { outcome: 'refused', reason: 'a rename the user asked for needs the user\'s own message, typed in this supervisor '
           + `conversation in the last 30 minutes. ${s.why}` };
       }
-      asked = true;
+      renameSaid = { at: s.at, text: s.text };
     }
-    const no = titleRecord.refusal(deps.titleRecordOf ? deps.titleRecordOf(to) : null, { asked, now: deps.now ? deps.now() : Date.now() });
+    /* Another agent's conversation is held to its title by the extension showing it, through Agent Plus. */
+    const no = keys.isOther(to) ? '' : titleRecord.refusal(deps.titleRecordOf ? deps.titleRecordOf(to) : null, { asked: !!renameSaid, now: deps.now ? deps.now() : Date.now() });
     if (no) return { outcome: 'refused', reason: no };
-    renameHow = { by: asked ? 'user' : 'supervisor', steward: asker };
+    renameHow = renameSaid ? { by: 'user', steward: '' } : { by: 'supervisor', steward: asker };
   }
   if (action === 'take-lead') return takeLead(req, asker, to, file, call, dir, deps, deps.now ? deps.now() : Date.now());
   /* Read again now: the table may have changed while this window waited for the transcript. */
@@ -1274,6 +1274,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
       : action === 'send' && keys.isOther(to) ? (deps.deliverOther ? await deps.deliverOther(to, signed) : missing)
       : action === 'send' ? await deps.deliver(to, signed)
       : action === 'hand-over' ? await handOver(asker, to, signed, entry.pending.to, deps)
+      : action === 'rename' && keys.isOther(to) ? (deps.renameOther ? await deps.renameOther(to, text, renameHow) : missing)
       : action === 'rename' ? (deps.rename ? await deps.rename(to, text, renameHow) : missing)
         : action === 'close' ? (deps.close ? await deps.close(to, confirmed) : missing)
           : action === 'resume' ? (deps.resume ? await deps.resume(to, signed) : missing)
@@ -1282,6 +1283,8 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
                 : archiving ? (deps.archive ? await deps.archive(asker, ownIds) : missing)
                 : transferring ? (deps.transfer ? await deps.transfer(asker, to, ids, said) : missing)
                 : (deps.open ? await deps.open(to, signed) : missing);
+    /* The answer names the user's message a rename the user asked for went by, as a transfer's does. */
+    if (action === 'rename' && renameSaid && r) r = Object.assign({}, r, { said: renameSaid });
     /* Only a plain message to a Claude Code conversation is kept: the panel's handshake says it typed nothing. */
     if (action === 'send' && !keys.isOther(to) && r && r.outcome === 'notReceived' && r.unanswered === true) {
       r = keep(dir, { id: String(req.id || ''), steward: asker, to, text, signed, title, at: Number(req.at) || now,
@@ -1320,6 +1323,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
   if (r && typeof r.sessionId === 'string' && r.sessionId) out.sessionId = r.sessionId;
   if (r && r.opened === true) out.opened = true;
   if (ticked) out.ticked = true;
+  if (r && r.said && typeof r.said === 'object') out.said = { at: Number(r.said.at) || 0, text: String(r.said.text || '') };
   /* A conversation opened with `temp` is registered with Agent Plus as temporary once it has its id (src/temporary.js). */
   if (action === 'open' && req.temp === true) {
     let made = null;

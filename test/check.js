@@ -8954,6 +8954,10 @@ console.log('\na conversation asking for a title of its own');
     rt.ranRetitle(file, 'Another title', { now: NOW }), rt.ranRetitle(file, 'Port the reader', { now: NOW, used: new Set(['mine']) })],
   ['mine', '', '', '', ''],
   'a request is matched to the conversation\'s own retitle.py call with that title in its command from the last 5 minutes, once, and not to an older call, a subagent\'s, or one with another title');
+  fs.writeFileSync(file, [call('asked', `python3 /p/hooks/retitle.py --asked <<'EOF'\nAsked for\nEOF`, NOW - 2000),
+    call('suggest', `python3 /p/hooks/retitle.py --suggest <<'EOF'\nOnly suggested\nwhy\nEOF`, NOW - 1000)].join('\n') + '\n');
+  eq([rt.ranRetitle(file, 'Asked for', { now: NOW }), rt.ranRetitle(file, 'Only suggested', { now: NOW })], ['asked', ''],
+    'a call of retitle.py --asked counts for a request, and one of retitle.py --suggest, which asks for no rename, does not');
   fs.rmSync(dir, { recursive: true, force: true });
 
   /* In a child process: the host answers asynchronously and this script ends synchronously. */
@@ -11998,34 +12002,54 @@ console.log('\nthe Supervisor panel');
           call('r3', 'toolu_r3', `${py} --rename ${S(3)} <<'EOF'\n${'x'.repeat(40)}\nEOF`),
           call('r4', 'toolu_r4', `${py} --rename ${S(4)} <<'EOF'\nNot allowed\nEOF`),
           call('r5', 'toolu_r5', `${py} --rename ${S(5)} --said-at ${asked} <<'EOF'\nUser asked\nEOF`),
+          call('r6', 'toolu_r6', `${py} --rename opencode-plus:ses_Ren00001 <<'EOF'\nOther title\nEOF`),
         ].map((x) => JSON.stringify(x)).join('\n') + '\n');
         const named = JSON.parse(cp.execFileSync(process.execPath, ['-e', `
           const fs = require('fs'), path = require('path');
           const relay = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'relay.js'))});
           const dir = ${JSON.stringify(rdir)}, S = (n) => '5e5e5e5e-0000-4000-8000-00000000000' + n, now = ${now};
           const R = (n) => 'cccccccc-0000-4000-8000-00000000000' + n;
-          const table = { [S(1)]: { manages: [S(2), S(3), S(4), S(5)], names: {}, at: 0, all: false } };
+          const OK = 'opencode-plus:ses_Ren00001';
+          const table = { [S(1)]: { manages: [S(2), S(3), S(4), S(5), OK], names: {}, at: 0, all: false } };
           const put = (n, req) => fs.writeFileSync(path.join(dir, relay.RELAY_DIR, R(n) + '.json'), JSON.stringify(Object.assign({ id: R(n), steward: S(1), at: now, action: 'rename' }, req)));
           put(2, { to: S(2), text: 'Short title' });
           put(3, { to: S(3), text: '${'x'.repeat(40)}' });
           put(4, { to: S(4), text: 'Not allowed' });
           put(5, { to: S(5), text: 'User asked', asked: true, saidAt: ${asked} });
+          put(6, { to: OK, text: 'Other title', source: 'opencode-plus' });
           const user = { format: 1, title: 'Mine', by: 'user', at: now - 9e7 };
           const records = { [S(4)]: user, [S(5)]: user };
           const did = [];
           const deps = { shownHere: () => true, folders: () => [], stewards: () => table, transcriptOf: (id) => (id === S(1) ? ${JSON.stringify(rt)} : ''),
             pid: 78, now: () => now, sleep: async () => {}, titleRecordOf: (id) => records[id] || null,
-            rename: async (id, title, how) => { did.push([id, title, how]); return { outcome: 'submitted' }; } };
+            rename: async (id, title, how) => { did.push([id, title, how]); return { outcome: 'submitted' }; },
+            renameOther: async (key, title, how) => { did.push(['other', key, title, how]); return { outcome: 'submitted' }; } };
+          const core = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'steward-core.js'))});
           (async () => {
-            const results = Object.fromEntries((await relay.take(dir, deps)).map((r) => [r.to, [r.outcome, String(r.reason || '').slice(0, 50)]]));
-            process.stdout.write(JSON.stringify({ did, results }));
+            const results = Object.fromEntries((await relay.take(dir, deps)).map((r) => [r.to, [r.outcome, String(r.reason || '').slice(0, 50), r.said || null]]));
+            const asks = [];
+            const fake = (answer) => ({ features: ['deliver', 'rename'], rename: async (x) => { asks.push(x); return answer; } });
+            const viaCore = [await core.renameIn({ features: ['deliver'] }, OK, 'T', { by: 'supervisor', steward: S(1) }),
+              await core.renameIn(fake({ sessionId: 'ses_Ren00001', outcome: 'done' }), OK, 'T', { by: 'user', steward: S(1) }),
+              await core.renameIn(fake({ sessionId: 'ses_Ren00001', outcome: 'refused', reason: 'the user named it' }), OK, 'T', { by: 'supervisor', steward: S(1) })];
+            process.stdout.write(JSON.stringify({ did, results, viaCore, asks, update: core.RENAME_UPDATE }));
           })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack })));`], { encoding: 'utf8', timeout: 30000 }));
-        const res = named.results || {};
-        if (JSON.stringify(named.did) === JSON.stringify([[S(2), 'Short title', { by: 'supervisor', steward: S(1) }], [S(5), 'User asked', { by: 'user', steward: S(1) }]])
-            && res[S(3)] && res[S(3)][0] === 'refused' && /40 wide/.test(res[S(3)][1]) && res[S(4)] && res[S(4)][0] === 'refused' && /the user named/.test(res[S(4)][1])) {
+        const res = named.results || {}, OK = 'opencode-plus:ses_Ren00001';
+        if (JSON.stringify(named.did) === JSON.stringify([[S(2), 'Short title', { by: 'supervisor', steward: S(1) }], [S(5), 'User asked', { by: 'user', steward: '' }],
+          ['other', OK, 'Other title', { by: 'supervisor', steward: S(1) }]])
+            && res[S(3)] && res[S(3)][0] === 'refused' && /40 wide/.test(res[S(3)][1]) && res[S(4)] && res[S(4)][0] === 'refused' && /the user named/.test(res[S(4)][1])
+            && res[S(5)] && res[S(5)][2] && res[S(5)][2].at === asked && res[S(5)][2].text === 'Rename that one to User asked' && res[S(2)] && res[S(2)][2] === null
+            && !res[OK]) {
           ok('a supervisor\'s rename is refused when the title is too wide or the user named the conversation, is made for a title the user gave when --said-at names the user\'s own message, '
-            + 'and says who asked for it');
+            + 'whose time and words the answer gives, says who asked for it, and goes to Agent Plus for another agent\'s conversation, whose answer comes later as Agent Plus gives it');
         } else bad(`supervisor renames against the title record gave ${JSON.stringify(named)}`);
+        const vc = named.viaCore || [];
+        if (vc[0] && vc[0].outcome === 'refused' && vc[0].reason === named.update && vc[1] && vc[1].outcome === 'submitted'
+            && vc[2] && vc[2].outcome === 'refused' && vc[2].reason === 'the user named it'
+            && JSON.stringify(named.asks) === JSON.stringify([{ sourceId: 'opencode-plus', sessionId: 'ses_Ren00001', title: 'T', by: 'user', steward: '' },
+              { sourceId: 'opencode-plus', sessionId: 'ses_Ren00001', title: 'T', by: 'supervisor', steward: S(1) }])) {
+          ok('another agent\'s conversation is renamed through Agent Plus\'s rename() with who asks for it, done reads as submitted and a refusal keeps its reason, and an Agent Plus without rename is refused as too old');
+        } else bad(`renaming through Agent Plus gave ${JSON.stringify([vc, named.asks])}`);
       }
 
       /* The script's new options: the action and confirmation in the request, the new id printed, and the open windows. */
@@ -13822,10 +13846,11 @@ console.log('\nthe Supervisor panel');
         ok('while a delivery waits for Agent Plus, the same window takes and carries out the next request, and the waiting one gets its result when Agent Plus answers');
       } else bad(`a held delivery: ${JSON.stringify([relayed.beforeHang, relayed.claudeWhileHeld, rr[8], relayed.later])}`);
       if (rr[3] && rr[3].outcome === 'refused' && /has not run steward-relay\.py/.test(reason(3))
-          && [4, 5, 6].every((i) => rr[i] && rr[i].outcome === 'refused' && reason(i) === 'OpenCode Agent Plus conversations take only a plain message; the user renames, closes or reopens one in OpenCode Agent Plus')
+          && rr[4] && rr[4].outcome === 'refused' && /has not run steward-relay\.py --rename/.test(reason(4))
+          && [5, 6].every((i) => rr[i] && rr[i].outcome === 'refused' && reason(i) === 'OpenCode Agent Plus conversations take only a plain message and a rename; the user closes or reopens one in OpenCode Agent Plus')
           && rr[7] && rr[7].outcome === 'refused' && /cannot send to codex-plus conversations/.test(reason(7))
           && !(relayed.got || []).some((g) => g[2] === 'never ran' || g[1] === 'codex-plus:abc')) {
-        ok('a request the supervisor did not run is refused as for a Claude Code conversation; a rename, close or resume of an OpenCode conversation is refused, '
+        ok('a request the supervisor did not run is refused as for a Claude Code conversation, a rename of an OpenCode conversation too; a close or resume of one is refused, '
           + 'and so is a message to a source the supervisor does not manage');
       } else bad(`refused requests: ${JSON.stringify(rr.slice(3, 8))}`);
       if (relayed.update && relayed.update.outcome === 'notReceived' && /cannot pass messages to other agents' conversations; update it$/.test(relayed.update.reason)
@@ -13862,7 +13887,7 @@ console.log('\nthe Supervisor panel');
       const sub = parsed(answering('submitted')), dra = parsed(answering('drafted'));
       const question = 'Should I (Docs) take over "Port the parser"? It is led by Night now. If you agree, Night becomes an observer and I go on with what you asked.';
       const asking = parsed(answering('ask', ['--take-lead', O(1), '--ask'], { question }));
-      const flagged = ['--rename', '--close', '--resume'].map((f) => cp.spawnSync('python3', [relayScript, f, O(1), sdir],
+      const flagged = ['--close', '--resume'].map((f) => cp.spawnSync('python3', [relayScript, f, O(1), sdir],
         { input: 'x\n', encoding: 'utf8', env: Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: S(1) }) }));
       const noTaker = cp.spawnSync('python3', ['-c', 'import importlib.util, sys; sys.path.insert(0, sys.argv[1]); '
         + 's = importlib.util.spec_from_file_location("relay_script", sys.argv[2]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); '
@@ -13873,10 +13898,10 @@ console.log('\nthe Supervisor panel');
           && asking.out.startsWith(`Ask the user this, word for word, and end your turn without acting on the conversation:\n\n${question}\n\n`)
           && asking.out.includes(`Then run steward-relay.py --take-lead ${O(1)}, without --ask.`)
           && dra.code === 1 && dra.out.trim() === 'Not sent: the text was left in the conversation\'s message input as a draft.'
-          && flagged.every((r) => r.status === 1 && r.stdout.includes('Not done: a supervisor can only send plain messages to OpenCode Agent Plus conversations'))
+          && flagged.every((r) => r.status === 1 && r.stdout.includes('Not done: a supervisor can only send plain messages to OpenCode Agent Plus conversations and rename them'))
           && noTaker.status === 1 && noTaker.stdout.trim() === 'Not done: no VS Code window showing this supervisor conversation took the request.'
           && fs.readdirSync(path.join(sdir, 'relay')).length === 0 && /^OTHER_WAIT_SECONDS = 55$/m.test(fs.readFileSync(relayScript, 'utf8'))) {
-        ok('steward-relay.py keeps an OpenCode key\'s case, says a message reached the conversation or was only drafted, refuses --rename, --close and --resume '
+        ok('steward-relay.py keeps an OpenCode key\'s case, says a message reached the conversation or was only drafted, refuses --close and --resume '
           + 'for such a key without leaving a request but asks for --take-lead --ask, waits 55 seconds for an answer, and, when no window takes the request, says that no window showing the supervisor took it');
       } else bad(`steward-relay.py with an OpenCode key: ${JSON.stringify([sub, dra, asking, flagged.map((r) => [r.status, r.stdout]), [noTaker.status, noTaker.stdout, noTaker.stderr]])}`);
       /* A message the window keeps because the panel did not answer: steward-relay.py prints the window's answer, which
@@ -13921,7 +13946,7 @@ console.log('\nthe Supervisor panel');
           && o1.includes(`- "Five" (${O(5)}, OpenCode Agent Plus): observer (no lead now); idle, or not open in any window; where its plan is was not recorded`)
           && o1.includes(`- "Six" (${O(6)}, OpenCode Agent Plus): observer (lead: "Night supervisor"); idle, or not open in any window; where its plan is was not recorded`)
           && o1.includes(`- "Two" (${S(2)}): lead; `)
-          && o1.includes('The conversations of other agents above take only plain messages: no `--rename`, `--close` or `--resume`. While one waits at a prompt '
+          && o1.includes('The conversations of other agents above take only plain messages and `--rename`: no `--close` or `--resume`. While one waits at a prompt '
             + 'for tool approval or an answer to a question, no message reaches it. Ask the user to answer that prompt in that window; nobody else can.')
           && o1.startsWith('You are the supervisor of 5 conversations the user picked for you in the Supervisor panel (1 Claude Code, 4 OpenCode Agent Plus); '
             + 'follow the supervisor skill. You lead 3 of them and observe 2. ' + RELAYED + ' ' + OBSERVED + ' Where they stand now:')
@@ -13936,7 +13961,7 @@ console.log('\nthe Supervisor panel');
       const utc = (ms) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
       const k1 = opeek(O(1), odata), s1 = opeek('--said', O(1), odata), k2 = opeek(O(2), odata), s2 = opeek('--said', O(2), odata);
       const k6 = opeek(O(6), odata), lower = opeek(O(1).toLowerCase(), odata);
-      if (same(k1, [0, 'source: OpenCode Agent Plus\nstate: waiting for the user to approve bash in its window\nplan:\n  1. [doing] Port the reader\n  2. [waiting] Ask\n'
+      if (same(k1, [0, 'source: OpenCode Agent Plus\ntitle: "Port the parser"; who set it is not recorded.\nstate: waiting for the user to approve bash in its window\nplan:\n  1. [doing] Port the reader\n  2. [waiting] Ask\n'
             + '     question for the user: Which grammar?\nlatest reply:\nPorted the reader.\n\nThe tests pass.\n'])
           && same(s1, [0, `${utc(now - 120000)} UTC:\n  Use the new grammar.\n${utc(now - 60000)} UTC:\n  And keep\n  the old tests.\n`])
           && k2[0] === 0 && k2[1].includes('latest reply:\n(written by a later version of OpenCode Agent Plus, which this script does not read)\n') && !k2[1].includes('A reply of a later format')

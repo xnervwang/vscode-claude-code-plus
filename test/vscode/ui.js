@@ -4397,6 +4397,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           check(!!record && record.by === 'supervisor' && record.steward === front.id && record.title === title
             && /^Not done: .*once a day/.test(again),
           'the title is recorded as the supervisor\'s, and a second rename by it the same day is refused', { record, again });
+          const suggested = /^Renamed\./.test(renamed) ? await act(['--suggest-title', target.id], 'Supervisor test title\nIt names the work better') : '';
+          check(/is recorded as a suggestion for /.test(suggested) && fs.readFileSync(transcriptOf(target), 'utf8').indexOf('"customTitle":"Supervisor test title"') < 0,
+            'a title the supervisor may not give yet is recorded as a suggestion to put to the user, and nothing is renamed', { suggested });
           // Later steps find this conversation's tab by its own title, given back through its panel as the user would.
           if (/^Renamed\./.test(renamed)) {
             await call('const r = globalThis.__cceRename(arg.id, arg.title); if (r) await r; return !!r;', { id: target.id, title: target.title });
