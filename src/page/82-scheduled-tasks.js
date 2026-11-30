@@ -128,6 +128,9 @@
   var HEAD_SIZE = 'calc(var(--vscode-chat-font-size, 13px) - 2px)';
   var MAP_CSS = [
     MAP_BOX + '{display:flex;flex-direction:column;align-items:flex-start;box-sizing:border-box;padding-right:8px}',
+    /* Claude Code darkens what is behind its dialogs to three quarters black on every theme, which on a light theme puts
+       the map on a near-black ground; there it is dimmed a little instead, enough to set the map apart. */
+    ':is(body.vscode-light,body.vscode-high-contrast-light) [class*="overlay_"]:has(' + MAP_BOX + '){--app-modal-background:rgba(0,0,0,.3)}',
     MAP_TREE + ',' + MAP_NODE + ',' + MAP_BOX + '>[data-cce-map]{display:contents}',
     // A column that scrolls would otherwise squeeze its items, down to nothing for an item that clips its overflow.
     MAP_BOX + '>*,' + MAP_NODE + '>*,' + MAP_BOX + '>[data-cce-map]>*{flex-shrink:0}',

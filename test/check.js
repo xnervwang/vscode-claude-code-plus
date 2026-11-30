@@ -2462,6 +2462,16 @@ console.log('\nbackground sessions');
   if (api.__cceScheduleCount() >= 2) ok('the sessions open the button even with no agent running');
   else bad('the button would stay hidden with only background sessions');
 
+  /* Claude Code darkens what is behind a dialog to three quarters black on every theme. Behind the map on a light theme
+     it is a light dim instead, and on a dark theme Claude Code's own is kept. */
+  {
+    const frag = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '82-scheduled-tasks.js'), 'utf8');
+    const rules = (frag.match(/\[class\*="overlay_"\]:has\(' \+ MAP_BOX \+ '\)\{--app-modal-background:[^}]*\}/g) || []);
+    const light = /':is\(body\.vscode-light,body\.vscode-high-contrast-light\) \[class\*="overlay_"\]:has\(' \+ MAP_BOX \+ '\)\{--app-modal-background:rgba\(0,0,0,\.(\d+)\)\}'/.exec(frag);
+    if (rules.length === 1 && light && Number('0.' + light[1]) <= 0.4) ok('behind the agent map on a light theme the panel is dimmed lightly, not darkened to near black');
+    else bad(`the ground behind the agent map: ${rules.length} rule(s), light ${light && light[0]}`);
+  }
+
   /* A command running in the background opens the button as well, and is named on it: the official map lists such
      commands, but its button waits for an agent. Each case gets a fresh copy, since the counts are held briefly. */
   {

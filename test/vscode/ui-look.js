@@ -3300,7 +3300,7 @@ const STEPS = [
     name: 'light-agent-map', features: ['light-theme', 'agent-map'],
     expect: 'The agent map in the light theme: its headings (THIS CONVERSATION, ' + (LINUX ? 'DETACHED COMMANDS, ' : '') + 'SCHEDULED PROMPTS), '
       + 'their count badges and the thin lines above them, and its cards readable against the light background; the map set '
-      + 'apart from the conversation behind it; the ' + (LINUX ? 'green ring' : 'grey dot')
+      + 'apart from the conversation behind it, which is dimmed a little but stays light grey and readable, not near black; the ' + (LINUX ? 'green ring' : 'grey dot')
       + ' at the start of the conversation\'s own card visible.',
     unchanged: 'The meter\'s box is gone; the conversation is as before.',
     act: async (d) => {
