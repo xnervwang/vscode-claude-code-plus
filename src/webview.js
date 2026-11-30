@@ -374,6 +374,8 @@ const WAIT_OF = (s) => `(()=>{try{let cceR=${s}.permissionRequests.value[0];if(c
 /* The check the two notice edits insert: whether the page knows that Agent Plus shows the notices of waits
    (95-wait-notices.js). Without the page's function the notice is shown as in Claude Code. */
 const WAITS_LEFT = '(typeof window.__cceWaitsAnnounced==="function"&&window.__cceWaitsAnnounced()===!0)';
+/* Whether conversation `s` ended its last turn with a quiet reply (27-quiet-reply.js); false without the page's function. */
+const QUIET_OF = (s) => `(typeof window.__cceQuietEnd==="function"&&window.__cceQuietEnd(${s})===!0)`;
 
 /* Regex source for a supervisor link; 93-steward-links.js accepts the same form. */
 const STEWARD_HREF = String.raw`/^vscode:\/\/xnervwang\.claude-code-plus\/open\?session=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:&|$)/i`;
@@ -397,7 +399,16 @@ const EDITS = [
     name: 'panel state says whether a turn runs',
     re: /(let [\w$]+=\(([\w$]+)\.permissionRequests\.value\.length\?\?0\)>0\|\|\2\.userDialogRequests\.value\.length>0,([\w$]+)=\2\.busy\.value,([\w$]+)=\2\.backgroundTaskIds\.value\.size>0,[\w$]+;[^;]*;else if\(\3\|\|\4\)[^;]*;else [^;]*;[\w$]+\.updateSessionState\([\w$]+,[\w$]+,\2\.summary\.value,\{)/g,
     to: (m, head, session, busy, bg) => `${head}cceBusy:${busy},cceBg:${bg}||((${session}.backgroundTasks&&${session}.backgroundTasks.value&&${session}.backgroundTasks.value.size)>0),`
-      + `cceWait:${WAIT_OF(session)},`,
+      + `cceWait:${WAIT_OF(session)},cceQuiet:${QUIET_OF(session)},`,
+  },
+  {
+    /* When a turn ends while the panel is not on screen, the panel marks the tab as holding a reply not seen yet and
+       asks the host to mark the conversation unread. A turn that ended with a quiet reply leaves nothing on the page to
+       read, so neither is done for it: no envelope on the tab or in the session list, and nothing for Agent Plus to
+       tell of. */
+    name: 'a quiet reply is not marked unread',
+    re: /let ([\w$]+)=this\.activeSession\.value,([\w$]+)=this\.comms\.connection\.value,([\w$]+)=\2\?\.isVisible\.value\?\?!0,([\w$]+)=\(\1\?\.busy\.value\?\?!1\)\|\|\(\1\?\.backgroundTaskIds\.value\.size\?\?0\)>0;if\(this\.previousBusyState&&!\4&&!\3\)/g,
+    to: (m, session) => `${m.slice(0, -1)}&&!${QUIET_OF(session)})`,
   },
   {
     /* Claude Code's notice that a conversation asks for permission to use a tool, which it shows for AskUserQuestion's

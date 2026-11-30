@@ -146,7 +146,7 @@ const EDITS = [
       + `else if(${msg}&&${msg}.type==="cce_alive"){globalThis.__cceAliveHook&&globalThis.__cceAliveHook()}`
       + `else if(${msg}&&${msg}.type==="request"&&${msg}.request&&${msg}.request.type==="update_session_state"`
       + `&&typeof ${msg}.request.sessionId==="string"){globalThis.__cceTurnHook&&globalThis.__cceTurnHook(${msg}.request.sessionId,`
-      + `${msg}.request.cceBusy,${msg}.request.cceBg,${msg}.request.isFarewell===true,${msg}.request.cceWait)}}catch(e){}${rest}`,
+      + `${msg}.request.cceBusy,${msg}.request.cceBg,${msg}.request.isFarewell===true,${msg}.request.cceWait,${msg}.request.cceQuiet===true)}}catch(e){}${rest}`,
   },
   /*
    * When a panel's script never arrives, the page shows Claude Code's "couldn't load" notice and reports the failure.

@@ -96,7 +96,7 @@ When a managed conversation has been stopped for 20 minutes, its lead supervisor
 
 If you typed a message directly in a managed Claude Code conversation within the last 30 minutes, its lead supervisor gets a notice at the end of that turn only if the lead's own work plan has a row naming the conversation or the conversation has a question for you. The notice quotes the first line you typed and the conversation's brief (its summary and where it stands). If the brief is older than your message, the first lines of the conversation's reply appear in its place.
 
-For a conversation waiting on a permission prompt, the supervisor is told which command it is for, and each question is passed to the supervisor once. When nothing in a notice needs you, the supervisor replies with only `[[quiet]]` or a single dash. The Claude Code panel where the supervisor conversation is shown hides such a reply, along with the folded row of tool calls just before it.
+For a conversation waiting on a permission prompt, the supervisor is told which command it is for, and each question is passed to the supervisor once. When nothing in a notice needs you, the supervisor replies with only `[[quiet]]` or a single dash. The Claude Code panel where the supervisor conversation is shown hides such a reply, along with the folded row of tool calls just before it. A turn that ends with such a reply is not marked unread, so it adds no envelope to the tab or the session list, and Agent Plus does not tell you the supervisor finished.
 
 ### Suggested answers
 

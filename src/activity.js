@@ -74,10 +74,11 @@ function turnTracker() {
  * Whether a turn that has just ended leaves a reply to be marked unread here. Claude Code's panel marks one itself when
  * the turn ends out of sight with nothing left running; with background work left it waits until that work ends too,
  * and the reply goes unmarked meanwhile. `bg`: background work found, by the panel or by src/background.js. `shown`:
- * whether a tab or the sidebar shows the conversation on screen.
+ * whether a tab or the sidebar shows the conversation on screen. `quiet`: whether the turn ended with a quiet reply,
+ * which the page hides (src/page/27-quiet-reply.js), so there is nothing to read.
  */
-function marksUnread(ended, bg, shown) {
-  return ended === true && bg === true && shown === false;
+function marksUnread(ended, bg, shown, quiet = false) {
+  return ended === true && bg === true && shown === false && quiet !== true;
 }
 
 /* The dot: '' for none, else 'working', 'background' or 'waiting'. */

@@ -22,6 +22,7 @@ const { projectFolders, projectsDir, filedUnder, transcriptOf, SESSION } = requi
 const bgSessions = require('./bgsessions');
 const titleMarks = require('./title-marks');
 const { withoutFrom } = require('./stewards');
+const { lastShownReplyAt } = require('./quiet-reply');
 
 const HEAD_BYTES = 65536;
 const TAIL_BYTES = 256 * 1024;
@@ -95,9 +96,11 @@ function summarize(file) {
       if (isMessage(r)) out.messages = true;
       if (!out.firstPrompt && isTyped(r)) out.firstPrompt = promptOf(r);
     }
+    let tail = [], tailLen = 0;
     const scan = (len) => {
       const lines = read(size - len, len).split('\n');
       if (len < size) lines.shift();
+      tail = lines; tailLen = len;
       let last = false;
       for (let i = lines.length - 1; i >= 0; i--) {
         const l = lines[i];
@@ -125,6 +128,15 @@ function summarize(file) {
       return last;
     };
     if (!scan(Math.min(size, TAIL_BYTES)) && size > TAIL_BYTES) scan(Math.min(size, LONG_TAIL_BYTES));
+    /* The last reply the page shows: a turn that ended with a quiet reply leaves nothing unread (src/quiet-reply.js). A
+       tail of only such turns is read again further back. */
+    const raw = out.lastReplyAt;
+    out.lastReplyAt = lastShownReplyAt(tail);
+    if (!out.lastReplyAt && raw > 0 && tailLen < Math.min(size, LONG_TAIL_BYTES)) {
+      const len = Math.min(size, LONG_TAIL_BYTES), more = read(size - len, len).split('\n');
+      if (len < size) more.shift();
+      out.lastReplyAt = lastShownReplyAt(more);
+    }
     return out;
   } catch (_) {
     return null;
