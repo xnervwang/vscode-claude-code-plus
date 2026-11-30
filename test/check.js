@@ -12860,6 +12860,59 @@ console.log('\nthe Supervisor panel');
           ok('once the user answers a question in the conversation, its supervisor is told once that it is no longer asked');
         } else bad(`the notices of a question no longer asked: ${JSON.stringify(noLonger)}`);
       }
+      /* A conversation writes its question for the user into its plan during a turn, several passes before the turn
+         ends, and here the turn ends with background work still running. Its lead is told the question at the turn end,
+         once; the supervisor that only observes it is not told. */
+      {
+        const qdir = path.join(root, 'question-plans');
+        fs.mkdirSync(qdir, { recursive: true });
+        const outQ = JSON.parse(cp.execFileSync(process.execPath, ['-e', `
+          const sv = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'steward-view.js'))});
+          const st = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'stewards.js'))});
+          const Q = (n) => '5f5f5f5f-0000-4000-8000-00000000000' + n, dir = ${JSON.stringify(qdir)};
+          const records = [{ sessionId: Q(1), pid: 31, kind: 'interactive', cwd: '/w/a', name: 'lead', status: 'idle' },
+            { sessionId: Q(2), pid: 32, kind: 'interactive', cwd: '/w/b', name: 'Two', status: 'busy' },
+            { sessionId: Q(3), pid: 33, kind: 'interactive', cwd: '/w/c', name: 'observer', status: 'idle' }];
+          const acts = { [Q(2)]: 'working' };
+          const plans = { [Q(2)]: { nodes: [{ title: 'Release', state: 'doing' }] } };
+          st.setManaged(Q(1), [Q(2)], { [Q(2)]: 'Two' }, { dir });
+          st.setManaged(Q(3), [Q(2)], { [Q(2)]: 'Two' }, { dir, now: Date.now() + 1000 });
+          const posts = [];
+          const vscode = { window: { registerWebviewViewProvider: () => ({ dispose() {} }), showInformationMessage() {} } };
+          const v = sv.create(vscode, { activeChat: () => Q(1), freshAgents: async () => ({ records }), readPlan: (id) => plans[id] || null,
+            titles: () => ({ custom: '', ai: '' }), since: () => 0, live: () => new Map(), unread: () => new Set(), reveal: async () => true,
+            activity: (id) => acts[id] || 'stopped', shownHere: (id) => id === Q(1) || id === Q(3), canWrite: () => true, canShare: () => true,
+            enabled: () => true, log: () => {}, home: '/', dir, isBackground: () => false,
+            records: () => [{ sessionId: Q(1), messagingSocketPath: 'uds:/one' }, { sessionId: Q(3), messagingSocketPath: 'uds:/three' }],
+            post: async (a, t) => { posts.push([a, t]); return true; }, windowName: () => 'w', windowFolders: () => ['/w'],
+            shownList: () => [Q(1), Q(2), Q(3)], transcriptOf: () => '', duplicates: () => new Map(), readState: () => null });
+          (async () => {
+            await v._pass();
+            plans[Q(2)].nodes.push({ title: 'Publish', state: 'waiting', waitingOn: 'user', question: 'Publish the release?' });
+            await v._pass();
+            await v._pass();
+            acts[Q(2)] = 'background';
+            await v._pass();
+            const lead = st.state(dir).leads[Q(2)];
+            const first = posts.slice();
+            // The next turn ends with the same question still open: nothing new to tell.
+            acts[Q(2)] = 'working';
+            await v._pass();
+            acts[Q(2)] = 'background';
+            await v._pass();
+            await v._notify(Date.now() + 3 * sv.NOTICE_GAP_MS);
+            v.dispose();
+            process.stdout.write(JSON.stringify({ lead: lead && lead.lead, first, posts }));
+          })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack })));`], { encoding: 'utf8', timeout: 30000 }));
+        const Q = (n) => `5f5f5f5f-0000-4000-8000-00000000000${n}`;
+        if (outQ.error) bad('the notices of a question asked during a turn threw: ' + outQ.error);
+        else if (outQ.lead === Q(1) && outQ.first.length === 1 && outQ.first[0][0] === 'uds:/one'
+            && outQ.first[0][1].includes(`"Two" (${Q(2)}) finished its turn.`) && outQ.first[0][1].includes('Question for the user: Publish the release?')
+            && outQ.posts.length === 1) {
+          ok('a question a conversation wrote into its plan during a turn reaches its lead when the turn ends with background work still running, '
+            + 'once, and not the supervisor that only observes it');
+        } else bad(`the notices of a question asked during a turn: ${JSON.stringify(outQ)}`);
+      }
       /* When two processes run one conversation, no window's entry lists it, since each host sees the other's process
          as running elsewhere; its row is still listed, with the window whose host runs one of its processes, and its
          Stop button. A conversation with a single process that no window shows is not listed. */
