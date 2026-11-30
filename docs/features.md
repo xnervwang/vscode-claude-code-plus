@@ -19,7 +19,7 @@ Back to the [README](../README.md).
 | Context meter | The panel's context meter stays visible and gets an outline when 15% of the window remains. Rest the pointer on it for two seconds for a breakdown by category, memory files and custom agents, with what the work plan has added to the context. |
 | Chimes | A short sound when a turn finishes, permission is requested or Claude asks a question, played on the machine showing the panel. Mute it in the footer. |
 | Session information | A footer button that shows the session ID, Claude's process ID, starting directory, transcript location and size, and the token mode. Click a value to copy it. |
-| A title of its own | Claude renames its own conversation with the work plan plugin's `retitle` skill, which runs `retitle.py` with the title, when you ask or when its work has clearly moved on; see [A title of its own](#a-title-of-its-own). A title you gave is replaced only when you ask, and a conversation renames itself at most once a day; otherwise it suggests the new title in its reply. The plugin is not loaded in Interface features token mode. |
+| A title of its own | Claude renames its own conversation with the work plan plugin's `retitle` skill, which runs `retitle.py` with the title, when you ask or when its work has clearly moved on; see [A title of its own](#a-title-of-its-own). A title you gave is replaced only when you ask, and a conversation renames itself at most once a day; when either rule stops a rename, it suggests the new title in its reply. The plugin is not loaded in Interface features token mode. |
 | Token mode | Agent Plus's `agentPlus.tokenMode`, set from its entry in the status bar, decides which of the work plan, the time-zone note, the conversation brief (a summary, and a status saying where the conversation stands; see [Settings](settings.md#settings)) and the detached-command notices are added to Claude's context. Each one's own setting applies only in Custom. See [What it costs in tokens](token-costs.md). |
 
 ![Times on messages and tool calls, with each reply's duration, model and effort](../images/shots/reply-figures.png)
@@ -52,9 +52,9 @@ Click "to decide" to open Agent Plus's "Answer" view at the first waiting questi
 
 ### A title of its own
 
-If your conversation has no supervisor, the work plan plugin's hook reminds it to review its title the first time the hook adds the plan after a compaction and the first time a new top-level row appears when the title is due for review (at least a day since the last rename, or no rename yet). A supervisor renames the conversations it manages, so they get no reminder. The VS Code window showing the conversation checks that its transcript has the command and renames it through its panel, and the script prints whether it was renamed.
+If your conversation has no supervisor, the work plan plugin's hook reminds it to review its title the first time the hook adds the plan after a compaction and the first time a new top-level row appears when the title is due for review (at least a day since the last rename, or no rename yet). A supervisor renames the conversations it manages, so they get no reminder. The VS Code window showing the conversation checks that its transcript has the `retitle.py` command and renames it through its panel, and the script prints whether it was renamed.
 
-A title is at most 32 wide, where a Chinese, Japanese or Korean character counts 2. Claude Code Plus records who gave each conversation its title beside its plan. A conversation running in a terminal or as a `claude --bg` job is refused, since its process would write the old title back.
+A title is at most 32 characters wide, where a Chinese, Japanese or Korean character counts 2. Claude Code Plus records who gave each conversation its title beside its plan. A conversation running in a terminal or as a `claude --bg` job is refused, since its process would write the old title back.
 
 ## In the session list
 
@@ -86,9 +86,9 @@ A conversation shows a green ring after its turn ends if it leaves work running.
 
 On Linux, Claude Code Plus also checks `/proc` for commands the conversation left running outside Claude Code. A shell or `timeout` counts as long as it outlives the command that started it, as can happen with `setsid` or `nohup`. Any other program started with `setsid` counts because it leads its own session. For example, `setsid nohup bash -c 'python3 job.py'` leaves `python3` itself as the session leader. Programs that detach without starting their own session do not count, including servers a build leaves running this way.
 
-Such a session leader counts only if one of the conversation's commands from the half hour before it started names the program, and not if its arguments include a subcommand that starts with `__`. That leaves out services a tool starts for itself and shares with other conversations.
+Such a session leader counts only if one of the conversation's commands from the half hour before it started names the program, and not if the program's arguments include a subcommand that starts with `__`. These two rules leave out services a tool starts for itself and shares with other conversations.
 
-Use the Agents button in the footer of Claude Code's panel to open the agent map. It lists each of these commands with its PID and start time. Hover over a command to see its command line. In All features token mode, Claude Code Plus notifies the conversation that started the command when it stops, but cannot report its exit code. Custom mode sends the same notices while `claudeCodePlus.detachedEndNotices` is on.
+Use the Agents button in the footer of Claude Code's panel to open the agent map. It lists each command that counts, with its PID and start time. Hover over a command to see its command line. In All features token mode, Claude Code Plus notifies the conversation that started the command when it stops, but cannot report its exit code. Custom mode sends the same notices while `claudeCodePlus.detachedEndNotices` is on.
 
 #### Work in the conversation's own process
 

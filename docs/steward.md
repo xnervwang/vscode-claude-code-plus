@@ -50,7 +50,7 @@ With `claudeCodePlus.supervisorBadgeLanguage` at its default of `auto`, the badg
 
 ### Renaming, closing and opening conversations
 
-You can ask the supervisor to rename or close a conversation it manages. It renames one on its own at most once a day and never replaces a title you gave unless you ask; otherwise it suggests the new title to you. You can also ask it to start a new conversation in a project open in a VS Code window, with the first message you want it to get. It tells you if no such window is open. The first message in the new conversation counts as your own, and the supervisor then manages it.
+You can ask the supervisor to rename or close a conversation it manages. It renames each conversation on its own at most once a day and never replaces a title you gave unless you ask; when either rule stops a rename, it suggests the new title to you. You can also ask it to start a new conversation in a project open in a VS Code window, with the first message you want it to get. It tells you if no such window is open. The first message in the new conversation counts as your own, and the supervisor then manages it.
 
 Closing a conversation closes its editor tab without deleting anything, and you can reopen it from the session list. If the conversation is working, waiting for an answer, or running background work, the supervisor asks you again and closes it only if you agree.
 
@@ -104,9 +104,9 @@ When a managed conversation has been stopped for 20 minutes, its lead supervisor
 
 #### A wait nothing watches
 
-When a managed Claude Code conversation has been stopped for 30 minutes, its lead supervisor gets a notice if a work plan row is marked as waiting on a build, a person other than you, or something else outside the conversation and nothing running on the conversation's behalf watches that wait: no background command, `claude --bg` or `claude -p` job, helper (subagent), scheduled prompt or alarm. The notice gives the row's number, title and note and says what the row is waiting on.
+When a managed Claude Code conversation has been stopped for 30 minutes, its lead supervisor gets a notice if a row of the conversation's work plan is marked as waiting on a build, a person other than you, or something else outside the conversation and nothing running on the conversation's behalf watches that wait: no background command, `claude --bg` or `claude -p` job, helper (subagent), scheduled prompt or alarm. The notice gives the row's number, title and note and says what the row is waiting on.
 
-The supervisor's skill tells it to leave the row alone if it waits for a person to act, such as when it needs your approval or a colleague's reply. Otherwise, the supervisor asks the conversation to start one background command that wakes the conversation by exiting when the wait ends, or to check once now if no command can detect when the wait ends.
+The supervisor's skill tells it to leave the row alone if the row waits for a person to act, such as a colleague's reply. Otherwise, the supervisor asks the conversation to start one background command that wakes the conversation by exiting when the wait ends, or to check once now if no command can detect when the wait ends.
 
 While the row still waits on something outside the conversation and nothing watches that wait, reminders for the lead supervisor come due 1, 2 and 4 hours after the first notice; if the conversation hasn't been stopped for at least 30 minutes when a reminder comes due, the supervisor gets it once the conversation has been stopped for 30 minutes. The 4-hour reminder says it is the last notice about that row.
 
