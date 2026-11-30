@@ -146,7 +146,7 @@
           "default": 8,
           "minimum": 2,
           "maximum": 50,
-          "markdownDescription": "How many lines of **your own message**, or of a message a supervisor sent for you, the Claude Code panel shows before it folds the rest behind Show more. A message no longer than this is shown whole, with no Show more; a longer one is folded to this height, and so is its copy pinned at the top of the panel while you scroll through the replies. Show more, Show less and the pinned copy otherwise behave as the panel's own. A change applies to the messages drawn after it; reopen a panel to fold again the messages it already shows."
+          "markdownDescription": "How many lines the Claude Code panel shows of **your own message**, or of one a supervisor sent for you, before it folds the rest behind Show more. A message no longer than this is shown whole, with no Show more; a longer one is folded to this height, and so is its copy pinned at the top of the panel while you scroll through the replies. Otherwise Show more, Show less and the pinned copy work as in Claude Code. A change applies to the messages drawn after it; reopen a panel to fold the messages it already shows to the new height."
         },
         "claudeCodePlus.supervisorBadgeLanguage": {
           "type": "string",

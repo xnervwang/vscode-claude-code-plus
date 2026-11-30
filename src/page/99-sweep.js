@@ -589,8 +589,9 @@
     /*
      * A heartbeat to the extension host; src/duplicates.js treats a host without one as having lost its window.
      *
-     * It also carries what the panel's process holds and what this script has spent since the one before, so that
-     * Claude Code's log keeps a history of both: once the process is gone, nothing in it can be asked. That log keeps only
+     * It also carries the renderer's JS heap, and the sweeps, timer ticks, revision asks and revision messages since
+     * the heartbeat before, so that Claude Code's log keeps a history of them: once the process is gone, nothing in it
+     * can be asked. That log keeps only
      * a few fields of a panel message verbatim (src/panel-load-watch.js), so the figures go in requestId. The heap is the
      * whole renderer process's, shared by every panel in it, as Chromium rounds it.
      */

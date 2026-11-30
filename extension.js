@@ -440,10 +440,10 @@ function start(context, log, renamed, handing = false) {
   let liveAgain = 0, liveFails = 0;
   let liveAfterScan = false;
   /* Tells this window's panels when any window rewrites the files beside Claude Code's panel (src/rev-watch.js): all of
-     them for a change of settings, a conversation's own panels for a change of its work or efforts. It watches the
-     folders this window writes the live files into, and none once this window stops writing them. */
-  /* The message carries the two revisions themselves, of the install this window's panels load from, so that a panel
-     learns them without loading anything (src/page/05-page-setup.js says why it cannot). */
+     them when the settings change, and a conversation's own panels when its work or efforts change. It watches the
+     folders this window writes the live files into. */
+  /* The message carries the two revisions, read from the revision image of the Claude Code install this window's panels
+     load from, so that a panel learns them without loading anything (src/page/05-page-setup.js says why it cannot). */
   const styleRev = () => {
     const dir = installs(webview)[0];
     const r = dir ? webview.readRev(webview.liveFiles(dir).rev) : { w: 0, h: 0 };
@@ -456,9 +456,9 @@ function start(context, log, renamed, handing = false) {
     tellSession: (id) => { if (typeof globalThis.__cceToPanel === 'function') globalThis.__cceToPanel(id, styleRev()); },
     log: (m) => log.appendLine(m),
   });
-  /* A panel asking, when it starts or gets the focus. The answer goes to the panels of the conversation it names, and to
-     every panel of the window when it names none yet: an answer reaching a panel that was not told of the latest change
-     makes it load the stylesheet again. */
+  /* A panel asks when it starts or gets the focus. The answer goes to the panels of the conversation it names, or to
+     every panel of the window when it names none yet; a panel that missed the latest change loads the stylesheet again
+     when the answer reaches it. */
   globalThis.__cceStyleRevAskHook = (sessionId) => {
     try {
       const sent = sessionId && typeof globalThis.__cceToPanel === 'function' && globalThis.__cceToPanel(sessionId, styleRev()) === true;

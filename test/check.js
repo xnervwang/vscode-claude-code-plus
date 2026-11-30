@@ -372,11 +372,11 @@ console.log('\nwhat the page costs, in a browser');
          same revision does not. */
       const late = probeRate({ unanswered: true, nudges: [2000, 2100, 6000] });
       if (!quiet.error && !late.error && quiet.cssLoads === 2 && late.cssLoads === 2) {
-        ok('the first revision a panel hears loads the stylesheet again, also when its own ask went unanswered, and the same revision told again does not');
-      } else bad('stylesheet loads around the first revision heard: ' + (quiet.error || late.error || JSON.stringify({ answered: quiet.cssLoads, unanswered: late.cssLoads })));
+        ok('the first revisions a panel receives load the stylesheet again, also when nothing answered its own request, and the same revisions received again do not');
+      } else bad('stylesheet loads around the first revisions received: ' + (quiet.error || late.error || JSON.stringify({ answered: quiet.cssLoads, unanswered: late.cssLoads })));
       if (!quiet.error && !told.error && quiet.asks >= 1 && quiet.asks <= 2 && told.asks === quiet.asks
           && quiet.fetches + told.fetches === 0 && quiet.svgImages + told.svgImages === 0) {
-        ok(`a panel asks the extension for the revisions when it starts and not when told them, and never fetches or decodes an image for them `
+        ok(`a panel asks the extension for the revisions when it starts, not when the extension sends them, and never fetches or decodes an image for them `
           + `(${quiet.asks} asks left alone, ${told.asks} told four times, in 9s)`);
       } else {
         bad('how a panel learns the revisions: '
@@ -1686,8 +1686,8 @@ console.log('\nreply efforts');
   /* The page learns of a change from the revisions the extension sends: no timer and no image of its own. */
   const setup = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '05-page-setup.js'), 'utf8');
   if (!/setInterval|setTimeout|new Image/.test(fragment) && setup.includes('effortProbe(h)')) {
-    ok('the efforts ride the revisions the extension sends the page, with no request of their own');
-  } else bad('the effort code polls on its own, or the revisions the page hears no longer reach it');
+    ok('the efforts load when the extension sends the page new revisions, and make no request of their own');
+  } else bad('the effort code polls on its own, or the revisions sent to the page no longer reach it');
 }
 
 console.log('\nverified builds');
@@ -2322,7 +2322,7 @@ console.log('\nbackground sessions');
   const byId = Object.fromEntries(list.map((e) => [e.id, e]));
   const e1 = byId['1a2b3c4d'], e2 = byId['5e6f7a8b'], e3 = byId['77777777'];
   if (list.length === 5 && e1 && e1.session === SID && e1.detail === 'reading files' && e1.tokens === 10000) {
-    ok('each recorded session is read from its own state, under the conversation that started it, its tokens in steps of ten thousand');
+    ok('each recorded session is read from its own state, under the conversation that started it, with its token count rounded to a step of ten thousand');
   } else bad(`collect gave ${JSON.stringify(list)}`);
   if (e1 && e1.task.startsWith('# Do the thing')) ok('the task is shown without the comment block it opens with');
   else bad(`the task came out as ${JSON.stringify(e1 && e1.task)}`);
@@ -2468,8 +2468,8 @@ console.log('\nbackground sessions');
     const frag = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '82-scheduled-tasks.js'), 'utf8');
     const rules = (frag.match(/\[class\*="overlay_"\]:has\(' \+ MAP_BOX \+ '\)\{--app-modal-background:[^}]*\}/g) || []);
     const light = /':is\(body\.vscode-light,body\.vscode-high-contrast-light\) \[class\*="overlay_"\]:has\(' \+ MAP_BOX \+ '\)\{--app-modal-background:rgba\(0,0,0,\.(\d+)\)\}'/.exec(frag);
-    if (rules.length === 1 && light && Number('0.' + light[1]) <= 0.4) ok('behind the agent map on a light theme the panel is dimmed lightly, not darkened to near black');
-    else bad(`the ground behind the agent map: ${rules.length} rule(s), light ${light && light[0]}`);
+    if (rules.length === 1 && light && Number('0.' + light[1]) <= 0.4) ok('behind the agent map on a light theme the panel is dimmed to a light grey rather than near black');
+    else bad(`the backdrop behind the agent map: ${rules.length} rule(s), light ${light && light[0]}`);
   }
 
   /* A command running in the background opens the button as well, and is named on it: the official map lists such
@@ -3547,7 +3547,7 @@ console.log('\none live stylesheet, several windows');
   const fill = (a) => `rgb(from var(--vscode-charts-blue, #3794ff) r g b / calc(${a} * var(--cce-edge, 1) * var(--cce-on, 1)))`;
   const filled = webview.SCRIPT.includes(fill('0.18')) && webview.SCRIPT.includes(fill('0.12'))
     && webview.SCRIPT.includes('body.vscode-high-contrast [class*=\\"userMessage_\\"],body.vscode-high-contrast-light [class*=\\"userMessage_\\"]{box-shadow:none !important;}');
-  if (filled && purple.every(Boolean)) ok('your own messages have a fill of the theme\'s blue, more opaque than a supervisor message\'s purple, which lies on no grey box; the bar\'s switch turns it on and off, and high-contrast themes have none');
+  if (filled && purple.every(Boolean)) ok('your own messages have a fill of the theme\'s blue, more opaque than the purple of a supervisor\'s message; the bar\'s switch turns it on and off, and high-contrast themes have none');
   else bad(`the fill of your own messages: ${JSON.stringify({ filled, purple })}`);
   if (edge && onByDefault && notInSheet && offWhenAsked) {
     ok('the bar is in the injected script and defaults to on, so an older build cannot drop it');
@@ -7165,7 +7165,7 @@ console.log('\nthe heartbeat carries the panel process\'s heap and what the scri
   }
   if (sent && first === 'heap=812MB/4096MB sweeps=240 310ms max=23ms ticks=86 40ms probes=20 revs=31 nodes=5123'
       && second === 'heap=812MB/4096MB sweeps=10 5ms max=0ms ticks=3 1ms probes=2 revs=4 nodes=5123' && beatMaxAfter === 0) {
-    ok('each heartbeat says the JS heap, and the sweeps, timer ticks, asks for the revisions and messages bringing them since the one before, in requestId, the field Claude Code\'s log keeps');
+    ok('each heartbeat carries in requestId, the field Claude Code\'s log keeps, the JS heap and the counts since the heartbeat before: sweeps, timer ticks, revision asks and revision messages');
   } else bad(`the heartbeat: sent ${sent}, first ${JSON.stringify(first)}, second ${JSON.stringify(second)}, longest sweep after ${beatMaxAfter}`);
 }
 
@@ -9816,7 +9816,7 @@ console.log('\nthe Supervisor panel');
     const noLongerText = st.noticeText([{ id: S(4), what: 'answered', questions: ['Publish it?'] }], { [S(4)]: 'Four' });
     if (noLongerText.includes(`- "Four" (${S(4)}) no longer asks the user this question, which you were told of: "Publish it?". The user may have `
         + 'answered in the conversation, or the conversation took it back; do not pass it on again.')) {
-      ok('a supervisor is told when a conversation no longer asks a question it was told of, and not to pass it on again');
+      ok('a supervisor is told when a conversation stops asking a question the supervisor was told of, and told not to pass that question on again');
     } else bad(`the notice of a question no longer asked read ${JSON.stringify(noLongerText)}`);
     /* Titles as stored: an older build put a bell, with or without the emoji variation selector, after a supervisor's
        title, and a title can carry the crown and envelopes drawn now. */
@@ -15814,7 +15814,7 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
     const dark = /\.box input:disabled, \.ghead\[data-why\] input:disabled, \.every\[data-why\] input:disabled \{ opacity: 0\.4; \}/.test(shell);
     if (light && /opacity: 1;/.test(light[1]) && /filter: brightness\(0\.\d+\)/.test(light[1]) && dark
         && shell.indexOf(light[0]) > shell.search(/\.box input:disabled, /)) {
-      ok('a greyed box in the Supervisor panel is faded on a dark theme and darkened on a light one, where fading leaves it almost invisible');
+      ok('a greyed box in the Supervisor panel is faded on a dark theme and darkened on a light one');
     } else bad(`greyed box rules: light ${light && light[1]}, dark ${dark}`);
   }
 
@@ -15825,7 +15825,7 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
     const ch = (a, b) => st.changes(new Map([['x', a]]), new Map([['x', b]]), ['x']).map((c) => c.what).join(',');
     const got = [ch('working', 'background'), ch('background', 'idle'), ch('background', 'unread'), ch('working', 'unread'), ch('background', 'prompt'), ch('idle', 'working')];
     if (JSON.stringify(got) === '["done","done","done","done","waiting",""]') {
-      ok('a turn that ends with background work still running has ended, and the work ending is told too');
+      ok('a turn that leaves background work running counts as ended, and the end of that work is reported too');
     } else bad('supervisor changes ' + JSON.stringify(got));
   }
 
@@ -16993,8 +16993,8 @@ let supervisorSends = Promise.resolve();
       && cases.zh.href === 'vscode://xnervwang.claude-code-plus/open?session=aca6238e-6640-4377-beec-cf1363596a9d&source=claude-code' && cases.zh.badgeHref === cases.zh.href && cases.zh.lang === 'zh' && cases.en.lang === 'en') {
     ok('the badge reads Instruction from supervisor <title> in VS Code\'s display language, whatever the user writes in the conversation, unless the setting '
       + 'names another; it is in traditional Chinese with a traditional display language and in English when the stylesheet has no words; the words are '
-      + 'the page\'s own generated content, after a drawn compass rather than an emoji; the link and the badge open the supervisor through Agent Plus; in a narrow panel '
-      + 'the badge is the compass and the title alone');
+      + 'the page\'s own generated content, after a drawn compass rather than an emoji. The link and the badge open the supervisor through Agent Plus, and in a '
+      + 'narrow panel the badge shows only the compass and the title');
   } else bad(`the badge's words: ${JSON.stringify({ off, cases })}`);
   /* The height a message the user sent is folded to: claudeCodePlus.foldedMessageLines lines of its text, from the
      live stylesheet, turned into pixels with the text's line height; the panel's own 60 pixels with the marks off or no
@@ -17047,7 +17047,7 @@ let supervisorSends = Promise.resolve();
   if (withPage && withPage.p.children[0].p.b === 'shown' && withPage.p.children[1] === 'files' && withPage.p.children[2].p.children.p.content === 'shown without the line'
       && withPage.p.children[2].p.maxHeight === 156
       && without.p.children[0] === null && without.p.children[2].p.children.p.content === 'shown' && without.p.children[2].p.maxHeight === 60) {
-    ok('the patched user message draws the page\'s badge row first and its block without the line, folded at the page\'s height, and without the page draws the message unchanged');
+    ok('the patched user message draws the page\'s badge row first and its block without the line, folded at the page\'s height; without the page, the message is drawn unchanged');
   } else bad(`the badge edit: ${patched.error || JSON.stringify({ withPage, without })}`);
 
   const slash = 'return de=!1,g("div",{className:Re.userMessage,children:[Oe,u(U5,{maxHeight:60,children:u("div",{className:Re.slashCommandMessage,children:Ys(ie.text)})})]},q)';
@@ -17084,7 +17084,7 @@ let supervisorSends = Promise.resolve();
       && ext.includes('supervisor: supervisorBadge.live(cfg().get(PREFIX + supervisorBadge.SETTING, \'auto\'), vscode.env.language),')
       && /const LIVE_SETTINGS = \[[^\]]*PREFIX \+ supervisorBadge\.SETTING,/.test(ext)) {
     ok('the live stylesheet carries the badge setting, the display language and the words from src/l10n, with marks off too; '
-      + 'an unknown setting is auto and a strange language is dropped; a change to the setting rewrites the stylesheet');
+      + 'an unknown setting reads as auto and a malformed language tag is dropped; a change to the setting rewrites the stylesheet');
   } else bad(`the badge in the live stylesheet: ${JSON.stringify({ back, pkg })}`);
 
   /* Where the sweep reaches the badge: before the marks' switch, so it is drawn with the marks off too, and the time on

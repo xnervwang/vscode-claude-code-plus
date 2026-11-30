@@ -99,8 +99,8 @@
     head.appendChild(l);
     return true;
   };
-  /* On a conversation switch, discard the previous conversation's efforts and stylesheet; the next revision heard loads
-     the new one's. */
+  /* On a conversation switch, discard the previous conversation's efforts and stylesheet; the new conversation's are
+     loaded when the next revisions arrive. */
   var resetEfforts = function(){
     dropEffortLoad();
     if (effortLink) {
@@ -118,8 +118,8 @@
     if (loadEfforts(rev)) effortRev = rev;
   };
   /* Run on the page's timer (99-sweep.js). A panel learns its conversation's id after it starts, and can move to another
-     in place; the revision is then asked for at once, since the poll that would otherwise bring the efforts is minutes
-     away (05-page-setup.js). Once per id, so an ask that goes unanswered is not repeated every tick. */
+     in place; the page then asks for the revisions at once, since the poll that would otherwise bring the efforts is
+     minutes away (05-page-setup.js). Once per id, so an ask that goes unanswered is not repeated every tick. */
   var effortAskedFor = '';
   var effortsWanted = function(){
     if (isOff('modelName')) return;

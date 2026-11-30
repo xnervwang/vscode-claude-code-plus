@@ -4,23 +4,24 @@
 
 'use strict';
 /*
- * On macOS, how many Mach ports the renderer that holds the Claude Code panels gains while the panels sit open. Chromium
- * on macOS keeps a port for every SVG image it decodes from a new address, and a renderer that reaches the system's limit
- * is killed, leaving every panel blank; a page script that loads such an image over and over gets there within a day.
- * macOS only, in CI (.github/workflows/vscode.yml).
+ * Measures, on macOS, how many Mach ports the renderer holding the Claude Code panels gains while they sit open.
+ * Chromium on macOS keeps a port for every SVG image it decodes from a new address, and a renderer that reaches the
+ * system's limit is killed, leaving every panel blank; a page script that loads such an image over and over gets there
+ * within a day.
+ * It runs only in CI (.github/workflows/vscode.yml).
  *
  *   node test/vscode/port-leak.js <.vsix> <Agent Plus .vsix> --out <dir> [--minutes N] [--panels N] [--long N] [--busy N]
  *     [--max-gain N]
  *
  * Every 30 seconds it writes each renderer's port count, memory and CPU time (top), and at the start and the end the
- * kinds of port the busiest renderer holds (lsmp), both read with sudo; with it, how many SVG images each panel has
+ * kinds of port the busiest renderer holds (lsmp), both read with sudo, and how many SVG images each panel has
  * loaded so far, from the panel's resource timings. At the end, every heartbeat a panel sent, from Claude Code's log.
  *
- * --long N makes N of the conversations long: hundreds of turns, with code blocks and Bash calls. --busy N puts N
+ * --long N gives N of the conversations hundreds of turns, with code blocks and Bash calls. --busy N puts N
  * `claude --bg` sessions in ~/.claude/jobs and adds to each one's tokens every 3 to 5 seconds, now and then changing
- * its detail; the first three are launched from the first three of the extra conversations, the rest from none.
- * --max-gain N fails the run when the renderer holding the panels has more than N ports more at the last sample than
- * at the first.
+ * its detail; the first three are launched from the first three extra conversations, the others from no conversation.
+ * --max-gain N fails the run when the renderer holding the panels gains more than N ports between the first sample
+ * and the last.
  */
 const cp = require('child_process');
 const fs = require('fs');
@@ -60,8 +61,8 @@ function writeSettings(user, model, key) {
   }, null, 2));
 }
 
-/* Extra conversations for the folder. Each of the user's messages names its conversation (conv-NN), so that a panel can
-   be told by any message it shows. The first `long` of them have hundreds of turns, with a code block in every third reply. */
+/* Extra conversations for the folder. Each of the user's messages names its conversation (conv-NN). Every third reply
+   of the `long` ones has a code block. */
 const CODE = '\n\n```js\nfunction importBatch(rows) {\n  const ok = rows.filter((r) => schema.check(r));\n  return staging.write(ok);\n}\n```\n';
 function moreThreads(n, long) {
   const out = [];
@@ -86,9 +87,8 @@ function toolCalls(file, thread, cwd, n) {
   }
 }
 
-/* Background sessions under ~/.claude/jobs, as `claude --bg` writes them, kept busy: tokens go up by a few hundred every
-   3 to 5 seconds and the detail changes now and then. The first `linked` are launched from those conversations: a Bash
-   call `claude --bg ...` in each transcript, answered "backgrounded · <id>". */
+/* The background sessions of --busy (see the top of this file). The first `linked` are launched from those
+   conversations: a Bash call `claude --bg ...` in each transcript, answered "backgrounded · <id>". */
 function busyJobs(home, n, linked, cwd) {
   const dir = path.join(home, '.claude', 'jobs');
   fs.mkdirSync(dir, { recursive: true });
@@ -131,7 +131,7 @@ function busyJobs(home, n, linked, cwd) {
   return { jobs, stop: () => clearInterval(timer) };
 }
 
-/* Every heartbeat in Claude Code's logs under `user`: when, and its figures (requestId of a cce_alive). */
+/* Every heartbeat in Claude Code's logs under `user`: its time and the figures in the requestId of its cce_alive. */
 function heartbeats(user) {
   const out = [];
   const walk = (d) => { let n = []; try { n = fs.readdirSync(d, { withFileTypes: true }); } catch (_) { return []; }

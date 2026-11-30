@@ -188,14 +188,15 @@
    * learn them. It cannot fetch() the image: the panel's Content-Security-Policy is default-src 'none' with no
    * connect-src, so the browser refuses every fetch from it. And it must not decode the image: on macOS, Chromium's
    * renderer keeps a Mach port for every SVG it decodes from an address it has not decoded before, so a page that loads
-   * the image under a new address each time takes a port each time, and at a few loads a minute per panel the renderer
+   * the image under a new address each time takes one port per load, and at a few loads a minute per panel the renderer
    * that holds every panel reaches the system's limit within a day and is killed, blanking every panel.
    *
    * The extension sends them when the image moves (src/rev-watch.js), to the panels of the conversations the change is
    * for. The panel asks for them when it starts, when it gets the focus and when its window comes back on screen, and
-   * on its own every POLL_MS for whatever those miss; asks close together go as one, ASK_GAP_MS after the one before.
+   * on its own every POLL_MS for whatever those miss. An ask that comes within ASK_GAP_MS of the last one waits out the
+   * rest of that gap, so a burst of asks sends one message.
    */
-  /* probesSent: the asks made so far, and revsHeard the messages with the revisions; the heartbeat reports both
+  /* probesSent counts the asks made so far and revsHeard the revision messages received; the heartbeat reports both
      (99-sweep.js). */
   var sentAt = 0, probesSent = 0, revsHeard = 0;
   var ASK_GAP_MS = 1000;
@@ -288,14 +289,14 @@
     return v;
   };
   /*
-   * The height the panel folds a message the user sent to, in pixels: claudeCodePlus.foldedMessageLines lines of the
-   * message's text (--cce-fold-lines in the live stylesheet). The patched bundle asks for it where it folds such a
+   * The fold height, in pixels, of a message the user sent: claudeCodePlus.foldedMessageLines lines of the message's
+   * text (--cce-fold-lines in the live stylesheet). The patched bundle asks for it where it folds such a
    * message and falls back to its own 60 pixels without this page. A message no taller than this is shown whole.
    *
-   * A message already drawn keeps the height it was drawn with: the panel does not draw it again when the count changes,
-   * so a new count applies to the messages drawn after it, and to the others once the panel is opened again. The count
+   * A new count applies to the messages drawn after it, and to the rest once the panel is opened again: the panel does
+   * not draw a message again when the count changes. The count
    * and the line height, read from a message of the user's, are kept until the next stylesheet: reading them on every
-   * render would work the page's styles out each time.
+   * render would make the browser recalculate the page's styles each time.
    */
   var PANEL_FOLD_PX = 60;
   var foldLinesKept = null, foldLineKept = 0;
@@ -319,7 +320,7 @@
     if (!foldLineKept) foldLineKept = foldLineHeight();
     return foldLineKept > 0 ? Math.round(foldLinesKept * foldLineKept) : PANEL_FOLD_PX;
   };
-  /* Run when a stylesheet arrives: the next message drawn reads the count and the line height again. */
+  /* Run when a stylesheet arrives. */
   var foldMoved = function(){ foldLinesKept = null; foldLineKept = 0; };
 
   // ── marks ──

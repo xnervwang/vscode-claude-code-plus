@@ -5,25 +5,26 @@
 'use strict';
 /*
  * Tells this window's panels when the files beside Claude Code's panel change (src/webview.js), so that a panel reloads
- * the stylesheet or its efforts as soon as any window rewrites them. Without it each panel had to ask for the revision
- * image every few seconds, and those requests were most of what an idle panel cost the renderer that holds the panels.
- * The panels still ask now and again on their own, and when they get the focus, so a change this misses shows up all
- * the same.
+ * the stylesheet or its efforts as soon as any window rewrites them; extension.js puts the two revisions in the
+ * message. The panels also ask now and again on their own, and when they get the focus, so a change this misses shows
+ * up all the same.
  *
- * Only the panels a change is for are told. The live stylesheet carries the settings, which every panel needs, and the
- * background work of every conversation on the machine, which only the panels of those conversations show: on a busy
- * machine that part changes every few seconds. So a rewrite whose settings are unchanged is told to the panels of the
- * conversations whose work changed, and a conversation's efforts file to that conversation's panels.
+ * A change is told only to the panels it concerns. The live stylesheet carries the settings, which every panel needs,
+ * and the background work of every conversation on the machine, which only the panels of those conversations show: on
+ * a busy machine that part changes every few seconds. So a rewrite that leaves the settings as they were goes only to
+ * the panels of the conversations whose work changed, and a change to a conversation's efforts file only to that
+ * conversation's panels.
  *
  * The folder is watched rather than the files: they are replaced by a rename, and a watch on a file itself would stay on
- * the old one. Several changes close together are told once.
+ * the old one. Changes that come close together are passed on in one message.
  */
 const fs = require('fs');
 const path = require('path');
 
 const SETTLE_MS = 150;
-/* The stylesheet's properties that list a conversation's work, each entry naming its conversation in `session` and, for
-   work a worker left behind, the conversation that started the worker in `launcher` (src/webview.js). */
+/* The stylesheet's properties that list a conversation's work. Each entry names its conversation in `session`, and
+   an entry for work left behind by a worker also names, in `launcher`, the conversation that started it
+   (src/webview.js). */
 const ACTIVITY = ['schedule', 'background', 'workers', 'detached'];
 const EFFORT_FILE = /^claude-code-extras\.effort\.([0-9a-f-]{36})\.css$/i;
 
@@ -51,7 +52,7 @@ function summary(css) {
   return { rest, by };
 }
 
-/* Which panels a new stylesheet is for: 'all', or the conversations whose entries changed. */
+/* Who is told of a new stylesheet: 'all', or the conversations whose entries changed. */
 function changedFor(was, now) {
   if (!was || !was.by || !now.by || was.rest !== now.rest) return 'all';
   const out = [];
@@ -61,13 +62,14 @@ function changedFor(was, now) {
 
 /**
  * `name`: the revision image's file name, and `css` the live stylesheet's. tellAll() is called when the settings may have
- * changed, tellSession(id) when only conversation id's work or efforts did. watch(dirs) keeps a watch on each of `dirs`
- * and drops those no longer given; a folder that cannot be watched is logged once and left to the panels' own asking.
+ * changed, tellSession(id) when only the work or efforts of conversation id changed. watch(dirs) watches each of
+ * `dirs` and drops those no longer given; a folder that cannot be watched is logged once, and its changes reach the
+ * panels when they next ask.
  */
 function create({ name, css, tellAll, tellSession, log = () => {}, settleMs = SETTLE_MS, watchDir = fs.watch,
   read = (f) => fs.readFileSync(f, 'utf8') }) {
   const watchers = new Map(), seen = new Map();
-  /* Folders whose watch could not start, so that asking again on every write does not log it every time. */
+  /* Folders whose watch could not start: each is logged once, not again on every write. */
   const failed = new Set();
   let timer = null, all = false;
   const sessions = new Set();
@@ -87,7 +89,7 @@ function create({ name, css, tellAll, tellSession, log = () => {}, settleMs = SE
   };
   const stylesheet = (dir) => {
     let text = null;
-    try { text = read(path.join(dir, css)); } catch (_) { /* gone for now: everyone asks, and finds out */ }
+    try { text = read(path.join(dir, css)); } catch (_) { /* missing for now: every panel is told */ }
     const now = text === null ? null : summary(text);
     const was = seen.get(dir);
     seen.set(dir, now);

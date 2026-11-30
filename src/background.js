@@ -365,9 +365,9 @@ const when = (v) => {
   const t = typeof v === 'string' ? Date.parse(v) : NaN;
   return isFinite(t) ? t : null;
 };
-/* A session's token count in steps, a thousand below ten thousand and ten thousand above. The entry goes into the live
-   stylesheet, which every panel reloads when it changes, and an exact count changes every few seconds while the
-   session works. */
+/* A session's token count rounded to the nearest 1,000 below 10,000 and to the nearest 10,000 above. The entry goes
+   into the live stylesheet, which every panel reloads when it changes, and an exact count changes every few seconds
+   while the session works. */
 const tokenStep = (n) => {
   if (typeof n !== 'number' || !isFinite(n)) return null;
   const step = n < 10000 ? 1000 : 10000;

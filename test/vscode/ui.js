@@ -1584,7 +1584,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         && en.href === `vscode://xnervwang.claude-code-plus/open?session=${lead.id}&source=claude-code` && !en.text.includes('Sent by the supervisor')
         && en.text.includes('Check the retry delay once more.') && en.stamp && en.bar === 'rgb(192, 132, 252)'
         && JSON.stringify(en.shaded) === JSON.stringify(['Look at the cache first. (the supervisor\'s arrangement)']),
-      'the panel draws a badge naming the supervisor in place of its line, in English as VS Code\'s display language is English here, behind a drawn compass in the badge\'s text colour; '
+      'the panel draws a badge naming the supervisor in place of its line, behind a drawn compass in the badge\'s text colour, in English, the display language here; '
         + 'the time comes first, the bar is purple and the supervisor\'s own sentence is shaded', en);
       await shot('supervisor-badge-english');
       const setLang = (v) => call(`await vscode.workspace.getConfiguration('claudeCodePlus').update('supervisorBadgeLanguage', arg === null ? undefined : arg, vscode.ConfigurationTarget.Global); return true;`, v);
@@ -1611,15 +1611,15 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       conv = await conversation(tab0, 30000) || conv;
       /* A message the user sent folds behind Show more once it is taller than claudeCodePlus.foldedMessageLines lines,
          8 unless set, and one no taller is drawn whole with no Show more; a new count applies to the messages drawn
-         after it. Supervisor messages are messages the user sent, and the panel draws them as it draws the user's own. */
+         after it. To the panel a supervisor's message is a message from the user, and it is folded the same way. */
       const stepsOf = (n) => Array.from({ length: n }, (_, i) => `Step ${i + 1}: check the retry delay in the staging config once more.`).join('\n');
       const supSays = (n) => `Sent by the supervisor "${lead.title}" (${lead.id}) for the user:\n${stepsOf(n)}`;
       const handLines = async (text, what) => {
         const sent = await handTo(tab0, text);
         check(!!sent && sent.outcome === 'submitted' && !!await until(() => arrivedIn(tab0, text), 30000, 500), `${what} reaches the conversation`, sent);
       };
-      /* For the last `n` supervisor messages, oldest first: whether a visible Show more follows it, and how many of its
-         text's lines its fold leaves showing (0 when it is not folded). */
+      /* For the last `n` supervisor messages, oldest first: whether a visible Show more follows it, and how many
+         lines of its text show while it is folded (0 when it is not folded). */
       const foldsOf = (n) => conv.evaluate((k) => [...document.querySelectorAll('[data-cce-sup-head]')].slice(-k).map((h) => {
         const row = h.parentElement, box = row && row.querySelector('[style*="max-height"]');
         const lh = parseFloat(getComputedStyle(row).lineHeight) || parseFloat(getComputedStyle(row).fontSize) * 1.2;
@@ -1737,8 +1737,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       check(!!waiting && waiting.blue === 0, 'and nothing blue, the colour of Claude Code\'s own dot for this', waiting);
       const listWaiting = await until(async () => { const d = await listDot(tab0); return d && d.dot === 'red' && d; }, 10000, 500);
       check(!!listWaiting, 'and in Agent Plus\'s session list its logo has the red dot too', await listDot(tab0));
-      /* The conversation in front of the window that has the focus is the one the user is looking at, so Agent Plus
-         shows no notice of it, but its count still has it once. Checked only after Agent Plus has written that it sees
+      /* The user is looking at the conversation in front of the focused window, so Agent Plus shows no notice of it,
+         but its count still has it once. Checked only after Agent Plus has written that it sees
          the conversation waiting in front. */
       const inSight = await until(() => { const a = attentionOf(tab0.id); return a && a.activity === 'waiting' && a.front && a; }, 20000, 300);
       const quiet = inSight ? await noticesWithin(tab0) : null;

@@ -181,12 +181,11 @@ jobs:
           path: vscode-results
           if-no-files-found: warn
 
-  # On macOS, how many Mach ports the renderer that holds the Claude Code panels gains while ten of them sit open for ten
-  # minutes, two of them long and some with background sessions working (test/vscode/port-leak.js). Chromium on macOS
-  # keeps a port for every SVG image it decodes from a new address, and a renderer that reaches the system's limit is
-  # killed, leaving every panel blank; a page script that asks for such an image over and over gets there in hours. The
-  # job fails when the renderer gains more than --max-gain ports. It runs in the daily run and in a run by hand of every
-  # step on macOS, and alone in a run by hand whose steps are "ports", never on a push or for a few steps.
+  # On macOS, the Mach ports gained by the renderer holding the Claude Code panels while ten of them sit open for ten
+  # minutes, two of them long conversations, with six background sessions working (test/vscode/port-leak.js). Chromium
+  # on macOS keeps a port for every SVG image it decodes from a new address, and a renderer that reaches the system's
+  # limit is killed, leaving every panel blank; a page script that keeps loading such images from new addresses reaches
+  # it in hours. The job fails when the renderer gains more than --max-gain ports.
   ports:
     needs: [plan, package]
     if: github.event_name == 'schedule' || (contains(inputs.os, 'macos') && (inputs.steps == '' || inputs.steps == 'ports'))

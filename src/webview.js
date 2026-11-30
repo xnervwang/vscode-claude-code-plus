@@ -94,9 +94,9 @@ const ATTR = 'data-cce-ts';
 const LIVE_CSS = 'claude-code-extras.css';
 const LIVE_REV = 'claude-code-extras.rev.svg';
 /*
- * claudeCodePlus.foldedMessageLines: how many lines of a message the user sent, theirs or a supervisor's for them, the
- * panel shows before it folds the rest behind Show more. The panel's own fold is 60 pixels, three or four lines; the
- * page turns the line count into pixels with the message text's own line height (05-page-setup.js).
+ * claudeCodePlus.foldedMessageLines: how many lines of the user's messages, and of those a supervisor sent for them,
+ * the panel shows before it folds the rest behind Show more. Claude Code folds them at 60 pixels, three or four lines;
+ * the page turns the line count into pixels with the line height of the message text (05-page-setup.js).
  */
 const FOLD_LINES_SETTING = 'foldedMessageLines';
 const FOLD_LINES = 8, FOLD_LINES_MIN = 2, FOLD_LINES_MAX = 50;
@@ -374,7 +374,6 @@ const WAITS_LEFT = '(typeof window.__cceWaitsAnnounced==="function"&&window.__cc
 /* Regex source for a supervisor link; 93-steward-links.js accepts the same form. */
 const STEWARD_HREF = String.raw`/^vscode:\/\/xnervwang\.claude-code-plus\/open\?session=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:&|$)/i`;
 
-/* The page's height for a folded message, or the panel's own 60 pixels without it. */
 const FOLD_PX = '(typeof window.__cceFoldPx==="function"?window.__cceFoldPx():60)';
 const EDITS = [
   {
@@ -516,11 +515,11 @@ const EDITS = [
     ],
   },
   {
-    /* A message the user sent is folded behind Show more once it is taller than its fold, which the panel fixes at 60
-       pixels; it asks the page instead (claudeCodePlus.foldedMessageLines, 05-page-setup.js), and keeps its 60 when the
-       page is not there. The same container draws the copy pinned at the top while the replies scroll, so that copy is
-       folded to the same height. Two places draw it: a message typed as a slash command, here, and any other, which
-       'supervisor messages drawn with a badge' below rewrites whole and folds to the same height. */
+    /* This edit and 'supervisor messages drawn with a badge' below ask the page for the fold height of a message the
+       user sent (claudeCodePlus.foldedMessageLines, 05-page-setup.js), and keep Claude Code's 60 pixels when the page
+       is not there: this one for a message typed as a slash command, the badge edit, which rewrites the
+       other kind whole, for every other message. The same container draws the copy pinned at the top while the replies
+       scroll, so that copy is folded to the same height. */
     name: 'folded height of a slash command message',
     re: /,\{maxHeight:60,children:([\w$]+)\("div",\{className:([\w$]+)\.slashCommandMessage,/g,
     to: (m, h, cls) => `,{maxHeight:${FOLD_PX},children:${h}("div",{className:${cls}.slashCommandMessage,`,

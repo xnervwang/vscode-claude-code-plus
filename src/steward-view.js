@@ -818,8 +818,9 @@ function create(vscode, deps) {
       const list = stewards.changes(states, after, manages)
         .filter((c) => (c.what === 'waiting' && ownerOf(c.id) === steward) || more(c.id) || waited.has(c.id)
           || (c.what === 'done' && starterOf(c.id) === steward));
-      /* Questions this supervisor was told of that the conversation no longer asks: the user answered them there, or the
-         conversation took them back. Told until a notice carrying them is sent, which records the questions asked now. */
+      /* Questions told to this supervisor that the conversation has stopped asking: the user answered them there, or
+         the conversation took them back. They stay in the list until a notice names them; that notice records the questions
+         still asked. */
       const toldNow = toldOf(steward);
       for (const id of manages) {
         const cur = last.get(id), was = toldNow.asked[id];

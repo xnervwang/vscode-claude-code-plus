@@ -39,7 +39,7 @@
     return h('svg', { 'data-cce-sup-icon': '', viewBox: '0 0 16 16', 'aria-hidden': 'true', children: [
       h('circle', SUP_ICON_RING, 'ring'), h('path', { d: SUP_ICON_NEEDLE }, 'needle')] }, 'icon');
   };
-  /* The same compass as a DOM element, for the list of your messages (45-toc.js). SVG_NS is 87-focus-view.js's. */
+  /* The same compass as a DOM element, for the list of your messages (45-toc.js). SVG_NS is from 87-focus-view.js. */
   var supIconEl = function(){
     var s = document.createElementNS(SVG_NS, 'svg'), attrs = { viewBox: '0 0 16 16', width: '1em', height: '1em', fill: 'none',
       stroke: 'currentColor', 'stroke-width': '1.4', 'aria-hidden': 'true' };
@@ -188,8 +188,7 @@
     var h = b && b.firstElementChild;
     return h && h.hasAttribute && h.hasAttribute('data-cce-sup-head') ? h : null;
   };
-  /* For the list of your messages: the message's text after its badge row. The list draws the compass in front of it
-     (45-toc.js). */
+  /* For the list of your messages (45-toc.js): the message's text after its badge row. */
   var supRowText = function(b, live){
     var h = supHeadOf(b);
     if (!h) return '';

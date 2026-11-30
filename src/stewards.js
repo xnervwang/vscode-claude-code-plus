@@ -577,7 +577,7 @@ const isNotice = (text) => NOTICE.test(String(text || ''));
 /*
  * The notices a supervisor is sent when one of its conversations stops: a turn that ended, or a conversation that started
  * waiting for the user. `before` and `after` map a session id to its state in the Conversations view's words
- * (working, background, prompt, unread, idle). A turn that ends with background work still running has ended too: a
+ * (working, background, prompt, unread, idle). A turn that leaves background work running counts as ended: a
  * conversation that keeps such work for hours would otherwise report none of its turns. One that had only background
  * work left stops again when that work ends. A conversation seen for the first time sends nothing.
  */
@@ -606,7 +606,7 @@ function stopLine(procs) {
  * call makes it read its whole context again. `asks` holds only questions no supervisor has been given. `held` lists
  * { text, steward, title } for a question or a wait another supervisor of the conversation was given, so that the user is
  * asked once. On an "ended" entry of `list`, `why` is the notice's words for the work that stopped; on an "answered" one,
- * `questions` are the ones the supervisor was told of that the conversation no longer asks.
+ * `questions` are those the supervisor was told of and the conversation no longer asks.
  */
 function noticeText(list, names, details = {}) {
   const said = new Set();
