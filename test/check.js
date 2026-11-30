@@ -7989,10 +7989,19 @@ console.log('\na panel whose bundle never arrives says so');
       [{ agent: { waitingFor: 'permission' } }, 'waiting', 'another window: claude agents says waiting'],
       [{ host: 'idle', agent: { busy: true } }, 'stopped', 'this window\'s report outranks an older claude agents list'],
       [{}, 'stopped', 'nothing known'],
+      [{ host: 'running', turn: { busy: true, bg: false }, agent: { busy: false }, silent: true }, 'stopped', 'pages quiet: the turn ended since, as claude agents says'],
+      [{ host: 'running', turn: { busy: true, bg: false }, agent: { busy: false }, bg: true, silent: true }, 'background', 'pages quiet: the turn ended, detached work runs'],
+      [{ host: 'idle', agent: { busy: true }, silent: true }, 'working', 'pages quiet: claude agents says busy'],
+      [{ host: 'running', turn: { busy: true }, agent: { waitingFor: 'permission' }, silent: true }, 'waiting', 'pages quiet: claude agents says waiting'],
     ];
     const wrong = cases.filter(([inp, want]) => act.activityOf(inp) !== want);
-    if (!wrong.length) ok('activityOf tells working, background work, waiting and stopped apart (' + cases.length + ' cases)');
+    if (!wrong.length) ok('activityOf tells working, background work, waiting and stopped apart, by claude agents while the window\'s pages are quiet (' + cases.length + ' cases)');
     else bad('activityOf: ' + wrong.map(([inp, want, why]) => `${why}: got ${act.activityOf(inp)}, want ${want}`).join('; '));
+    const T0q = 1e12, quiet = (pageAt, agentsAt) => act.pagesSilent({ pageAt, agentsAt, now: T0q, quietMs: 300000, trustMs: 60000 });
+    const quietCases = [quiet(T0q - 301000, T0q - 10000), quiet(T0q - 299000, T0q - 10000), quiet(T0q - 301000, T0q - 61000), quiet(T0q - 301000, 0), quiet(0, T0q - 10000)];
+    if (JSON.stringify(quietCases) === '[true,false,false,false,false]') {
+      ok('a window\'s pages count as quiet once none has been heard for the quiet time, while claude agents is fresh, and never before the first is heard');
+    } else bad('pagesSilent: ' + JSON.stringify(quietCases));
     const dots = [['working', false], ['working', true], ['background', false], ['background', true], ['waiting', false],
       ['stopped', false], ['stopped', true]].map(([a, q]) => act.dotOf(a, q));
     if (JSON.stringify(dots) === JSON.stringify(['working', 'working', 'background', 'waiting', 'waiting', '', 'waiting'])) {
