@@ -12319,10 +12319,15 @@ console.log('\nthe Supervisor panel');
           fs.writeFileSync(T(S(4)), user(t0 - 30 * MIN, 'Go on') + reply(t0 - 25 * MIN, 'I will look again in an hour.',
             [{ type: 'tool_use', id: 'toolu_w', name: 'ScheduleWakeup', input: { delaySeconds: 3600, prompt: 'check', reason: 'r' } }]));
           for (const id of [S(2), S(3), S(4), S(5), S(6)]) fs.utimesSync(T(id), new Date(t0 - 25 * MIN), new Date(t0 - 25 * MIN));
-          fs.writeFileSync(T(S(7)), user(t0, 'Use the second grammar\\nand keep the old tests') + reply(t0 + 500, 'Switched to the second grammar.\\n\\nThe tests pass.'));
-          fs.writeFileSync(T(S(8)), user(t0, 'Something unrelated') + reply(t0 + 500, 'Done.'));
-          fs.writeFileSync(T(S(10)), user(t0, 'Keep them') + reply(t0 + 500, 'Kept the old tests.\\nNext I will port the rest.\\nThird line.'));
-          fs.writeFileSync(T(S(11)), user(t0, st.withFrom(S(1), '', 'Rebase on main')) + reply(t0 + 500, 'Rebased.'));
+          for (const id of [S(7), S(8), S(10), S(11)]) fs.writeFileSync(T(id), '');
+          /* The turns the user typed, and one the supervisor's message started, written once the stall notices are in. */
+          const typedTurns = (t1) => {
+            plans[S(7)].brief.statusAt = iso(t1 + 1000);
+            fs.writeFileSync(T(S(7)), user(t1, 'Use the second grammar\\nand keep the old tests') + reply(t1 + 500, 'Switched to the second grammar.\\n\\nThe tests pass.'));
+            fs.writeFileSync(T(S(8)), user(t1, 'Something unrelated') + reply(t1 + 500, 'Done.'));
+            fs.writeFileSync(T(S(10)), user(t1, 'Keep them') + reply(t1 + 500, 'Kept the old tests.\\nNext I will port the rest.\\nThird line.'));
+            fs.writeFileSync(T(S(11)), user(t1, st.withFrom(S(1), '', 'Rebase on main')) + reply(t1 + 500, 'Rebased.'));
+          };
           const names = { [S(2)]: 'Two', [S(3)]: 'Three', [S(4)]: 'Four', [S(5)]: 'Five', [S(6)]: 'Six', [S(7)]: 'Seven', [S(8)]: 'Eight', [S(10)]: 'Ten', [S(11)]: 'Eleven' };
           let busy = new Set();
           const records = () => [{ sessionId: S(1), kind: 'interactive', cwd: '/w/a', name: 'Sup', status: 'idle' }]
@@ -12346,6 +12351,7 @@ console.log('\nthe Supervisor panel');
             out.newTurn = posts.slice(out.first.length);
             busy = new Set([S(7), S(8), S(10), S(11)]);
             await v._pass();
+            typedTurns(Date.now());
             busy = new Set();
             await v._pass();
             await v._notify(Date.now() + STABLE + 48000 + 4 * sv.NOTICE_GAP_MS);

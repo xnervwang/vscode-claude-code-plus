@@ -84,6 +84,9 @@ const STALL_MS = 20 * 60000;
 /* The rows in progress a stall notice names, and how much of the user's words a typed-turn notice quotes. */
 const MAX_STALL_ROWS = 5;
 const MAX_SAID = 200;
+/* A message the user typed in a managed conversation is told of only this long after it, as its turn's end is looked
+   for every WORK_CHECK_MS. */
+const TYPED_RECENT_MS = 30 * 60000;
 /* <plan dir>/windows/<pid>.json: what each window shows (src/window-entries.js). */
 const WINDOWS_DIR = windowEntries.WINDOWS_DIR;
 /* <plan dir>/windows/<pid>.open.json asks window <pid> to show a conversation. Requests older than OPEN_FRESH_MS are
@@ -895,24 +898,6 @@ function create(vscode, deps) {
         .filter((c) => (c.what === 'waiting' && ownerOf(c.id) === steward) || more(c.id) || waited.has(c.id)
           || (c.what === 'done' && starterOf(c.id) === steward));
       const toldNow = toldOf(steward);
-      /* A turn the user started by typing in the conversation itself, not through a supervisor: its lead is told when it
-         has something on that conversation, a row of its own plan naming it or a question of it the user had not
-         answered yet, which the user may just have answered there. */
-      for (const c of changed) {
-        if (c.what !== 'done' || ownerOf(c.id) !== steward || !keys.isClaude(c.id) || starterOf(c.id)) continue;
-        const cur = last.get(c.id);
-        if (!waited.has(c.id) && !(cur && cur.questions) && !(toldNow.asked[c.id] || []).length) continue;
-        const file = deps.transcriptOf(c.id);
-        const typed = relay.typedTurn(file, deps.dir, now);
-        if (!typed || Number(toldNow.typed[c.id]) === typed.at) continue;
-        toldNow.typed[c.id] = typed.at;
-        watch.save(deps.dir, steward, toldNow);
-        const line = (typed.text.split(/\r?\n/).find((l) => l.trim()) || '').replace(/\s+/g, ' ').trim();
-        const brief = cur && cur.brief && cur.brief.at >= typed.at ? cur.brief.status : null;
-        list = list.filter((x) => !(x.id === c.id && x.what === 'done'));
-        list.push({ id: c.id, what: 'typed', said: line.length > MAX_SAID ? line.slice(0, MAX_SAID) + '...' : line,
-          status: brief, reply: brief ? [] : watch.replyStart(file, typed.at) });
-      }
       /* Questions told to this supervisor that the conversation has stopped asking: the user answered them there, or
          the conversation took them back. They stay in the list until a notice names them; that notice records the questions
          still asked. */
@@ -954,6 +939,26 @@ function create(vscode, deps) {
           if (manages.includes(e.session) && ownerOf(e.session) === steward) list.push({ id: e.session, what: 'stopped', stop: e });
           t.stoppedAt = Math.max(t.stoppedAt, e.at);
         }
+        /* A turn the user started by typing in the conversation itself, not through a supervisor, once it is over: its
+           lead is told when it has something on that conversation, a row of its own plan naming it or a question of it
+           the user had not answered yet, which the user may just have answered there. Each message the user typed is
+           looked at once, and only within TYPED_RECENT_MS, so that a window that starts does not report old turns. */
+        for (const id of manages) {
+          const cur = last.get(id);
+          if (!keys.isClaude(id) || ownerOf(id) !== steward || !cur || !STOPPED.has(after.get(id))) continue;
+          if (!waited.has(id) && !cur.questions && !(t.asked[id] || []).length) continue;
+          const file = deps.transcriptOf(id), at = userAt(file);
+          if (!at || at <= (Number(t.typed[id]) || 0) || now - at > TYPED_RECENT_MS) continue;
+          t.typed[id] = at;
+          const typed = relay.typedTurn(file, deps.dir, now);
+          if (!typed || typed.at !== at) continue;
+          const line = (typed.text.split(/\r?\n/).find((l) => l.trim()) || '').replace(/\s+/g, ' ').trim();
+          const brief = cur.brief && cur.brief.at >= typed.at ? cur.brief.status : null;
+          list = list.filter((x) => !(x.id === id && x.what === 'done'));
+          list.push({ id, what: 'typed', said: line.length > MAX_SAID ? line.slice(0, MAX_SAID) + '...' : line,
+            status: brief, reply: brief ? [] : watch.replyStart(file, typed.at) });
+        }
+        for (const id of Object.keys(t.typed)) if (!manages.includes(id)) delete t.typed[id];
         /* Conversations stopped for STALL_MS with rows in progress, told once for each turn that ended so. */
         const stalled = {};
         for (const id of manages) {

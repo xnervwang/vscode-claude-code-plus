@@ -4384,7 +4384,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           const sentCount = (words) => { try { return fs.readFileSync(transcriptOf(target), 'utf8').split('\n').filter((l) => l.includes('"type":"user"') && l.includes(JSON.stringify(words).slice(1, -1))).length; } catch (_) { return 0; } };
           const busyFrame = await conversation(target, 30000);
           const keptWords = 'Then write the summary into notes.txt.';
-          const busy = busyFrame ? busyFrame.evaluate(() => { const end = Date.now() + 13000; while (Date.now() < end) { /* busy */ } return true; }).catch(() => false) : null;
+          const busy = busyFrame ? busyFrame.evaluate(() => { const end = Date.now() + 25000; while (Date.now() < end) { /* busy */ } return true; }).catch(() => false) : null;
           const keptSaid = busy ? await act([target.id], keptWords) : '';
           await busy;
           const keptIn = /^Not sent: the panel showing it did not answer within 10 seconds, .* so nothing was typed\. Claude Code Plus has queued the message: /.test(keptSaid)
@@ -4400,7 +4400,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             const supPlan = path.join(dataDir, front.id + '.json');
             const hadPlan = fs.existsSync(supPlan) ? fs.readFileSync(supPlan, 'utf8') : null;
             fs.mkdirSync(dataDir, { recursive: true });
-            fs.writeFileSync(supPlan, JSON.stringify({ nodes: [{ title: `Wait for "${target.title}" to finish the summary`, state: 'waiting', waitingOn: 'session' }] }));
+            fs.writeFileSync(supPlan, JSON.stringify({ nodes: [{ title: `Wait for "${target.title}" (${target.id}) to finish the summary`, state: 'waiting', waitingOn: 'session' }] }));
             const typedWords = 'Use the shorter name for the summary file.';
             const typedNotice = () => {
               try {
