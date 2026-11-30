@@ -1760,14 +1760,21 @@ function start(context, log, renamed, handing = false) {
    * showed a wait the user has since answered.
    */
   const hostStates = () => gone.over(liveStates);
+  /* While this window's pages are quiet, the host's states stay as they were when the pages stopped, and a turn that
+     ends meanwhile would never be seen here, by the dots or by a supervisor's notices; `claude agents` decides then. */
+  const silent = () => {
+    const a = claude.agentsNow();
+    return activity.pagesSilent({ pageAt, agentsAt: a.records ? a.at : 0, quietMs: duplicates.NO_PAGE_MS, trustMs: AGENTS_TRUST_MS });
+  };
   const activityFor = (id, host = hostStates().get(id) || '') =>
-    activity.activityOf({ host, turn: turns.get(id), bg: bgWorking.has(id), agent: agentOf(id) });
+    activity.activityOf({ host, turn: turns.get(id), bg: bgWorking.has(id), agent: agentOf(id), silent: silent() });
   /* For the window test only: what a conversation's activity here is made of. */
   if (process.env.CLAUDE_CODE_PLUS_UI_CONTROL) {
     globalThis.__cceActivityParts = (id) => {
       const a = claude.agentsNow(), agent = agentOf(id);
       return { activity: activityFor(id), live: liveStates.get(id) || '', host: hostStates().get(id) || '', turn: turns.get(id),
-        bg: bgWorking.has(id), agent: agent && { busy: agent.busy, waitingFor: agent.waitingFor }, listAge: a.at > 0 ? Date.now() - a.at : null };
+        bg: bgWorking.has(id), agent: agent && { busy: agent.busy, waitingFor: agent.waitingFor }, listAge: a.at > 0 ? Date.now() - a.at : null,
+        silent: silent() };
     };
     context.subscriptions.push({ dispose: () => { delete globalThis.__cceActivityParts; } });
   }

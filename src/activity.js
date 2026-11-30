@@ -41,14 +41,29 @@ const MAX_BACK = 16 * 1024 * 1024;
  * while the host still has it running, so a panel that went away mid-turn leaves nothing behind. Its report of
  * background tasks counts whenever the host has the conversation: Claude Code reports a conversation whose only work is
  * a command put in the background as idle, and src/background.js finds that command only on its next scan.
+ *
+ * silent: this window's pages have gone quiet (pagesSilent). The host's state and the panel's last report are then the
+ * ones from before the page stopped, so `claude agents` decides, as for a conversation no panel here shows.
  */
-function activityOf({ host = '', turn = null, bg = false, agent = null } = {}) {
+function activityOf({ host = '', turn = null, bg = false, agent = null, silent = false } = {}) {
+  if (silent) { host = ''; turn = null; }
   if (host === 'waiting' || (!host && agent && agent.waitingFor)) return 'waiting';
   const told = !!turn && typeof turn.busy === 'boolean';
   const busy = host ? host === 'running' && (told ? turn.busy : !bg) : !!(agent && agent.busy);
   if (busy) return 'working';
   if (bg || host === 'running' || (host && told && turn.bg === true)) return 'background';
   return 'stopped';
+}
+
+/*
+ * Whether this window's pages have gone quiet: the page of each Claude Code panel messages the host every minute
+ * (src/page/99-sweep.js), even while its window is hidden, and none has for `quietMs` since `pageAt`, the last time one
+ * did. That happens when the computer showing the window sleeps or loses its connection, while the extension host and
+ * the conversations it runs go on. It counts only while `claude agents` was read within `trustMs` (`agentsAt`), as it
+ * then stands in for the host. A window that has not heard from a page yet is not quiet.
+ */
+function pagesSilent({ pageAt = 0, agentsAt = 0, now = Date.now(), quietMs, trustMs } = {}) {
+  return pageAt > 0 && now - pageAt > quietMs && agentsAt > 0 && now - agentsAt <= trustMs;
 }
 
 /*
@@ -200,4 +215,4 @@ function lastUserReader({ fsx = fs } = {}) {
   };
 }
 
-module.exports = { STABLE_MS, activityOf, dotOf, turnTracker, marksUnread, freshQuestion, typedAt, scanLines, lastUserReader, TAIL_BYTES, MAX_BACK };
+module.exports = { STABLE_MS, activityOf, pagesSilent, dotOf, turnTracker, marksUnread, freshQuestion, typedAt, scanLines, lastUserReader, TAIL_BYTES, MAX_BACK };
