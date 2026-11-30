@@ -4381,14 +4381,17 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
              panel's answers are kept from this window while the supervisor sends it, for longer than the 10 seconds the
              window waits. The window keeps the message, the script says so, and the message is typed once, as it was,
              after the panel's answers come through again (CLAUDE_CODE_PLUS_QUEUE_RETRY_MS, test/vscode/lib/window.js, sets
-             how soon it is tried again). */
+             how soon it is tried again). The window is first told that the panel types only on its go, as the panel
+             says when its page loads (src/page/91-answer.js): a panel that does not wait for it types the message, and the
+             window finds it in the transcript. */
           const sentCount = (words) => { try { return fs.readFileSync(transcriptOf(target), 'utf8').split('\n').filter((l) => l.includes('"type":"user"') && l.includes(JSON.stringify(words).slice(1, -1))).length; } catch (_) { return 0; } };
           const keptWords = 'Then write the summary into notes.txt.';
           const muted = await call(`const prev = globalThis.__cceAnswerHook;
             if (typeof prev !== 'function') return false;
+            prev('cce-answers-ready', false, 'confirms', arg);
             globalThis.__cceTestAnswerHook = prev;
             globalThis.__cceAnswerHook = (key, sent, reason, detail) => (key === 'cce-answers-ready' ? prev(key, sent, reason, detail) : undefined);
-            return true;`);
+            return true;`, target.id);
           let keptSaid = '';
           try { keptSaid = muted ? await act([target.id], keptWords) : ''; } finally {
             await call('if (globalThis.__cceTestAnswerHook) { globalThis.__cceAnswerHook = globalThis.__cceTestAnswerHook; delete globalThis.__cceTestAnswerHook; } return true;');
