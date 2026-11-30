@@ -74,4 +74,4 @@ In a running conversation, a mode change applies from the next message to work p
 
 - Everything Claude Code Plus and Agent Plus draw in VS Code.
 - An answer you give in Agent Plus's Answer view is sent to the conversation as your message, as if you had typed it there.
-- The context meter's breakdown shows, for the conversation in front, how many times the work plan was added since the last compaction (or since the conversation began, when it has not been compacted), about how many tokens that came to (its characters divided by 4), and what share of the whole context window that is.
+- The context meter's breakdown appears when you hover over the meter and shows how many times the work plan was added to the conversation you're viewing, about how many tokens those copies used (one token per 4 characters), and what share of the whole context window those tokens represent. The figures cover the period since the last compaction, or the whole conversation if it hasn't been compacted.

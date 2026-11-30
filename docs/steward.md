@@ -86,7 +86,7 @@ The moved conversations leave the earlier supervisor's list. If "All, including 
 
 On each turn, Claude Code Plus gives a managed conversation the title and session ID of each supervisor watching it. The conversation leaves its questions for you in its work plan without messaging a supervisor, and a supervisor passes them to you word for word.
 
-Claude Code Plus sends a notice when a managed conversation needs you, including when it adds a question for you to its work plan during a turn. If several supervisors watch it, only one gets the question from the conversation's plan or the item waiting for your response, such as a permission prompt: the conversation's lead supervisor. If another supervisor gets a notice about that conversation for a different reason, it also learns which supervisor is handling the question or prompt.
+Claude Code Plus sends a notice when a managed conversation needs you, including when it adds a question for you to its work plan during a turn. If several supervisors watch the conversation, only its lead supervisor receives the question from its work plan or the item waiting for your response, such as a permission prompt. If another supervisor gets a notice about that conversation for a different reason, it also learns which supervisor is handling the question or prompt.
 
 For a conversation waiting on a permission prompt, the supervisor is told which command it is for, and each question is passed to the supervisor once.
 
@@ -102,11 +102,15 @@ If you typed a message directly in a managed Claude Code conversation within the
 
 When a managed conversation has been stopped for 20 minutes, its lead supervisor gets a notice if it still has work plan rows in progress, no question for you, no background work and no alarm of its own. The notice names up to five rows in progress and says when the conversation stopped. Claude Code Plus sends it once per such stop.
 
+#### A wait nothing watches
+
 When a managed Claude Code conversation has been stopped for 30 minutes, its lead supervisor gets a notice if a work plan row is marked as waiting on a build, a person other than you, or something else outside the conversation and nothing running on the conversation's behalf watches that wait: no background command, `claude --bg` or `claude -p` job, helper (subagent), scheduled prompt or alarm. The notice gives the row's number, title and note and says what the row is waiting on.
 
-The supervisor's skill tells it to leave the row alone if it waits for a person to act; otherwise, it asks the conversation to start one background command that exits when the wait is over so its exit wakes the conversation, or to check once if no command can tell.
+The supervisor's skill tells it to leave the row alone if it waits for a person to act, such as when it needs your approval or a colleague's reply. Otherwise, the supervisor asks the conversation to start one background command that wakes the conversation by exiting when the wait ends, or to check once now if no command can detect when the wait ends.
 
-While the wait continues and nothing watches it, the lead gets one reminder each at 1, 2 and 4 hours after the first notice, each time only once the conversation has been stopped for 30 minutes; the 4-hour notice says it is the last one about that row. Conversation turns between notices do not restart the clock; it stops when the row stops waiting on something outside the conversation or the conversation starts watching the wait, and a later outside wait on the same row starts a new clock.
+While the row still waits on something outside the conversation and nothing watches that wait, reminders for the lead supervisor come due 1, 2 and 4 hours after the first notice; if the conversation hasn't been stopped for at least 30 minutes when a reminder comes due, the supervisor gets it once the conversation has been stopped for 30 minutes. The 4-hour reminder says it is the last notice about that row.
+
+The conversation's turns between notices do not reset the reminder schedule. Reminders stop when the row no longer waits on something outside the conversation or something starts watching the wait on the conversation's behalf; a later outside wait on the same row gets a new first notice and its own reminder schedule.
 
 #### Quiet replies
 

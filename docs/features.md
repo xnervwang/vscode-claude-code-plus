@@ -52,7 +52,7 @@ Click "to decide" to open Agent Plus's "Answer" view at the first waiting questi
 
 ### A title of its own
 
-A conversation no supervisor manages is reminded to look at its title after a compaction, and when its plan gains a top-level row a day or more after its last rename; a supervisor renames the ones it manages. The VS Code window showing the conversation checks that its transcript has the command and renames it through its panel, and the script prints whether it was renamed.
+If your conversation has no supervisor, the work plan plugin's hook reminds it to review its title the first time the hook adds the plan after a compaction and the first time a new top-level row appears when the title is due for review (at least a day since the last rename, or no rename yet). A supervisor renames the conversations it manages, so they get no reminder. The VS Code window showing the conversation checks that its transcript has the command and renames it through its panel, and the script prints whether it was renamed.
 
 A title is at most 32 wide, where a Chinese, Japanese or Korean character counts 2. Claude Code Plus records who gave each conversation its title beside its plan. A conversation running in a terminal or as a `claude --bg` job is refused, since its process would write the old title back.
 
