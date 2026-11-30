@@ -672,7 +672,7 @@ const MAP_SCHEDULES = [
   { id: 'd5e6f7a8', prompt: 'Summarise yesterday\'s merged pull requests for the stand-up.' },
 ];
 /*
- * When the two prompts fire, chosen from the clock so that neither comes due while the steps run: Claude Code fires a
+ * The two prompts' times are chosen from the clock so that neither comes due while the steps run: Claude Code fires a
  * due prompt of the folder itself, in a conversation of its own choosing, which would change the cards and that
  * conversation. Cron fields are in the machine's local time, as Claude Code reads them. The 20-minute prompt last fired
  * 7 minutes ago, in the slot at the start of that minute, so its next slot is 12 to 13 minutes away; the daily one fires
@@ -730,7 +730,7 @@ async function openCard(d, frame, re) {
 }
 /* Starts `argv` with setsid in conversation `sid`'s name, as a command it left running detached (Linux only). It runs
    under `timeout`, which counts as a shell, since the demo transcript has no command from the last half hour that
-   names the program (src/detached-origin.js); the card is titled by the command timeout runs. */
+   names the program (src/detached-origin.js). */
 function detachFor(d, sid, argv) {
   const env = Object.assign(require('./lib/env').cleanEnv(path.dirname(d.profile.home)), { CLAUDE_CODE_SESSION_ID: sid });
   require('child_process').spawnSync('sh', ['-c', 'setsid timeout 3600 "$@" < /dev/null > /dev/null 2>&1 &', 'sh', ...argv], { env, cwd: d.profile.folder, stdio: 'ignore' });

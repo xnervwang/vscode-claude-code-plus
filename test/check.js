@@ -1688,7 +1688,8 @@ console.log('\nreply efforts');
     } else bad(`replies left on the page while most were folded away, once all are back: ${JSON.stringify(fb)}`);
     /* Claude Code sends a message of its own when a background command ends or a scheduled prompt comes due, and draws no
        user box for it. The reply to it is timed from that message, not from the message typed five minutes before; a
-       message of another origin with no box is no turn start, and its reply is timed from the one typed. */
+       message of another origin that has no box does not start a turn, and its reply is timed from the message
+       typed. */
     const noticeLabel = (kind) => {
       const n = harness.run(browser, { turns: 6, focus: false, subagent: false, listMessages: true, notice: kind });
       return n.error ? 'error: ' + n.error : plain(n.noticeLabel);
@@ -8962,7 +8963,7 @@ console.log('\na conversation asking for a title of its own');
   fs.writeFileSync(file, [call('asked', `python3 /p/hooks/retitle.py --asked <<'EOF'\nAsked for\nEOF`, NOW - 2000),
     call('suggest', `python3 /p/hooks/retitle.py --suggest <<'EOF'\nOnly suggested\nwhy\nEOF`, NOW - 1000)].join('\n') + '\n');
   eq([rt.ranRetitle(file, 'Asked for', { now: NOW }), rt.ranRetitle(file, 'Only suggested', { now: NOW })], ['asked', ''],
-    'a call of retitle.py --asked counts for a request, and one of retitle.py --suggest does not, since it asks for no rename');
+    'a call of retitle.py --asked counts for a request, and one of retitle.py --suggest does not');
   fs.rmSync(dir, { recursive: true, force: true });
 
   /* In a child process: the host answers asynchronously and this script ends synchronously. */
@@ -12046,7 +12047,7 @@ console.log('\nthe Supervisor panel');
             && res[S(5)] && res[S(5)][2] && res[S(5)][2].at === asked && res[S(5)][2].text === 'Rename that one to User asked' && res[S(2)] && res[S(2)][2] === null
             && !res[OK]) {
           ok('a supervisor\'s rename is refused when the title is too wide or the user named the conversation, and made for a title the user gave when --said-at names the user\'s own message; '
-            + 'its answer gives that message\'s time and words and says who asked, and a rename of another agent\'s conversation goes to Agent Plus, whose answer comes later as Agent Plus gives it');
+            + 'its answer gives that message\'s time and words and says who asked, and a rename of another agent\'s conversation goes to Agent Plus, which answers later');
         } else bad(`supervisor renames against the title record gave ${JSON.stringify(named)}`);
         const vc = named.viaCore || [];
         if (vc[0] && vc[0].outcome === 'refused' && vc[0].reason === named.update && vc[1] && vc[1].outcome === 'submitted'
@@ -16087,7 +16088,8 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
       + 'and nothing but thinking besides; the messages are peeked at, so asking from a signal effect does not make it depend on them');
   }
 
-  /* The panel's report carries that, and its own marking of a turn that ends out of sight leaves a quiet one alone. */
+  /* The panel's state report says whether the turn ended quietly, and the panel does not mark a quiet turn that ends
+     out of sight as unread. */
   {
     const qr = applyEdits(report, [wedit('panel state says whether a turn runs')]);
     const quietOf = (answer) => {

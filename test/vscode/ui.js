@@ -2313,7 +2313,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           return fs.readFileSync(`/proc/${x}/cmdline`, 'utf8').includes('idle-helper.pl') && fs.readFileSync(`/proc/${x}/environ`, 'utf8').split('\0').includes(foreignMark);
         } catch (_) { return false; }
       }).map(Number);
-      // A script whose name no command of the fake model contains, left by setsid from a shell that exits at once.
+      // A script left by setsid from a shell that exits at once; no command of the fake model contains its name.
       const helper = path.join(profile.folder, 'idle-helper.pl');
       fs.writeFileSync(helper, 'sleep 600;\n');
       const started = require('child_process').spawnSync('sh', ['-c', 'setsid perl "$0" < /dev/null > /dev/null 2>&1 &', helper],
@@ -2359,7 +2359,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       }, 60000, 1000);
       check(!!cleared, 'and once that turn is answered, the dot goes', { status: status(), dots: await dotsOn(t.label) });
       check(foreignPids().length === 1 && !model.seen.slice(before).some((x) => /idle-helper/.test(x.ask || '')),
-        'the program no command named still runs, and was neither counted nor reported', foreignPids());
+        'that program still runs, and was neither counted nor reported', foreignPids());
       for (const pid of foreignPids()) { try { process.kill(pid, 'SIGTERM'); } catch (_) { /* gone */ } }
       try { fs.rmSync(helper, { force: true }); } catch (_) { /* still running */ }
     });
@@ -4439,7 +4439,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           const again = /^Renamed\./.test(renamed) ? await act(['--rename', target.id], 'Renamed twice in a day') : '';
           check(!!record && record.by === 'supervisor' && record.steward === front.id && record.title === title
             && /^Not done: .*once a day/.test(again),
-          'the title is recorded as the supervisor\'s, and a second rename by it the same day is refused', { record, again });
+          'the title is recorded as the supervisor\'s, and its second rename the same day is refused', { record, again });
           const suggested = /^Renamed\./.test(renamed) ? await act(['--suggest-title', target.id], 'Supervisor test title\nIt names the work better') : '';
           check(/is recorded as a suggestion for /.test(suggested) && fs.readFileSync(transcriptOf(target), 'utf8').indexOf('"customTitle":"Supervisor test title"') < 0,
             'a title the supervisor may not give yet is only recorded as a suggestion to put to the user', { suggested });
