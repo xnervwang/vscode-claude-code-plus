@@ -9571,9 +9571,13 @@ console.log('\nconversations whose background sessions are busy');
         const plans = fs.mkdtempSync(path.join(require('os').tmpdir(), 'cce-share-'));
         const sessions = path.join(plans, 'sessions');
         fs.writeFileSync(path.join(plans, bg.SNAPSHOT_FILE), JSON.stringify({ at: Date.now(), shells: ['ffffffff-0000-4000-8000-000000000009'], launchers: [],
-          jobs: [{ session: 'ffffffff-0000-4000-8000-000000000009', pid: 42, start: '7', startedAt: null, kind: 'leader', command: 'python3 job.py' }], workers: [] }));
+          jobs: [{ session: 'ffffffff-0000-4000-8000-000000000009', pid: 42, start: '7', startedAt: null, kind: 'leader', command: 'python3 job.py' }], workers: [], checked: [] }));
         const shared = await bg.workingNow({ dir: plans, sessions });
         const sharedJobs = bg.jobsNow();
+        // A file from the build before jobs were judged, whose jobs may not be their conversation's work.
+        fs.writeFileSync(path.join(plans, bg.SNAPSHOT_FILE), JSON.stringify({ at: Date.now(), shells: ['ffffffff-0000-4000-8000-000000000006'], launchers: [],
+          jobs: [], workers: [] }));
+        const noChecked = await bg.workingNow({ dir: plans, sessions });
         // A file from the build before workers were looked for, which cannot say whether a job holds one.
         fs.writeFileSync(path.join(plans, bg.SNAPSHOT_FILE), JSON.stringify({ at: Date.now(), shells: ['ffffffff-0000-4000-8000-000000000007'], launchers: [],
           jobs: [] }));
@@ -9590,7 +9594,7 @@ console.log('\nconversations whose background sessions are busy');
         process.stdout.write(JSON.stringify({ reread, second: [...second.shells].sort(), third: [...third.shells].sort(),
           shared: [...shared], sharedJobs: sharedJobs.map((j) => j.pid), noJobs: noJobs.has('ffffffff-0000-4000-8000-000000000008'),
           older: older.has('ffffffff-0000-4000-8000-000000000008'), fresh: fresh.has('ffffffff-0000-4000-8000-000000000009'),
-          noWorkers: noWorkers.has('ffffffff-0000-4000-8000-000000000007'),
+          noWorkers: noWorkers.has('ffffffff-0000-4000-8000-000000000007'), noChecked: noChecked.has('ffffffff-0000-4000-8000-000000000006'),
           rewrittenAge: Date.now() - rewritten.at, rewrittenJobs: Array.isArray(rewritten.jobs), rewrittenWorkers: Array.isArray(rewritten.workers) }));
       })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack })));`], { encoding: 'utf8', timeout: 60000 }));
     if (cachedRun.reread === 0 && JSON.stringify(cachedRun.second) === JSON.stringify([S(1), S(2), S(4), S(5)])
@@ -9598,9 +9602,9 @@ console.log('\nconversations whose background sessions are busy');
       ok('a process\'s environment is read on the first snapshot only, and again when its pid is reused');
     } else bad(`reading environments again: ${JSON.stringify(cachedRun)}`);
     if (JSON.stringify(cachedRun.shared) === JSON.stringify(['ffffffff-0000-4000-8000-000000000009']) && JSON.stringify(cachedRun.sharedJobs) === '[42]'
-        && cachedRun.fresh === false && cachedRun.noJobs === false && cachedRun.older === false && cachedRun.noWorkers === false
+        && cachedRun.fresh === false && cachedRun.noJobs === false && cachedRun.older === false && cachedRun.noWorkers === false && cachedRun.noChecked === false
         && cachedRun.rewrittenAge >= 0 && cachedRun.rewrittenAge < 30000 && cachedRun.rewrittenJobs && cachedRun.rewrittenWorkers) {
-      ok('a /proc snapshot under 9 s old from another window is reused with its jobs; one without jobs or workers, from an earlier build, or an older one, is replaced with a new reading');
+      ok('a /proc snapshot under 9 s old from another window is reused with its jobs; one without jobs, workers or verdicts, from an earlier build, or an older one, is replaced with a new reading');
     } else bad(`the shared /proc snapshot: ${JSON.stringify(cachedRun)}`);
     /* Which stat files each snapshot reads. The first snapshot and every sixth after it read all of them; the others
        read only new processes, those whose parent is gone, and those counted as running shells. */
@@ -19062,6 +19066,12 @@ const repo = path.join(__dirname, '..');
       de.update({ dir, jobs: [Object.assign(job(30, 'python3 job.py'), { ran: false }), Object.assign(job(31, '/opt/tools/other-uploader'), { ran: true })], now: t0 + 20e3 });
       const stored = de.update({ dir, jobs: [], now: t0 + 30e3, ran: (id, command, at) => de.ranBy(file, command, at) });
       eq(stored.map((e) => e.pid), [31], 'a job\'s end is reported by the verdict stored when it was first seen');
+      // Counted while its transcript could not be read yet, judged not the conversation's work on a later scan.
+      de.update({ dir, jobs: [job(32, '/opt/w/widget __serve')], now: t0 + 40e3 });
+      const judgedLater = de.update({ dir, jobs: [], foreign: [job(32, '/opt/w/widget __serve')], now: t0 + 50e3, ran: () => true });
+      const after = de.update({ dir, jobs: [], now: t0 + 60e3, ran: () => true });
+      eq([judgedLater.length, after.length, fs.readdirSync(path.join(dir, de.GONE_DIR)).some((n) => n.includes('.32-'))], [0, 0, false],
+        'a job judged not the conversation\'s work after it was first counted is not reported as ended, then or later');
       // A command from long ago, before more than 2 MB of later lines, still counts when it falls in the half hour.
       const long = path.join(dir, 'long.jsonl');
       const filler = callAt('echo ' + 'x'.repeat(1000), at + 120e3);

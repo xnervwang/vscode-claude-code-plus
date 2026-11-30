@@ -1693,7 +1693,7 @@ function start(context, log, renamed, handing = false) {
       const off = switchedOff();
       const listed = JSON.stringify([off.includes('detachedCommands') ? null : jobs, off.includes('backgroundSessions') ? null : background.workersNow()]);
       if (listed !== detachedListed) { detachedListed = listed; writeLiveNow(); }
-      try { detachedEnds.update({ dir: planDir(), jobs, claim: on, ran: (id, command, at) => detachedEnds.ranBy(transcriptNow(id), command, at) }); } catch (e) { log.appendLine('detached commands: ' + ((e && e.message) || e)); }
+      try { detachedEnds.update({ dir: planDir(), jobs, foreign: background.foreignNow() || [], claim: on, ran: (id, command, at) => detachedEnds.ranBy(transcriptNow(id), command, at) }); } catch (e) { log.appendLine('detached commands: ' + ((e && e.message) || e)); }
     }
     try { bgEnds.update({ dir: planDir(), records: background.liveRecords(), claim: on }); }
     catch (e) { log.appendLine('background sessions: ' + ((e && e.message) || e)); }

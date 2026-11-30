@@ -627,8 +627,9 @@ function checkedIn(d) {
   }
   return m;
 }
-/* A window running an earlier build writes no jobs, or no workers; such a file is read again from /proc rather than
-   taken to mean that every job has stopped, or that no job holds a worker. */
+/* A window running an earlier build writes no jobs, no workers, or no verdicts; such a file is read again from /proc
+   rather than taken to mean that every job has stopped, that no job holds a worker, or that every job is the work of
+   the conversation it carries. */
 async function sharedSnapshot(records, opts) {
   if (opts.proc) return settle(await detached.snapshot({ proc: opts.proc, records }), new Map(), opts.transcriptOf);
   const file = path.join(opts.dir || planDir(), SNAPSHOT_FILE), now = Date.now();
@@ -636,7 +637,7 @@ async function sharedSnapshot(records, opts) {
   try {
     d = JSON.parse(fs.readFileSync(file, 'utf8'));
     if (d.at <= now && now - d.at < SHARE_MS && Array.isArray(d.shells) && Array.isArray(d.launchers) && Array.isArray(d.jobs)
-        && Array.isArray(d.workers)) {
+        && Array.isArray(d.workers) && Array.isArray(d.checked)) {
       return { shells: new Set(d.shells), launchers: new Map(d.launchers), jobs: d.jobs, workers: d.workers,
         foreign: Array.isArray(d.foreign) ? d.foreign : [] };
     }

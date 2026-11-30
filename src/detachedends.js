@@ -51,9 +51,11 @@ const ranBy = (file, command, startedAt = 0) => origin.namedBy(file, command, st
 /*
  * `jobs` is every job running now. `claim` is false while the notices are off: nothing is recorded then, so turning them
  * on does not report commands that stopped in the meantime. `ran(session, command, startedAt)` is false for a job the
- * conversation did not start (ranBy); it is asked only about a job seen without a verdict of the scan.
+ * conversation did not start (ranBy); it is asked only about a job seen without a verdict of the scan. `foreign` are
+ * jobs still running that the scan found not to be the conversation's work: one counted before its transcript could be
+ * read and judged since has not ended, and is dropped from the jobs seen without a record.
  */
-function update({ dir, jobs, now = Date.now(), claim = true, ran = () => true }) {
+function update({ dir, jobs, foreign = [], now = Date.now(), claim = true, ran = () => true }) {
   if (!Array.isArray(jobs)) return [];
   const seenFile = path.join(dir, SEEN_FILE);
   const before = readJson(seenFile);
@@ -64,11 +66,13 @@ function update({ dir, jobs, now = Date.now(), claim = true, ran = () => true })
     (cur[j.session] = cur[j.session] || []).push(Object.assign({ pid: j.pid, start: String(j.start), startedAt: j.startedAt || null,
       command: String(j.command || '') }, typeof j.ran === 'boolean' ? { ran: j.ran } : {}));
   }
+  const running = new Set((Array.isArray(foreign) ? foreign : []).filter(validJob).map((j) => `${j.session}:${keyOf(j)}`));
   const recorded = [];
   if (claim) {
     for (const [session, list] of Object.entries(was)) {
       if (!SESSION.test(session) || !Array.isArray(list)) continue;
       const still = new Set((cur[session] || []).map(keyOf));
+      for (const j of list) if (j && running.has(`${session}:${keyOf(j)}`)) still.add(keyOf(j));
       for (const j of list) {
         if (!j || !Number.isInteger(j.pid) || still.has(keyOf(j))) continue;
         if (!(typeof j.ran === 'boolean' ? j.ran : ran(session, String(j.command || ''), j.startedAt || 0))) continue;
