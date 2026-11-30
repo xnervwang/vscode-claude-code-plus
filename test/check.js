@@ -9080,7 +9080,7 @@ console.log('\nwho gave a conversation its title');
   let got = null;
   try { got = JSON.parse(r.stdout); } catch (_) { got = null; }
   if (got && got.out.wide[0] === 'refused' && /40 wide/.test(got.out.wide[1]) && got.out.user[0] === 'refused' && /the user named/.test(got.out.user[1])
-      && got.out.asked[0] === 'done' && got.out.relayed[0] === 'refused' && /from a supervisor/.test(got.out.relayed[1])
+      && got.out.asked[0] === 'done' && got.out.relayed[0] === 'refused' && /typed nothing in this conversation/.test(got.out.relayed[1])
       && got.out.fresh[0] === 'refused' && /once a day/.test(got.out.fresh[1])
       && JSON.stringify(got.renamed) === JSON.stringify([['6e000000-0000-4000-8000-000000000003', 'Port the reader', { by: 'user' }]])) {
     ok('a conversation\'s rename is refused when the title is too wide, when the user named it and the user did not ask, when the message before the call came from a supervisor, '

@@ -38,6 +38,9 @@ const OLD_MS = 10 * 60000;
 /* Bytes read from the end of the transcript to find the call. */
 const TAIL_BYTES = 2 * 1024 * 1024;
 const SCRIPT = 'retitle.py';
+/* Worded as the shared scripts word it (Agent Plus docs/protocol.md). */
+const NOT_ASKED = 'the user typed nothing in this conversation in the 30 minutes before this rename, so it is not one the user asked for; '
+  + 'rename it without asked, or suggest the title in your reply';
 
 /* The title cleaned as the protocol says (Agent Plus's docs/protocol.md, "Retitle requests"). It is not cut: one too
    wide is refused, so the conversation shortens it itself. */
@@ -121,11 +124,10 @@ function create(deps) {
     if (wide) return answer(key, 'refused', wide, '');
     let asked = false;
     if (req.asked === true) {
-      const said = saidBefore(file, call, 0, deps.dir, now());
-      if (said.why) return answer(key, 'refused', `--asked needs the user's own message, typed in this conversation in the last 30 minutes before the call. ${said.why}`, '');
       /* A supervisor's message speaks for the user, but a rename the user asked a supervisor for is the supervisor's to
          make, with steward-relay.py --rename --said-at, where the user's own words are checked. */
-      if (said.text.startsWith(FROM_HEAD)) return answer(key, 'refused', '--asked needs the user\'s own message, and the latest one before the call came from a supervisor', '');
+      const said = saidBefore(file, call, 0, deps.dir, now());
+      if (said.why || said.text.startsWith(FROM_HEAD)) return answer(key, 'refused', NOT_ASKED, '');
       asked = true;
     }
     const no = titleRecord.refusal(deps.titleRecordOf ? deps.titleRecordOf(id) : null, { asked, now: now() });
