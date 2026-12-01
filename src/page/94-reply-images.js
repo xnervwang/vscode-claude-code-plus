@@ -72,11 +72,11 @@
      id to send the image back. The image is drawn again every IMG_SID_WAIT ms until the id arrives, up to IMG_SID_TRIES
      times. */
   var IMG_SID_WAIT = 250, IMG_SID_TRIES = 40, imgNoSid = {};
-  /* A reload also races the host: the page finds its sessionId by walking the panel's own fiber tree, which can be
-     before Claude Code has registered the restored panel, so the host has no panel to send the image to and drops the
-     answer without a word. A request that drew no answer is sent again IMG_RETRY_WAIT ms later, up to IMG_RETRY_MAX
-     times; by then the panel is registered and the retry gets through. Each try uses a fresh id and the host holds no
-     state, so a late answer to a superseded request is ignored - its id is no longer in imgWaiting. */
+  /* A reload also races the host. The page reads its sessionId from the panel's own fiber tree, and can do so before
+     Claude Code has registered the restored panel; the host then has no panel to send the image to and drops the
+     answer. A request with no answer after IMG_RETRY_WAIT ms is sent again, up to IMG_RETRY_MAX times, and by then the
+     panel is registered. Each try uses a new id and the host keeps no state, so an answer to an earlier try finds its
+     id gone from imgWaiting and is ignored. */
   var IMG_RETRY_WAIT = 1800, IMG_RETRY_MAX = 7;
   var imgAsk = function(src, tries){
     var sid = sigValue('sessionId');
@@ -104,9 +104,9 @@
     catch (e) { delete imgWaiting[id]; imgKeep(src, { state: 'error', reason: 'The extension could not be asked for it.' }); }
     return imgFound[src];
   };
-  /* Every image still loading or in error is asked for again, from the start, when the panel comes back into view (its
-     answer may have been lost while it was hidden or just after a reload). The waiting ids are cleared, so a late answer
-     to any of them is ignored and the next render asks afresh. */
+  /* When the panel comes back into view, every image still loading or in error is asked for again with a new count of
+     tries, since its answer may have been lost while the panel was hidden or just after a reload. The waiting ids are
+     cleared, so the next render sends new requests. */
   var imgRetryPending = function(){
     var changed = false;
     for (var i = imgOrder.length - 1; i >= 0; i--) {
