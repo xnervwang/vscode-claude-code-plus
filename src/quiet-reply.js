@@ -3,11 +3,10 @@
 // All rights reserved.
 
 /*
- * Quiet replies, read from a transcript. A reply that is empty, a single dash or [[quiet]], which a supervisor writes
- * for a notice that needed nothing from the user, is hidden on the page (src/page/27-quiet-reply.js, which holds the
- * same pattern), along with the tool calls folded just before it. A turn that ends with one leaves nothing to read, so
- * its reply is not the conversation's last reply: the session list would show it as unread, and Agent Plus would take
- * it for a turn that ran unseen.
+ * Quiet replies, read from a transcript. A reply that is empty, a single dash or [[quiet]] is hidden on the page
+ * (src/page/27-quiet-reply.js, which holds the same pattern), along with the tool calls folded just before it. A turn
+ * that ends with one leaves nothing to read, so its reply is not the conversation's last reply: the session list would
+ * show it as unread, and Agent Plus would take it for a turn that ran unseen.
  */
 'use strict';
 
