@@ -84,9 +84,9 @@ A conversation shows a green ring after its turn ends if it leaves work running.
 
 #### Commands left running outside Claude Code
 
-On Linux, Claude Code Plus also checks `/proc` for commands the conversation left running outside Claude Code. A shell or `timeout` counts as long as it outlives the command that started it, as can happen with `setsid` or `nohup`. Any other program started with `setsid` counts because it leads its own session. For example, `setsid nohup bash -c 'python3 job.py'` leaves `python3` itself as the session leader. Programs that detach without starting their own session do not count, including servers a build leaves running this way.
+On Linux, Claude Code Plus also checks `/proc` for commands the conversation left running outside Claude Code. A shell or `timeout` counts as long as it outlives the command that started it, as can happen with `setsid` or `nohup`. Any other program started with `setsid` can count because it leads its own session. For example, `setsid nohup bash -c 'python3 job.py'` leaves `python3` itself as the session leader. Programs that detach without starting their own session do not count, including servers a build leaves running this way.
 
-Such a session leader counts only if one of the conversation's commands from the half hour before it started names the program, and not if the program's arguments include a subcommand that starts with `__`. These two rules leave out services a tool starts for itself and shares with other conversations.
+Such a session leader counts only if one of the conversation's commands from the half hour before it started names the program (in that example `job.py`, not `python3`), and not if the program's arguments include a subcommand that starts with `__`. These two rules leave out services a tool starts for itself and shares with other conversations.
 
 Use the Agents button in the footer of Claude Code's panel to open the agent map. It lists each command that counts, with its PID and start time. Hover over a command to see its command line. In All features token mode, Claude Code Plus notifies the conversation that started the command when it stops, but cannot report its exit code. Custom mode sends the same notices while `claudeCodePlus.detachedEndNotices` is on.
 
