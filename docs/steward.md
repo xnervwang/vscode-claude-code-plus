@@ -50,7 +50,9 @@ With `claudeCodePlus.supervisorBadgeLanguage` at its default of `auto`, the badg
 
 ### Renaming, closing and opening conversations
 
-You can ask the supervisor to rename or close a conversation it manages. It renames each conversation on its own at most once a day and never replaces a title you gave unless you ask; when either rule stops a rename, it suggests the new title to you. You can also ask it to start a new conversation in a project open in a VS Code window, with the first message you want it to get. It tells you if no such window is open. The first message in the new conversation counts as your own, and the supervisor then manages it.
+You can ask the supervisor to rename or close a conversation it manages. It renames each conversation on its own at most once a day and never replaces a title you gave unless you ask; when either rule stops a rename, it suggests the new title to you.
+
+You can also ask it to start a new conversation in a project open in a VS Code window, with the first message you want it to get. It tells you if no such window is open. The first message in the new conversation counts as your own, and the supervisor then manages it.
 
 Closing a conversation closes its editor tab without deleting anything, and you can reopen it from the session list. If the conversation is working, waiting for an answer, or running background work, the supervisor asks you again and closes it only if you agree.
 
