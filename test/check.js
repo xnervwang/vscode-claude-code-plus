@@ -16873,8 +16873,9 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
             && /if \(reply > 0\) out\.lastReplyAt = reply;/.test(srcText) && /replyAt: readTitles\.replyAt,/.test(extText2)) {
           ok('each conversation the source lists carries lastReplyAt, and a rename or a hook\'s text written later leaves it as it was');
         } else bad(`lastReplyAt: ${JSON.stringify(got)}`);
-        /* Turns that end with a quiet reply leave the last reply where it was, the tool calls folded before one included;
-           the session list reads the same time, and the page and the extension test replies with the same pattern. */
+        /* Turns that end with a quiet reply leave the last reply where it was, along with the tool calls folded before
+           such a reply; the session list reads the same time, and the page and the extension test replies with the same
+           pattern. */
         const at = (m) => `2026-11-22T11:${String(m).padStart(2, '0')}:00.000Z`;
         const said = (m, content) => ({ type: 'user', timestamp: at(m), message: { content } });
         const reply = (m, ...content) => ({ type: 'assistant', timestamp: at(m), message: { content } });

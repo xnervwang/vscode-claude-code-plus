@@ -1716,8 +1716,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       await shot('tab-dot-read');
 
       /* A reply that is only [[quiet]], a dash or empty, which a supervisor writes when a notice needed nothing from
-         the user, is hidden on the page (src/page/99-sweep.js). A turn that ends with one out of sight leaves
-         nothing to read: neither the tab nor the session list marks it unread, and Agent Plus sends no notice. */
+         the user, is hidden on the page (src/page/99-sweep.js). A turn that ends with such a reply out of sight
+         leaves nothing to read: neither the tab nor the session list marks it unread, and Agent Plus sends no notice. */
       {
         const quietTurns = model.turns(), quietBefore = model.seen.length;
         const hushed = () => conv.evaluate(() => document.querySelectorAll('[data-cce-quiet-msg="reply"]').length).catch(() => -1);
