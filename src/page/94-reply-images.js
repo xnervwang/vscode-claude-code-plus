@@ -62,12 +62,23 @@
         : { state: 'error', reason: typeof m.reason === 'string' && m.reason ? m.reason : 'The image could not be read.' });
       imgRedraw();
     });
+    try {
+      if (typeof document !== 'undefined' && document && typeof document.addEventListener === 'function') {
+        document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') imgRetryPending(); });
+      }
+    } catch (e) {}
   };
   /* After a reload the panel draws the replies before it knows which conversation they belong to, and the host needs that
      id to send the image back. The image is drawn again every IMG_SID_WAIT ms until the id arrives, up to IMG_SID_TRIES
      times. */
   var IMG_SID_WAIT = 250, IMG_SID_TRIES = 40, imgNoSid = {};
-  var imgAsk = function(src){
+  /* A reload also races the host: the page finds its sessionId by walking the panel's own fiber tree, which can be
+     before Claude Code has registered the restored panel, so the host has no panel to send the image to and drops the
+     answer without a word. A request that drew no answer is sent again IMG_RETRY_WAIT ms later, up to IMG_RETRY_MAX
+     times; by then the panel is registered and the retry gets through. Each try uses a fresh id and the host holds no
+     state, so a late answer to a superseded request is ignored - its id is no longer in imgWaiting. */
+  var IMG_RETRY_WAIT = 1800, IMG_RETRY_MAX = 7;
+  var imgAsk = function(src, tries){
     var sid = sigValue('sessionId');
     if (!sid) {
       imgNoSid[src] = (imgNoSid[src] || 0) + 1;
@@ -80,10 +91,32 @@
     var id = 'img' + (++imgSeq);
     imgWaiting[id] = src;
     imgKeep(src, { state: 'loading' });
-    try { acquireVsCodeApi().postMessage({ type: 'cce_image', id: id, src: src, sessionId: sid }); }
+    var n = tries || 0;
+    try {
+      acquireVsCodeApi().postMessage({ type: 'cce_image', id: id, src: src, sessionId: sid });
+      setTimeout(function(){
+        if (imgWaiting[id] !== src) return;
+        delete imgWaiting[id];
+        if (n + 1 >= IMG_RETRY_MAX) { imgKeep(src, { state: 'error', reason: 'The image did not load. Reopen the conversation to show it.' }); imgRedraw(); return; }
+        imgAsk(src, n + 1);
+      }, IMG_RETRY_WAIT);
+    }
     catch (e) { delete imgWaiting[id]; imgKeep(src, { state: 'error', reason: 'The extension could not be asked for it.' }); }
     return imgFound[src];
   };
+  /* Every image still loading or in error is asked for again, from the start, when the panel comes back into view (its
+     answer may have been lost while it was hidden or just after a reload). The waiting ids are cleared, so a late answer
+     to any of them is ignored and the next render asks afresh. */
+  var imgRetryPending = function(){
+    var changed = false;
+    for (var i = imgOrder.length - 1; i >= 0; i--) {
+      var src = imgOrder[i], got = imgFound[src];
+      if (got && (got.state === 'loading' || got.state === 'error')) { delete imgFound[src]; imgOrder.splice(i, 1); changed = true; }
+    }
+    for (var id in imgWaiting) if (Object.prototype.hasOwnProperty.call(imgWaiting, id)) delete imgWaiting[id];
+    if (changed) imgRedraw();
+  };
+  window.__cceImagesRetry = imgRetryPending;
   /* Clicking a scaled-down image shows it over the conversation, as large as the panel allows, until another click or
      Escape. That Escape never reaches the panel, where it would stop the running turn. */
   var IMG_VIEW = null;

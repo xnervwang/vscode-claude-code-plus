@@ -3019,6 +3019,39 @@ console.log('\nimages in replies, the page');
     never.posted.length, JSON.stringify(gaveUp).includes('no conversation yet')],
     ['span', true, 1, true, 1, 'abcdef01-0000-4000-8000-000000000010', 0, true],
     'an image drawn before the panel has its conversation waits and is asked for once the conversation is known, and gives up after about ten seconds');
+  /* After a reload the host can drop the first answer (its panel is not registered yet); a request that draws none is
+     sent again, the retry gets through, and a run of silent retries ends in an error rather than loading forever. */
+  const retry = make(false);
+  retry.api.__cceImage(h, '/tmp/r.png', 'c');
+  const askedOnce = retry.posted.length;
+  retry.timers.splice(0).forEach((fn) => fn());
+  const askedTwice = retry.posted.length;
+  retry.answer({ type: 'cce_image', id: retry.posted[retry.posted.length - 1].id, ok: true, dataUrl: png });
+  const drewOnRetry = retry.api.__cceImage(h, '/tmp/r.png', 'c');
+  const postedAfterAnswer = retry.posted.length;
+  retry.timers.splice(0).forEach((fn) => fn());
+  const noMoreAfterAnswer = retry.posted.length === postedAfterAnswer;
+  const silent = make(false);
+  silent.api.__cceImage(h, '/tmp/s.png', 'c');
+  for (let i = 0; i < 20 && silent.timers.length; i++) silent.timers.splice(0).forEach((fn) => fn());
+  const gaveUpSilent = silent.api.__cceImage(h, '/tmp/s.png', 'c');
+  same([askedTwice === askedOnce + 1, drewOnRetry.type, drewOnRetry.props.src, noMoreAfterAnswer,
+    silent.posted.length, JSON.stringify(gaveUpSilent).includes('did not load'), silent.timers.length],
+    [true, 'img', png, true, 7, true, 0],
+    'a request with no answer is sent again, a retry that is answered draws the image and stops the retries, and silence ends in an error after a bounded number of tries');
+  /* When the panel comes back into view, every image still loading or in error is asked for afresh. */
+  const revive = make(false);
+  revive.api.__cceImage(h, '/tmp/v1.png', 'a');
+  revive.api.__cceImage(h, '/tmp/v2.png', 'b');
+  revive.answer({ type: 'cce_image', id: revive.posted[1].id, ok: false, reason: 'gone' });
+  const beforeRetry = revive.posted.length;
+  revive.api.__cceImagesRetry();
+  const loadingReset = revive.api.__cceImage(h, '/tmp/v1.png', 'a');
+  const errorReset = revive.api.__cceImage(h, '/tmp/v2.png', 'b');
+  same([typeof revive.api.__cceImagesRetry, JSON.stringify(loadingReset).includes('Loading'), JSON.stringify(errorReset).includes('Loading'),
+    revive.posted.length === beforeRetry + 2],
+    ['function', true, true, true],
+    'bringing the panel back into view asks every loading or errored image again from the start');
   const offPage = make(true);
   const offData = offPage.api.__cceImage(h, png, 'chart'), offLocal = offPage.api.__cceImage(h, '/tmp/chart.png', 'weekly');
   same([offData.type, JSON.stringify(offData).includes('base64'), offLocal.type, JSON.stringify(offLocal).includes('/tmp/chart.png'), offPage.posted.length,
