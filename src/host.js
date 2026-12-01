@@ -296,6 +296,30 @@ const EDITS = [
     to: (m, wrap, comms, view) => `onDidChangeVisibility(${wrap}()=>{${comms}.notifyVisibilityChange(${view}.visible),this.updateSidebarActiveState(),this.broadcastSessionStates()}`,
   },
   /*
+   * From 2.1.333 Claude Code keeps tab titles distinct: a new title that some Claude Code tab already shows gets spaces
+   * after it. It compares against the titles as shown, and VS Code's list of tabs catches up with a title this extension
+   * set only a moment later; the tab's own old title, without the envelope just added, then counts as another tab's,
+   * and every title change put one more space in. The titles are compared without this extension's marks. Through
+   * 2.1.332 there is no such step, and the handler of a rename is left as it is.
+   */
+  {
+    name: 'distinct tab titles without marks',
+    shapes: [
+      {
+        note: '2.1.333 and later: a function makes the new title distinct from the titles of the other Claude Code tabs',
+        re: /([\w$]+)\.distinctTabTitle=\(([\w$]+)\)=>([\w$]+)\(\2,([\w$]+)\.title,this\.claudeTabs\(\)\.map\(\(([\w$]+)\)=>\5\.label\),(\[\.\.\.this\.panelComms\.keys\(\)\]\.flatMap\(\(([\w$]+)\)=>\7===\4\?\[\]:\7\.title\))\)/g,
+        to: (m, comms, title, fn, panel, tab, others) => `${comms}.distinctTabTitle=(${title})=>{`
+          + 'let cceC=(cceT)=>typeof globalThis.__cceCleanTitle==="function"?globalThis.__cceCleanTitle(cceT):cceT;'
+          + `return ${fn}(${title},cceC(${panel}.title),this.claudeTabs().map((${tab})=>cceC(${tab}.label)),${others}.map(cceC))}`,
+      },
+      {
+        note: 'through 2.1.332: the new title is used as it is',
+        re: /else if\([\w$]+\.request\.type==="rename_tab"\)\{/g,
+        to: (m) => m,
+      },
+    ],
+  },
+  /*
    * The colour of a tab's icon (src/tabdot.js says what it is for).
    *
    * applyTabIcon gets the icon from this extension through a global, passing the icon key, tabBadgeAnchor.state, the

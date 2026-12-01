@@ -16489,6 +16489,34 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
           + 'to this extension, and still logs it');
       } else bad(`the turn hook heard ${JSON.stringify(heard)}`);
     }
+    /* 2.1.333's distinct tab titles, as its build writes them, against the titles of the tabs as VS Code lists them. */
+    {
+      const distinct = host.EDITS.find((e) => e.name === 'distinct tab titles without marks');
+      const src = 'function mbe(e,t,n,r){if(e==="Claude Code")return e;if(t.trimEnd()===e.trimEnd()&&n.indexOf(t)===n.lastIndexOf(t)&&!r.includes(t))return t;'
+        + 'let o=e;while(n.includes(o)||r.includes(o))o+=" ";return o}'
+        + 'class P{wire(d,e){d.distinctTabTitle=(_)=>mbe(_,e.title,this.claudeTabs().map((S)=>S.label),[...this.panelComms.keys()].flatMap((S)=>S===e?[]:S.title))}}';
+      const dr = distinct ? applyEdits(src, [distinct]) : { error: 'no such edit' };
+      const titleOf = (code, panelTitle, labels, others, next) => {
+        const env = { titleMarks: require('../src/title-marks') };
+        env.globalThis = env;
+        env.__cceCleanTitle = (t) => env.titleMarks.withoutMarks(t);
+        vm.createContext(env);
+        vm.runInContext(code, env);
+        const own = { title: panelTitle }, d = {};
+        const p = vm.runInContext('new P()', env);
+        p.claudeTabs = () => labels.map((label) => ({ label }));
+        p.panelComms = new Map([[own, 1], ...others.map((t) => [{ title: t }, 1])]);
+        p.wire(d, own);
+        return d.distinctTabTitle(next);
+      };
+      const T = 'Find where the retry del…', E = ' \u{1F4E9}';
+      const got = dr.error ? [dr.error] : [
+        titleOf(src, T + E, [T], [], T), titleOf(dr.out, T + E, [T], [], T),
+        titleOf(dr.out, T + E, [T + E, T], [T], T), titleOf(dr.out, 'Other', ['Other'], [], 'Other')];
+      eqWait(got, [T + ' ', T, T + ' ', 'Other'],
+        'a tab whose title this extension marked keeps its plain title when Claude Code renames it while VS Code still lists the old one, '
+        + 'and a title that another tab does show is still made distinct');
+    }
     const rec = host.EDITS.find((e) => e.name === 'tab record at start');
     const src = 'class V{constructor(X){this.sessionPanels=new Map([["p",{visible:true}],["h",{visible:false}]]);this.liveElsewhereSessions=[];'
       + 'this.rememberedTabSessions=X.getPanelTabSessions?.()??[],this.reconcileRememberedTabSessions()}'
