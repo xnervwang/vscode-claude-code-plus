@@ -2313,7 +2313,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           return fs.readFileSync(`/proc/${x}/cmdline`, 'utf8').includes('idle-helper.pl') && fs.readFileSync(`/proc/${x}/environ`, 'utf8').split('\0').includes(foreignMark);
         } catch (_) { return false; }
       }).map(Number);
-      // A script left by setsid from a shell that exits at once; no command of the fake model contains its name.
+      // No command of the fake model contains this script's name.
       const helper = path.join(profile.folder, 'idle-helper.pl');
       fs.writeFileSync(helper, 'sleep 600;\n');
       const started = require('child_process').spawnSync('sh', ['-c', 'setsid perl "$0" < /dev/null > /dev/null 2>&1 &', helper],
