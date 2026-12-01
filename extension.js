@@ -42,6 +42,7 @@ const conversationLinks = require('./src/conversation-links');
 const supervisorBadge = require('./src/supervisor-badge');
 const planBars = require('./src/plan-bar');
 const replyFigures = require('./src/reply-figures');
+const modelMemory = require('./src/model-memory');
 const efforts = require('./src/efforts');
 const { sweepOrphans, planDir, readPlan } = require('./src/workplan');
 const { transcriptOf, projectsDir, projectFolders, claudeDir, writeAtomic } = require('./src/claude-files');
@@ -112,6 +113,7 @@ const LATENCY_ON_SETTING = PREFIX + 'recordOpenLatency';
 const PIN_MARGIN_SETTING = PREFIX + 'sessionPinsMarginDays';
 const REOPEN_SETTING = PREFIX + 'reopenDroppedTabs';
 const LOAD_TABS_SETTING = PREFIX + 'loadRestoredTabs';
+const MODEL_SETTING = PREFIX + 'rememberModelPerConversation';
 const HIDE_BG_SETTING = PREFIX + 'hideBackgroundSessions';
 const HIDE_OFFICIAL_LIST_SETTING = PREFIX + officialList.SETTING;
 /* The command the Hide It and Keep It buttons above Agent Plus's session list run; it is not in the Command Palette. */
@@ -984,6 +986,7 @@ function start(context, log, renamed, handing = false) {
           try { sessionPins.setPinned(pinsFile(), id, false); } catch (_) { /* not pinned */ }
           try { sessionColors.setColor(colorsFile(), [id], null); } catch (_) { /* not coloured */ }
           keptFigures.forget(id);
+          keptModels.forget(id);
           /* A deleted conversation is no supervisor and on no list any more. */
           try { if (keepsShared()) stewards.forget(planDir(), [id]); } catch (e) { log.appendLine('supervisors after a delete: ' + ((e && e.message) || e)); }
         },
@@ -1394,6 +1397,22 @@ function start(context, log, renamed, handing = false) {
   globalThis.__cceFiguresKeepHook = (id, rows) => { keptFigures.keep(id, rows); };
   globalThis.__cceFiguresAskHook = (id) => { keptFigures.ask(id); };
   context.subscriptions.push({ dispose: () => { delete globalThis.__cceFiguresKeepHook; delete globalThis.__cceFiguresAskHook; } });
+  /* The model each conversation runs on, kept per conversation so that a pick in one is not the model of every
+     conversation started after it (src/model-memory.js, src/page/96-model-memory.js). It has a setting of its own, so
+     claudeCodePlus.enabled leaves it alone. */
+  const modelsHere = () => !removed() && !uninstalling() && cfg().get(MODEL_SETTING, true) === true;
+  const keptModels = modelMemory.create({
+    dir: () => path.join(context.globalStorageUri.fsPath, modelMemory.DIR),
+    on: modelsHere,
+    sendTo: (id, m) => typeof globalThis.__cceToPanel === 'function' && globalThis.__cceToPanel(id, m) === true,
+    log: (m) => log.appendLine(m),
+  });
+  globalThis.__cceModelHere = () => { try { return modelsHere(); } catch (_) { return false; } };
+  globalThis.__cceModelAskHook = (id) => { keptModels.ask(id); };
+  globalThis.__cceModelKeepHook = (id, model) => { keptModels.keep(id, model); };
+  context.subscriptions.push({ dispose: () => {
+    delete globalThis.__cceModelHere; delete globalThis.__cceModelAskHook; delete globalThis.__cceModelKeepHook;
+  } });
   /* vscode://xnervwang.claude-code-plus/open?session=<id>, the link a supervisor gives for a conversation it names; a link
      the page made for another agent's conversation also says which (&source=). */
   context.subscriptions.push(vscode.window.registerUriHandler({

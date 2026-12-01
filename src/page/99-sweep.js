@@ -85,6 +85,7 @@
     try { imgFollowSwitch(); } catch (e) {}
     try { wireStewardLinks(); wireConversationLinks(); mentionsFollow(); askConversations(); } catch (e) {}
     try { wirePlanBar(); ensurePlanBar(); } catch (e) {}
+    try { modelFollow(); } catch (e) {}
     marksFollowSwitches();
     try { supSweep(bubbles); } catch (e) {}
     if (!isOn()) { sweep(); return; }

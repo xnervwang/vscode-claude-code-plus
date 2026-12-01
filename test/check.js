@@ -17821,6 +17821,206 @@ console.log('\neach reply\'s figures, kept for when its conversation is opened a
   } catch (e) { bad(`the kept figures in a page threw: ${(e && e.stack) || e}`); }
 }
 
+/* ── the model each conversation runs on, kept per conversation ──
+   src/model-memory.js keeps one small file per conversation; the host edit "a model picked stays in its conversation"
+   keeps a pick out of Claude Code's settings file while claudeCodePlus.rememberModelPerConversation is on; and
+   src/page/96-model-memory.js puts a conversation's model back when the panel shows it and keeps it when it changes.
+   The module runs on a temporary folder, the edit on both shapes of the host's pick, the fragment in a stand-in page. */
+console.log('\nthe model each conversation runs on, kept per conversation');
+{
+  const mm = require('../src/model-memory');
+  const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-models-'));
+  const S1 = '11111111-1111-4111-8111-111111111111', S2 = '22222222-2222-4222-8222-222222222222';
+  try {
+    same(mm.keep(dir, S1, 'global.anthropic.claude-opus-5-5[1m]'), true, 'a conversation\'s model is written to its file');
+    same(mm.read(mm.fileOf(dir, S1)), 'global.anthropic.claude-opus-5-5[1m]', 'and reads back exactly as it was picked, [1m] included');
+    const before = fs.statSync(mm.fileOf(dir, S1)).mtimeMs;
+    same([mm.keep(dir, S1, 'global.anthropic.claude-opus-5-5[1m]'), fs.statSync(mm.fileOf(dir, S1)).mtimeMs], [false, before],
+      'the model the file already holds is not written again');
+    same([mm.keep(dir, S1, 'default'), mm.read(mm.fileOf(dir, S1))], [true, 'default'], 'another model replaces it, "default" included');
+    same(fs.readdirSync(dir).filter((n) => n.endsWith('.tmp')), [], 'and no temporary file is left beside it');
+    same([mm.keep(dir, S2, ''), mm.keep(dir, S2, 'x'.repeat(mm.MAX_LEN + 1)), mm.keep(dir, S2, 'opus\nsonnet'), mm.keep(dir, S2, 5)],
+      [false, false, false, false], 'an empty, overlong or multi-line model, or one that is not text, is not kept');
+    same([mm.keep(dir, 'nope', 'opus'), mm.keep(dir, '../' + S1, 'opus'), mm.fileOf(dir, '')], [false, false, ''], 'an id that is not a session id names no file');
+    for (const [what, text] of [['not JSON', 'garbage'], ['another shape', '[1,2]'], ['without a model', '{"v":1}'], ['empty', '']]) {
+      fs.writeFileSync(mm.fileOf(dir, S2), text);
+      const got = mm.read(mm.fileOf(dir, S2));
+      if (got === null) ok(`a file that is ${what} reads as nothing kept`); else bad(`a file that is ${what} read as ${JSON.stringify(got)}`);
+    }
+    same([mm.keep(dir, S2, 'sonnet'), mm.read(mm.fileOf(dir, S2))], [true, 'sonnet'], 'a damaged file is replaced by the next model kept');
+    const cap = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-models-cap-'));
+    try {
+      const ids = [1, 2, 3, 4].map((n) => `${String(n).repeat(8)}-0000-4000-8000-000000000000`);
+      for (let i = 0; i < 3; i++) {
+        mm.keep(cap, ids[i], 'opus', { maxFiles: 3 });
+        fs.utimesSync(mm.fileOf(cap, ids[i]), new Date(1e12 + i * 1000), new Date(1e12 + i * 1000));
+      }
+      mm.keep(cap, ids[3], 'opus', { maxFiles: 3 });
+      same(ids.map((id) => fs.existsSync(mm.fileOf(cap, id))), [false, true, true, true], 'a new file past the limit removes the file changed longest ago');
+    } finally { fs.rmSync(cap, { recursive: true, force: true }); }
+
+    const sent = [];
+    let on = true;
+    const store = mm.create({ dir: () => dir, on: () => on, sendTo: (id, m) => { sent.push([id, m]); return true; } });
+    store.keep(S1, 'opus');
+    store.ask(S1);
+    store.ask('33333333-3333-4333-8333-333333333333');
+    same(sent.map(([id, m]) => [id, m.type, m.sessionId, m.on, m.model]),
+      [[S1, 'cce_model', S1, true, 'opus'], ['33333333-3333-4333-8333-333333333333', 'cce_model', '33333333-3333-4333-8333-333333333333', true, null]],
+      'asked for a conversation\'s model, the extension answers its panel with the model kept, or with none');
+    on = false;
+    store.keep(S1, 'haiku');
+    store.ask(S1);
+    same([mm.read(mm.fileOf(dir, S1)), sent[2] && [sent[2][1].on, sent[2][1].model]], ['opus', [false, null]],
+      'with the setting off nothing is kept, and the answer says it is off');
+    on = true;
+    store.forget(S1);
+    let threw = null;
+    try { store.forget(S1); store.forget('nope'); } catch (e) { threw = e; }
+    same([fs.existsSync(mm.fileOf(dir, S1)), threw], [false, null], 'a deleted conversation takes its file with it, and forgetting one with no file is quiet');
+  } catch (e) { bad(`the kept models module threw: ${(e && e.stack) || e}`); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+
+  // The host's pick, in both of its shapes.
+  try {
+    const edit = host.EDITS.find((e) => e.name === 'a model picked stays in its conversation');
+    const { applyEdits } = require('../src/edits');
+    const shapes = [
+      ['2.1.331 and later', 'function pick(e,t,a){return this.writeUserSettingsAndPush(e,{model:t.value==="default"?null:t.value},!1,"userSettings",a)}'],
+      ['through 2.1.330', 'function pick(e,t){return this.writeUserSettingsAndPush(e,{model:t.value==="default"?null:t.value})}'],
+    ];
+    for (const [label, src] of shapes) {
+      const r = applyEdits(src, [edit]);
+      if (r.error) { bad(`the model edit on the host's pick (${label}): ${r.error}`); continue; }
+      const runs = [];
+      for (const here of [() => true, () => false, undefined, () => { throw new Error('x'); }]) {
+        const env = { __cceModelHere: here };
+        env.globalThis = env;
+        vm.createContext(env);
+        let args;
+        try { args = vm.runInContext(r.out + ';pick.call({writeUserSettingsAndPush:(...x)=>x},"ch",{value:"opus"},"done")', env); } catch (e) { args = ['threw']; }
+        runs.push(args && args.length >= 3 ? [args[1], args[2]] : args);
+      }
+      same(runs, [[{ model: 'opus' }, true], [{ model: 'opus' }, false], [{ model: 'opus' }, false], [{ model: 'opus' }, false]],
+        `${label}: a pick is applied to its conversation alone while the setting is on, and goes to the settings file when it is off, `
+        + 'when the extension is not there, and when the hook throws');
+    }
+    const thrown = applyEdits(shapes[0][1], [edit]);
+    if (!thrown.error && /__cceModelHere\(\)===!0/.test(thrown.out)) ok('the setting is read on each pick, so turning it off takes effect without a reload');
+    else bad('the model edit does not read the setting on each pick');
+  } catch (e) { bad(`the model edit on the host's pick threw: ${(e && e.stack) || e}`); }
+
+  try {
+    const edit = host.EDITS.find((e) => e.name === 'panel messages');
+    const r = require('../src/edits').applyEdits('function eT($,J){let Q=`Received message from webview: ${bl0(J)}`;$.info(Q)}', [edit]);
+    const got = [];
+    const henv = { bl0: (m) => JSON.stringify(m), __cceModelAskHook: (s) => got.push(['ask', s]), __cceModelKeepHook: (s, m) => got.push(['keep', s, m]) };
+    henv.globalThis = henv;
+    vm.createContext(henv);
+    if (!r.error) vm.runInContext(r.out + ';eT({info(){}},{type:"cce_model_ask",sessionId:"s1"});eT({info(){}},{type:"cce_model_ask"});'
+      + 'eT({info(){}},{type:"cce_model_keep",sessionId:"s1",model:"opus"});eT({info(){}},{type:"cce_model_keep",sessionId:"s1",model:5});'
+      + 'eT({info(){}},{type:"cce_model_keep",model:"opus"});', henv);
+    same([r.error || '', got], ['', [['ask', 's1'], ['keep', 's1', 'opus']]],
+      'in the patched host, a request for a conversation\'s model and a model to keep reach their hooks, and malformed ones do not');
+  } catch (e) { bad(`the kept models' messages in the host threw: ${(e && e.stack) || e}`); }
+
+  // The page's side.
+  try {
+    const listeners = [], posts = [], picks = [];
+    const state = { sid: S1, model: undefined, now: 1e12 };
+    const box = {
+      out: {}, window: { addEventListener: (type, fn) => { if (type === 'message') listeners.push(fn); } },
+      acquireVsCodeApi: () => ({ postMessage: (m) => posts.push(JSON.parse(JSON.stringify(m))) }),
+      sigValue: (name) => (name === 'sessionId' ? state.sid : name === 'modelSelection' ? state.model : undefined),
+      sessionRef: null, Date: { now: () => state.now }, JSON,
+    };
+    new vm.Script(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '96-model-memory.js'), 'utf8')}\n;`
+      + 'out.follow = modelFollow;})()', { filename: 'kept models' }).runInNewContext(box);
+    const panel = (channel) => {
+      box.sessionRef = { claudeChannelId: channel, modelSelectionWrites: 0,
+        setModel(o) { picks.push(o.value); state.model = o.value; this.modelSelectionWrites++; return Promise.resolve(true); } };
+    };
+    const answer = (sid, on, model) => listeners.forEach((fn) => fn({ data: { type: 'from-extension', message: { type: 'cce_model', sessionId: sid, on, model } } }));
+    const asks = () => posts.filter((m) => m.type === 'cce_model_ask').map((m) => m.sessionId);
+    const keeps = () => posts.filter((m) => m.type === 'cce_model_keep').map((m) => [m.sessionId, m.model]);
+    const tick = (ms = 0) => { state.now += ms; box.out.follow(); };
+
+    panel(undefined);
+    tick();
+    state.model = 'sonnet';
+    tick();
+    same(asks(), [], 'nothing is asked before the panel has started the conversation\'s Claude process');
+    box.sessionRef.claudeChannelId = 'ch1';
+    tick();
+    tick(200);
+    same(asks(), [S1], 'once it has, and shows a model, the panel asks once for the model kept for the conversation');
+    tick(1000);
+    same(asks().length, 2, 'and asks again a second later while no answer comes');
+    answer(S2, true, 'opus');
+    same(picks, [], 'an answer for another conversation is ignored');
+    answer(S1, true, 'opus');
+    same([picks, keeps()], [['opus'], []], 'a kept model other than the one shown is picked again, and nothing is kept for that');
+    tick(5000);
+    same(asks().length, 2, 'after the answer the panel stops asking');
+    state.model = 'haiku';
+    box.sessionRef.modelSelectionWrites++;
+    tick();
+    tick();
+    same(keeps(), [[S1, 'haiku']], 'a model picked afterwards is kept once');
+    state.model = 'sonnet';
+    tick();
+    same(keeps().length, 1, 'the picker showing another model without a pick being made keeps nothing');
+
+    state.sid = S2;
+    state.model = 'sonnet';
+    panel('ch2');
+    tick();
+    same(asks().slice(-1), [S2], 'another conversation in the panel is asked for from the start');
+    answer(S2, true, null);
+    same(keeps().slice(-1), [[S2, 'sonnet']], 'a conversation with nothing kept has the model it is shown with kept for it');
+    answer(S2, true, 'opus');
+    same(picks.length, 1, 'a second answer for the same conversation is ignored');
+
+    state.sid = '33333333-3333-4333-8333-333333333333';
+    panel('ch3');
+    state.model = 'opus';
+    tick();
+    answer(state.sid, true, 'opus');
+    same([picks.length, keeps().length], [1, 2], 'a kept model that is already shown is neither picked nor kept again');
+
+    state.sid = '44444444-4444-4444-8444-444444444444';
+    panel('ch4');
+    tick();
+    answer(state.sid, false, null);
+    box.sessionRef.modelSelectionWrites++;
+    state.model = 'haiku';
+    tick(20000);
+    same([picks.length, keeps().length, asks().filter((s) => s === state.sid).length], [1, 2, 1],
+      'with the setting off, nothing is picked or kept and the panel does not ask again for that conversation');
+
+    state.sid = '55555555-5555-4555-8555-555555555555';
+    box.sessionRef = { claudeChannelId: 'ch5', modelSelectionWrites: 0 };
+    state.model = 'opus';
+    tick();
+    answer(state.sid, true, 'sonnet');
+    same(picks.length, 1, 'a panel without a pick of its own to call picks nothing');
+
+    state.sid = '66666666-6666-4666-8666-666666666666';
+    state.model = undefined;
+    panel('ch6');
+    tick();
+    same(asks().slice(-1), [state.sid], 'a panel whose picker shows no model, as when the settings file names none, still asks');
+    answer(state.sid, true, 'opus');
+    same([picks.slice(-1), keeps().length], [['opus'], 2], 'and picks the model kept for the conversation');
+    state.sid = '77777777-7777-4777-8777-777777777777';
+    state.model = undefined;
+    panel('ch7');
+    tick();
+    answer(state.sid, true, null);
+    same(keeps().length, 2, 'with no model kept and none shown, nothing is kept');
+  } catch (e) { bad(`the kept models in a page threw: ${(e && e.stack) || e}`); }
+}
+
 /* ── a supervisor's message: handed to the conversation, drawn with a badge ──
    The page hands a message from the host to the send() that the panel's input calls on Enter, when that method has the
    shape src/page/91-direct-send.js expects, and otherwise types it into the input. A message that starts with a

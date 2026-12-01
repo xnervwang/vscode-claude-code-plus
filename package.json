@@ -300,6 +300,11 @@
           "default": false,
           "markdownDescription": "After a reload, or when the window opens, load the Claude Code conversations in background tabs too, instead of each one when you first click its tab. Each tab comes to the front for a moment, then the tab you had in front comes back."
         },
+        "claudeCodePlus.rememberModelPerConversation": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Apply model picker choices only to the current conversation. Restore its model when you reopen the tab, reload the window or restart VS Code. Until you choose a model, keep the one first shown while enabled. New conversations use Claude Code's `model` setting in `~/.claude/settings.json`. The picker leaves that setting unchanged. Claude Code saves `/model` choices there for new conversations; other conversations keep their models. When disabled, choosing a model sets it for all conversations started or reopened afterward, as in Claude Code without the extension. Toggling this setting applies without a reload to the next model choice and the next conversation shown."
+        },
         "claudeCodePlus.hideBackgroundSessions": {
           "type": "boolean",
           "default": true,

@@ -5432,6 +5432,114 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     });
 
     /*
+     * A model picked in a conversation stays with it (claudeCodePlus.rememberModelPerConversation, src/model-memory.js).
+     * The pick goes through the panel's own pick, as the picker makes it. With the setting on, Claude Code's settings file
+     * keeps the model it had, the conversation's file holds the pick, and the conversation's next turn asks the fake model
+     * for it. After the tab is closed and opened again the panel picks it again, and another conversation's turn still
+     * asks for the model it had. With the setting off, the pick goes to the settings file, as Claude Code makes it.
+     */
+    await step('a model kept for its conversation', async () => {
+      const keptFile = (id) => path.join(profile.user, 'User', 'globalStorage', 'xnervwang.claude-code-plus', 'models', id + '.json');
+      const kept = (id) => { try { return JSON.parse(fs.readFileSync(keptFile(id), 'utf8')).model || null; } catch (_) { return null; } };
+      const claudeSettings = path.join(profile.home, '.claude', 'settings.json');
+      const settingsText = () => { try { return fs.readFileSync(claudeSettings, 'utf8'); } catch (_) { return null; } };
+      const fileModel = () => { try { return JSON.parse(settingsText()).model; } catch (_) { return undefined; } };
+      const setOn = (v) => call(`await vscode.workspace.getConfiguration('claudeCodePlus').update('rememberModelPerConversation', arg === null ? undefined : arg,
+        vscode.ConfigurationTarget.Global); return true;`, v);
+      /* The panel's session: what its picker shows and whether its Claude process runs, the models it offers, or a pick. */
+      const inSession = (f, what, arg) => f.evaluate(([w, a]) => {
+        const send = document.querySelector('button[type="submit"][data-permission-mode]');
+        const k = send && Object.keys(send).find((x) => x.startsWith('__reactFiber$'));
+        for (let n = k ? send[k] : null, i = 0; n && i < 60; n = n.return, i++) {
+          const s = n.memoizedProps && n.memoizedProps.session;
+          if (!s || !s.agentMapAgents) continue;
+          if (w === 'shown') return { shown: (s.modelSelection && s.modelSelection.value) || null, started: !!s.claudeChannelId };
+          if (w === 'offered') {
+            const c = s.claudeConfig && s.claudeConfig.value;
+            return ((c && c.models) || []).filter((m) => m && typeof m.value === 'string')
+              .map((m) => ({ value: m.value, resolved: typeof m.resolvedModel === 'string' ? m.resolvedModel : '' }));
+          }
+          if (w === 'pick') { const p = s.setModel({ value: a }); if (p && p.catch) p.catch(() => {}); return true; }
+        }
+        return null;
+      }, [what, arg]).catch(() => null);
+      const open = async (t) => {
+        await exec('claude-vscode.editor.open', t.id);
+        const f = await conversation(t, 60000);
+        if (!f) throw new Error('the conversation "' + t.title + '" did not open');
+        if (!await until(async () => { const s = await inSession(f, 'shown'); return !!(s && s.started); }, 30000, 300)) {
+          throw new Error('the Claude process of "' + t.title + '" did not start');
+        }
+        return f;
+      };
+      const sessions = path.join(profile.home, '.claude', 'sessions');
+      const statusOf = (id) => {
+        let names = [];
+        try { names = fs.readdirSync(sessions).filter((n) => n.endsWith('.json')); } catch (_) { return null; }
+        for (const n of names) {
+          try { const d = JSON.parse(fs.readFileSync(path.join(sessions, n), 'utf8')); if (d.sessionId === id) return d.status || null; } catch (_) { /* being written */ }
+        }
+        return null;
+      };
+      /* The model the conversation's next turn asks the fake model for; the turn is let finish before the next step. */
+      const asksFor = async (f, t, text) => {
+        const from = model.seen.length;
+        await f.locator('[contenteditable][role="textbox"]').first().click();
+        await page.keyboard.type(text);
+        await page.keyboard.press('Enter');
+        const ask = await until(() => model.seen.slice(from).find((s) => s.method === 'POST' && s.stream && /\/v1\/messages(\?|$)/.test(s.url) && s.model), 30000, 300);
+        if (!await until(() => statusOf(t.id) === 'idle', 30000, 300)) note('"' + t.title + '" was still ' + statusOf(t.id) + ' 30 s after "' + text + '"');
+        return ask ? ask.model : null;
+      };
+
+      const other = threads[1];
+      const fileBefore = settingsText(), modelBefore = fileModel();
+      model.release();
+      try {
+        await exec('workbench.action.closeAllEditors');
+        let f = await open(tab0);
+        const before = await inSession(f, 'shown');
+        const asked0 = await asksFor(f, tab0, 'which model answers before the pick');
+        const offered = ((await inSession(f, 'offered')) || []).filter((o) => o.value !== 'default' && o.value !== (before && before.shown));
+        /* One that does not resolve to the model just asked for, when the picker says what each resolves to. */
+        const chosen = offered.find((o) => o.resolved && o.resolved !== asked0) || offered[0];
+        if (!chosen) throw new Error('the picker offers no model other than ' + JSON.stringify(before && before.shown));
+        const pick = chosen.value;
+        await inSession(f, 'pick', pick);
+        const keptNow = await until(() => kept(tab0.id) === pick, 15000, 300);
+        check(!!keptNow && fileModel() === modelBefore, 'a model picked in a conversation is kept for it, and Claude Code\'s settings file keeps the model it had',
+          { pick, kept: kept(tab0.id), settings: [modelBefore, fileModel()] });
+        const asked1 = await asksFor(f, tab0, 'which model answers after the pick');
+        check(!!asked1 && asked1 !== asked0, 'and the conversation\'s next turn asks for the model picked', { pick, asked0, asked1 });
+
+        await exec('workbench.action.closeAllEditors');
+        f = await open(tab0);
+        const back = await until(async () => { const s = await inSession(f, 'shown'); return s && s.shown === pick && s; }, 20000, 300);
+        const asked2 = await asksFor(f, tab0, 'which model answers after reopening');
+        check(!!back && asked2 === asked1, 'closed and opened again, the conversation is shown with the model picked in it, and its next turn asks for that model',
+          { shown: (await inSession(f, 'shown')), asked1, asked2 });
+        await shot('model-kept-after-reopen');
+
+        const g = await open(other);
+        const asked3 = await asksFor(g, other, 'which model answers in the other conversation');
+        check(asked3 === asked0, 'another conversation\'s turn still asks for the model it had', { asked0, asked3, kept: kept(other.id) });
+
+        await setOn(false);
+        const pick2 = (offered.find((o) => o.value !== pick) || chosen).value;
+        await inSession(g, 'pick', pick2);
+        const written = await until(() => fileModel() === pick2, 15000, 300);
+        check(!!written && kept(other.id) !== pick2, 'with the setting off, a pick goes to Claude Code\'s settings file, as Claude Code makes it, and is not kept',
+          { pick2, settings: fileModel(), kept: kept(other.id) });
+      } finally {
+        await setOn(null).catch(() => {});
+        try { if (fileBefore === null) fs.rmSync(claudeSettings, { force: true }); else fs.writeFileSync(claudeSettings, fileBefore); } catch (_) { /* left as it is */ }
+        for (const t of [tab0, other]) try { fs.rmSync(keptFile(t.id), { force: true }); } catch (_) { /* never written */ }
+        await exec('workbench.action.closeAllEditors').catch(() => {});
+        conv = await open(tab0).catch(() => null);
+      }
+    });
+
+    /*
      * A record the test keeps in the extension host from the moment watchHost() is called: each change of the window's
      * tabs (each group's labels, the tab in front starred), each change of the set of conversations Claude Code's host
      * marks unread, which it sends with the open conversations, and each change of the set whose state the host has,

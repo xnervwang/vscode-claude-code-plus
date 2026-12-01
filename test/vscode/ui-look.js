@@ -296,6 +296,26 @@ async function thread(d, t) {
   await d.sleep(1200);
   return frame;
 }
+/* In a conversation's page: with no `source`, the model its picker shows; with one, a pick of the first model the picker
+   offers whose value or name matches that regular expression, through the panel's own pick, and that model's value. */
+const modelIn = (frame, source) => frame.evaluate((src) => {
+  const send = document.querySelector('button[type="submit"][data-permission-mode]');
+  const k = send && Object.keys(send).find((x) => x.startsWith('__reactFiber$'));
+  for (let n = k ? send[k] : null, i = 0; n && i < 60; n = n.return, i++) {
+    const s = n.memoizedProps && n.memoizedProps.session;
+    if (!s || !s.agentMapAgents) continue;
+    if (!src) return (s.modelSelection && s.modelSelection.value) || null;
+    const re = new RegExp(src, 'i'), c = s.claudeConfig && s.claudeConfig.value;
+    const o = ((c && c.models) || []).find((m) => m && typeof m.value === 'string' && (re.test(m.value) || re.test(String(m.displayName || ''))));
+    if (!o) return null;
+    const p = s.setModel({ value: o.value });
+    if (p && p.catch) p.catch(() => {});
+    return o.value;
+  }
+  return null;
+}, source || '').catch(() => null);
+/* The text of the model button in a conversation's footer. */
+const pillOf = (frame) => frame.evaluate(() => { const b = document.querySelector('[class*="modelPill_"]'); return b ? b.textContent : ''; }).catch(() => '');
 /* Closes a conversation's tab, found by its title. The label is compared without the marks Claude Code Plus puts in it
    (a supervisor's crown, for one), which would otherwise keep a supervisor's tab open. */
 async function closeTab(d, t) {
@@ -977,6 +997,35 @@ const STEPS = [
       await d.sleep(400);
       await d.away();
       return d.editor();
+    },
+  },
+  {
+    name: 'model-kept-reopened', features: ['model-per-conversation'],
+    expect: 'The bottom of a conversation whose tab was closed and opened again after Haiku was picked in it: the model '
+      + 'button in the footer, beside the message box, names Haiku, not the Sonnet or Opus model the conversation had before. '
+      + 'The footer and the message box are drawn whole.',
+    unchanged: null,
+    act: async (d) => {
+      const t = d.threads[1];
+      let frame = await thread(d, t);
+      const was = await modelIn(frame);
+      if (!d.modelWas) d.modelWas = was || 'default';
+      const picked = await modelIn(frame, 'haiku');
+      if (!picked) throw new Error('the model picker offers no Haiku model');
+      if (!await d.until(async () => /haiku/i.test(await pillOf(frame)), 10000, 300)) throw new Error('the footer did not name Haiku after the pick');
+      await closeTab(d, t);
+      frame = await thread(d, t);
+      if (!await d.until(async () => /haiku/i.test(await pillOf(frame)), 20000, 300)) {
+        throw new Error('opened again, the footer names ' + JSON.stringify(await pillOf(frame)));
+      }
+      await d.away();
+      return d.editor();
+    },
+    undo: async (d) => {
+      const frame = await thread(d, d.threads[1]);
+      if (d.modelWas) await modelIn(frame, '^' + d.modelWas.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$');
+      d.modelWas = null;
+      await d.sleep(800);
     },
   },
   {

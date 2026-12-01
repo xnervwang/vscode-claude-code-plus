@@ -7,7 +7,8 @@
         "Claude Code panel / auto mode notice left to Agent Plus": "through 2.1.330: the notice is shown in place",
         "Claude Code panel / tool result": "2.1.285 and later: setToolResult takes options",
         "Claude Code panel / context meter always visible": "2.1.317 and later: the checks stand alone",
-        "Claude Code host / distinct tab titles without marks": "through 2.1.332: the new title is used as it is"
+        "Claude Code host / distinct tab titles without marks": "through 2.1.332: the new title is used as it is",
+        "Claude Code host / a model picked stays in its conversation": "through 2.1.330: the pick passes the settings alone"
       }
     },
     "2.1.329": {
@@ -16,7 +17,8 @@
         "Claude Code panel / auto mode notice left to Agent Plus": "through 2.1.330: the notice is shown in place",
         "Claude Code panel / tool result": "2.1.285 and later: setToolResult takes options",
         "Claude Code panel / context meter always visible": "2.1.317 and later: the checks stand alone",
-        "Claude Code host / distinct tab titles without marks": "through 2.1.332: the new title is used as it is"
+        "Claude Code host / distinct tab titles without marks": "through 2.1.332: the new title is used as it is",
+        "Claude Code host / a model picked stays in its conversation": "through 2.1.330: the pick passes the settings alone"
       }
     },
     "2.1.330": {
@@ -25,7 +27,8 @@
         "Claude Code panel / auto mode notice left to Agent Plus": "through 2.1.330: the notice is shown in place",
         "Claude Code panel / tool result": "2.1.285 and later: setToolResult takes options",
         "Claude Code panel / context meter always visible": "2.1.330 and later: one check against the threshold",
-        "Claude Code host / distinct tab titles without marks": "through 2.1.332: the new title is used as it is"
+        "Claude Code host / distinct tab titles without marks": "through 2.1.332: the new title is used as it is",
+        "Claude Code host / a model picked stays in its conversation": "through 2.1.330: the pick passes the settings alone"
       }
     },
     "2.1.331": {
@@ -34,7 +37,8 @@
         "Claude Code panel / auto mode notice left to Agent Plus": "2.1.331 and later: a function shows the notice, given whether the dialog is still open",
         "Claude Code panel / tool result": "2.1.285 and later: setToolResult takes options",
         "Claude Code panel / context meter always visible": "2.1.330 and later: one check against the threshold",
-        "Claude Code host / distinct tab titles without marks": "through 2.1.332: the new title is used as it is"
+        "Claude Code host / distinct tab titles without marks": "through 2.1.332: the new title is used as it is",
+        "Claude Code host / a model picked stays in its conversation": "2.1.331 and later: the pick names the settings scope"
       }
     },
     "2.1.332": {
@@ -43,7 +47,8 @@
         "Claude Code panel / auto mode notice left to Agent Plus": "2.1.331 and later: a function shows the notice, given whether the dialog is still open",
         "Claude Code panel / tool result": "2.1.285 and later: setToolResult takes options",
         "Claude Code panel / context meter always visible": "2.1.330 and later: one check against the threshold",
-        "Claude Code host / distinct tab titles without marks": "through 2.1.332: the new title is used as it is"
+        "Claude Code host / distinct tab titles without marks": "through 2.1.332: the new title is used as it is",
+        "Claude Code host / a model picked stays in its conversation": "2.1.331 and later: the pick names the settings scope"
       }
     },
     "2.1.333": {
@@ -52,7 +57,8 @@
         "Claude Code panel / auto mode notice left to Agent Plus": "2.1.331 and later: a function shows the notice, given whether the dialog is still open",
         "Claude Code panel / tool result": "2.1.285 and later: setToolResult takes options",
         "Claude Code panel / context meter always visible": "2.1.330 and later: one check against the threshold",
-        "Claude Code host / distinct tab titles without marks": "2.1.333 and later: a function makes the new title distinct from the titles of the other Claude Code tabs"
+        "Claude Code host / distinct tab titles without marks": "2.1.333 and later: a function makes the new title distinct from the titles of the other Claude Code tabs",
+        "Claude Code host / a model picked stays in its conversation": "2.1.331 and later: the pick names the settings scope"
       }
     }
   }

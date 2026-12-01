@@ -48,6 +48,10 @@ const LOAD_WATCH_OFF = '__cceNoLoadWatch';
 /* Read the same way: true while Agent Plus, rather than Claude Code, shows the notices of waits (src/waiting-for.js),
    so that a panel opened during that time knows it from the start (src/page/95-wait-notices.js). */
 const WAITS_LEFT_ON = '__cceWaitsAnnounced';
+/* Whether a model picked in a panel is applied to its conversation alone (src/model-memory.js). Asked on each pick, so
+   turning claudeCodePlus.rememberModelPerConversation off takes effect at once; a hook that is missing or throws counts
+   as off, and the pick goes on as Claude Code makes it. */
+const MODEL_HERE = '(()=>{try{return typeof globalThis.__cceModelHere==="function"&&globalThis.__cceModelHere()===!0}catch(e){return!1}})()';
 
 const EDITS = [
   {
@@ -104,7 +108,9 @@ const EDITS = [
    * src/conversation-links.js), a request for the revisions of the files beside the panel (src/page/05-page-setup.js,
    * for extension.js), a request for a plan summary and a click on a plan bar (src/page/96-plan-bar.js, for
    * src/plan-bar.js), a reply's figures to keep and a request for those kept for a conversation
-   * (src/page/77-kept-figures.js, for src/reply-figures.js), and the state a panel reports for its conversation: whether
+   * (src/page/77-kept-figures.js, for src/reply-figures.js), a request for the model kept for a conversation and a
+   * model to keep for it (src/page/96-model-memory.js, for src/model-memory.js), and the state a panel reports for its
+   * conversation: whether
    * a turn runs, and what the conversation waits for (src/webview.js, for src/activity.js and src/waiting-for.js).
    *
    * Every message a panel sends passes through the one function that logs it, before anything decides what the message
@@ -139,6 +145,10 @@ const EDITS = [
       + `globalThis.__ccePlanOpenHook&&globalThis.__ccePlanOpenHook(${msg}.sessionId,${msg}.part==="answer"?"answer":"plan")}`
       + `else if(${msg}&&${msg}.type==="cce_image"&&typeof ${msg}.id==="string"&&typeof ${msg}.src==="string"&&typeof ${msg}.sessionId==="string"){`
       + `globalThis.__cceImageHook&&globalThis.__cceImageHook(${msg}.sessionId,${msg}.id,${msg}.src)}`
+      + `else if(${msg}&&${msg}.type==="cce_model_ask"&&typeof ${msg}.sessionId==="string"){`
+      + `globalThis.__cceModelAskHook&&globalThis.__cceModelAskHook(${msg}.sessionId)}`
+      + `else if(${msg}&&${msg}.type==="cce_model_keep"&&typeof ${msg}.sessionId==="string"&&typeof ${msg}.model==="string"){`
+      + `globalThis.__cceModelKeepHook&&globalThis.__cceModelKeepHook(${msg}.sessionId,${msg}.model)}`
       + `else if(${msg}&&${msg}.type==="cce_figures_keep"&&typeof ${msg}.sessionId==="string"&&Array.isArray(${msg}.replies)){`
       + `globalThis.__cceFiguresKeepHook&&globalThis.__cceFiguresKeepHook(${msg}.sessionId,${msg}.replies)}`
       + `else if(${msg}&&${msg}.type==="cce_figures_ask"&&typeof ${msg}.sessionId==="string"){`
@@ -320,6 +330,30 @@ const EDITS = [
     ],
   },
   /*
+   * A model picked in a panel is saved as the model setting in ~/.claude/settings.json and applied to that panel's
+   * Claude process as a flag setting. Every Claude process reads the file's model when it starts, so a pick in one
+   * conversation became the model of every conversation started after it. writeUserSettingsAndPush's third argument
+   * applies the settings to the process only and leaves the file alone; it is set while
+   * claudeCodePlus.rememberModelPerConversation is on (__cceModelHere, src/model-memory.js), and Claude Code's own
+   * pick goes on unchanged. 2.1.331 and later pass that argument as false; earlier builds leave it out.
+   */
+  {
+    name: 'a model picked stays in its conversation',
+    shapes: [
+      {
+        note: '2.1.331 and later: the pick names the settings scope',
+        re: /writeUserSettingsAndPush\(([\w$]+),\{model:([\w$]+)\.value==="default"\?null:\2\.value\},!1,"userSettings",([\w$]+)\)/g,
+        to: (m, channel, pick, done) => `writeUserSettingsAndPush(${channel},{model:${pick}.value==="default"?null:${pick}.value},`
+          + `${MODEL_HERE},"userSettings",${done})`,
+      },
+      {
+        note: 'through 2.1.330: the pick passes the settings alone',
+        re: /writeUserSettingsAndPush\(([\w$]+),\{model:([\w$]+)\.value==="default"\?null:\2\.value\}\)/g,
+        to: (m, channel, pick) => `writeUserSettingsAndPush(${channel},{model:${pick}.value==="default"?null:${pick}.value},${MODEL_HERE})`,
+      },
+    ],
+  },
+  /*
    * The colour of a tab's icon (src/tabdot.js says what it is for).
    *
    * applyTabIcon gets the icon from this extension through a global, passing the icon key, tabBadgeAnchor.state, the
@@ -438,7 +472,7 @@ const EDITS = [
    replacements put into the bundle. */
 const MARK = `/* CLAUDE-CODE-EXTRAS-HOST v${VERSION}-` + crypto.createHash('sha256')
   .update(EDITS.map((e) => [e.name, ...shapesOf(e).map((s) => [String(s.re), String(s.to), s.note || ''].join('\0'))].join('\0')).join('\n'))
-  .update('\n').update([LOAD_WATCH, LOAD_WATCH_OFF, PANEL_TZ, WAITS_LEFT_ON].map(String).join('\0'))
+  .update('\n').update([LOAD_WATCH, LOAD_WATCH_OFF, PANEL_TZ, WAITS_LEFT_ON, MODEL_HERE].map(String).join('\0'))
   .digest('hex').slice(0, 12) + ' */';
 
 function hostFile(claudeExtensionPath) { return path.join(claudeExtensionPath, 'extension.js'); }
