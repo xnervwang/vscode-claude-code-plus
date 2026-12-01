@@ -67,13 +67,13 @@ title stands, within a day of the last rename by the conversation or a superviso
 plan_common.TITLE_WIDTH, and for a date, a percentage or a word about progress in it. A rename the user asked for takes
 --said-at with the time steward-peek.py --said <this steward's session id> prints for the user's message; it is held
 only to the width, and the request carries "asked" and "saidAt" for the window to check that message as it does for
---transfer. When this steward renamed or suggested a title less than 30 minutes before, the script says so and to ask
-the user first, and still renames. A rename the user did not ask for is recorded as this steward's latest in its
+--transfer. When this steward renamed or suggested a title less than 30 minutes before, the script prints a reminder to
+ask the user first, and still renames. A rename the user did not ask for is recorded as this steward's latest in its
 titling record (plan_common.note_renamed).
 
---suggest-title renames nothing: it checks the title, the first line of standard input, by its words alone, and records
-it with the reason, the lines after it, in this steward's titling record (plan_common.note_suggestion), with the same
-30-minute note. The same title for the same conversation is recorded once. It exits 0 when it was recorded.
+--suggest-title renames nothing: it checks the title by its words alone and records it with the reason in this steward's
+titling record (plan_common.note_suggestion), with the same 30-minute note. The same title for the same conversation is
+recorded once. The script exits 0 when it recorded the suggestion.
 
 --close closes its editor tab; the conversation is not deleted and can be
 opened again from the session list. A conversation that is working, waiting for an answer or running background work is
@@ -186,14 +186,13 @@ DRAFTED = "Not sent: the text was left in the conversation's message input as a 
 NO_ACTIONS = ("Not done: a supervisor can only send plain messages to %(label)s conversations and rename them; the user "
               "closes or reopens one in %(label)s.")
 # Printed before a rename or a title suggestion that comes less than 30 minutes after this steward's last one.
-SOON = ("Your last rename or title suggestion was %s ago. Within 30 minutes of one, ask the user in your reply before "
-        "you rename or suggest another, and do so only once they agree.")
+SOON = ("Your last rename or title suggestion was %s ago. Within 30 minutes of one, rename or suggest another title "
+        "only after the user agrees.")
 # Added to a refusal while the user's title stands.
 SUGGEST_FIRST = (" Record it first with steward-relay.py --suggest-title %s, the title on the first line and the reason "
                  "after it. Once the user agrees, rename with --rename %s --said-at <the time of their message>.")
 SUGGESTED = ('Not renamed: "%s" is recorded as a suggestion for %s. Suggest it to the user once in your reply, saying '
-             "why; if the user agrees, rename it with --rename %s --said-at <the time steward-peek.py --said <your session "
-             "id> gives for their message>.")
+             "why; if the user agrees, rename it with --rename %s --said-at <the time of their message>.")
 
 
 WINDOWS_DIR = steward_table.WINDOWS_DIR
@@ -728,7 +727,7 @@ def hand_over_said(r, table, key):
 
 def plan_of(data, table, key):
     """The plan file of conversation `key`, beside which its title records are kept: in `data` for a Claude Code
-    conversation, where the table recorded it for another agent's, or "" when it recorded none."""
+    conversation, where the supervisors' table recorded it for another agent's, or "" when the table has none."""
     if steward_table.is_other(key):
         return next((t["paths"][key] for t in table.values() if t["paths"].get(key)), "")
     return os.path.join(data, key + ".json")
