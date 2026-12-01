@@ -9,7 +9,7 @@
      the user. 99-sweep.js hides them on the page, and a turn that ends with one is not marked unread (src/webview.js). */
   var QUIET_REPLY = /^\s*(?:[-\u2013\u2014\u00b7\u2022]|\[\[quiet\]\])?\s*$/;
   /* Whether the last turn of conversation `s` ended with a quiet reply: the main thread's replies after its last
-     user message hold text, all of it quiet, and nothing but thinking besides. The messages are peeked at, not read,
+     user message hold some text, all of it quiet, and otherwise only thinking. The messages are peeked at, not read,
      so that a signal effect asking this is not run again on every message. */
   var QUIET_WALK_MAX = 400;
   window.__cceQuietEnd = function(s){

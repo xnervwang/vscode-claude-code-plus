@@ -38,7 +38,7 @@ const OLD_MS = 10 * 60000;
 /* Bytes read from the end of the transcript to find the call. */
 const TAIL_BYTES = 2 * 1024 * 1024;
 const SCRIPT = 'retitle.py';
-/* Worded as the shared scripts word it (Agent Plus docs/protocol.md). */
+/* The same wording as the shared scripts (Agent Plus docs/protocol.md). */
 const NOT_ASKED = 'the user typed nothing in this conversation in the 30 minutes before this rename, so it is not one the user asked for; '
   + 'rename it without asked, or suggest the title in your reply';
 
@@ -128,8 +128,8 @@ function create(deps) {
     if (wide) return answer(key, 'refused', wide, '');
     let asked = false;
     if (req.asked === true) {
-      /* A supervisor's message speaks for the user, but a rename the user asked a supervisor for is the supervisor's to
-         make, with steward-relay.py --rename --said-at, where the user's own words are checked. */
+      /* A supervisor's message speaks for the user, but when the user asks a supervisor for a rename, the supervisor
+         makes it, with steward-relay.py --rename --said-at, where the user's own words are checked. */
       const said = saidBefore(file, call, 0, deps.dir, now());
       if (said.why || said.text.startsWith(FROM_HEAD)) return answer(key, 'refused', NOT_ASKED, '');
       asked = true;

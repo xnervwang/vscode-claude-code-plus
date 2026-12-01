@@ -63,7 +63,7 @@ function deliverTo(core, key, text) {
 }
 
 /*
- * Asks Agent Plus's rename() to give another agent's conversation `key` the title `title`, saying who asks for it:
+ * Asks Agent Plus's rename() to rename another agent's conversation `key` to `title`, saying who asks for it:
  * how.by is user when the user asked for it (checked by the window), otherwise supervisor, with that supervisor's id
  * in how.steward. Agent Plus passes it to the extension showing that conversation, which records it. Resolves to
  * { outcome, reason }: submitted when Agent Plus says done, otherwise Agent Plus's own reason. Never rejects.

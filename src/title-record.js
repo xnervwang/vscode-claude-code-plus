@@ -97,7 +97,6 @@ function create({ dir, now = Date.now } = {}) {
     seen.set(String(id).toLowerCase(), t);
     return before;
   };
-  /* Puts back the record set() replaced, after a rename that failed. */
   const restore = (id, before) => {
     seen.delete(String(id).toLowerCase());
     if (before) write(id, before);
