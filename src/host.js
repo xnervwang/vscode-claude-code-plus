@@ -48,6 +48,8 @@ const LOAD_WATCH_OFF = '__cceNoLoadWatch';
 /* Read the same way: true while Agent Plus, rather than Claude Code, shows the notices of waits (src/waiting-for.js),
    so that a panel opened during that time knows it from the start (src/page/95-wait-notices.js). */
 const WAITS_LEFT_ON = '__cceWaitsAnnounced';
+/* The same for the notice of a message held for review, which only an Agent Plus that names that wait takes over. */
+const HELD_LEFT_ON = '__cceHeldAnnounced';
 /* Whether a model picked in a panel is applied to its conversation alone (src/model-memory.js). Asked on each pick, so
    turning claudeCodePlus.rememberModelPerConversation off takes effect at once; a hook that is missing or throws counts
    as off, and the pick goes on as Claude Code makes it. */
@@ -97,6 +99,7 @@ const EDITS = [
       + '${globalThis.' + LOAD_WATCH_OFF + '?"":\'<script nonce="\'+' + nonce + '+\'">\'+'
       + JSON.stringify(LOAD_WATCH) + '+\'</script>\'}'
       + '${globalThis.' + WAITS_LEFT_ON + '===true?\'<script nonce="\'+' + nonce + '+\'">window.__cceWaitsQuiet=true</script>\':""}'
+      + '${globalThis.' + HELD_LEFT_ON + '===true?\'<script nonce="\'+' + nonce + '+\'">window.__cceHeldQuiet=true</script>\':""}'
       + link,
   },
   /*
@@ -472,7 +475,7 @@ const EDITS = [
    replacements put into the bundle. */
 const MARK = `/* CLAUDE-CODE-EXTRAS-HOST v${VERSION}-` + crypto.createHash('sha256')
   .update(EDITS.map((e) => [e.name, ...shapesOf(e).map((s) => [String(s.re), String(s.to), s.note || ''].join('\0'))].join('\0')).join('\n'))
-  .update('\n').update([LOAD_WATCH, LOAD_WATCH_OFF, PANEL_TZ, WAITS_LEFT_ON, MODEL_HERE].map(String).join('\0'))
+  .update('\n').update([LOAD_WATCH, LOAD_WATCH_OFF, PANEL_TZ, WAITS_LEFT_ON, HELD_LEFT_ON, MODEL_HERE].map(String).join('\0'))
   .digest('hex').slice(0, 12) + ' */';
 
 function hostFile(claudeExtensionPath) { return path.join(claudeExtensionPath, 'extension.js'); }
@@ -506,7 +509,7 @@ const target = patchTarget({
 
 module.exports = {
   id: 'anthropic.claude-code', name: 'Claude Code host',
-  VERSION, MARK, ANY_MARK, BACKUP_SUFFIX, EDITS, LOAD_WATCH, LOAD_WATCH_OFF, PANEL_TZ, WAITS_LEFT_ON,
+  VERSION, MARK, ANY_MARK, BACKUP_SUFFIX, EDITS, LOAD_WATCH, LOAD_WATCH_OFF, PANEL_TZ, WAITS_LEFT_ON, HELD_LEFT_ON,
   patchSource, status: target.status, apply: target.apply, restore: target.restore, writeAtomic: write, hostFile,
   targetFile: hostFile, findInstalls: require('./webview').findInstalls,
 };

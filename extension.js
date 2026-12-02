@@ -1491,7 +1491,7 @@ function start(context, log, renamed, handing = false) {
    * Agent Plus while Agent Plus shows notices of the same waits (src/waiting-for.js). The patched host puts the answer
    * into each panel's HTML as it is built, and the panels already open are told whenever it changes.
    */
-  let agentCore = null, waitsLeft = false;
+  let agentCore = null, waitsLeft = false, heldLeft = false;
   /* Claude Code's own Ctrl+Shift+T is left to the session list's while the list archives and deletes on its own in this
      window (the host edit "reopen shortcut left to the session list"). Decided again with the waits below. */
   let listManages = false;
@@ -1507,18 +1507,22 @@ function start(context, log, renamed, handing = false) {
   };
   context.subscriptions.push({ dispose: () => { if (globalThis.__cceListReopens) delete globalThis.__cceListReopens; } });
   const decideWaits = () => {
-    const next = waitingFor.leftToAgentPlus({ core: agentCore, on: enabled() && !removed(), announcesWaits: coreLink.announcesWaits });
+    const ask = { core: agentCore, on: enabled() && !removed(), announcesWaits: coreLink.announcesWaits, coreHas: coreLink.coreHas };
+    const next = waitingFor.leftToAgentPlus(ask), held = waitingFor.leftHeldToAgentPlus(ask);
     globalThis[host.WAITS_LEFT_ON] = next;
-    if (next === waitsLeft) return;
+    globalThis[host.HELD_LEFT_ON] = held;
+    if (next === waitsLeft && held === heldLeft) return;
+    if (next !== waitsLeft && !closing) log.appendLine(next ? 'Claude Code\'s notices of waits are left to Agent Plus' : 'Claude Code shows its own notices of waits');
+    if (held !== heldLeft && !closing) log.appendLine(held ? 'Claude Code\'s notice of a held message is left to Agent Plus' : 'Claude Code shows its own notice of a held message');
     waitsLeft = next;
+    heldLeft = held;
     if (closing) return;
-    log.appendLine(next ? 'Claude Code\'s notices of waits are left to Agent Plus' : 'Claude Code shows its own notices of waits');
-    try { if (typeof globalThis.__cceToAllPanels === 'function') globalThis.__cceToAllPanels({ type: 'cce_waits_announced', on: next }); } catch (_) { /* the next change */ }
+    try { if (typeof globalThis.__cceToAllPanels === 'function') globalThis.__cceToAllPanels({ type: 'cce_waits_announced', on: next, held }); } catch (_) { /* the next change */ }
   };
   /* Asked again when a setting changes (the settings listener below), on each half-minute tick, which also sees the
      extension removed, and when the workspace is trusted. */
   if (typeof vscode.workspace.onDidGrantWorkspaceTrust === 'function') context.subscriptions.push(vscode.workspace.onDidGrantWorkspaceTrust(decideWaits));
-  context.subscriptions.push({ dispose: () => { delete globalThis[host.WAITS_LEFT_ON]; } });
+  context.subscriptions.push({ dispose: () => { delete globalThis[host.WAITS_LEFT_ON]; delete globalThis[host.HELD_LEFT_ON]; } });
   coreLink.link(vscode, claude.source, { name: 'the Claude Code source', log: (m) => log.appendLine(m) }).then((r) => {
     if (!r.registered) { links.attach(null); planBar.attach(null); steward.attachCore(null); return; }
     const { registration } = r;

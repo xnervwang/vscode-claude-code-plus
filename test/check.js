@@ -16266,6 +16266,76 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
   const on = htmlWith(true);
   eqWait(hr.error || [on.includes(flag) && on.indexOf(flag) < on.indexOf('<link href="s.css"'), htmlWith(false).includes('__cceWaitsQuiet'), htmlWith(undefined).includes('__cceWaitsQuiet')],
     [true, false, false], 'a panel built while the notices are left to Agent Plus says so in its HTML, with its nonce, ahead of the bundle');
+
+  /* From 2.1.333 the panel can hold back a message from another session for the user to review, which makes the
+     conversation wait once nothing runs. The report names that wait, and Claude Code's notice of it is left to an
+     Agent Plus that names it too. */
+  eqWait([WF.fromPanel({ held: true }), WF.fromPanel({ held: 'yes' }), WF.fromPanel({ tool: 'Bash', held: true })],
+    [{ kind: 'heldMessage' }, null, { kind: 'permission', tool: 'Bash' }],
+    'a panel\'s report of a held message gives the wait for it, and a permission request in front still comes first');
+  eqWait([WF.leftHeldToAgentPlus({ core: core(['waitingFor', 'heldMessage'], says(true)), on: true, announcesWaits: link.announcesWaits, coreHas: link.coreHas }),
+    WF.leftHeldToAgentPlus({ core: core(['waitingFor'], says(true)), on: true, announcesWaits: link.announcesWaits, coreHas: link.coreHas }),
+    WF.leftHeldToAgentPlus({ core: core(['waitingFor', 'heldMessage'], says(false)), on: true, announcesWaits: link.announcesWaits, coreHas: link.coreHas }),
+    WF.leftHeldToAgentPlus({ core: core(['waitingFor', 'heldMessage'], says(true)), on: false, announcesWaits: link.announcesWaits, coreHas: link.coreHas })],
+  [true, false, false, false],
+  'the notice of a held message is left out only while the other notices are and Agent Plus lists heldMessage among its features');
+  {
+    const report333 = 'Zt(()=>{let p=(c.permissionRequests.value.length??0)>0||c.userDialogRequests.value.length>0,f=c.busy.value,'
+      + 'g=c.backgroundTaskIds.value.size>0,_;if(p)_="waiting_input";else if(f||g)_="running";else if(c.heldPeerMessages.value.length>0)_="waiting_input";'
+      + 'else _="idle";u.updateSessionState(d,_,c.summary.value,{isPanelInitial:c.isPanelInitial||void 0,idConfirmed:c.sessionIdFromCli.value||void 0})})';
+    const r3 = applyEdits(report333, [wedit('panel state says whether a turn runs')]);
+    const heldOf = (src, held, busy) => {
+      let sent = null;
+      const c = { permissionRequests: { value: [] }, userDialogRequests: { value: [] }, busy: { value: busy }, backgroundTaskIds: { value: new Set() },
+        summary: { value: 'T' }, sessionIdFromCli: { value: 'S' } };
+      if (held) c.heldPeerMessages = { value: held };
+      const env = { Zt: (f) => f(), u: { updateSessionState: (...a) => { sent = a; } }, d: 'S', window: {}, c };
+      vm.createContext(env);
+      vm.runInContext(src, env);
+      return sent && [sent[1], sent[3].cceWait === undefined ? 'none' : sent[3].cceWait];
+    };
+    eqWait(r3.error || rr.error || [heldOf(r3.out, [{ id: 'h1' }], false), heldOf(r3.out, [], false), heldOf(r3.out, [{ id: 'h1' }], true), heldOf(rr.out, null, true)],
+      [['waiting_input', { held: true }], ['idle', 'none'], ['running', { held: true }], ['running', 'none']],
+      'from 2.1.333 the panel reports a held message as what it waits for, and a build whose panel has no held messages reports as before');
+  }
+  {
+    const held333 = 'class S{constructor(n,o){this.heldPeerMessages={value:[],peek(){return this.value}};this.seen=[];'
+      + 'if(this.heldPeerMessages.value=[{id:"h1"}],n!==void 0&&o.length===0)TE(this,"A message from another session is waiting for your review",'
+      + '()=>this.heldPeerMessages.peek().length>0).catch(()=>{});}}';
+    const he = wedit('held message notice left to Agent Plus');
+    const h3 = he ? applyEdits(held333, [he]) : { error: 'no edit for the notice of a held message' };
+    const old = applyEdits(auto, he ? [he] : []);
+    const heldShown = (answer) => {
+      const calls = [];
+      const env = { window: {}, Promise, TE: (s, text) => { calls.push(text); return Promise.resolve(); } };
+      if (answer !== undefined) env.window.__cceHeldAnnounced = () => answer;
+      vm.createContext(env);
+      vm.runInContext(h3.out + ';new S(1,[]);', env);
+      return calls;
+    };
+    if (h3.error) bad('the edit of the notice of a held message did not apply: ' + h3.error);
+    else try {
+      eqWait([heldShown(true), heldShown(false), heldShown(undefined), old.error || old.out === auto],
+        [[], ['A message from another session is waiting for your review'], ['A message from another session is waiting for your review'], true],
+        'Claude Code\'s notice of a held message is left out while the page says Agent Plus tells of it, shown as before otherwise, and a build '
+        + 'without such a notice is left as it is');
+    } catch (e) { bad('the edit of the notice of a held message threw: ' + ((e && e.stack) || e)); }
+  }
+  {
+    const handlers = [];
+    const env = { window: { __cceHeldQuiet: true, addEventListener: (t, fn) => { if (t === 'message') handlers.push(fn); } } };
+    vm.createContext(env);
+    vm.runInContext(frag + ';listenForWaitNotices();', env);
+    const post = (m) => handlers.forEach((h) => h({ data: { type: 'from-extension', message: m } }));
+    const said = [env.window.__cceHeldAnnounced()];
+    post({ type: 'cce_waits_announced', on: true }); said.push(env.window.__cceHeldAnnounced());
+    post({ type: 'cce_waits_announced', on: true, held: true }); said.push(env.window.__cceHeldAnnounced());
+    post({ type: 'cce_waits_announced', on: false, held: true }); said.push(env.window.__cceHeldAnnounced(), env.window.__cceWaitsAnnounced());
+    const heldHtml = (v) => { globalThis[host.HELD_LEFT_ON] = v; const h = new Function('U', 'K', 'X', 'j', hr.out)('n0nce', 's.css', false, ''); delete globalThis[host.HELD_LEFT_ON]; return h; };
+    eqWait([said, heldHtml(true).includes('<script nonce="n0nce">window.__cceHeldQuiet=true</script>'), heldHtml(false).includes('__cceHeldQuiet')],
+      [[true, false, true, false, false], true, false],
+      'the page\'s word on the notice of a held message starts from its HTML and follows the extension\'s, and never holds while the other notices are shown');
+  }
 }
 
 /* The source passes Agent Plus the `waitingFor` of each conversation that waits, and says which conversations this
@@ -16463,8 +16533,10 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
       + 'one whose panel has gone does not; after distrust() a list read before it is read again, and the next read asks for one read after it');
   }
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
-  if (/const next = waitingFor\.leftToAgentPlus\(\{ core: agentCore, on: enabled\(\) && !removed\(\), announcesWaits: coreLink\.announcesWaits \}\);/.test(ext)
-      && /globalThis\[host\.WAITS_LEFT_ON\] = next;/.test(ext) && /__cceToAllPanels\(\{ type: 'cce_waits_announced', on: next \}\)/.test(ext)
+  if (/const ask = \{ core: agentCore, on: enabled\(\) && !removed\(\), announcesWaits: coreLink\.announcesWaits, coreHas: coreLink\.coreHas \};/.test(ext)
+      && /const next = waitingFor\.leftToAgentPlus\(ask\), held = waitingFor\.leftHeldToAgentPlus\(ask\);/.test(ext)
+      && /globalThis\[host\.WAITS_LEFT_ON\] = next;/.test(ext) && /globalThis\[host\.HELD_LEFT_ON\] = held;/.test(ext)
+      && /__cceToAllPanels\(\{ type: 'cce_waits_announced', on: next, held \}\)/.test(ext)
       && /settings = null;\n\s+if \(e\.affectsConfiguration\('agentPlus\.notifications'\) \|\| e\.affectsConfiguration\(SETTING\)\) decideWaits\(\);/.test(ext)
       && /claude\.invalidate\(\);\n\s+decideWaits\(\);/.test(ext) && /agentCore = r\.core;\n\s+decideWaits\(\);/.test(ext)
       && /noteWait\(sessionId, wait, farewell\);/.test(ext)) {

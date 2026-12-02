@@ -29,9 +29,10 @@
  *                      drawn with the dot its tab has.
  *   open finished      Opening a conversation counts as finished in a background tab too, where the page gets no
  *                      animation frames, so a tab loaded behind others is still reopened after later reloads.
- *   wait notices       Two: Claude Code's own notice of a permission request (which also covers a question and a plan
- *                      to review) and of auto mode's Continue or Stop dialog is left out while Agent Plus tells of the
- *                      same waits (src/waiting-for.js); the panel's state report says what it waits for.
+ *   wait notices       Three: Claude Code's own notice of a permission request (which also covers a question and a plan
+ *                      to review), of auto mode's Continue or Stop dialog and, from 2.1.333, of a message from another
+ *                      session held for review is left out while Agent Plus tells of the same waits
+ *                      (src/waiting-for.js); the panel's state report says what it waits for.
  *
  * Then this file appends a script that reads those times back out of React props and marks rows through an attribute,
  * plus the table of contents, the view filter, the context breakdown and the chime. A row whose real time it cannot
@@ -367,13 +368,17 @@ const SCRIPT_BODY = buildBody();
    Without the page's function the meter behaves as in Claude Code. */
 const METER_KEPT = '(typeof window.__cceMeterKept==="function"&&window.__cceMeterKept())';
 
-/* The tool of the permission request in front, or the kind of the panel's dialog (src/waiting-for.js reads it). `s` is
-   the expression for the panel's session. */
+/* The tool of the permission request in front, or the kind of the panel's dialog, or, from 2.1.333, that the panel holds
+   back messages from other sessions for the user to review (src/waiting-for.js reads it). `s` is the expression for the
+   panel's session. */
 const WAIT_OF = (s) => `(()=>{try{let cceR=${s}.permissionRequests.value[0];if(cceR)return{tool:String(cceR.toolName??"")};`
-  + `let cceD=${s}.userDialogRequests.value[0];if(cceD)return{dialog:String(cceD.dialogKind??"")}}catch(cceE){}return void 0})()`;
+  + `let cceD=${s}.userDialogRequests.value[0];if(cceD)return{dialog:String(cceD.dialogKind??"")};`
+  + `if((${s}.heldPeerMessages?.value?.length??0)>0)return{held:!0}}catch(cceE){}return void 0})()`;
 /* The check the two notice edits insert: whether the page knows that Agent Plus shows the notices of waits
    (95-wait-notices.js). Without the page's function the notice is shown as in Claude Code. */
 const WAITS_LEFT = '(typeof window.__cceWaitsAnnounced==="function"&&window.__cceWaitsAnnounced()===!0)';
+/* The same for the notice of a held message, which Agent Plus takes over only once it names that wait. */
+const HELD_LEFT = '(typeof window.__cceHeldAnnounced==="function"&&window.__cceHeldAnnounced()===!0)';
 /* Whether conversation `s` ended its last turn with a quiet reply (27-quiet-reply.js). */
 const QUIET_OF = (s) => `(typeof window.__cceQuietEnd==="function"&&window.__cceQuietEnd(${s})===!0)`;
 
@@ -444,6 +449,26 @@ const EDITS = [
         note: 'through 2.1.330: the notice is shown in place',
         re: /this\.showNotification\("Auto mode is waiting for you to choose Continue or Stop","info",\["View"\],!0\)/g,
         to: (m) => `(${WAITS_LEFT}?void 0:${m})`,
+      },
+    ],
+  },
+  {
+    /* From 2.1.333 Claude Code can hold back a message another session sends, for the user to review, and then shows a
+       notice of it. It is left out while Agent Plus shows a notice of that wait itself, which needs an Agent Plus that
+       names it (src/waiting-for.js). The call is followed by a .catch, so what stands in for it is a promise. Through
+       2.1.332 there is no such notice, and the auto mode notice's text, which every one of those builds has once, is
+       left as it is. */
+    name: 'held message notice left to Agent Plus',
+    shapes: [
+      {
+        note: '2.1.333 and later: a function shows the notice while messages are held',
+        re: /[\w$]+\(this,"A message from another session is waiting for your review",\(\)=>this\.heldPeerMessages\.peek\(\)\.length>0\)/g,
+        to: (m) => `(${HELD_LEFT}?Promise.resolve():${m})`,
+      },
+      {
+        note: 'through 2.1.332: there is no such notice',
+        re: /"Auto mode is waiting for you to choose Continue or Stop"/g,
+        to: (m) => m,
       },
     ],
   },
