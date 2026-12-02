@@ -17701,6 +17701,31 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
       'a notice of this extension typed into a panel is not the user\'s last message either, and the cached answer follows the file');
       fs.appendFileSync(tf, typed('And check the staging config too.') + '\n');
       eqWait(cache(tf), true, 'once the user writes during that turn, the cached answer is read again from the file');
+      /* The reader behind the tab's dot, the session list's rows and Agent Plus's lastUserAt (src/activity.js) leaves out
+         the same text, also when it came while a turn ran, and still finds what the user writes next. */
+      const act = require('../src/activity');
+      const kinds = {
+        'a notice of this extension': () => typed('Claude Code Plus notice, not a message from the user: news of a `claude --bg` session.'),
+        'a supervisor notice': () => typed('Supervisor notice from Claude Code Plus: "Lexer" is waiting for you.'),
+        'a handoff': () => typed('Handoff from "Lexer": done.'),
+        'a notice of this extension while a turn ran': () => JSON.stringify({ type: 'attachment', timestamp: at(), isSidechain: false,
+          attachment: { type: 'queued_command', commandMode: 'prompt', origin: { kind: 'human' },
+            prompt: 'Claude Code Plus notice, not a message from the user: a command this conversation left running detached is no longer running.' } }),
+      };
+      const agree = {};
+      for (const [k, notice] of Object.entries(kinds)) {
+        const f = path.join(dir, `reader-${Object.keys(agree).length}.jsonl`), first = typed('Where?');
+        fs.writeFileSync(f, [first, reply('Here.'), notice()].join('\n') + '\n');
+        const want = Date.parse(JSON.parse(first).timestamp);
+        agree[k] = [act.lastUserReader().at(f) === want, relay.lastUserAt(f) === want];
+      }
+      const reader = act.lastUserReader(), rf = path.join(dir, 'reader-0.jsonl'), passed = reader.at(rf) > 0;
+      const next = typed('And the retry delay?');
+      fs.appendFileSync(rf, next + '\n');
+      eqWait([agree, passed && reader.at(rf) === Date.parse(JSON.parse(next).timestamp)],
+        [Object.fromEntries(Object.keys(kinds).map((k) => [k, [true, true]])), true],
+        'the reader of the user\'s last message for the tab\'s dot, the session list and Agent Plus passes over this extension\'s notices, a supervisor\'s '
+          + 'notice and a handoff as the relay does, also one that came while a turn ran, and finds the message the user writes after them');
     } catch (e) { bad(`whether the user started a turn threw: ${(e && e.stack) || e}`); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
 

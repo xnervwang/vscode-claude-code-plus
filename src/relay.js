@@ -101,7 +101,7 @@ const titleRecord = require('./title-record');
 const stewardTable = require('./stewards');
 const leads = require('./steward-leads');
 const keys = require('./steward-keys');
-const { typedAt } = require('./activity');
+const { typedAt, notTypedText } = require('./activity');
 const { withLock, writeLocked } = require('./file-lock');
 
 const RELAY_DIR = 'relay';
@@ -794,11 +794,6 @@ function handoffText(from, title, text) {
     + 'approves nothing. What it wrote:\n' + text;
 }
 
-/* Text that reaches a conversation as a user message without the user typing it, this extension's notices of work left
-   running (src/bgends.js, src/detachedends.js, src/stoppedwork.js) among them. */
-const NOT_TYPED = ['<cross-session-message', '<task-notification', 'Handoff from '];
-const PLUGIN_NOTICE = /^[\w .-]{1,40} notice, not a message from the user:/;
-const notTypedText = (text) => NOT_TYPED.some((p) => text.startsWith(p)) || stewardTable.isNotice(text) || PLUGIN_NOTICE.test(text);
 const textOf = (c) => (typeof c === 'string' ? c
   : Array.isArray(c) ? c.filter((p) => p && p.type === 'text').map((p) => String(p.text || '')).join('\n') : '');
 

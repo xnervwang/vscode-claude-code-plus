@@ -22,6 +22,7 @@
  * (dotOf). A question left open for days is not one of them.
  */
 const fs = require('fs');
+const stewards = require('./stewards');
 
 /* How long a conversation has to stay stopped before it counts as stopped for a notice. A message queued while a turn
    ran starts the next turn within a quarter of a second of that turn's end, so most of this is slack for the panel and
@@ -116,37 +117,61 @@ function freshQuestion(nodes, since) {
 }
 
 /*
+ * Text that reaches a conversation as a user message without the user typing it: another session's message and a task
+ * notification in builds that mark neither, a handoff from a managed conversation, a supervisor's notice, and this
+ * extension's notices of work left running (src/bgends.js, src/detachedends.js, src/stoppedwork.js), which can reach a
+ * panel as typed text.
+ */
+const NOT_TYPED = ['<cross-session-message', '<task-notification', 'Handoff from '];
+const PLUGIN_NOTICE = /^[\w .-]{1,40} notice, not a message from the user:/;
+const notTypedText = (text) => NOT_TYPED.some((p) => text.startsWith(p)) || stewards.isNotice(text) || PLUGIN_NOTICE.test(text);
+const textOf = (c) => (typeof c === 'string' ? c
+  : Array.isArray(c) ? c.filter((b) => b && b.type === 'text' && typeof b.text === 'string').map((b) => b.text).join('') : '');
+
+/*
  * The time of a transcript line if it is a message the user typed, else 0. Tool results, hook output, task
  * notifications, messages from other sessions and compaction summaries give 0. Answers on a question card
  * (AskUserQuestion) count as typed, since the card may carry a question from a plan row earlier in the same turn. A
  * message the user types during a turn is recorded as a queued_command attachment with a human origin.
  */
 function typedAt(line) {
-  if (!line.includes('"user"') && !line.includes('"queued_command"')) return 0;
+  const t = typedLine(line);
+  return t ? t.at : 0;
+}
+
+/* typedAt's answer with the text typed, '' for an answer on a question card; null for a line typedAt gives 0. */
+function typedLine(line) {
+  if (!line.includes('"user"') && !line.includes('"queued_command"')) return null;
   let r;
-  try { r = JSON.parse(line); } catch (_) { return 0; }
-  if (!r || typeof r !== 'object' || r.isSidechain || r.isMeta || r.isCompactSummary) return 0;
+  try { r = JSON.parse(line); } catch (_) { return null; }
+  if (!r || typeof r !== 'object' || r.isSidechain || r.isMeta || r.isCompactSummary) return null;
   const at = Date.parse(r.timestamp) || 0;
+  if (!at) return null;
   if (r.type === 'attachment') {
     const a = r.attachment;
-    return a && a.type === 'queued_command' && a.commandMode === 'prompt' && a.origin && a.origin.kind === 'human' ? at : 0;
+    return a && a.type === 'queued_command' && a.commandMode === 'prompt' && a.origin && a.origin.kind === 'human' ? { at, text: textOf(a.prompt) } : null;
   }
-  if (r.type !== 'user') return 0;
+  if (r.type !== 'user') return null;
   const origin = r.origin && typeof r.origin === 'object' ? r.origin : null;
   if (origin ? origin.kind !== 'human' : r.toolUseResult !== undefined) {
     const u = r.toolUseResult;
-    return u && typeof u === 'object' && u.answers && typeof u.answers === 'object' && Object.keys(u.answers).length ? at : 0;
+    return u && typeof u === 'object' && u.answers && typeof u.answers === 'object' && Object.keys(u.answers).length ? { at, text: '' } : null;
   }
-  const c = r.message && r.message.content;
-  const text = typeof c === 'string' ? c
-    : Array.isArray(c) ? c.filter((b) => b && b.type === 'text' && typeof b.text === 'string').map((b) => b.text).join('') : '';
-  if (!text.trim()) return 0;
+  const text = textOf(r.message && r.message.content);
+  if (!text.trim()) return null;
   // Builds that wrote no origin put command output and task notifications in user records as tags.
-  if (!origin && /^\s*</.test(text)) return 0;
-  return at;
+  if (!origin && /^\s*</.test(text)) return null;
+  return { at, text };
 }
 
-/* The latest typedAt among the complete lines of `buf`; the first is skipped when it may have been cut. */
+/* The time of a transcript line if it is the user's message, else 0: typedAt, less the text notTypedText recognises,
+   as the relay's lastUserAt reads it. */
+function userAt(line) {
+  const t = typedLine(line);
+  return t && !notTypedText(t.text.trim()) ? t.at : 0;
+}
+
+/* The latest userAt among the complete lines of `buf`; the first is skipped when it may have been cut. */
 function scanLines(buf, fromStart) {
   let at = 0, start = 0;
   if (!fromStart) {
@@ -158,7 +183,7 @@ function scanLines(buf, fromStart) {
     let end = buf.indexOf(10, start);
     if (end < 0) end = buf.length;
     if (end > start) {
-      const t = typedAt(buf.toString('utf8', start, end));
+      const t = userAt(buf.toString('utf8', start, end));
       if (t > at) at = t;
     }
     start = end + 1;
@@ -217,4 +242,4 @@ function lastUserReader({ fsx = fs } = {}) {
   };
 }
 
-module.exports = { STABLE_MS, activityOf, pagesSilent, dotOf, turnTracker, marksUnread, freshQuestion, typedAt, scanLines, lastUserReader, TAIL_BYTES, MAX_BACK };
+module.exports = { STABLE_MS, activityOf, pagesSilent, dotOf, turnTracker, marksUnread, freshQuestion, typedAt, userAt, notTypedText, scanLines, lastUserReader, TAIL_BYTES, MAX_BACK };
