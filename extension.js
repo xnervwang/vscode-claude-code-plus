@@ -427,6 +427,8 @@ function start(context, log, renamed, handing = false) {
   /* Conversations run by several editor processes (src/duplicates.js), refreshed with the background work, and the
      time of the last heartbeat from a page of this window's panels (src/page/99-sweep.js). */
   let dupGroups = new Map(), pageAt = 0;
+  /* This host has no window once its pages have gone quiet, as src/duplicates.js judges it from the window entry. */
+  const windowless = () => pageAt > 0 && Date.now() - pageAt > duplicates.NO_PAGE_MS;
   const options = () => {
     const off = switchedOff();
     return {
@@ -921,7 +923,8 @@ function start(context, log, renamed, handing = false) {
    * them.
    */
   let claimed = new Map();
-  const places = claudeElsewhere.create({ ownPid: process.pid, claimed: (id) => claimed.has(id) });
+  const places = claudeElsewhere.create({ ownPid: process.pid, claimed: (id) => claimed.has(id),
+    windowless: (pid) => duplicates.hostWindowless(pid, { dir: planDir() }) });
   const sessionTotals = sessionTotalsOf.create({ changed: () => { sessionList.accountChanged(); } });
   globalThis.__cceSessionTotalsHook = (id, totals) => { try { sessionTotals.note(id, totals); } catch (_) { /* the next report */ } };
   const effortFiles = (id) => installs(webview, true).map((d) => path.join(d, 'webview', webview.EFFORT_PREFIX + id + '.css'));
@@ -1065,6 +1068,7 @@ function start(context, log, renamed, handing = false) {
   const claude = createClaudeSource({
     sessionList,
     planDir,
+    windowless,
     enabled: () => runs(WORK_PLAN_SETTING),
     brief: () => runs(BRIEF_SETTING),
     timeZone: () => clientZone(),
@@ -1295,7 +1299,7 @@ function start(context, log, renamed, handing = false) {
     changed: () => redrawStewards(),
     focusWindow: () => focusThisWindow(),
     deliver: (sessionId, text, opts) => claude.source.deliverAnswer(sessionId, text, Object.assign({}, opts)),
-    pageAt: () => pageAt, duplicates: () => dupGroups, rereadDuplicates: () => readDuplicates(), stopDuplicate, otherFront: () => otherFront,
+    pageAt: () => pageAt, windowless, duplicates: () => dupGroups, rereadDuplicates: () => readDuplicates(), stopDuplicate, otherFront: () => otherFront,
     rename: (sessionId, title, how = {}) => {
       renamedByOthers.add(sessionId);
       return recorded(sessionId, title, { by: how.by || 'supervisor', steward: how.steward || '' }, () => renameConversation(sessionId, title));

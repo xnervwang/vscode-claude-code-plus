@@ -6896,6 +6896,11 @@ console.log('\nwhere else a Claude Code conversation is open');
     if (JSON.stringify(counts) === JSON.stringify([[1, 0], [1, 0], null, null, [10, el.MAX_PLACES]]) && !scan.has('not-a-session')) {
       ok('this window\'s own panel still counts as a process; a record is left out when its process is gone, when its process id now belongs to a later process, or when it is not a session\'s; at most 8 places are given, while every process is counted');
     } else bad(`process counts and records left out: ${JSON.stringify(counts)}`);
+    const gone = el.create({ dir, sys, ownPid: 4000, claimed: (id) => id === S(8), windowless: (pid) => pid === 109 || pid === 101, now: () => t0 }).scan();
+    const after = [S(9), S(1)].map((id) => { const w = gone.get(id); return w && [w.processes, w.elsewhere.map((p) => p.kind)]; });
+    if (JSON.stringify(after) === JSON.stringify([[1, []], [1, ['terminal']]])) {
+      ok('a VS Code panel\'s process under an extension host with no window, as after a reload, is counted but not named as another VS Code window; a terminal is named as before');
+    } else bad(`a panel's process under a host with no window: ${JSON.stringify(after)}`);
     fs.writeFileSync(path.join(dir, '400.json'), JSON.stringify({ pid: 400, sessionId: S(40), entrypoint: 'cli', kind: 'interactive', cwd: '/' + 'x'.repeat(120), procStart: '4000' }));
     const long = el.create({ dir, sys, ownPid: 4000, now: () => t0 }).scan().get(S(40)).elsewhere[0];
     if (long.label === 'a terminal' && long.detail.every((l) => l.length <= el.MAX_DETAIL) && el.lasted(3 * 86400e3 + 4 * 3600e3) === '3d 4h' && el.lasted(40e3) === '40s') {
@@ -8467,6 +8472,12 @@ console.log('\na panel whose bundle never arrives says so');
     if (!quietMissing.length) {
       ok('the extension records when it last heard from each page, and once a conversation\'s pages have been quiet for the no-page time it judges what the conversation is doing from claude agents');
     } else bad('extension.js does not pass the pages\' quiet to activityOf: missing ' + JSON.stringify(quietMissing));
+    const awayUses = ['const windowless = () => pageAt > 0 && Date.now() - pageAt > duplicates.NO_PAGE_MS;',
+      'windowless: (pid) => duplicates.hostWindowless(pid, { dir: planDir() })', 'planDir,\n    windowless,', 'pageAt: () => pageAt, windowless,'];
+    const awayMissing = awayUses.filter((u) => !extQ.includes(u));
+    if (!awayMissing.length) {
+      ok('once its pages have been quiet for the no-page time, the window tells its source, its window entry and the places a conversation runs that it has no window');
+    } else bad('extension.js does not pass on that the window has no window: missing ' + JSON.stringify(awayMissing));
     const dots = [['working', false], ['working', true], ['background', false], ['background', true], ['waiting', false],
       ['stopped', false], ['stopped', true]].map(([a, q]) => act.dotOf(a, q));
     if (JSON.stringify(dots) === JSON.stringify(['working', 'working', 'background', 'waiting', 'waiting', '', 'waiting'])) {
@@ -10871,6 +10882,32 @@ console.log('\nthe Supervisor panel');
       if (!wrong.length) {
         ok('the supervisors table is written by a window running the installed build, and by a window still on a replaced build only while no live window runs the installed build');
       } else bad(`which window writes the supervisors table came out wrong for: ${wrong.join('; ')}`);
+
+      /* A host whose pages have gone quiet, as when the computer showing its window sleeps or a reload replaced that
+         window, lists no conversations in its entry, so that no other window takes them for open there. */
+      const qdir = path.join(root, 'plans-windowless');
+      fs.mkdirSync(path.join(qdir, 'windows'), { recursive: true });
+      const out3 = JSON.parse(cp.execFileSync(process.execPath, ['-e', `
+        const fs = require('fs');
+        const sv = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'steward-view.js'))});
+        const dir = ${JSON.stringify(qdir)};
+        let away = false;
+        const v = sv.create({ window: { registerWebviewViewProvider: () => ({ dispose() {} }), showInformationMessage() {} } }, {
+          activeChat: () => '', freshAgents: async () => ({ records: [] }), readPlan: () => null, titles: () => ({ custom: '', ai: '' }),
+          since: () => 0, live: () => new Map(), unread: () => new Set(), reveal: async () => true, shownHere: () => true,
+          canWrite: () => true, canShare: () => true, enabled: () => true, log: () => {}, home: '/', dir, records: () => [],
+          post: async () => true, windowName: () => 'here', windowFolders: () => [], shownList: () => ['one', 'two'], alive: () => false,
+          pageAt: () => 1000, windowless: () => away });
+        const own = () => { const e = JSON.parse(fs.readFileSync(dir + '/windows/' + process.pid + '.json', 'utf8')); return [e.sessions, e.pageAt]; };
+        (async () => {
+          await v._pass(); const shown = own();
+          away = true; await v._pass(); const gone = own();
+          away = false; await v._pass(); const back = own();
+          process.stdout.write(JSON.stringify([shown, gone, back]));
+        })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack }))).finally(() => v.dispose());`], { encoding: 'utf8', timeout: 30000 }));
+      if (JSON.stringify(out3) === JSON.stringify([[['one', 'two'], 1000], [[], 1000], [['one', 'two'], 1000]])) {
+        ok('a host with no window keeps writing its entry with the time it last heard a page, but lists no conversations in it until a page is heard again');
+      } else bad(`the entry of a host with no window: ${JSON.stringify(out3)}`);
 
       /* A replaced window that shows a supervisor of all conversations adds a conversation a window's entry lists within
          one pass while no window runs the installed build. Once a window does, it adds nothing, and its panel says why.
@@ -13942,6 +13979,10 @@ console.log('\nthe Supervisor panel');
             && dup.oldOne(g.map((p) => Object.assign({}, p, { windowless: false }))).pid === 100) {
           ok('only an idle process whose window is gone is stopped without asking, and only while another one has a window; the button stops the one with no window, else the oldest');
         } else bad(`what may be stopped: ${JSON.stringify([auto, both, busy])}`);
+        const away = [100, 200, 300, 500].map((pid) => dup.hostWindowless(pid, { dir: ddir, proc, now }));
+        if (JSON.stringify(away) === '[true,false,false,true]') {
+          ok('a process is under a host with no window when that host\'s entry has heard no page for five minutes, whether or not another process runs its conversation; one under no extension host is not');
+        } else bad(`whose host has no window, for processes 100, 200, 300 and 500: ${JSON.stringify(away)}`);
         /* One conversation run from two working directories, each process on the copy of the transcript kept for its
            own folder. */
         {
@@ -16136,8 +16177,8 @@ console.log('\nClaude Code\'s own source');
       const realTimeout = setTimeout;
       global.setTimeout = (fn, ms, ...a) => realTimeout(fn, ms === C.ANSWER_WAIT_MS ? 20 : ms, ...a);
       const SID = 'abababab-1111-4222-8333-444444444444';
-      let chat = '', handed = [], shown = [], on = true;
-      const c = C.createClaudeSource({ planDir: () => '/plans', enabled: () => on, timeZone: () => 'Asia/Tokyo',
+      let chat = '', handed = [], shown = [], on = true, away = false;
+      const c = C.createClaudeSource({ planDir: () => '/plans', enabled: () => on, timeZone: () => 'Asia/Tokyo', windowless: () => away,
         listAgents: async () => ({ records: null, error: 'no cli' }), folders: () => [],
         readPlan: () => null, titles: () => ({ custom: '', ai: '' }), since: () => 0, live: () => new Map(), unread: () => new Set(),
         activeChat: () => chat, logo: () => null, canDeliver: (id) => id === 'A',
@@ -16200,6 +16241,8 @@ console.log('\nClaude Code\'s own source');
       out.claims = [c.source.sessionForTab(tab('mainThreadWebview-claudeVSCodePanel', 2)), c.source.sessionForTab(tab('mainThreadWebview-claudeVSCodePanel', 1)),
         c.source.sessionForTab(tab('mainThreadWebview-markdown.preview', 2)), c.source.sessionForTab({ input: { viewType: 'claudeVSCodePanel' }, group: { viewColumn: 2 } }),
         c.source.sessionForTab(tab('mainThreadWebview-claudeVSCodePanel', 3)), c.source.sessionForTab(tab('mainThreadWebview-claudeVSCodePanel', 4)), C.isPanelTab(null)];
+      const held = () => [c.source.sessionForTab(tab('mainThreadWebview-claudeVSCodePanel', 2)), c.source.shows('A'), c.source.canDeliver('A')];
+      away = true; out.windowless = [held()]; away = false; out.windowless.push(held());
       /* A tab just brought to the front over another in its group: the panel it covers is still visible and active, and
          its own has no session yet. */
       const covered = panel(5, true, true), coming = panel(5, true, true);
@@ -16377,6 +16420,9 @@ console.log('\nClaude Code\'s own source');
     if (JSON.stringify(o.claims) === JSON.stringify(['A', 'C', null, null, '', '', false]) && o.listeners === 1 && o.afterDispose === '') {
       ok('sessionForTab() claims only Claude Code tabs');
     } else bad(`claims ${JSON.stringify([o.claims, o.listeners, o.afterDispose])}`);
+    if (JSON.stringify(o.windowless) === JSON.stringify([['', false, false], ['A', true, true]])) {
+      ok('while the extension host has no window, its tabs claim no conversation and it says it shows none and can deliver to none, so another window opens it; with its window back it claims them again');
+    } else bad(`what a host with no window claims: ${JSON.stringify(o.windowless)}`);
     if (JSON.stringify(o.coming) === JSON.stringify(['', 'OLD', 'NEW', 'NEW'])) {
       ok('a tab brought to the front over another is not taken for the one it covers while its own panel has no session yet');
     } else bad(`a tab coming to the front: ${JSON.stringify(o.coming)}`);

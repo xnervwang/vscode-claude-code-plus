@@ -80,6 +80,16 @@ function windowsIn(dir) {
 }
 
 const windowName = (w) => String((w && w.name) || '').replace(/\s*\[[^\]]*\]\s*$/, '');
+/* Whether window entry `w` is of a host that has heard no page for NO_PAGE_MS, so that it has no window. */
+const quiet = (w, now) => !!(w && typeof w.pageAt === 'number' && now - w.pageAt > NO_PAGE_MS);
+const freshHosts = (wins, now) => new Set([...wins].filter(([, w]) => typeof w.at === 'number' && now - w.at < ENTRY_FRESH_MS).map(([pid]) => pid));
+
+/* Whether process `pid` runs under an extension host that has no window, by that host's entry in `dir`. */
+function hostWindowless(pid, { dir, proc = '/proc', now = Date.now() } = {}) {
+  const wins = windowsIn(dir);
+  const host = hostOf(pid, proc, freshHosts(wins, now));
+  return !!host && quiet(wins.get(host), now);
+}
 
 /*
  * Session id -> the processes running it, for each conversation run by several editor processes: [{ pid, procStart,
@@ -100,7 +110,7 @@ function find({ records, dir, proc = '/proc', now = Date.now(), transcript = tra
     if (rs.length < 2) continue;
     if (!wins) {
       wins = windowsIn(dir);
-      hosts = new Set([...wins].filter(([, w]) => typeof w.at === 'number' && now - w.at < ENTRY_FRESH_MS).map(([pid]) => pid));
+      hosts = freshHosts(wins, now);
     }
     const procs = [];
     for (const r of rs) {
@@ -117,7 +127,7 @@ function find({ records, dir, proc = '/proc', now = Date.now(), transcript = tra
       const p = {
         pid: r.pid, procStart: typeof r.procStart === 'string' ? r.procStart : '', startedAt: Number(r.startedAt) || 0, host,
         window: windowName(w),
-        windowless: !!(w && typeof w.pageAt === 'number' && now - w.pageAt > NO_PAGE_MS),
+        windowless: quiet(w, now),
         idle: r.status === 'idle' && now - (Number(r.statusUpdatedAt) || 0) > IDLE_MS && now - written > IDLE_MS,
       };
       if (copies) {
@@ -270,4 +280,4 @@ function stopped(dir, since, now = Date.now()) {
   return out.sort((a, b) => a.at - b.at);
 }
 
-module.exports = { find, autoStops, oldOne, stop, stopped, describe, hostOf, newestBefore, ALIVE_MS, NO_PAGE_MS, IDLE_MS, STALE_GAP_MS, STOPPED_DIR };
+module.exports = { find, autoStops, oldOne, stop, stopped, describe, hostOf, hostWindowless, newestBefore, ALIVE_MS, NO_PAGE_MS, IDLE_MS, STALE_GAP_MS, STOPPED_DIR };

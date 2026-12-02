@@ -198,6 +198,9 @@ const isPanelTab = (tab) => !!tab && tab.input instanceof vscode.TabInputWebview
  *   openTab(sessionId)              optional: Promise; asks Claude Code to open the conversation in an editor tab here
  *   transcriptOf(sessionId)         optional: the path of its transcript, or ''
  *   elsewhere(sessionId)            optional: the names of the other VS Code windows that show it
+ *   windowless()                    optional: whether this extension host has no window, its pages having gone quiet
+ *                                   (src/duplicates.js). Its tabs then show nothing anyone sees, so sessionForTab,
+ *                                   shows and canDeliver claim no conversation, and another window opens it instead
  *   prefillTimes                    optional, for tests: { all, ready, go, check, retry, ask } in place of the PREFILL_ waits
  *   isBackground(id, cwd)           optional, for tests
  *   sessionList                     optional: the members for Agent Plus's session list (src/claude-session-list.js),
@@ -300,6 +303,7 @@ function createClaudeSource(deps) {
     return r;
   };
   const yes = (name, ...a) => { try { return typeof deps[name] === 'function' && deps[name](...a) === true; } catch (_) { return false; } };
+  const windowless = () => yes('windowless');
   /* When the input still holds a text this extension typed there earlier, the refusal says so; the one asking would
      otherwise take it for the user's own draft. */
   const refused = (reason, detail) => {
@@ -374,7 +378,7 @@ function createClaudeSource(deps) {
   const shownHere = (id) => {
     try { return typeof deps.shown === 'function' && (deps.shown() || []).includes(id); } catch (_) { return false; }
   };
-  const listens = (id) => (typeof deps.listens === 'function' ? yes('listens', id) : yes('canDeliver', id));
+  const listens = (id) => !windowless() && (typeof deps.listens === 'function' ? yes('listens', id) : yes('canDeliver', id));
   /* Why Claude Code in this window must not open the conversation, which no panel here shows; '' when it may. It finds
      only conversations filed under this window's first folder, and opening one that another window or process runs
      would run it twice. */
@@ -512,6 +516,7 @@ function createClaudeSource(deps) {
        is not visible, which can only be one of the group's panels titled with the tab's label. */
     sessionForTab(tab) {
       if (!isPanelTab(tab)) return null;
+      if (windowless()) return '';
       const column = tab.group && tab.group.viewColumn;
       const label = typeof tab.label === 'string' ? tab.label : '';
       /* Only a tab no longer in its group is matched to a panel gone by its label: one still open can carry the same
@@ -621,7 +626,7 @@ function createClaudeSource(deps) {
 
     /* A panel of this window holds the conversation, in a tab behind others or in the sidebar, where sessionForTab, which
        knows only the panels on screen, cannot see it. Agent Plus shows no notice of it in this window. */
-    shows(sessionId) { try { return typeof sessionId === 'string' && !!sessionId && deps.canDeliver(sessionId) === true; } catch (_) { return false; } },
+    shows(sessionId) { try { return typeof sessionId === 'string' && !!sessionId && !windowless() && deps.canDeliver(sessionId) === true; } catch (_) { return false; } },
 
     deliverAnswer(sessionId, text, opts) { return deliverOnce(sessionId, text, opts); },
 

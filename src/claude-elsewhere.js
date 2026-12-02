@@ -207,9 +207,11 @@ function jobNameOf(jobId, root = claudeDir()) {
 }
 
 /* `elsewhere` entries and process counts by session id. `ownPid` is this window's extension host; `claimed(sessionId)`
-   says whether some VS Code window's file lists the conversation. */
+   says whether some VS Code window's file lists the conversation; `windowless(pid)` whether a VS Code panel's process
+   runs under an extension host that has no window, as after a reload until the server disposes of the old host. Such
+   a process is no place the user can go to, so it is counted but not named. */
 function create({ dir = () => path.join(claudeDir(), 'sessions'), sys = system(), ownPid = process.pid, claimed = () => false,
-  jobName = (id) => jobNameOf(id), now = Date.now } = {}) {
+  windowless = () => false, jobName = (id) => jobNameOf(id), now = Date.now } = {}) {
   const infos = new Map();
   /* Keyed by the record's start as well as the pid: within INFO_MS the pid may be given to another process. */
   const info = (pid, t, started, written) => {
@@ -268,7 +270,7 @@ function create({ dir = () => path.join(claudeDir(), 'sessions'), sys = system()
         row.processes++;
         out.set(r.sessionId, row);
         const where = classify(r);
-        if (where === 'vscode' && (under(r.pid, ownPid, sys, written) || claimed(r.sessionId))) continue;
+        if (where === 'vscode' && (under(r.pid, ownPid, sys, written) || claimed(r.sessionId) || windowless(r.pid))) continue;
         if (row.elsewhere.length < MAX_PLACES) row.elsewhere.push(place(r, t, written));
       }
       return out;

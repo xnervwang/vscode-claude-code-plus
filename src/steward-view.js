@@ -599,7 +599,8 @@ function shell(list, nonce) {
  * supervisor's other requests (src/relay.js), with agentsFresh() -> Promise<{ records, error }> from a fresh
  * `claude agents --json` before a resume, readState(id) for a `claude --bg` session's state (src/background.js),
  * duplicates() for the conversations run by several processes, rereadDuplicates() to read them again and
- * stopDuplicate(id) to stop the old one (src/duplicates.js), pageAt() for the time of a page's last heartbeat, otherFront() -> { agent, title, manageable }
+ * stopDuplicate(id) to stop the old one (src/duplicates.js), pageAt() for the time of a page's last heartbeat,
+ * windowless() for whether this host has no window, otherFront() -> { agent, title, manageable }
  * while another agent's conversation tab is in front (src/other-agents.js), or null, and optionally openOther(target)
  * and otherStates(). The agentPlus interface comes through attachCore() once this extension is registered with Agent
  * Plus.
@@ -706,7 +707,9 @@ function create(vscode, deps) {
   /* This window's entry in the windows folder, written when what it shows changes and once a minute besides. */
   let published = false;
   const writeEntry = windowEntries.publisher(deps.dir, () => {
-    const entry = { name: deps.windowName(), folders: deps.windowFolders(), sessions: deps.shownList() };
+    /* A host with no window shows its conversations to nobody, so no window takes them for open here. */
+    const away = deps.windowless ? deps.windowless() === true : false;
+    const entry = { name: deps.windowName(), folders: deps.windowFolders(), sessions: away ? [] : deps.shownList() };
     // Omitted until the first heartbeat, so a host with no heartbeat counts as having its window (src/duplicates.js).
     const heard = deps.pageAt ? deps.pageAt() : 0;
     if (heard) entry.pageAt = heard;
