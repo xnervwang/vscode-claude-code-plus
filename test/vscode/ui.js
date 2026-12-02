@@ -963,6 +963,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     return { heads, cards, main: shown(main) ? rect(main) : null,
       rows: [...dialog.querySelectorAll('button[class*="row_"]')].filter(shown).map((r) => ({ text: r.textContent.trim().slice(0, 80), ...rect(r) })),
       hiddenZero: [...dialog.querySelectorAll('[data-cce-map-cc][data-cce-map-count="0"]')].every((e) => !shown(e)),
+      /* The sentence Claude Code's new look writes in place of "0 agents" while it has neither agents nor tasks. */
+      emptySaid: [...dialog.querySelectorAll('[class*="subtitle_"]')].some((e) => shown(e) && e.textContent.trim() === 'Agents and tasks show here while they run.'),
       sideways: content ? content.scrollWidth - content.clientWidth : null };
   });
   /* The section headed `label` in a map read by mapLook, with the cards under it, or null. Cards come in the order of
@@ -2098,8 +2100,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           .filter((d) => d.getClientRects().length).map((d) => String(d.getAttribute('aria-label') || d.className).slice(0, 40)) };
       }).catch((e) => String(e).slice(0, 80)), window: await paints(page.mainFrame()), panel: await paints(conv), status: status() });
       check(!!alone && alone.heads.length === 1 && alone.heads[0].me && alone.heads[0].label === 'This conversation' && alone.heads[0].top < alone.main.top
-        && alone.hiddenZero && !alone.cards.length,
-        'with no background work the map shows the conversation\'s row under THIS CONVERSATION and nothing else: Claude Code\'s "0 agents" is hidden, no empty section is drawn', alone || await noMap());
+        && alone.hiddenZero && !alone.emptySaid && !alone.cards.length,
+        'with no background work the map shows the conversation\'s row under THIS CONVERSATION and nothing else: Claude Code\'s "0 agents" is hidden, '
+        + 'and so is the sentence its new look writes instead; no empty section is drawn', alone || await noMap());
       await shot('agent-map-alone');
       await page.keyboard.press('Escape');
       await until(async () => !(await mapLook()), 5000, 200);

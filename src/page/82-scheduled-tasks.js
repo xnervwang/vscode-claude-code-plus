@@ -118,7 +118,9 @@
    * the :has() selectors below check. Any other shape keeps Claude Code's order, with this page's sections above it.
    *
    * An empty section is left out; Claude Code does the same with its own background tasks. Its "0 agents" is hidden for
-   * the same reason, since the conversation's row sits right under it.
+   * the same reason, since the conversation's row sits right under it. In the new look (claudeCode.newLook) Claude Code
+   * writes a sentence in that heading's place while it has neither agents nor tasks, which is hidden likewise: it sits
+   * under the conversation's row too, and above this page's sections when there are any.
    *
    * Nothing of ours goes inside Claude Code's nodes: the sections come back from __cceSchedule as part of the panel's own
    * render, and its headings only get attributes and hover text.
@@ -156,7 +158,7 @@
     '[class*="subtitle_"][data-cce-map-cc]{margin-bottom:8px}',
     '[data-cce-map-cc]::before{content:attr(data-cce-map-cc);text-transform:uppercase;font-size:' + HEAD_SIZE + '}',
     '[data-cce-map-cc]::after{content:attr(data-cce-map-count)}',
-    '[data-cce-map-cc][data-cce-map-count="0"]{display:none !important}',
+    '[data-cce-map-cc][data-cce-map-count="0"],[data-cce-map-empty]{display:none !important}',
     '.cce-map-label{text-transform:uppercase}',
     '.cce-map-cmd{font-family:var(--vscode-editor-font-family, monospace);font-weight:600;letter-spacing:0;margin-right:.4em}',
     '.cce-map-count,[data-cce-map-cc]::after{display:inline-block;box-sizing:border-box;min-width:18px;margin-left:6px;padding:0 5px;'
@@ -214,13 +216,16 @@
     }
     return null;
   };
+  var CC_EMPTY = /^Agents and tasks show here while they run\.$/;
   var CC_HEAD_SEL = '[role="dialog"] [class*="subtitle_"], [role="dialog"] [class*="tasksHeader_"]';
   var setAttr = function(el, name, value){ if (el.getAttribute(name) !== value) el.setAttribute(name, value); };
   var tagHeads = function(){
     try {
       var els = document.querySelectorAll(CC_HEAD_SEL);
       for (var i = 0; i < els.length; i++) {
-        var el = els[i], got = ccHead(el.textContent);
+        var el = els[i], words = String(el.textContent || '').replace(/\s+/g, ' ').trim(), got = ccHead(words);
+        if (CC_EMPTY.test(words)) setAttr(el, 'data-cce-map-empty', '1');
+        else if (el.getAttribute('data-cce-map-empty') !== null) el.removeAttribute('data-cce-map-empty');
         if (!got) {
           if (el.getAttribute('data-cce-map-cc') !== null) { el.removeAttribute('data-cce-map-cc'); el.removeAttribute('data-cce-map-count'); }
           continue;
