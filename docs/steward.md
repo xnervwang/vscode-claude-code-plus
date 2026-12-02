@@ -100,6 +100,10 @@ When the conversation stops, Claude Code Plus sends a notice only to the supervi
 
 If you typed a message directly in a managed Claude Code conversation within the last 30 minutes, its lead supervisor gets a notice at the end of that turn only if the lead's own work plan has a row naming the conversation or the conversation has a question for you. The notice quotes the first line you typed and the conversation's brief (its summary and where it stands). If the brief is older than your message, the first lines of the conversation's reply appear in its place.
 
+#### A conversation that closes plan rows on its own
+
+If a Claude Code conversation marks top-level rows of its work plan done or dropped during a turn that neither you nor a supervisor started, its lead supervisor gets a notice listing each row's number, title, and status. A background task finishing or a subagent returning a result typically starts such a turn. The notice comes after the turn ends, when the conversation is idle, unread, or has only background work left running. Each row is reported once; if delivery fails, the extension tries again at the next check. Rows closed in a turn you or a supervisor started are outside this notice. A supervisor that started a turn still gets the "finished its turn." line.
+
 #### A conversation that stays stopped
 
 When a managed conversation has been stopped for 20 minutes, its lead supervisor gets a notice if it still has work plan rows in progress, no question for you, no background work and no alarm of its own. The notice names up to five rows in progress and says when the conversation stopped. Claude Code Plus sends it once per such stop.
