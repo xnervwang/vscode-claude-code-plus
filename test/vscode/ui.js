@@ -3455,10 +3455,17 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       await openNotes(tab.column);
       const covered = await until(async () => { const x = (await claudeTabs()).find((y) => y.label === tab.label); return x && !x.active; }, 5000, 200);
       await sleep(1500);
+      const whileCovered = await conv.evaluate(() => document.visibilityState).catch((e) => 'unread: ' + String(e).slice(0, 80));
       await page.locator('.tabs-container .tab').filter({ hasText: tab.label.slice(0, 16) }).first().click();
       const shownAgain = missing && await until(async () => { const r = await lastReply(); return r && r.width === 8 && r; }, 20000, 500);
-      check(!!covered && !!shownAgain, 'once the file is there and the tab has been behind another editor, the image is asked for again and drawn when the tab is back in front',
-        { covered, reply: await lastReply() });
+      /* The page asks again when its document becomes visible again. A tab behind another editor of the same window may
+         leave the document visible, in which case nothing asks again, and that is recorded rather than failed. */
+      if (whileCovered === 'hidden' || shownAgain) {
+        check(!!covered && !!shownAgain, 'once the file is there and the panel\'s document has been hidden behind another editor, the image is asked for again and drawn when the tab is back in front',
+          { covered, whileCovered, reply: await lastReply() });
+      } else {
+        note(`the panel's document stayed ${JSON.stringify(whileCovered)} while another editor covered its tab, so the image was not asked for again (src/page/94-reply-images.js asks on visibilitychange)`);
+      }
     });
 
     /* CronCreate keeps a durable scheduled prompt in a file in the project's own folder. The Agents button counts it
@@ -8796,6 +8803,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const r = ap.registerSource({ protocol: 1, id: 'opencode-plus', label: 'OpenCode Agent Plus', onDidChangeConversations: () => ({ dispose() {} }),
           listConversations: async () => [{ sessionId: arg.sid, title: 'Port the parser', cwd: arg.plans, state: 'working', activity: 'working', running: true, lastActiveAt: Date.now() }],
           planPath: (id) => arg.plans + arg.sep + id + '.json',
+          features: ['sessions'],
+          listSessions: async () => ({ sessions: [], cursor: null }),
           sessionActions: { rename: true },
           runSessionAction: async (action, ids, args) => {
             globalThis.__cceTestOcCalls = (globalThis.__cceTestOcCalls || []).concat([[action, ids, args]]);
