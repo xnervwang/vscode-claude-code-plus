@@ -2181,14 +2181,22 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         /* A card's hover text goes with the map. Closed from the keyboard, the map takes the card out from under the
            pointer, and no leave event comes for an element no longer in the page. */
         const tipNow = () => conv.evaluate(() => { const b = document.querySelector('[data-cce-label]'); return b ? b.textContent : ''; }).catch(() => '');
-        await conv.locator('button[data-agents-dot]').first().click({ timeout: 5000 });
+        /* A dialog still open would take the click on the agents button as a click outside it and close, so the map is
+           opened only once none is left, and once more if it did not open. */
+        const noDialog = async () => { for (let i = 0; i < 6 && (await dialogs()).length; i++) { await page.keyboard.press('Escape'); await sleep(300); } return (await dialogs()).length === 0; };
         const card = conv.locator('[role="dialog"] .cce-map-card').first();
-        const hovered = await until(() => card.isVisible().catch(() => false), 10000, 300) && await card.hover({ timeout: 5000 }).then(() => true, () => false);
+        const opens = [];
+        for (let i = 0; i < 2 && !opens.some((o) => o.card); i++) {
+          const before = await dialogs(), closed = await noDialog();
+          await conv.locator('button[data-agents-dot]').first().click({ timeout: 5000 });
+          opens.push({ before, closed, card: !!await until(() => card.isVisible().catch(() => false), 5000, 300) });
+        }
+        const hovered = opens.some((o) => o.card) && await card.hover({ timeout: 5000 }).then(() => true, () => false);
         const tip = hovered ? await until(async () => { const x = await tipNow(); return /every 20 min/.test(x) && x; }, 4000, 200) : '';
         await page.keyboard.press('Escape');
         const tipGone = await until(async () => !(await mapLook()) && !(await tipNow()), 5000, 200);
         check(!!tip && !!tipGone, 'a map card\'s hover text shows while the pointer is on it, and goes when the map is closed with the pointer still there',
-          { hovered, tip, left: await tipNow(), map: !!(await mapLook()) });
+          { opens, hovered, tip, left: await tipNow(), map: !!(await mapLook()) });
       } finally { model.releaseHelper(); fs.rmSync(file, { force: true }); }
       /* Claude Code's new look counts every agent the map holds, finished ones too, and shows none as running. */
       const cleared = await until(async () => {
@@ -5861,6 +5869,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           const again = await until(async () => { const s = await inSession(f, 'shown'); return s && s.shown === quick && s; }, 20000, 300);
           check(!!again && kept(tab0.id) === quick, 'a model picked right before the tab is closed is kept too: opened again, the conversation is shown with it',
             { quick, shown: await inSession(f, 'shown'), kept: kept(tab0.id) });
+          /* What follows expects the conversation on the first pick. */
+          await inSession(f, 'pick', pick);
+          if (!await until(() => kept(tab0.id) === pick, 15000, 300)) note('the first pick was not kept again within 15 s: ' + JSON.stringify({ pick, kept: kept(tab0.id) }));
         } else note('the picker offers only one other model, so a pick the tab is closed on at once is not tried');
 
         /* A reload gives the conversation a new page, which asks for its model again. */
