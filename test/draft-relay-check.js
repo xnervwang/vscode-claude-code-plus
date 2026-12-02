@@ -137,10 +137,12 @@ const path = require('path');
   expect('a draft whose command is not in the supervisor\'s transcript is refused',
     reason(unrun) === 'the supervisor conversation has not run steward-relay.py --draft for row 3 of that conversation with this text in its command in the last 5 minutes; put the text in a here-document inside that command',
     result(unrun));
-  expect('a draft for a row the command does not name is refused', /has not run steward-relay\.py --draft for row 4 /.test(reason(otherRow)), result(otherRow));
+  expect('a draft for a row the command does not name is refused, and the reason says the row is not on its line',
+    /ran steward-relay\.py for row 4 of that conversation .*but its line does not name row 4 as a word of its own/.test(reason(otherRow)), result(otherRow));
   expect('the draft for the row its command names is carried out, and a second run of the same call is refused',
     result(sent) && result(sent).outcome === 'drafted' && reason(again) === 'that call has already been carried out', [result(sent), result(again)]);
-  expect('a --draft command does not count for a plain message', /has not run steward-relay\.py for that conversation/.test(reason(plain)), result(plain));
+  expect('a --draft command does not count for a plain message, and the reason names the --draft on its line',
+    /ran steward-relay\.py for that conversation .*but its line has --draft as well/.test(reason(plain)), result(plain));
   expect('a row that is not a number such as 3 or 2.1 is refused', reason(badRow) === 'the row is not a row number such as 3 or 2.1', result(badRow));
   expect('a draft for a conversation the supervisor does not manage is refused', reason(notMine) === 'that conversation is not one this supervisor manages', result(notMine));
   expect('none of the refused drafts reaches Agent Plus', asked.length === before + 1 && asked[asked.length - 1].text === 'Row four.', asked.slice(before));

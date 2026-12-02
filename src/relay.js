@@ -56,8 +56,9 @@
  * Any process can write a request file. A window carries one out only if the asker's own transcript has the tool call
  * that ran steward-relay.py for it in the last RAN_MS (ranBy), with the action's flag, at most once per call, and only
  * if the asker may ask for it. Most actions need the conversation's lead. `open`, the list actions and `take-lead` need
- * only a supervisor; a `resume` is also carried out when no supervisor manages the conversation; a `handoff` needs the
- * asking conversation to have a lead. For an archive, that call names every conversation in the request.
+ * only a supervisor; a `resume` is also carried out when no supervisor still running manages the conversation
+ * (managersOf); a `handoff` needs the asking conversation to have a lead. For an archive, that call names every
+ * conversation in the request.
  *
  * Another agent's conversation takes only a plain send and a draft; its `to` is a key `<source id>:<session id>`
  * (src/steward-keys.js), and Agent Plus's deliver() passes the text on to the window that can type into it
@@ -205,12 +206,17 @@ const MAX_DROPPED = 80;
  * most RAN_MS old, and its command must contain `to` (a session id; for `open`, the folder; for `take` and `drop`, what
  * the supervisor named), the text and each of `also`; the line that runs the script must carry the flag of `action` and none of the
  * others, with --confirmed when `confirmed` is set, --temp when `temp` is, `row` as a word of its own when given, and, for a switch,
- * the value right after the flag. A subagent's call
- * that would otherwise match sets found.sidechain. Claude Code writes a tool call to the transcript before running it,
- * so the call is already there while the script waits for an answer.
+ * the value right after the flag. A subagent's call that would otherwise match sets found.sidechain. The newest of the
+ * asker's own calls that names the conversation and the text but is missing a flag, or has one too many, sets
+ * found.flag to what is wrong with it. Claude Code writes a tool call to the transcript before running it, so the call
+ * is already there while the script waits for an answer.
+ *
+ * A flag is a word of its own: on each side of it the start or end of the line, a space, or one of the shell's
+ * operators ; & | ( ) < >, as in `--ask; echo done`.
  */
+const word = (w) => new RegExp(`(?:^|(?<=[\\s;&|()<>]))${w}(?=$|[\\s;&|()<>])`);
 function ranBy(file, to, text, now = Date.now(), action = 'send', confirmed = false, found = {}, also = [], ask = null, temp = false, row = '') {
-  const rowWord = row ? new RegExp(`(^|\\s)${row.replace(/\./g, '\\.')}(\\s|$)`) : null;
+  const rowWord = row ? word(row.replace(/\./g, '\\.')) : null;
   let tail = '';
   let fd;
   try {
@@ -236,12 +242,19 @@ function ranBy(file, to, text, now = Date.now(), action = 'send', confirmed = fa
       if (also.some((x) => !c.toLowerCase().includes(x))) continue;
       // Flags are read from the line that runs the script, not from the text after it.
       const line = c.slice(c.lastIndexOf('\n', c.indexOf(SCRIPT)) + 1).split('\n')[0];
-      if (Object.entries(FLAGS).some(([a, flag]) => new RegExp(`(^|\\s)${flag}(\\s|$)`).test(line) !== (a === action))) continue;
-      if (confirmed && !line.includes(CONFIRMED)) continue;
-      if (temp && !/(^|\s)--temp(\s|$)/.test(line)) continue;
-      if (rowWord && !rowWord.test(line)) continue;
-      if (ask !== null && new RegExp(`(^|\\s)${ASK}(\\s|$)`).test(line) !== ask) continue;
-      if (SWITCHES.includes(action) && !new RegExp(`(^|\\s)${FLAGS[action]}\\s+${to}(\\s|$)`).test(line)) continue;
+      const wrong = (what) => { if (!found.flag && !r.isSidechain) found.flag = what; };
+      const own = FLAGS[action] ? word(FLAGS[action]).test(line) : true;
+      const extra = Object.entries(FLAGS).find(([a, flag]) => a !== action && word(flag).test(line));
+      if (!own) { wrong(`its line has no ${FLAGS[action]} of its own`); continue; }
+      if (extra) { wrong(`its line has ${extra[1]} as well`); continue; }
+      if (confirmed && !line.includes(CONFIRMED)) { wrong(`its line has no ${CONFIRMED}`); continue; }
+      if (temp && !word('--temp').test(line)) { wrong('its line has no --temp'); continue; }
+      if (rowWord && !rowWord.test(line)) { wrong(`its line does not name row ${row} as a word of its own`); continue; }
+      if (ask !== null && word(ASK).test(line) !== ask) { wrong(ask ? `its line has no ${ASK} of its own` : `its line has ${ASK}, which only asks the question`); continue; }
+      if (SWITCHES.includes(action) && !new RegExp(`(?:^|(?<=[\\s;&|()<>]))${FLAGS[action]}\\s+${to}(?=$|[\\s;&|()<>])`).test(line)) {
+        wrong(`its line does not have ${FLAGS[action]} ${to}`);
+        continue;
+      }
       if (r.isSidechain) { found.sidechain = true; continue; }
       return { id: String(b.id || r.uuid || ''), at };
     }
@@ -1021,19 +1034,32 @@ function leadState(deps) {
 const leadNow = (deps, key) => { const st = leadState(deps); return leads.leadOf(st.table, st.leads, key); };
 const titled = (deps, id) => { const t = (deps.titleOf && deps.titleOf(id)) || ''; return t ? `"${t}"` : id; };
 const askAgain = (key) => `Ask the user again with ${SCRIPT} --take-lead ${key} --ask.`;
+/* What a supervisor that does not have `key` on its list does first: only the user puts a conversation on a list. */
+const takeFirst = (key) => `Ask the user whether you should take it; once the user has said so in this conversation, run `
+  + `${SCRIPT} --take ${key}, and then ${SCRIPT} --take-lead ${key} --ask if another supervisor still leads it.`;
+
+/*
+ * The supervisors that manage `key` and are not gone: one that no window has shown for a while, or that is archived
+ * (src/steward-view.js says when), no longer counts. A conversation only such supervisors manage is then open to any
+ * supervisor, as one nobody manages is, rather than held by a supervisor that no longer runs.
+ */
+const managersOf = (st, key, deps) => leads.candidates(st.table, key).filter((s) => !(deps.gone && deps.gone(s)));
 
 /*
  * Why `asker` may not act on `key` now, or ''. Only the lead may, and only for the lead term the request was written
- * under; a request from an earlier build carries no term and counts while its asker leads. A conversation no
- * supervisor manages has no lead to ask: resuming one makes the asker its lead.
+ * under; a request from an earlier build carries no term and counts while its asker leads. A conversation no supervisor
+ * still running manages has no lead to ask: resuming one makes the asker its lead. A supervisor that does not have the
+ * conversation on its list is told to have the user give it the conversation first.
  */
 function notLead(st, asker, key, req, deps) {
-  const managed = leads.candidates(st.table, key).length > 0;
-  if (!managed) return '';
+  if (!managersOf(st, key, deps).length) return '';
   const lead = leads.leadOf(st.table, st.leads, key), e = st.leads[key];
   const name = titled(deps, key);
   if (e && e.pending && e.pending.to === asker) {
     return `${name} is being handed over from ${titled(deps, lead)} to you; send it nothing until a notice says you lead it.`;
+  }
+  if (!leads.candidates(st.table, key).includes(asker)) {
+    return `${name} is not on your list${lead ? `, and ${titled(deps, lead)} leads it` : ''}. ${takeFirst(key)}`;
   }
   if (!lead) return `${name} has no lead supervisor now; run ${SCRIPT} --take-lead ${key} --ask and ask the user.`;
   if (lead !== asker) {
@@ -1062,7 +1088,9 @@ function takeLead(req, asker, key, file, call, dir, deps, now) {
   if (!deps.update) return { outcome: 'notReceived', reason: 'this window cannot change the table' };
   let out = null;
   const st0 = leadState(deps);
-  if (!leads.candidates(st0.table, key).includes(asker)) return { outcome: 'refused', reason: `you do not manage ${titled(deps, key)}; the user ticks it for you in the Supervisor panel first` };
+  if (!leads.candidates(st0.table, key).includes(asker)) {
+    return { outcome: 'refused', reason: `${titled(deps, key)} is not on your list; the user ticks it for you in the Supervisor panel. Or: ${takeFirst(key)}` };
+  }
   if (req.ask === true) {
     deps.update(({ leads: L, tickets }) => {
       const lead = leads.leadOf(st0.table, L, key), e = L[key];
@@ -1194,9 +1222,13 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
   }
   if (!call) {
     const what = action === 'open' ? ' for that folder' : handoff || SWITCHES.includes(action) ? '' : row ? ` for row ${row} of that conversation` : ' for that conversation';
-    return { outcome: 'refused', reason: `the ${handoff ? 'conversation asking' : 'supervisor conversation'} has not run `
+    const who = handoff ? 'conversation asking' : 'supervisor conversation';
+    if (seen.flag) {
+      return { outcome: 'refused', reason: `the ${who} ran ${SCRIPT}${what}${text ? ' with this text' : ''} in the last 5 minutes, but ${seen.flag}` };
+    }
+    return { outcome: 'refused', reason: `the ${who} has not run `
       + `${SCRIPT}${FLAGS[action] ? ' ' + FLAGS[action] : ''}${SWITCHES.includes(action) ? ' ' + to : ''}${what}${text ? ' with this text' : ''} `
-      + 'in its command in the last 5 minutes; put the text in a here-document inside that command' };
+      + `in its command in the last 5 minutes${text ? '; put the text in a here-document inside that command' : ''}` };
   }
   if (listing || archiving) {
     const not = typedBefore(file, call.id, path.dirname(dir), deps.now ? deps.now() : Date.now());
@@ -1234,7 +1266,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
   if (action === 'take-lead') return takeLead(req, asker, to, file, call, dir, deps, deps.now ? deps.now() : Date.now());
   /* Read again now: the table may have changed while this window waited for the transcript. */
   const st = leadState(deps);
-  if (LEAD_ONLY.includes(action) && !(action === 'resume' && !leads.candidates(st.table, to).length)) {
+  if (LEAD_ONLY.includes(action) && !(action === 'resume' && !managersOf(st, to, deps).length)) {
     const no = notLead(st, asker, to, req, deps);
     if (no) return { outcome: 'refused', reason: no };
   }
@@ -1395,6 +1427,6 @@ async function handOff(stewards, from, text, table, deps) {
   return { outcome: 'notReceived', reason: `no supervisor of this conversation could be reached (${missed.join('; ')})` };
 }
 
-module.exports = { take, release, settled, retryQueued, typedTurn, QUEUED_DIR, QUEUE_GIVE_UP_MS, QUEUE_RETRY_MS, QUEUE_IDLE_RETRY_MS, QUEUE_KEEP_MS, handOverAsked, introWhy, saidBefore, SAID_MS, TRANSFER_MAX, ranBy, resume, heldBy, opensHere, handoffText, lastUserAt, lastUserCache, turnStart, turnStarter,
+module.exports = { take, release, settled, retryQueued, notLead, managersOf, typedTurn, QUEUED_DIR, QUEUE_GIVE_UP_MS, QUEUE_RETRY_MS, QUEUE_IDLE_RETRY_MS, QUEUE_KEEP_MS, handOverAsked, introWhy, saidBefore, SAID_MS, TRANSFER_MAX, ranBy, resume, heldBy, opensHere, handoffText, lastUserAt, lastUserCache, turnStart, turnStarter,
   typedBefore, noteTyped, typedForOthers, RELAY_DIR, MAX_AGE_MS, RAN_MS, RAN_WAITS_MS, SENT_FILE, SENDS_FILE, SENDS_KEEP_MS, TYPED_DIR,
   TYPED_KEEP_MS, FLAGS, LIST, USER_ONLY, ARCHIVE_MAX, RESUME_LOAD_MS, RESUME_SHOW_MS, RESUME_SEND_MS, RESUME_SCRIPT_WAIT_MS, lateText, tellLate };

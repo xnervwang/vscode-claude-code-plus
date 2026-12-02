@@ -16122,6 +16122,36 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
       + 'and nothing but thinking besides; the messages are peeked at, so asking from a signal effect does not make it depend on them');
   }
 
+  /* The same judgement from a transcript (src/quiet-reply.js), for the session list's unread mark and Agent Plus's
+     notices. Each block is a record of its own, as Claude Code writes them, and a tool's result is a user record that
+     does not open a turn. A turn that ran a command and then answered quietly is as quiet here as on the page. */
+  {
+    const { lastShownReplyAt } = require('../src/quiet-reply');
+    let n = 0;
+    const at = (s) => new Date(Date.UTC(2026, 11, 1, 0, 0, s)).toISOString();
+    const rec = (type, content, extra) => JSON.stringify(Object.assign({ type, uuid: `u${++n}`, timestamp: at(n), isSidechain: false,
+      message: { role: type, content } }, extra || {}));
+    const ask = (t) => rec('user', t), say = (b) => rec('assistant', [b]);
+    const text = (t) => ({ type: 'text', text: t }), tool = { type: 'tool_use', id: 'toolu_1', name: 'Bash', input: { command: 'echo ok' } };
+    const result = () => rec('user', [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'ok' }]);
+    const thinking = { type: 'thinking', thinking: '', signature: 'x' };
+    const timeOf = (line) => Date.parse(JSON.parse(line).timestamp);
+    const before = [ask('Where is it set?'), say(text('In config/sync.yml.'))];
+    const answered = timeOf(before[1]);
+    const shapes = {
+      quiet: [...before, ask('A notice'), say(text('[[quiet]]'))],
+      'a command, then quiet': [...before, ask('A notice'), say(thinking), say(tool), result(), say(thinking), say(text('[[quiet]]'))],
+      'a command, then a dash': [...before, ask('A notice'), say(tool), result(), say(text('-'))],
+      'words, a command, then quiet': [...before, ask('A notice'), say(text('Looking.')), say(tool), result(), say(text('[[quiet]]'))],
+    };
+    const loud = [...before, ask('A notice'), say(tool), result(), say(text('Done: it is 5000.'))];
+    const got = Object.fromEntries(Object.entries(shapes).map(([k, ls]) => [k, lastShownReplyAt(ls) === answered]));
+    eqWait([got, lastShownReplyAt(loud) === timeOf(loud[loud.length - 1])],
+      [Object.fromEntries(Object.keys(shapes).map((k) => [k, true])), true],
+      'from a transcript, a turn that ends with a quiet reply leaves the reply before it the last one shown, also when it ran a command first, '
+      + 'and a turn that ran a command and then answered in words is the last one shown');
+  }
+
   /* The panel's state report says whether the turn ended quietly, and the panel does not mark a quiet turn that ends
      out of sight as unread. */
   {
@@ -18019,6 +18049,64 @@ console.log('\nthe model each conversation runs on, kept per conversation');
     answer(state.sid, true, null);
     same(keeps().length, 2, 'with no model kept and none shown, nothing is kept');
   } catch (e) { bad(`the kept models in a page threw: ${(e && e.stack) || e}`); }
+}
+
+/* ── a supervisor's request: its flags, a list it is not on, and supervisors that no longer run ──
+   src/relay.js reads a request's flags from the line of the supervisor's command that ran steward-relay.py, where the
+   shell's operators can follow a flag; a conversation only supervisors that are gone manage is open to any supervisor,
+   as one nobody manages is; and a supervisor that does not have a conversation on its list is told to have the user give
+   it to it, which --take does, rather than to ask to lead it. */
+console.log('\na supervisor\'s request: its flags, a list it is not on, and supervisors that no longer run');
+{
+  const relay = require('../src/relay');
+  const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
+  const S = (n) => '5e5e5e5e-0000-4000-8000-00000000000' + n;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-relay-flags-'));
+  try {
+    const now = Date.now(), file = path.join(dir, S(1) + '.jsonl');
+    const py = 'python3 /p/hooks/steward-relay.py';
+    const call = (id, command) => JSON.stringify({ type: 'assistant', uuid: 'u-' + id, timestamp: new Date(now - 30000).toISOString(), isSidechain: false,
+      message: { role: 'assistant', content: [{ type: 'tool_use', id, name: 'Bash', input: { command, description: 'x' } }] } });
+    fs.writeFileSync(file, [
+      call('toolu_semi', `${py} --take-lead ${S(2)} --ask; echo done`),
+      call('toolu_and', `${py} --take-lead ${S(3)} --ask&&echo done`),
+      call('toolu_pipe', `${py} --close ${S(4)}|cat`),
+      call('toolu_paren', `(${py} ${S(5)} --close)`),
+      call('toolu_redir', `${py} --take-lead ${S(6)} --ask>/dev/null`),
+      call('toolu_asking', `${py} --take-lead ${S(7)} --asking`),
+      call('toolu_take', `${py} --take ${S(8)}`),
+      call('toolu_extra', `${py} --close ${S(9)} --rename`),
+    ].join('\n') + '\n');
+    const by = (to, action, ask = null) => { const found = {}; const c = relay.ranBy(file, to, '', now, action, false, found, [], ask); return c ? c.id : found.flag || null; };
+    same([by(S(2), 'take-lead', true), by(S(3), 'take-lead', true), by(S(4), 'close'), by(S(5), 'close'), by(S(6), 'take-lead', true)],
+      ['toolu_semi', 'toolu_and', 'toolu_pipe', 'toolu_paren', 'toolu_redir'],
+      'a flag followed by ; && | ) or > is read as the flag it is');
+    same([by(S(7), 'take-lead', true), by(S(8), 'take-lead', true), by(S(9), 'close'), by(S(2), 'take-lead', false)],
+      ['its line has no --ask of its own', 'its line has no --take-lead of its own', 'its line has --rename as well', 'its line has --ask, which only asks the question'],
+      'a command that names the conversation but has a flag missing, or one too many, says which, and --asking is not --ask');
+    same(by(S(1), 'close'), null, 'a conversation no command names gives no reason of that kind');
+  } catch (e) { bad(`reading a supervisor's flags threw: ${(e && e.stack) || e}`); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+
+  try {
+    const A = S('a'), B = S('b'), C = S('c'), K1 = S(1), K2 = S(2);
+    const st = {
+      table: { [A]: { manages: [K1, K2], names: {}, at: 1, all: true }, [B]: { manages: [K2], names: {}, at: 2, all: false } },
+      leads: { [K1]: { lead: '', term: 3, at: 1, why: 'none', was: A }, [K2]: { lead: B, term: 1, at: 1, why: 'first', was: '' } },
+    };
+    const gone = { gone: (s) => (s === A ? 'dead' : false) }, running = { gone: () => false };
+    same([relay.managersOf(st, K1, gone), relay.managersOf(st, K1, running), relay.managersOf(st, K2, gone)], [[], [A], [B]],
+      'the supervisors that manage a conversation leave out one that is gone');
+    same(relay.notLead(st, C, K1, {}, gone), '',
+      'a conversation that only a supervisor no longer running manages is open to any supervisor, as one nobody manages is');
+    const off = relay.notLead(st, C, K1, {}, running), led = relay.notLead(st, C, K2, {}, gone);
+    same([off.includes('is not on your list') && off.includes(`--take ${K1}`) && !off.startsWith(`${K1} has no lead`),
+      led.includes(`is not on your list, and ${B} leads it`) && led.includes(`--take ${K2}`)], [true, true],
+      'a supervisor that does not have the conversation on its list is told to have the user give it to it with --take, not to ask to lead it');
+    const watching = { table: Object.assign({}, st.table, { [A]: { manages: [K1, K2], names: {}, at: 1, all: false } }), leads: st.leads };
+    same([relay.notLead(st, B, K2, {}, gone), relay.notLead(watching, A, K2, {}, running)],
+      ['', `${K2} is led by ${B}; you observe it. To act on it, run steward-relay.py --take-lead ${K2} --ask and ask the user.`],
+      'the lead may act, and a supervisor that has the conversation on its list but does not lead it is told to ask to lead it, as before');
+  } catch (e) { bad(`the lead checks threw: ${(e && e.stack) || e}`); }
 }
 
 /* ── a supervisor's message: handed to the conversation, drawn with a badge ──

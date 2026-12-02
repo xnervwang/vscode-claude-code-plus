@@ -5132,6 +5132,28 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       check(!!seen && replies.indexOf('-') === -1,
         'a peer message answered with a dash after thinking with no text and a tool call: nothing of it is left on screen, fold row and dots included',
         { after: seen || await after(), folds: await folds(), replies });
+      /* The page's own judgement of that turn (src/page/27-quiet-reply.js), read from the panel's list of messages, in
+         which a tool's result is a message of its own; src/quiet-reply.js judges the transcript the same way. */
+      const judged = await conv.evaluate(() => {
+        const send = document.querySelector('button[type="submit"][data-permission-mode]');
+        const k = send && Object.keys(send).find((x) => x.startsWith('__reactFiber$'));
+        for (let n = k ? send[k] : null, i = 0; n && i < 60; n = n.return, i++) {
+          const s = n.memoizedProps && n.memoizedProps.session;
+          if (!s || !s.agentMapAgents) continue;
+          const sig = s.messages, list = (sig && (typeof sig.peek === 'function' ? sig.peek() : sig.value)) || [];
+          const kinds = (m) => (Array.isArray(m.content) ? m.content.map((c) => (c && c.content && c.content.type) || '?').join('+') : typeof m.content);
+          const tail = [];
+          for (let j = list.length - 1; j >= 0 && tail.length < 12; j--) {
+            const m = list[j];
+            tail.unshift(m.type + ':' + kinds(m));
+            if (m.type === 'user' && kinds(m) !== 'tool_result') break;
+          }
+          return { quiet: typeof window.__cceQuietEnd === 'function' ? window.__cceQuietEnd(s) : null, tail };
+        }
+        return null;
+      }).catch(() => null);
+      check(!!judged && judged.quiet === true && judged.tail.some((x) => x === 'user:tool_result'),
+        'the page judges that turn, a Bash call and then the dash, a quiet one, with the call\'s result a message of its own in the panel\'s list', judged);
       await shot('quiet-peer-reply');
       if (!wasOn) await focus.click();
     });
