@@ -54,6 +54,10 @@
    * worked out against 200,000 while its reply uses 1M. A window under 1M is therefore replaced too while a [1m] model
    * is picked, but only one the panel had before that pick: a window the panel learns after that pick is the panel's
    * own and is kept. The other way round is left alone: a pick without the marker can still have the large window.
+   * A window written here is the page's, not the panel's, until the panel closes a turn: the panel copies the window it
+   * holds into every token update, and sets a window and the cost only when a turn closes. So while the window written
+   * here is still the one held and the cost has not changed, it is worked out again from the panel's window it
+   * replaced, and a [1m] pick taken back before the turn closes gets the panel's window back.
    *
    * The reserved output is filled too. The meter divides by the window less min(reserve, cap) less a margin, so a reserve
    * left at 0 would read low and then jump when the first reply lands. Any value at or above the cap gives the panel's
@@ -69,8 +73,11 @@
    * for a number that appears by itself as soon as the first reply closes its turn.
    */
   var STANDARD_WINDOW = 200000, LARGE_WINDOW = 1000000;
-  /* The last window seen or written here, and the model picked when the panel last set a window of its own. */
+  /* The panel's own window last seen here, and the model picked when the panel set it. */
   var winSeen = -1, pickAtWin = '';
+  /* What was written here and is still held: the signal, the window written, the panel's window and reserve it
+     replaced, and the cost when it was written. */
+  var winMine = null;
   var fillWindow = function(){
     if (!isOn() || (isOff('contextMeter') && isOff('contextShare'))) return;
     var sig = sessionRef && sessionRef.usageData, u = sig && sig.value;
@@ -78,16 +85,23 @@
     var info = sessionRef.currentModelInfo && sessionRef.currentModelInfo.value;
     var pick = info && typeof info.resolvedModel === 'string' ? info.resolvedModel : '';
     var large = /\[1m\]$/i.test(pick);
-    if (u.contextWindow !== winSeen) { winSeen = u.contextWindow; pickAtWin = pick; }
-    var behind = large && u.contextWindow > 0 && u.contextWindow < LARGE_WINDOW && pickAtWin !== pick;
-    if (!(u.totalTokens > 0) || (u.contextWindow > 0 && u.totalTokens <= u.contextWindow && !behind)) return;
-    var win = u.totalTokens > STANDARD_WINDOW || large ? LARGE_WINDOW : pick ? STANDARD_WINDOW : 0;
-    if (!win || win < u.totalTokens) return;
+    if (winMine && (winMine.sig !== sig || u.contextWindow !== winMine.win || u.totalCost !== winMine.cost)) { winMine = null; winSeen = -1; }
+    var own = winMine ? winMine.own : u.contextWindow;
+    if (own !== winSeen) { winSeen = own; pickAtWin = pick; }
+    var behind = large && own > 0 && own < LARGE_WINDOW && pickAtWin !== pick;
+    if (!(u.totalTokens > 0)) return;
+    var win = own;
+    if (!(own > 0 && u.totalTokens <= own && !behind)) {
+      var fill = u.totalTokens > STANDARD_WINDOW || large ? LARGE_WINDOW : pick ? STANDARD_WINDOW : 0;
+      if (fill && fill >= u.totalTokens) win = fill;
+    }
+    if (win === u.contextWindow) return;
+    var out = winMine ? winMine.out : u.maxOutputTokens;
     sig.value = Object.assign({}, u, {
       contextWindow: win,
-      maxOutputTokens: u.maxOutputTokens > 0 ? u.maxOutputTokens : Number.MAX_SAFE_INTEGER,
+      maxOutputTokens: win === own ? out : out > 0 ? out : Number.MAX_SAFE_INTEGER,
     });
-    winSeen = win;
+    winMine = win === own ? null : { sig: sig, win: win, own: own, out: out, cost: u.totalCost };
   };
   /*
    * Whether the meter is kept on screen. The two meter patches in src/webview.js (see EDITS there) call this from the

@@ -1123,6 +1123,26 @@ console.log('\na reopened conversation');
     else bad(`${what}: got ${got} (the tool call's line "${toolLine}")`);
   }
 
+  /* A [1m] pick taken back before a turn closes leaves the window the page wrote for it. */
+  {
+    const std = 'global.anthropic.claude-opus-5-5', big = std + '[1m]';
+    const s = session({ totalTokens: 40000, totalCost: 0.5, contextWindow: 200000, maxOutputTokens: 32000 }, std);
+    box.sessionRef = s;
+    const pick = (model) => { s.currentModelInfo = { value: { resolvedModel: model } }; box.out.fillWindow(); return [s.usageData.value.contextWindow, s.usageData.value.maxOutputTokens]; };
+    const own = [pick(std), pick(big), pick(std), pick(big)];
+    s.usageData.value = Object.assign({}, s.usageData.value, { totalCost: 0.9, contextWindow: 1000000 });
+    const closed = [pick(big), pick(std)];
+    const r = session({ totalTokens: 40000 }, std);
+    box.sessionRef = r;
+    const rpick = (model) => { r.currentModelInfo = { value: { resolvedModel: model } }; box.out.fillWindow(); return r.usageData.value.contextWindow; };
+    const reopened = [rpick(std), rpick(big), rpick(std)];
+    const got = JSON.stringify([own, closed, reopened]);
+    const what = 'a [1m] pick taken back before the turn closes gives the panel back its standard window and reserve, and a reopened conversation '
+      + 'the standard window again; once a turn closes under the [1m] pick, the panel\'s own large window is kept after a standard pick';
+    if (got === JSON.stringify([[[200000, 32000], [1000000, 32000], [200000, 32000], [1000000, 32000]], [[1000000, 32000], [1000000, 32000]], [200000, 1000000, 200000]])) ok(what);
+    else bad(`${what}: got ${got}`);
+  }
+
   box.sessionRef = session({ totalTokens: 500000 }, 'x[1m]');
   box.isOn = () => false;
   box.out.fillWindow();
