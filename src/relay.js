@@ -869,6 +869,32 @@ function notTyped(line, text, planDir, now) {
 }
 
 /*
+ * The turns in the end of transcript `file`, oldest first, as { at, by }: `by` is the supervisor whose message started
+ * the turn, 'user' when the user typed that message there, and '' when anything else did, such as the task notification
+ * of background work or of a subagent, a scheduled prompt or another session's message. A hook's output belongs to the
+ * turn it came in. Read back from TAIL_BYTES, doubling, until a turn that started at or before `since` is among them,
+ * the whole file is read, or SAID_BYTES have been read.
+ */
+function turnsSince(file, since, planDir, now = Date.now()) {
+  let size = 0;
+  try { size = fs.statSync(file).size; } catch (_) { return []; }
+  for (let bytes = TAIL_BYTES; ; bytes *= 2) {
+    const out = [];
+    for (const l of sentCheck.tail(file, bytes)) {
+      if (l.indexOf('"user"') === -1) continue;
+      let r;
+      try { r = JSON.parse(l); } catch (_) { continue; }
+      if (!r || r.type !== 'user' || r.isSidechain || r.isMeta || r.isCompactSummary || isToolResult(r)) continue;
+      const text = ownText(r.message && r.message.content).trim();
+      if (!text || text.startsWith('[Request interrupted') || HOOK_TEXT.test(text)) continue;
+      const f = stewardTable.senderOf(text);
+      out.push({ at: Date.parse(r.timestamp) || 0, by: f ? f.steward : notTyped(l, text, planDir, now) ? '' : 'user' });
+    }
+    if (bytes >= size || bytes >= SAID_BYTES || out.some((t) => t.at && t.at <= since)) return out;
+  }
+}
+
+/*
  * '' if the user, typing in the conversation of transcript `file`, asked for the tool call `callId`; else the reason.
  * The message that counts is the latest one before the call: the row that started the turn, or a message queued while
  * it ran. A row Claude Code wrote right after the user's message, as for an attached image, belongs to that message; a
@@ -1491,6 +1517,6 @@ async function handOff(stewards, from, text, table, deps) {
   return { outcome: 'notReceived', reason: `no supervisor of this conversation could be reached (${missed.join('; ')})` };
 }
 
-module.exports = { take, release, settled, retryQueued, notLead, managersOf, lastTurnByUser, turnByUserCache, notTypedText, typedTurn, QUEUED_DIR, QUEUE_GIVE_UP_MS, QUEUE_RETRY_MS, QUEUE_IDLE_RETRY_MS, QUEUE_KEEP_MS, handOverAsked, introWhy, saidBefore, SAID_MS, TRANSFER_MAX, ranBy, resume, heldBy, opensHere, handoffText, lastUserAt, lastUserCache, turnStart, turnStarter,
+module.exports = { take, release, settled, retryQueued, notLead, managersOf, lastTurnByUser, turnByUserCache, notTypedText, typedTurn, QUEUED_DIR, QUEUE_GIVE_UP_MS, QUEUE_RETRY_MS, QUEUE_IDLE_RETRY_MS, QUEUE_KEEP_MS, handOverAsked, introWhy, saidBefore, SAID_MS, TRANSFER_MAX, ranBy, resume, heldBy, opensHere, handoffText, lastUserAt, lastUserCache, turnStart, turnStarter, turnsSince,
   typedBefore, noteTyped, typedForOthers, RELAY_DIR, MAX_AGE_MS, RAN_MS, RAN_WAITS_MS, SENT_FILE, SENDS_FILE, SENDS_KEEP_MS, TYPED_DIR,
   TYPED_KEEP_MS, FLAGS, LIST, USER_ONLY, ARCHIVE_MAX, RESUME_LOAD_MS, RESUME_SHOW_MS, RESUME_SEND_MS, RESUME_SCRIPT_WAIT_MS, lateText, tellLate };

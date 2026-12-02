@@ -66,8 +66,9 @@ const GONE_MS = 10 * 60000;
    job and each stopped process is kept; for the processes running a conversation and for the questions it no longer
    asks, the newest. */
 const STATE_KINDS = new Set(['done', 'waiting']);
-/* Of these the newest is kept. A typed-turn notice replaces the plain notice of the turn that ended. */
-const NEWEST_KINDS = new Set(['twice', 'answered', 'stalled', 'typed']);
+/* Of these the newest is kept. A typed-turn notice replaces the plain notice of the turn that ended. A newer notice of
+   closed rows lists every row the older one did, as the record of them moves on only once a notice is sent. */
+const NEWEST_KINDS = new Set(['twice', 'answered', 'stalled', 'typed', 'closed']);
 /* For an unwatched row, a newer notice of the same row replaces the older one. */
 const replaces = (x, c) => x.id === c.id && (STATE_KINDS.has(c.what) ? STATE_KINDS.has(x.what) || x.what === 'typed'
   : x.what === c.what && (NEWEST_KINDS.has(c.what)
@@ -827,14 +828,16 @@ function create(vscode, deps) {
    * Notices for the supervisors whose panel this window shows. A notice starts a turn in an idle supervisor, so it is
    * sent only when a conversation starts to wait for the user or has more questions than at the last pass, when it ends
    * a turn that this supervisor's message started, while the supervisor's plan names it, or with a question for the
-   * user its lead has not been told of, when its background work ends without finishing, or when it has stayed stopped
-   * too long (STALL_MS, UNWATCHED_MS). Waits, questions, ended work and duplicate processes go to the conversation's
-   * lead alone (src/steward-leads.js), and only the lead is given its questions; an observer hears of a conversation
-   * only when its own plan names it, without the questions. A lead that no window shows hears nothing until a window
-   * shows it again, or until another supervisor leads the conversation; that supervisor is then told where it stands.
-   * The record of which supervisor was given each question (src/steward-watch.js given) keeps it from being put to the
-   * user twice. A supervisor gets at most one notice per NOTICE_GAP_MS; conversations often stop within a minute of
-   * each other. What a supervisor has been told is read from its file once and written back as it changes.
+   * user its lead has not been told of, when its background work ends without finishing, when it has stayed stopped
+   * too long (STALL_MS, UNWATCHED_MS), or when a turn that neither a supervisor nor the user started, such as one a
+   * task notification woke it for, closed top-level rows of its plan. Waits, questions, ended work, closed rows and
+   * duplicate processes go to the conversation's lead alone (src/steward-leads.js), and only the lead is given its
+   * questions; an observer hears of a conversation only when its own plan names it, without the questions. A lead that
+   * no window shows hears nothing until a window shows it again, or until another supervisor leads the conversation;
+   * that supervisor is then told where it stands. The record of which supervisor was given each question
+   * (src/steward-watch.js given) keeps it from being put to the user twice. A supervisor gets at most one notice per
+   * NOTICE_GAP_MS; conversations often stop within a minute of each other. What a supervisor has been told is read from
+   * its file once and written back as it changes.
    */
   const pending = new Map(), sentAt = new Map(), asked = new Map(), told = new Map(), workAt = new Map();
   /* When each conversation was first seen stopped after working or running background work. Its state counts as
@@ -889,6 +892,8 @@ function create(vscode, deps) {
    * its last activity and its state, which counts its background work. Otherwise null.
    */
   const STOPPED = new Set(['idle', 'unread']);
+  /* The states of a conversation whose turn has ended, background work left running included. */
+  const CLOSE_CHECKED = new Set(['idle', 'unread', 'background']);
   const stallOf = (id, after, t, now) => {
     const c = last.get(id);
     if (!c || !c.running || !STOPPED.has(c.state) || !STOPPED.has(after.get(id)) || c.questions || !(c.doingAt || []).length) return null;
@@ -925,6 +930,41 @@ function create(vscode, deps) {
     out.ready = now - out.since >= UNWATCHED_MS;
     return out;
   };
+  /*
+   * The top-level rows of Claude Code conversation `id`'s plan closed after `mark` ({ at, titles }, as in t.closed) in
+   * turns that neither a supervisor nor the user started: { rows, upTo }, rows as { num, title, state } and upTo the
+   * mark with every row closed so far accounted for. A row counts in the turn that had started last when it was
+   * closed. The plan stamps a close to the second, rounded down, so `titles` holds the rows closed in the second of
+   * mark.at already accounted for, and a row closed under a second after its turn started would count in the turn
+   * before. A row whose turn is not in the part of the transcript read is accounted for without a notice.
+   */
+  const CLOSED_STATES = new Set(['done', 'dropped']);
+  const woke = new Map();
+  const closedOf = (id, mark, now) => {
+    const plan = readPlan(id), seen = [];
+    ((plan && plan.nodes) || []).forEach((n, i) => {
+      if (!n || !CLOSED_STATES.has(n.state)) return;
+      const at = typeof n.closed === 'number' ? n.closed : Date.parse(n.closed) || 0, title = String(n.title || '');
+      if (!at || at < mark.at || (at === mark.at && mark.titles.includes(title))) return;
+      seen.push({ num: String(i + 1), title, state: n.state, at });
+    });
+    if (!seen.length) return { rows: [], upTo: mark };
+    const top = Math.max(mark.at, ...seen.map((r) => r.at));
+    const upTo = { at: top, titles: (top === mark.at ? mark.titles : []).concat(seen.filter((r) => r.at === top).map((r) => r.title)) };
+    const file = deps.transcriptOf(id);
+    let stat;
+    try { stat = file ? fs.statSync(file) : null; } catch (_) { stat = null; }
+    const key = stat ? stat.size + ':' + stat.mtimeMs + ':' + JSON.stringify(seen) : '', hit = woke.get(id);
+    if (key && hit && hit.key === key) return { rows: hit.rows, upTo };
+    const turns = stat ? relay.turnsSince(file, Math.min(...seen.map((r) => r.at)), deps.dir, now) : [];
+    const by = (at) => { let b = null; for (const t of turns) if (t.at && t.at <= at) b = t.by; return b; };
+    const rows = seen.filter((r) => by(r.at) === '').map(({ num, title, state }) => ({ num, title, state }));
+    if (woke.size > 500) woke.clear();
+    if (key) woke.set(id, { key, rows });
+    return { rows, upTo };
+  };
+  /* The later of two marks of closed rows; at the same time, the titles of both. */
+  const laterMark = (a, b) => (b.at > a.at ? b : b.at < a.at ? a : { at: a.at, titles: [...new Set(a.titles.concat(b.titles))] });
   const notify = async (now = Date.now()) => {
     const st = stewards.state(deps.dir), table = st.table;
     const after = settled(now);
@@ -1045,6 +1085,24 @@ function create(vscode, deps) {
           if (Object.keys(rows).length) unwatched[id] = rows;
         }
         t.unwatched = unwatched;
+        /* Top-level rows a led conversation closed in turns that neither a supervisor nor the user started, looked for
+           once it has stopped. Rows closed before this supervisor first looks at it as its lead are not news to it,
+           except those closed after it became the lead when that was at most two looks before. With rows to tell, the
+           record moves on only once the notice is sent (below), so a notice that reaches no inbox is made again at the
+           next look. */
+        const closed = {};
+        for (const id of manages) {
+          if (!keys.isClaude(id) || ownerOf(id) !== steward) continue;
+          const was = t.closed[id], since = Math.max(Number((st.leads[id] || {}).at) || 0, now - 2 * WORK_CHECK_MS);
+          const mark = was && Number.isFinite(was.at) && Array.isArray(was.titles) ? was : { at: Math.floor(since / 1000) * 1000, titles: [] };
+          closed[id] = mark;
+          if (!last.get(id) || !CLOSE_CHECKED.has(after.get(id))) continue;
+          const c = closedOf(id, mark, now);
+          if (c.rows.length) { list.push({ id, what: 'closed', rows: c.rows, upTo: c.upTo }); continue; }
+          closed[id] = c.upTo;
+          if (pending.has(steward)) pending.set(steward, pending.get(steward).filter((x) => !(x.id === id && x.what === 'closed')));
+        }
+        t.closed = closed;
         watch.save(deps.dir, steward, t);
       }
       if (list.length) pending.set(steward, (pending.get(steward) || []).filter((c) => !list.some((x) => replaces(x, c))).concat(list));
@@ -1088,6 +1146,7 @@ function create(vscode, deps) {
       if (sent) {
         Object.assign(t.asked, asks);
         for (const id of Object.keys(t.asked)) if (!table[steward].manages.includes(id)) delete t.asked[id];
+        for (const c of list) if (c.what === 'closed' && t.closed[c.id]) t.closed[c.id] = laterMark(t.closed[c.id], c.upTo);
         watch.save(deps.dir, steward, t);
         if (giving.length) {
           const fresh = watch.loadGiven(deps.dir);

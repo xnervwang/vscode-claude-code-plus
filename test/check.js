@@ -12946,6 +12946,126 @@ console.log('\nthe Supervisor panel');
         } else bad(`typed-turn notices: ${JSON.stringify([told.error, told.typed, told.toldFile])}`);
       }
 
+      /* Top-level plan rows closed in turns that neither a supervisor nor the user started, such as one a background
+         command's or a subagent's task notification woke the conversation for (src/steward-view.js closedOf): the lead
+         is told once, with the rows' titles. Not for a child row, for a top row moved to another state, for a turn the
+         user typed or the lead's message started (which keeps its own notice), nor to a supervisor that only observes.
+         A row closed in the same second as one told is told on its own, and rows whose notice reached no inbox come
+         again in the next one. */
+      {
+        const wroot = path.join(root, 'woken-close');
+        const got = JSON.parse(cp.execFileSync(process.execPath, ['-e', `
+          const fs = require('fs'), path = require('path');
+          const sv = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'steward-view.js'))});
+          const st = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'stewards.js'))});
+          const STABLE = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'activity.js'))}).STABLE_MS;
+          const dir = ${JSON.stringify(wroot)}, tdir = path.join(dir, 'transcripts');
+          fs.mkdirSync(tdir, { recursive: true });
+          const S = (n) => 'cdcdcdcd-0000-4000-8000-0000000000' + String(n).padStart(2, '0');
+          const T = (id) => path.join(tdir, id + '.jsonl');
+          const iso = (ms) => new Date(ms).toISOString();
+          // A close time as the plan's row command writes it: to the second, rounded down.
+          const stamp = (ms) => new Date(Math.floor(ms / 1000) * 1000).toISOString().replace('.000Z', '+00:00');
+          const MIN = 60000;
+          const ids = [2, 3, 4, 5, 6, 7].map(S);
+          const ledBy = (lead) => ({ lead, term: 1, at: 1, why: 'first', was: '' });
+          const leads = {};
+          for (const id of ids) leads[id] = ledBy(S(1));
+          leads[S(7)] = ledBy(S(9));
+          fs.writeFileSync(path.join(dir, st.FILE), JSON.stringify({ version: 4, rev: 1, stewards: {
+            [S(1)]: { manages: ids, names: {}, at: 1 }, [S(9)]: { manages: [S(7)], names: {}, at: 2 } }, leads }));
+          const doing = (title) => ({ title, state: 'doing' });
+          const plans = {
+            [S(2)]: { nodes: [doing('Port the parser'), doing('Ship 1.4.0'), doing('Keep the old reader')] },
+            [S(3)]: { nodes: [{ title: 'Tests', state: 'doing', children: [doing('Write unit tests')] }] },
+            [S(4)]: { nodes: [doing('Rebase')] }, [S(5)]: { nodes: [doing('Fix the links')] }, [S(6)]: { nodes: [doing('Rename the flag')] },
+            [S(7)]: { nodes: [doing('Update the docs')] },
+          };
+          const close = (n, ms, state = 'done') => Object.assign(n, { state, closed: stamp(ms) });
+          const row = (r) => JSON.stringify(r) + '\\n';
+          const user = (ms, text, kind = 'human') => row({ type: 'user', uuid: 'u' + ms, timestamp: iso(ms), isSidechain: false, origin: { kind },
+            message: { role: 'user', content: text } });
+          const reply = (ms, text) => row({ type: 'assistant', uuid: 'a' + ms, timestamp: iso(ms), isSidechain: false, message: { role: 'assistant', content: [{ type: 'text', text }] } });
+          const woken = (ms, what) => user(ms, '<task-notification>\\n<task-id>b' + ms + '</task-id>\\n<status>completed</status>\\n<summary>' + what
+            + '</summary>\\n</task-notification>', 'task-notification');
+          const t0 = Date.now();
+          for (const id of ids) fs.writeFileSync(T(id), user(t0 - 10 * MIN, 'Go on') + reply(t0 - 10 * MIN + 500, 'Working on it.'));
+          const names = { [S(2)]: 'Two', [S(3)]: 'Three', [S(4)]: 'Four', [S(5)]: 'Five', [S(6)]: 'Six', [S(7)]: 'Seven' };
+          const records = () => [{ sessionId: S(1), kind: 'interactive', cwd: '/w/a', name: 'Sup', status: 'idle' }]
+            .concat(ids.map((id) => ({ sessionId: id, kind: 'interactive', cwd: '/w/' + id.slice(-2), name: names[id], status: 'idle' })));
+          let act = 'working', fail = false;
+          const posts = [], tries = [];
+          const vscode = { window: { registerWebviewViewProvider: () => ({ dispose() {} }), showInformationMessage() {} } };
+          const v = sv.create(vscode, { activeChat: () => S(1), freshAgents: async () => ({ records: records() }), readPlan: (id) => plans[id] || null,
+            titles: () => ({ custom: '', ai: '' }), since: () => 0, live: () => new Map(), unread: () => new Set(), reveal: async () => true,
+            activity: () => act, shownHere: (id) => id === S(1), canWrite: () => true, canShare: () => true, enabled: () => true, log: () => {}, home: '/', dir,
+            isBackground: () => false, records: () => [{ sessionId: S(1), messagingSocketPath: 'uds:/x' }],
+            post: async (a, t) => { tries.push(t); if (fail) return false; posts.push(t); return true; },
+            windowName: () => 'proj', windowFolders: () => ['/w'], shownList: () => [S(1)].concat(ids), alive: () => false, duplicates: () => new Map(),
+            transcriptOf: (id) => (fs.existsSync(T(id)) ? T(id) : ''), readState: () => null });
+          const toldFile = () => JSON.parse(fs.readFileSync(path.join(dir, 'steward-notices', S(1) + '.json'), 'utf8'));
+          (async () => {
+            const out = {};
+            await v._pass();
+            const t1 = Date.now();
+            fs.appendFileSync(T(S(2)), woken(t1, 'Agent "Release 1.4.0" finished') + reply(t1 + 3000, 'Released.'));
+            close(plans[S(2)].nodes[1], t1 + 2000);
+            close(plans[S(2)].nodes[2], t1 + 2000, 'dropped');
+            fs.appendFileSync(T(S(3)), woken(t1, 'Background command "npm test" completed') + reply(t1 + 3000, 'One test left.'));
+            close(plans[S(3)].nodes[0].children[0], t1 + 2000);
+            fs.appendFileSync(T(S(4)), woken(t1, 'Background command "git fetch" completed') + reply(t1 + 3000, 'Parked.'));
+            Object.assign(plans[S(4)].nodes[0], { state: 'parked' });
+            fs.appendFileSync(T(S(5)), user(t1, st.withFrom(S(1), 'Sup', 'Fix the links')) + reply(t1 + 3000, 'Fixed.'));
+            close(plans[S(5)].nodes[0], t1 + 2000);
+            fs.appendFileSync(T(S(6)), user(t1, 'Rename the flag') + reply(t1 + 3000, 'Renamed.'));
+            close(plans[S(6)].nodes[0], t1 + 2000);
+            fs.appendFileSync(T(S(7)), woken(t1, 'Agent "Docs" finished') + reply(t1 + 3000, 'Updated.'));
+            close(plans[S(7)].nodes[0], t1 + 2000);
+            act = 'stopped';
+            await v._pass();
+            const t2 = Date.now() + STABLE + 16000;
+            await v._notify(t2);
+            out.first = posts.slice();
+            await v._notify(t2 + sv.NOTICE_GAP_MS + 1000);
+            out.again = posts.length;
+            out.mark = toldFile().closed;
+            // Two closes another row in the second of the one it was told of; Three is woken again and closes its top row.
+            plans[S(2)].nodes.push({ title: 'Tag the release', state: 'done', closed: plans[S(2)].nodes[1].closed });
+            const t3 = Date.now();
+            fs.appendFileSync(T(S(3)), woken(t3, 'Background command "npm test" completed') + reply(t3 + 3000, 'All tests pass.'));
+            close(plans[S(3)].nodes[0], t3 + 2000);
+            fail = true;
+            await v._notify(t2 + 2 * sv.NOTICE_GAP_MS + 2000);
+            out.failed = tries.length - out.first.length;
+            fail = false;
+            await v._notify(t2 + 3 * sv.NOTICE_GAP_MS + 3000);
+            out.second = posts.slice(out.first.length);
+            await v._notify(t2 + 4 * sv.NOTICE_GAP_MS + 4000);
+            out.end = posts.length;
+            out.ids = { S2: S(2), S3: S(3), S4: S(4), S5: S(5), S6: S(6), S7: S(7) };
+            process.stdout.write(JSON.stringify(out), () => process.exit(0));
+          })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack }), () => process.exit(0)));`], { encoding: 'utf8', timeout: 60000 }));
+        const I = got.ids || {};
+        const first = (got.first || [])[0] || '', second = (got.second || [])[0] || '';
+        const lineOf = (text, id) => text.split('\n').filter((l) => l.startsWith('- ') && l.includes(`(${id})`));
+        const WOKEN = 'of its plan while woken by something other than you or the user, such as its background work or a subagent: ';
+        if (!got.error && (got.first || []).length === 1
+            && JSON.stringify(lineOf(first, I.S2)) === JSON.stringify([`- "Two" (${I.S2}) closed 2 top-level rows ${WOKEN}2 "Ship 1.4.0" (done); 3 "Keep the old reader" (dropped).`])
+            && first.split('\n')[first.split('\n').indexOf(lineOf(first, I.S2)[0]) + 1] === '  Now: idle; doing: Port the parser'
+            && JSON.stringify(lineOf(first, I.S5)) === JSON.stringify([`- "Five" (${I.S5}) finished its turn.`])
+            && [I.S3, I.S4, I.S6, I.S7].every((id) => !first.includes(`(${id})`)) && got.again === 1
+            && got.mark && got.mark[I.S2] && JSON.stringify(got.mark[I.S2].titles) === JSON.stringify(['Ship 1.4.0', 'Keep the old reader']) && !got.mark[I.S7]) {
+          ok('a turn that a task notification woke a conversation for and that closed top-level rows of its plan tells its lead once, naming the rows; a child row, a row parked '
+            + 'rather than closed, a turn the user typed and one the lead\'s message started (which keeps its own notice) tell it nothing more, nor does a conversation it only observes');
+        } else bad(`notices of rows closed in a woken turn: ${JSON.stringify([got.error, got.first, got.again, got.mark])}`);
+        if (!got.error && got.failed === 1 && (got.second || []).length === 1
+            && JSON.stringify(lineOf(second, I.S2)) === JSON.stringify([`- "Two" (${I.S2}) closed a top-level row ${WOKEN}4 "Tag the release" (done).`])
+            && JSON.stringify(lineOf(second, I.S3)) === JSON.stringify([`- "Three" (${I.S3}) closed a top-level row ${WOKEN}1 "Tests" (done).`])
+            && !second.includes('Ship 1.4.0') && got.end === got.first.length + 1) {
+          ok('a row closed later in the same second as one already told of is told on its own, and rows whose notice reached no inbox are in the next notice and then in no other');
+        } else bad(`later notices of rows closed in a woken turn: ${JSON.stringify([got.error, got.failed, got.second, got.end])}`);
+      }
+
       /* Handoffs: to the conversation's lead alone (on a table with no leads written, the one that started managing it first,
          and between equal times the lower session id). */
       const hdir = path.join(root, 'relay-handoff'), htdir = path.join(root, 'relay-handoff-transcripts');
@@ -13257,7 +13377,7 @@ console.log('\nthe Supervisor panel');
       watch.save(ST, C(7), { running: { [C(1)]: ['job:2'] }, asked: {} });
       const back = watch.load(ST, C(9)), older = watch.load(ST, C(7)), none = watch.load(ST, C(8));
       if (back.running[C(1)]['job:1'] === 'working' && back.asked[C(1)][0] === 'Q' && older.running[C(1)]['job:2'] === ''
-          && JSON.stringify(none) === '{"running":{},"asked":{},"twice":{},"stoppedAt":0,"stalled":{},"typed":{},"unwatched":{}}') {
+          && JSON.stringify(none) === '{"running":{},"asked":{},"twice":{},"stoppedAt":0,"stalled":{},"typed":{},"unwatched":{},"closed":{}}') {
         ok('what a supervisor has been told, with each running job\'s last state, is kept in a file of its own beside the plans, so a reload does not tell it again; a file listing keys alone still reads');
       } else bad(`kept ${JSON.stringify([back, none])}`);
 

@@ -203,7 +203,9 @@ function replyStart(file, since, n = 2) {
  * [questions] }, twice: { <session>: <pids of the processes running it> }, stoppedAt: <time of the last stop told>,
  * stalled: { <session>: <end time of the stalled turn it was told of> }, typed: { <session>: <time of the message the
  * user typed there that it was told of> }, unwatched: { <session>: { <row number and title>: { first, sent } } }, the
- * time of the first notice that the row waits with nothing watching and how many notices of it were sent }. A file
+ * time of the first notice that the row waits with nothing watching and how many notices of it were sent, closed: {
+ * <session>: { at, titles } }, the close time of the latest top-level plan row it has accounted for, as a supervisor
+ * that leads the conversation, and the titles of the rows closed at that same time it has accounted for }. A file
  * from the build before states were kept lists the keys alone.
  */
 function load(dir, steward) {
@@ -215,7 +217,7 @@ function load(dir, steward) {
     running[id] = Array.isArray(v) ? Object.fromEntries(v.filter((k) => typeof k === 'string').map((k) => [k, ''])) : map(v);
   }
   return { running, asked: map(d && d.asked), twice: map(d && d.twice), stoppedAt: Number(d && d.stoppedAt) || 0,
-    stalled: map(d && d.stalled), typed: map(d && d.typed), unwatched: map(d && d.unwatched) };
+    stalled: map(d && d.stalled), typed: map(d && d.typed), unwatched: map(d && d.unwatched), closed: map(d && d.closed) };
 }
 
 function save(dir, steward, state) {
