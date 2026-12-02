@@ -752,6 +752,21 @@ function detachFor(d, sid, argv) {
   const env = Object.assign(require('./lib/env').cleanEnv(path.dirname(d.profile.home)), { CLAUDE_CODE_SESSION_ID: sid });
   require('child_process').spawnSync('sh', ['-c', 'setsid timeout 3600 "$@" < /dev/null > /dev/null 2>&1 &', 'sh', ...argv], { env, cwd: d.profile.folder, stdio: 'ignore' });
 }
+/* The sleep lib/demo.js leaves running detached in the demo conversation's name ends after half an hour, and a full run
+   takes longer. The steps expect it running throughout, so once it has ended it is started again the same way, and the
+   step waits until the demo conversation's footer counts it. */
+async function keepDemoSleep(d) {
+  if (!LINUX) return;
+  const mark = `CLAUDE_CODE_SESSION_ID=${d.sid}`;
+  const running = fs.readdirSync('/proc').some((p) => {
+    if (!/^\d+$/.test(p)) return false;
+    try { return fs.readFileSync(`/proc/${p}/cmdline`, 'utf8') === 'sleep\u00001800\u0000' && fs.readFileSync(`/proc/${p}/environ`, 'utf8').split('\0').includes(mark); } catch (_) { return false; }
+  });
+  if (running) return;
+  detachFor(d, d.sid, ['sleep', '1800']);
+  d.log('started the demo conversation\'s detached sleep again: the one lib/demo.js started has ended');
+  await d.until(() => d.conv.evaluate(() => [...document.querySelectorAll('button, [role="button"]')].some((b) => /\bdetached\b/.test(b.textContent))).catch(() => false), 30000, 500);
+}
 const scheduleFile = (d) => path.join(d.profile.folder, '.claude', 'scheduled_tasks.json');
 function addSchedules(d, sid) {
   const file = scheduleFile(d);
@@ -1019,11 +1034,18 @@ const STEPS = [
       await d.away();
       return d.editor();
     },
+    /* The model is put back and kept before the tab closes. agent-plus-row-click opens this conversation from Agent Plus's
+       list and expects it closed until then, and the list orders open rows before closed ones. */
     undo: async (d) => {
-      const frame = await thread(d, d.threads[1]);
-      if (d.modelWas) await modelIn(frame, '^' + d.modelWas.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$');
+      const t = d.threads[1];
+      const frame = await thread(d, t);
+      if (d.modelWas) {
+        const back = await modelIn(frame, '^' + d.modelWas.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$');
+        if (back) await d.until(async () => (await modelIn(frame)) === back, 10000, 300);
+      }
       d.modelWas = null;
-      await d.sleep(800);
+      await d.sleep(2000);
+      await closeTab(d, t);
     },
   },
   {
@@ -1337,9 +1359,10 @@ const STEPS = [
         + 'is running, but the command the conversation left detached is still running. '
         : 'The demo conversation\'s logo has no dot: nothing runs. ')
       + 'No other logo has a dot, and no row has an envelope or a crown. None of the sessions run in the background ("' + BACKGROUND_TITLE + '", "' + PRINT_TITLE
-      + '", "' + PROBE_TITLE + '", "' + DAEMON_TITLE + '") is listed. A RECENTLY CLOSED band, folded or open, holds "Add '
-      + 'a dry-run flag to the cleanup script", whose tab an earlier step closed, and that conversation\'s own row has a solid grey '
-      + 'stripe at its start. An ACCOUNT & USAGE band may sit at the top; a later step looks at it.',
+      + '", "' + PROBE_TITLE + '", "' + DAEMON_TITLE + '") is listed. A RECENTLY CLOSED band, folded or open, holds the '
+      + 'conversations whose tabs earlier steps closed, "Add a dry-run flag to the cleanup script" and "Why does the nightly '
+      + 'export skip archived rows?", and each of their own rows has a solid grey stripe at its start. An ACCOUNT & USAGE band '
+      + 'may sit at the top; a later step looks at it.',
     unchanged: 'The rows are those of the picture before, moved up where the note was.',
     act: async (d) => {
       const list = await agentList(d);
@@ -4664,6 +4687,7 @@ async function main() {
         await d.sleep(500);
         pageLines.push(`(the script closed a dialog the step before left open: ${left.replace(/\s+/g, ' ').slice(0, 160)})`);
       }
+      await keepDemoSleep(d).catch((e) => demo.log('demo sleep', e.message.split('\n')[0]));
       try { area = await step.act(d, step.area); } catch (e) { note = e.message.split('\n')[0]; area = e.area || null; }
       if (!area) area = await d.body();
       const clip = { x: Math.round(area.x), y: Math.round(area.y), width: Math.round(area.width), height: Math.round(area.height) };
