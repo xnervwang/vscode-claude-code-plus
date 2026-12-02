@@ -262,8 +262,8 @@ const SETUP = String.raw`
     for (var k = 0; k < 3; k++) reply(ts + 1000 * (k + 1), CFG.subagent && i === agentAt && k === 1 ? SUB : '');
   };
   for (var i = 0; i < CFG.turns; i++) turn(i);
-  /* With taskLine, the line Claude Code draws in a user message of the main thread when a background command ends: in
-     the message's container, with no box of user text. */
+  /* With taskLine set, the harness also builds the line Claude Code draws in a main-thread user message when a
+     background command ends. It sits in the message's container, with no box of user text. */
   var taskLine = null;
   if (CFG.taskLine) {
     var told = document.createElement('div');

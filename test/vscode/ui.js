@@ -965,7 +965,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     return { heads, cards, main: shown(main) ? rect(main) : null,
       rows: [...dialog.querySelectorAll('button[class*="row_"]')].filter(shown).map((r) => ({ text: r.textContent.trim().slice(0, 80), ...rect(r) })),
       hiddenZero: [...dialog.querySelectorAll('[data-cce-map-cc][data-cce-map-count="0"]')].every((e) => !shown(e)),
-      /* The sentence Claude Code's new look writes in place of "0 agents" while it has neither agents nor tasks. */
+      /* In the new look, Claude Code writes this sentence instead of "0 agents" when there are no agents or tasks. */
       emptySaid: [...dialog.querySelectorAll('[class*="subtitle_"]')].some((e) => shown(e) && e.textContent.trim() === 'Agents and tasks show here while they run.'),
       sideways: content ? content.scrollWidth - content.clientWidth : null };
   });
@@ -2184,7 +2184,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         /* A card's hover text goes with the map. Closed from the keyboard, the map takes the card out from under the
            pointer, and no leave event comes for an element no longer in the page. */
         const tipNow = () => conv.evaluate(() => { const b = document.querySelector('[data-cce-label]'); return b ? b.textContent : ''; }).catch(() => '');
-        /* A dialog still open would take the click on the agents button as a click outside it and close, so the map is
+        /* An open dialog treats a click on the agents button as a click outside it and closes, so the map is
            opened only after the last one has closed. */
         const noDialog = async () => { for (let i = 0; i < 6 && (await dialogs()).length; i++) { await page.keyboard.press('Escape'); await sleep(300); } return (await dialogs()).length === 0; };
         const card = conv.locator('[role="dialog"] .cce-map-card').first();
@@ -3471,7 +3471,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       await page.keyboard.press('Enter');
       const lateAsked = await until(() => model.seen.slice(lateFrom).find((x) => x.picture), 30000, 300);
       const missing = lateAsked && await until(async () => { const r = await lastReply(); return r && /There is no such file\./.test(r.text) && r; }, 30000, 500);
-      check(!!missing, 'an image whose file is not there says so', await lastReply());
+      check(!!missing, 'the reply to a picture whose file does not exist yet says there is no such file', await lastReply());
       fs.writeFileSync(late, Buffer.from(SQUARE_PNG, 'base64'));
       const tab = (await claudeTabs()).find((x) => titled(x.label.replace(ENVELOPE, ''), tab0.title));
       if (!tab) throw new Error('the conversation\'s tab is gone');
@@ -3939,7 +3939,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const wide = await ask(shown, WIDE);
       check(!!shutRecord && shutRecord.by === 'self' && shutRecord.title === SHUT_TITLE && /^Not renamed: .*45 wide/.test(wide) && !customTitles(shown).includes(WIDE),
         'its title is recorded as its own, and a title wider than 32 is refused rather than cut', { record: shutRecord, said: wide });
-      /* A second rename the same day, written as a request the way retitle.py writes one but without its own check of
+      /* A second rename the same day, sent in the request format retitle.py uses but skipping the script's own check of
          the record: the window refuses it, going by its own record of renames (src/retitle.js). */
       {
         const AGAIN = 'Export lock found';
@@ -5945,7 +5945,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           await exec('workbench.action.closeAllEditors');
           f = await open(tab0);
           const again = await until(async () => { const s = await inSession(f, 'shown'); return s && s.shown === quick && s; }, 20000, 300);
-          check(!!again && kept(tab0.id) === quick, 'a model picked right before the tab is closed is kept too: opened again, the conversation is shown with it',
+          check(!!again && kept(tab0.id) === quick, 'a model picked right before the tab is closed is kept too, and the reopened conversation shows it',
             { quick, shown: await inSession(f, 'shown'), kept: kept(tab0.id) });
           /* What follows expects the conversation on the first pick. */
           await inSession(f, 'pick', pick);

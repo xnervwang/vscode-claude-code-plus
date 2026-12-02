@@ -1137,8 +1137,8 @@ console.log('\na reopened conversation');
     const rpick = (model) => { r.currentModelInfo = { value: { resolvedModel: model } }; box.out.fillWindow(); return r.usageData.value.contextWindow; };
     const reopened = [rpick(std), rpick(big), rpick(std)];
     const got = JSON.stringify([own, closed, reopened]);
-    const what = 'a [1m] pick taken back before the turn closes gives the panel back its standard window and reserve, and a reopened conversation '
-      + 'the standard window again; once a turn closes under the [1m] pick, the panel\'s own large window is kept after a standard pick';
+    const what = 'when a [1m] pick is undone before the turn closes, the panel gets its standard window and reserve back and a reopened conversation '
+      + 'shows the standard window again; once a turn closes under the [1m] pick, the panel keeps its own large window after a standard pick';
     if (got === JSON.stringify([[[200000, 32000], [1000000, 32000], [200000, 32000], [1000000, 32000]], [[1000000, 32000], [1000000, 32000]], [200000, 1000000, 200000]])) ok(what);
     else bad(`${what}: got ${got}`);
   }
@@ -1233,7 +1233,7 @@ console.log('\nwhere a stamp may wrap, and where a tool call\'s goes');
     });
     const at = Date.parse('2026-12-01T00:00:00.000Z');
     if (JSON.stringify(built) === JSON.stringify([[at, null, null], [at, null, null]])) {
-      ok('each message the panel builds carries the time its record gives, in either shape of the builder, and none when the record has none or it is not a date');
+      ok('each message the panel builds gets its time from its record, in both shapes of the builder, and no time when the record has none or it is not a date');
     } else bad(`the message builder edit gave ${JSON.stringify(built)}`);
   }
 }
@@ -6761,7 +6761,7 @@ console.log('\nClaude Code\'s own session list hidden on request');
     const cannot = ol.notice({ state: memo(), command: cmd, works: () => false });
     const threw = ol.notice({ state: memo(), command: cmd, works: () => { throw new Error('no manifest'); } });
     if (JSON.stringify(gates) === JSON.stringify([true, true, false, false, false, false]) && cannot === null && threw === null) {
-      ok('the question is not asked while the manifest the window read shows Claude Code\'s list with neither key in the view\'s when clause, as 2.1.334 does until it is patched, or cannot be read');
+      ok('the question is not asked while the manifest the window read cannot be read, or shows Claude Code\'s list with neither key in the view\'s when clause, as 2.1.334 does before it is patched');
     } else bad(`Claude Code builds that cannot hide their list: ${JSON.stringify([gates, cannot, threw])}`);
   })().catch((e) => bad(`the official session list switch threw ${e && e.stack}`));
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
@@ -8465,7 +8465,7 @@ console.log('\na panel whose bundle never arrives says so');
       'activity.activityOf({ host, turn: turns.get(id), bg: bgWorking.has(id), agent: agentOf(id), silent: silent() })'];
     const quietMissing = quietUses.filter((u) => !extQ.includes(u));
     if (!quietMissing.length) {
-      ok('the extension notes when a page was last heard, and judges what each conversation is doing by claude agents once its pages have been quiet for the no-page time');
+      ok('the extension records when it last heard from each page, and once a conversation\'s pages have been quiet for the no-page time it judges what the conversation is doing from claude agents');
     } else bad('extension.js does not pass the pages\' quiet to activityOf: missing ' + JSON.stringify(quietMissing));
     const dots = [['working', false], ['working', true], ['background', false], ['background', true], ['waiting', false],
       ['stopped', false], ['stopped', true]].map(([a, q]) => act.dotOf(a, q));
@@ -13391,7 +13391,7 @@ console.log('\nthe Supervisor panel');
             && [I.S3, I.S4, I.S6, I.S7].every((id) => !first.includes(`(${id})`)) && got.again === 1
             && got.mark && got.mark[I.S2] && JSON.stringify(got.mark[I.S2].titles) === JSON.stringify(['Ship 1.4.0', 'Keep the old reader']) && !got.mark[I.S7]) {
           ok('when a turn that a task notification started closes top-level rows of the conversation\'s plan, its lead is told once, with the rows named; a child row, a row parked '
-            + 'rather than closed, a turn the user typed and one the lead\'s message started (which keeps its own notice) tell it nothing more, nor does a conversation it only observes');
+            + 'rather than closed, a turn the user typed, and a turn the lead\'s message started (which gets its own notice) cause no such notice, nor does a conversation the lead only observes');
         } else bad(`notices of rows closed in a woken turn: ${JSON.stringify([got.error, got.first, got.again, got.mark])}`);
         if (!got.error && got.failed === 1 && (got.second || []).length === 1
             && JSON.stringify(lineOf(second, I.S2)) === JSON.stringify([`- "Two" (${I.S2}) closed a top-level row ${WOKEN}4 "Tag the release" (done).`])

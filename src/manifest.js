@@ -6,17 +6,17 @@
 /*
  * Claude Code's package.json, patched so that claudeCodePlus.hideOfficialSessionList can hide its session list.
  *
- * Up to 2.1.333 the list's view shows while the context key claude-vscode.sessionsListEnabled is true, and the setting
- * turns that key off (src/official-list.js). From 2.1.334 the view has no when clause, so no context key reaches it;
- * this adds a when clause back: it tests the negation of a key of this extension's own, so the list stays shown while
- * the key is unset, as it is while this extension is disabled. On the older builds the view's declaration is left as it
- * is.
+ * Up to Claude Code 2.1.333 the list's view shows while the context key claude-vscode.sessionsListEnabled is true, and
+ * the setting turns that key off (src/official-list.js). From 2.1.334 the view has no when clause, so no context key
+ * reaches it; this file adds a when clause back: it tests the negation of a key of this extension's own, so the list
+ * stays shown while the key is unset, as it is while this extension is disabled. On the older builds the view's
+ * declaration is left as it is.
  *
  * VS Code reads the manifests of installed extensions when a window starts, from a cache it keeps while the extensions
- * list file (extensions.json, beside the installs) has the same modification time, and checks the cache against the
- * folders only after the window has started. A changed package.json is therefore read at the next start only once the
- * time of extensions.json has moved, so each write here and each restore sets the time of extensions.json to now
- * without changing that file's content.
+ * list file (extensions.json, beside the installs) keeps the modification time it had when the cache was written, and
+ * checks the cache against the extension folders only after the window has started. A changed package.json is therefore
+ * read at the next start only once the time of extensions.json has moved, so each write of the patched manifest and
+ * each restore of the original sets the time of extensions.json to now without changing that file's content.
  *
  * The mark that says the manifest is patched is a property of its top object, since JSON has no comments.
  */

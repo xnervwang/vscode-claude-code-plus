@@ -761,8 +761,8 @@ function detachFor(d, sid, argv) {
   require('child_process').spawnSync('sh', ['-c', 'setsid timeout 3600 "$@" < /dev/null > /dev/null 2>&1 &', 'sh', ...argv], { env, cwd: d.profile.folder, stdio: 'ignore' });
 }
 /* The sleep lib/demo.js leaves running detached in the demo conversation's name ends after half an hour, and a full run
-   takes longer. The steps expect it running throughout, so once it has ended it is started again the same way, and the
-   step waits until the demo conversation's footer counts it. */
+   takes longer. The steps expect it to be running, so when it has ended this starts it again the same way and waits
+   until the demo conversation's footer counts it. */
 async function keepDemoSleep(d) {
   if (!LINUX) return;
   const mark = `CLAUDE_CODE_SESSION_ID=${d.sid}`;
@@ -1202,7 +1202,7 @@ const STEPS = [
     expect: 'A short conversation in a second tab, with Focus view off. After your message "Add a dry-run flag to the cleanup '
       + 'script." and its reply come two messages from another conversation, each shown as '
       + (NEW_LOOK ? 'a row "Message from @Release-notes: ..." with a small arrow at its end, and a short mark on the timeline at '
-        + 'its left that marks such a row (not a reply), followed by its Bash row. The new look draws no row for thinking that has '
+        + 'its left that a reply does not get, followed by its Bash row. The new look draws no row for thinking that has '
         + 'no text.'
         : 'an italic row "Message from @Release-notes: ..." followed by its thinking and Bash rows.')
       + ' The lone dash each of them got as its reply is not shown anywhere, and no row holds only a dot.',
@@ -2805,8 +2805,8 @@ const STEPS = [
     name: 'live-quiet-unread', features: ['quiet-replies', 'unread-envelope', 'need-you-notices'],
     expect: 'The conversation renamed in the step before ("Where the retry delay..."), read first, then answered a message with a '
       + 'quiet reply ([[quiet]]) while its tab was in the background behind notes.txt again. That leaves nothing to read: the '
-      + 'tab\'s title has no envelope and its logo no dot, and in Agent Plus\'s session list its row has no envelope icon and no '
-      + 'dot. No notification at the bottom right.',
+      + 'tab\'s title has no envelope and its logo no dot, and in Agent Plus\'s session list its row has no envelope icon or dot, '
+      + 'and no notification shows at the bottom right.',
     unchanged: 'The tab bar has the same tabs as before.',
     act: async (d) => {
       const frame = await live(d);
