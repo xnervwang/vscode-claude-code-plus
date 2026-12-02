@@ -76,7 +76,8 @@ const SIDE_SUFFIXES = ['.json', '.offered', '.nudged', '.settled', require('./ba
   require('./background').TASKS_SUFFIX, '.turn', '.watermark', '.tz', '.compacted', '.briefed', '.injected',
   require('./efforts').SUFFIX, '.steward-seen', '.images-told', require('./title-record').SUFFIX, '.titling.json'];
 const CLOSED_DIR = 'closed';
-const SIDE_FILE = new RegExp('^[0-9a-f][0-9a-f-]{7,}(?:' + SIDE_SUFFIXES.map((s) => s.replace(/\./g, '\\.')).join('|') + ')$', 'i');
+/* The session id is the part before the suffix; it has no dots, and some suffixes have two. */
+const SIDE_FILE = new RegExp('^([0-9a-f][0-9a-f-]{7,})(?:' + SIDE_SUFFIXES.map((s) => s.replace(/\./g, '\\.')).join('|') + ')$', 'i');
 const PLAN_FILE = /^[0-9a-f][0-9a-f-]{7,}\.json$/i;
 /* Plan lock directories (<plan>.lock), made with mkdir around a read-change-write. Writers give up on one older than
    ten seconds (LOCK_STALE in plan_path.py), so the sweep can remove any older than LOCK_STALE_MS, a day. */
@@ -233,9 +234,9 @@ function sweepOrphans(opts = {}) {
   /* The last note each managed conversation got about its lead supervisor (hooks/steward.py), one file each. */
   try { closed = closed.concat(fs.readdirSync(path.join(dir, TOLD_DIR)).filter((n) => PLAN_FILE.test(n)).map((n) => path.join(TOLD_DIR, n))); } catch (_) { /* none */ }
   for (const name of names.concat(closed)) {
-    if (!SIDE_FILE.test(path.basename(name))) continue;
-    // The session id is the name without its last extension, whichever of the side files it is.
-    if (live.has(path.basename(name).replace(/\.[^.]+$/, ''))) { kept++; continue; }
+    const side = SIDE_FILE.exec(path.basename(name));
+    if (!side) continue;
+    if (live.has(side[1])) { kept++; continue; }
     const file = path.join(dir, name);
     let st;
     try { st = fs.statSync(file); } catch (_) { continue; }
