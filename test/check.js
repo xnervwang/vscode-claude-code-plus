@@ -3166,6 +3166,27 @@ console.log('\nimages in replies, the page');
     silent.posted.length, JSON.stringify(gaveUpSilent).includes('did not load'), silent.timers.length],
     [true, 'img', png, true, 7, true, 0],
     'a request with no answer is sent again; once one is answered the image is drawn and no more are sent, and after a fixed number with no answer the image shows an error');
+  /* A host slower than the wait between tries answers an earlier try after the next one was sent. */
+  const slow = make(false);
+  slow.api.__cceImage(h, '/tmp/slow.png', 'c');
+  slow.timers.splice(0).forEach((fn) => fn());
+  const slowAsked = slow.posted.length;
+  slow.answer({ type: 'cce_image', id: slow.posted[0].id, ok: true, dataUrl: png });
+  const slowDrawn = slow.api.__cceImage(h, '/tmp/slow.png', 'c');
+  slow.answer({ type: 'cce_image', id: slow.posted[1].id, ok: false, reason: 'gone' });
+  const slowKept = slow.api.__cceImage(h, '/tmp/slow.png', 'c');
+  slow.timers.splice(0).forEach((fn) => fn());
+  const slowStopped = slow.posted.length === slowAsked;
+  const last = make(false);
+  last.api.__cceImage(h, '/tmp/last.png', 'c');
+  for (let i = 0; i < 20 && last.timers.length; i++) last.timers.splice(0).forEach((fn) => fn());
+  const lastGaveUp = JSON.stringify(last.api.__cceImage(h, '/tmp/last.png', 'c')).includes('did not load');
+  last.answer({ type: 'cce_image', id: last.posted[2].id, ok: true, dataUrl: png });
+  const lastDrawn = last.api.__cceImage(h, '/tmp/last.png', 'c');
+  same([slowAsked, slowDrawn.type, slowDrawn.props && slowDrawn.props.src, slowKept.type, slowStopped, last.posted.length, lastGaveUp, lastDrawn.type],
+    [2, 'img', png, 'img', true, 7, true, 'img'],
+    'an answer to an earlier try that comes after the next try was sent draws the image, the answer to that next try is then ignored and no more are sent, '
+      + 'and an answer that comes after the last try gave up draws the image too');
   const revive = make(false);
   revive.api.__cceImage(h, '/tmp/v1.png', 'a');
   revive.api.__cceImage(h, '/tmp/v2.png', 'b');
