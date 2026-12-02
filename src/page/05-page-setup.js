@@ -19,6 +19,9 @@
   /* In Claude Code's new look (claudeCode.newLook) each turn's sticky header holds a one-line copy of the message,
      drawn with the same class and marked data-pinned-line; it is not a message of its own. */
   var USER = '[class*="userMessage_"]:not([data-pinned-line])', ASSIST = '[data-testid="assistant-message"]';
+  /* A line the panel draws in a user message without a box of yours: that a background command or a helper has ended,
+     that the prompt cache has likely expired. */
+  var META = '[class*="metaMessage_"]';
   var COMPACT = 'details[class*="compact"]';
   // The send button is the footer toolbar's stable anchor: the permission-mode selector is its previous sibling, every
   // control this extension adds is placed against it, and it is the one element of the panel that is present before

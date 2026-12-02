@@ -262,6 +262,20 @@ const SETUP = String.raw`
     for (var k = 0; k < 3; k++) reply(ts + 1000 * (k + 1), CFG.subagent && i === agentAt && k === 1 ? SUB : '');
   };
   for (var i = 0; i < CFG.turns; i++) turn(i);
+  /* With taskLine, the line Claude Code draws in a user message of the main thread when a background command ends: in
+     the message's container, with no box of the user's. */
+  var taskLine = null;
+  if (CFG.taskLine) {
+    var told = document.createElement('div');
+    told.className = 'userMessageContainer_u7';
+    taskLine = document.createElement('div');
+    taskLine.className = 'metaMessage_m4';
+    taskLine.innerHTML = '<span data-task-line="">Command "Start the long job" Finished</span>';
+    taskLine[FIBER] = { memoizedProps: {}, return: { memoizedProps: { message: { type: 'user', uuid: 'u' + (++uuid),
+      timestamp: t0 + CFG.turns * 600000, origin: { kind: 'task-notification' } } }, return: sessionFiber } };
+    told.appendChild(taskLine);
+    list.appendChild(told);
+  }
   /* With notice, a message of that origin five minutes after the last turn, such as the one Claude Code sends when a
      background command ends: it is in the panel's list only, with no box on the page, and its reply comes 3 s later. */
   if (CFG.notice) {
@@ -558,6 +572,7 @@ const PHASES = String.raw`
     if (row) row.click();
     later(600, function(){
       R.hiddenInView = countHidden(); R.railInView = railShown(); R.tocInView = tocRows();
+      R.taskLineInView = taskLine ? taskLine.style.display : null;
       next();
     });
   };
@@ -591,6 +606,7 @@ const PHASES = String.raw`
         later(4500, function(){
           readTimes('AfterFlip'); R.tagsAfterFlip = tags();
           R.hiddenAfterFlip = countHidden(); R.railAfterFlip = railShown(); R.controlsAfterFlip = controls();
+          R.taskLineAfterFlip = taskLine ? taskLine.style.display : null;
           pressNext(function(movedAfter){ R.keyMovedAfterFlip = movedAfter; next(); });
         });
       });
@@ -677,8 +693,8 @@ function page(cfg, script) {
  * subagentTurn, switchSession, offSwitches (off from the start), pickView, flip (switches turned off later), listMessages
  * and foldFirst (the session's message list, and how many replies have no row), redraw (the oldest reply's rows drawn
  * again), foldBack (most replies taken off the page and put back), notice (the origin of a message with no box, and a
- * reply to it, after the last turn; needs listMessages), and the phase lengths. Resolves to the page's counts or
- * { error }.
+ * reply to it, after the last turn; needs listMessages), taskLine (Claude Code's line in a user message of the main thread
+ * that a background command has ended), and the phase lengths. Resolves to the page's counts or { error }.
  */
 const DEFAULTS = { turns: 100, compactEvery: 20, focus: true, subagent: true, settleCapMs: 6000, idleMs: 3000, grows: 8 };
 
