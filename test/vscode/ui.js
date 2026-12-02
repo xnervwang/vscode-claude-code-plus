@@ -2111,7 +2111,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       check(!!alone && alone.heads.length === 1 && alone.heads[0].me && alone.heads[0].label === 'This conversation' && alone.heads[0].top < alone.main.top
         && alone.hiddenZero && !alone.emptySaid && !alone.cards.length,
         'with no background work the map shows the conversation\'s row under THIS CONVERSATION and nothing else: Claude Code\'s "0 agents" is hidden, '
-        + 'and so is the sentence its new look writes instead; no empty section is drawn', alone || await noMap());
+        + 'and so is the sentence Claude Code writes in its place in the new look; no empty section is drawn', alone || await noMap());
       await shot('agent-map-alone');
       await page.keyboard.press('Escape');
       await until(async () => !(await mapLook()), 5000, 200);
@@ -2184,7 +2184,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
            pointer, and no leave event comes for an element no longer in the page. */
         const tipNow = () => conv.evaluate(() => { const b = document.querySelector('[data-cce-label]'); return b ? b.textContent : ''; }).catch(() => '');
         /* A dialog still open would take the click on the agents button as a click outside it and close, so the map is
-           opened only once none is left, and once more if it did not open. */
+           opened only after the last one has closed, and opened again if the first try did not open it. */
         const noDialog = async () => { for (let i = 0; i < 6 && (await dialogs()).length; i++) { await page.keyboard.press('Escape'); await sleep(300); } return (await dialogs()).length === 0; };
         const card = conv.locator('[role="dialog"] .cce-map-card').first();
         const opens = [];
@@ -3060,9 +3060,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         check(!!await until(() => !(attentionOf(tab0.id) || {}).unseen, 20000, 300), 'and once the tab is in front, Agent Plus clears the reply\'s unread mark', attentionOf(tab0.id));
         await setNotify('finished', null);
 
-        /* A turn that a notice of this extension starts through the conversation's inbox, as the one about a detached
-           command that ended does, is not the user's: its reply is left unread, and the window tells Agent Plus
-           lastTurnByUser false (src/relay.js lastTurnByUser), which Agent Plus writes beside the conversation in its
+        /* When one of this extension's notices starts a turn through the conversation's inbox, as the notice of an
+           ended detached command does, the turn is not the user's: its reply is left unread, and the window tells Agent
+           Plus lastTurnByUser false (src/relay.js lastTurnByUser), which Agent Plus writes beside the conversation in
+           its
            attention file and does not announce. Native Windows has no inbox to post to. */
         if (process.platform !== 'win32') {
           const items = (id) => {
@@ -3453,8 +3454,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       check(!!web && web.link && !web.img, 'an image at a web address is shown as a link and not fetched', web);
       await shot('reply-images');
 
-      /* An image whose file is not there yet says so. Once the file is there, the page asks for it again when its panel
-         comes back into view (src/page/94-reply-images.js), here after another editor covered the tab. */
+      /* An image whose file does not exist yet says so, and once the file exists the page asks for it again when its
+         panel comes back into view (src/page/94-reply-images.js), here after another editor covered the tab. */
       const late = path.join(profile.home, '.claude', 'scratch', folderName(profile.folder), tab0.id, 'late.png');
       try { fs.rmSync(late, { force: true }); } catch (_) { /* not there */ }
       const lastReply = () => conv.evaluate((alt) => {
@@ -3528,7 +3529,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         return { asks: t.state.asks, released: t.state.released };
       }).catch(() => null);
       check(held === true && !!slowDrawn && !!slowState && slowState.released,
-        'an answer from the host to a first try that comes after the page has asked again still draws the image',
+        'the host\'s answer to the first try still draws the image when it arrives after the page has asked again',
         { held, slowAsked: !!slowAsked, slowState, reply: slowReply });
     });
 
@@ -3938,7 +3939,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       check(!!shutRecord && shutRecord.by === 'self' && shutRecord.title === SHUT_TITLE && /^Not renamed: .*45 wide/.test(wide) && !customTitles(shown).includes(WIDE),
         'its title is recorded as its own, and a title wider than 32 is refused rather than cut', { record: shutRecord, said: wide });
       /* A second rename the same day, written as a request the way retitle.py writes one but without its own check of
-         the record: the window refuses it by the record it keeps (src/retitle.js). */
+         the record: the window refuses it, going by its own record of renames (src/retitle.js). */
       {
         const AGAIN = 'Export lock found';
         const key = 'secondrename01';
@@ -5795,7 +5796,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         ids.push(id);
         /* The next message waits until the reply shows its figures, as a reader's would. A turn of the fake model is over
            within a sweep or two, and a reply that was never the newest when a sweep ran shows no figures in any case.
-           What the page held of its newest replies meanwhile goes into the note when it shows none. */
+           When the reply shows no figures, the note lists what the page held of its newest replies in the meantime. */
         const seen = [];
         const shows = await until(async () => {
           const held = await repliesHeld(conv), k = JSON.stringify(held);
@@ -5934,7 +5935,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         check(!!back && asked2 === asked1, 'closed and opened again, the conversation is shown with the model picked in it, and its next turn asks for that model',
           { shown: (await inSession(f, 'shown')), asked1, asked2 });
         await shot('model-kept-after-reopen');
-        /* A pick the tab is closed on at once: the page keeps it in the task that made it, not at its next sweep. */
+        /* A pick followed at once by closing the tab: the page keeps it in the task that made it, not at its next
+           sweep. */
         const quick = (offered.find((o) => o.value !== pick) || chosen).value;
         if (quick !== pick) {
           await inSession(f, 'pick', quick);
@@ -5956,7 +5958,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const reloaded = await until(async () => { const s = await inSession(f, 'shown'); return s && s.shown === pick && s; }, 30000, 300);
         const asked4 = await asksFor(f, tab0, 'which model answers after a reload');
         check(!!reloaded && asked4 === asked1 && kept(tab0.id) === pick,
-          'after a reload the conversation is shown with the model picked in it, its next turn asks for that model, and the model kept for it is unchanged',
+          'after a reload the conversation shows the model picked in it, its next turn requests that model, and its kept model is unchanged',
           { shown: await inSession(f, 'shown'), asked1, asked4, kept: kept(tab0.id) });
 
         const g = await open(other);

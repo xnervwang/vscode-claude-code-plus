@@ -9,14 +9,14 @@
  * Up to 2.1.333 the list's view shows while the context key claude-vscode.sessionsListEnabled is true, and the setting
  * turns that key off (src/official-list.js). From 2.1.334 the view has no when clause, so no context key reaches it; this
  * puts one back, on a key of this extension's own that is false when unset, so the list stays shown while this extension
- * is disabled. On the older builds the edit changes nothing.
+ * is disabled. On the older builds the view's declaration is left as it is.
  *
  * VS Code reads the manifests of installed extensions when a window starts, from a cache it keeps while the extensions
  * list file (extensions.json, beside the installs) has the same modification time, and checks the cache against the
- * folders only after the window has started. A changed package.json is therefore read at the next start only once that
- * file's time has moved, so each write here, and each restore, sets it to now without changing its content.
+ * folders only after the window has started. A changed package.json is therefore read at the next start only once the
+ * time of extensions.json has moved, so each write here, and each restore, sets it to now without changing its content.
  *
- * The mark is a property of the manifest's top object, since JSON has no comments.
+ * The mark that says the manifest is patched is a property of its top object, since JSON has no comments.
  */
 const crypto = require('crypto');
 const fs = require('fs');
@@ -51,7 +51,7 @@ const EDITS = [
   },
 ];
 
-/* The digest of the edits is in the mark, as in the other targets' marks, so a change to them patches the file again. */
+/* The mark carries a digest of EDITS, so a change to the edits patches the file again. */
 const MARK = `${ANY_MARK}: "v${VERSION}-` + crypto.createHash('sha256')
   .update(JSON.stringify(EDITS.map((e) => e.shapes.map((x) => [x.re.source, x.to])))).digest('hex').slice(0, 12) + '"';
 

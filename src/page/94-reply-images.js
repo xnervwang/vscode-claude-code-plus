@@ -56,7 +56,7 @@
     window.addEventListener('message', function(ev){
       var d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
       /* Another editor that covers the panel's tab leaves its document visible, so visibilitychange does not come;
-         Claude Code's host tells the panel itself, on the panel's onDidChangeViewState. */
+         Claude Code's host sends the panel a visibility_changed request from its onDidChangeViewState instead. */
       if (m && m.type === 'request' && m.request && m.request.type === 'visibility_changed') {
         if (m.request.isVisible === true) imgRetryPending();
         return;

@@ -49,7 +49,7 @@ const LINUX = process.platform === 'linux';
 const WINDOWS = process.platform === 'win32';
 /* Claude Code's new look (claudeCode.newLook, which lib/demo.js turns on with CLAUDE_CODE_PLUS_UI_NEW_LOOK=1) draws some
    of what the steps show in its own way: an agent's mark and the footer's count of agents, a helper's row, thinking
-   without text. Where a step's expect depends on one of these, it says what the look of the run shows. */
+   without text. A step whose expect depends on one of these describes what the run's look shows. */
 const NEW_LOOK = process.env.CLAUDE_CODE_PLUS_UI_NEW_LOOK === '1';
 
 /* The helpers the steps share. */
@@ -565,8 +565,8 @@ function transcriptFile(d, id) {
 /* Runs the supervisor's script as conversation `asker` would: the tool call that runs it goes in that conversation's
    transcript first, since a window carries out only what the asker's own transcript shows it asked for. */
 const RELAY = path.join(__dirname, '..', '..', 'claude-plugin', 'agent-work-plan', 'hooks', 'steward-relay.py');
-/* The script as the demo's command lines name it, so that the pictures show no path of the machine the steps run on: the
-   copy Claude Code installs with the plugin in the demo's home, the one a supervisor runs. */
+/* The script as the demo's command lines name it, so that no path on the machine running the steps appears in the
+   pictures: the copy Claude Code installs with the plugin in the demo's home, the one a supervisor runs. */
 const RELAY_SHOWN = '"$HOME/.claude/plugins/cache/claude-code-extras/agent-work-plan/'
   + `${require('../../claude-plugin/agent-work-plan/.claude-plugin/plugin.json').version}/hooks/steward-relay.py"`;
 let relayCalls = 0;
@@ -1042,8 +1042,8 @@ const STEPS = [
       await d.away();
       return d.editor();
     },
-    /* The model is put back and kept before the tab closes. agent-plus-row-click opens this conversation from Agent Plus's
-       list and expects it closed until then, and the list orders open rows before closed ones. */
+    /* Before the tab closes, the first model is picked again and kept. agent-plus-row-click opens this conversation
+       from Agent Plus's list and expects it closed until then, and the list orders open rows before closed ones. */
     undo: async (d) => {
       const t = d.threads[1];
       const frame = await thread(d, t);
@@ -3013,7 +3013,7 @@ const STEPS = [
     expect: 'A close-up of the footer under the message box. The conversation started a claude -p worker and then a command in '
       + 'the background ("sleep 40"); its turn has ended and both still run. The agents button reads "1 task . 1 worker" and the '
       + (NEW_LOOK ? 'small mark at its start is green and shaped like an asterisk, the new look\'s mark for running work - not a grey dot.'
-        : 'small dot at its start is a filled green dot - not grey.')
+        : 'small dot at its start is filled green, not grey.')
       + ' The button is whole and does not overlap the buttons beside it.',
     unchanged: 'The conversation is as before, with two more short exchanges at its end.',
     act: async (d) => {
@@ -3057,7 +3057,7 @@ const STEPS = [
   {
     name: 'live-work-ended', only: ['linux'], features: ['agent-map', 'reply-figures'],
     expect: 'The same close-up of the footer once the worker and the command have both ended and the conversation has '
-      + 'answered the notices of their ends. The agents button counts neither: it reads '
+      + 'answered the notices that they ended. The agents button counts neither: it reads '
       + (NEW_LOOK ? '"1 agent" (while nothing runs, the new look counts every agent of the map, and the helper of an earlier step '
         + 'is still listed there, finished)' : '"0 agents" (the helper of an earlier step has finished)')
       + ', and its dot is grey, not green.',

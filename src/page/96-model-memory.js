@@ -21,8 +21,8 @@
    *
    * A model picked before the answer comes is the conversation's model from then on, and it is kept at once rather than
    * when the answer comes: a tab closed in between would otherwise lose the pick, and an answer naming another model
-   * would otherwise pick that one over it. A pick is told from Claude Code's own changes by modelSwitches, which only
-   * setModel counts; the page itself calls setModel only once the answer has come, so on a session the page has not
+   * would otherwise pick that one over it. modelSwitches, which only setModel counts, tells a pick apart from Claude
+   * Code's own changes; the page itself calls setModel only once the answer has come, so on a session the page has not
    * seen before any count at all is a pick, made before the page started.
    *
    * The picker's signal is watched, so that a pick is kept in the task that made it, a microtask later, once setModel

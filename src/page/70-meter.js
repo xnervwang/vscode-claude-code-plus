@@ -75,8 +75,8 @@
   var STANDARD_WINDOW = 200000, LARGE_WINDOW = 1000000;
   /* The panel's own window last seen here, and the model picked when the panel set it. */
   var winSeen = -1, pickAtWin = '';
-  /* What was written here and is still held: the signal, the window written, the panel's window and reserve it
-     replaced, and the cost when it was written. */
+  /* What this page wrote and still holds: the signal, the window it wrote, the panel's window and reserve that window
+     replaced, and the cost at the time. */
   var winMine = null;
   var fillWindow = function(){
     if (!isOn() || (isOff('contextMeter') && isOff('contextShare'))) return;

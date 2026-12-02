@@ -2890,7 +2890,7 @@ console.log('\nworkers in the agent map, and the dots that follow background wor
     ['1 detached · 1 task · 1 worker', '2 agents · 1 detached · 2 more',
       'Background work is running · Click to open the agent map',
       '2 agents · 1 detached · 1 task · 1 worker · Agents are working · Click to open the agent map'],
-    'three kinds of work are all named while no agent runs, and with Claude Code\'s agents counted they are a fourth part, so the label adds up the last two and the hover names them all');
+    'three kinds of work are all named while no agent runs, and with Claude Code\'s agents as a fourth part the label sums the last two and the hover names all of them');
     /* In Claude Code's new look the footer hands the button words of its own while no agent runs and commands run in
        the background. They lead the label whatever the count of agents, and the commands are not counted again. */
     const words = { label: '2 tasks', tooltip: 'Background tasks are running · Click to open the agent map' };
@@ -2949,8 +2949,8 @@ console.log('\nworkers in the agent map, and the dots that follow background wor
   [null, null, { dot: 'running', title: 'says running (idle -> running, 0)', label: '0 agents · 1 task' },
     { dot: 'waiting', title: 'says waiting', label: '2 agents' }, { state: 'idle', ring: true }, { state: 'running' }],
   'the button takes its dot, label and hover text from the page and the map\'s own row its dot; without the page both are Claude Code\'s');
-  /* From 2.1.333 the button's component also takes the words of the new look's footer, and its label and hover are
-     whole expressions. */
+  /* From 2.1.333 the button's component also takes the new look footer's own label and hover (`words`), and its label
+     and hover are whole expressions. */
   const newButton = applyEdits('function szn({count:e,dot:t,onOpen:n,failed:o=0,words:r}){let i=r?r.label:OAe(e),a=r?r.tooltip:azn(t),s=1;return{dot:t,title:a,label:i}}',
     pick('agent button label and dot'));
   const record = { __cceAgentsDot: (d) => (d === 'idle' ? 'running' : d), __cceAgentsLabel: (...a) => JSON.stringify(a), __cceAgentsTitle: (...a) => JSON.stringify(a) };
@@ -2964,7 +2964,7 @@ console.log('\nworkers in the agent map, and the dots that follow background wor
     label: JSON.stringify(['1 task', 3, { label: '1 task', tooltip: 'T' }, 'idle']) },
   { dot: 'idle', title: 'T', label: '1 task' }, { dot: 'idle', title: 'says idle', label: '2 agents' },
   JSON.stringify(['3 agents', 3, null, 'idle'])],
-  'from 2.1.333 the page is given the new look\'s words and the dot Claude Code drew, with the label and hover Claude Code worked out whole; without the page they are Claude Code\'s');
+  'from 2.1.333 the page is given the new look\'s words and the dot Claude Code drew, with Claude Code\'s own finished label and hover; without the page they are Claude Code\'s');
 }
 
 /* The agent map's look, the page side: a heading over the conversation's own row, a section per kind of work with a
@@ -3292,7 +3292,7 @@ console.log('\nimages in replies, the page');
   const lastDrawn = last.api.__cceImage(h, '/tmp/last.png', 'c');
   same([slowAsked, slowDrawn.type, slowDrawn.props && slowDrawn.props.src, slowKept.type, slowStopped, last.posted.length, lastGaveUp, lastDrawn.type],
     [2, 'img', png, 'img', true, 7, true, 'img'],
-    'an answer to an earlier try that comes after the next try was sent draws the image, the answer to that next try is then ignored and no more are sent, '
+    'an answer to an earlier try that arrives after the next try was sent draws the image, after which the next try\'s answer is ignored and no more tries are sent; '
       + 'and an answer that comes after the last try gave up draws the image too');
   const revive = make(false);
   revive.api.__cceImage(h, '/tmp/v1.png', 'a');
@@ -6790,7 +6790,7 @@ console.log('\nClaude Code\'s own session list hidden on request');
 }
 
 /* From 2.1.334 Claude Code's session list has no when clause; src/manifest.js gives its view one on this extension's
-   own key, and moves the time of extensions.json so that the next window start reads the manifest again. */
+   own key, and touches extensions.json so that VS Code reads the manifest again at the next window start. */
 console.log('\nClaude Code\'s manifest patched so its session list can be hidden');
 {
   const mf = require('../src/manifest');
@@ -7714,7 +7714,7 @@ console.log('\na window whose install was replaced by a rebuild of the same vers
     ['writing the live stylesheet', /const writeLiveNow = \(\) => \{\s*if \(!keepsWork\(\)\) \{ revWatch\.watch\(\[\]\); return; \}/],
     ['the timed refresh', /const yields = replaced\(\) && !keepsWork\(\);\s*if \(removed\(\) \|\| !enabled\(\) \|\| uninstalling\(\) \|\| yields\) \{\s*if \(yields\) scanBackground\(\);\s*unwatchEffort\(\);\s*return;\s*\}\s*scanBackground\(\);/],
     ['the efforts beside the panel', /if \(!r \|\| !r\.css \|\| !keepsWork\(\)\) return;\s*for \(const dir of installs\(webview\)\) webview\.writeEffort/],
-    ['reading the efforts of the conversation in front', /const scanEffort = \(opts\) => \{\s*if \(!enabled\(\) \|\| !keepsWork\(\) \|\| switchedOff\(\)\.includes\('modelName'\)\) return;/],
+    ['reading the active conversation\'s efforts', /const scanEffort = \(opts\) => \{\s*if \(!enabled\(\) \|\| !keepsWork\(\) \|\| switchedOff\(\)\.includes\('modelName'\)\) return;/],
     ['watching its transcript for them', /if \(!id \|\| !enabled\(\) \|\| !keepsWork\(\) \|\| switchedOff\(\)\.includes\('modelName'\)\) \{ unwatchEffort\(\); return; \}/],
     ['the record of background sessions', /const write = keepsWork\(\);\s*background\.scan\(id, \{ write \}\)\s*\.then\(\(r\) => \{ if \(r && r\.added && write\) writeLiveNow\(\); \}\)/],
   ];
@@ -9482,7 +9482,7 @@ print(json.dumps([pc.title_fault('x' * 40), pc.title_rule({'by': 'user', 'at': T
     if (!said) note(`the shared scripts' title refusals could not be read with python3: ${(py.stderr || py.error || '').toString().slice(0, 200)}`);
     else {
       eq([tr.tooWide('x'.repeat(40)), tr.refusal({ by: 'user', at: NOW }), tr.refusal({ by: 'self', at: NOW }, { now: NOW + H }), tr.refusal({ by: 'supervisor', at: NOW }, { now: NOW + H })], said,
-        'a refusal of a title too wide, of a title the user gave, and of a second rename within a day reads word for word as the shared scripts word it');
+        'a refusal of a title too wide, of a title the user gave, and of a second rename within a day matches the shared scripts\' wording exactly');
     }
   }
 
@@ -9561,7 +9561,7 @@ print(json.dumps([pc.title_fault('x' * 40), pc.title_rule({'by': 'user', 'at': T
       && got.out.stale[0] === 'refused' && /typed nothing in this conversation in the 30 minutes before/.test(got.out.stale[1])
       && JSON.stringify(got.renamed) === JSON.stringify([['6e000000-0000-4000-8000-000000000003', 'Port the reader', { by: 'user' }]])) {
     ok('a conversation\'s rename is refused for a title too wide, for a title the user gave when the user did not ask, when a supervisor\'s message came just before the call, '
-      + 'when it is said to be asked for but the user typed nothing in the 30 minutes before it, '
+      + 'when the call claims the user asked but the user typed nothing in the 30 minutes before it, '
       + 'and within a day of its last rename; one the user asked for in the conversation is made and recorded as the user\'s');
   } else bad(`rename requests against the title record: ${r.stdout || r.stderr}`);
 }
@@ -10322,7 +10322,7 @@ console.log('\nconversations whose background sessions are busy');
     eqo(got.running, [S('1a'), S('1b')], 'a conversation whose only job is not its own is not counted as having background work');
     eqo([got.firstLooked, got.againLooked], [6, 0], 'each job is judged once, by the first scan that finds its transcript');
     /* A conversation (1f) with a Bash tool shell still running inside its claude process beside a job that is not its
-       work, and one (2a) whose job that is not its work has a shell of its own below it, outside any claude process. */
+       work, and one (2a) beside such a job that has a shell of its own below it, outside any claude process. */
     const proc2 = path.join(root4b, 'proc2');
     fs.mkdirSync(proc2);
     fs.writeFileSync(path.join(proc2, 'stat'), 'cpu 0 0 0 0\nbtime 1700000000\n');
@@ -12562,7 +12562,7 @@ console.log('\nthe Supervisor panel');
         if (res[S(6)] && res[S(6)][0] === 'refused' && /at most once a day; the next rename can come after /.test(res[S(6)][1])
             && res[S(7)] && res[S(7)][0] === 'refused' && /^a rename the user asked for needs the user's own message, typed in this supervisor conversation in the last 30 minutes\./.test(res[S(7)][1])
             && !(named.did || []).some((d) => d[0] === S(6) || d[0] === S(7)) && (named.did || []).some((d) => d[0] === 'other' && d[1] === OK)) {
-          ok('a supervisor\'s second rename of a conversation within a day is refused, and so is one said to be asked for when --said-at names no message the user typed in the last 30 minutes; '
+          ok('a supervisor\'s second rename of a conversation within a day is refused, and so is one claimed as asked for when --said-at names no message the user typed in the last 30 minutes; '
             + 'another agent\'s conversation goes to Agent Plus whatever this window\'s record of it says');
         } else bad(`supervisor renames within a day, with a late --said-at, and of another agent's conversation: ${JSON.stringify({ did: named.did, results: res })}`);
         const vc = named.viaCore || [];
@@ -13119,7 +13119,8 @@ console.log('\nthe Supervisor panel');
             /* Seven's background work watches for its row; Eight is told, then its background work watches, then it
                stops again, and then it runs a turn of its own. */
             const told = () => Object.keys(JSON.parse(fs.readFileSync(path.join(dir, 'steward-notices', S(1) + '.json'), 'utf8')).unwatched || {});
-            /* Each look comes later than the last one above: the checks of running work wait WORK_CHECK_MS between looks. */
+            /* Each look comes later than the one before: the checks of running work wait WORK_CHECK_MS between looks.
+               */
             acts[S(7)] = 'background';
             plans[S(7)] = { nodes: [build] }; plans[S(8)] = { nodes: [build] };
             await v._pass();
@@ -13363,7 +13364,8 @@ console.log('\nthe Supervisor panel');
             await v._notify(t2 + sv.NOTICE_GAP_MS + 1000);
             out.again = posts.length;
             out.mark = toldFile().closed;
-            // Two closes another row in the second of the one it was told of; Three is woken again and closes its top row.
+            // Two closes another row in the same second as the row it was already told of; Three is woken again and
+            // closes its top row.
             plans[S(2)].nodes.push({ title: 'Tag the release', state: 'done', closed: plans[S(2)].nodes[1].closed });
             const t3 = Date.now();
             fs.appendFileSync(T(S(3)), woken(t3, 'Background command "npm test" completed') + reply(t3 + 3000, 'All tests pass.'));
@@ -13389,14 +13391,14 @@ console.log('\nthe Supervisor panel');
             && JSON.stringify(lineOf(first, I.S5)) === JSON.stringify([`- "Five" (${I.S5}) finished its turn.`])
             && [I.S3, I.S4, I.S6, I.S7].every((id) => !first.includes(`(${id})`)) && got.again === 1
             && got.mark && got.mark[I.S2] && JSON.stringify(got.mark[I.S2].titles) === JSON.stringify(['Ship 1.4.0', 'Keep the old reader']) && !got.mark[I.S7]) {
-          ok('a turn that a task notification woke a conversation for and that closed top-level rows of its plan tells its lead once, naming the rows; a child row, a row parked '
+          ok('when a turn that a task notification started closes top-level rows of the conversation\'s plan, its lead is told once, with the rows named; a child row, a row parked '
             + 'rather than closed, a turn the user typed and one the lead\'s message started (which keeps its own notice) tell it nothing more, nor does a conversation it only observes');
         } else bad(`notices of rows closed in a woken turn: ${JSON.stringify([got.error, got.first, got.again, got.mark])}`);
         if (!got.error && got.failed === 1 && (got.second || []).length === 1
             && JSON.stringify(lineOf(second, I.S2)) === JSON.stringify([`- "Two" (${I.S2}) closed a top-level row ${WOKEN}4 "Tag the release" (done).`])
             && JSON.stringify(lineOf(second, I.S3)) === JSON.stringify([`- "Three" (${I.S3}) closed a top-level row ${WOKEN}1 "Tests" (done).`])
             && !second.includes('Ship 1.4.0') && got.end === got.first.length + 1) {
-          ok('a row closed later in the same second as one already told of is told on its own, and rows whose notice reached no inbox are in the next notice and then in no other');
+          ok('a row closed later in the same second as a row already reported is reported on its own, and rows whose notice reached no inbox are in the next notice and then in no other');
         } else bad(`later notices of rows closed in a woken turn: ${JSON.stringify([got.error, got.failed, got.second, got.end])}`);
       }
 
@@ -16831,7 +16833,7 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
       lastShownReplyAt(within) === answered, lastShownReplyAt(loudPeer) === timeOf(loudPeer[loudPeer.length - 1])],
     [Object.fromEntries(Object.keys(opened).map((k) => [k, true])), true, true],
     'from a transcript, a quiet turn that another session\'s message or a timer started keeps the reply before it as the last one shown, '
-      + 'as one the user started does; the other rows Claude Code writes within a turn start none, and a reply in words to another session is the last one shown');
+      + 'as a turn the user started does; the other rows Claude Code writes within a turn start no turn, and a reply in words to another session is the last one shown');
   }
 
   /* The panel's state report says whether the turn ended quietly, and the panel does not mark a quiet turn that ends
@@ -18863,7 +18865,7 @@ console.log('\nthe model kept for each conversation');
     };
     new vm.Script(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '96-model-memory.js'), 'utf8')}\n;`
       + 'out.follow = modelFollow;})()', { filename: 'kept models' }).runInNewContext(box);
-    /* As Claude Code's setModel does, the pick is shown and counted in both counters before anything is awaited. */
+    /* As in Claude Code's setModel, both counters show and count the pick before anything is awaited. */
     const panel = (channel) => {
       box.sessionRef = { claudeChannelId: channel, modelSelectionWrites: 0, modelSwitches: 0,
         setModel(o) { picks.push(o.value); state.model = o.value; this.modelSelectionWrites++; this.modelSwitches++; return Promise.resolve(true); } };
@@ -18973,7 +18975,7 @@ console.log('\nthe model kept for each conversation');
     pick('haiku');
     answer(state.sid, true, 'opus');
     same([picks.length - picks9, keeps().slice(-1)], [0, [[state.sid, 'haiku']]],
-      'a pick made just before the answer arrives, with no sweep in between, stands over the model the answer names and is kept');
+      'a pick made just before the answer arrives, with no sweep in between, wins over the model named in the answer and is kept');
 
     state.sid = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
     state.model = 'sonnet';
@@ -18984,7 +18986,7 @@ console.log('\nthe model kept for each conversation');
     box.sessionRef.claudeChannelId = 'chA';
     tick(2000);
     same([keeps().slice(-1), asks().filter((s) => s === state.sid).length], [[[state.sid, 'haiku']], 0],
-      'a model picked before the panel has started the conversation\'s process is kept too, and the panel then asks nothing');
+      'a model picked before the panel has started the conversation\'s process is kept as well, with no request from the panel afterwards');
 
     state.sid = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
     state.model = undefined;
@@ -19005,7 +19007,8 @@ console.log('\nthe model kept for each conversation');
     same([keeps().slice(-1), asks().filter((s) => s === state.sid).length], [[[state.sid, 'haiku']], 0],
       'a pick made before the page first saw the conversation\'s session is kept too, and the panel asks nothing');
 
-    /* The picker's signal, as Claude Code's signals call a subscriber: once at once, then on each change. */
+    /* The picker's signal, which calls a subscriber the way Claude Code's signals do: right away, then on each change.
+       */
     const subs = [];
     let unsubscribed = 0;
     const signalled = (channel) => {
@@ -20224,7 +20227,7 @@ const repo = path.join(__dirname, '..');
       await who.listSessions({ folders: [folder] });
       eq([hows, saw.some((x) => x[0] === S(1) && x[1] === true), saw.length - firstRead],
         [[[S(1), 'X', { by: 'supervisor', steward: S(9) }], [S(1), 'Y', { by: 'user', steward: '' }], [S(1), 'Z', { by: 'user', steward: '' }]], true, 0],
-        'a rename says it is the user\'s unless Agent Plus says a supervisor asks, with that supervisor; each transcript read hands its titles and first message to the title record, and one unchanged is not read again');
+        'a rename is recorded as the user\'s unless Agent Plus says a supervisor asked for it, and then it names that supervisor; each transcript read hands its titles and first message to the title record, and one unchanged is not read again');
     }
     const failing = csl.create(Object.assign({}, deps, { remove: async () => { throw new Error('disk'); }, describe: async () => { throw new Error('disk'); } }));
     eq([(await failing.runSessionAction('delete', [S(1)])).results, await failing.describeDeletion([S(1)]), await list.describeDeletion([S(1)])],

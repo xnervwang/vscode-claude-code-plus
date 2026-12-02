@@ -12,9 +12,9 @@
  * back to true. Nothing in Claude Code opens that view by itself. The Session history at the top of a conversation is
  * part of the conversation's page, which the key does not touch.
  *
- * From 2.1.334 neither the container nor the view has a when clause, and Claude Code sets the key no more. Patching its
- * package.json (src/manifest.js) gives the view one on HIDDEN_KEY, a key of this extension's own, so the setting sets that
- * key too. The patched manifest is read from the next window start on; until then the question below is not asked.
+ * From 2.1.334 neither the container nor the view has a when clause, and Claude Code does not set the key. Patching its
+ * package.json (src/manifest.js) gives the view one on HIDDEN_KEY, so the setting sets that key too. VS Code reads the
+ * patched manifest only from the next window start, and the question below waits until then.
  */
 const KEY = 'claude-vscode.sessionsListEnabled';
 const HIDDEN_KEY = require('./manifest').HIDDEN_KEY;

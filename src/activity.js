@@ -139,7 +139,8 @@ function typedAt(line) {
   return t ? t.at : 0;
 }
 
-/* typedAt's answer with the text typed, '' for an answer on a question card; null for a line typedAt gives 0. */
+/* What typedAt reads from a line, as { at, text }, with text '' for an answer on a question card; null where typedAt
+   gives 0. */
 function typedLine(line) {
   if (!line.includes('"user"') && !line.includes('"queued_command"')) return null;
   let r;

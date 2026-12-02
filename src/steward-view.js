@@ -828,9 +828,10 @@ function create(vscode, deps) {
    * Notices for the supervisors whose panel this window shows. A notice starts a turn in an idle supervisor, so it is
    * sent only when a conversation starts to wait for the user or has more questions than at the last pass, when it ends
    * a turn that this supervisor's message started, while the supervisor's plan names it, or with a question for the
-   * user its lead has not been told of, when its background work ends without finishing, when it has stayed stopped
-   * too long (STALL_MS, UNWATCHED_MS), or when a turn that neither a supervisor nor the user started, such as one a
-   * task notification woke it for, closed top-level rows of its plan. Waits, questions, ended work, closed rows and
+   * user its lead has not been told of, when its background work ends without finishing, or when it has stayed stopped
+   * too long (STALL_MS, UNWATCHED_MS). One is sent as well when a turn that neither a supervisor nor the user started,
+   * such as one a task notification woke it for, closed top-level rows of its plan. Waits, questions, ended work,
+   * closed rows and
    * duplicate processes go to the conversation's lead alone (src/steward-leads.js), and only the lead is given its
    * questions; an observer hears of a conversation only when its own plan names it, without the questions. A lead that
    * no window shows hears nothing until a window shows it again, or until another supervisor leads the conversation;

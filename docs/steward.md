@@ -102,7 +102,7 @@ If you typed a message directly in a managed Claude Code conversation within the
 
 #### A conversation that closes plan rows on its own
 
-If a Claude Code conversation marks top-level rows of its work plan done or dropped during a turn that neither you nor a supervisor started, its lead supervisor gets a notice listing each row's number, title, and status. A background task finishing or a subagent returning a result typically starts such a turn. The notice comes after the turn ends, when the conversation is idle, unread, or has only background work left running. Each row is reported once; if delivery fails, the extension tries again at the next check. Rows closed in a turn you or a supervisor started are outside this notice. A supervisor that started a turn still gets the "finished its turn." line.
+If a Claude Code conversation marks top-level rows of its work plan done or dropped during a turn that neither you nor a supervisor started, its lead supervisor gets a notice listing each row's number, title, and status. A background task finishing or a subagent returning a result typically starts such a turn. The notice comes after the turn ends, when the conversation is idle, has an unread reply, or has only background work left running. Each row is reported once; if delivery fails, the extension tries again at the next check. A supervisor that started a turn still gets the "finished its turn." line described in [When a turn ends](#when-a-turn-ends).
 
 #### A conversation that stays stopped
 

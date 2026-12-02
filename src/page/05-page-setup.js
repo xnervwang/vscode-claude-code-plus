@@ -61,7 +61,7 @@
    * An element taken out of the document from under the pointer gets no pointer-leave event, so its label stays on
    * screen: the agent map's cards go that way when the map closes. So the element a label was shown for is kept, and
    * labelFollow, run by each sweep and by the page's timer (99-sweep.js), takes the label down once that element has
-   * left the document. A label shown since for something else is left alone.
+   * left the document. A label that has since been shown for another element is left alone.
    */
   var labelAt = null, labelBox = null;
   var labelShownAt = function(el){ labelAt = el; labelBox = tips.current(); };
