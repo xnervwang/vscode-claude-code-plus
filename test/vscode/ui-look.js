@@ -1491,6 +1491,11 @@ const STEPS = [
         d.elsewhere.child.kill();
         try { fs.rmSync(d.elsewhere.record, { force: true }); } catch (_) { /* gone */ }
         d.elsewhere = null;
+        /* The next step's unchanged is judged against the picture taken after this, so the row has to be drawn as no longer
+           open elsewhere by then, with the pointer off the rows so that the hover box goes. */
+        const list = await agentList(d);
+        await rest(d, list, 'bottom');
+        await agentRowWhere(d, list, titleNow(d, d.threads[2]), (s) => s.stripe !== 'elsewhere' && !s.dim, 20000, 'is still marked open somewhere else');
       }
       await d.away();
     },
@@ -2025,7 +2030,9 @@ const STEPS = [
           + `reads "Observer", and its "Lead it from here" button is greyed, since "${LEADER}" hands the conversation over first. At the bottom right, `
           + `one notification from Claude Code Plus, expanded so that all of it shows, reads after a time in brackets: '"${LEADER}" hands "${LED}" `
           + 'over first; the lead changes once its note is sent, or in 10 minutes.\' It does not hide that row\'s button.',
-        unchanged: 'The rows of the Supervisor panel are as in the step before the dialog, but for that button.',
+        unchanged: `The rows of the Supervisor panel are as in the step before the dialog, but for that button and the row of "${LEADER}": `
+          + 'asked to hand the conversation over, it runs a turn, so its row may show it running or an envelope for its reply, '
+          + 'with a newer time.',
         act: async (d) => {
           const frame = d.several || await severalPanel(d);
           await d.exec('notifications.clearAll');
@@ -2656,34 +2663,6 @@ const STEPS = [
     },
   },
   {
-    name: 'live-quiet-unread', features: ['quiet-replies', 'unread-envelope', 'need-you-notices'],
-    expect: 'The same conversation, read first, then answered a message with a quiet reply ([[quiet]]) while its tab was in the '
-      + 'background behind notes.txt again. That leaves nothing to read: the tab\'s title has no envelope and its logo no dot, and in '
-      + 'Agent Plus\'s session list its row has no envelope icon and no dot. No notification at the bottom right.',
-    unchanged: 'The tab bar has the same tabs as before.',
-    act: async (d) => {
-      const frame = await live(d);
-      const list = await agentList(d);
-      const id = d.threads[0].id;
-      await d.exec('claude-vscode.editor.open', id);
-      if (!await d.until(() => !seenUnread(d, id), SEEN_MS, 300)) throw new Error('Agent Plus still saw the earlier reply unread 60 s after the tab came to the front');
-      await d.exec('notifications.clearAll');
-      d.model.hold();
-      const turns = d.model.turns();
-      await send(d, frame, fakeModel.ECHO_REQUEST('[[quiet]]'));
-      if (!await d.until(() => d.model.turns() > turns, 30000, 300)) throw new Error('the message did not reach the model in 30 s');
-      if (!await d.until(() => seenWorking(d, id), SEEN_MS, 300)) throw new Error('Agent Plus did not see the turn running in 60 s');
-      await notesInFront(d);
-      await d.sleep(800);
-      d.model.release();
-      await d.away();
-      if (!await d.until(() => attentionHas(d, id, (x) => x.activity === 'stopped'), SEEN_MS, 300)) throw new Error('Agent Plus did not see the turn end in 60 s');
-      await d.sleep(6000);
-      await agentRowWhere(d, list, titleNow(d, d.threads[0]), (s) => s.unread === 0 && s.dot === 'none', 20000, 'shows an envelope or a dot');
-      return d.body();
-    },
-  },
-  {
     name: 'need-you-count', features: ['need-you-notices'],
     expect: 'A close-up shows Agent Plus\'s Conversations entry in the status bar\'s own colours with no warning background. The '
       + 'entry reads "1 conversation needs you" because a conversation in another VS Code window is waiting for you to approve a '
@@ -2818,6 +2797,37 @@ const STEPS = [
       await d.exec('claude-vscode.editor.open', d.threads[0].id);
       await d.widen();
       await d.sleep(2000);
+    },
+  },
+  /* After renamed-unread: this step reads the conversation, and the steps from need-you-count to renamed-unread need the
+     reply live-unread left unread. */
+  {
+    name: 'live-quiet-unread', features: ['quiet-replies', 'unread-envelope', 'need-you-notices'],
+    expect: 'The conversation renamed in the step before ("Where the retry delay..."), read first, then answered a message with a '
+      + 'quiet reply ([[quiet]]) while its tab was in the background behind notes.txt again. That leaves nothing to read: the '
+      + 'tab\'s title has no envelope and its logo no dot, and in Agent Plus\'s session list its row has no envelope icon and no '
+      + 'dot. No notification at the bottom right.',
+    unchanged: 'The tab bar has the same tabs as before.',
+    act: async (d) => {
+      const frame = await live(d);
+      const list = await agentList(d);
+      const id = d.threads[0].id;
+      await d.exec('claude-vscode.editor.open', id);
+      if (!await d.until(() => !seenUnread(d, id), SEEN_MS, 300)) throw new Error('Agent Plus still saw the earlier reply unread 60 s after the tab came to the front');
+      await d.exec('notifications.clearAll');
+      d.model.hold();
+      const turns = d.model.turns();
+      await send(d, frame, fakeModel.ECHO_REQUEST('[[quiet]]'));
+      if (!await d.until(() => d.model.turns() > turns, 30000, 300)) throw new Error('the message did not reach the model in 30 s');
+      if (!await d.until(() => seenWorking(d, id), SEEN_MS, 300)) throw new Error('Agent Plus did not see the turn running in 60 s');
+      await notesInFront(d);
+      await d.sleep(800);
+      d.model.release();
+      await d.away();
+      if (!await d.until(() => attentionHas(d, id, (x) => x.activity === 'stopped'), SEEN_MS, 300)) throw new Error('Agent Plus did not see the turn end in 60 s');
+      await d.sleep(6000);
+      await agentRowWhere(d, list, titleNow(d, d.threads[0]), (s) => s.unread === 0 && s.dot === 'none', 20000, 'shows an envelope or a dot');
+      return d.body();
     },
   },
   {
@@ -3169,6 +3179,8 @@ const STEPS = [
       const row = frame.locator('details > summary').filter({ hasText: 'nightly-report' }).first();
       if (await d.until(() => row.isVisible().catch(() => false), 10000, 500)) await row.click();
       await d.sleep(1200);
+      /* Off the card first: the new look draws the card's hover label over the section heading above it. */
+      await rest(d, frame);
       await d.away();
       return d.editor();
     },
@@ -3648,9 +3660,9 @@ const STEPS = [
   },
   {
     name: 'light-conversation-links', features: ['light-theme', 'conversation-links'],
-    expect: 'The light theme. The last reply in the demo conversation names "Add a dry-run flag to the cleanup script" twice, on its '
-      + 'own and inside corner brackets, and both are drawn like any other link Claude Code draws in a reply, readable against the '
-      + 'light background.',
+    expect: 'The light theme. In the demo conversation, the reply to "Name the conversation ... titled Add a dry-run flag to the cleanup '
+      + 'script." names that conversation twice, on its own and inside corner brackets, and both are drawn like any other link Claude '
+      + 'Code draws in a reply, readable against the light background. Later messages, such as the answer to row 3.1.1, may follow it.',
     unchanged: 'Still the light theme.',
     act: async (d) => { await toMentions(d, d.threads[2], false); await d.away(); return d.editor(); },
   },
