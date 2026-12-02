@@ -51,8 +51,8 @@ const WAITS_LEFT_ON = '__cceWaitsAnnounced';
 /* The same for the notice of a message held for review, which only an Agent Plus that names that wait takes over. */
 const HELD_LEFT_ON = '__cceHeldAnnounced';
 /* Whether a model picked in a panel is applied to its conversation alone (src/model-memory.js). Asked on each pick, so
-   turning claudeCodePlus.rememberModelPerConversation off takes effect at once; a hook that is missing or throws counts
-   as off, and the pick goes on as Claude Code makes it. */
+   turning claudeCodePlus.rememberModelPerConversation off takes effect at once; when the hook is missing or throws, the
+   pick is written to the settings file. */
 const MODEL_HERE = '(()=>{try{return typeof globalThis.__cceModelHere==="function"&&globalThis.__cceModelHere()===!0}catch(e){return!1}})()';
 
 const EDITS = [
@@ -114,8 +114,8 @@ const EDITS = [
    * (src/page/77-kept-figures.js, for src/reply-figures.js), a request for the model kept for a conversation and a
    * model to keep for it (src/page/96-model-memory.js, for src/model-memory.js), a click on Stop in the agent map with
    * what it stops (src/page/82-scheduled-tasks.js, for src/map-stop.js), and the state a panel reports for its
-   * conversation: whether
-   * a turn runs, and what the conversation waits for (src/webview.js, for src/activity.js and src/waiting-for.js).
+   * conversation: whether a turn runs, and what the conversation waits for (src/webview.js, for src/activity.js and
+   * src/waiting-for.js).
    *
    * Every message a panel sends passes through the one function that logs it, before anything decides what the message
    * is, and Claude Code itself ignores all of these types. A global is how each reaches this extension - both run in one
@@ -337,12 +337,12 @@ const EDITS = [
     ],
   },
   /*
-   * A model picked in a panel is saved as the model setting in ~/.claude/settings.json and applied to that panel's
-   * Claude process as a flag setting. Every Claude process reads the file's model when it starts, so a pick in one
-   * conversation became the model of every conversation started after it. writeUserSettingsAndPush's third argument
-   * applies the settings to the process only and leaves the file alone; it is set while
-   * claudeCodePlus.rememberModelPerConversation is on (__cceModelHere, src/model-memory.js), and Claude Code's own
-   * pick goes on unchanged. 2.1.331 and later pass that argument as false; earlier builds leave it out.
+   * Claude Code saves a model picked in a panel as the model setting in ~/.claude/settings.json and applies it to that
+   * panel's Claude process as a flag setting. Every Claude process reads the file's model when it starts, so a pick in
+   * one conversation becomes the model of every conversation started after it. writeUserSettingsAndPush's third
+   * argument applies the settings to the process only and leaves the file alone; it is set while
+   * claudeCodePlus.rememberModelPerConversation is on (__cceModelHere, src/model-memory.js), and with the setting off
+   * the pick writes the file. 2.1.331 and later pass that argument as false; earlier builds leave it out.
    */
   {
     name: 'a model picked stays in its conversation',

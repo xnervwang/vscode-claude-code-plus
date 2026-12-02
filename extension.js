@@ -473,9 +473,9 @@ function start(context, log, renamed, handing = false) {
   /* Panels restored with the window can start, and ask, before this extension is running to answer; they are told once
      the first write is done. */
   let revsToldOnce = false;
-  /* Written by a replaced window too, as long as keepsWork allows: until a window runs the installed build, nobody else
-     writes it, and the agent map would keep the background sessions, scheduled prompts and detached commands of the
-     moment of the install. A window of the installed build that writes it first is not overwritten (writeLive). */
+  /* Written by a replaced window too: until a window runs the installed build, nobody else writes it, and the agent map
+     would keep the background sessions, scheduled prompts and detached commands of the moment of the install. A window
+     of the installed build that writes it first is not overwritten (writeLive). */
   const writeLiveNow = () => {
     if (!keepsWork()) { revWatch.watch([]); return; }
     liveAfterScan = false;

@@ -993,8 +993,8 @@ function lastUserCache() {
 
 /*
  * Whether the user started the latest turn of the conversation of transcript `file`, or wrote during it: false when
- * only a timer, the end of a background task, another session or this extension started it (Agent Plus's
- * lastTurnByUser, which keeps the reply of such a turn unread but does not announce it).
+ * only a timer, the end of a background task, another session or this extension started it and the user wrote nothing
+ * during it (Agent Plus's lastTurnByUser, which keeps the reply of such a turn unread but does not announce it).
  *
  * Claude Code marks where a message came from: `origin.kind` on a user row, and on a queued_command attachment for a
  * message that came while a turn ran, and `turnOrigin` on the row that starts a turn. "human" is what was typed in the
@@ -1004,8 +1004,7 @@ function lastUserCache() {
  * (isMeta), such as a timer's prompt, as not the user's.
  *
  * The turn is what came after the previous turn's closing reply (stop_reason end_turn). A turn none of whose messages
- * is in the part read, such as one only a Stop hook continued, counts as the user's, so its reply is announced as
- * before.
+ * is in the part read, such as one only a Stop hook continued, counts as the user's, so its reply is announced.
  */
 function lastTurnByUser(file) {
   const lines = file ? sentCheck.tail(file) : [];

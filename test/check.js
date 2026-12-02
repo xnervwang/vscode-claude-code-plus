@@ -16417,7 +16417,7 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
     };
     eqWait(r3.error || rr.error || [heldOf(r3.out, [{ id: 'h1' }], false), heldOf(r3.out, [], false), heldOf(r3.out, [{ id: 'h1' }], true), heldOf(rr.out, null, true)],
       [['waiting_input', { held: true }], ['idle', 'none'], ['running', { held: true }], ['running', 'none']],
-      'from 2.1.333 the panel reports a held message as what it waits for, and a build whose panel has no held messages reports as before');
+      'from 2.1.333 the panel reports a held message as what it waits for, and a build whose panel has no held messages reports no such wait');
   }
   {
     const held333 = 'class S{constructor(n,o){this.heldPeerMessages={value:[],peek(){return this.value}};this.seen=[];'
@@ -16438,7 +16438,7 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
     else try {
       eqWait([heldShown(true), heldShown(false), heldShown(undefined), old.error || old.out === auto],
         [[], ['A message from another session is waiting for your review'], ['A message from another session is waiting for your review'], true],
-        'Claude Code\'s notice of a held message is left out while the page says Agent Plus tells of it, shown as before otherwise, and a build '
+        'Claude Code\'s notice of a held message is left out while the page says Agent Plus tells of it, shown otherwise, and a build '
         + 'without such a notice is left as it is');
     } catch (e) { bad('the edit of the notice of a held message threw: ' + ((e && e.stack) || e)); }
   }
@@ -20316,7 +20316,7 @@ const repo = path.join(__dirname, '..');
      stopped with `claude stop <job>` run with Claude Code's own binary; a claude -p worker listed for it is sent SIGTERM
      once its session record, read again, still names it and its process has the start that record gives, to its process
      group when it leads one. Most cases read a made-up /proc and session records and record what would be run and
-     signalled; the last ones stop real processes. Then the host's message, extension.js, and the page's button. */
+     signalled; the last ones stop real processes. */
   console.log('\nthe agent map\'s Stop');
   {
     const { createMapStop, statOf, stopConfirmed, runFile, readRecord } = require('../src/map-stop');
@@ -20326,7 +20326,7 @@ const repo = path.join(__dirname, '..');
       const w = (n) => `c0ffee00-0000-4000-8000-0000000000${n}`;
       const SELF = 900, PARENT = 800, BIN = '/opt/ext/resources/native-binary/claude';
       const proc = path.join(dir, 'proc');
-      /* A stat line with the fields src/map-stop.js reads: the parent, the process group and the start time. */
+      /* A stat line with the fields src/map-stop.js reads. */
       const writeProc = (at, pid, { ppid = 1, pgrp = pid, start = '1000' } = {}) => {
         fs.mkdirSync(path.join(at, String(pid)), { recursive: true });
         fs.writeFileSync(path.join(at, String(pid), 'stat'), `${pid} (some prog) S ${ppid} ${pgrp} ${pgrp} 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 ${start} 1000 10 0\n`);
@@ -20347,8 +20347,7 @@ const repo = path.join(__dirname, '..');
         { session: T, id: 'd0e00001', state: 'done' }, { session: T, id: 'deadbeef', state: 'stopped' }, { session: OTHER, id: 'cafe0001', state: 'working' }];
       const workers = [[4100, 10], [50, 11], [4300, 12], [4400, 13], [SELF, 14], [PARENT, 15], [700, 16]].map(([pid, n]) => ({ session: T, id: w(n), pid }))
         .concat([{ session: OTHER, id: w(20), pid: 4100 }]);
-      /* One stopper per case, recording what it ran, signalled, logged and refreshed. `refuse` lists the signal targets
-         process.kill throws for, as { [target]: code }. */
+      /* One stopper per case. `refuse` lists the signal targets process.kill throws for, as { [target]: code }. */
       const make = ({ list = () => sessions, crew = () => workers, answer = () => ({ code: 0, stdout: '', stderr: '' }), refuse = {}, at = proc,
         bin = BIN, recs = records, platform = 'linux', startOf = () => null } = {}) => {
         const r = { ran: [], killed: [], logged: [], refreshed: 0 };
@@ -20381,7 +20380,7 @@ const repo = path.join(__dirname, '..');
         eq([got.map((x) => x.outcome), got.map((x) => x.killed.length + x.ran.length + x.refreshed), said(got[0], /did not say it stopped the session \(exit 0\): I can help/),
           said(got[2], /exit 1\): No session matching 'abcd1234'/)],
         [['failed', 'failed', 'failed', 'failed', 'failed'], [2, 2, 2, 2, 2], true, true],
-        'an answer that is not the one line "stopped <job>" with a zero exit is not taken as stopped: a conversation, more than one line, an error, another job, '
+        'an answer that is not the one line "stopped <job>" or "removed <job>" with a zero exit is not taken as stopped: a conversation, more than one line, an error, another job, '
           + 'no answer in time; nothing is killed instead, the map is drawn again, and the log has the first line of the answer');
       }
       {

@@ -299,7 +299,6 @@
     return mapSection(h, 'scheduled', mapHead(h, 'Scheduled prompts', list.length, IDLE_NOTE), cards);
   };
 
-  /* The look of a small button in the map: the commands of a claude --bg session and Stop. */
   var SMALL_BUTTON = {
     cursor: 'pointer', font: 'inherit', fontSize: '0.92em', padding: '2px 8px', borderRadius: '4px',
     color: 'inherit', background: 'transparent', border: '1px solid var(--app-input-border, rgba(128,128,128,0.4))',

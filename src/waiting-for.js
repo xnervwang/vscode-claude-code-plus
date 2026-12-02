@@ -56,8 +56,6 @@ function leftToAgentPlus({ core = null, on = true, announcesWaits }) {
   try { return announcesWaits(core) === true; } catch (_) { return false; }
 }
 
-/* Whether the notice of a held message is left to Agent Plus as well: only while the others are, and only when it names
-   that wait. */
 function leftHeldToAgentPlus({ core = null, on = true, announcesWaits, coreHas }) {
   if (!leftToAgentPlus({ core, on, announcesWaits })) return false;
   try { return coreHas(core, HELD) === true; } catch (_) { return false; }

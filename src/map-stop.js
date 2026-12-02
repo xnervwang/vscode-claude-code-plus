@@ -12,7 +12,8 @@
  * A `claude --bg` session is ended with `claude stop <job>`, run with Claude Code's own binary from its extension
  * folder, as `claude agents` is (src/waiting.js). Claude Code's daemon starts a session again when its process is
  * killed, and the `claude` on PATH can be a launcher that takes `stop` for a prompt. Only the command's one-line answer,
- * `stopped <job>`, with a zero exit counts as done. A session is stopped only while it runs or waits for permission.
+ * `stopped <job>` or `removed <job>`, with a zero exit counts as done. A session is stopped only while it runs or waits
+ * for permission.
  *
  * A `claude -p` worker is sent SIGTERM by its pid, once its session record (~/.claude/sessions/<pid>.json) is read again
  * and still names the worker, and the process now holding the pid has the start that record gives: a worker that has
@@ -34,7 +35,7 @@ const procStart = require('./proc-start');
 const JOB_ID = /^[0-9a-f]{8}$/;
 /* The states in which a session's process runs: working, and blocked on a permission prompt. */
 const LIVE = new Set(['working', 'blocked']);
-/* `claude stop` waits up to 10 seconds for the daemon to confirm. */
+/* `claude stop` waits up to 10 seconds for the daemon to confirm, so the limit here is longer. */
 const STOP_MS = 30000;
 const PS_MS = 5000;
 const ANSWER_MAX = 4096;
@@ -76,7 +77,6 @@ function runFile(file, args, { timeoutMs = STOP_MS, env } = {}) {
   });
 }
 
-/* True when `claude stop <job>` answered that it stopped the session: one line naming the job, and a zero exit. */
 function stopConfirmed(r, job) {
   if (!r || r.code !== 0) return false;
   const m = /^(?:stopped|removed) ([0-9a-f]{8})$/.exec(String(r.stdout || '').trim());
@@ -99,8 +99,7 @@ function readRecord(pid, dir = path.join(claudeDir(), 'sessions')) {
  * and `workers()` the `claude -p` workers ({ session, id, pid }, workersNow()). `bin()` is Claude Code's own binary,
  * or '' when none is found. `refresh` is called once a stop is done, whatever its outcome, so the map is drawn again.
  * `record(pid)` reads a session record; `proc` is the folder read for stat files, `run` runs `claude stop` (and ps where
- * there is no /proc), `startOf` reads a start as Claude Code records it where there is no /proc, `kill` is
- * process.kill, `self` this process's pid and `platform` process.platform.
+ * there is no /proc), and `startOf` reads a start as Claude Code records it where there is no /proc.
  * stop() resolves to stopped, gone (no longer listed, ended, or its pid is now another process), refused or failed.
  */
 function createMapStop({ sessions = () => [], workers = () => [], bin = () => '', refresh = () => {}, log = () => {},
