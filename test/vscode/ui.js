@@ -3064,8 +3064,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         /* When one of this extension's notices starts a turn through the conversation's inbox, as the notice of an
            ended detached command does, the turn is not the user's: its reply is left unread, and the window tells Agent
            Plus lastTurnByUser false (src/relay.js lastTurnByUser), which Agent Plus writes beside the conversation in
-           its
-           attention file and does not announce. Native Windows has no inbox to post to. */
+           its attention file and does not announce. Native Windows has no inbox to post to. */
         if (process.platform !== 'win32') {
           const items = (id) => {
             const dir = path.join(profile.home, '.agent-work-plan', 'attention');
