@@ -1,5 +1,5 @@
 {
-  "core": "1c182641f6c580631c68ff86aaad4a47c4ce9788",
+  "core": "5d0fb13d0746df0150a01c44fea74799bdbc6b7a",
   "files": [
     {
       "path": "build/sync-shared.js",
@@ -231,7 +231,7 @@
     {
       "path": "claude-plugin/agent-work-plan/skills/supervisor/SKILL.md",
       "from": "shared/plugin/claude/steward-skill.md",
-      "sha256": "aba763046a11550a99e81481db436cd806b382b2b9ba26a65b2c79e736e9bb76"
+      "sha256": "a8cb96acc20254b0c0759619dbad7c3b03a849e5fc6c5625c4c412bb9e8950e6"
     }
   ]
 }
