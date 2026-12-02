@@ -22,7 +22,12 @@
    * A model picked before the answer comes is the conversation's model from then on, and it is kept at once rather than
    * when the answer comes: a tab closed in between would otherwise lose the pick, and an answer naming another model
    * would otherwise pick that one over it. A pick is told from Claude Code's own changes by modelSwitches, which only
-   * setModel counts; the page itself calls setModel only once the answer has come.
+   * setModel counts; the page itself calls setModel only once the answer has come, so on a session the page has not
+   * seen before any count at all is a pick, made before the page started.
+   *
+   * The picker's signal is watched, so that a pick is kept in the task that made it, a microtask later, once setModel
+   * has counted it: a pick changes nothing but text, which starts no sweep, and a tab closed right after a pick takes
+   * the page and anything it has not posted yet with it.
    */
   var MODEL_ASK_MS = 1000, MODEL_ASK_SLOW_MS = 10000, MODEL_FAST_ASKS = 5;
   /* modelStep: 0 waiting for the conversation to start, 1 asked, 2 answered, 3 off. */
@@ -37,6 +42,17 @@
   var modelPicked = function(){ var n = modelSwitchCount(); return n >= 0 && modelSwitchBase >= 0 && n > modelSwitchBase; };
   /* Whether the panel has started a Claude process for the conversation. */
   var modelStarted = function(){ return !!(sessionRef && sessionRef.claudeChannelId); };
+  var modelSub = null;
+  var modelWatch = function(){
+    if (modelSub) { try { modelSub(); } catch (e) { /* gone with its session */ } modelSub = null; }
+    var sig = sessionRef && sessionRef.modelSelection;
+    if (!sig || typeof sig.subscribe !== 'function') return;
+    try {
+      modelSub = sig.subscribe(function(){
+        try { Promise.resolve().then(function(){ try { modelFollow(); } catch (e) {} }); } catch (e) { /* the next sweep or tick */ }
+      });
+    } catch (e) { modelSub = null; }
+  };
   var modelKeepPick = function(sid){
     var shown = modelShown();
     if (shown) modelPost({ type: 'cce_model_keep', sessionId: sid, model: shown });
@@ -59,8 +75,10 @@
   var modelFollow = function(){
     var sid = sigValue('sessionId');
     sid = typeof sid === 'string' && /^[0-9a-f-]{36}$/i.test(sid) ? sid : '';
-    if (sid.toLowerCase() !== modelFor.toLowerCase()) { modelFor = sid; modelStep = 0; modelAsks = 0; modelAskedAt = 0; modelCount = -1; modelRef = null; }
-    if (sessionRef !== modelRef) { modelRef = sessionRef; modelSwitchBase = modelSwitchCount(); }
+    var moved = sid.toLowerCase() !== modelFor.toLowerCase();
+    if (sessionRef !== modelRef) { modelRef = sessionRef; modelSwitchBase = 0; modelWatch(); }
+    else if (moved) modelSwitchBase = modelSwitchCount();
+    if (moved) { modelFor = sid; modelStep = 0; modelAsks = 0; modelAskedAt = 0; modelCount = -1; }
     if (!modelWired) {
       modelWired = true;
       window.addEventListener('message', function(ev){

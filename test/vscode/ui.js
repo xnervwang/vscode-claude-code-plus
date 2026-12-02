@@ -5852,6 +5852,16 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         check(!!back && asked2 === asked1, 'closed and opened again, the conversation is shown with the model picked in it, and its next turn asks for that model',
           { shown: (await inSession(f, 'shown')), asked1, asked2 });
         await shot('model-kept-after-reopen');
+        /* A pick the tab is closed on at once: the page keeps it in the task that made it, not at its next sweep. */
+        const quick = (offered.find((o) => o.value !== pick) || chosen).value;
+        if (quick !== pick) {
+          await inSession(f, 'pick', quick);
+          await exec('workbench.action.closeAllEditors');
+          f = await open(tab0);
+          const again = await until(async () => { const s = await inSession(f, 'shown'); return s && s.shown === quick && s; }, 20000, 300);
+          check(!!again && kept(tab0.id) === quick, 'a model picked right before the tab is closed is kept too: opened again, the conversation is shown with it',
+            { quick, shown: await inSession(f, 'shown'), kept: kept(tab0.id) });
+        } else note('the picker offers only one other model, so a pick the tab is closed on at once is not tried');
 
         /* A reload gives the conversation a new page, which asks for its model again. */
         await reloadAndWait(tab0);
