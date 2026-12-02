@@ -16,7 +16,9 @@
    */
   var WALK = { fiber: 0, text: 0 };
 
-  var USER = '[class*="userMessage_"]', ASSIST = '[data-testid="assistant-message"]';
+  /* In Claude Code's new look (claudeCode.newLook) each turn's sticky header holds a one-line copy of the message,
+     drawn with the same class and marked data-pinned-line; it is not a message of its own. */
+  var USER = '[class*="userMessage_"]:not([data-pinned-line])', ASSIST = '[data-testid="assistant-message"]';
   var COMPACT = 'details[class*="compact"]';
   // The send button is the footer toolbar's stable anchor: the permission-mode selector is its previous sibling, every
   // control this extension adds is placed against it, and it is the one element of the panel that is present before
@@ -67,9 +69,10 @@
 
   // ── live settings: the stylesheet from the panel's own folder, and its revision ──
   var fallback = null, sheet = null, loadedOnce = false, lastRev = -1;
+  /* The folder comes from the panel's own stylesheet: index.css, or newLook.css in Claude Code's new look. */
   var base = (function(){
-    var l = document.querySelector('link[rel="stylesheet"][href*="index.css"]');
-    return l ? String(l.href).replace(/index\.css([?#].*)?$/, '') : null;
+    var l = document.querySelector('link[rel="stylesheet"][href*="index.css"],link[rel="stylesheet"][href*="newLook.css"]');
+    return l ? String(l.href).replace(/(index|newLook)\.css([?#].*)?$/, '') : null;
   })();
   var useFallback = function(){
     if (fallback || loadedOnce) return;

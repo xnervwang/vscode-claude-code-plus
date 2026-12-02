@@ -115,8 +115,8 @@ const EFFORT_FILE = /^claude-code-extras\.effort\.([0-9a-f-]{36})\.css$/i;
  */
 const POLL_MS = 300000;
 
-/** How the panel marks the user's own messages. */
-const USER_SELECTOR = '[class*="userMessage_"]';
+/** How the panel marks the user's own messages: not the one-line copy in a turn's sticky header in the new look. */
+const USER_SELECTOR = '[class*="userMessage_"]:not([data-pinned-line])';
 
 /*
  * The stamp wraps when its column is too narrow, but only at a normal space: 35-marks.js puts no-break spaces inside

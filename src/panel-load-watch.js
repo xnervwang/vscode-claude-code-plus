@@ -68,7 +68,8 @@
     if (typeof url !== 'string' || url.indexOf('cce-fresh=') >= 0) return '';
     var p = url.split('?')[0];
     if (p.slice(-17) === '/webview/index.js') return 'js';
-    if (p.slice(-18) === '/webview/index.css') return 'css';
+    // newLook.css in Claude Code's new look (claudeCode.newLook).
+    if (p.slice(-18) === '/webview/index.css' || p.slice(-20) === '/webview/newLook.css') return 'css';
     return '';
   };
   // The flags are set by a script further down, which waits behind the stylesheet like any other.
@@ -156,7 +157,7 @@
      answer shows up as an error - promptly - and no answer shows up as neither event ever firing. */
   var tryFresh = function () {
     try {
-      var link = document.querySelector('link[rel="stylesheet"][href*="index.css"]');
+      var link = document.querySelector('link[rel="stylesheet"][href*="index.css"],link[rel="stylesheet"][href*="newLook.css"]');
       if (!link || !link.href) return;
       var started = Date.now();
       fresh = { ms: -1, how: '' };

@@ -283,7 +283,7 @@ async function answerDialog(d, label) {
    alone does not tell: another conversation's page can hold the same words, as a supervisor's message names the
    conversation by its title. Run in the page, so it uses nothing outside itself. */
 function ownPage(q) {
-  const mine = document.querySelectorAll('[class*="userMessage_"]');
+  const mine = document.querySelectorAll('[class*="userMessage_"]:not([data-pinned-line])');
   return mine.length >= q.n && mine[0].innerText.includes(q.ask) && !!document.querySelector('[data-testid="assistant-message"]')
     && (!q.box || !!document.querySelector('[contenteditable][role="textbox"]'));
 }
@@ -339,7 +339,7 @@ const lastReplyHas = (frame, text) => frame.evaluate((t) => {
    last message for it, so the list is scrolled to its own bottom rather than to the last message's. */
 async function toBottom(frame) {
   await frame.evaluate(() => {
-    const last = [...document.querySelectorAll('[data-testid="assistant-message"], [class*="userMessage_"]')].pop();
+    const last = [...document.querySelectorAll('[data-testid="assistant-message"], [class*="userMessage_"]:not([data-pinned-line])')].pop();
     if (!last) return;
     last.scrollIntoView({ block: 'end' });
     for (let s = last.parentElement; s; s = s.parentElement) {
@@ -1255,7 +1255,7 @@ const STEPS = [
       + 'turns Focus view on and scrolls to your last message to bring the reply with the chart into view.',
     area: async (d) => {
       await demoAt(d, '', { focus: true });
-      await d.conv.evaluate(() => { const m = [...document.querySelectorAll('[class*="userMessage_"]')].pop(); if (m) m.scrollIntoView({ block: 'start' }); });
+      await d.conv.evaluate(() => { const m = [...document.querySelectorAll('[class*="userMessage_"]:not([data-pinned-line])')].pop(); if (m) m.scrollIntoView({ block: 'start' }); });
       await d.sleep(800);
       return d.editor();
     },
@@ -2290,7 +2290,7 @@ const STEPS = [
       await d.until(() => lastReplyHas(frame, PLAIN), 20000, 500);
       /* Claude Code shows a long message of yours folded to its first lines, with a Show more button while the pointer
          is over it. */
-      const mine = frame.locator('[class*="userMessage_"]').last();
+      const mine = frame.locator('[class*="userMessage_"]:not([data-pinned-line])').last();
       await mine.hover({ timeout: 5000 }).catch(() => {});
       await frame.locator('button', { hasText: /^\s*Show more\s*$/ }).last().click({ timeout: 5000 }).catch(() => {});
       await d.sleep(800);
@@ -4032,7 +4032,7 @@ const STEPS = [
     async function answerChoice(d, frame) {
       if (!await choiceShown(frame)) return;
       await frame.getByText(fakeModel.CHOICE.options[0], { exact: true }).last().click({ timeout: 5000 });
-      if (!await d.until(async () => !(await choiceShown(frame)), 2000, 300)) await frame.getByText(/Submit answers\s*$/).last().click({ timeout: 5000 });
+      if (!await d.until(async () => !(await choiceShown(frame)), 2000, 300)) await frame.getByText(/Submit answers?\s*$/).last().click({ timeout: 5000 });
       await d.until(async () => !(await choiceShown(frame)), 10000, 300);
     }
 

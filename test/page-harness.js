@@ -176,10 +176,21 @@ const SETUP = String.raw`
     hang(u, { content: { type: 'text', text: 'question ' + i } }, said);
     if (CFG.listMessages) session.messages.value.push(Object.assign({ type: 'user' }, said));
     // Claude Code's own time on a prompt sits in the message's container, ahead of the box this script marks.
-    if (CFG.panelStamp === 'time') {
+    if (CFG.panelStamp === 'time' || CFG.newLook) {
       var holder = document.createElement('div');
       holder.setAttribute('data-transcript-message', '');
-      holder.innerHTML = '<div data-message-stamp=""><time>12:13 PM</time></div>';
+      if (CFG.panelStamp === 'time') holder.innerHTML = '<div data-message-stamp=""><time>12:13 PM</time></div>';
+      /* The new look's sticky turn header: a one-line copy of the message ahead of it, with the same class, drawn by a
+         component under the same message. */
+      if (CFG.newLook) {
+        var copy = document.createElement('div');
+        copy.className = 'userMessage_k3j2';
+        copy.setAttribute('data-pinned-line', '');
+        copy.setAttribute('aria-hidden', 'true');
+        copy.innerHTML = '<div data-clamp=""><div><span>question ' + i + ' about the hooks</span></div></div>';
+        copy[FIBER] = { memoizedProps: { text: 'question ' + i }, return: { memoizedProps: { message: said }, return: sessionFiber } };
+        holder.insertBefore(copy, holder.firstChild);
+      }
       holder.appendChild(u);
       list.appendChild(holder);
     } else list.appendChild(u);
@@ -351,9 +362,19 @@ const PHASES = String.raw`
       if (TIME.test(labelOf(firstBlock))) first++;
       if (/\u00b7|opus/.test(labelOf(firstBlock))) firstFigures++;
     }
-    var us = document.querySelectorAll('[class*="userMessage_"]'), prompt = 0;
-    for (var k = 0; k < us.length; k++) if (TIME.test(labelOf(us[k]))) prompt++;
-    R['times' + suffix] = { replies: rs.length, text: text, first: first, firstFigures: firstFigures, prompts: us.length, prompt: prompt };
+    var us = document.querySelectorAll('[class*="userMessage_"]:not([data-pinned-line])'), prompt = 0, bars = 0;
+    for (var k = 0; k < us.length; k++) {
+      if (TIME.test(labelOf(us[k]))) prompt++;
+      if (parseFloat(getComputedStyle(us[k]).borderLeftWidth) > 0) bars++;
+    }
+    /* The new look's copies in the turn headers: none may carry a time or the bar. */
+    var copies = document.querySelectorAll('[data-pinned-line]'), copyMarks = 0, copyBars = 0;
+    for (var c = 0; c < copies.length; c++) {
+      if (labelOf(copies[c])) copyMarks++;
+      if (parseFloat(getComputedStyle(copies[c]).borderLeftWidth) > 0) copyBars++;
+    }
+    R['times' + suffix] = { replies: rs.length, text: text, first: first, firstFigures: firstFigures, prompts: us.length, prompt: prompt,
+      bars: bars, copies: copies.length, copyMarks: copyMarks, copyBars: copyBars, tocRows: tocRows().length };
   };
   /* Idle starts once the boot has finished, judged by the sweep count holding still for a second after the first sweep
      - a fixed moment would sometimes land before the script had put its controls in, and a count still at zero is a
@@ -625,13 +646,18 @@ const PHASES = String.raw`
    behind an attribute that a flip adds to the root. */
 const offRules = (keys) => (keys || []).map((k) => `--cce-off-${k}:1;`).join('');
 
+/* The panel's own stylesheet: newLook.css in Claude Code's new look (claudeCode.newLook), index.css otherwise. */
+const panelCss = (cfg) => (cfg.newLook ? 'newLook.css' : 'index.css');
+
 function page(cfg, script) {
   // With efforts or a flip, the page is pointed at its own folder as the panel's, which is where they are read from.
   /* The policy has the shape of the panel's: nothing allowed by default, so in particular no fetch() at all. */
   return '<!doctype html><html><head>'
     + '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; '
     + 'style-src file: data: \'unsafe-inline\'; img-src file: data:; font-src file: data:">'
-    + (cfg.efforts || cfg.flip ? '<link rel="stylesheet" href="index.css">' : '')
+    + (cfg.efforts || cfg.flip ? `<link rel="stylesheet" href="${panelCss(cfg)}">` : '')
+    /* The theme colour the bar on the user's messages is drawn in; without it the bar's declaration has no value. */
+    + (cfg.newLook ? '<style>:root{--vscode-focusBorder:#0078d4}</style>' : '')
     + (cfg.offSwitches ? '<style>:root{' + offRules(cfg.offSwitches) + '}</style>' : '')
     + '</head><body><pre id="out"></pre>'
     + '<div id="list" style="overflow-y:auto;height:600px"></div>'
@@ -664,14 +690,14 @@ function run(browser, cfg, script) {
     fs.writeFileSync(file, page(full, script || require('../src/webview').SCRIPT));
     if (full.efforts) {
       const wv = require('../src/webview');
-      fs.writeFileSync(path.join(dir, 'index.css'), '');
+      fs.writeFileSync(path.join(dir, panelCss(full)), '');
       fs.writeFileSync(path.join(dir, 'claude-code-extras.rev.svg'),
         `<svg xmlns="http://www.w3.org/2000/svg" width="1" height="${full.efforts.height || 7}"></svg>`);
       fs.writeFileSync(path.join(dir, wv.EFFORT_PREFIX + full.efforts.sid + '.css'), full.efforts.css);
     }
     if (full.flip) {
       const wv = require('../src/webview');
-      fs.writeFileSync(path.join(dir, 'index.css'), '');
+      fs.writeFileSync(path.join(dir, panelCss(full)), '');
       if (!full.efforts) {
         fs.writeFileSync(path.join(dir, 'claude-code-extras.rev.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="7"></svg>');
       }

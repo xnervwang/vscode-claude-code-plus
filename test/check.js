@@ -334,6 +334,17 @@ console.log('\nwhat the page costs, in a browser');
         ok('the contents list switched off while open takes its rail away, and the , and . keys stop stepping');
       } else bad('switching the contents list off while open: ' + (tocLive.error || JSON.stringify({ rail: [tocLive.railBeforeFlip,
         tocLive.railAfterFlip], key: [tocLive.keyMovedBeforeFlip, tocLive.keyMovedAfterFlip] })));
+      /* Claude Code's new look (claudeCode.newLook) loads newLook.css in place of index.css, and draws a one-line copy
+         of each of the user's messages in its turn's sticky header, with the same class. The live stylesheet is found
+         beside newLook.css all the same, and a copy is not a message: no time, no bar, no row in the contents list. */
+      const newLook = harness.run(browser, { turns: 30, newLook: true, flip: ['toc', 'timestamps'] });
+      const nb = newLook.timesBeforeFlip || {}, na = newLook.timesAfterFlip || {};
+      if (!newLook.error && nb.prompts > 0 && nb.prompt === nb.prompts && nb.bars === nb.prompts && nb.copies === nb.prompts
+          && nb.copyMarks === 0 && nb.copyBars === 0 && nb.tocRows === nb.prompts + newLook.compactions
+          && newLook.railBeforeFlip && !newLook.railAfterFlip && na.prompt === 0) {
+        ok(`in the new look the live stylesheet beside newLook.css is loaded, and the copies of the ${nb.prompts} messages in their turns' headers get no time, bar or row`);
+      } else bad('in the new look: ' + (newLook.error || JSON.stringify({ before: nb, after: na,
+        rail: [newLook.railBeforeFlip, newLook.railAfterFlip], compactions: newLook.compactions })));
       /* A write the page answers with a sweep that makes the write again keeps an idle page sweeping four times a second.
          Such a page never holds still long enough to count as settled, and changes things while idle. */
       const restless = runs.filter(([, r]) => !(r.settledAfter < harness.DEFAULTS.settleCapMs && r.idleSweeps === 0
@@ -3642,7 +3653,7 @@ console.log('\none live stylesheet, several windows');
     /'body\.vscode-light ' \+ SUP_ROW \+ '\{border-left-color:#7c3aed !important;background:rgba\(124,58,237,\.06\) !important;\}'/.test(sup)];
   const fill = (a) => `rgb(from var(--vscode-charts-blue, #3794ff) r g b / calc(${a} * var(--cce-edge, 1) * var(--cce-on, 1)))`;
   const filled = webview.SCRIPT.includes(fill('0.18')) && webview.SCRIPT.includes(fill('0.12'))
-    && webview.SCRIPT.includes('body.vscode-high-contrast [class*=\\"userMessage_\\"],body.vscode-high-contrast-light [class*=\\"userMessage_\\"]{box-shadow:none !important;}');
+    && webview.SCRIPT.includes('body.vscode-high-contrast [class*=\\"userMessage_\\"]:not([data-pinned-line]),body.vscode-high-contrast-light [class*=\\"userMessage_\\"]:not([data-pinned-line]){box-shadow:none !important;}');
   if (filled && purple.every(Boolean)) ok('your own messages have a fill of the theme\'s blue, more opaque than the purple of a supervisor\'s message; the bar\'s switch turns it on and off, and high-contrast themes have none');
   else bad(`the fill of your own messages: ${JSON.stringify({ filled, purple })}`);
   /* The High Contrast themes already draw rows such as Thinking in a dimmer colour. Both the injected script and the
@@ -7847,7 +7858,7 @@ console.log('\na panel whose bundle never arrives says so');
       document: {
         hidden: false,
         addEventListener: (type, fn, capture) => { if (capture && listeners[type]) listeners[type].push(fn); },
-        querySelector: () => ({ href: CSS }),
+        querySelector: () => ({ href: opts.css || CSS }),
       },
       Image: function () { images.push(this); },
       acquireVsCodeApi: () => {
@@ -7963,6 +7974,16 @@ console.log('\na panel whose bundle never arrives says so');
     const t = texts(p);
     if (t.length === 1 && / css=ok@before-watch /.test(t[0])) ok('a stylesheet whose load was missed is still not reported as pending');
     else bad(`with the stylesheet already in: ${JSON.stringify(t)}`);
+  }
+  {
+    /* Claude Code's new look (claudeCode.newLook) has the panel load newLook.css in place of index.css. */
+    const NEW = CSS.replace(/index\.css$/, 'newLook.css');
+    const p = page({ css: NEW, entries: [{ name: NEW, startTime: 10, responseStart: 14, responseEnd: 15 }] });
+    p.advance(17000);
+    const t = texts(p);
+    if (t.length === 1 && / css=ok@before-watch /.test(t[0]) && p.images.length === 1 && /\/webview\/newLook\.css\?cce-fresh=\d+$/.test(p.images[0].src)) {
+      ok('in the new look, newLook.css is the stylesheet watched and the one asked for from scratch');
+    } else bad(`with newLook.css: ${JSON.stringify([t, p.images.map((i) => i.src)])}`);
   }
   {
     const p = page({ controller: null });

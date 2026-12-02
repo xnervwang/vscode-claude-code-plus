@@ -893,7 +893,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
   const conversation = (t, ms = 90000) => frameWhere((q) => {
     const named = new URLSearchParams(location.search).get('session');
     if (named && named !== q.id) return false;
-    const users = document.querySelectorAll('[class*="userMessage_"]').length;
+    const users = document.querySelectorAll('[class*="userMessage_"]:not([data-pinned-line])').length;
     if (users >= q.n && document.body.innerText.includes(q.ask)) return true;
     const box = document.querySelector('[contenteditable][role="textbox"]'), r = box && box.getBoundingClientRect();
     return users >= 1 && !!r && r.width > 0 && r.height > 0 && new URLSearchParams(location.search).get('session') === q.id;
@@ -904,7 +904,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const s = m.hasAttribute('data-cce-ts') ? m : m.querySelector('[data-cce-ts]');
       return s ? s.getAttribute('data-cce-ts').replace(/\u2060/g, '') : null;
     });
-    return { user: of('[class*="userMessage_"]'), reply: of('[data-testid="assistant-message"]'), all: document.querySelectorAll('[data-cce-ts]').length };
+    return { user: of('[class*="userMessage_"]:not([data-pinned-line])'), reply: of('[data-testid="assistant-message"]'), all: document.querySelectorAll('[data-cce-ts]').length };
   });
   /* Reads the footer's agents button: the state and colour of its dot, and its label. */
   const GREEN = `rgb(${DOTS.running.join(', ')})`;
@@ -1112,14 +1112,17 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       conv = await conversation(tab0);
       check(!!conv, 'Claude Code draws every turn of the conversation in that tab');
       if (!conv) return;
-      const head = await conv.evaluate(() => ({ full: window.IS_FULL_EDITOR === true, titleRow: !!document.querySelector('[class*="titleGroup_"]') })).catch(() => null);
-      check(!!head && head.full && !head.titleRow, 'it is a full editor tab, with no title row above the conversation', head);
+      /* Claude Code's new look (claudeCode.newLook, body[data-look="new"]) draws a title row in a full editor tab. */
+      const head = await conv.evaluate(() => ({ full: window.IS_FULL_EDITOR === true, titleRow: !!document.querySelector('[class*="titleGroup_"]'),
+        newLook: document.body.getAttribute('data-look') === 'new' })).catch(() => null);
+      check(!!head && head.full && head.titleRow === head.newLook,
+        'it is a full editor tab, with a title row above the conversation only in Claude Code\'s new look', head);
       const st = await until(async () => { const s = await stampsIn(conv); return s.user.every(Boolean) && s.reply.every(Boolean) && s.user.length === tab0.turns.length && s; }, 20000, 500);
       const s = st || await stampsIn(conv);
       check(!!st && s.user.every((x) => new RegExp(`^${STAMP}$`).test(x)), 'each of your messages carries its time', s.user);
       check(!!st && s.reply.length === tab0.turns.length && s.reply.every((x) => new RegExp(`^${STAMP} {2}\\d+s(${SEP}ctx${NB}\\d+%)?${SEP}sonnet-5-5$`).test(x)),
         'each reply carries its time, how long it took and its model', s.reply);
-      const edges = await conv.evaluate(() => [...document.querySelectorAll('[class*="userMessage_"]')].map((e) => getComputedStyle(e).borderLeftWidth));
+      const edges = await conv.evaluate(() => [...document.querySelectorAll('[class*="userMessage_"]:not([data-pinned-line])')].map((e) => getComputedStyle(e).borderLeftWidth));
       check(edges.length === tab0.turns.length && edges.every((x) => x === '3px'), 'your messages have the bar down their left edge', edges);
       await shot('conversation-tab');
 
@@ -1264,7 +1267,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       /* Turned off and on: the times go, Claude Code's own come back, and the other way round, without a reload. */
       const theirTimes = () => conv.evaluate(() => [...document.querySelectorAll('body *')].filter((e) => !e.children.length
         && /^\d{1,2}:\d\d\s?(AM|PM)$/i.test((e.textContent || '').trim()) && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden').length);
-      const edgesNow = () => conv.evaluate(() => [...document.querySelectorAll('[class*="userMessage_"]')].map((e) => getComputedStyle(e).borderLeftWidth));
+      const edgesNow = () => conv.evaluate(() => [...document.querySelectorAll('[class*="userMessage_"]:not([data-pinned-line])')].map((e) => getComputedStyle(e).borderLeftWidth));
       check(await theirTimes() === 0, 'while it is on, Claude Code\'s own message times are hidden', await theirTimes());
       await exec('claudeCodePlus.disable');
       const gone = await until(async () => (await stampsIn(conv)).all === 0, 15000, 500);
@@ -3011,8 +3014,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           /* A notice at the bottom right can lie over the box. */
           await exec('notifications.clearAll');
           await conv.getByText(CHOICE.options[0], { exact: true }).last().click({ timeout: 5000 });
-          /* The row that sends the answers reads "1 Submit answers", its key first. */
-          if (!await until(async () => !(await box()), 2000, 300)) await conv.getByText(/Submit answers\s*$/).last().click({ timeout: 5000 });
+          /* The row that sends the answers reads "1 Submit answers", its key first; "Submit answer" for a single question in the new look. */
+          if (!await until(async () => !(await box()), 2000, 300)) await conv.getByText(/Submit answers?\s*$/).last().click({ timeout: 5000 });
           const answered = await until(() => model.seen.slice(sent).some((x) => x.stream && (x.parts || []).includes('tool_result')), 20000, 300);
           check(!!answered && !await box(), 'picking an option closes the box and sends the choice back', { box: await box(), sent: model.seen.slice(sent).map((x) => x.result) });
           check(!!await clear(), 'and the dot goes', await dotsOn(t.label));
@@ -3075,8 +3078,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const choiceBox = () => conv.evaluate((c) => {
         for (const label of [...document.querySelectorAll('div, span, label')].filter((e) => e.offsetParent && e.textContent.trim() === c.options[0])) {
           let b = label;
-          while (b && !b.querySelector('[class*="userMessage_"]') && !(b.innerText.includes(c.question) && /\bSubmit\b/.test(b.innerText))) b = b.parentElement;
-          if (b && !b.querySelector('[class*="userMessage_"]')) return b.innerText.replace(/\s+/g, ' ').trim().slice(0, 300);
+          while (b && !b.querySelector('[class*="userMessage_"]:not([data-pinned-line])') && !(b.innerText.includes(c.question) && /\bSubmit\b/.test(b.innerText))) b = b.parentElement;
+          if (b && !b.querySelector('[class*="userMessage_"]:not([data-pinned-line])')) return b.innerText.replace(/\s+/g, ' ').trim().slice(0, 300);
         }
         return null;
       }, CHOICE).catch(() => null);
@@ -3162,8 +3165,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const sent = model.seen.length;
         await exec('notifications.clearAll');
         await conv.getByText(CHOICE.options[0], { exact: true }).last().click({ timeout: 5000 });
-        /* The row that sends the answers reads "1 Submit answers", its key first. */
-        if (!await until(async () => !(await choiceBox()), 2000, 300)) await conv.getByText(/Submit answers\s*$/).last().click({ timeout: 5000 });
+        /* The row that sends the answers reads "1 Submit answers", its key first; "Submit answer" for a single question in the new look. */
+        if (!await until(async () => !(await choiceBox()), 2000, 300)) await conv.getByText(/Submit answers?\s*$/).last().click({ timeout: 5000 });
         const back = await until(() => model.seen.slice(sent).some((x) => x.stream && (x.parts || []).includes('tool_result')), 20000, 300);
         check(!!back && !await choiceBox(), 'the user answers the card, and the answer goes back to the model in the same turn', model.seen.slice(sent).map((x) => x.parts));
         /* Once Agent Plus has the turn running again, a wait it notes is one after the answer. */
@@ -3459,7 +3462,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const tabNew = await until(async () => { const x = await claudeTabs(); return x.length === tabsBefore + 1 && x.find((y) => y.active) && x; }, 30000, 500);
       check(!!tabNew, 'New in tab opens a new Claude Code tab', await tabs());
       /* Its page takes the focus as it starts; the next step's menu would close under it. */
-      const fresh = await frameWhere(() => !!document.querySelector('[contenteditable][role="textbox"]') && !document.querySelector('[class*="userMessage_"]'), 60000);
+      const fresh = await frameWhere(() => !!document.querySelector('[contenteditable][role="textbox"]') && !document.querySelector('[class*="userMessage_"]:not([data-pinned-line])'), 60000);
       /* Claude Code can give a new tab its session id before anything is sent in it; it then has no messages yet,
          which is how a supervisor's new tab knows itself (src/page/91-answer.js submitNew). */
       const early = fresh ? await until(async () => {
@@ -4047,7 +4050,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       check(!!opened, 'New in tab then opens a Claude Code tab whose title starts with the hourglass', await claudeTabs());
       check(await toggle.getAttribute('aria-pressed').catch(() => null) === 'false', 'and the hourglass lets go after one');
       if (!opened) return;
-      const fresh = await frameWhere(() => !!document.querySelector('[contenteditable][role="textbox"]') && !document.querySelector('[class*="userMessage_"]'), 60000);
+      const fresh = await frameWhere(() => !!document.querySelector('[contenteditable][role="textbox"]') && !document.querySelector('[class*="userMessage_"]:not([data-pinned-line])'), 60000);
       if (!fresh) throw new Error('the new temporary tab\'s page did not load');
       const turns = model.turns();
       await fresh.locator('[contenteditable][role="textbox"]').first().click();
@@ -5119,7 +5122,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const tabsBefore = (await claudeTabs()).length;
       await showSl();
       await sl.locator('.sl-new-half[data-where="tab"]').click();
-      const fresh = await frameWhere(() => !!document.querySelector('[contenteditable][role="textbox"]') && !document.querySelector('[class*="userMessage_"]'),
+      const fresh = await frameWhere(() => !!document.querySelector('[contenteditable][role="textbox"]') && !document.querySelector('[class*="userMessage_"]:not([data-pinned-line])'),
         60000, undefined, before);
       if (!fresh) throw new Error(`no new conversation opened: ${JSON.stringify(await tabs())}`);
       await fresh.locator('[contenteditable][role="textbox"]').first().click();
@@ -7717,7 +7720,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           await sleep(800);
           frame = await frameOf(Y) || frame;
           await frame.getByText(CHOICE.options[0], { exact: true }).last().click({ timeout: 5000 }).catch(() => {});
-          if (await askedChoice(frame).catch(() => false)) await frame.getByText(/Submit answers\s*$/).last().click({ timeout: 5000 }).catch(() => {});
+          if (await askedChoice(frame).catch(() => false)) await frame.getByText(/Submit answers?\s*$/).last().click({ timeout: 5000 }).catch(() => {});
           return until(() => frame.evaluate((q) => !document.body.innerText.includes(q) || !/Esc to cancel/.test(document.body.innerText), CHOICE.question).catch(() => false), 20000, 500);
         };
         /* Opening a conversation's tab again can replace its page, so the prompt is answered in the page found after
@@ -8115,7 +8118,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         /* A Claude Code view in the hidden sidebar can be empty too, so only the new tab's page counts. */
         const framesBefore = new Set(page.frames());
         await exec('claude-vscode.editor.open');
-        const fresh = await frameWhere(() => !!document.querySelector('[contenteditable][role="textbox"]') && !document.querySelector('[class*="userMessage_"]'), 60000, undefined, framesBefore);
+        const fresh = await frameWhere(() => !!document.querySelector('[contenteditable][role="textbox"]') && !document.querySelector('[class*="userMessage_"]:not([data-pinned-line])'), 60000, undefined, framesBefore);
         if (fresh) {
           await sleep(2000);
           setZone(m.zone);
@@ -8752,7 +8755,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           const sc = document.querySelector('[class*="messagesContainer_"]'), b = document.querySelector('[data-agent-plus-plan-bar]');
           if (!sc || !b) return null;
           sc.scrollTop = sc.scrollHeight;
-          const all = [...sc.querySelectorAll('[data-testid="assistant-message"], [class*="userMessage_"]')];
+          const all = [...sc.querySelectorAll('[data-testid="assistant-message"], [class*="userMessage_"]:not([data-pinned-line])')];
           const last = all.length ? all[all.length - 1].getBoundingClientRect().bottom : 0, top = b.getBoundingClientRect().top;
           return last > 0 && last <= top + 1 ? { last, top } : null;
         }), 10000, 500);

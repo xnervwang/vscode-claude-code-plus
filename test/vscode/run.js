@@ -135,6 +135,8 @@ function writeSettings(user, model, key) {
       { name: 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC', value: '1' }, { name: 'DISABLE_AUTOUPDATER', value: '1' }],
     /* Agent Plus would otherwise offer to edit VS Code's own files, which are what is under test here. */
     'agentPlus.webviewRequestLimit': 'leave',
+    /* With CLAUDE_CODE_PLUS_UI_NEW_LOOK=1, the panels use the look Claude Code offers from 2.1.333 (newLook.css). */
+    ...(process.env.CLAUDE_CODE_PLUS_UI_NEW_LOOK === '1' ? { 'claudeCode.newLook': true } : {}),
   }, null, 2));
 }
 
@@ -162,6 +164,7 @@ async function testStage() {
   };
   const note = (what) => { notes++; console.log(`  note  ${what}`); };
   console.log(`\nthe test stage: network ${process.env.CLAUDE_CODE_PLUS_UI_OFFLINE_HOW === 'namespace' ? 'cut off but for loopback' : 'behind a proxy that does not exist'}`);
+  if (process.env.CLAUDE_CODE_PLUS_UI_NEW_LOOK === '1') console.log('the panels use Claude Code\'s new look (claudeCode.newLook)');
 
   const model = await fakeModel.start();
   const made = fakeHome.write(p.home, { folder: p.folder });
