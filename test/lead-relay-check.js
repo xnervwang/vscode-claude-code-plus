@@ -165,6 +165,21 @@ const path = require('path');
       input: { command: "python3 steward-relay.py --handoff <<'EOF'\nThis belongs to the docs work.\nEOF" } }] } }) + '\n');
     await relay.take(dir, hdeps); await relay.settled();
     expect('a hand-off from the conversation goes to its lead only', JSON.stringify(order) === JSON.stringify(['uds:/a']), [order, result(hid)]);
+    /* A supervisor that manages another conversation but not this one asks to lead it. */
+    {
+      const C = S(3), Y = S(8);
+      files[C] = path.join(root, C + '.jsonl');
+      fs.writeFileSync(files[C], '');
+      st.setManaged(C, [Y], {}, { dir, now: clock });
+      clock += 1000;
+      const off = request({ steward: C, action: 'take-lead', ask: true, to: X, seq: 21 });
+      ran(C, `--take-lead ${X} --ask`);
+      await run();
+      expect('a supervisor that does not have the conversation on its list is told that the user ticks it in the Supervisor panel, or to ask the user and run --take',
+        result(off) && result(off).outcome === 'refused'
+          && /^"Export" is not on your list; the user ticks it for you in the Supervisor panel\. Or: Ask the user whether you should take it/.test(result(off).reason)
+          && result(off).reason.includes(`--take ${X},`), result(off));
+    }
     /* Another agent's conversation: its hand-over note goes through Agent Plus as a message, and none is kept. */
     {
       const O = 'opencode-plus:ses_Lead01';

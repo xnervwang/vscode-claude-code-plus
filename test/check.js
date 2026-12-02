@@ -1193,6 +1193,25 @@ console.log('\nwhere a stamp may wrap, and where a tool call\'s goes');
   box.out.set(tool, '04:41:12', true);
   if (tool.attrs['data-cce-ts'] === '04:41:12' && !('data-cce-ts' in name.attrs)) ok('a tool call\'s stamp goes on its block, not on the tool\'s name');
   else bad(`a tool call's stamp went on ${'data-cce-ts' in name.attrs ? 'the tool\'s name' : 'nothing'}`);
+  /* The panel builds each message of the conversation in one of two shapes: returned at once, and, from 2.1.333,
+     assigned first. */
+  {
+    const { applyEdits } = require('../src/edits');
+    const builders = ['function b1(e,f,t,n){return new Qi(e.type,f,{uuid:e.uuid,foldedIntoTurn:t,agentSender:n})}',
+      'function b2(e,f,t,n){let m;m=new Qi(e.type,f,{uuid:e.uuid,foldedIntoTurn:t,agentSender:n});return m}'];
+    const rule = webview.EDITS.find((e) => e.name === 'message builder');
+    const built = builders.map((src, i) => {
+      const r = applyEdits(src, [rule]);
+      if (r.error) return r.error;
+      const make = new Function(`class Qi{constructor(t,c,o){this.o=o}}\n${r.out};return b${i + 1};`)();
+      return [make({ type: 'user', uuid: 'u1', timestamp: '2026-12-01T00:00:00.000Z' }, [], false).o.timestamp,
+        make({ type: 'user', uuid: 'u2' }, [], false).o.timestamp, make({ type: 'user', uuid: 'u3', timestamp: 'soon' }, [], false).o.timestamp];
+    });
+    const at = Date.parse('2026-12-01T00:00:00.000Z');
+    if (JSON.stringify(built) === JSON.stringify([[at, null, null], [at, null, null]])) {
+      ok('each message the panel builds carries the time its record gives, in either shape of the builder, and none when the record has none or it is not a date');
+    } else bad(`the message builder edit gave ${JSON.stringify(built)}`);
+  }
 }
 
 /* In a browser, with the stamp's own rule from the live stylesheet: its size on a heading is its size on a paragraph, and at no width does it break
@@ -2840,6 +2859,14 @@ console.log('\nworkers in the agent map, and the dots that follow background wor
       '2 agents · 1 detached · 1 timer · 2 tasks · 1 worker · Agents are working · Click to open the agent map',
       'Background work is running · Click to open the agent map'],
     'past three parts the button names the first ones and adds up the rest as "N more", counting Claude Code\'s agents as a part, and its hover names them all');
+    const three = make({ tasks: 1 });
+    same([three.__cceAgentsLabel('0 agents', 0), three.__cceAgentsLabel('2 agents', 2),
+      three.__cceAgentsTitle('Click to open the agent map', 'running', 'idle', 0),
+      three.__cceAgentsTitle('Agents are working · Click to open the agent map', 'running', 'running', 2)],
+    ['1 detached · 1 task · 1 worker', '2 agents · 1 detached · 2 more',
+      'Background work is running · Click to open the agent map',
+      '2 agents · 1 detached · 1 task · 1 worker · Agents are working · Click to open the agent map'],
+    'three kinds of work are all named while no agent runs, and with Claude Code\'s agents counted they are a fourth part, so the label adds up the last two and the hover names them all');
     /* In Claude Code's new look the footer hands the button words of its own while no agent runs and commands run in
        the background. They lead the label whatever the count of agents, and the commands are not counted again. */
     const words = { label: '2 tasks', tooltip: 'Background tasks are running · Click to open the agent map' };
@@ -2898,6 +2925,22 @@ console.log('\nworkers in the agent map, and the dots that follow background wor
   [null, null, { dot: 'running', title: 'says running (idle -> running, 0)', label: '0 agents · 1 task' },
     { dot: 'waiting', title: 'says waiting', label: '2 agents' }, { state: 'idle', ring: true }, { state: 'running' }],
   'the button takes its dot, label and hover text from the page and the map\'s own row its dot; without the page both are Claude Code\'s');
+  /* From 2.1.333 the button's component also takes the words of the new look's footer, and its label and hover are
+     whole expressions. */
+  const newButton = applyEdits('function szn({count:e,dot:t,onOpen:n,failed:o=0,words:r}){let i=r?r.label:OAe(e),a=r?r.tooltip:azn(t),s=1;return{dot:t,title:a,label:i}}',
+    pick('agent button label and dot'));
+  const record = { __cceAgentsDot: (d) => (d === 'idle' ? 'running' : d), __cceAgentsLabel: (...a) => JSON.stringify(a), __cceAgentsTitle: (...a) => JSON.stringify(a) };
+  const words = '{label:"1 task",tooltip:"T"}';
+  same([newButton.error || null,
+    newButton.out && run(newButton.out, `szn({count:3,dot:"idle",onOpen:null,words:${words}})`, record),
+    newButton.out && run(newButton.out, `szn({count:2,dot:"idle",onOpen:null,words:${words}})`, {}),
+    newButton.out && run(newButton.out, 'szn({count:2,dot:"idle",onOpen:null})', {}),
+    button.out && run(button.out, 'szn({count:3,dot:"idle",onOpen:null})', record).label],
+  [null, { dot: 'running', title: JSON.stringify(['T', 'running', 'idle', 3, { label: '1 task', tooltip: 'T' }]),
+    label: JSON.stringify(['1 task', 3, { label: '1 task', tooltip: 'T' }, 'idle']) },
+  { dot: 'idle', title: 'T', label: '1 task' }, { dot: 'idle', title: 'says idle', label: '2 agents' },
+  JSON.stringify(['3 agents', 3, null, 'idle'])],
+  'from 2.1.333 the page is given the new look\'s words and the dot Claude Code drew, with the label and hover Claude Code worked out whole; without the page they are Claude Code\'s');
 }
 
 /* The agent map's look, the page side: a heading over the conversation's own row, a section per kind of work with a
@@ -3050,14 +3093,14 @@ console.log('\nthe agent map: headings, sections and cards');
 console.log('\nimages in replies, the page');
 {
   const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
-  const make = (off, sid = { v: 'abcdef01-0000-4000-8000-000000000009' }) => {
+  const make = (off, sid = { v: 'abcdef01-0000-4000-8000-000000000009' }, doc = {}) => {
     const posted = [], listeners = [], timers = [], keys = [], body = [];
     let signal = null;
     const node = (tag) => { const n = { tag, style: {}, children: [], on: {} }; n.appendChild = (c) => { n.children.push(c); n.firstChild = n.children[0]; };
       n.addEventListener = (type, fn) => { n.on[type] = fn; }; return n; };
     const env = {
       window: { addEventListener: (type, fn, capture) => { if (type === 'message') listeners.push(fn); if (type === 'keydown') keys.push({ fn, capture }); } },
-      document: { documentElement: {}, createElement: node, body: { appendChild: (n) => body.push(n) } },
+      document: Object.assign(doc, { documentElement: {}, createElement: node, body: { appendChild: (n) => body.push(n) } }),
       acquireVsCodeApi: () => ({ postMessage: (m) => posted.push(m) }),
       sigValue: (name) => (name === 'sessionId' ? sid.v : undefined),
       isOff: (k) => off && k === 'replyImages', console, setTimeout: (fn) => timers.push(fn),
@@ -3135,6 +3178,20 @@ console.log('\nimages in replies, the page');
     revive.posted.length === beforeRetry + 2],
     ['function', true, true, true],
     'bringing the panel back into view asks again for every image still loading or in error');
+  const docOn = {}, doc = { visibilityState: 'visible', addEventListener: (type, fn) => { docOn[type] = fn; } };
+  const shownAgain = make(false, undefined, doc);
+  shownAgain.api.__cceImage(h, '/tmp/v3.png', 'c');
+  shownAgain.answer({ type: 'cce_image', id: shownAgain.posted[0].id, ok: false, reason: 'gone' });
+  const postsBefore = shownAgain.posted.length;
+  doc.visibilityState = 'hidden';
+  if (docOn.visibilitychange) docOn.visibilitychange();
+  const postsHidden = shownAgain.posted.length - postsBefore;
+  doc.visibilityState = 'visible';
+  if (docOn.visibilitychange) docOn.visibilitychange();
+  const asked = shownAgain.api.__cceImage(h, '/tmp/v3.png', 'c');
+  same([typeof docOn.visibilitychange, postsHidden, JSON.stringify(asked).includes('Loading'), shownAgain.posted.length - postsBefore],
+    ['function', 0, true, 1],
+    'the page asks again when its document becomes visible, and not when it is hidden');
   const offPage = make(true);
   const offData = offPage.api.__cceImage(h, png, 'chart'), offLocal = offPage.api.__cceImage(h, '/tmp/chart.png', 'weekly');
   same([offData.type, JSON.stringify(offData).includes('base64'), offLocal.type, JSON.stringify(offLocal).includes('/tmp/chart.png'), offPage.posted.length,
@@ -7442,6 +7499,8 @@ console.log('\na window whose install was replaced by a rebuild of the same vers
     ['writing the live stylesheet', /const writeLiveNow = \(\) => \{\s*if \(!keepsWork\(\)\) \{ revWatch\.watch\(\[\]\); return; \}/],
     ['the timed refresh', /const yields = replaced\(\) && !keepsWork\(\);\s*if \(removed\(\) \|\| !enabled\(\) \|\| uninstalling\(\) \|\| yields\) \{\s*if \(yields\) scanBackground\(\);\s*unwatchEffort\(\);\s*return;\s*\}\s*scanBackground\(\);/],
     ['the efforts beside the panel', /if \(!r \|\| !r\.css \|\| !keepsWork\(\)\) return;\s*for \(const dir of installs\(webview\)\) webview\.writeEffort/],
+    ['reading the efforts of the conversation in front', /const scanEffort = \(opts\) => \{\s*if \(!enabled\(\) \|\| !keepsWork\(\) \|\| switchedOff\(\)\.includes\('modelName'\)\) return;/],
+    ['watching its transcript for them', /if \(!id \|\| !enabled\(\) \|\| !keepsWork\(\) \|\| switchedOff\(\)\.includes\('modelName'\)\) \{ unwatchEffort\(\); return; \}/],
     ['the record of background sessions', /const write = keepsWork\(\);\s*background\.scan\(id, \{ write \}\)\s*\.then\(\(r\) => \{ if \(r && r\.added && write\) writeLiveNow\(\); \}\)/],
   ];
   const missing = guarded.filter(([, re]) => !re.test(ext)).map(([what]) => what);
@@ -7911,7 +7970,8 @@ console.log('\na panel whose bundle never arrives says so');
       document: {
         hidden: false,
         addEventListener: (type, fn, capture) => { if (capture && listeners[type]) listeners[type].push(fn); },
-        querySelector: () => ({ href: opts.css || CSS }),
+        /* The panel's stylesheet link, found only by a selector that names its file. */
+        querySelector: (sel) => (String(sel).includes(`[href*="${String(opts.css || CSS).split('/').pop()}"]`) ? { href: opts.css || CSS } : null),
       },
       Image: function () { images.push(this); },
       acquireVsCodeApi: () => {
@@ -8186,6 +8246,14 @@ console.log('\na panel whose bundle never arrives says so');
     if (JSON.stringify(quietCases) === '[true,false,false,false,false]') {
       ok('a window\'s pages count as quiet once none has been heard for the quiet time, while claude agents is fresh, and never before the first is heard');
     } else bad('pagesSilent: ' + JSON.stringify(quietCases));
+    const extQ = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
+    const quietUses = ['globalThis.__cceAliveHook = () => { pageAt = Date.now(); };',
+      'activity.pagesSilent({ pageAt, agentsAt: a.records ? a.at : 0, quietMs: duplicates.NO_PAGE_MS, trustMs: AGENTS_TRUST_MS })',
+      'activity.activityOf({ host, turn: turns.get(id), bg: bgWorking.has(id), agent: agentOf(id), silent: silent() })'];
+    const quietMissing = quietUses.filter((u) => !extQ.includes(u));
+    if (!quietMissing.length) {
+      ok('the extension notes when a page was last heard, and judges what each conversation is doing by claude agents once its pages have been quiet for the no-page time');
+    } else bad('extension.js does not pass the pages\' quiet to activityOf: missing ' + JSON.stringify(quietMissing));
     const dots = [['working', false], ['working', true], ['background', false], ['background', true], ['waiting', false],
       ['stopped', false], ['stopped', true]].map(([a, q]) => act.dotOf(a, q));
     if (JSON.stringify(dots) === JSON.stringify(['working', 'working', 'background', 'waiting', 'waiting', '', 'waiting'])) {
@@ -9188,6 +9256,22 @@ console.log('\nwho gave a conversation its title');
     tr.refusal(null, { now: NOW }), tr.refusal({ by: 'self', at: NOW - H }, { now: NOW, asked: true })],
   [true, '', true, true, '', '', '', ''],
   'a title the user gave is replaced only when the user asks, a title the conversation or a supervisor gave is not replaced again within a day unless the user asks, and a title Claude Code gave can be replaced at any time');
+  {
+    const hooks = path.join(__dirname, '..', 'claude-plugin', 'agent-work-plan', 'hooks');
+    const py = cp.spawnSync('python3', ['-c', `import sys, json
+sys.path.insert(0, ${JSON.stringify(hooks)})
+import plan_common as pc
+T = ${NOW}
+print(json.dumps([pc.title_fault('x' * 40), pc.title_rule({'by': 'user', 'at': T})[1], pc.title_rule({'by': 'self', 'at': T}, T + 3600000)[1],
+  pc.title_rule({'by': 'supervisor', 'at': T}, T + 3600000)[1]]))`], { encoding: 'utf8' });
+    let said = null;
+    try { said = JSON.parse(py.stdout); } catch (_) { said = null; }
+    if (!said) note(`the shared scripts' title refusals could not be read with python3: ${(py.stderr || py.error || '').toString().slice(0, 200)}`);
+    else {
+      eq([tr.tooWide('x'.repeat(40)), tr.refusal({ by: 'user', at: NOW }), tr.refusal({ by: 'self', at: NOW }, { now: NOW + H }), tr.refusal({ by: 'supervisor', at: NOW }, { now: NOW + H })], said,
+        'a refusal of a title too wide, of a title the user gave, and of a second rename within a day reads word for word as the shared scripts word it');
+    }
+  }
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-titles-'));
   const id = (n) => '7e000000-0000-4000-8000-00000000000' + n, SUP = '5e000000-0000-4000-8000-000000000001';
@@ -9227,18 +9311,21 @@ console.log('\nwho gave a conversation its title');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-retitle-rec-'));
     const folder = path.join(dir, rt.DIR); fs.mkdirSync(folder);
     const t = Date.parse('2026-11-30T12:00:00Z');
-    const ids = { wide: 1, user: 2, asked: 3, relayed: 4, fresh: 5 }, S = (n) => '6e000000-0000-4000-8000-00000000000' + n;
+    const ids = { wide: 1, user: 2, asked: 3, relayed: 4, fresh: 5, stale: 6 }, S = (n) => '6e000000-0000-4000-8000-00000000000' + n;
     const typed = (text, at) => JSON.stringify({ type: 'user', timestamp: new Date(at).toISOString(), isSidechain: false, origin: { kind: 'human' }, message: { role: 'user', content: text } });
     const call = (cid, title, at) => JSON.stringify({ type: 'assistant', timestamp: new Date(at).toISOString(),
       message: { role: 'assistant', content: [{ type: 'tool_use', id: cid, name: 'Bash', input: { command: "python3 retitle.py --asked <<'EOF'\\n" + title + "\\nEOF" } }] } });
-    const titles = { wide: 'x'.repeat(40), user: 'Port the reader', asked: 'Port the reader', relayed: 'Port the reader', fresh: 'Port the reader' };
-    const before = { wide: 'Call it that please', user: 'Go on', asked: 'Call it Port the reader', relayed: 'Sent by the supervisor (' + S(9) + ') for the user:\\nrename it', fresh: 'Go on' };
+    const titles = { wide: 'x'.repeat(40), user: 'Port the reader', asked: 'Port the reader', relayed: 'Port the reader', fresh: 'Port the reader', stale: 'Port the reader' };
+    const before = { wide: 'Call it that please', user: 'Go on', asked: 'Call it Port the reader', relayed: 'Sent by the supervisor (' + S(9) + ') for the user:\\nrename it', fresh: 'Go on',
+      stale: 'Call it Port the reader' };
+    // The user's message in the stale conversation came 31 minutes before the call.
+    const typedAt = { stale: t - 31 * 60000 };
     const tr = {};
     for (const [k, n] of Object.entries(ids)) {
       tr[S(n)] = path.join(dir, k + '.jsonl');
-      fs.writeFileSync(tr[S(n)], typed(before[k], t - 60000) + '\\n' + call('call-' + k, titles[k], t - 1000) + '\\n');
+      fs.writeFileSync(tr[S(n)], typed(before[k], typedAt[k] || t - 60000) + '\\n' + call('call-' + k, titles[k], t - 1000) + '\\n');
       fs.writeFileSync(path.join(folder, k.padEnd(12, 'k') + '.json'), JSON.stringify({ format: 1, key: k.padEnd(12, 'k'), agent: 'Claude Code', sessionId: S(n),
-        title: titles[k], at: t, via: 'command', asked: k === 'asked' || k === 'relayed' }));
+        title: titles[k], at: t, via: 'command', asked: k === 'asked' || k === 'relayed' || k === 'stale' }));
     }
     const records = { [S(2)]: { format: 1, title: 'Mine', by: 'user', at: t - 9e7 }, [S(3)]: { format: 1, title: 'Mine', by: 'user', at: t - 9e7 },
       [S(4)]: { format: 1, title: 'Mine', by: 'user', at: t - 9e7 }, [S(5)]: { format: 1, title: 'Before', by: 'self', at: t - 3600000 } };
@@ -9258,8 +9345,10 @@ console.log('\nwho gave a conversation its title');
   if (got && got.out.wide[0] === 'refused' && /40 wide/.test(got.out.wide[1]) && got.out.user[0] === 'refused' && /the user named/.test(got.out.user[1])
       && got.out.asked[0] === 'done' && got.out.relayed[0] === 'refused' && /typed nothing in this conversation/.test(got.out.relayed[1])
       && got.out.fresh[0] === 'refused' && /once a day/.test(got.out.fresh[1])
+      && got.out.stale[0] === 'refused' && /typed nothing in this conversation in the 30 minutes before/.test(got.out.stale[1])
       && JSON.stringify(got.renamed) === JSON.stringify([['6e000000-0000-4000-8000-000000000003', 'Port the reader', { by: 'user' }]])) {
     ok('a conversation\'s rename is refused for a title too wide, for a title the user gave when the user did not ask, when a supervisor\'s message came just before the call, '
+      + 'when it is said to be asked for but the user typed nothing in the 30 minutes before it, '
       + 'and within a day of its last rename; one the user asked for in the conversation is made and recorded as the user\'s');
   } else bad(`rename requests against the title record: ${r.stdout || r.stderr}`);
 }
@@ -9860,6 +9949,10 @@ console.log('\nconversations whose background sessions are busy');
           jobs: [{ session: 'ffffffff-0000-4000-8000-000000000009', pid: 42, start: '7', startedAt: null, kind: 'leader', command: 'python3 job.py' }], workers: [], checked: [] }));
         const shared = await bg.workingNow({ dir: plans, sessions });
         const sharedJobs = bg.jobsNow();
+        fs.writeFileSync(path.join(plans, bg.SNAPSHOT_FILE), JSON.stringify({ at: Date.now(), shells: [], launchers: [], jobs: [], workers: [], checked: [],
+          foreign: [{ session: 'ffffffff-0000-4000-8000-000000000009', pid: 43, start: '7', startedAt: null, kind: 'leader', command: 'svc' }] }));
+        await bg.workingNow({ dir: plans, sessions });
+        const sharedForeign = bg.foreignNow().map((j) => j.pid);
         // A file from the build before jobs were judged, whose jobs may not be their conversation's work.
         fs.writeFileSync(path.join(plans, bg.SNAPSHOT_FILE), JSON.stringify({ at: Date.now(), shells: ['ffffffff-0000-4000-8000-000000000006'], launchers: [],
           jobs: [], workers: [] }));
@@ -9881,7 +9974,8 @@ console.log('\nconversations whose background sessions are busy');
           shared: [...shared], sharedJobs: sharedJobs.map((j) => j.pid), noJobs: noJobs.has('ffffffff-0000-4000-8000-000000000008'),
           older: older.has('ffffffff-0000-4000-8000-000000000008'), fresh: fresh.has('ffffffff-0000-4000-8000-000000000009'),
           noWorkers: noWorkers.has('ffffffff-0000-4000-8000-000000000007'), noChecked: noChecked.has('ffffffff-0000-4000-8000-000000000006'),
-          rewrittenAge: Date.now() - rewritten.at, rewrittenJobs: Array.isArray(rewritten.jobs), rewrittenWorkers: Array.isArray(rewritten.workers) }));
+          rewrittenAge: Date.now() - rewritten.at, rewrittenJobs: Array.isArray(rewritten.jobs), rewrittenWorkers: Array.isArray(rewritten.workers),
+          sharedForeign, rewrittenChecked: Array.isArray(rewritten.checked), rewrittenForeign: Array.isArray(rewritten.foreign) }));
       })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack })));`], { encoding: 'utf8', timeout: 60000 }));
     if (cachedRun.reread === 0 && JSON.stringify(cachedRun.second) === JSON.stringify([S(1), S(2), S(4), S(5)])
         && JSON.stringify(cachedRun.third) === JSON.stringify([S(1), S(4), S(5)])) {
@@ -9892,6 +9986,9 @@ console.log('\nconversations whose background sessions are busy');
         && cachedRun.rewrittenAge >= 0 && cachedRun.rewrittenAge < 30000 && cachedRun.rewrittenJobs && cachedRun.rewrittenWorkers) {
       ok('a /proc snapshot under 9 s old from another window is reused with its jobs; one without jobs, workers or verdicts, from an earlier build, or an older one, is replaced with a new reading');
     } else bad(`the shared /proc snapshot: ${JSON.stringify(cachedRun)}`);
+    if (JSON.stringify(cachedRun.sharedForeign) === '[43]' && cachedRun.rewrittenChecked && cachedRun.rewrittenForeign) {
+      ok('the shared snapshot a window writes holds its verdicts and the jobs that are not their conversation\'s work, and a window that reads it gets those jobs back as not the conversation\'s');
+    } else bad(`verdicts and jobs not the conversation's work in the shared /proc snapshot: ${JSON.stringify(cachedRun)}`);
     /* Which stat files each snapshot reads. The first snapshot and every sixth after it read all of them; the others
        read only new processes, those whose parent is gone, and those counted as running shells. */
     const statRun = JSON.parse(cp.execFileSync(process.execPath, ['-e', `
@@ -9970,8 +10067,8 @@ console.log('\nconversations whose background sessions are busy');
     const S = (n) => `cccccccc-0000-4000-8000-0000000000${n}`;
     const proc = path.join(root4b, 'proc'), tr = path.join(root4b, 'tr'), plans = path.join(root4b, 'plans');
     for (const d of [proc, tr, plans, path.join(plans, 'sessions')]) fs.mkdirSync(d, { recursive: true });
-    const put = (pid, { comm, ppid = 1, sid = 0, start = 100, argv, env = {} }) => {
-      const d = path.join(proc, String(pid));
+    const put = (pid, { comm, ppid = 1, sid = 0, start = 100, argv, env = {} }, root = proc) => {
+      const d = path.join(root, String(pid));
       fs.mkdirSync(d);
       fs.writeFileSync(path.join(d, 'stat'), `${pid} (${comm}) S ${ppid} 0 ${sid} ${Array(15).fill(0).join(' ')} ${start} 0 0\n`);
       fs.writeFileSync(path.join(d, 'cmdline'), (argv || [comm]).join('\0') + '\0');
@@ -10011,6 +10108,29 @@ console.log('\nconversations whose background sessions are busy');
     eqo(got.map, [911, 913], 'the agent map lists only the jobs that are the conversation\'s work');
     eqo(got.running, [S('1a'), S('1b')], 'a conversation whose only job is not its own is not counted as having background work');
     eqo([got.firstLooked, got.againLooked], [6, 0], 'each job is judged once, by the first scan that finds its transcript');
+    /* A conversation (1f) with a Bash tool shell still running inside its claude process beside a job that is not its
+       work, and one (2a) whose job that is not its work has a shell of its own below it, outside any claude process. */
+    const proc2 = path.join(root4b, 'proc2');
+    fs.mkdirSync(proc2);
+    fs.writeFileSync(path.join(proc2, 'stat'), 'cpu 0 0 0 0\nbtime 1700000000\n');
+    put(100, { comm: 'claude' }, proc2);
+    put(916, { comm: 'bash', ppid: 100, start: 120, argv: ['/bin/bash', '-c', "source /h/.claude/shell-snapshots/snapshot-bash-1-a.sh && eval 'make'"],
+      env: { CLAUDE_CODE_SESSION_ID: S('1f') } }, proc2);
+    put(917, { comm: 'uploader', sid: 917, start: 120, argv: ['/opt/u/uploader', '-t', 'z'], env: { CLAUDE_CODE_SESSION_ID: S('1f') } }, proc2);
+    put(918, { comm: 'widget', sid: 918, start: 120, argv: ['/opt/w/bin/widget', 'run', '__serve'], env: { CLAUDE_CODE_SESSION_ID: S('2a') } }, proc2);
+    put(919, { comm: 'bash', ppid: 918, sid: 918, start: 121, argv: ['bash', 'hook.sh'], env: { CLAUDE_CODE_SESSION_ID: S('2a') } }, proc2);
+    fs.writeFileSync(path.join(tr, S('1f') + '.jsonl'), call('make', at - 1000) + '\n');
+    fs.writeFileSync(path.join(tr, S('2a') + '.jsonl'), call('widget run --help', at - 1000) + '\n');
+    const inside = JSON.parse(cp.execFileSync(process.execPath, ['-e', `
+      const bg = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'background.js'))});
+      const path = require('path');
+      const opts = { proc: ${JSON.stringify(proc2)}, dir: ${JSON.stringify(plans)}, sessions: ${JSON.stringify(path.join(plans, 'sessions'))},
+        transcriptOf: (id) => path.join(${JSON.stringify(tr)}, id + '.jsonl') };
+      bg.workingNow(opts).then((running) => process.stdout.write(JSON.stringify({ running: [...running].sort(),
+        jobs: bg.jobsNow().map((j) => j.pid), foreign: bg.foreignNow().map((j) => j.pid) })))
+        .catch((e) => process.stdout.write(JSON.stringify({ error: e.stack })));`], { encoding: 'utf8', timeout: 60000 }));
+    eqo([inside.running, inside.jobs, inside.foreign], [[S('1f')], [], [917, 918]],
+      'a job that is not the conversation\'s work leaves the conversation counted while a Bash tool shell of its own still runs, and takes with it a shell that runs below it outside claude');
     const bgm = require('../src/background');
     const job = { session: S('1e'), pid: 920, start: '120', startedAt: at, kind: 'leader', command: 'svc' };
     const snap = { shells: new Set([S('1e')]), launchers: new Map(), jobs: [job], workers: [], sources: new Map([[S('1e'), new Set(['920:120'])]]) };
@@ -10023,7 +10143,10 @@ console.log('\nconversations whose background sessions are busy');
       [[`${S('1e')}:920:120`, { own: true, ran: true }]], 'only well-formed verdicts are taken from the shared file');
     const unseen = Object.assign({}, job, { pid: 921 });
     const none = bgm.settle(Object.assign({}, snap, { jobs: [unseen], sources: new Map([[S('1e'), new Set(['921:120'])]]) }), new Map(), () => '');
-    eqo([none.jobs.length, none.foreign.length, [...none.shells]], [1, 0, [S('1e')]],
+    fs.writeFileSync(path.join(tr, S('1e') + '.jsonl'), call('ls', at - 1000) + '\n');
+    const later = bgm.settle(Object.assign({}, snap, { jobs: [unseen], sources: new Map([[S('1e'), new Set(['921:120'])]]) }), new Map(),
+      () => path.join(tr, S('1e') + '.jsonl'));
+    eqo([none.jobs.length, none.foreign.length, [...none.shells], later.jobs.length, later.foreign.length, [...later.shells]], [1, 0, [S('1e')], 0, 1, []],
       'a job of a conversation whose transcript is not found yet still counts, and is judged on a later scan');
   } finally { fs.rmSync(root4b, { recursive: true, force: true }); }
   /* `claude -p` workers on a made-up /proc: the one a detached command holds, as a launch through `setsid nohup env -u
@@ -10104,6 +10227,9 @@ console.log('\nconversations whose background sessions are busy');
   if (/log\.appendLine\('work running: ' \+ \(\[\.\.\.next\]\.map/.test(ext) && /work running: a scan took/.test(ext)) {
     ok('each change of the conversations with work running is logged, and a slow scan');
   } else bad('extension.js no longer logs the conversations with work running');
+  if (ext.includes('detachedEnds.update({ dir: planDir(), jobs, foreign: background.foreignNow() || [],')) {
+    ok('the record of ended detached commands is given the jobs the last scan found not to be their conversation\'s work, so that none of them is reported as ended');
+  } else bad('extension.js does not pass the jobs that are not their conversation\'s work to detachedEnds.update');
 }
 
 /* src/load-tabs.js against stand-in tab groups. */
@@ -12167,7 +12293,7 @@ console.log('\nthe Supervisor panel');
       {
         const rdir = path.join(root, 'relay-rename-titles');
         fs.mkdirSync(path.join(rdir, relay.RELAY_DIR), { recursive: true });
-        const rt = path.join(rdir, S(1) + '.jsonl'), asked = now - 60000;
+        const rt = path.join(rdir, S(1) + '.jsonl'), asked = now - 60000, late = now - 40 * 60000;
         fs.writeFileSync(rt, [
           { type: 'user', uuid: 'u1', timestamp: iso(asked), isSidechain: false, origin: { kind: 'human' }, message: { role: 'user', content: 'Rename that one to User asked' } },
           call('r2', 'toolu_r2', `${py} --rename ${S(2)} <<'EOF'\nShort title\nEOF`),
@@ -12175,6 +12301,8 @@ console.log('\nthe Supervisor panel');
           call('r4', 'toolu_r4', `${py} --rename ${S(4)} <<'EOF'\nNot allowed\nEOF`),
           call('r5', 'toolu_r5', `${py} --rename ${S(5)} --said-at ${asked} <<'EOF'\nUser asked\nEOF`),
           call('r6', 'toolu_r6', `${py} --rename opencode-plus:ses_Ren00001 <<'EOF'\nOther title\nEOF`),
+          call('r7', 'toolu_r7', `${py} --rename ${S(6)} <<'EOF'\nSecond today\nEOF`),
+          call('r8', 'toolu_r8', `${py} --rename ${S(7)} --said-at ${late} <<'EOF'\nAsked late\nEOF`),
         ].map((x) => JSON.stringify(x)).join('\n') + '\n');
         const named = JSON.parse(cp.execFileSync(process.execPath, ['-e', `
           const fs = require('fs'), path = require('path');
@@ -12182,15 +12310,18 @@ console.log('\nthe Supervisor panel');
           const dir = ${JSON.stringify(rdir)}, S = (n) => '5e5e5e5e-0000-4000-8000-00000000000' + n, now = ${now};
           const R = (n) => 'cccccccc-0000-4000-8000-00000000000' + n;
           const OK = 'opencode-plus:ses_Ren00001';
-          const table = { [S(1)]: { manages: [S(2), S(3), S(4), S(5), OK], names: {}, at: 0, all: false } };
+          const table = { [S(1)]: { manages: [S(2), S(3), S(4), S(5), S(6), S(7), OK], names: {}, at: 0, all: false } };
           const put = (n, req) => fs.writeFileSync(path.join(dir, relay.RELAY_DIR, R(n) + '.json'), JSON.stringify(Object.assign({ id: R(n), steward: S(1), at: now, action: 'rename' }, req)));
           put(2, { to: S(2), text: 'Short title' });
           put(3, { to: S(3), text: '${'x'.repeat(40)}' });
           put(4, { to: S(4), text: 'Not allowed' });
           put(5, { to: S(5), text: 'User asked', asked: true, saidAt: ${asked} });
           put(6, { to: OK, text: 'Other title', source: 'opencode-plus' });
+          put(7, { to: S(6), text: 'Second today' });
+          put(8, { to: S(7), text: 'Asked late', asked: true, saidAt: ${late} });
           const user = { format: 1, title: 'Mine', by: 'user', at: now - 9e7 };
-          const records = { [S(4)]: user, [S(5)]: user };
+          // Another agent's conversation is held to its own extension's record, not this one's.
+          const records = { [S(4)]: user, [S(5)]: user, [S(6)]: { format: 1, title: 'Before', by: 'supervisor', at: now - 3600000 }, [OK]: user };
           const did = [];
           const deps = { shownHere: () => true, folders: () => [], stewards: () => table, transcriptOf: (id) => (id === S(1) ? ${JSON.stringify(rt)} : ''),
             pid: 78, now: () => now, sleep: async () => {}, titleRecordOf: (id) => records[id] || null,
@@ -12198,7 +12329,7 @@ console.log('\nthe Supervisor panel');
             renameOther: async (key, title, how) => { did.push(['other', key, title, how]); return { outcome: 'submitted' }; } };
           const core = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'steward-core.js'))});
           (async () => {
-            const results = Object.fromEntries((await relay.take(dir, deps)).map((r) => [r.to, [r.outcome, String(r.reason || '').slice(0, 50), r.said || null]]));
+            const results = Object.fromEntries((await relay.take(dir, deps)).map((r) => [r.to, [r.outcome, String(r.reason || '').slice(0, 300), r.said || null]]));
             const asks = [];
             const fake = (answer) => ({ features: ['deliver', 'rename'], rename: async (x) => { asks.push(x); return answer; } });
             const viaCore = [await core.renameIn({ features: ['deliver'] }, OK, 'T', { by: 'supervisor', steward: S(1) }),
@@ -12215,6 +12346,12 @@ console.log('\nthe Supervisor panel');
           ok('a supervisor\'s rename is refused when the title is too wide or the user named the conversation, and made for a title the user gave when --said-at names the user\'s own message; '
             + 'its answer gives that message\'s time and words and says who asked, and a rename of another agent\'s conversation goes to Agent Plus, which answers later');
         } else bad(`supervisor renames against the title record gave ${JSON.stringify(named)}`);
+        if (res[S(6)] && res[S(6)][0] === 'refused' && /at most once a day; the next rename can come after /.test(res[S(6)][1])
+            && res[S(7)] && res[S(7)][0] === 'refused' && /^a rename the user asked for needs the user's own message, typed in this supervisor conversation in the last 30 minutes\./.test(res[S(7)][1])
+            && !(named.did || []).some((d) => d[0] === S(6) || d[0] === S(7)) && (named.did || []).some((d) => d[0] === 'other' && d[1] === OK)) {
+          ok('a supervisor\'s second rename of a conversation within a day is refused, and so is one said to be asked for when --said-at names no message the user typed in the last 30 minutes; '
+            + 'another agent\'s conversation goes to Agent Plus whatever this window\'s record of it says');
+        } else bad(`supervisor renames within a day, with a late --said-at, and of another agent's conversation: ${JSON.stringify({ did: named.did, results: res })}`);
         const vc = named.viaCore || [];
         if (vc[0] && vc[0].outcome === 'refused' && vc[0].reason === named.update && vc[1] && vc[1].outcome === 'submitted'
             && vc[2] && vc[2].outcome === 'refused' && vc[2].reason === 'the user named it'
@@ -12716,7 +12853,7 @@ console.log('\nthe Supervisor panel');
           const T = (id) => path.join(tdir, id + '.jsonl');
           const iso = (ms) => new Date(ms).toISOString();
           const t0 = Date.now(), MIN = 60000, H = 60 * MIN;
-          const ids = [2, 3, 4, 5, 6].map(S);
+          const ids = [2, 3, 4, 5, 6, 7, 8].map(S);
           const ledBy = (lead) => ({ lead, term: 1, at: 1, why: 'first', was: '' });
           const leads = {};
           for (const id of ids) leads[id] = ledBy(S(1));
@@ -12728,14 +12865,16 @@ console.log('\nthe Supervisor panel');
             [S(2)]: { nodes: [{ title: 'Port the reader', state: 'done' }, build] },
             [S(3)]: { nodes: [{ title: 'Ask', state: 'waiting', waitingOn: 'user', question: 'Which grammar?' }] },
             [S(4)]: { nodes: [build] }, [S(5)]: { nodes: [Object.assign({}, build, { waitingOn: 'someone' })] }, [S(6)]: { nodes: [build] },
+            [S(7)]: { nodes: [{ title: 'Port the reader', state: 'done' }] }, [S(8)]: { nodes: [{ title: 'Port the reader', state: 'done' }] },
           };
+          const acts = {};
           const row = (r) => JSON.stringify(r) + '\\n';
           const user = (ms) => row({ type: 'user', uuid: 'u' + ms, timestamp: iso(ms), isSidechain: false, origin: { kind: 'human' }, message: { role: 'user', content: 'Go on' } });
           const reply = (ms, extra = []) => row({ type: 'assistant', uuid: 'a' + ms, timestamp: iso(ms), isSidechain: false, message: { role: 'assistant', content: [{ type: 'text', text: 'Waiting.' }].concat(extra) } });
           for (const id of ids) fs.writeFileSync(T(id), user(t0 - 45 * MIN) + reply(t0 - 40 * MIN, id === S(4)
             ? [{ type: 'tool_use', id: 'toolu_w', name: 'ScheduleWakeup', input: { delaySeconds: 86400, prompt: 'check', reason: 'r' } }] : []));
           for (const id of ids) fs.utimesSync(T(id), new Date(t0 - (id === S(5) ? 10 : 40) * MIN), new Date(t0 - (id === S(5) ? 10 : 40) * MIN));
-          const names = { [S(2)]: 'Two', [S(3)]: 'Three', [S(4)]: 'Four', [S(5)]: 'Five', [S(6)]: 'Six' };
+          const names = { [S(2)]: 'Two', [S(3)]: 'Three', [S(4)]: 'Four', [S(5)]: 'Five', [S(6)]: 'Six', [S(7)]: 'Seven', [S(8)]: 'Eight' };
           const records = () => [{ sessionId: S(1), kind: 'interactive', cwd: '/w/a', name: 'Sup', status: 'idle' }]
             .concat(ids.map((id) => ({ sessionId: id, kind: 'interactive', cwd: '/w/' + id.slice(-2), name: names[id], status: 'idle' })));
           const posts = [];
@@ -12745,7 +12884,7 @@ console.log('\nthe Supervisor panel');
             shownHere: (id) => id === S(1), canWrite: () => true, canShare: () => true, enabled: () => true, log: () => {}, home: '/', dir,
             isBackground: () => false, records: () => [{ sessionId: S(1), messagingSocketPath: 'uds:/x' }], post: async (a, t) => { posts.push(t); return true; },
             windowName: () => 'proj', windowFolders: () => ['/w'], shownList: () => [S(1)].concat(ids), alive: () => false, duplicates: () => new Map(),
-            transcriptOf: (id) => (fs.existsSync(T(id)) ? T(id) : ''), readState: () => null });
+            transcriptOf: (id) => (fs.existsSync(T(id)) ? T(id) : ''), readState: () => null, activity: (id) => acts[id] || '' });
           const lines = (from) => posts.slice(from).join('\\n').split('\\n').filter((l) => / waits on /.test(l));
           (async () => {
             const out = {};
@@ -12764,7 +12903,26 @@ console.log('\nthe Supervisor panel');
             await v._pass();
             await at(10 * H);
             out.forgot = JSON.parse(fs.readFileSync(path.join(dir, 'steward-notices', S(1) + '.json'), 'utf8')).unwatched;
-            out.ids = { S2: S(2), S5: S(5) };
+            /* Seven's background work watches for its row; Eight is told, then its background work watches, then it
+               stops again, and then it runs a turn of its own. */
+            const told = () => Object.keys(JSON.parse(fs.readFileSync(path.join(dir, 'steward-notices', S(1) + '.json'), 'utf8')).unwatched || {});
+            /* Each look comes later than the last one above: the checks of running work wait WORK_CHECK_MS between looks. */
+            acts[S(7)] = 'background';
+            plans[S(7)] = { nodes: [build] }; plans[S(8)] = { nodes: [build] };
+            await v._pass();
+            n = posts.length;
+            out.watched = { lines: await at(10 * H + 30 * MIN), told: told() };
+            acts[S(8)] = 'background';
+            await v._pass();
+            out.dropped = { lines: await at(10 * H + 40 * MIN), told: told() };
+            delete acts[S(8)];
+            await v._pass();
+            out.restart = (await at(10 * H + 50 * MIN)).concat(await at(11 * H));
+            fs.appendFileSync(T(S(8)), reply(t0 + 11 * H + 50 * MIN));
+            fs.utimesSync(T(S(8)), new Date(t0 + 11 * H + 50 * MIN), new Date(t0 + 11 * H + 50 * MIN));
+            out.turnBetween = await at(12 * H + 5 * MIN);
+            out.afterTurn = await at(12 * H + 25 * MIN);
+            out.ids = { S2: S(2), S5: S(5), S7: S(7), S8: S(8) };
             process.stdout.write(JSON.stringify(out), () => process.exit(0));
           })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack }), () => process.exit(0)));`], { encoding: 'utf8', timeout: 60000 }));
         const I = got.ids || {};
@@ -12784,6 +12942,17 @@ console.log('\nthe Supervisor panel');
           ok('the lead hears of a row waiting on the build with nothing watching for it after 30 minutes stopped, again after 1, 2 and 4 hours, the last saying so, and no more; '
             + 'not of a row waiting on the user, one with an alarm set, or one the supervisor only observes; of one stopped 10 minutes only once it has been stopped 30; and the record goes once the row is done');
         } else bad(`unwatched waits: ${JSON.stringify(got)}`);
+        const of = (l, id) => (l || []).filter((x) => x.includes(`(${id})`));
+        const w = got.watched || {}, d = got.dropped || {};
+        if (!got.error && of(w.lines, I.S7).length === 0 && !(w.told || []).includes(I.S7)
+            && of(w.lines, I.S8).length === 1 && / has been idle for \d+ /.test(of(w.lines, I.S8)[0]) && (w.told || []).includes(I.S8)
+            && of(d.lines, I.S8).length === 0 && !(d.told || []).includes(I.S8)
+            && of(got.restart, I.S8).length === 1 && / has been idle for /.test(of(got.restart, I.S8)[0])
+            && of(got.turnBetween, I.S8).length === 0
+            && of(got.afterTurn, I.S8).length === 1 && / is still idle, /.test(of(got.afterTurn, I.S8)[0]) && /you were told \d+ hours? ago\./.test(of(got.afterTurn, I.S8)[0])) {
+          ok('a row whose conversation has background work watching for it is not told of, and its record goes once such work starts, so the next notice is a first one; '
+            + 'a turn the conversation runs on its own holds the next reminder back until it has been stopped 30 minutes again, still counted from the first notice');
+        } else bad(`unwatched waits with background work and a turn in between: ${JSON.stringify({ watched: got.watched, dropped: got.dropped, restart: got.restart, turnBetween: got.turnBetween, afterTurn: got.afterTurn })}`);
       }
 
       /* Two notices to a conversation's lead: it has stopped for STALL_MS with rows in progress and nothing to wait for, and
@@ -14087,6 +14256,11 @@ console.log('\nthe Supervisor panel');
       if (replacing.code === 0 && replacing.out.includes('Your earlier message to it, kept unsent until its panel answered, is dropped, since this one came after it: "Please run the slow tests".')) {
         ok('when a message replaces an earlier one the window had kept unsent, steward-relay.py says the earlier one is dropped');
       } else bad(`steward-relay.py for a message that replaces a kept one: ${JSON.stringify(replacing)}`);
+      const ocRename = parsed(answering('submitted', ['--rename', O(1)]));
+      if (ocRename.code === 0 && ocRename.out.trim() === 'Renamed.' && ocRename.req && ocRename.req.action === 'rename' && ocRename.req.to === O(1)
+          && ocRename.req.source === 'opencode-plus' && ocRename.req.text === 'Use the new grammar.') {
+        ok('steward-relay.py takes --rename with an OpenCode key, names the conversation\'s source in the request, and says it was renamed');
+      } else bad(`steward-relay.py --rename with an OpenCode key: ${JSON.stringify(ocRename)}`);
 
       /* steward.py and steward-peek.py. */
       const odata = path.join(root, 'oc-data');
@@ -15304,6 +15478,12 @@ console.log('\nthe workflow in a real VS Code window');
     expect(/^\s+env:\s*\n\s+CLAUDE_CODE_PLUS_UI_SHARD: \$\{\{ matrix\.shard \}\}\s*\n\s+CLAUDE_CODE_PLUS_UI_STEPS_RE: \$\{\{ inputs\.steps != 'suite' && inputs\.steps \|\| '' \}\}\s*\n\s+CLAUDE_CODE_PLUS_UI_CLAUDE_CODE: \$\{\{ needs\.plan\.outputs\.claudeCode \}\}\s*$/m.test(ui)
       && /matrix: \$\{\{ fromJSON\(needs\.plan\.outputs\.matrix\) \}\}/.test(ui),
     'and each job is given its part, the pattern (left empty for suite) and the Claude Code build to install');
+    const newLookSetting = "...(process.env.CLAUDE_CODE_PLUS_UI_NEW_LOOK === '1' ? { 'claudeCode.newLook': true } : {}),";
+    const readVs = (rel) => { try { return fs.readFileSync(path.join(__dirname, 'vscode', rel), 'utf8'); } catch (_) { return ''; } };
+    expect(/^ {6}look:\n {8}description: [^\n]+\n {8}type: choice\n {8}options: \[old, new\]\n {8}default: old$/m.test(ui)
+      && /^\s+CLAUDE_CODE_PLUS_UI_NEW_LOOK: \$\{\{ inputs\.look == 'new' && '1' \|\| '' \}\}\s*$/m.test(ui)
+      && readVs('run.js').includes(newLookSetting) && readVs(path.join('lib', 'demo.js')).includes(newLookSetting),
+    'a run by hand can ask for Claude Code\'s new look, which the window test and the look demo put in the test window\'s settings as claudeCode.newLook');
     /* What a run by hand installs unless told otherwise: the pinned Agent Plus commit and the newest Claude Code in
        supported-versions.json. The daily run takes the newest of each instead. */
     const pinned = (() => { try { return fs.readFileSync(path.join(__dirname, 'vscode', 'agent-plus-commit'), 'utf8').trim(); } catch (_) { return ''; } })();
@@ -16798,10 +16978,10 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
       const T = 'Find where the retry del…', E = ' \u{1F4E9}';
       const got = dr.error ? [dr.error] : [
         titleOf(src, T + E, [T], [], T), titleOf(dr.out, T + E, [T], [], T),
-        titleOf(dr.out, T + E, [T + E, T], [T], T), titleOf(dr.out, 'Other', ['Other'], [], 'Other')];
-      eqWait(got, [T + ' ', T, T + ' ', 'Other'],
+        titleOf(dr.out, T + E, [T + E, T], [T], T), titleOf(dr.out, 'Other', ['Other'], [], 'Other'), titleOf(dr.out, 'Other', ['Other'], [T + E], T)];
+      eqWait(got, [T + ' ', T, T + ' ', 'Other', T + ' '],
         'a tab whose title this extension marked keeps its plain title when Claude Code renames it while VS Code still lists the old one, '
-        + 'and a title that another tab does show is still made distinct');
+        + 'and a title that another tab does show, or another panel shows with this extension\'s marks, is still made distinct');
     }
     const rec = host.EDITS.find((e) => e.name === 'tab record at start');
     const src = 'class V{constructor(X){this.sessionPanels=new Map([["p",{visible:true}],["h",{visible:false}]]);this.liveElsewhereSessions=[];'
@@ -17166,6 +17346,8 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
       eqWait([relay.lastUserAt(notice) === Date.parse(JSON.parse(fs.readFileSync(notice, 'utf8').split('\n')[0]).timestamp), cache(tf), cache(tf), cache(''),
         cache(path.join(dir, 'missing.jsonl'))], [true, false, false, true, true],
       'a notice of this extension typed into a panel is not the user\'s last message either, and the cached answer follows the file');
+      fs.appendFileSync(tf, typed('And check the staging config too.') + '\n');
+      eqWait(cache(tf), true, 'once the user writes during that turn, the cached answer is read again from the file');
     } catch (e) { bad(`whether the user started a turn threw: ${(e && e.stack) || e}`); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
 
@@ -17253,6 +17435,13 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
         eqWait([quietAt, same], [[Date.parse(at(1)), Date.parse(at(1)), Date.parse(at(11)), Date.parse(at(11)), 0, 0], true],
           'turns that end with a quiet reply leave the last reply time, for the source and for the session list, at the reply before them, '
           + 'tool calls in those turns included; the page and the extension test replies with the same pattern');
+        /* A quiet turn whose tool result alone is longer than the tail the session list reads first. */
+        write([said(0, 'go'), reply(1, { type: 'text', text: 'Done.' }), said(2, 'A notice'), reply(3, { type: 'tool_use', id: 'toolu_big', name: 'Bash', input: {} }),
+          said(4, [{ type: 'tool_result', tool_use_id: 'toolu_big', content: 'x'.repeat(300 * 1024) }]), reply(5, { type: 'text', text: '-' })]);
+        const farBack = list.summarize(qf).lastReplyAt;
+        if (farBack === Date.parse(at(1))) {
+          ok('when the tail the session list reads holds only a quiet turn, it reads further back for the reply before it');
+        } else bad(`the session list's last reply behind a long quiet turn: ${farBack}, want ${Date.parse(at(1))}`);
       } finally { fs.rmSync(rdir, { recursive: true, force: true }); }
     }
     {
@@ -18201,6 +18390,13 @@ console.log('\nthe model kept for each conversation');
     try { store.forget(S1); store.forget('nope'); } catch (e) { threw = e; }
     same([fs.existsSync(mm.fileOf(dir, S1)), threw], [false, null], 'a deleted conversation takes its file with it, and forgetting one with no file is quiet');
   } catch (e) { bad(`the kept models module threw: ${(e && e.stack) || e}`); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  {
+    const extM = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
+    const forgets = /forget: \(id\) => \{[\s\S]{0,400}?keptFigures\.forget\(id\);\s*keptModels\.forget\(id\);/.test(extM);
+    const gate = extM.includes("const modelsHere = () => !removed() && !uninstalling() && cfg().get(MODEL_SETTING, true) === true;")
+      && /modelMemory\.create\(\{[\s\S]{0,200}?on: modelsHere,/.test(extM);
+    same([forgets, gate], [true, true], 'deleting a conversation from the session list deletes the model kept for it, and nothing is kept while the extension is removed or being uninstalled');
+  }
 
   // The host's pick, in both of its shapes.
   try {
@@ -18658,6 +18854,12 @@ let supervisorSends = Promise.resolve();
     (t, p) => ({ t, p }), (t, p) => ({ t, p }), { userMessage: 'um', slashCommandMessage: 'sc' }, null, 'fold', (x) => x, { text: '/review' }, 0, true);
   const slashFolds = slashPatched.error ? null : [runSlash({ __cceFoldPx: () => 156 }).p.children[1].p.maxHeight, runSlash({}).p.children[1].p.maxHeight];
   (JSON.stringify(slashFolds) === JSON.stringify([156, 60]) ? ok : (d) => bad(d + ': ' + (slashPatched.error || JSON.stringify(slashFolds))))('a message typed as a slash command is folded at the page\'s height too, and at the panel\'s 60px without the page');
+  /* Both edits also tell the fold whether the page's height decides it, which the new look's fold reads (cceFold). */
+  const foldOwn = (own) => ({ __cceSupHead: (b, h) => h('div', { b }), __cceSupBody: (b) => b, __cceFoldPx: () => 156, __cceFoldOwn: () => own });
+  const cceFolds = patched.error || slashPatched.error ? null : [runLine(foldOwn(true)).p.children[2].p.cceFold, runLine(foldOwn(false)).p.children[2].p.cceFold,
+    runLine({}).p.children[2].p.cceFold, runSlash(foldOwn(true)).p.children[1].p.cceFold, runSlash({}).p.children[1].p.cceFold];
+  (JSON.stringify(cceFolds) === JSON.stringify([true, false, false, true, false]) ? ok : (d) => bad(d + ': ' + (patched.error || slashPatched.error || JSON.stringify(cceFolds))))(
+    'a message of the user\'s and a slash command tell their fold to use the page\'s height while the page says so, and not without the page');
 
   /* Claude Code's new look folds a message once it is taller than four and a half lines, whatever height it is given.
      With the page's height (cceFold) it folds only when it is taller than that height, in the two shapes the fold has
@@ -19490,6 +19692,20 @@ const repo = path.join(__dirname, '..');
       'a rename goes out without marks, and the agent\'s refusal comes back as one; an empty title is refused; delete answers what it did; an unknown action is refused');
     eq(calls.filter((c) => c[0] !== 'unread'), [['open', S(1), 'sidebar'], ['open', S(3), 'sidebar'], ['create', 'tab'], ['rename', S(1), 'New name'], ['rename', S(2), 'New name']],
       'only the actions with conversation ids reach the agent, at the place asked for');
+    {
+      const hows = [], saw = [];
+      const who = csl.create(Object.assign({}, deps, { rename: async (id, title, how) => { hows.push([id, title, how]); return { outcome: 'submitted' }; },
+        sawTitle: (id, sum) => saw.push([id, sum ? [sum.custom, sum.ai, sum.firstPrompt].every((x) => typeof x === 'string') : false]) }));
+      await who.runSessionAction('rename', [S(1)], { title: 'X', by: 'supervisor', steward: S(9) });
+      await who.runSessionAction('rename', [S(1)], { title: 'Y', by: 'other', steward: S(9) });
+      await who.runSessionAction('rename', [S(1)], { title: 'Z' });
+      await who.listSessions({ folders: [folder] });
+      const firstRead = saw.length;
+      await who.listSessions({ folders: [folder] });
+      eq([hows, saw.some((x) => x[0] === S(1) && x[1] === true), saw.length - firstRead],
+        [[[S(1), 'X', { by: 'supervisor', steward: S(9) }], [S(1), 'Y', { by: 'user', steward: '' }], [S(1), 'Z', { by: 'user', steward: '' }]], true, 0],
+        'a rename says it is the user\'s unless Agent Plus says a supervisor asks, with that supervisor; each transcript read hands its titles and first message to the title record, and one unchanged is not read again');
+    }
     const failing = csl.create(Object.assign({}, deps, { remove: async () => { throw new Error('disk'); }, describe: async () => { throw new Error('disk'); } }));
     eq([(await failing.runSessionAction('delete', [S(1)])).results, await failing.describeDeletion([S(1)]), await list.describeDeletion([S(1)])],
       [[{ sessionId: S(1), outcome: 'failed', reason: 'disk' }], [], [{ sessionId: S(1), what: '1 transcript (2 KB)' }]],

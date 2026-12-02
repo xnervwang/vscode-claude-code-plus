@@ -1708,6 +1708,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         return x && x.label.endsWith(ENVELOPE) && d && d.running === 0 && d.waiting === 0 && { label: x.label, dots: d };
       }, 30000, 500);
       check(!!unread, 'once the reply lands with the tab in the background, the dot goes and the tab\'s title ends in an envelope', await claudeTabs());
+      /* From 2.1.333 Claude Code makes a tab's title distinct from the other tabs' as VS Code lists them, which may still
+         hold the title with this extension's envelope; compared without the marks, the title gets no space after it. */
+      check(!!unread && unread.label === t.label + ENVELOPE && t.label === t.label.trimEnd(), 'and the title before the envelope is the tab\'s own, with no space added to it',
+        { before: t.label, now: unread && unread.label });
       /* Agent Plus marks the reply unread once it has seen the turn end. The window with the focus shows the
          conversation, behind another editor, so Agent Plus shows no notice of it there; an Agent Plus without
          'waitingFor' does. The toast moves to the notification list after a while, so the list is read when no toast is found. */
@@ -1733,6 +1737,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       await page.bringToFront().catch(() => {});
       const read = await until(async () => { const d = await dotsOn(t.label); return d && d.running === 0 && !(await claudeTabs()).some((y) => y.label.endsWith(ENVELOPE)) && d; }, 20000, 500);
       check(!!read, 'and bringing the tab to the front clears it', { dots: await dotsOn(t.label), windowFocused: await call('return vscode.window.state.focused;') });
+      const plainAgain = await until(async () => (await claudeTabs()).find((y) => y.label === t.label), 10000, 500);
+      check(!!plainAgain, 'and the tab\'s title is again exactly what it was', { before: t.label, tabs: await claudeTabs() });
       check(!!await until(() => !(attentionOf(tab0.id) || {}).unseen, 20000, 300), 'and Agent Plus no longer marks its reply unread', attentionOf(tab0.id));
       /* A notice is never taken back; these would otherwise lie over the panel's buttons. */
       await exec('notifications.clearAll');
@@ -1782,6 +1788,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         await page.bringToFront().catch(() => {});
         const landed = await until(async () => { const n = await hushed(); return n > hushedBefore && n; }, 20000, 500);
         check(!!landed, 'the turn ended with a quiet reply, which the page hides once the tab is in front', { before: hushedBefore, now: await hushed() });
+        check(!!quietTab && quietTab.label === t.label, 'and a second time behind another editor leaves the tab\'s title as it was', { before: t.label, now: quietTab && quietTab.label });
         await exec('notifications.clearAll');
       }
 
@@ -2255,6 +2262,31 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         return Date.now() - started > 45000 && status() === 'idle' && d && d.running === 0 && d.waiting === 0 && d;
       }, 120000, 1000);
       check(!!cleared, 'once the command has ended and the conversation has answered its notice, the dot goes', Object.assign(seen(), { dots: await dotsOn(t.label) }));
+      /* Claude Code starts that last turn with a message of its own, which it draws no row for; the reply's duration
+         runs from that message (src/page/99-sweep.js), not from the message typed 40 s before it. */
+      const noticeReply = () => {
+        let recs = [];
+        try { recs = fs.readFileSync(transcriptOf(tab0), 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch (_) { return {}; } }); } catch (_) { return null; }
+        const at = recs.map((r) => r.type === 'user' && ((r.origin && r.origin.kind === 'task-notification') || JSON.stringify(r.message || '').includes('<task-notification'))).lastIndexOf(true);
+        const reply = at < 0 ? null : recs.slice(at + 1).find((r) => r.type === 'assistant' && r.message && Array.isArray(r.message.content)
+          && r.message.content.some((b) => b.type === 'text' && b.text.trim()));
+        return reply && { from: Date.parse(recs[at].timestamp), at: Date.parse(reply.timestamp), origin: recs[at].origin && recs[at].origin.kind };
+      };
+      const told = await until(noticeReply, 15000, 500);
+      const tookMs = (ms) => {
+        const s = Math.round(ms / 1000); if (s < 60) return `${s}s`;
+        const mi = Math.floor(s / 60); return mi < 60 ? `${mi}m${s % 60 ? `${s % 60}s` : ''}` : `${Math.floor(mi / 60)}h${mi % 60}m`;
+      };
+      const wantTook = told && told.at > told.from ? tookMs(told.at - told.from) : '';
+      const replyStamp = () => (told ? conv.evaluate((at) => {
+        const fmt = (ms) => { const d = new Date(ms), p = (n) => String(n).padStart(2, '0'); return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
+        return [...document.querySelectorAll('[data-testid="assistant-message"] [data-cce-ts]')].map((e) => e.getAttribute('data-cce-ts').replace(/\u2060/g, ''))
+          .find((x) => x.includes(fmt(at))) || null;
+      }, told.at).catch(() => null) : null);
+      const timedFrom = (x) => !!x && (wantTook ? new RegExp(`\\s${wantTook}(\\s|$)`).test(x) : !/\s\d+(h\d+m|m(\d+s)?|s)(\s|$)/.test(x.replace(/^\S+/, '')));
+      const fromNotice = told && await until(async () => { const x = await replyStamp(); return timedFrom(x) && x; }, 20000, 500);
+      check(!!fromNotice, 'the reply to Claude Code\'s notice that the command ended is timed from that notice, not from the message typed before it',
+        { told, want: wantTook, shown: await replyStamp() });
       const greyFrom = Date.now();
       const grey = await until(async () => { const f = await footer(); return (!f || (f.dot !== 'running' && f.colour !== GREEN && !/\btasks?\b/.test(f.label))) && { f }; }, 30000, 1000);
       check(!!grey, 'and the agents button counts no task, its dot not green', { drawn: await footer(), now: await footerNow(), after: Date.now() - greyFrom });
@@ -3007,6 +3039,36 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         check(!!await until(() => !(attentionOf(tab0.id) || {}).unseen, 20000, 300), 'and once the tab is in front, Agent Plus clears the reply\'s unread mark', attentionOf(tab0.id));
         await setNotify('finished', null);
 
+        /* A turn that a notice of this extension starts through the conversation's inbox, as the one about a detached
+           command that ended does, is not the user's: its reply is left unread, and the window tells Agent Plus
+           lastTurnByUser false (src/relay.js lastTurnByUser), which Agent Plus writes beside the conversation in its
+           attention file and does not announce. Native Windows has no inbox to post to. */
+        if (process.platform !== 'win32') {
+          const items = (id) => {
+            const dir = path.join(profile.home, '.agent-work-plan', 'attention');
+            let names = [];
+            try { names = fs.readdirSync(dir).filter((n) => n.endsWith('.json')); } catch (_) { return []; }
+            return names.map((n) => { try { return (JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8')).items || []).find((x) => x.sessionId === id); } catch (_) { return null; } }).filter(Boolean);
+          };
+          const inbox = (liveRecords().find((r) => r.sessionId === tab0.id && typeof r.messagingSocketPath === 'string') || {}).messagingSocketPath;
+          const noticeTurns = model.turns();
+          model.hold();
+          let posted = false;
+          try {
+            await hide();
+            posted = !!inbox && await require('../../src/stewards').post(inbox, 'Claude Code Plus notice, not a message from the user: a test of a turn this extension starts. Nothing is needed.');
+            if (posted) await until(() => model.turns() > noticeTurns, 30000, 300);
+          } finally { model.release(); }
+          const notTheUsers = posted && await until(() => { const a = attentionOf(tab0.id), it = items(tab0.id).find((x) => x.lastTurnByUser === false);
+            return a && a.activity === 'stopped' && a.unseen && it && { a, it }; }, SEEN_MS, 300);
+          const announced = notTheUsers ? await noticesWithin(tab0, 'finished') : null;
+          check(!!notTheUsers && !announced.length,
+            'a reply to a turn this extension\'s notice started stays unread, and Agent Plus is told the user did not start that turn, so it does not announce it',
+            { inbox: !!inbox, posted, agentPlus: attentionOf(tab0.id), items: items(tab0.id), notices: announced });
+          await show();
+          await until(() => !(attentionOf(tab0.id) || {}).unseen, 20000, 300);
+        }
+
         /* A choice box with the tab in front of the focused window: the dot turns red, and Agent Plus shows no notice
            but counts the conversation once. */
         const before = model.seen.length;
@@ -3369,6 +3431,34 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       }, IMAGE_WEB);
       check(!!web && web.link && !web.img, 'an image at a web address is shown as a link and not fetched', web);
       await shot('reply-images');
+
+      /* An image whose file is not there yet says so. Once the file is there, the page asks for it again when its panel
+         comes back into view (src/page/94-reply-images.js), here after another editor covered the tab. */
+      const late = path.join(profile.home, '.claude', 'scratch', folderName(profile.folder), tab0.id, 'late.png');
+      try { fs.rmSync(late, { force: true }); } catch (_) { /* not there */ }
+      const lastReply = () => conv.evaluate((alt) => {
+        const m = [...document.querySelectorAll('[data-testid="assistant-message"]')].pop();
+        if (!m) return null;
+        const img = [...m.querySelectorAll('img')].find((x) => x.getAttribute('alt') === alt);
+        return { text: m.innerText.slice(-300), width: img && img.complete ? img.naturalWidth : 0 };
+      }, IMAGE_ALT).catch(() => null);
+      const lateFrom = model.seen.length;
+      await conv.locator('[contenteditable][role="textbox"]').first().click();
+      await page.keyboard.type(`Please show me the picture at ${late.replace(/\\/g, '/')}`);
+      await page.keyboard.press('Enter');
+      const lateAsked = await until(() => model.seen.slice(lateFrom).find((x) => x.picture), 30000, 300);
+      const missing = lateAsked && await until(async () => { const r = await lastReply(); return r && /There is no such file\./.test(r.text) && r; }, 30000, 500);
+      check(!!missing, 'an image whose file is not there says so', await lastReply());
+      fs.writeFileSync(late, Buffer.from(SQUARE_PNG, 'base64'));
+      const tab = (await claudeTabs()).find((x) => titled(x.label.replace(ENVELOPE, ''), tab0.title));
+      if (!tab) throw new Error('the conversation\'s tab is gone');
+      await openNotes(tab.column);
+      const covered = await until(async () => { const x = (await claudeTabs()).find((y) => y.label === tab.label); return x && !x.active; }, 5000, 200);
+      await sleep(1500);
+      await page.locator('.tabs-container .tab').filter({ hasText: tab.label.slice(0, 16) }).first().click();
+      const shownAgain = missing && await until(async () => { const r = await lastReply(); return r && r.width === 8 && r; }, 20000, 500);
+      check(!!covered && !!shownAgain, 'once the file is there and the tab has been behind another editor, the image is asked for again and drawn when the tab is back in front',
+        { covered, reply: await lastReply() });
     });
 
     /* CronCreate keeps a durable scheduled prompt in a file in the project's own folder. The Agents button counts it
@@ -3680,6 +3770,11 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         await page.keyboard.type(title);
         await page.keyboard.press('Enter');
       };
+      /* Who gave each conversation its title (src/title-record.js), in the file beside its plan. */
+      const titleRecord = (t) => { try { return JSON.parse(fs.readFileSync(path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras', t.id.toLowerCase() + '.title.json'), 'utf8')); } catch (_) { return null; } };
+      const seenFirst = await until(() => { const r = titleRecord(shut); return r && r.title === shut.title && r; }, 15000, 300);
+      check(!!seenFirst && seenFirst.by === (customTitles(shut).length ? 'user' : 'extension'),
+        'the title the list shows a conversation with is recorded, as the user\'s only when it is a title the user gave', { record: titleRecord(shut), custom: customTitles(shut) });
       const SHUT_TITLE = 'Release checklist sorted by owner';
       await renameRow(shut, SHUT_TITLE);
       const written = await until(() => customTitles(shut).includes(SHUT_TITLE), 15000, 300);
@@ -3687,6 +3782,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       check(!!relisted && !(await claudeTabs()).some((x) => titled(x.label, shut.title) || titled(x.label, SHUT_TITLE)) && !liveRecords().some((d) => d.sessionId === shut.id),
         'Rename in Agent Plus\'s list writes the new title into the transcript of a conversation no process has open, as Claude Code\'s own rename does, and its row shows it, with nothing opened',
         { titles: customTitles(shut), rows: await slRowsOf(shut.id), tabs: await claudeTabs() });
+      const byUser = await until(() => { const r = titleRecord(shut); return r && r.title === SHUT_TITLE && r; }, 10000, 300);
+      check(!!byUser && byUser.by === 'user' && byUser.steward === '', 'and the new title is recorded as the user\'s', titleRecord(shut));
 
       const SHOWN_TITLE = 'Cold start of the worker measured';
       const shownTab = async () => (await claudeTabs()).find((x) => titled(x.label, shown.title) || titled(x.label, SHOWN_TITLE));
@@ -3769,6 +3866,22 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const wide = await ask(shown, WIDE);
       check(!!shutRecord && shutRecord.by === 'self' && shutRecord.title === SHUT_TITLE && /^Not renamed: .*45 wide/.test(wide) && !customTitles(shown).includes(WIDE),
         'its title is recorded as its own, and a title wider than 32 is refused rather than cut', { record: shutRecord, said: wide });
+      /* A second rename the same day, written as a request the way retitle.py writes one but without its own check of
+         the record: the window refuses it by the record it keeps (src/retitle.js). */
+      {
+        const AGAIN = 'Export lock found';
+        const key = 'secondrename01';
+        fakeHome.appendToolCall(transcriptOf(shut), { sessionId: shut.id, cwd: profile.folder, uuid: `${shut.id.slice(0, 24)}000000000990`, toolId: 'toolu_retitle_990',
+          command: `python3 ${script} <<'EOF'\n${AGAIN}\nEOF`, description: 'Give this conversation a title' });
+        const folder = path.join(dataDir, 'retitle');
+        fs.mkdirSync(folder, { recursive: true });
+        fs.writeFileSync(path.join(folder, `${key}.tmp`), JSON.stringify({ format: 1, key, agent: 'Claude Code', sessionId: shut.id, title: AGAIN, at: Date.now(), via: 'command' }));
+        fs.renameSync(path.join(folder, `${key}.tmp`), path.join(folder, `${key}.json`));
+        const answer = await until(() => { try { return JSON.parse(fs.readFileSync(path.join(folder, `${key}.result.json`), 'utf8')); } catch (_) { return null; } }, 20000, 300);
+        check(!!answer && answer.outcome === 'refused' && /at most once a day/.test(answer.reason || '') && !customTitles(shut).includes(AGAIN),
+          'a second rename the same day that reaches the window without the script\'s own check is refused by the window, and the title stays', { answer, titles: customTitles(shut) });
+        try { fs.rmSync(path.join(folder, `${key}.result.json`), { force: true }); } catch (_) { /* read and removed */ }
+      }
 
       const SHOWN_TITLE = 'Open tickets per team';
       const shownTab = async () => (await claudeTabs()).find((x) => titled(x.label, shown.title) || titled(x.label, SHOWN_TITLE));
@@ -4607,6 +4720,15 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           check(!!record && record.by === 'supervisor' && record.steward === front.id && record.title === title
             && /^Not done: .*once a day/.test(again),
           'the title is recorded as the supervisor\'s, and its second rename the same day is refused', { record, again });
+          /* The window holds a rename to that record too, as it would one from a script that does not check it. */
+          if (/^Renamed\./.test(renamed)) {
+            const twice = 'Renamed twice in a day';
+            const direct = await sv.request({ id: front.id, folder: profile.folder }, { action: 'rename', to: target.id, text: twice, term: (sv.leadOf(target.id) || {}).term },
+              { args: ['--rename', target.id], input: twice });
+            check(!!direct && direct.outcome === 'refused' && /at most once a day/.test(direct.reason || '')
+              && fs.readFileSync(transcriptOf(target), 'utf8').indexOf(`"customTitle":"${twice}"`) < 0,
+            'a second rename the same day that reaches the window without the script\'s own check is refused by the window as well', direct);
+          }
           const suggested = /^Renamed\./.test(renamed) ? await act(['--suggest-title', target.id], 'Supervisor test title\nIt names the work better') : '';
           check(/is recorded as a suggestion for /.test(suggested) && fs.readFileSync(transcriptOf(target), 'utf8').indexOf('"customTitle":"Supervisor test title"') < 0,
             'a title the supervisor may not give yet is only recorded as a suggestion to put to the user', { suggested });
@@ -5712,6 +5834,17 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         check(!!back && asked2 === asked1, 'closed and opened again, the conversation is shown with the model picked in it, and its next turn asks for that model',
           { shown: (await inSession(f, 'shown')), asked1, asked2 });
         await shot('model-kept-after-reopen');
+
+        /* A reload gives the conversation a new page, which asks for its model again. */
+        await reloadAndWait(tab0);
+        f = await conversation(tab0, 60000);
+        if (!f) throw new Error('the conversation did not draw after the reload');
+        if (!await until(async () => { const s = await inSession(f, 'shown'); return !!(s && s.started); }, 30000, 300)) note('after the reload the conversation\'s Claude process had not started 30 s on');
+        const reloaded = await until(async () => { const s = await inSession(f, 'shown'); return s && s.shown === pick && s; }, 30000, 300);
+        const asked4 = await asksFor(f, tab0, 'which model answers after a reload');
+        check(!!reloaded && asked4 === asked1 && kept(tab0.id) === pick,
+          'after a reload the conversation is shown with the model picked in it, its next turn asks for that model, and the model kept for it is unchanged',
+          { shown: await inSession(f, 'shown'), asked1, asked4, kept: kept(tab0.id) });
 
         const g = await open(other);
         const asked3 = await asksFor(g, other, 'which model answers in the other conversation');
@@ -8386,6 +8519,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           check(!!job, 'with every window still on the replaced build, the conversation in front of A starts a claude --bg session',
             { frame: !!f, asks: model.seen.slice(from).map((x) => (x.ask || '').slice(0, 120)) });
           if (job) {
+            /* The agents button counts background sessions from the live stylesheet, which a window of a replaced build
+               keeps writing while no window runs the installed build. */
+            const counted = await until(async () => { const b = await footer(f).catch(() => null); return b && /\b1 bg\b/.test(b.label) && b; }, 60000, 1000);
+            check(!!counted, 'and the agents button of its tab counts that session', { button: await footer(f).catch(() => null) });
             const notice = /notice, not a message from the user: news of a `claude --bg` session this conversation started/;
             const told = await until(() => model.seen.slice(from).some((x) => notice.test(x.ask || '')), started + SECONDS * 1000 - Date.now() + 90000, 1000);
             check(!!told, 'and once it has finished, the conversation is told, which starts a turn, with no window reloaded',
@@ -8658,7 +8795,12 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const reg = await call(`const ap = vscode.extensions.getExtension('xnervwang.agent-plus').exports.agentPlus;
         const r = ap.registerSource({ protocol: 1, id: 'opencode-plus', label: 'OpenCode Agent Plus', onDidChangeConversations: () => ({ dispose() {} }),
           listConversations: async () => [{ sessionId: arg.sid, title: 'Port the parser', cwd: arg.plans, state: 'working', activity: 'working', running: true, lastActiveAt: Date.now() }],
-          planPath: (id) => arg.plans + arg.sep + id + '.json' });
+          planPath: (id) => arg.plans + arg.sep + id + '.json',
+          sessionActions: { rename: true },
+          runSessionAction: async (action, ids, args) => {
+            globalThis.__cceTestOcCalls = (globalThis.__cceTestOcCalls || []).concat([[action, ids, args]]);
+            return { results: ids.map((sessionId) => ({ sessionId, outcome: 'done', reason: '' })) };
+          } });
         globalThis.__cceTestOpenCode = r.registration;
         return { accepted: r.accepted, code: r.code, features: ap.features };`, { sid: SID, plans, sep: path.sep });
       check(!!reg && reg.accepted && ['allConversations', 'deliver', 'planPathOf'].every((f) => (reg.features || []).includes(f)),
@@ -8690,10 +8832,18 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           }, 10000, 300);
           check(!!t && t.version === 4 && t.stewards[front.id].paths && t.stewards[front.id].paths[KEY] === planFile && !!t.leads && !!t.leads[KEY] && t.leads[KEY].lead === front.id,
             'once ticked, it is managed and led by the conversation in front, and the version 4 table records the plan path Agent Plus gives', t);
+          /* A rename of another agent's conversation goes through Agent Plus to that agent (src/steward-core.js renameIn). */
+          if (t) {
+            const ocRenamed = await sv.run({ id: front.id, folder: profile.folder }, ['--rename', KEY], 'Parser port');
+            const ocCalls = await call('return globalThis.__cceTestOcCalls || [];');
+            check(/^Renamed\./.test(ocRenamed) && ocCalls.length === 1 && ocCalls[0][0] === 'rename' && ocCalls[0][1][0] === SID && ocCalls[0][2].title === 'Parser port'
+              && ocCalls[0][2].by === 'supervisor' && ocCalls[0][2].steward === front.id,
+            'the supervisor that leads it renames it, and Agent Plus hands the title to its agent, saying that a supervisor asks', { ocRenamed, ocCalls });
+          }
           await frame.locator(`input[data-id="${KEY}"]`).first().click();
         } else note('the conversation in front has All on, so the OpenCode Agent Plus conversation was not ticked by hand');
       } finally {
-        await call('if (globalThis.__cceTestOpenCode) globalThis.__cceTestOpenCode.dispose(); delete globalThis.__cceTestOpenCode; return true;').catch(() => {});
+        await call('if (globalThis.__cceTestOpenCode) globalThis.__cceTestOpenCode.dispose(); delete globalThis.__cceTestOpenCode; delete globalThis.__cceTestOcCalls; return true;').catch(() => {});
       }
     });
 
