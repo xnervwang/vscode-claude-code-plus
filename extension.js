@@ -472,8 +472,11 @@ function start(context, log, renamed, handing = false) {
   /* Panels restored with the window can start, and ask, before this extension is running to answer; they are told once
      the first write is done. */
   let revsToldOnce = false;
+  /* Written by a replaced window too, as long as keepsWork allows: until a window runs the installed build, nobody else
+     writes it, and the agent map would keep the background sessions, scheduled prompts and detached commands of the
+     moment of the install. A window of the installed build that writes it first is not overwritten (writeLive). */
   const writeLiveNow = () => {
-    if (removed() || uninstalling() || replaced()) { revWatch.watch([]); return; }
+    if (!keepsWork()) { revWatch.watch([]); return; }
     liveAfterScan = false;
     try {
       const opts = options();
@@ -493,13 +496,13 @@ function start(context, log, renamed, handing = false) {
   /* Where each reply's effort changed, for the conversation in front of the reader, written beside the panel for it to
      read (src/efforts.js). Not read at all when the model is switched off, since the effort is shown with it. */
   const scanEffort = (opts) => {
-    if (removed() || !enabled() || uninstalling() || replaced() || switchedOff().includes('modelName')) return;
+    if (!enabled() || !keepsWork() || switchedOff().includes('modelName')) return;
     const id = activeChat();
     if (!id) return;
     efforts.scan(id, opts || {})
       .then((r) => {
-        // Asked again: the scan may have finished after Remove, or once this window no longer runs the installed build.
-        if (!r || !r.css || removed() || uninstalling() || replaced()) return;
+        // Asked again: the scan may have finished after Remove, or once a window runs the installed build.
+        if (!r || !r.css || !keepsWork()) return;
         for (const dir of installs(webview)) webview.writeEffort(dir, id, r.css);
       })
       .catch((e) => log.appendLine('reply efforts: ' + e.message));
@@ -527,8 +530,9 @@ function start(context, log, renamed, handing = false) {
   let panelShowsImages = false;
   async function sync({ interactive = false } = {}) {
     if (replaced()) {
-      log.appendLine('sync: this window runs a build that has since been installed again; leaving the files to the windows running it');
+      log.appendLine('sync: this window runs a build that has since been installed again; leaving the patch to the windows running it');
       if (interactive) offerReload('This window is running an earlier build of Claude Code Plus than the one now installed. Reload the window to run it.');
+      writeLiveNow();
       return;
     }
     const patched = [], restored = [], problems = [], notSupported = new Set();
@@ -1574,7 +1578,7 @@ function start(context, log, renamed, handing = false) {
   const watchEffort = () => {
     const id = activeChat();
     if (id !== effortWatch.id) unwatchEffort();
-    if (!id || removed() || !enabled() || replaced() || switchedOff().includes('modelName')) { unwatchEffort(); return; }
+    if (!id || !enabled() || !keepsWork() || switchedOff().includes('modelName')) { unwatchEffort(); return; }
     const transcript = transcriptOf(id);
     if (!transcript) return;
     effortWatch.id = id;
@@ -2397,8 +2401,8 @@ function start(context, log, renamed, handing = false) {
 
   /*
    * A single 30-second timer has the next list of conversations run `claude agents` again and sweeps abandoned plans,
-   * and, while the additions are on and this window runs the installed build, re-checks the transcript, the live
-   * stylesheet and the log. Task files are written by another process, so nothing else would notice them change. Only the live settings are rewritten, and the page's revision moves only when their
+   * and, while the additions are on and this window keeps the shared files (keepsWork), re-checks the transcript, the
+   * live stylesheet and the log. Task files are written by another process, so nothing else would notice them change. Only the live settings are rewritten, and the page's revision moves only when their
    * content changes. While the additions are off the transcript is not watched.
    */
   const tick = setInterval(() => {
@@ -2407,8 +2411,11 @@ function start(context, log, renamed, handing = false) {
     decideReopen();
     sweepPlans().catch((e) => log.appendLine('orphan work plans: ' + e.message));
     recover();
-    if (removed() || !enabled() || uninstalling() || replaced()) {
-      if (replaced()) scanBackground();
+    /* A replaced window goes on as one of the installed build while keepsWork allows, since no other window writes the
+       shared files then; otherwise it only scans, for its own tabs' dots. */
+    const yields = replaced() && !keepsWork();
+    if (removed() || !enabled() || uninstalling() || yields) {
+      if (yields) scanBackground();
       unwatchEffort();
       return;
     }

@@ -5728,8 +5728,9 @@ console.log('\nan uninstall puts Claude Code back at once');
       ['a window that has not restarted yet restores rather than patching again',
         /const restoring = removed\(\) \|\| leaving;/.test(ext) && /if \(restoring\) \{\s*const r = adapter\.restore\(dir\);/.test(ext)],
       ['and writes no stylesheet back',
-        /const writeLiveNow = \(\) => \{\s*if \(removed\(\) \|\| uninstalling\(\) \|\| replaced\(\)\) \{ revWatch\.watch\(\[\]\); return; \}/.test(ext)
-        && /if \(removed\(\) \|\| !enabled\(\) \|\| uninstalling\(\) \|\| replaced\(\)\) \{\s*if \(replaced\(\)\) scanBackground\(\);\s*unwatchEffort\(\);\s*return;\s*\}/.test(ext)],
+        /const keepsWork = \(\) => !uninstalling\(\) && !removed\(\) && /.test(ext)
+        && /const writeLiveNow = \(\) => \{\s*if \(!keepsWork\(\)\) \{ revWatch\.watch\(\[\]\); return; \}/.test(ext)
+        && /if \(removed\(\) \|\| !enabled\(\) \|\| uninstalling\(\) \|\| yields\) \{\s*if \(yields\) scanBackground\(\);\s*unwatchEffort\(\);\s*return;\s*\}/.test(ext)],
       ['the uninstall hook restores through the same code, in the folders uninstallPlan gives',
         /removal\.uninstallPlan\(path\.dirname\(__dirname\), id\)/.test(un) && /removal\.restoreAll\(plan\.restore\)/.test(un)
         && !/adapter\.restore\(/.test(un) && !/roots\(/.test(un)],
@@ -7373,15 +7374,45 @@ console.log('\na window whose install was replaced by a rebuild of the same vers
   }
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
   const guarded = [
-    ['writing the live stylesheet', /const writeLiveNow = \(\) => \{\s*if \(removed\(\) \|\| uninstalling\(\) \|\| replaced\(\)\) \{ revWatch\.watch\(\[\]\); return; \}/],
-    ['patching or restoring', /async function sync\([^)]*\) \{\s*if \(replaced\(\)\) \{/],
-    ['the timed refresh', /if \(removed\(\) \|\| !enabled\(\) \|\| uninstalling\(\) \|\| replaced\(\)\) \{\s*if \(replaced\(\)\) scanBackground\(\);\s*unwatchEffort\(\);\s*return;\s*\}\s*scanBackground\(\);/],
-    ['the efforts beside the panel', /if \(!r \|\| !r\.css \|\| removed\(\) \|\| uninstalling\(\) \|\| replaced\(\)\) return;\s*for \(const dir of installs\(webview\)\) webview\.writeEffort/],
-    ['the record of background sessions, but by the rule of keepsWork', /const write = keepsWork\(\);\s*background\.scan\(id, \{ write \}\)\s*\.then\(\(r\) => \{ if \(r && r\.added && write\) writeLiveNow\(\); \}\)/],
+    ['patching or restoring, though the live stylesheet is still written then', /async function sync\([^)]*\) \{\s*if \(replaced\(\)\) \{[\s\S]{0,500}?writeLiveNow\(\);\s*return;\s*\}/],
+    ['writing the live stylesheet', /const writeLiveNow = \(\) => \{\s*if \(!keepsWork\(\)\) \{ revWatch\.watch\(\[\]\); return; \}/],
+    ['the timed refresh', /const yields = replaced\(\) && !keepsWork\(\);\s*if \(removed\(\) \|\| !enabled\(\) \|\| uninstalling\(\) \|\| yields\) \{\s*if \(yields\) scanBackground\(\);\s*unwatchEffort\(\);\s*return;\s*\}\s*scanBackground\(\);/],
+    ['the efforts beside the panel', /if \(!r \|\| !r\.css \|\| !keepsWork\(\)\) return;\s*for \(const dir of installs\(webview\)\) webview\.writeEffort/],
+    ['the record of background sessions', /const write = keepsWork\(\);\s*background\.scan\(id, \{ write \}\)\s*\.then\(\(r\) => \{ if \(r && r\.added && write\) writeLiveNow\(\); \}\)/],
   ];
   const missing = guarded.filter(([, re]) => !re.test(ext)).map(([what]) => what);
-  if (!missing.length) ok('a replaced window writes nothing shared: ' + guarded.map(([what]) => what).join(', '));
+  if (!missing.length) ok('a replaced window leaves the patch to the installed build and writes the other shared files by the rule of keepsWork: ' + guarded.map(([what]) => what).join(', '));
   else bad('not guarded against a replaced install: ' + missing.join(', '));
+}
+
+/* While no window runs the installed build, a window whose build an install has replaced keeps the live stylesheet
+   current, so the agent map follows the work that runs; once a window of the installed build is open it leaves the file
+   to that window. The window is made replaced by its install state (src/removal.js standing). */
+console.log('\nthe live stylesheet in a window whose build was replaced');
+{
+  const SID = 'dddddddd-1111-4222-8333-444444444444', JOB = '9a8b7c6d';
+  const DATA = '.claude/plugins/data/agent-work-plan-claude-code-extras/';
+  const WV = 'ext/anthropic.claude-code-2.1.999-linux-x64/webview/';
+  const cc = { packageJSON: { name: 'claude-code', version: '2.1.999' }, extensionPath: '$HOME/ext/anthropic.claude-code-2.1.999-linux-x64' };
+  const files = { [WV + 'index.js']: '', 'ext/anthropic.claude-code-2.1.999-linux-x64/extension.js': '' };
+  const later = { [DATA + SID + '.background']: JSON.stringify({ ids: [JOB] }), [`.claude/jobs/${JOB}/state.json`]: JSON.stringify({ state: 'working', name: 'Nightly build' }) };
+  const preamble = `require(${JSON.stringify(path.join(__dirname, '..', 'src', 'removal.js'))}).standing = () => 'replaced';`;
+  const run = (extra) => activateStub({ extensions: { 'anthropic.claude-code': cc }, files: Object.assign({}, files, extra || {}), preamble,
+    tickMs: 200, laterMs: 500, after: 2500, later });
+  const cssOf = (r) => (r.files || {})[WV + 'claude-code-extras.css'];
+  /* The background sessions the stylesheet carries, which it holds base64-encoded (src/webview.js). */
+  const sessionsIn = (text) => {
+    const m = /--cce-background:"([A-Za-z0-9+/=]*)"/.exec(text || '');
+    try { return m ? JSON.parse(Buffer.from(m[1], 'base64').toString('utf8')) : null; } catch (_) { return null; }
+  };
+  const alone = run();
+  const beside = run({ [DATA + 'windows/' + process.pid + '.json']: JSON.stringify({ at: Date.now(), installed: true, build: 'a newer build' }) });
+  const css = cssOf(alone), listed = sessionsIn(css);
+  if (!alone.threw && Array.isArray(listed) && listed.some((b) => b && b.id === JOB) && !beside.threw && cssOf(beside) === undefined) {
+    ok('a replaced window keeps the live stylesheet current while no window runs the installed build, a background session started '
+      + 'afterwards included, and leaves it alone once such a window is open');
+  } else bad(`the live stylesheet of a replaced window: ${JSON.stringify({ threw: [(alone.threw || '').slice(0, 300), (beside.threw || '').slice(0, 300)],
+    listed, beside: typeof cssOf(beside), logs: (alone.logs || []).filter((l) => /sync|live/.test(l)).slice(0, 4) })}`);
 }
 
 /* A window still running an older version after a newer one was installed beside it: its folder is marked for deletion
