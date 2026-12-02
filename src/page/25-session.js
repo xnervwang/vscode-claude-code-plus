@@ -70,13 +70,26 @@
     return ' #' + id.slice(-6);
   };
   var fiber = function(el){ for (var k in el) if (k.indexOf('__reactFiber$') === 0) return el[k]; return null; };
+  /* The message in the props of fiber `f` or of its alternate, the one with a uuid first. An element keeps the fiber it
+     was made with, and React swaps each fiber with its alternate on every update, so that fiber can hold the props of
+     an earlier render: in Claude Code's new look, of a reply before it had its uuid. */
+  var messageIn = function(pr){
+    return pr && typeof pr === 'object' && pr.message && typeof pr.message.timestamp === 'number' ? pr.message : null;
+  };
+  var messageAt = function(f){
+    var m = messageIn(f.memoizedProps);
+    if (m && m.uuid) return m;
+    var a = f.alternate ? messageIn(f.alternate.memoizedProps) : null;
+    return a && a.uuid ? a : m || a;
+  };
+  /* The block a row draws and the message it belongs to. The walk stops at the nearest message: further up there can be
+     another one, such as the reply that a helper's rows are drawn inside. */
   var ctxOf = function(el){
     var out = { block: null, message: null };
     for (var f = fiber(el), i = 0; f && i < 40 && !out.message; f = f.return, i++) {
       var pr = f.memoizedProps;
-      if (!pr || typeof pr !== 'object') continue;
-      if (!out.block && pr.content && typeof pr.content === 'object' && pr.content.content) out.block = pr.content;
-      if (pr.message && typeof pr.message.timestamp === 'number') out.message = pr.message;
+      if (!out.block && pr && typeof pr === 'object' && pr.content && typeof pr.content === 'object' && pr.content.content) out.block = pr.content;
+      out.message = messageAt(f);
     }
     WALK.fiber += i;
     return out;

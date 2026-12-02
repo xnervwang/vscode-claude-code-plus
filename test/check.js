@@ -17882,6 +17882,36 @@ console.log('\nClaude Code\'s source and closed panels');
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
 
+console.log('\nwhich message a row of a reply is drawn from');
+{
+  /* An element keeps the fiber it was made with, and React swaps each fiber with its alternate on every update, so the
+     props of a row's fiber may be those of an earlier render: in the new look, of the reply before it had its uuid. */
+  const env = { out: {}, WALK: { fiber: 0, text: 0 } };
+  vm.createContext(env);
+  vm.runInContext(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '25-session.js'), 'utf8')}\n;out.ctxOf = ctxOf;})()`, env);
+  const KEY = '__reactFiber$cceTest';
+  const chain = (...levels) => {
+    let parent = null;
+    for (let i = levels.length - 1; i >= 0; i--) parent = Object.assign({ return: parent }, levels[i]);
+    return { [KEY]: parent };
+  };
+  const msg = (uuid, type = 'assistant') => ({ uuid, type, timestamp: 1764633600000 });
+  const block = { content: { content: { type: 'text', text: 'Done.' } } };
+  const uuidOf = (el) => { const m = env.out.ctxOf(el).message; return m ? m.uuid : null; };
+  const got = {
+    'its alternate holds the uuid': uuidOf(chain({ memoizedProps: block }, { memoizedProps: { message: msg('') }, alternate: { memoizedProps: { message: msg('a1') } } })),
+    'its fiber holds it': uuidOf(chain({ memoizedProps: block }, { memoizedProps: { message: msg('a2') }, alternate: { memoizedProps: { message: msg('') } } })),
+    'both hold it': uuidOf(chain({ memoizedProps: block }, { memoizedProps: { message: msg('a3') }, alternate: { memoizedProps: { message: msg('a4') } } })),
+    'only its alternate has a message': uuidOf(chain({ memoizedProps: block }, { memoizedProps: { other: 1 }, alternate: { memoizedProps: { message: msg('a5') } } })),
+    'neither holds it, a reply further up does': uuidOf(chain({ memoizedProps: block }, { memoizedProps: { message: msg('') } }, { memoizedProps: { message: msg('a6') } })),
+    'none': uuidOf(chain({ memoizedProps: block })),
+  };
+  eqWait(got, { 'its alternate holds the uuid': 'a1', 'its fiber holds it': 'a2', 'both hold it': 'a3', 'only its alternate has a message': 'a5',
+    'neither holds it, a reply further up does': '', 'none': null },
+  'a row is drawn from the nearest message, taken from its fiber or that fiber\'s alternate, whichever has the uuid; the reply a row is drawn '
+    + 'inside further up is not taken for it');
+}
+
 console.log('\na panel\'s page getting the focus');
 {
   const fragment = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '92-focus.js'), 'utf8');
