@@ -125,8 +125,12 @@
     'body.vscode-light ' + SUP_ROW + '{border-left-color:#7c3aed !important;background:rgba(124,58,237,.06) !important;}',
     'body.vscode-high-contrast ' + SUP_ROW + ',body.vscode-high-contrast-light ' + SUP_ROW + '{background:transparent !important;}',
     /* The head row does not wrap: the time and the link keep their width, and a long title is cut short with an
-       ellipsis. */
-    '[data-cce-sup-head]{display:flex;flex-wrap:nowrap;align-items:center;column-gap:.6em;margin:0 0 .4em;min-width:0;container-type:inline-size;}',
+       ellipsis. In Claude Code's new look (claudeCode.newLook) the top right of a message holds Claude Code's own time
+       and the message's actions button, and the panel keeps a message's first line clear of them by --stamp-room and
+       --button-room; the head row is that first line here. Neither is set in the old look. While this extension's
+       times are shown, Claude Code's are hidden and the live stylesheet sets --cce-stamp-room to nothing. */
+    '[data-cce-sup-head]{display:flex;flex-wrap:nowrap;align-items:center;column-gap:.6em;margin:0 0 .4em;min-width:0;container-type:inline-size;'
+      + 'padding-inline-end:calc(var(--cce-stamp-room, var(--stamp-room, 0px)) + var(--button-room, 0px));}',
     SUP_IN.trim() + '::before{flex:none;white-space:nowrap !important;margin-inline-end:0 !important;}',
     SUP_IN + '[data-cce-sup-badge]{display:block;flex:0 1 auto;min-width:0;padding:0 .7em;border:1px solid #c084fc;border-radius:999px;background:#3b2a52;'
       + 'color:#e9d5ff !important;font-size:.9em;line-height:1.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'

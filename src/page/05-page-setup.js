@@ -316,13 +316,19 @@
       return lh > 0 ? lh : (parseFloat(cs.fontSize) || 13) * 1.2;
     } catch (e) { return 0; }
   };
-  window.__cceFoldPx = function(){
-    if (!isOn()) return PANEL_FOLD_PX;
+  /* The page's own fold height, or null when the panel's 60 pixels apply. */
+  var foldOwnPx = function(){
+    if (!isOn()) return null;
     if (foldLinesKept === null) foldLinesKept = foldLinesNow();
-    if (!foldLinesKept) return PANEL_FOLD_PX;
+    if (!foldLinesKept) return null;
     if (!foldLineKept) foldLineKept = foldLineHeight();
-    return foldLineKept > 0 ? Math.round(foldLinesKept * foldLineKept) : PANEL_FOLD_PX;
+    return foldLineKept > 0 ? Math.round(foldLinesKept * foldLineKept) : null;
   };
+  window.__cceFoldPx = function(){ var px = foldOwnPx(); return px === null ? PANEL_FOLD_PX : px; };
+  /* Whether the height is the page's. Claude Code's new look folds a message once it is taller than four and a half
+     lines, whatever height it is given; with the page's height a message folds only when it is taller than that, as it
+     does in the old look (the edit 'a message folds at the page's height in the new look' in src/webview.js). */
+  window.__cceFoldOwn = function(){ return foldOwnPx() !== null; };
   /* Run when a stylesheet arrives. */
   var foldMoved = function(){ foldLinesKept = null; foldLineKept = 0; };
 

@@ -1120,6 +1120,12 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const st = await until(async () => { const s = await stampsIn(conv); return s.user.every(Boolean) && s.reply.every(Boolean) && s.user.length === tab0.turns.length && s; }, 20000, 500);
       const s = st || await stampsIn(conv);
       check(!!st && s.user.every((x) => new RegExp(`^${STAMP}$`).test(x)), 'each of your messages carries its time', s.user);
+      /* Drawn as well as carried: the time is the ::before of the message's first line, which the new look styles too. */
+      const drawn = await conv.evaluate(() => [...document.querySelectorAll('[class*="userMessage_"]:not([data-pinned-line]) [data-cce-ts]')].map((e) => {
+        const b = getComputedStyle(e, '::before');
+        return b.display !== 'none' && !/^(none|normal|""|'')$/.test(b.content) ? 'drawn' : `${b.display} ${b.content}`;
+      }));
+      check(drawn.length === tab0.turns.length && drawn.every((x) => x === 'drawn'), 'and it is drawn in front of the message', drawn);
       check(!!st && s.reply.length === tab0.turns.length && s.reply.every((x) => new RegExp(`^${STAMP} {2}\\d+s(${SEP}ctx${NB}\\d+%)?${SEP}sonnet-5-5$`).test(x)),
         'each reply carries its time, how long it took and its model', s.reply);
       const edges = await conv.evaluate(() => [...document.querySelectorAll('[class*="userMessage_"]:not([data-pinned-line])')].map((e) => getComputedStyle(e).borderLeftWidth));
@@ -2147,9 +2153,11 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         check(!!stopped, 'and Stop ends the command: the agents button no longer counts it', await footer());
         for (let i = 0; i < 3 && (await dialogs()).length; i++) { await page.keyboard.press('Escape'); await sleep(300); }
       } finally { model.releaseHelper(); fs.rmSync(file, { force: true }); }
+      /* Claude Code's new look counts the agents the map holds, finished ones too, and says that none of them works. */
       const cleared = await until(async () => {
         const f = await footer(), d = await dotsOn(t.label);
-        return status() === 'idle' && d && d.running === 0 && (!f || !/\b[1-9]\d* (agent|task|timer)s?\b/.test(f.label)) && { f, d };
+        return status() === 'idle' && d && d.running === 0 && (!f || !/\b[1-9]\d* (task|timer)s?\b/.test(f.label)
+          && (!/\b[1-9]\d* agents?\b/.test(f.label) || /\bNone is working\b/.test(f.label))) && { f, d };
       }, 120000, 1000);
       check(!!cleared, 'once the helper has finished and the conversation has answered, nothing is counted any more', { footer: await footer(), dots: await dotsOn(t.label), status: status() });
     });
@@ -2219,6 +2227,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       /* The footer's agents button and the agent map it opens. */
       const pill = await until(async () => { const f = await footer(); return f && f.dot === 'running' && /\b1 task\b/.test(f.label) && f; }, 20000, 500);
       check(!!pill && pill.colour === GREEN, 'the agents button counts the command as 1 task, its dot the tabs\' green', await footer());
+      /* In the new look Claude Code's footer counts the command itself, and the page must not count it again. */
+      check(!!pill && (pill.label.match(/\b\d+ tasks?\b/g) || []).length === 1, 'and counts it once', pill && pill.label);
       await shot('tab-dot-background-work');
       if (pill) {
         const map = await inMap((m) => m.own && m.own.ring && m);

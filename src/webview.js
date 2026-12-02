@@ -128,12 +128,19 @@ const USER_SELECTOR = '[class*="userMessage_"]:not([data-pinned-line])';
  *
  * It is drawn fainter than the text it stands on, except in the High Contrast themes: there the panel already draws some
  * rows, such as Thinking, in a dimmer colour, and the stamp dimmed on top of that fell to about 3.4:1 on black.
+ *
+ * In Claude Code's new look (claudeCode.newLook) the first line of a message of the user's is a span whose ::before the
+ * panel takes as well, with a more specific rule: a float keeping the line's end clear on a message that starts from the
+ * right, and display:none on every other. So on those messages the stamp's content and display win with !important,
+ * and the float is undone; the panel keeps the line's end clear with the span's max-width all the same.
  */
 const STAMP_CSS = `[${ATTR}]::before{content:attr(${ATTR});display:inline-block;margin-inline-end:.7em;`
   + 'unicode-bidi:isolate;vertical-align:baseline;font-family:var(--vscode-editor-font-family,monospace);'
   + 'font-size:calc(var(--vscode-chat-font-size, 13px) * .8);font-weight:normal;font-style:normal;opacity:.6;white-space:normal;'
   + 'overflow-wrap:anywhere;}'
-  + `body.vscode-high-contrast [${ATTR}]::before,body.vscode-high-contrast-light [${ATTR}]::before{opacity:1;}`;
+  + `body.vscode-high-contrast [${ATTR}]::before,body.vscode-high-contrast-light [${ATTR}]::before{opacity:1;}`
+  + `${USER_SELECTOR} [${ATTR}]::before{content:attr(${ATTR}) !important;display:inline-block !important;float:none !important;`
+  + 'min-width:0 !important;height:auto !important;margin-inline-start:0 !important;}';
 
 /*
  * A bar down the left edge of what you said - carried by the injected script rather than by the live stylesheet.
@@ -165,8 +172,9 @@ const EDGE_CSS = `${USER_SELECTOR}{`
 
 /* The tab icons' green and red (src/tabdot.js) for the dot on the footer's agents button and for every dot in the agent map it opens, whose
    tree of rows (rowMain_ is the conversation's own row) is drawn in every view of it. Two rules, so a browser that
-   cannot read :has() still colours the button. */
-const DOT_COLOURS = `{--app-status-busy:${tabdot.GREEN};--app-status-pending:${tabdot.RED};}`;
+   cannot read :has() still colours the button. Claude Code's new look (claudeCode.newLook) gives a running dot its busy
+   colour from --app-working-mark, set on the dot itself, so that one is set too. */
+const DOT_COLOURS = `{--app-status-busy:${tabdot.GREEN};--app-working-mark:${tabdot.GREEN};--app-status-pending:${tabdot.RED};}`;
 const MAP_DOTS_CSS = `[class*="agentsPill_"]${DOT_COLOURS}[role="dialog"]:has([class*="rowMain_"])${DOT_COLOURS}`;
 
 /** A CSS colour the user typed, or '' when it is not a plain colour - nothing else may reach the stylesheet. */
@@ -294,8 +302,9 @@ function liveCss(opts = {}) {
   /* Claude Code (2.1.284 and later) draws its own time on your messages and on replies with text: at the top right, in
      its own format, and on those two kinds only. Shown beside this script's, the same message carried two times in two
      places, and a reply's tool calls a third format - so while this script's times are on, Claude Code's are hidden and
-     one kind of time is shown everywhere. Its date line where the day changes is another element and stays. */
-  if (on && !off.includes('timestamps')) css += '[data-message-stamp] time{display:none !important;}\n';
+     one kind of time is shown everywhere. Its date line where the day changes is another element and stays. A
+     supervisor's badge row then keeps clear only the room of the message's actions button (97-supervisor-rows.js). */
+  if (on && !off.includes('timestamps')) css += '[data-message-stamp] time{display:none !important;}:root{--cce-stamp-room:0px;}\n';
   if (color) css += `${USER_SELECTOR},${USER_SELECTOR} *{color:${color} !important;}\n`;
   /* The bar itself is in the injected script; this is only the switch that turns it off, written as nothing at all when
      it is on so that a stylesheet carries no trace of a setting left at its default. */
@@ -386,6 +395,8 @@ const QUIET_OF = (s) => `(typeof window.__cceQuietEnd==="function"&&window.__cce
 const STEWARD_HREF = String.raw`/^vscode:\/\/xnervwang\.claude-code-plus\/open\?session=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:&|$)/i`;
 
 const FOLD_PX = '(typeof window.__cceFoldPx==="function"?window.__cceFoldPx():60)';
+/* Whether that height is the page's own (05-page-setup.js); the fold then goes by it in Claude Code's new look too. */
+const FOLD_OWN = '(typeof window.__cceFoldOwn==="function"&&window.__cceFoldOwn()===!0)';
 const EDITS = [
   {
     /* A rename typed in the session list's box is shown at once, before the title is stored, and the stored one
@@ -562,7 +573,36 @@ const EDITS = [
        scroll, so that copy is folded to the same height. */
     name: 'folded height of a slash command message',
     re: /,\{maxHeight:60,children:([\w$]+)\("div",\{className:([\w$]+)\.slashCommandMessage,/g,
-    to: (m, h, cls) => `,{maxHeight:${FOLD_PX},children:${h}("div",{className:${cls}.slashCommandMessage,`,
+    to: (m, h, cls) => `,{maxHeight:${FOLD_PX},cceFold:${FOLD_OWN},children:${h}("div",{className:${cls}.slashCommandMessage,`,
+  },
+  {
+    /*
+     * Claude Code's new look (claudeCode.newLook) folds a message once it is taller than four and a half lines,
+     * whatever height it is given; the height is only what it is folded to. A message of the user's is given the
+     * page's height by the two edits around this one, with `cceFold` set when that height is the page's
+     * (claudeCodePlus.foldedMessageLines), and then folds only when it is taller than that, as it does in the old look,
+     * where the fold has always gone by the height. Claude Code reworks that decision from one build to the next, so
+     * the last shape changes nothing: a build whose fold decides in some other way is still patched, and there such a
+     * message folds as Claude Code folds it.
+     */
+    name: 'a message folds at the page\'s height in the new look',
+    shapes: [
+      {
+        note: '2.1.334 and later: a function decides in the new look',
+        re: /(\{children:[\w$]+,maxHeight:([\w$]+)=250)(\}\)\{[^{}]{0,300}\{let ([\w$]+)=[\w$]+\.current;if\(!\4\)return;let [\w$]+=\(\)=>[\w$]+\()([\w$]+\(\)\?[\w$]+\(\4,\2\):\4\.scrollHeight>\2)\)/g,
+        to: (m, sig, h, mid, el, decide) => `${sig},cceFold:cceFold${mid}(cceFold?${el}.scrollHeight>${h}:${decide}))`,
+      },
+      {
+        note: '2.1.333: four and a half line heights in the new look',
+        re: /(\{children:[\w$]+,maxHeight:([\w$]+)=250)(\}\)\{[^{}]{0,300}\{let ([\w$]+)=[\w$]+\.current;if\(!\4\)return;let [\w$]+=\(\)=>[\w$]+\(\4\.scrollHeight>\()([\w$]+\(\)\?[^:()]{0,20}\([^:]{0,60}\)\|\|\2:\2)\)\)/g,
+        to: (m, sig, h, mid, el, decide) => `${sig},cceFold:cceFold${mid}cceFold?${h}:${decide}))`,
+      },
+      {
+        note: 'through 2.1.332, or a fold that decides otherwise: nothing to change',
+        re: /\{children:[\w$]+,maxHeight:[\w$]+=250\}\)\{/g,
+        to: (m) => m,
+      },
+    ],
   },
   {
     /*
@@ -597,14 +637,18 @@ const EDITS = [
        the hover text that names the dot's state. Parameters after onOpen (2.1.331 adds `failed`, 2.1.332 `words`) are
        kept as they are, as are the declarations that follow the hover text's own (2.1.332 adds one). From 2.1.333 the
        label and the hover text are each one expression, which depends on `words` and on Claude Code's new look; the
-       whole expression is what the page amends. */
+       whole expression is what the page amends. In the new look `words` are a label of Claude Code's own counting the
+       commands in the background, so the page gets them too, and does not count those commands again; and while no
+       agent runs, `count` is every agent of the map, so the page is told the dot Claude Code gave the button. */
     name: 'agent button label and dot',
     re: /function ([\w$]+)\(\{count:([\w$]+),dot:([\w$]+),onOpen:([\w$]+)((?:,[\w$]+:[\w$]+(?:=[\w$.!"]+)?)*)\}\)\{let ([\w$]+)=([^,;]+),([\w$]+)=([^,;]+)([,;])/g,
-    to: (m, fn, count, dot, onOpen, rest, label, made, title, said, next) =>
-      `function ${fn}({count:${count},dot:${dot},onOpen:${onOpen}${rest}}){let cceDotWas=${dot};`
-      + `${dot}=(typeof window.__cceAgentsDot==="function"?window.__cceAgentsDot(${dot}):${dot});`
-      + `let ${label}=(typeof window.__cceAgentsLabel==="function"?window.__cceAgentsLabel((${made}),${count}):(${made})),`
-      + `${title}=(typeof window.__cceAgentsTitle==="function"?window.__cceAgentsTitle((${said}),${dot},cceDotWas,${count}):(${said}))${next}`,
+    to: (m, fn, count, dot, onOpen, rest, label, made, title, said, next) => {
+      const words = (/(?:^|,)words:([\w$]+)/.exec(rest) || [])[1] || 'void 0';
+      return `function ${fn}({count:${count},dot:${dot},onOpen:${onOpen}${rest}}){let cceDotWas=${dot};`
+        + `${dot}=(typeof window.__cceAgentsDot==="function"?window.__cceAgentsDot(${dot}):${dot});`
+        + `let ${label}=(typeof window.__cceAgentsLabel==="function"?window.__cceAgentsLabel((${made}),${count},${words},cceDotWas):(${made})),`
+        + `${title}=(typeof window.__cceAgentsTitle==="function"?window.__cceAgentsTitle((${said}),${dot},cceDotWas,${count},${words}):(${said}))${next}`;
+    },
   },
   {
     /* The conversation's own row in the agent map has a green dot only while a turn runs. The page draws it as the
@@ -683,7 +727,7 @@ const EDITS = [
       const content = `(${shown})`;
       return `${rows}("div",{className:${css}.userMessage,children:[`
         + `(typeof window.__cceSupHead==="function"?window.__cceSupHead(${content},${h}):null),${files},`
-        + `${h}(${fold},{maxHeight:${FOLD_PX},children:${h}(${block},{content:(typeof window.__cceSupBody==="function"&&window.__cceSupBody(${content}))||${content},`
+        + `${h}(${fold},{maxHeight:${FOLD_PX},cceFold:${FOLD_OWN},children:${h}(${block},{content:(typeof window.__cceSupBody==="function"&&window.__cceSupBody(${content}))||${content},`
         + `context:${ctx},plainText:!0})})]})`;
     },
   },

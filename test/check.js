@@ -2514,6 +2514,21 @@ console.log('\nbackground sessions');
   const label = api.__cceAgentsLabel('3 agents', 3);
   if (label === '3 agents · 4 bg (1 waiting)') ok(`the button counts the sessions still running or waiting (${label})`);
   else bad(`the button read "${label}"`);
+  /* Finished sessions are named only while no agent runs. In Claude Code's new look the count is then every agent the
+     map holds, finished ones too, so the dot Claude Code gave the button says whether one runs. */
+  {
+    const doneCss = webview.liveCss({ enabled: true, background: [{ session: SID, id: '77777777', state: 'done' }] });
+    const donePacked = (doneCss.match(/--cce-background:"([^"]+)"/) || [])[1] || '';
+    const env = Object.assign({}, sandbox, { window: {},
+      getComputedStyle: () => ({ getPropertyValue: (name) => (name === '--cce-background' ? `"${donePacked}"` : '') }) });
+    new vm.Script(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '82-scheduled-tasks.js'), 'utf8')}})()`,
+      { filename: '82-scheduled-tasks.js' }).runInNewContext(env);
+    const got = [env.window.__cceAgentsLabel('0 agents', 0), env.window.__cceAgentsLabel('2 agents', 2, undefined, 'idle'),
+      env.window.__cceAgentsLabel('2 agents', 2, undefined, 'running')];
+    if (JSON.stringify(got) === JSON.stringify(['1 bg done', '2 agents · 1 bg done', '2 agents'])) {
+      ok('a finished session is named while no agent runs, also when the new look counts the finished agents, and not while one runs');
+    } else bad(`a finished session on the button: ${JSON.stringify(got)}`);
+  }
   if (api.__cceScheduleCount() >= 2) ok('the sessions open the button even with no agent running');
   else bad('the button would stay hidden with only background sessions');
 
@@ -2741,7 +2756,7 @@ console.log('\nworkers in the agent map, and the dots that follow background wor
   const offCss = webview.liveCss({ enabled: true, workers, detached: jobs, off: ['backgroundSessions'] });
   const marksOff = webview.liveCss({ enabled: false, workers });
   same([unpack(prop(css, '--cce-workers')).length, prop(offCss, '--cce-workers'), unpack(prop(css, '--cce-detached'))[0].workers,
-    /\[class\*="agentsPill_"\]\{--app-status-busy:#22c55e;--app-status-pending:#ef4444;\}\[role="dialog"\]:has\(\[class\*="rowMain_"\]\)\{--app-status-busy:#22c55e;--app-status-pending:#ef4444;\}/.test(css),
+    /\[class\*="agentsPill_"\]\{--app-status-busy:#22c55e;--app-working-mark:#22c55e;--app-status-pending:#ef4444;\}\[role="dialog"\]:has\(\[class\*="rowMain_"\]\)\{--app-status-busy:#22c55e;--app-working-mark:#22c55e;--app-status-pending:#ef4444;\}/.test(css),
     marksOff.includes('agentsPill_')],
   [3, '', [W], true, false],
   'the workers ride in the stylesheet unless background sessions are switched off, a detached command names the worker it holds, and the button and the map get the tabs\' green and red while the marks are on');
@@ -2807,6 +2822,14 @@ console.log('\nworkers in the agent map, and the dots that follow background wor
       '2 agents · 1 detached · 1 timer · 2 tasks · 1 worker · Agents are working · Click to open the agent map',
       'Background work is running · Click to open the agent map'],
     'past three parts the button names the first ones and adds up the rest as "N more", counting Claude Code\'s agents as a part, and its hover names them all');
+    /* In Claude Code's new look the footer hands the button words of its own while no agent runs and commands run in
+       the background. They lead the label whatever the count of agents, and the commands are not counted again. */
+    const words = { label: '2 tasks', tooltip: 'Background tasks are running · Click to open the agent map' };
+    same([four.__cceAgentsLabel('2 tasks', 0, words), four.__cceAgentsLabel('2 tasks', 3, words),
+      four.__cceAgentsTitle(words.tooltip, 'running', 'running', 3, words)],
+    ['2 tasks · 1 detached · 2 more', '2 tasks · 1 detached · 2 more',
+      '2 tasks · 1 detached · 1 timer · 1 worker · Background tasks are running · Click to open the agent map'],
+    'in the new look Claude Code\'s own count of the commands leads the label and they are not counted again, past three parts too');
   }
 
   const noWorkers = make({ off: ['backgroundSessions'] });
@@ -2823,6 +2846,10 @@ console.log('\nworkers in the agent map, and the dots that follow background wor
     timed.__cceAgentsLabel('0 agents', 0), timed.__cceAgentsDot('idle'), nothing.__cceAgentsDot('idle'), nothing.__cceAgentsDot('failed')],
   ['1 task', 'running', 'running', '1 timer', 'idle', 'idle', 'failed'],
   'a command or a helper in the background turns the dot green; a scheduled prompt, which runs nothing until it is due, does not');
+  same([one.__cceAgentsLabel('1 task', 2, { label: '1 task', tooltip: 'A background task is running · Click to open the agent map' }),
+    one.__cceAgentsLabel('1 task', 0, { label: '1 task' }), one.__cceAgentsLabel('2 agents', 2, { label: '2 agents' })],
+  ['1 task', '1 task', '2 agents · 1 task'],
+  'in the new look one command in the background is counted once, by Claude Code\'s own words, whatever agents the map holds');
 
   const session = { sessionId: { value: SID } };
   same([nothing.__cceMainDot(true, session), nothing.__cceMainDot(false, session), one.__cceMainDot(false, session), api.__cceMainDot(false, session),
@@ -8171,7 +8198,7 @@ console.log('\na panel whose bundle never arrives says so');
     fs.rmSync(root, { recursive: true, force: true });
 
     const live = require('../src/webview').liveCss({}), off = require('../src/webview').liveCss({ enabled: false });
-    if (!live.includes('sessionItem_') && !off.includes('sessionItem_') && live.includes('[class*="agentsPill_"]{--app-status-busy:#22c55e;--app-status-pending:#ef4444;}')) {
+    if (!live.includes('sessionItem_') && !off.includes('sessionItem_') && live.includes('[class*="agentsPill_"]{--app-status-busy:#22c55e;--app-working-mark:#22c55e;--app-status-pending:#ef4444;}')) {
       ok('the agent map\'s dots turn green and red, and nothing of Claude Code\'s own session list is styled');
     } else bad('the live stylesheet styles the dots or the session list rows unexpectedly');
 
@@ -18539,13 +18566,13 @@ let supervisorSends = Promise.resolve();
       props['--cce-fold-lines'] = '3';
       const before = px();
       win.__foldMoved();
-      const three = px();
-      on = false; const off = px(); on = true;
-      props['--cce-fold-lines'] = ''; win.__foldMoved(); const none = px();
+      const three = px(), ownThree = win.__cceFoldOwn();
+      on = false; const off = px(), ownOff = win.__cceFoldOwn(); on = true;
+      props['--cce-fold-lines'] = ''; win.__foldMoved(); const none = px(), ownNone = win.__cceFoldOwn();
       line.lineHeight = 'normal'; props['--cce-fold-lines'] = '4'; win.__foldMoved(); const normal = px();
-      got = [eight, again, readsAfter, before, three, off, none, normal];
+      got = [eight, again, readsAfter, before, three, off, none, normal, ownThree, ownOff, ownNone];
     }
-    (JSON.stringify(got) === JSON.stringify([156, 156, 2, 156, 59, 60, 60, 62]) ? ok : (d) => bad(d + ': ' + JSON.stringify(got)))(
+    (JSON.stringify(got) === JSON.stringify([156, 156, 2, 156, 59, 60, 60, 62, true, false, false]) ? ok : (d) => bad(d + ': ' + JSON.stringify(got)))(
       'a message the user sent folds at claudeCodePlus.foldedMessageLines lines of its text (8 lines of 19.5px is 156px), read once and kept; '
       + 'the next message drawn after a new stylesheet with another count folds at that count, and with the marks off, or no count, at the panel\'s own 60px');
   }
@@ -18577,6 +18604,37 @@ let supervisorSends = Promise.resolve();
     (t, p) => ({ t, p }), (t, p) => ({ t, p }), { userMessage: 'um', slashCommandMessage: 'sc' }, null, 'fold', (x) => x, { text: '/review' }, 0, true);
   const slashFolds = slashPatched.error ? null : [runSlash({ __cceFoldPx: () => 156 }).p.children[1].p.maxHeight, runSlash({}).p.children[1].p.maxHeight];
   (JSON.stringify(slashFolds) === JSON.stringify([156, 60]) ? ok : (d) => bad(d + ': ' + (slashPatched.error || JSON.stringify(slashFolds))))('a message typed as a slash command is folded at the page\'s height too, and at the panel\'s 60px without the page');
+
+  /* Claude Code's new look folds a message once it is taller than four and a half lines, whatever height it is given.
+     With the page's height (cceFold) it folds only when it is taller than that height, in the two shapes the fold has
+     had; a build whose fold takes neither shape is patched with the fold left as it is. */
+  {
+    const edit = webview.EDITS.find((e) => e.name === 'a message folds at the page\'s height in the new look');
+    const shapes = {
+      '2.1.334': 'function QD({children:e,maxHeight:t=250}){let n=T(null),o=T(null);re(()=>{let v=n.current;if(!v)return;let k=()=>s(w()?kAe(v,t):v.scrollHeight>t);k()},[t])}',
+      '2.1.333': 'function ZX({children:e,maxHeight:t=250}){let n=T(null),o=T(null);le(()=>{let k=n.current;if(!k)return;let w=()=>s(k.scrollHeight>(b()?4.5*parseFloat(getComputedStyle(k).lineHeight)||t:t));w()},[t])}',
+      older: 'function QD({children:e,maxHeight:t=250}){let n=T(null),o=T(null);re(()=>{let v=n.current;if(!v)return;let k=()=>s(v.scrollHeight>t);k()},[t])}',
+    };
+    /* A message of five 20px lines (100px), given a height of 8 such lines (160px), in the new look. */
+    const run = (src, own) => {
+      const name = /function (\w+)/.exec(src)[1];
+      let folded = null;
+      const box = { scrollHeight: 100 };
+      new Function('T', 're', 'le', 's', 'w', 'b', 'kAe', 'getComputedStyle', src + `;${name}({children:null,maxHeight:160,cceFold:${own}});`)(
+        () => ({ current: box }), (f) => f(), (f) => f(), (v) => { folded = v; }, () => true, () => true,
+        (el) => el.scrollHeight > 90, () => ({ lineHeight: '20px' }));
+      return folded;
+    };
+    const got = {};
+    for (const [v, src] of Object.entries(shapes)) {
+      const r = applyEdits(src, [edit]);
+      got[v] = r.error || [run(r.out, true), run(r.out, false), r.chosen[0].index, v === 'older' && r.out === src];
+    }
+    const want = { '2.1.334': [false, true, 0, false], '2.1.333': [false, true, 1, false], older: [false, false, 2, true] };
+    if (JSON.stringify(got) === JSON.stringify(want)) {
+      ok('in the new look a message of the user\'s folds at the page\'s height, not at four and a half lines, and a fold of another shape is left as it is');
+    } else bad(`the fold in the new look: ${JSON.stringify(got)}`);
+  }
 
   /* claudeCodePlus.foldedMessageLines in the live stylesheet: 8 lines unless set, kept within 2 to 50; a change
      rewrites the stylesheet. */

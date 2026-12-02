@@ -608,15 +608,23 @@
 
   // The button's own label counts agents, so on a session with only our kinds it would read "0 agents". Detached
   // sessions are counted while they run or wait; finished ones are named only when nothing else would be.
-  var ourParts = function(count){
+  /* In Claude Code's new look (claudeCode.newLook) the footer hands the button words of its own while no agent runs
+     and a command runs in the background: a label counting those commands, "1 task", and a hover saying so. The label
+     then stands first however many agents there are, and the commands are not counted again. */
+  var TASK_WORDS = /^\d+ tasks?$/;
+  var countsTasks = function(words){ return !!words && typeof words.label === 'string' && TASK_WORDS.test(words.label); };
+  /* How many agents run. `count` is that in the old look; in the new look, while none runs, it is every agent the map
+     holds, finished ones too. `was` is the button's dot as Claude Code drew it: with it idle or failed, none runs. */
+  var runningAgents = function(count, was){ return was === 'idle' || was === 'failed' ? 0 : count; };
+  var ourParts = function(count, words, was){
     var c = ourCounts(), parts = [];
     // Running work first.
     if (c.detached) parts.push({ n: c.detached, text: c.detached + ' detached' });
     if (c.timers) parts.push({ n: c.timers, text: c.timers + (c.timers === 1 ? ' timer' : ' timers') });
-    if (c.tasks) parts.push({ n: c.tasks, text: c.tasks + (c.tasks === 1 ? ' task' : ' tasks') });
+    if (c.tasks && !countsTasks(words)) parts.push({ n: c.tasks, text: c.tasks + (c.tasks === 1 ? ' task' : ' tasks') });
     if (c.counted) parts.push({ n: c.counted, text: c.counted + (c.counted === 1 ? ' worker' : ' workers') });
     if (c.live) parts.push({ n: c.live, text: c.live + ' bg' + (c.waiting ? ' (' + c.waiting + ' waiting)' : '') });
-    else if (c.bg && !(count > 0) && !c.timers && !c.tasks && !c.detached && !c.workers) parts.push({ n: c.bg, text: c.bg + ' bg done' });
+    else if (c.bg && !(runningAgents(count, was) > 0) && !c.timers && !c.tasks && !c.detached && !c.workers) parts.push({ n: c.bg, text: c.bg + ' bg done' });
     return parts;
   };
   /* Claude Code's footer drops the button's text for an icon when its row does not fit, and a label naming five kinds
@@ -624,22 +632,25 @@
      first kinds and adds up the rest as "N more", and the button's hover names them all (__cceAgentsTitle). Claude
      Code's own count of agents, when there is one, is the first of those parts. */
   var LABEL_KINDS = 2;
-  var named = function(count){ return count > 0 ? LABEL_KINDS - 1 : LABEL_KINDS; };
-  var shortened = function(parts, count){ return parts.length > named(count) + 1; };
-  var joinParts = function(official, count, texts){ return count > 0 ? [official].concat(texts).join(' · ') : texts.join(' · '); };
-  window.__cceAgentsLabel = function(official, count){
+  // Whether Claude Code's own label is one of the parts: its count of agents, or its words in the new look.
+  var leads = function(count, words){ return count > 0 || countsTasks(words); };
+  var named = function(lead){ return lead ? LABEL_KINDS - 1 : LABEL_KINDS; };
+  var shortened = function(parts, lead){ return parts.length > named(lead) + 1; };
+  var joinParts = function(official, lead, texts){ return lead ? [official].concat(texts).join(' · ') : texts.join(' · '); };
+  // `words` are the words Claude Code's footer gives the button, if any (TASK_WORDS above); `was` is as for runningAgents.
+  window.__cceAgentsLabel = function(official, count, words, was){
     try {
       if (typeof official !== 'string') return official;
-      var parts = ourParts(count);
+      var lead = leads(count, words), parts = ourParts(count, words, was);
       if (!parts.length) return official;
-      var texts = [], cut = shortened(parts, count), keep = named(count);
+      var texts = [], cut = shortened(parts, lead), keep = named(lead);
       for (var i = 0; i < parts.length && (!cut || i < keep); i++) texts.push(parts[i].text);
       if (cut) {
         var rest = 0;
         for (var k = keep; k < parts.length; k++) rest += parts[k].n;
         texts.push(rest + ' more');
       }
-      return joinParts(official, count, texts);
+      return joinParts(official, lead, texts);
     } catch (e) { return official; }
   };
 
@@ -652,16 +663,16 @@
     } catch (e) { return official; }
   };
   var WORK_RUNS_TITLE = 'Background work is running · Click to open the agent map';
-  /* `count` is the number of agents the button counts, as for __cceAgentsLabel. When the label sums some kinds of work
-     as "N more", the hover lists every kind first. */
-  window.__cceAgentsTitle = function(text, dot, was, count){
+  /* `count` and `words` are as for __cceAgentsLabel. When the label sums some kinds of work as "N more", the hover
+     lists every kind first. */
+  window.__cceAgentsTitle = function(text, dot, was, count, words){
     try {
       var said = dot === 'running' && was !== 'running' ? WORK_RUNS_TITLE : text;
-      var parts = ourParts(count);
-      if (!shortened(parts, count)) return said;
+      var lead = leads(count, words), parts = ourParts(count, words, was);
+      if (!shortened(parts, lead)) return said;
       var texts = [];
       for (var i = 0; i < parts.length; i++) texts.push(parts[i].text);
-      return joinParts(count === 1 ? '1 agent' : count + ' agents', count, texts) + ' · ' + said;
+      return joinParts(countsTasks(words) ? words.label : count === 1 ? '1 agent' : count + ' agents', lead, texts) + ' · ' + said;
     } catch (e) { return text; }
   };
 

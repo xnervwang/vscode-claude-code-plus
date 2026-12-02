@@ -135,6 +135,8 @@ function writeSettings(user, model, extra = {}) {
       { name: 'ANTHROPIC_BASE_URL', value: model.url }, { name: 'ANTHROPIC_API_KEY', value: KEY },
       { name: 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC', value: '1' }, { name: 'DISABLE_AUTOUPDATER', value: '1' }],
     'agentPlus.webviewRequestLimit': 'leave',
+    /* With CLAUDE_CODE_PLUS_UI_NEW_LOOK=1, the panels use the look Claude Code offers from 2.1.333 (newLook.css). */
+    ...(process.env.CLAUDE_CODE_PLUS_UI_NEW_LOOK === '1' ? { 'claudeCode.newLook': true } : {}),
     ...extra,
   }, null, 2));
 }
