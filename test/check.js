@@ -313,13 +313,17 @@ console.log('\nwhat the page costs, in a browser');
       } else bad('with the view filter off: ' + (noFilter.error || `${noFilter.full} of ${noFilter.msgs} replies worked out, button ${noFilter.viewButton}`));
       /* Turned off while the page is open, as the extension does it (a new live stylesheet the revision probe notices):
          the elements each addition already put on the page must be removed. */
-      const offLive = harness.run(browser, { turns: SHORT, pickView: true,
+      const offLive = harness.run(browser, { turns: SHORT, pickView: true, taskLine: true,
         flip: ['footerViewFilter', 'footerInfo', 'footerMute', 'footerPlainView'] });
       if (!offLive.error && offLive.picked && offLive.hiddenInView > 0 && offLive.controlsBeforeFlip.length === 4
           && offLive.hiddenAfterFlip === 0 && !offLive.controlsAfterFlip.length) {
         ok(`switched off while open, a sub-agent view shows again the ${offLive.hiddenInView} messages it hid, and the info, mute, Focus view and view buttons go`);
       } else bad('switching the footer additions off while open: ' + (offLive.error || JSON.stringify({ picked: offLive.picked,
         hidden: [offLive.hiddenInView, offLive.hiddenAfterFlip], controls: [offLive.controlsBeforeFlip, offLive.controlsAfterFlip] })));
+      if (!offLive.error && offLive.taskLineInView === 'none' && offLive.taskLineAfterFlip === '') {
+        ok('a sub-agent view hides the line Claude Code draws in a main-thread message when a background command ends, and shows it again once the filter is off');
+      } else bad('the main thread\'s line that a background command ended, in a sub-agent view and after the filter went off: '
+        + (offLive.error || JSON.stringify([offLive.taskLineInView, offLive.taskLineAfterFlip])));
       /* Marks are cached, so a switch that changes their content must update every message and reply, not only the
          newest and the last sixty. */
       const marksLive = harness.run(browser, { turns: SHORT, subagentTurn: 5, flip: ['timestamps', 'subAgentTags'] });

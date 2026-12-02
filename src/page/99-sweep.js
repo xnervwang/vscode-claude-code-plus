@@ -17,6 +17,8 @@
   /* Contents-list entries for a sub-agent reply's tool calls, saved when the reply is fully processed so that a settled
      reply keeps its calls listed (as UUIDS_OF does for efforts). */
   var ACTS_OF = new WeakMap();
+  /* The owner of each of the panel's lines in a user message (META), which cannot change. */
+  var OWNER_OF = new WeakMap();
 
   // A line that begins with what used to follow the time: the tag's or the figures' own leading space goes with it.
   var lead = function(v){ return v ? v.replace(/^\s+/, '') : v; };
@@ -274,6 +276,19 @@
     // Compaction blocks belong to the main thread, so a sub-agent view hides them too.
     var cps = document.querySelectorAll(COMPACT);
     for (var cq = 0; cq < cps.length; cq++) applyOwner(cps[cq], 'main');
+    /* So do the panel's lines in a user message of the main thread, such as the notice that a helper has finished. A
+       line's message is looked up once. */
+    var metas = document.querySelectorAll(META);
+    for (var mq = 0; mq < metas.length; mq++) {
+      var mown = OWNER_OF.get(metas[mq]);
+      if (mown === undefined) {
+        var mmsg = ctxOf(metas[mq]).message;
+        if (!mmsg) continue;
+        mown = agentOf(mmsg) || 'main';
+        OWNER_OF.set(metas[mq], mown);
+      }
+      applyOwner(metas[mq], mown);
+    }
     SEEN = seen;
     showNote(VIEW !== 'all' && VIEW !== 'main' && shownRows === 0);
     sweptElements = bubbles.length + msgs.length;
