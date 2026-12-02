@@ -5739,6 +5739,24 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         await page.keyboard.type(text);
         await page.keyboard.press('Enter');
       };
+      /* What the page holds of its newest replies, for a note when one shows no figures: each one's uuid as Claude Code
+         marks it, how many of its rows this extension stamped, and what each of its first rows is drawn from. */
+      const repliesHeld = (f) => f.evaluate(() => {
+        const fiber = (el) => { for (const k in el) if (k.indexOf('__reactFiber') === 0) return el[k]; return null; };
+        const drawnFrom = (el) => {
+          let block = null, message = null;
+          for (let x = fiber(el), i = 0; x && i < 40 && !message; x = x.return, i++) {
+            const p = x.memoizedProps;
+            if (!p || typeof p !== 'object') continue;
+            if (!block && p.content && typeof p.content === 'object' && p.content.content) block = p.content.content.type || '?';
+            if (p.message && typeof p.message.timestamp === 'number') message = p.message;
+          }
+          return { block, uuid: message ? String(message.uuid || '') : null, type: message ? message.type : null };
+        };
+        const all = [...document.querySelectorAll('[data-testid="assistant-message"]')];
+        return { replies: all.length, newest: all.slice(-3).map((r) => ({ bookmark: r.getAttribute('data-bookmark-uuid'),
+          stamped: r.querySelectorAll('[data-cce-ts]').length, rows: [...r.children].slice(0, 3).map(drawnFrom) })) };
+      }).catch((e) => String(e).slice(0, 120));
 
       await exec('workbench.action.closeAllEditors');
       await exec('claude-vscode.editor.open', tab0.id);
@@ -5747,14 +5765,25 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       model.release();
       const asks = ['note the figures of this turn', 'and the figures of the next one'], ids = [];
       for (const text of asks) {
+        const heldBefore = await repliesHeld(conv), sentAt = Date.now();
         await send(text);
         const id = await until(() => replyTo(text), 30000, 300);
         if (!id) throw new Error('no reply to "' + text + '" reached the transcript');
         if (!await until(() => status() === 'idle', 30000, 300)) note('the conversation was still ' + status() + ' 30 s after "' + text + '" was answered');
         ids.push(id);
         /* The next message waits until the reply shows its figures, as a reader's would. A turn of the fake model is over
-           within a sweep or two, and a reply that was never the newest when a sweep ran shows no figures in any case. */
-        if (!await until(async () => /ctx \d+%/.test(await shownFor(conv, id) || ''), 15000, 300)) note('the reply to "' + text + '" showed no figures within 15 s');
+           within a sweep or two, and a reply that was never the newest when a sweep ran shows no figures in any case.
+           What the page held of its newest replies meanwhile goes into the note when it shows none. */
+        const seen = [];
+        const shows = await until(async () => {
+          const held = await repliesHeld(conv), k = JSON.stringify(held);
+          if (!seen.length || seen[seen.length - 1].k !== k) seen.push({ ms: Date.now() - sentAt, held, k });
+          return /ctx \d+%/.test(await shownFor(conv, id) || '');
+        }, 15000, 300);
+        if (!shows) {
+          note('the reply to "' + text + '" showed no figures within 15 s: ' + JSON.stringify({ id, kept: keptRows(), before: heldBefore,
+            seen: seen.map((x) => ({ ms: x.ms, held: x.held })) }).slice(0, 4000));
+        }
       }
       const [first, second] = ids;
       const written = await until(() => { const rows = keptRows(); return ids.every((id) => rows.some((r) => r[0] === id)) && rows; }, 15000, 300);
