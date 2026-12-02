@@ -65,6 +65,12 @@
     if (supInfos) supInfos.set(block, info);
     return info;
   };
+  /* The text of a message without the line, or null when it has none: for the copy the new look keeps in a turn's
+     sticky header ("pinned copy of a supervisor message without its line" in src/webview.js). */
+  var supText = function(text){
+    var m = typeof text === 'string' ? SUP_FROM.exec(text) : null;
+    return m ? text.slice(m[0].length) : null;
+  };
   /* The same block without the line, built with the block's own class and cached per block, so that the panel's
      memoized block is drawn again only when the message changes. */
   var supBody = function(block){
@@ -185,6 +191,7 @@
   if (typeof window === 'object' && window) {
     window.__cceSupHead = supHead;
     window.__cceSupBody = function(block){ try { return supBody(block); } catch (e) { return null; } };
+    window.__cceSupText = function(text){ try { return supText(text); } catch (e) { return null; } };
   }
 
   /* The row with the badge at the top of user message `b`, if it has one. */
@@ -273,6 +280,6 @@
   };
 
   if (typeof module === 'object' && module && module.exports) {
-    module.exports = { SUP_FROM: SUP_FROM, supInfo: supInfo, supBody: supBody,
+    module.exports = { SUP_FROM: SUP_FROM, supInfo: supInfo, supBody: supBody, supText: supText,
       supOwnSpans: supOwnSpans, supTemplate: supTemplate, supWordsCss: supWordsCss };
   }

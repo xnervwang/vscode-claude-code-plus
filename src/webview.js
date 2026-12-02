@@ -131,8 +131,9 @@ const USER_SELECTOR = '[class*="userMessage_"]:not([data-pinned-line])';
  *
  * In Claude Code's new look (claudeCode.newLook) the first line of a message of the user's is a span whose ::before the
  * panel takes as well, with a more specific rule: a float keeping the line's end clear on a message that starts from the
- * right, and display:none on every other. So on those messages the stamp's content and display win with !important,
- * and the float is undone; the panel keeps the line's end clear with the span's max-width all the same.
+ * right, and display:none on every other. So on those messages the stamp's content, display and gap before the text
+ * win with !important, and the float is undone; the panel keeps the line's end clear with the span's max-width all the
+ * same.
  */
 const STAMP_CSS = `[${ATTR}]::before{content:attr(${ATTR});display:inline-block;margin-inline-end:.7em;`
   + 'unicode-bidi:isolate;vertical-align:baseline;font-family:var(--vscode-editor-font-family,monospace);'
@@ -140,7 +141,7 @@ const STAMP_CSS = `[${ATTR}]::before{content:attr(${ATTR});display:inline-block;
   + 'overflow-wrap:anywhere;}'
   + `body.vscode-high-contrast [${ATTR}]::before,body.vscode-high-contrast-light [${ATTR}]::before{opacity:1;}`
   + `${USER_SELECTOR} [${ATTR}]::before{content:attr(${ATTR}) !important;display:inline-block !important;float:none !important;`
-  + 'min-width:0 !important;height:auto !important;margin-inline-start:0 !important;}';
+  + 'min-width:0 !important;height:auto !important;margin-inline-start:0 !important;margin-inline-end:.7em !important;}';
 
 /*
  * A bar down the left edge of what you said - carried by the injected script rather than by the live stylesheet.
@@ -310,6 +311,11 @@ function liveCss(opts = {}) {
      it is on so that a stylesheet carries no trace of a setting left at its default. */
   if (opts.userEdge === false) css += ':root{--cce-edge:0;}\n';
   css += `:root{--cce-fold-lines:${foldLinesOf(opts.foldLines === undefined ? FOLD_LINES : opts.foldLines)};}\n`;
+  /* Claude Code's new look (body[data-look="new"]) folds a message to three lines with an !important rule, whatever
+     height it is given. A message of the user's folds to the count above instead, the height the page gives it
+     (05-page-setup.js) and the one it is folded at ('a message folds at the page's height in the new look'). */
+  if (on) css += 'body[data-look="new"] [class*="userMessage_"] [class*="expandableContainer_"] [class*="content_"][class*="collapsed_"]'
+    + '{max-height:calc(var(--cce-fold-lines) * 1lh) !important;}\n';
   /* One property per addition switched off; absent means on, so the stylesheet lists only departures from the defaults
      and a build that predates a switch treats it as on. Written in SWITCHES order so that every window produces the
      same bytes.
@@ -717,6 +723,27 @@ const EDITS = [
       + `if(cceImg)return cceImg;if(${src}?.startsWith("data:"))return ${h}("img",`,
   },
   {
+    /* In Claude Code's new look (claudeCode.newLook, from 2.1.333) a reply's image whose source is a file on this
+       machine becomes a link holding a `picture` element, with the file's path decoded, which Claude Code draws as a
+       note naming the file. The page draws it as it draws the other images of a reply; when it returns null,
+       Claude Code's note is drawn. Through 2.1.332 there is no such element, and the image edit above is left as it
+       is. */
+    name: 'images of files in replies in the new look',
+    shapes: [
+      {
+        note: '2.1.333 and later: a file\'s image is a picture element in the new look',
+        re: /picture:([\w$]+)\.PictureOfFile(\}[\s\S]{0,400}?return ([\w$]+)\("img",\{src:)/g,
+        to: (m, kit, rest, h) => `picture:(cceP)=>{let cceAt=cceP&&cceP.node&&cceP.node.properties||{};`
+          + `return(typeof window.__cceImage==="function"&&window.__cceImage(${h},cceAt.dataPath,cceAt.alt))||${h}(${kit}.PictureOfFile,cceP)}${rest}`,
+      },
+      {
+        note: 'through 2.1.332: there is no such element',
+        re: /return [\w$]+\("img",\{src:/g,
+        to: (m) => m,
+      },
+    ],
+  },
+  {
     /* A message a supervisor sent for the user starts with a line naming the supervisor (fromLine in src/stewards.js),
        which the model reads. src/page/97-supervisor-rows.js gives the panel that block without the line and a row with
        a badge to draw in front of it, built with the panel's own element function; for any other message both are
@@ -730,6 +757,25 @@ const EDITS = [
         + `${h}(${fold},{maxHeight:${FOLD_PX},cceFold:${FOLD_OWN},children:${h}(${block},{content:(typeof window.__cceSupBody==="function"&&window.__cceSupBody(${content}))||${content},`
         + `context:${ctx},plainText:!0})})]})`;
     },
+  },
+  {
+    /* Claude Code's new look (claudeCode.newLook, from 2.1.333) keeps a one-line copy of a message in its turn's
+       sticky header. For a supervisor's message the copy is drawn without the line naming the supervisor, as the
+       message itself is. Through 2.1.332 there is no such copy, and the end of the message the badge edit above draws
+       is left as it is. */
+    name: 'pinned copy of a supervisor message without its line',
+    shapes: [
+      {
+        note: '2.1.333 and later: the copy is drawn from the message text',
+        re: /function [\w$]+\(\{text:([\w$]+),chip:[\w$]+,attachments:[\w$]+,context:[\w$]+,time:[\w$]+\}\)\{/g,
+        to: (m, text) => `${m}${text}=(typeof window.__cceSupText==="function"&&window.__cceSupText(${text}))||${text};`,
+      },
+      {
+        note: 'through 2.1.332: there is no such copy',
+        re: /,context:[\w$]+,plainText:!0\}\)\}\)\]\}\)/g,
+        to: (m) => m,
+      },
+    ],
   },
   {
     /*

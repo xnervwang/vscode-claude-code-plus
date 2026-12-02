@@ -9,6 +9,8 @@
         "Claude Code panel / tool result": "2.1.285 and later: setToolResult takes options",
         "Claude Code panel / context meter always visible": "2.1.317 and later: the checks stand alone",
         "Claude Code panel / a message folds at the page's height in the new look": "through 2.1.332, or a fold that decides otherwise: nothing to change",
+        "Claude Code panel / images of files in replies in the new look": "through 2.1.332: there is no such element",
+        "Claude Code panel / pinned copy of a supervisor message without its line": "through 2.1.332: there is no such copy",
         "Claude Code host / distinct tab titles without marks": "through 2.1.332: the new title is used as it is",
         "Claude Code host / a model picked stays in its conversation": "through 2.1.330: the pick passes the settings alone"
       }
@@ -21,6 +23,8 @@
         "Claude Code panel / tool result": "2.1.285 and later: setToolResult takes options",
         "Claude Code panel / context meter always visible": "2.1.317 and later: the checks stand alone",
         "Claude Code panel / a message folds at the page's height in the new look": "through 2.1.332, or a fold that decides otherwise: nothing to change",
+        "Claude Code panel / images of files in replies in the new look": "through 2.1.332: there is no such element",
+        "Claude Code panel / pinned copy of a supervisor message without its line": "through 2.1.332: there is no such copy",
         "Claude Code host / distinct tab titles without marks": "through 2.1.332: the new title is used as it is",
         "Claude Code host / a model picked stays in its conversation": "through 2.1.330: the pick passes the settings alone"
       }
@@ -33,6 +37,8 @@
         "Claude Code panel / tool result": "2.1.285 and later: setToolResult takes options",
         "Claude Code panel / context meter always visible": "2.1.330 and later: one check against the threshold",
         "Claude Code panel / a message folds at the page's height in the new look": "through 2.1.332, or a fold that decides otherwise: nothing to change",
+        "Claude Code panel / images of files in replies in the new look": "through 2.1.332: there is no such element",
+        "Claude Code panel / pinned copy of a supervisor message without its line": "through 2.1.332: there is no such copy",
         "Claude Code host / distinct tab titles without marks": "through 2.1.332: the new title is used as it is",
         "Claude Code host / a model picked stays in its conversation": "through 2.1.330: the pick passes the settings alone"
       }
@@ -45,6 +51,8 @@
         "Claude Code panel / tool result": "2.1.285 and later: setToolResult takes options",
         "Claude Code panel / context meter always visible": "2.1.330 and later: one check against the threshold",
         "Claude Code panel / a message folds at the page's height in the new look": "through 2.1.332, or a fold that decides otherwise: nothing to change",
+        "Claude Code panel / images of files in replies in the new look": "through 2.1.332: there is no such element",
+        "Claude Code panel / pinned copy of a supervisor message without its line": "through 2.1.332: there is no such copy",
         "Claude Code host / distinct tab titles without marks": "through 2.1.332: the new title is used as it is",
         "Claude Code host / a model picked stays in its conversation": "2.1.331 and later: the pick names the settings scope"
       }
@@ -57,6 +65,8 @@
         "Claude Code panel / tool result": "2.1.285 and later: setToolResult takes options",
         "Claude Code panel / context meter always visible": "2.1.330 and later: one check against the threshold",
         "Claude Code panel / a message folds at the page's height in the new look": "through 2.1.332, or a fold that decides otherwise: nothing to change",
+        "Claude Code panel / images of files in replies in the new look": "through 2.1.332: there is no such element",
+        "Claude Code panel / pinned copy of a supervisor message without its line": "through 2.1.332: there is no such copy",
         "Claude Code host / distinct tab titles without marks": "through 2.1.332: the new title is used as it is",
         "Claude Code host / a model picked stays in its conversation": "2.1.331 and later: the pick names the settings scope"
       }
@@ -69,6 +79,8 @@
         "Claude Code panel / tool result": "2.1.285 and later: setToolResult takes options",
         "Claude Code panel / context meter always visible": "2.1.330 and later: one check against the threshold",
         "Claude Code panel / a message folds at the page's height in the new look": "2.1.333: four and a half line heights in the new look",
+        "Claude Code panel / images of files in replies in the new look": "2.1.333 and later: a file's image is a picture element in the new look",
+        "Claude Code panel / pinned copy of a supervisor message without its line": "2.1.333 and later: the copy is drawn from the message text",
         "Claude Code host / distinct tab titles without marks": "2.1.333 and later: a function makes the new title distinct from the titles of the other Claude Code tabs",
         "Claude Code host / a model picked stays in its conversation": "2.1.331 and later: the pick names the settings scope"
       }

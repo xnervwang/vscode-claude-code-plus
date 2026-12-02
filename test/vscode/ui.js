@@ -3450,12 +3450,18 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const stampsFit = () => side.evaluate(() => [...document.querySelectorAll('[data-testid="assistant-message"] [data-cce-ts]')]
         .filter((e) => e.getClientRects().length).map((e) => {
         const b = getComputedStyle(e, '::before');
-        return { stamp: e.getAttribute('data-cce-ts'), width: Math.round(parseFloat(b.width)), column: e.clientWidth,
-          past: e.scrollWidth - e.clientWidth, wrapped: parseFloat(b.height) > 2 * parseFloat(b.fontSize) };
+        /* How far the row runs past its column without the time: in the new look a tool's box is drawn 4 px wider
+           than its row, with or without one. */
+        const was = e.getAttribute('data-cce-ts');
+        e.removeAttribute('data-cce-ts');
+        const bare = e.scrollWidth - e.clientWidth;
+        e.setAttribute('data-cce-ts', was);
+        return { stamp: was, width: Math.round(parseFloat(b.width)), column: e.clientWidth,
+          past: e.scrollWidth - e.clientWidth, bare, wrapped: parseFloat(b.height) > 2 * parseFloat(b.fontSize) };
       }));
       const fit = (side && await until(async () => { const f = await stampsFit(); return f.length >= t2.turns.length && f; }, 10000, 500))
         || (side ? await stampsFit() : []);
-      check(fit.length >= t2.turns.length && fit.every((f) => f.width <= f.column && f.past <= 0),
+      check(fit.length >= t2.turns.length && fit.every((f) => f.width <= f.column && f.past <= Math.max(0, f.bare)),
         'in the sidebar every reply\'s stamp stays inside its column', fit);
       if (fit.length && !fit.some((f) => f.wrapped)) note('the sidebar was wide enough for every stamp, so none had to wrap');
       await exec('workbench.action.closeAuxiliaryBar');

@@ -2460,6 +2460,12 @@ console.log('\nbackground sessions');
   }
 
   {
+    /* The new look folds a message to three lines with an !important rule; while the marks are on, a message of the
+       user's folds to claudeCodePlus.foldedMessageLines lines. */
+    const FOLD = '{max-height:calc(var(--cce-fold-lines) * 1lh) !important;}';
+    if (webview.liveCss({ enabled: true }).includes(FOLD) && !webview.liveCss({ enabled: false }).includes(FOLD)) {
+      ok('in the new look a message of the user\'s folds to the set number of lines while the marks are on, and to Claude Code\'s three when they are off');
+    } else bad('the new look\'s fold height is not in the live stylesheet as expected');
     const HIDE = '[data-message-stamp] time{display:none !important;}';
     const dflt = webview.liveCss({ enabled: true }), noTimes = webview.liveCss({ enabled: true, off: ['timestamps'] });
     const allOff = webview.liveCss({ enabled: false });
@@ -14620,6 +14626,22 @@ console.log('\nanswering from the Conversations tab');
     if (drawn && drawn.t === 'ours' && drawn.p.src === '/a.png' && drawn.p.alt === 'chart' && left && left.t === 'span') {
       ok('a reply\'s image is drawn by the page when it answers, and by Claude Code as before when it does not');
     } else bad(`the image component: ${JSON.stringify({ error: r3.error, drawn, left })}`);
+    /* Claude Code's new look turns an image of a file on this machine into a picture element holding the file's path,
+       drawn as a note naming it. The page draws it from that path; without an answer from the page, the note. */
+    const pic = 'const c={...K&&Z&&b()?{table:K.MarkdownTable,picture:Z.PictureOfFile}:void 0,img:({src:y,alt:b})=>{if(y?.startsWith("data:"))'
+      + 'return m("img",{src:y,alt:b||""});return m("span",{title:`Image blocked: ${y||"unknown"}`,children:"[Image]"})}};';
+    const r4 = applyEdits(pic, ['images in replies', 'images of files in replies in the new look'].map((n) => webview.EDITS.find((e) => e.name === n)));
+    const picOf = (win) => new Function('m', 'window', 'K', 'Z', 'b', `${r4.out};return c.picture;`)((t, p) => ({ t, p }), win,
+      { MarkdownTable: 'table' }, { PictureOfFile: 'note' }, () => true);
+    const node = { node: { properties: { dataPath: '/w/a red.png', alt: 'chart' } } };
+    const ours = r4.error ? null : picOf({ __cceImage: (h, src, alt) => h('ours', { src, alt }) })(node);
+    const theirs = r4.error ? null : picOf({ __cceImage: () => null })(node);
+    const old = applyEdits('const c={img:({src:y,alt:b})=>{if(y?.startsWith("data:"))return m("img",{src:y,alt:b||""});return null}};',
+      [webview.EDITS.find((e) => e.name === 'images of files in replies in the new look')]);
+    if (ours && ours.t === 'ours' && ours.p.src === '/w/a red.png' && ours.p.alt === 'chart' && theirs && theirs.t === 'note' && theirs.p === node
+        && !old.error && old.chosen[0].index === 1) {
+      ok('in the new look a reply\'s image of a file is drawn by the page from the file\'s path, and as Claude Code\'s note without it; a build without it is left as it is');
+    } else bad(`the picture of a file: ${JSON.stringify({ error: r4.error || old.error, ours, theirs })}`);
   }
 
   {
@@ -18480,6 +18502,20 @@ let supervisorSends = Promise.resolve();
       && rows.supInfo(new Block({ type: 'text', text: 'Sent by the steward (aca6238e-6640-4377-beec-cf1363596a9d) for the user:' })).title === '') {
     ok('a block that starts with a supervisor\'s line is drawn as a block of its own class without the line, the same object every time; the block itself keeps the line, and other blocks get nothing');
   } else bad(`the block without the line: ${JSON.stringify({ body: body && body.content, info: rows.supInfo(b1) })}`);
+  /* The copy of a message Claude Code's new look keeps in a turn's sticky header is drawn from the message's text, so a
+     supervisor's message shows there without its line too; any other text is left as it is. */
+  {
+    const { applyEdits } = require('../src/edits');
+    const copy = 'function Ren({text:e,chip:t,attachments:n,context:o,time:r}){return e.trimStart()}';
+    const r = applyEdits(copy, [webview.EDITS.find((e) => e.name === 'pinned copy of a supervisor message without its line')]);
+    const shown = (win, text) => new Function('window', `${r.out};return Ren({text:${JSON.stringify(text)}});`)(win);
+    const page = { __cceSupText: rows.supText };
+    const got = r.error || [shown(page, LINE + '\nThe desktop restarted.'), shown(page, 'Just a question.'), shown({}, LINE + '\nThe desktop restarted.'),
+      rows.supText(42), r.chosen[0].index];
+    if (JSON.stringify(got) === JSON.stringify(['The desktop restarted.', 'Just a question.', LINE + '\nThe desktop restarted.', null, 0])) {
+      ok('the copy of a supervisor\'s message in the new look\'s sticky header is drawn without its line, other text as it is, and without the page as it was');
+    } else bad(`the pinned copy of a supervisor's message: ${JSON.stringify(got)}`);
+  }
   const spans = (t) => rows.supOwnSpans(t).map(([a, z]) => t.slice(a, z));
   const zh = '开发机重启了。先看它做到哪。（主管的安排）遇到审批我来点。\n再查日志(主管查到的)。';
   const en = 'The cluster restarted. Look where it stopped first. (the supervisor\'s arrangement) I will approve. Logs say 3 (what the supervisor found).';
