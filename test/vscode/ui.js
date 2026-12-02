@@ -8017,7 +8017,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           });
         };
         /* After Open on a notice about `c`: once the second window's tab in front is `c`'s and `frame` shows text
-           matching `shows`, the label of that tab and which window is in front. */
+           matching `shows`, the label of that tab and which window is in front. The tab can change before the window
+           has the focus, so the window in front is read again until it is the second window, for up to 5 s. */
         const forward = async (c, frame, shows) => {
           const tab = await until(async () => {
             const label = await inD('const t = vscode.window.tabGroups.activeTabGroup.activeTab; return t ? t.label : "";');
@@ -8025,10 +8026,13 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             return titled(label, c.title) && onScreen && label;
           }, 20000, 500);
           let ahead = '';
-          if (process.platform === 'linux') {
-            const r = require('child_process').spawnSync('python3', [path.join(__dirname, 'lib', 'xfocus.py')], { encoding: 'utf8', env: process.env });
-            ahead = (r.stdout || '').trim();
-          } else ahead = (await focused(folderD)) === true ? path.basename(folderD) : '';
+          await until(async () => {
+            if (process.platform === 'linux') {
+              const r = require('child_process').spawnSync('python3', [path.join(__dirname, 'lib', 'xfocus.py')], { encoding: 'utf8', env: process.env });
+              ahead = (r.stdout || '').trim();
+            } else ahead = (await focused(folderD)) === true ? path.basename(folderD) : '';
+            return ahead.includes(path.basename(folderD));
+          }, 5000, 250);
           return { tab, ahead };
         };
         /* Messages to each of `asks` ([conversation, frame, text]) in the second window, whose replies are held until all
