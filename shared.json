@@ -1,5 +1,5 @@
 {
-  "core": "5d0fb13d0746df0150a01c44fea74799bdbc6b7a",
+  "core": "9597d4865b25eb27351f7980938e9c17e49de947",
   "files": [
     {
       "path": "build/sync-shared.js",
@@ -79,7 +79,7 @@
     {
       "path": "claude-plugin/agent-work-plan/hooks/plan_common.py",
       "from": "shared/plugin/hooks/plan_common.py",
-      "sha256": "7ee4dc35802a4364a38ba5b7d0c1c7ee8b9d5ef01f3b597b22d74379397e0c99"
+      "sha256": "dd921e3a26e72f0dfb5e5407a02c741a9bc13d31df6492a48b8919e7e030388e"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/plan-row.py",
@@ -166,7 +166,7 @@
     {
       "path": "test/vscode/LOOK.md",
       "from": "shared/test/vscode/LOOK.md",
-      "sha256": "266561d992fca465a05e4d152d45b711dd3ea4d991099f4cd0c2f425817a1970"
+      "sha256": "53cb17b98021a7f8be58d4e46f51f1f006e78c4683c0c3fb3a8af1bbb58c4dfc"
     },
     {
       "path": "src/envelope.js",
