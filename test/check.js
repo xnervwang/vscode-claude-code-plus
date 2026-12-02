@@ -18502,10 +18502,11 @@ console.log('\nthe model kept for each conversation');
 
   // The page's side.
   try {
-    const listeners = [], posts = [], picks = [];
+    const listeners = [], posts = [], picks = [], microtasks = [];
     const state = { sid: S1, model: undefined, now: 1e12 };
     const box = {
       out: {}, window: { addEventListener: (type, fn) => { if (type === 'message') listeners.push(fn); } },
+      Promise: { resolve: () => ({ then: (fn) => { microtasks.push(fn); } }) },
       acquireVsCodeApi: () => ({ postMessage: (m) => posts.push(JSON.parse(JSON.stringify(m))) }),
       sigValue: (name) => (name === 'sessionId' ? state.sid : name === 'modelSelection' ? state.model : undefined),
       sessionRef: null, Date: { now: () => state.now }, JSON,
@@ -18645,6 +18646,39 @@ console.log('\nthe model kept for each conversation');
     answer(state.sid, true, 'opus');
     same(picks.slice(-1), ['opus'],
       'Claude Code showing the model the process started with, which modelSwitches does not count, is not a pick: the kept model is picked again');
+
+    state.sid = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    panel('chC');
+    pick('haiku');
+    tick();
+    tick(2000);
+    same([keeps().slice(-1), asks().filter((s) => s === state.sid).length], [[[state.sid, 'haiku']], 0],
+      'a pick made before the page first saw the conversation\'s session is kept too, and the panel asks nothing');
+
+    /* The picker's signal, as Claude Code's signals call a subscriber: once at once, then on each change. */
+    const subs = [];
+    let unsubscribed = 0;
+    const signalled = (channel) => {
+      panel(channel);
+      box.sessionRef.modelSelection = { subscribe(fn) { subs.push(fn); fn(); return () => { unsubscribed++; }; } };
+    };
+    state.sid = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+    state.model = 'sonnet';
+    signalled('chD');
+    tick();
+    answer(state.sid, true, null);
+    while (microtasks.length) microtasks.shift()();
+    const keptD = keeps().length;
+    pick('haiku');
+    subs.forEach((fn) => fn());
+    const beforeTask = keeps().length;
+    while (microtasks.length) microtasks.shift()();
+    same([beforeTask - keptD, keeps().slice(-1)], [0, [[state.sid, 'haiku']]],
+      'a pick is kept in the task that made it, once setModel has counted it, without waiting for a sweep or the page\'s timer');
+    state.sid = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+    panel('chE');
+    tick();
+    same(unsubscribed, 1, 'the watch on the picker goes with the session it was on');
   } catch (e) { bad(`the kept models in a page threw: ${(e && e.stack) || e}`); }
 
   /* What the page reads of Claude Code's setModel, in each installed panel's bundle. The pick is shown and counted in
