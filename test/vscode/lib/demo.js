@@ -135,8 +135,8 @@ function writeSettings(user, model, extra = {}) {
       { name: 'ANTHROPIC_BASE_URL', value: model.url }, { name: 'ANTHROPIC_API_KEY', value: KEY },
       { name: 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC', value: '1' }, { name: 'DISABLE_AUTOUPDATER', value: '1' }],
     'agentPlus.webviewRequestLimit': 'leave',
-    /* Claude Code's new look, offered from 2.1.333 (newLook.css). Written either way: left out, the setting is "auto",
-       and Claude Code picks the look itself. */
+    /* Claude Code's new look (newLook.css), available from 2.1.333. The setting is always written, because when it is
+       left out it is "auto" and Claude Code picks the look itself. */
     'claudeCode.newLook': process.env.CLAUDE_CODE_PLUS_UI_NEW_LOOK === '1',
     ...extra,
   }, null, 2));

@@ -760,9 +760,9 @@ function detachFor(d, sid, argv) {
   const env = Object.assign(require('./lib/env').cleanEnv(path.dirname(d.profile.home)), { CLAUDE_CODE_SESSION_ID: sid });
   require('child_process').spawnSync('sh', ['-c', 'setsid timeout 3600 "$@" < /dev/null > /dev/null 2>&1 &', 'sh', ...argv], { env, cwd: d.profile.folder, stdio: 'ignore' });
 }
-/* The sleep lib/demo.js leaves running detached in the demo conversation's name ends after half an hour, and a full run
-   takes longer. The steps expect it to be running, so when it has ended this starts it again the same way and waits
-   until the demo conversation's footer counts it. */
+/* The sleep that lib/demo.js starts detached under the demo conversation's session id ends after half an hour, and a
+   full run takes longer. The steps expect it to be running, so when it has ended this starts it again the same way and
+   waits until the demo conversation's footer counts it. */
 async function keepDemoSleep(d) {
   if (!LINUX) return;
   const mark = `CLAUDE_CODE_SESSION_ID=${d.sid}`;
@@ -1372,7 +1372,7 @@ const STEPS = [
       + 'No other logo has a dot, and no row has an envelope or a crown. None of the sessions run in the background ("' + BACKGROUND_TITLE + '", "' + PRINT_TITLE
       + '", "' + PROBE_TITLE + '", "' + DAEMON_TITLE + '") is listed. A RECENTLY CLOSED band, folded or open, holds the '
       + 'conversations whose tabs earlier steps closed, "Add a dry-run flag to the cleanup script" and "Why does the nightly '
-      + 'export skip archived rows?", and each of their own rows has a solid grey stripe at its start. An ACCOUNT & USAGE band '
+      + 'export skip archived rows?", and the row of each of them starts with a solid grey stripe. An ACCOUNT & USAGE band '
       + 'may sit at the top; a later step looks at it.',
     unchanged: 'The rows are those of the picture before, moved up where the note was.',
     act: async (d) => {

@@ -169,7 +169,7 @@ const { ASK_FOR_BG_SESSION, BG_SESSION_NAME, BG_SESSION_SCRIPT, ASK_FOR_BG_OUTPU
 const { ECHO_REQUEST, ASK_TO_PAUSE, PAUSE_RUN } = require('./lib/fake-model');
 /* An 8x8 red PNG. */
 const SQUARE_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR42mO4YGCAFTEMLQkA2ntMAZZ5tYQAAAAASUVORK5CYII=';
-/* An 8x8 blue PNG, told apart from the red one by its data: URL. */
+/* An 8x8 blue PNG. */
 const BLUE_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR42mNQSHiAFTEMLQkAMsZYAbkEGyIAAAAASUVORK5CYII=';
 const tabdot = require('../../src/tabdot');
 
@@ -2181,8 +2181,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const stopped = await until(async () => { const f = await footer(); return f && !/\btasks?\b/.test(f.label) && f; }, 30000, 500);
         check(!!stopped, 'and Stop ends the command: the agents button no longer counts it', await footer());
         for (let i = 0; i < 3 && (await dialogs()).length; i++) { await page.keyboard.press('Escape'); await sleep(300); }
-        /* A card's hover text goes with the map. Closed from the keyboard, the map takes the card out from under the
-           pointer, and no leave event comes for an element no longer in the page. */
+        /* A card's hover text goes with the map. When the map is closed from the keyboard, the card is removed
+           from the page while the pointer is still over it, and the page gets no leave event for it. */
         const tipNow = () => conv.evaluate(() => { const b = document.querySelector('[data-cce-label]'); return b ? b.textContent : ''; }).catch(() => '');
         /* An open dialog treats a click on the agents button as a click outside it and closes, so the map is
            opened only after the last one has closed. */

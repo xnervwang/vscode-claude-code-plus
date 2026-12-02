@@ -3188,7 +3188,7 @@ console.log('\nhover labels left behind');
   } catch (e) { got = `threw: ${e.message}`; }
   same(got, [['done · 39s ago · 95a6319a'], [], ['Session details'], [], ['Another control']],
     'a label stays while its element is in the document and is taken down once the element has left it with no leave event, as a map card does when '
-    + 'the map closes, a footer button\'s label too; a label shown since for another control is left alone');
+    + 'the map closes, a footer button\'s label too; a label that has since been shown for another control is left alone');
   const sweep = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '99-sweep.js'), 'utf8');
   const tickEnd = sweep.indexOf('}, 700);'), tick = tickEnd > 0 ? sweep.slice(sweep.lastIndexOf('setInterval(function(){', tickEnd), tickEnd) : '';
   same([tick.includes('labelFollow()'), /try \{ labelFollow\(\); \} catch \(e\) \{\}\n    marksFollowSwitches\(\);/.test(sweep)],
@@ -6734,7 +6734,7 @@ console.log('\nClaude Code\'s own session list hidden on request');
     const pairs = [JSON.stringify(calls[0]), JSON.stringify(calls[2])];
     if (JSON.stringify(steps) === JSON.stringify(want)
         && JSON.stringify(pairs) === JSON.stringify([JSON.stringify(['setContext', ol.HIDDEN_KEY, true]), JSON.stringify(['setContext', ol.HIDDEN_KEY, false])])) {
-      ok('with the setting off from the start the keys are left alone; turning the setting on sets Claude Code\'s key false and this extension\'s hidden key true once, and turning it off sets them back; when the extension stops, the list is shown again only if it was hidden here, and a failed command is logged');
+      ok('with the setting off from the start the keys are left alone; turning the setting on sets Claude Code\'s key false and this extension\'s hidden key true once, and turning it off sets them back; when the extension stops, it shows the list again only if this extension hid it, and logs a command that fails');
     } else bad(`the official session list switch: ${JSON.stringify(steps)}`);
     const memo = () => { const m = new Map(); return { get: (k) => m.get(k), update: async (k, v) => { m.set(k, v); }, m }; };
     const notes = async (pick) => {
