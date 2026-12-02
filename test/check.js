@@ -3300,6 +3300,21 @@ console.log('\nimages in replies, the page');
   same([typeof docOn.visibilitychange, postsHidden, JSON.stringify(asked).includes('Loading'), shownAgain.posted.length - postsBefore],
     ['function', 0, true, 1],
     'the page asks again when its document becomes visible, and not when it is hidden');
+  /* Another editor that covers the tab in the same window leaves the panel's document visible; Claude Code's host tells
+     the panel when its view is shown or hidden. */
+  const viewShown = make(false);
+  viewShown.api.__cceImage(h, '/tmp/v4.png', 'c');
+  viewShown.answer({ type: 'cce_image', id: viewShown.posted[0].id, ok: false, reason: 'There is no such file.' });
+  const viewBefore = viewShown.posted.length;
+  const viewSays = (isVisible) => viewShown.answer({ type: 'request', channelId: '', requestId: '', request: { type: 'visibility_changed', isVisible } });
+  viewSays(false);
+  const viewHidden = viewShown.api.__cceImage(h, '/tmp/v4.png', 'c');
+  const postsViewHidden = viewShown.posted.length - viewBefore;
+  viewSays(true);
+  const viewAsked = viewShown.api.__cceImage(h, '/tmp/v4.png', 'c');
+  same([postsViewHidden, JSON.stringify(viewHidden).includes('no such file'), JSON.stringify(viewAsked).includes('Loading'), viewShown.posted.length - viewBefore],
+    [0, true, true, 1],
+    'the page asks again when Claude Code\'s host says the panel is shown again, and not when it says the panel is hidden');
   const offPage = make(true);
   const offData = offPage.api.__cceImage(h, png, 'chart'), offLocal = offPage.api.__cceImage(h, '/tmp/chart.png', 'weekly');
   same([offData.type, JSON.stringify(offData).includes('base64'), offLocal.type, JSON.stringify(offLocal).includes('/tmp/chart.png'), offPage.posted.length,

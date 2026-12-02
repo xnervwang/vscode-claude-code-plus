@@ -55,6 +55,12 @@
     imgWired = true;
     window.addEventListener('message', function(ev){
       var d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
+      /* Another editor that covers the panel's tab leaves its document visible, so visibilitychange does not come;
+         Claude Code's host tells the panel itself, on the panel's onDidChangeViewState. */
+      if (m && m.type === 'request' && m.request && m.request.type === 'visibility_changed') {
+        if (m.request.isVisible === true) imgRetryPending();
+        return;
+      }
       if (!m || m.type !== 'cce_image' || typeof m.id !== 'string' || !imgWaiting[m.id]) return;
       var src = imgWaiting[m.id];
       for (var w in imgWaiting) if (Object.prototype.hasOwnProperty.call(imgWaiting, w) && imgWaiting[w] === src) delete imgWaiting[w];
@@ -104,9 +110,9 @@
     catch (e) { delete imgWaiting[id]; imgKeep(src, { state: 'error', reason: 'The extension could not be asked for it.' }); }
     return imgFound[src];
   };
-  /* When the panel comes back into view, the page asks again for every image still loading or in error, with a new
-     count of tries, since its answer may have been lost while the panel was hidden. Clearing the waiting ids also
-     stops the retries still pending. */
+  /* When the panel comes back into view, as its document or as its tab, the page asks again for every image still
+     loading or in error, with a new count of tries, since its answer may have been lost while the panel was hidden and
+     a file missing then may be there now. Clearing the waiting ids also stops the retries still pending. */
   var imgRetryPending = function(){
     var changed = false;
     for (var i = imgOrder.length - 1; i >= 0; i--) {
