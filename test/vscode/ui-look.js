@@ -3784,6 +3784,22 @@ const STEPS = [
     undo: closeMap,
   },
   {
+    name: 'map-busy-footer', features: ['agent-map'],
+    expect: 'A close-up of the footer under the message box of the same conversation, with its agent map closed and its helper '
+      + 'still running. The agents button has words, not just an icon, in three parts: Claude Code\'s own count first, "1 agent", then '
+      + 'one kind of this extension\'s work with its count (such as "1 detached" or "2 timers"), then the rest added up as "N more". The '
+      + 'small dot at its start is green. The button is whole, its text is not cut off, and it does not overlap the buttons beside it.',
+    unchanged: 'The conversation is as before; the agent map, open in the picture before, is closed.',
+    act: async (d) => {
+      const frame = await thread(d, mapThread(d));
+      const shown = await d.until(async () => { const b = await agentsButton(frame); return b && /^1 agent · [^·]+ · \d+ more$/.test(b.label) && b; }, 20000, 500);
+      if (!shown) throw new Error(`the agents button did not name the helper and add up the rest within 20 s: ${JSON.stringify(await agentsButton(frame))}`);
+      await d.away();
+      await d.sleep(800);
+      return around(d, frame, 'button[data-agents-dot]');
+    },
+  },
+  {
     name: 'map-opened', features: ['agent-map', 'background-sessions'],
     expect: 'The same map with the finished nightly-report card clicked open and scrolled into view: under the card its result '
       + 'in a box ("The nightly report is written: 2 failed tests, both in the export job."), a folded row "Task" with the task it was '
