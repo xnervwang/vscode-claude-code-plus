@@ -2058,10 +2058,16 @@ const STEPS = [
       + 'conversation\'s title with one crown after it.',
     unchanged: null,
     act: async (d) => {
-      for (const t of d.threads.slice(1)) { await d.exec('claude-vscode.editor.open', t.id); await d.sleep(1000); }
+      /* The panel lists only conversations that have a process, which a tab starts once its page has loaded. */
+      const others = d.threads.slice(1).map((t) => t.id);
+      for (const t of d.threads.slice(1)) await thread(d, t);
       await d.exec('claude-vscode.editor.open', d.sid);
       await d.sleep(1000);
       const frame = await stewardPanel(d);
+      const listed = () => frame.evaluate((ids) => ids.filter((id) => !!document.querySelector(`input[data-id="${id}"]`)), others).catch(() => []);
+      if (!await d.until(async () => (await listed()).length === others.length, 60000, 1000)) {
+        throw new Error(`the Supervisor panel lists ${JSON.stringify(await listed())} of ${JSON.stringify(others)} in 60 s`);
+      }
       await frame.locator('input[data-later]').first().click();
       if (!await d.until(() => frame.evaluate(() => { const b = document.querySelector('input[data-later]'); return !!b && b.checked; }), 10000, 300)) {
         throw new Error('New conversations did not turn on');

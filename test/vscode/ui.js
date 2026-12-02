@@ -5133,22 +5133,28 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         'a peer message answered with a dash after thinking with no text and a tool call: nothing of it is left on screen, fold row and dots included',
         { after: seen || await after(), folds: await folds(), replies });
       /* The page's own judgement of that turn (src/page/27-quiet-reply.js), read from the panel's list of messages, in
-         which a tool's result is a message of its own; src/quiet-reply.js judges the transcript the same way. */
+         which a tool's result is a message of its own; src/quiet-reply.js judges the transcript the same way. Earlier
+         steps can add turns to this conversation, so the list is cut after the dash that ends the peer turn and judged
+         as if that turn were the last. */
       const judged = await conv.evaluate(() => {
         const send = document.querySelector('button[type="submit"][data-permission-mode]');
         const k = send && Object.keys(send).find((x) => x.startsWith('__reactFiber$'));
         for (let n = k ? send[k] : null, i = 0; n && i < 60; n = n.return, i++) {
           const s = n.memoizedProps && n.memoizedProps.session;
           if (!s || !s.agentMapAgents) continue;
-          const sig = s.messages, list = (sig && (typeof sig.peek === 'function' ? sig.peek() : sig.value)) || [];
-          const kinds = (m) => (Array.isArray(m.content) ? m.content.map((c) => (c && c.content && c.content.type) || '?').join('+') : typeof m.content);
-          const tail = [];
+          const sig = s.messages, all = (sig && (typeof sig.peek === 'function' ? sig.peek() : sig.value)) || [];
+          const blocks = (m) => (Array.isArray(m.content) ? m.content.map((c) => (c && c.content) || {}) : []);
+          const kinds = (m) => (Array.isArray(m.content) ? blocks(m).map((c) => c.type || '?').join('+') : typeof m.content);
+          let end = all.length - 1;
+          while (end >= 0 && !(all[end].type === 'assistant' && blocks(all[end]).some((c) => c.type === 'text' && String(c.text || '').trim() === '-'))) end--;
+          const list = all.slice(0, end + 1), tail = [];
           for (let j = list.length - 1; j >= 0 && tail.length < 12; j--) {
             const m = list[j];
             tail.unshift(m.type + ':' + kinds(m));
             if (m.type === 'user' && kinds(m) !== 'tool_result') break;
           }
-          return { quiet: typeof window.__cceQuietEnd === 'function' ? window.__cceQuietEnd(s) : null, tail };
+          return { quiet: end >= 0 && typeof window.__cceQuietEnd === 'function' ? window.__cceQuietEnd({ messages: { value: list } }) : null, tail,
+            after: all.length - 1 - end };
         }
         return null;
       }).catch(() => null);

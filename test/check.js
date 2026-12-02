@@ -1069,6 +1069,33 @@ console.log('\na reopened conversation');
   if (box.sessionRef.usageData.value === had) ok('a window the panel already has is left alone, object and all');
   else bad('fillWindow replaced a window the panel already had');
 
+  /* A turn runs with the window the turn before closed with. After a [1m] pick that follows a standard one, the
+     standard window is replaced until the turn closes, so a tool call of that turn and its reply show shares of the
+     same window; a window the panel learns while the [1m] model is picked is kept, and so is the large window after a
+     pick without the marker. */
+  {
+    const s = session({ totalTokens: 40000, totalCost: 0.5, contextWindow: 200000, maxOutputTokens: 32000 }, 'global.anthropic.claude-opus-5-5');
+    box.sessionRef = s;
+    const win = () => { box.out.fillWindow(); return s.usageData.value.contextWindow; };
+    const pick = (model) => { s.currentModelInfo = { value: { resolvedModel: model } }; };
+    const panelSays = (w) => { s.usageData.value = Object.assign({}, s.usageData.value, { contextWindow: w }); };
+    const standard = win();
+    pick('global.anthropic.claude-opus-5-5[1m]');
+    const picked = win(), reserve = s.usageData.value.maxOutputTokens;
+    const toolLine = box.out.statAt({ id: 'tool', model: 'claude-opus-5-5' }, true, '');
+    panelSays(200000);
+    const told = win();
+    panelSays(1000000);
+    win();
+    pick('global.anthropic.claude-opus-5-5');
+    const back = win();
+    const got = JSON.stringify([standard, picked, reserve, /^ctx 4% /.test(toolLine), told, back]);
+    const what = 'after a [1m] pick that follows a standard model, the standard window is replaced with 1M and a tool call of the turn '
+      + 'shows its share of 1M; a window the panel learns under the [1m] pick, and the large window after a standard pick, are kept';
+    if (got === JSON.stringify([200000, 1000000, 32000, true, 200000, 1000000])) ok(what);
+    else bad(`${what}: got ${got} (the tool call's line "${toolLine}")`);
+  }
+
   box.sessionRef = session({ totalTokens: 500000 }, 'x[1m]');
   box.isOn = () => false;
   box.out.fillWindow();
