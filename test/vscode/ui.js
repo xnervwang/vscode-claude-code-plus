@@ -2171,6 +2171,17 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const stopped = await until(async () => { const f = await footer(); return f && !/\btasks?\b/.test(f.label) && f; }, 30000, 500);
         check(!!stopped, 'and Stop ends the command: the agents button no longer counts it', await footer());
         for (let i = 0; i < 3 && (await dialogs()).length; i++) { await page.keyboard.press('Escape'); await sleep(300); }
+        /* A card's hover text goes with the map. Closed from the keyboard, the map takes the card out from under the
+           pointer, and no leave event comes for an element no longer in the page. */
+        const tipNow = () => conv.evaluate(() => { const b = document.querySelector('[data-cce-label]'); return b ? b.textContent : ''; }).catch(() => '');
+        await conv.locator('button[data-agents-dot]').first().click({ timeout: 5000 });
+        const card = conv.locator('[role="dialog"] .cce-map-card').first();
+        const hovered = await until(() => card.isVisible().catch(() => false), 10000, 300) && await card.hover({ timeout: 5000 }).then(() => true, () => false);
+        const tip = hovered ? await until(async () => { const x = await tipNow(); return /every 20 min/.test(x) && x; }, 4000, 200) : '';
+        await page.keyboard.press('Escape');
+        const tipGone = await until(async () => !(await mapLook()) && !(await tipNow()), 5000, 200);
+        check(!!tip && !!tipGone, 'a map card\'s hover text shows while the pointer is on it, and goes when the map is closed with the pointer still there',
+          { hovered, tip, left: await tipNow(), map: !!(await mapLook()) });
       } finally { model.releaseHelper(); fs.rmSync(file, { force: true }); }
       /* Claude Code's new look counts the agents the map holds, finished ones too, and says that none of them works. */
       const cleared = await until(async () => {

@@ -88,6 +88,7 @@
     try { wireStewardLinks(); wireConversationLinks(); mentionsFollow(); askConversations(); } catch (e) {}
     try { wirePlanBar(); ensurePlanBar(); } catch (e) {}
     try { modelFollow(); } catch (e) {}
+    try { labelFollow(); } catch (e) {}
     marksFollowSwitches();
     try { supSweep(bubbles); } catch (e) {}
     if (!isOn()) { sweep(); return; }
@@ -634,7 +635,7 @@
     // any further mutation, which would leave the last sweep observing a still-busy state.
     setInterval(function(){
       var t0 = clock();
-      try { watchIdle(); } catch (e) {} try { fillWindow(); } catch (e) {} try { markCtxLow(); } catch (e) {} try { ensureMute(); } catch (e) {} try { ensureInfo(); } catch (e) {} try { ensureFocusControl(); } catch (e) {} try { paintToolClock(); } catch (e) {} try { orderControls(); } catch (e) {} try { ensurePlanBar(); } catch (e) {} try { effortsWanted(); } catch (e) {} try { modelFollow(); } catch (e) {}
+      try { watchIdle(); } catch (e) {} try { fillWindow(); } catch (e) {} try { markCtxLow(); } catch (e) {} try { ensureMute(); } catch (e) {} try { ensureInfo(); } catch (e) {} try { ensureFocusControl(); } catch (e) {} try { paintToolClock(); } catch (e) {} try { orderControls(); } catch (e) {} try { ensurePlanBar(); } catch (e) {} try { effortsWanted(); } catch (e) {} try { modelFollow(); } catch (e) {} try { labelFollow(); } catch (e) {}
       ticks++; tickMs += clock() - t0;
     }, 700);
     run();

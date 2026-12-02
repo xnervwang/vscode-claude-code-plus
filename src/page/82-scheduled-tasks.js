@@ -246,7 +246,7 @@
   };
 
   // The panel draws its own hover text, since the native one does not surface in it (05-page-setup.js).
-  var hintOn = function(ev){ try { if (typeof showLabel === 'function' && ev && ev.currentTarget) showLabel(ev.currentTarget); } catch (e) {} };
+  var hintOn = function(ev){ try { if (typeof showLabelAt === 'function' && ev && ev.currentTarget) showLabelAt(ev.currentTarget); } catch (e) {} };
   var hintOff = function(){ try { if (typeof hideLabel === 'function') hideLabel(); } catch (e) {} };
   var hinted = function(props, text){
     if (text) { props['aria-label'] = text; props.onMouseEnter = hintOn; props.onMouseLeave = hintOff; }

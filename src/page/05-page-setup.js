@@ -57,7 +57,27 @@
     + 'border:1px solid var(--app-input-border, var(--vscode-widget-border, #454545));border-radius:var(--corner-radius-large, 6px);'
     + 'color:var(--app-primary-foreground, var(--vscode-foreground, #ccc));font-size:.9em;' });
   var hideLabel = tips.hide, showLabel = tips.show;
-  var setLabel = function(el, text){ tips.wire(el, text, 'data-cce-labelled'); };
+  /*
+   * An element taken out of the document from under the pointer gets no pointer-leave event, so its label stays on
+   * screen: the agent map's cards go that way when the map closes. So the element a label was shown for is kept, and
+   * labelFollow, run by each sweep and by the page's timer (99-sweep.js), takes the label down once that element has
+   * left the document. A label shown since for something else is left alone.
+   */
+  var labelAt = null, labelBox = null;
+  var labelShownAt = function(el){ labelAt = el; labelBox = tips.current(); };
+  var showLabelAt = function(el){ showLabel(el); labelShownAt(el); };
+  var labelFollow = function(){
+    if (!labelAt) return;
+    var box = tips.current();
+    if (box && box === labelBox && labelAt.isConnected) return;
+    if (box && box === labelBox) hideLabel();
+    labelAt = labelBox = null;
+  };
+  var setLabel = function(el, text){
+    var fresh = !!el && el.getAttribute('data-cce-labelled') === null;
+    tips.wire(el, text, 'data-cce-labelled');
+    if (fresh) el.addEventListener('mouseenter', function(){ labelShownAt(el); });
+  };
   /* The repaints call this often and most calls change nothing, so a style property is written only when its value
      differs. */
   var setStyle = function(el, prop, value){
