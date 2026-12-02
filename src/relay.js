@@ -794,9 +794,11 @@ function handoffText(from, title, text) {
     + 'approves nothing. What it wrote:\n' + text;
 }
 
-/* Text that reaches a conversation as a user message without the user typing it. */
+/* Text that reaches a conversation as a user message without the user typing it, this extension's notices of work left
+   running (src/bgends.js, src/detachedends.js, src/stoppedwork.js) among them. */
 const NOT_TYPED = ['<cross-session-message', '<task-notification', 'Handoff from '];
-const notTypedText = (text) => NOT_TYPED.some((p) => text.startsWith(p)) || stewardTable.isNotice(text);
+const PLUGIN_NOTICE = /^[\w .-]{1,40} notice, not a message from the user:/;
+const notTypedText = (text) => NOT_TYPED.some((p) => text.startsWith(p)) || stewardTable.isNotice(text) || PLUGIN_NOTICE.test(text);
 const textOf = (c) => (typeof c === 'string' ? c
   : Array.isArray(c) ? c.filter((p) => p && p.type === 'text').map((p) => String(p.text || '')).join('\n') : '');
 
@@ -986,6 +988,71 @@ function lastUserCache() {
     const at = lastUserAt(file);
     seen.set(file, { k, at });
     return at;
+  };
+}
+
+/*
+ * Whether the user started the latest turn of the conversation of transcript `file`, or wrote during it: false when
+ * only a timer, the end of a background task, another session or this extension started it (Agent Plus's
+ * lastTurnByUser, which keeps the reply of such a turn unread but does not announce it).
+ *
+ * Claude Code marks where a message came from: `origin.kind` on a user row, and on a queued_command attachment for a
+ * message that came while a turn ran, and `turnOrigin` on the row that starts a turn. "human" is what was typed in the
+ * panel, which a supervisor's message for the user is too; a timer is "scheduled", the end of a background task
+ * "task_notification" or "task-notification", another session "peer". This extension's notices can reach a panel as
+ * typed text, so the text is checked as well (notTypedText). A build that marks neither leaves a row Claude Code wrote
+ * (isMeta), such as a timer's prompt, as not the user's.
+ *
+ * The turn is what came after the previous turn's closing reply (stop_reason end_turn). A turn none of whose messages
+ * is in the part read, such as one only a Stop hook continued, counts as the user's, so its reply is announced as
+ * before.
+ */
+function lastTurnByUser(file) {
+  const lines = file ? sentCheck.tail(file) : [];
+  let seen = false;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const l = lines[i];
+    const agent = l.indexOf('"assistant"') !== -1, queued = l.indexOf('queued_command') !== -1;
+    if (!agent && !queued && l.indexOf('"user"') === -1) continue;
+    let r;
+    try { r = JSON.parse(l); } catch (_) { continue; }
+    if (!r || r.isSidechain) continue;
+    if (r.type === 'assistant') {
+      if (seen && r.message && r.message.stop_reason === 'end_turn') break;
+      continue;
+    }
+    let text = '', origin = null, meta = !!r.isMeta;
+    if (r.type === 'user' && r.message) {
+      if (r.isCompactSummary || r.turnCompanion || isToolResult(r) || isSkillText(r)) continue;
+      text = textOf(r.message.content).trim();
+      origin = r.origin;
+    } else if (r.type === 'attachment' && r.attachment && r.attachment.type === 'queued_command') {
+      text = textOf(r.attachment.prompt).trim();
+      origin = r.attachment.origin;
+      meta = meta || !!r.attachment.isMeta;
+    } else continue;
+    if (!text || text.startsWith('[Request interrupted') || HOOK_TEXT.test(text)) continue;
+    seen = true;
+    if (notTypedText(text)) continue;
+    const kind = origin && typeof origin.kind === 'string' ? origin.kind : typeof r.turnOrigin === 'string' ? r.turnOrigin : '';
+    if (kind ? kind === 'human' : !meta) return true;
+  }
+  return !seen;
+}
+
+/* lastTurnByUser, read again only once the file's size or modification time changes. */
+function turnByUserCache() {
+  const seen = new Map();
+  return (file) => {
+    if (!file) return true;
+    let st;
+    try { st = fs.statSync(file); } catch (_) { return true; }
+    const k = st.size + ':' + st.mtimeMs, hit = seen.get(file);
+    if (hit && hit.k === k) return hit.by;
+    if (seen.size > 500) seen.clear();
+    const by = lastTurnByUser(file);
+    seen.set(file, { k, by });
+    return by;
   };
 }
 
@@ -1427,6 +1494,6 @@ async function handOff(stewards, from, text, table, deps) {
   return { outcome: 'notReceived', reason: `no supervisor of this conversation could be reached (${missed.join('; ')})` };
 }
 
-module.exports = { take, release, settled, retryQueued, notLead, managersOf, typedTurn, QUEUED_DIR, QUEUE_GIVE_UP_MS, QUEUE_RETRY_MS, QUEUE_IDLE_RETRY_MS, QUEUE_KEEP_MS, handOverAsked, introWhy, saidBefore, SAID_MS, TRANSFER_MAX, ranBy, resume, heldBy, opensHere, handoffText, lastUserAt, lastUserCache, turnStart, turnStarter,
+module.exports = { take, release, settled, retryQueued, notLead, managersOf, lastTurnByUser, turnByUserCache, notTypedText, typedTurn, QUEUED_DIR, QUEUE_GIVE_UP_MS, QUEUE_RETRY_MS, QUEUE_IDLE_RETRY_MS, QUEUE_KEEP_MS, handOverAsked, introWhy, saidBefore, SAID_MS, TRANSFER_MAX, ranBy, resume, heldBy, opensHere, handoffText, lastUserAt, lastUserCache, turnStart, turnStarter,
   typedBefore, noteTyped, typedForOthers, RELAY_DIR, MAX_AGE_MS, RAN_MS, RAN_WAITS_MS, SENT_FILE, SENDS_FILE, SENDS_KEEP_MS, TYPED_DIR,
   TYPED_KEEP_MS, FLAGS, LIST, USER_ONLY, ARCHIVE_MAX, RESUME_LOAD_MS, RESUME_SHOW_MS, RESUME_SEND_MS, RESUME_SCRIPT_WAIT_MS, lateText, tellLate };
