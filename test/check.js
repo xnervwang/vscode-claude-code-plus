@@ -18619,9 +18619,10 @@ console.log('\nthe model kept for each conversation');
     };
     new vm.Script(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '96-model-memory.js'), 'utf8')}\n;`
       + 'out.follow = modelFollow;})()', { filename: 'kept models' }).runInNewContext(box);
+    /* As Claude Code's setModel does, the pick is shown and counted in both counters before anything is awaited. */
     const panel = (channel) => {
-      box.sessionRef = { claudeChannelId: channel, modelSelectionWrites: 0,
-        setModel(o) { picks.push(o.value); state.model = o.value; this.modelSelectionWrites++; return Promise.resolve(true); } };
+      box.sessionRef = { claudeChannelId: channel, modelSelectionWrites: 0, modelSwitches: 0,
+        setModel(o) { picks.push(o.value); state.model = o.value; this.modelSelectionWrites++; this.modelSwitches++; return Promise.resolve(true); } };
     };
     const answer = (sid, on, model) => listeners.forEach((fn) => fn({ data: { type: 'from-extension', message: { type: 'cce_model', sessionId: sid, on, model } } }));
     const asks = () => posts.filter((m) => m.type === 'cce_model_ask').map((m) => m.sessionId);
@@ -18701,7 +18702,82 @@ console.log('\nthe model kept for each conversation');
     tick();
     answer(state.sid, true, null);
     same(keeps().length, 2, 'if the picker shows no model and none is kept, the panel posts nothing to keep');
+
+    /* A person's pick goes through the panel's setModel, which counts it in modelSwitches as well; the page's own calls
+       to setModel come only after the answer. */
+    const pick = (model) => { state.model = model; box.sessionRef.modelSelectionWrites++; box.sessionRef.modelSwitches++; };
+    state.sid = '88888888-8888-4888-8888-888888888888';
+    state.model = 'sonnet';
+    panel('ch8');
+    tick();
+    const asked8 = asks().filter((s) => s === state.sid).length;
+    pick('haiku');
+    tick();
+    same([asked8, keeps().slice(-1)], [1, [[state.sid, 'haiku']]],
+      'a model picked while the answer is still awaited is kept at once, so closing the tab before the answer comes does not lose it');
+    const picks8 = picks.length, keeps8 = keeps().length;
+    answer(state.sid, true, 'opus');
+    tick(20000);
+    same([picks.length - picks8, keeps().length - keeps8, asks().filter((s) => s === state.sid).length], [0, 0, 1],
+      'and the answer that comes after it does not pick the model kept before, nor does the panel ask again');
+
+    state.sid = '99999999-9999-4999-8999-999999999999';
+    state.model = 'sonnet';
+    panel('ch9');
+    tick();
+    const picks9 = picks.length;
+    pick('haiku');
+    answer(state.sid, true, 'opus');
+    same([picks.length - picks9, keeps().slice(-1)], [0, [[state.sid, 'haiku']]],
+      'a pick made just before the answer arrives, with no sweep in between, stands over the model the answer names and is kept');
+
+    state.sid = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    state.model = 'sonnet';
+    panel(undefined);
+    tick();
+    pick('haiku');
+    tick();
+    box.sessionRef.claudeChannelId = 'chA';
+    tick(2000);
+    same([keeps().slice(-1), asks().filter((s) => s === state.sid).length], [[[state.sid, 'haiku']], 0],
+      'a model picked before the panel has started the conversation\'s process is kept too, and the panel then asks nothing');
+
+    state.sid = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    state.model = undefined;
+    panel('chB');
+    tick();
+    state.model = 'sonnet';
+    box.sessionRef.modelSelectionWrites++;
+    tick();
+    answer(state.sid, true, 'opus');
+    same(picks.slice(-1), ['opus'],
+      'Claude Code showing the model the process started with, which modelSwitches does not count, is not a pick: the kept model is picked again');
   } catch (e) { bad(`the kept models in a page threw: ${(e && e.stack) || e}`); }
+
+  /* What the page reads of Claude Code's setModel, in each installed panel's bundle. The pick is shown and counted in
+     modelSelectionWrites and modelSwitches before setModel first waits, so the page never sees a pick counted and not
+     yet shown; and setModel alone counts modelSwitches, which is how the page tells a pick from Claude Code's own
+     changes of the model. */
+  {
+    const adapter = ADAPTERS.find((a) => a.name === 'Claude Code panel');
+    let seen = 0;
+    for (const dir of Array.from(new Set(extensionsDirs()))) {
+      for (const install of webview.findInstalls(dir)) {
+        const p = adapter ? pristine(adapter.targetFile(install), adapter) : null;
+        if (!p || p.foreign) continue;
+        seen++;
+        const at = p.src.indexOf('async setModel(');
+        const sync = at >= 0 ? p.src.slice(at, at + 4000).split(/\bawait\b/)[0] : '';
+        const shown = sync.search(/\.modelSelection\.value=[\w$]+\.value\b/);
+        const writes = sync.indexOf('this.modelSelectionWrites++'), switches = sync.indexOf('this.modelSwitches++');
+        const counters = p.src.split('modelSwitches++').length - 1;
+        if (shown >= 0 && writes > shown && switches > shown && counters === 1) {
+          ok(`${path.basename(install)}: setModel shows a pick and counts it in both counters before it first waits, and is the only place modelSwitches is counted`);
+        } else bad(`${path.basename(install)}: setModel's pick: shown at ${shown}, writes counted at ${writes}, switches counted at ${switches}, modelSwitches counted in ${counters} places`);
+      }
+    }
+    if (!seen) note('no Claude Code install here has a panel bundle to read setModel from');
+  }
 }
 
 /* ── a supervisor's request: its flags and who may act on it ──
