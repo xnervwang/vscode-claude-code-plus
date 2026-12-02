@@ -47,9 +47,9 @@ const PLAIN = 'Done. The retry delay is set in config/sync.yml.';
 const LINUX = process.platform === 'linux';
 /* Where a terminal process cannot be told apart by its screen session (src/claude-elsewhere.js). */
 const WINDOWS = process.platform === 'win32';
-/* Claude Code's new look (claudeCode.newLook, which lib/demo.js turns on with CLAUDE_CODE_PLUS_UI_NEW_LOOK=1) draws some
-   of what the steps show in its own way: an agent's mark and the footer's count of agents, a helper's row, thinking
-   without text. A step whose expect depends on one of these describes what the run's look shows. */
+/* Claude Code's new look (claudeCode.newLook, which lib/demo.js turns on with CLAUDE_CODE_PLUS_UI_NEW_LOOK=1) draws
+   some of what the steps show in its own way: an agent's mark and the footer's count of agents, a helper's row,
+   thinking without text. */
 const NEW_LOOK = process.env.CLAUDE_CODE_PLUS_UI_NEW_LOOK === '1';
 
 /* The helpers the steps share. */
@@ -566,7 +566,7 @@ function transcriptFile(d, id) {
    transcript first, since a window carries out only what the asker's own transcript shows it asked for. */
 const RELAY = path.join(__dirname, '..', '..', 'claude-plugin', 'agent-work-plan', 'hooks', 'steward-relay.py');
 /* The script as the demo's command lines name it, so that no path on the machine running the steps appears in the
-   pictures: the copy Claude Code installs with the plugin in the demo's home, the one a supervisor runs. */
+   pictures: the copy that Claude Code installs with the plugin in the demo's home and that a supervisor runs. */
 const RELAY_SHOWN = '"$HOME/.claude/plugins/cache/claude-code-extras/agent-work-plan/'
   + `${require('../../claude-plugin/agent-work-plan/.claude-plugin/plugin.json').version}/hooks/steward-relay.py"`;
 let relayCalls = 0;
@@ -1203,7 +1203,7 @@ const STEPS = [
       + 'script." and its reply come two messages from another conversation, each shown as '
       + (NEW_LOOK ? 'a row "Message from @Release-notes: ..." with a small arrow at its end, and a short mark on the timeline at '
         + 'its left that marks such a row (not a reply), followed by its Bash row. The new look draws no row for thinking that has '
-        + 'no text, so no thinking row comes between them.'
+        + 'no text.'
         : 'an italic row "Message from @Release-notes: ..." followed by its thinking and Bash rows.')
       + ' The lone dash each of them got as its reply is not shown anywhere, and no row holds only a dot.',
     unchanged: 'The side bar is back to its earlier width; the first tab is still there.',
@@ -2573,7 +2573,7 @@ const STEPS = [
     expect: 'The reply has landed: "' + PLAIN + '" is the newest reply. Its first row carries its time, how long the turn took, '
       + '"ctx" with a share between 1% and 100%, "cost $" with an amount, and the model name. The tab\'s logo has no dot at '
       + 'all and its title no envelope: the conversation stopped while its tab was in front. The usage meter shows in the footer.',
-    unchanged: 'The earlier messages of this conversation are as before, except that Focus view, on in the picture before, is now '
+    unchanged: 'The earlier messages of this conversation are as before, except that Focus view is now '
       + 'off: the tool calls it folded there are drawn open again.',
     act: async (d) => {
       const frame = await live(d);
@@ -3872,7 +3872,7 @@ const STEPS = [
       + 'still running. The agents button has words, not just an icon, in three parts: Claude Code\'s own count first, "1 agent", then '
       + 'one kind of this extension\'s work with its count (such as "1 detached" or "2 timers"), then the rest added up as "N more". The '
       + 'small dot at its start is green. The button is whole, its text is not cut off, and it does not overlap the buttons beside it.',
-    unchanged: 'The conversation is as before; the agent map, open in the picture before, is closed.',
+    unchanged: 'The conversation is as before.',
     act: async (d) => {
       const frame = await thread(d, mapThread(d));
       /* The button's aria-label is its label, then its hover text. */

@@ -1123,7 +1123,7 @@ console.log('\na reopened conversation');
     else bad(`${what}: got ${got} (the tool call's line "${toolLine}")`);
   }
 
-  /* A [1m] pick taken back before a turn closes leaves the window the page wrote for it. */
+  /* A [1m] pick taken back before a turn closes gives up the window the page wrote for it. */
   {
     const std = 'global.anthropic.claude-opus-5-5', big = std + '[1m]';
     const s = session({ totalTokens: 40000, totalCost: 0.5, contextWindow: 200000, maxOutputTokens: 32000 }, std);
@@ -3273,7 +3273,7 @@ console.log('\nimages in replies, the page');
     silent.posted.length, JSON.stringify(gaveUpSilent).includes('did not load'), silent.timers.length],
     [true, 'img', png, true, 7, true, 0],
     'a request with no answer is sent again; once one is answered the image is drawn and no more are sent, and after a fixed number with no answer the image shows an error');
-  /* A host slower than the wait between tries answers an earlier try after the next one was sent. */
+  /* A host slower than the page's wait between tries: its answer to one try comes after the next try was sent. */
   const slow = make(false);
   slow.api.__cceImage(h, '/tmp/slow.png', 'c');
   slow.timers.splice(0).forEach((fn) => fn());
@@ -3319,7 +3319,7 @@ console.log('\nimages in replies, the page');
   const asked = shownAgain.api.__cceImage(h, '/tmp/v3.png', 'c');
   same([typeof docOn.visibilitychange, postsHidden, JSON.stringify(asked).includes('Loading'), shownAgain.posted.length - postsBefore],
     ['function', 0, true, 1],
-    'the page asks again when its document becomes visible, and not when it is hidden');
+    'the page asks again only when its document becomes visible');
   /* Another editor that covers the tab in the same window leaves the panel's document visible; Claude Code's host tells
      the panel when its view is shown or hidden. */
   const viewShown = make(false);
@@ -6824,7 +6824,7 @@ console.log('\nClaude Code\'s manifest patched so its session list can be hidden
   };
   const a = run(fresh), b = run(older);
   if (a.applied && a.when === '!' + mf.HIDDEN_KEY && a.moved && a.restored && a.same && a.movedBack && !a.backup && a.listText === '[]') {
-    ok('a manifest whose session list view has no when clause gets one on this extension\'s hidden key; extensions.json keeps its content and its time moves to now when the manifest is patched and again when it is restored, byte for byte');
+    ok('a manifest whose session list view has no when clause gets one on this extension\'s hidden key; extensions.json keeps its content and gets the current time when the manifest is patched and again when it is restored, byte for byte');
   } else bad(`patching a manifest without a when clause: ${JSON.stringify(a)}`);
   if (b.applied && b.when === ol.KEY && b.same && ol.gated(JSON.parse(mf.patchSource(fresh).out)) && !ol.gated(JSON.parse(fresh))) {
     ok('a manifest that already shows the list while Claude Code\'s own key is true keeps its when clause, and a patched manifest lets the setting hide the list where the unpatched one does not');
@@ -10200,7 +10200,7 @@ console.log('\nconversations whose background sessions are busy');
       ok('a /proc snapshot under 9 s old from another window is reused with its jobs; one without jobs, workers or verdicts, from an earlier build, or an older one, is replaced with a new reading');
     } else bad(`the shared /proc snapshot: ${JSON.stringify(cachedRun)}`);
     if (JSON.stringify(cachedRun.sharedForeign) === '[43]' && cachedRun.rewrittenChecked && cachedRun.rewrittenForeign) {
-      ok('the shared snapshot a window writes holds its verdicts and the jobs that are not their conversation\'s work, and a window that reads it gets those jobs back as not the conversation\'s');
+      ok('the shared snapshot a window writes holds its verdicts and the jobs that are not their conversation\'s work, and a window that reads it treats those jobs the same way');
     } else bad(`verdicts and jobs not the conversation's work in the shared /proc snapshot: ${JSON.stringify(cachedRun)}`);
     /* Which stat files each snapshot reads. The first snapshot and every sixth after it read all of them; the others
        read only new processes, those whose parent is gone, and those counted as running shells. */
@@ -13119,8 +13119,7 @@ console.log('\nthe Supervisor panel');
             /* Seven's background work watches for its row; Eight is told, then its background work watches, then it
                stops again, and then it runs a turn of its own. */
             const told = () => Object.keys(JSON.parse(fs.readFileSync(path.join(dir, 'steward-notices', S(1) + '.json'), 'utf8')).unwatched || {});
-            /* Each look comes later than the one before: the checks of running work wait WORK_CHECK_MS between looks.
-               */
+            /* The checks of running work wait WORK_CHECK_MS between looks. */
             acts[S(7)] = 'background';
             plans[S(7)] = { nodes: [build] }; plans[S(8)] = { nodes: [build] };
             await v._pass();
@@ -13164,7 +13163,7 @@ console.log('\nthe Supervisor panel');
             && of(got.restart, I.S8).length === 1 && / has been idle for /.test(of(got.restart, I.S8)[0])
             && of(got.turnBetween, I.S8).length === 0
             && of(got.afterTurn, I.S8).length === 1 && / is still idle, /.test(of(got.afterTurn, I.S8)[0]) && /you were told \d+ hours? ago\./.test(of(got.afterTurn, I.S8)[0])) {
-          ok('a row whose conversation has background work watching for it is not told of, and its record goes once such work starts, so the next notice is a first one; '
+          ok('a row is not reported while its conversation has background work watching for it, and its record goes once such work starts, so the next notice is a first one; '
             + 'a turn the conversation runs on its own holds the next reminder back until it has been stopped 30 minutes again, still counted from the first notice');
         } else bad(`unwatched waits with background work and a turn in between: ${JSON.stringify({ watched: got.watched, dropped: got.dropped, restart: got.restart, turnBetween: got.turnBetween, afterTurn: got.afterTurn })}`);
       }
@@ -17704,8 +17703,8 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
       'a notice of this extension typed into a panel is not the user\'s last message either, and the cached answer follows the file');
       fs.appendFileSync(tf, typed('And check the staging config too.') + '\n');
       eqWait(cache(tf), true, 'once the user writes during that turn, the cached answer is read again from the file');
-      /* The reader behind the tab's dot, the session list's rows and Agent Plus's lastUserAt (src/activity.js) leaves out
-         the same text, also when it came while a turn ran, and still finds what the user writes next. */
+      /* The reader behind the tab's dot, the session list's rows and Agent Plus's lastUserAt (src/activity.js) leaves
+         out the same text, including when it arrived during a turn, and still finds what the user writes next. */
       const act = require('../src/activity');
       const kinds = {
         'a notice of this extension': () => typed('Claude Code Plus notice, not a message from the user: news of a `claude --bg` session.'),
@@ -17821,7 +17820,7 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
           said(4, [{ type: 'tool_result', tool_use_id: 'toolu_big', content: 'x'.repeat(300 * 1024) }]), reply(5, { type: 'text', text: '-' })]);
         const farBack = list.summarize(qf).lastReplyAt;
         if (farBack === Date.parse(at(1))) {
-          ok('when the tail the session list reads holds only a quiet turn, it reads further back for the reply before it');
+          ok('when the end of the transcript the session list reads holds only a quiet turn, the list reads further back for the reply before it');
         } else bad(`the session list's last reply behind a long quiet turn: ${farBack}, want ${Date.parse(at(1))}`);
       } finally { fs.rmSync(rdir, { recursive: true, force: true }); }
     }
@@ -18865,7 +18864,6 @@ console.log('\nthe model kept for each conversation');
     };
     new vm.Script(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '96-model-memory.js'), 'utf8')}\n;`
       + 'out.follow = modelFollow;})()', { filename: 'kept models' }).runInNewContext(box);
-    /* As in Claude Code's setModel, both counters show and count the pick before anything is awaited. */
     const panel = (channel) => {
       box.sessionRef = { claudeChannelId: channel, modelSelectionWrites: 0, modelSwitches: 0,
         setModel(o) { picks.push(o.value); state.model = o.value; this.modelSelectionWrites++; this.modelSwitches++; return Promise.resolve(true); } };
@@ -18960,7 +18958,7 @@ console.log('\nthe model kept for each conversation');
     pick('haiku');
     tick();
     same([asked8, keeps().slice(-1)], [1, [[state.sid, 'haiku']]],
-      'a model picked while the answer is still awaited is kept at once, so closing the tab before the answer comes does not lose it');
+      'a model picked before the answer arrives is kept at once, so closing the tab before the answer comes does not lose it');
     const picks8 = picks.length, keeps8 = keeps().length;
     answer(state.sid, true, 'opus');
     tick(20000);
@@ -18997,7 +18995,7 @@ console.log('\nthe model kept for each conversation');
     tick();
     answer(state.sid, true, 'opus');
     same(picks.slice(-1), ['opus'],
-      'Claude Code showing the model the process started with, which modelSwitches does not count, is not a pick: the kept model is picked again');
+      'Claude Code showing the model the process started with, which modelSwitches does not count, is not taken as a pick, and the kept model is chosen again');
 
     state.sid = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
     panel('chC');
@@ -19376,12 +19374,13 @@ let supervisorSends = Promise.resolve();
     (t, p) => ({ t, p }), (t, p) => ({ t, p }), { userMessage: 'um', slashCommandMessage: 'sc' }, null, 'fold', (x) => x, { text: '/review' }, 0, true);
   const slashFolds = slashPatched.error ? null : [runSlash({ __cceFoldPx: () => 156 }).p.children[1].p.maxHeight, runSlash({}).p.children[1].p.maxHeight];
   (JSON.stringify(slashFolds) === JSON.stringify([156, 60]) ? ok : (d) => bad(d + ': ' + (slashPatched.error || JSON.stringify(slashFolds))))('a message typed as a slash command is folded at the page\'s height too, and at the panel\'s 60px without the page');
-  /* Both edits also tell the fold whether the page's height decides it, which the new look's fold reads (cceFold). */
+  /* Both edits also pass the fold cceFold, which the new look's fold reads to know whether the page's height decides
+     it. */
   const foldOwn = (own) => ({ __cceSupHead: (b, h) => h('div', { b }), __cceSupBody: (b) => b, __cceFoldPx: () => 156, __cceFoldOwn: () => own });
   const cceFolds = patched.error || slashPatched.error ? null : [runLine(foldOwn(true)).p.children[2].p.cceFold, runLine(foldOwn(false)).p.children[2].p.cceFold,
     runLine({}).p.children[2].p.cceFold, runSlash(foldOwn(true)).p.children[1].p.cceFold, runSlash({}).p.children[1].p.cceFold];
   (JSON.stringify(cceFolds) === JSON.stringify([true, false, false, true, false]) ? ok : (d) => bad(d + ': ' + (patched.error || slashPatched.error || JSON.stringify(cceFolds))))(
-    'a message of the user\'s and a slash command tell their fold to use the page\'s height while the page says so, and not without the page');
+    'a message of the user\'s and a slash command tell their fold to use the page\'s height only while the page says so');
 
   /* Claude Code's new look folds a message once it is taller than four and a half lines, whatever height it is given.
      With the page's height (cceFold) it folds only when it is taller than that height, in both known shapes of the

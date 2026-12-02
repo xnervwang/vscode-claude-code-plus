@@ -1713,8 +1713,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         return x && x.label.endsWith(ENVELOPE) && d && d.running === 0 && d.waiting === 0 && { label: x.label, dots: d };
       }, 30000, 500);
       check(!!unread, 'once the reply lands with the tab in the background, the dot goes and the tab\'s title ends in an envelope', await claudeTabs());
-      /* From 2.1.333 Claude Code makes a tab's title distinct from the other tabs' as VS Code lists them, which may still
-         hold the title with this extension's envelope; compared without the marks, the title gets no space after it. */
+      /* From 2.1.333 Claude Code makes a tab's title distinct from the other tabs' as VS Code lists them, which may
+         still hold the title with this extension's envelope; since they are compared without the marks, no space is
+         added to the title. */
       check(!!unread && unread.label === t.label + ENVELOPE && t.label === t.label.trimEnd(), 'and the title before the envelope is the tab\'s own, with no space added to it',
         { before: t.label, now: unread && unread.label });
       /* Agent Plus marks the reply unread once it has seen the turn end. The window with the focus shows the
@@ -2184,7 +2185,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
            pointer, and no leave event comes for an element no longer in the page. */
         const tipNow = () => conv.evaluate(() => { const b = document.querySelector('[data-cce-label]'); return b ? b.textContent : ''; }).catch(() => '');
         /* A dialog still open would take the click on the agents button as a click outside it and close, so the map is
-           opened only after the last one has closed, and opened again if the first try did not open it. */
+           opened only after the last one has closed. */
         const noDialog = async () => { for (let i = 0; i < 6 && (await dialogs()).length; i++) { await page.keyboard.press('Escape'); await sleep(300); } return (await dialogs()).length === 0; };
         const card = conv.locator('[role="dialog"] .cce-map-card').first();
         const opens = [];
@@ -3454,8 +3455,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       check(!!web && web.link && !web.img, 'an image at a web address is shown as a link and not fetched', web);
       await shot('reply-images');
 
-      /* An image whose file does not exist yet says so, and once the file exists the page asks for it again when its
-         panel comes back into view (src/page/94-reply-images.js), here after another editor covered the tab. */
+      /* Once an image's file exists, the page asks for it again when its panel comes back into view
+         (src/page/94-reply-images.js), here after another editor covered the tab. */
       const late = path.join(profile.home, '.claude', 'scratch', folderName(profile.folder), tab0.id, 'late.png');
       try { fs.rmSync(late, { force: true }); } catch (_) { /* not there */ }
       const lastReply = () => conv.evaluate((alt) => {
@@ -3846,7 +3847,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const titleRecord = (t) => { try { return JSON.parse(fs.readFileSync(path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras', t.id.toLowerCase() + '.title.json'), 'utf8')); } catch (_) { return null; } };
       const seenFirst = await until(() => { const r = titleRecord(shut); return r && r.title === shut.title && r; }, 15000, 300);
       check(!!seenFirst && seenFirst.by === (customTitles(shut).length ? 'user' : 'extension'),
-        'the title the list shows a conversation with is recorded, as the user\'s only when it is a title the user gave', { record: titleRecord(shut), custom: customTitles(shut) });
+        'the title the list shows for a conversation is recorded, and counted as the user\'s only when the user gave it', { record: titleRecord(shut), custom: customTitles(shut) });
       const SHUT_TITLE = 'Release checklist sorted by owner';
       await renameRow(shut, SHUT_TITLE);
       const written = await until(() => customTitles(shut).includes(SHUT_TITLE), 15000, 300);
@@ -4792,14 +4793,15 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           check(!!record && record.by === 'supervisor' && record.steward === front.id && record.title === title
             && /^Not done: .*once a day/.test(again),
           'the title is recorded as the supervisor\'s, and its second rename the same day is refused', { record, again });
-          /* The window holds a rename to that record too, as it would one from a script that does not check it. */
+          /* A rename sent straight to the window is checked against that record too, as one from a script that skips
+             the check would be. */
           if (/^Renamed\./.test(renamed)) {
             const twice = 'Renamed twice in a day';
             const direct = await sv.request({ id: front.id, folder: profile.folder }, { action: 'rename', to: target.id, text: twice, term: (sv.leadOf(target.id) || {}).term },
               { args: ['--rename', target.id], input: twice });
             check(!!direct && direct.outcome === 'refused' && /at most once a day/.test(direct.reason || '')
               && fs.readFileSync(transcriptOf(target), 'utf8').indexOf(`"customTitle":"${twice}"`) < 0,
-            'a second rename the same day that reaches the window without the script\'s own check is refused by the window as well', direct);
+            'a second rename the same day sent straight to the window, without the script, is refused there as well', direct);
           }
           const suggested = /^Renamed\./.test(renamed) ? await act(['--suggest-title', target.id], 'Supervisor test title\nIt names the work better') : '';
           check(/is recorded as a suggestion for /.test(suggested) && fs.readFileSync(transcriptOf(target), 'utf8').indexOf('"customTitle":"Supervisor test title"') < 0,

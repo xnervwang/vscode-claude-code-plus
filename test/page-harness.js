@@ -263,7 +263,7 @@ const SETUP = String.raw`
   };
   for (var i = 0; i < CFG.turns; i++) turn(i);
   /* With taskLine, the line Claude Code draws in a user message of the main thread when a background command ends: in
-     the message's container, with no box of the user's. */
+     the message's container, with no box of user text. */
   var taskLine = null;
   if (CFG.taskLine) {
     var told = document.createElement('div');

@@ -893,7 +893,7 @@ function create(vscode, deps) {
    * its last activity and its state, which counts its background work. Otherwise null.
    */
   const STOPPED = new Set(['idle', 'unread']);
-  /* The states of a conversation whose turn has ended, background work left running included. */
+  /* The states of a conversation whose turn has ended, including one with background work still running. */
   const CLOSE_CHECKED = new Set(['idle', 'unread', 'background']);
   const stallOf = (id, after, t, now) => {
     const c = last.get(id);

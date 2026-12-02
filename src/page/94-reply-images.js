@@ -111,8 +111,8 @@
     return imgFound[src];
   };
   /* When the panel comes back into view, as its document or as its tab, the page asks again for every image still
-     loading or in error, with a new count of tries, since its answer may have been lost while the panel was hidden and
-     a file missing then may be there now. Clearing the waiting ids also stops the retries still pending. */
+     loading or in error, with its count of tries reset, since its answer may have been lost while the panel was hidden
+     and a file missing then may be there now. Clearing the waiting ids also stops the retries still pending. */
   var imgRetryPending = function(){
     var changed = false;
     for (var i = imgOrder.length - 1; i >= 0; i--) {

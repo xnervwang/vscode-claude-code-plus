@@ -19,8 +19,8 @@
   /* In Claude Code's new look (claudeCode.newLook) each turn's sticky header holds a one-line copy of the message,
      drawn with the same class and marked data-pinned-line; it is not a message of its own. */
   var USER = '[class*="userMessage_"]:not([data-pinned-line])', ASSIST = '[data-testid="assistant-message"]';
-  /* A line the panel draws in a user message without a box of yours: that a background command or a helper has ended,
-     that the prompt cache has likely expired. */
+  /* A line the panel draws in a user message that holds no text of yours: that a background command or a helper has
+     ended, that the prompt cache has likely expired. */
   var META = '[class*="metaMessage_"]';
   var COMPACT = 'details[class*="compact"]';
   // The send button is the footer toolbar's stable anchor: the permission-mode selector is its previous sibling, every
@@ -59,9 +59,9 @@
   var hideLabel = tips.hide, showLabel = tips.show;
   /*
    * An element taken out of the document from under the pointer gets no pointer-leave event, so its label stays on
-   * screen: the agent map's cards go that way when the map closes. So the element a label was shown for is kept, and
-   * labelFollow, run by each sweep and by the page's timer (99-sweep.js), takes the label down once that element has
-   * left the document. A label that has since been shown for another element is left alone.
+   * screen: the agent map's cards go that way when the map closes. So the page remembers the element each label was
+   * shown for, and labelFollow, run by each sweep and by the page's timer (99-sweep.js), takes the label down once that
+   * element has left the document. A label that has since been shown for another element is left alone.
    */
   var labelAt = null, labelBox = null;
   var labelShownAt = function(el){ labelAt = el; labelBox = tips.current(); };

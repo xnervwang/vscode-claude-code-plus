@@ -25,7 +25,7 @@
    * Code's own changes; the page itself calls setModel only once the answer has come, so on a session the page has not
    * seen before any count at all is a pick, made before the page started.
    *
-   * The picker's signal is watched, so that a pick is kept in the task that made it, a microtask later, once setModel
+   * The page watches the picker's signal and keeps a pick in the task that made it, a microtask later, once setModel
    * has counted it: a pick changes nothing but text, which starts no sweep, and a tab closed right after a pick takes
    * the page and anything it has not posted yet with it.
    */

@@ -205,7 +205,7 @@ function replyStart(file, since, n = 2) {
  * user typed there that it was told of> }, unwatched: { <session>: { <row number and title>: { first, sent } } }, the
  * time of the first notice that the row waits with nothing watching and how many notices of it were sent, closed: {
  * <session>: { at, titles } }, the close time of the latest top-level plan row it has accounted for, as a supervisor
- * that leads the conversation, and the titles of the rows closed at that same time it has accounted for }. A file
+ * that leads the conversation, and, of the rows closed at that same time, the titles it has accounted for }. A file
  * from the build before states were kept lists the keys alone.
  */
 function load(dir, steward) {

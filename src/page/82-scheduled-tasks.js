@@ -119,8 +119,7 @@
    *
    * An empty section is left out; Claude Code does the same with its own background tasks. Its "0 agents" is hidden for
    * the same reason, since the conversation's row sits right under it. In the new look (claudeCode.newLook) Claude Code
-   * writes a sentence in that heading's place while it has neither agents nor tasks, which is hidden for the same
-   * reason.
+   * writes a sentence in that heading's place while it has neither agents nor tasks, which is hidden too.
    *
    * Nothing of ours goes inside Claude Code's nodes: the sections come back from __cceSchedule as part of the panel's own
    * render, and its headings only get attributes and hover text.
