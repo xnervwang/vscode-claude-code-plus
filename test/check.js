@@ -16731,6 +16731,26 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
       [Object.fromEntries(Object.keys(shapes).map((k) => [k, true])), true],
       'from a transcript, a turn that ends with a quiet reply keeps the reply before it as the last one shown, also when the turn ran a command first, '
       + 'and a turn that ran a command and then answered in words is the last one shown');
+
+    /* Claude Code writes the message that starts a turn for another session or a timer as a row of its own (isMeta)
+       that says where it came from; the other rows it writes within a turn say nothing of the kind. */
+    const peer = () => rec('user', 'Another Claude session sent a message:\nClaude Code Plus notice, not a message from the user: a command ended.',
+      { isMeta: true, origin: { kind: 'peer', from: 'claude-code-plus' }, turnOrigin: 'peer' });
+    const timer = () => rec('user', 'Check the build.', { isMeta: true, turnOrigin: 'scheduled' });
+    const skill = () => rec('user', [text('Base directory for this skill: /x')], { isMeta: true, sourceToolUseID: 'toolu_1' });
+    const image = () => rec('user', '[Image: original 2560x592, displayed at 2000x463.]', { isMeta: true });
+    const opened = {
+      'another session\'s message, then quiet': [...before, peer(), say(text('-'))],
+      'another session\'s message, a command, then quiet': [...before, peer(), say(tool), result(), say(text('[[quiet]]'))],
+      'a timer\'s prompt, then quiet': [...before, timer(), say(text('[[quiet]]'))],
+    };
+    const within = [...before, ask('A notice'), say(tool), result(), skill(), image(), say(text('-'))];
+    const loudPeer = [...before, peer(), say(text('Done: it is 5000.'))];
+    eqWait([Object.fromEntries(Object.entries(opened).map(([k, ls]) => [k, lastShownReplyAt(ls) === answered])),
+      lastShownReplyAt(within) === answered, lastShownReplyAt(loudPeer) === timeOf(loudPeer[loudPeer.length - 1])],
+    [Object.fromEntries(Object.keys(opened).map((k) => [k, true])), true, true],
+    'from a transcript, a quiet turn that another session\'s message or a timer started keeps the reply before it as the last one shown, '
+      + 'as one the user started does; the other rows Claude Code writes within a turn start none, and a reply in words to another session is the last one shown');
   }
 
   /* The panel's state report says whether the turn ended quietly, and the panel does not mark a quiet turn that ends

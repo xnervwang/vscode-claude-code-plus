@@ -19,6 +19,10 @@ const blocksOf = (rec) => {
 };
 /* A user record that opens a turn: anything but a tool's result. */
 const opensTurn = (rec) => blocksOf(rec).some((b) => b && b.type !== 'tool_result');
+/* Claude Code writes the message that starts a turn for another session or a timer as a row of its own (isMeta) and
+   marks where it came from; the other rows it writes, such as a skill's text or a note about an image, carry no mark
+   and stay part of the turn they are in. */
+const startsTurnFor = (rec) => !!((rec.origin && typeof rec.origin.kind === 'string') || typeof rec.turnOrigin === 'string');
 
 /**
  * The time in milliseconds of the last reply the page shows in the main conversation of transcript lines
@@ -34,7 +38,8 @@ function lastShownReplyAt(lines) {
     if (!agent && !l.includes('"type":"user"')) continue;
     if (l.includes('"isSidechain":true')) continue;
     const rec = parse(l);
-    if (!rec || rec.isSidechain === true || rec.isMeta || (rec.type !== 'assistant' && rec.type !== 'user')) continue;
+    if (!rec || rec.isSidechain === true || (rec.type !== 'assistant' && rec.type !== 'user')) continue;
+    if (rec.isMeta && !(rec.type === 'user' && startsTurnFor(rec))) continue;
     if (rec.type === 'assistant') {
       const t = Date.parse(rec.timestamp);
       if (!latest && t > 0) latest = t;
