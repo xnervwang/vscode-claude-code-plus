@@ -1023,12 +1023,26 @@ function lastUserCache() {
  * typed text, which notTypedText recognises. A build that marks neither leaves a row Claude Code wrote
  * (isMeta), such as a timer's prompt, as not the user's.
  *
- * The turn is what came after the previous turn's closing reply (stop_reason end_turn). When none of a turn's messages
- * is in the part read (a turn only a Stop hook continued, for one), the turn counts as the user's and its reply is
- * announced.
+ * The turn is what came after the previous turn's closing reply (stop_reason end_turn); a Stop hook's continuation
+ * belongs to the turn it continued. The end of the file is read back from TAIL_BYTES, doubling, until that closing
+ * reply is among the lines, the whole file is read, or SAID_BYTES have been read. When none of the turn's messages is in
+ * the part read, the turn counts as the user's and its reply is announced.
  */
 function lastTurnByUser(file) {
-  const lines = file ? sentCheck.tail(file) : [];
+  let size = 0;
+  if (!file) return true;
+  try { size = fs.statSync(file).size; } catch (_) { return true; }
+  for (let bytes = TAIL_BYTES; ; bytes *= 2) {
+    const got = turnByUserIn(sentCheck.tail(file, bytes));
+    if (got.by !== null) return got.by;
+    if (bytes >= size || bytes >= SAID_BYTES) return !got.seen;
+  }
+}
+
+/* lastTurnByUser over `lines`, the end of a transcript: { by, seen }, where `by` is null when no earlier turn's closing
+   reply is among the lines and no message of the user's is, so that the turn may have started before them, and `seen`
+   says whether any message of the turn is. */
+function turnByUserIn(lines) {
   let seen = false;
   for (let i = lines.length - 1; i >= 0; i--) {
     const l = lines[i];
@@ -1038,7 +1052,7 @@ function lastTurnByUser(file) {
     try { r = JSON.parse(l); } catch (_) { continue; }
     if (!r || r.isSidechain) continue;
     if (r.type === 'assistant') {
-      if (seen && r.message && r.message.stop_reason === 'end_turn') break;
+      if (seen && r.message && r.message.stop_reason === 'end_turn') return { by: false, seen };
       continue;
     }
     let text = '', origin = null, meta = !!r.isMeta;
@@ -1055,9 +1069,9 @@ function lastTurnByUser(file) {
     seen = true;
     if (notTypedText(text)) continue;
     const kind = origin && typeof origin.kind === 'string' ? origin.kind : typeof r.turnOrigin === 'string' ? r.turnOrigin : '';
-    if (kind ? kind === 'human' : !meta) return true;
+    if (kind ? kind === 'human' : !meta) return { by: true, seen };
   }
-  return !seen;
+  return { by: null, seen };
 }
 
 /* lastTurnByUser, read again only once the file's size or modification time changes. */

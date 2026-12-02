@@ -17664,6 +17664,9 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
       const reply = (text) => JSON.stringify({ type: 'assistant', timestamp: at(), isSidechain: false,
         message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text }] } });
       const hook = () => row('Stop hook feedback:\nThe plan has a row in doing.', { isMeta: true });
+      /* A tool's output longer than the first part of the file lastTurnByUser reads. */
+      const long = () => JSON.stringify({ type: 'user', timestamp: at(), isSidechain: false,
+        message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'x'.repeat(3 * 1024 * 1024) }] } });
       const before = [typed('Where is it set?'), reply('In config/sync.yml.')];
       const shapes = {
         'typed': [...before, typed('And the retry delay?'), tool(), result(), reply('5000 ms.')],
@@ -17680,6 +17683,9 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
           JSON.stringify({ type: 'user', isMeta: true, timestamp: at(), message: { role: 'user', content: 'Nudge.' } }), reply('Nothing new.')],
         'an older build: a typed row': [reply('Hello.'), JSON.stringify({ type: 'user', timestamp: at(), message: { role: 'user', content: 'Where?' } }), reply('Here.')],
         'only a Stop hook in the part read': [reply('Fixed.'), hook(), reply('Plan updated.')],
+        'a timer, then a long tool output': [...before, timer(), tool(), long(), reply('Nothing new.')],
+        'the user, then a long tool output and another session while it ran': [...before, typed('Run the migration.'), tool(), long(), tool(),
+          queued('Another Claude session sent a message: hi', 'peer'), result(), reply('Migrated.')],
         'nothing': [],
       };
       const got = {};
@@ -17692,9 +17698,11 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
         'typed': true, 'a supervisor for the user': true, 'a timer': false, 'a background task': false, 'another session': false,
         'a notice of this extension typed in': false, 'a timer, then the user while it ran': true, 'a timer, then a background task while it ran': false,
         'the user, continued by a Stop hook': true, 'a timer, continued by a Stop hook': false, 'an older build: a row Claude Code wrote': false,
-        'an older build: a typed row': true, 'only a Stop hook in the part read': true, 'nothing': true,
+        'an older build: a typed row': true, 'only a Stop hook in the part read': true,
+        'a timer, then a long tool output': false, 'the user, then a long tool output and another session while it ran': true, 'nothing': true,
       }, 'a turn counts as the user\'s when the user or a supervisor for the user started it or wrote during it, and not when only a timer, '
-        + 'a background task, another session or this extension\'s notice did; a turn with none of them in the part read counts as the user\'s');
+        + 'a background task, another session or this extension\'s notice did, also when the message that started it is megabytes back; '
+        + 'a turn with none of them in the part read counts as the user\'s');
       const notice = path.join(dir, 'notice.jsonl');
       fs.writeFileSync(notice, [typed('Where?'), typed('Claude Code Plus notice, not a message from the user: news of a `claude --bg` session.')].join('\n') + '\n');
       const cache = relay.turnByUserCache(), tf = path.join(dir, '2.jsonl');
