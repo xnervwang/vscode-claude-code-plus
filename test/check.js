@@ -2993,7 +2993,8 @@ console.log('\nthe agent map: headings, sections and cards');
     setAttribute: (k, v) => { attrs[k] = String(v); }, removeAttribute: (k) => { delete attrs[k]; } });
   const heads = [node('2 agents · click an agent for details'), node('1 background task · click a task for details'),
     node('0 agents · click an agent for details'), node('Two helpers are running'),
-    node('Helpers: 3', { 'data-cce-map-cc': 'Subagents', 'data-cce-map-count': '3' })];
+    node('Helpers: 3', { 'data-cce-map-cc': 'Subagents', 'data-cce-map-count': '3' }),
+    node('Agents and tasks show here while they run.'), node('Two helpers are running', { 'data-cce-map-empty': '1' })];
   const styles = [];
   /* The page reads Claude Code's headings in a microtask after the render; here that task is run by hand. */
   const queued = [];
@@ -3078,10 +3079,13 @@ console.log('\nthe agent map: headings, sections and cards');
     while (queued.length) queued.shift()();
     same(heads.map((e) => [e.attrs['data-cce-map-cc'] || null, e.attrs['data-cce-map-count'] || null, e.attrs['aria-label'] || null]),
       [['Subagents', '2', 'Click an agent for details.'], ['Background tasks', '1', 'Click a task for details.'], ['Subagents', '0', 'Click an agent for details.'],
-        [null, null, null], [null, null, null]],
+        [null, null, null], [null, null, null], [null, null, null], [null, null, null]],
       'Claude Code\'s headings get a label and a count from their own words, the hint as hover text; worded otherwise they are left as they are');
     const css = styles.map((e) => e.textContent || '').join('\n');
-    same([putOnce, /\[data-cce-map-cc\]\[data-cce-map-count="0"\]\{display:none/.test(css), /display:contents/.test(css),
+    same([heads.map((e) => e.attrs['data-cce-map-empty'] || null), /\[data-cce-map-empty\]\{display:none !important\}/.test(css)],
+      [[null, null, null, null, null, '1', null], true],
+      'the new look\'s sentence for a map with no agents and no tasks is marked and hidden, as the old look\'s "0 agents" is, and a mark is taken off once the text changes');
+    same([putOnce, /\[data-cce-map-cc\]\[data-cce-map-count="0"\][^{]*\{display:none/.test(css), /display:contents/.test(css),
       /:has\(>\[class\*="tree_"\]>\[class\*="node_"\]>\[class\*="rowMain_"\]\)/.test(css), /\.cce-map-head[^{]*\{[^}]*border-top:1px solid/.test(css)],
     [1, true, true, true, true],
     'the stylesheet goes in once: it hides the empty agents heading, and moves the rows only where the dialog has the shape it was written against');
