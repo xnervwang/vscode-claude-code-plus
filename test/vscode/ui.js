@@ -2731,7 +2731,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const clicked = Date.now();
         await button.click({ timeout: 5000 });
         const dimmed = await until(() => button.evaluate((b) => b.disabled && b.style.opacity === '0.5').catch(() => false), 3000, 100);
-        const asked = await until(() => recorded().includes(`stop ${job}`), 40000, 300);
+        /* The stand-in logs the stop before it ends the session and records it stopped, so the wait is for all three. */
+        const asked = await until(() => recorded().includes(`stop ${job}`) && stateOf(job) === 'stopped'
+          && !liveRecords().some((r) => r.kind === 'bg' && r.jobId === job), 40000, 300);
         unwrap();
         check(!!dimmed && !!asked && recorded().length === 1 && stateOf(job) === 'stopped' && !liveRecords().some((r) => r.kind === 'bg' && r.jobId === job),
           'a click on Stop dims the button, and Claude Code\'s binary is asked once to stop the session by its id, which ends the session',
