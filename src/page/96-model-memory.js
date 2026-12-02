@@ -18,18 +18,34 @@
    * The extension drops its answer while it finds no panel for the conversation, so the question is asked once a second
    * five times, then every ten seconds until an answer comes. With claudeCodePlus.rememberModelPerConversation off the
    * answer says so, and nothing is picked or kept until the panel shows another conversation.
+   *
+   * A model picked before the answer comes is the conversation's model from then on, and it is kept at once rather than
+   * when the answer comes: a tab closed in between would otherwise lose the pick, and an answer naming another model
+   * would otherwise pick that one over it. A pick is told from Claude Code's own changes by modelSwitches, which only
+   * setModel counts; the page itself calls setModel only once the answer has come.
    */
   var MODEL_ASK_MS = 1000, MODEL_ASK_SLOW_MS = 10000, MODEL_FAST_ASKS = 5;
   /* modelStep: 0 waiting for the conversation to start, 1 asked, 2 answered, 3 off. */
   var modelFor = '', modelStep = 0, modelAsks = 0, modelAskedAt = 0, modelCount = -1, modelWired = false;
+  var modelRef = null, modelSwitchBase = -1;
   /* If posting fails, the next modelFollow asks again, but a model to keep is sent again only when it changes. */
   var modelPost = function(m){ try { acquireVsCodeApi().postMessage(m); } catch (e) {} };
   var modelShown = function(){ var v = sigValue('modelSelection'); return typeof v === 'string' && v ? v : ''; };
   var modelChanges = function(){ var n = sessionRef && sessionRef.modelSelectionWrites; return typeof n === 'number' ? n : -1; };
+  var modelSwitchCount = function(){ var n = sessionRef && sessionRef.modelSwitches; return typeof n === 'number' ? n : -1; };
+  /* Whether a model has been picked since the panel showed the conversation. */
+  var modelPicked = function(){ var n = modelSwitchCount(); return n >= 0 && modelSwitchBase >= 0 && n > modelSwitchBase; };
   /* Whether the panel has started a Claude process for the conversation. */
   var modelStarted = function(){ return !!(sessionRef && sessionRef.claudeChannelId); };
+  var modelKeepPick = function(sid){
+    var shown = modelShown();
+    if (shown) modelPost({ type: 'cce_model_keep', sessionId: sid, model: shown });
+    modelCount = modelChanges();
+    modelStep = 2;
+  };
   var modelArrived = function(m){
     if (m.on !== true) { modelStep = 3; return; }
+    if (modelPicked()) { modelKeepPick(modelFor); return; }
     var shown = modelShown(), kept = typeof m.model === 'string' && m.model ? m.model : '';
     if (kept && kept !== shown && sessionRef && typeof sessionRef.setModel === 'function') {
       try {
@@ -43,7 +59,8 @@
   var modelFollow = function(){
     var sid = sigValue('sessionId');
     sid = typeof sid === 'string' && /^[0-9a-f-]{36}$/i.test(sid) ? sid : '';
-    if (sid.toLowerCase() !== modelFor.toLowerCase()) { modelFor = sid; modelStep = 0; modelAsks = 0; modelAskedAt = 0; modelCount = -1; }
+    if (sid.toLowerCase() !== modelFor.toLowerCase()) { modelFor = sid; modelStep = 0; modelAsks = 0; modelAskedAt = 0; modelCount = -1; modelRef = null; }
+    if (sessionRef !== modelRef) { modelRef = sessionRef; modelSwitchBase = modelSwitchCount(); }
     if (!modelWired) {
       modelWired = true;
       window.addEventListener('message', function(ev){
@@ -62,6 +79,7 @@
       }
       return;
     }
+    if (modelPicked()) { modelKeepPick(sid); return; }
     if (modelStep === 0) {
       if (!modelStarted()) return;
       modelStep = 1;
