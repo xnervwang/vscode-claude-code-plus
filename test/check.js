@@ -5710,7 +5710,7 @@ console.log('\nan uninstall puts Claude Code back at once');
     for (const [i, a] of ADAPTERS.entries()) {
       const f = a.targetFile(copy), b = f + a.BACKUP_SUFFIX;
       a.apply(copy, { enabled: true });
-      fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(a.MARK, a.MARK.replace(/v\d+-[0-9a-f]+ \*\/$/, 'v0-000000000000 */')));
+      fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(a.MARK, a.MARK.replace(/v\d+-[0-9a-f]+( \*\/|")$/, 'v0-000000000000$1')));
       const realRead = fs.readFileSync;
       let moved = false;
       fs.readFileSync = function (p, ...rest) {
@@ -6505,10 +6505,12 @@ console.log('\nClaude Code\'s own session list hidden on request');
     await sw.apply();
     fail = true;
     steps.push([await sw.dispose(), sw.hiding, logs.length]);
-    const want = [[false, 0], [true, JSON.stringify(['setContext', ol.KEY, false])], [false, 1], [true, JSON.stringify(['setContext', ol.KEY, true])],
-      [false, 2], [true, false, 1]];
-    if (JSON.stringify(steps) === JSON.stringify(want)) {
-      ok('with the setting off from the start the key is left alone; turning the setting on sets the key false once, and turning it off sets it back to true; when the extension stops, the list is shown again only if it was hidden here, and a failed command is logged');
+    const want = [[false, 0], [true, JSON.stringify(['setContext', ol.KEY, false])], [false, 2], [true, JSON.stringify(['setContext', ol.KEY, true])],
+      [false, 4], [true, false, 1]];
+    const pairs = [JSON.stringify(calls[0]), JSON.stringify(calls[2])];
+    if (JSON.stringify(steps) === JSON.stringify(want)
+        && JSON.stringify(pairs) === JSON.stringify([JSON.stringify(['setContext', ol.HIDDEN_KEY, true]), JSON.stringify(['setContext', ol.HIDDEN_KEY, false])])) {
+      ok('with the setting off from the start the keys are left alone; turning the setting on sets Claude Code\'s key false and this extension\'s hidden key true once, and turning it off sets them back; when the extension stops, the list is shown again only if it was hidden here, and a failed command is logged');
     } else bad(`the official session list switch: ${JSON.stringify(steps)}`);
     const memo = () => { const m = new Map(); return { get: (k) => m.get(k), update: async (k, v) => { m.set(k, v); }, m }; };
     const notes = async (pick) => {
@@ -6531,11 +6533,11 @@ console.log('\nClaude Code\'s own session list hidden on request');
     } else bad(`asking whether to hide the official session list: ${JSON.stringify([got, already, text])}`);
     const manifest = (when) => ({ contributes: { views: { 'claude-sidebar': [{ id: 'claudeVSCodeSidebar' }],
       'claude-sessions-sidebar': [{ id: ol.VIEW, name: 'Sessions', ...(when === undefined ? {} : { when }) }] } } });
-    const gates = [manifest(ol.KEY), manifest(), manifest('claude-vscode.otherKey'), {}, null].map((m) => ol.gated(m));
+    const gates = [manifest(ol.KEY), manifest('!' + ol.HIDDEN_KEY), manifest(), manifest('claude-vscode.otherKey'), {}, null].map((m) => ol.gated(m));
     const cannot = ol.notice({ state: memo(), command: cmd, works: () => false });
     const threw = ol.notice({ state: memo(), command: cmd, works: () => { throw new Error('no manifest'); } });
-    if (JSON.stringify(gates) === JSON.stringify([true, false, false, false, false]) && cannot === null && threw === null) {
-      ok('the question is not asked while the installed Claude Code shows its list without that key in the view\'s when clause, as from 2.1.334, or its manifest cannot be read');
+    if (JSON.stringify(gates) === JSON.stringify([true, true, false, false, false, false]) && cannot === null && threw === null) {
+      ok('the question is not asked while the manifest the window read shows Claude Code\'s list with neither key in the view\'s when clause, as 2.1.334 does until it is patched, or cannot be read');
     } else bad(`Claude Code builds that cannot hide their list: ${JSON.stringify([gates, cannot, threw])}`);
   })().catch((e) => bad(`the official session list switch threw ${e && e.stack}`));
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
@@ -6561,6 +6563,52 @@ console.log('\nClaude Code\'s own session list hidden on request');
   if (Object.values(wired).every(Boolean)) {
     ok('the session list\'s members reach Agent Plus through the Claude Code source; the figures, the closed tabs and the reopen key are wired, and a note above the list asks whether to hide Claude Code\'s own list until it is answered or the setting is on');
   } else bad(`the session list wiring: ${JSON.stringify(wired)}`);
+}
+
+/* From 2.1.334 Claude Code's session list has no when clause; src/manifest.js gives its view one on this extension's
+   own key, and moves the time of extensions.json so that the next window start reads the manifest again. */
+console.log('\nClaude Code\'s manifest patched so its session list can be hidden');
+{
+  const mf = require('../src/manifest');
+  const ol = require('../src/official-list');
+  const viewOf = (text) => Object.values(JSON.parse(text).contributes.views).flat().find((v) => v && v.id === ol.VIEW);
+  const pkg = (view) => JSON.stringify({ name: 'claude-code', publisher: 'Anthropic', version: '9.9.9',
+    contributes: { views: { 'claude-sessions-sidebar': [view] } } }, null, 2) + '\n';
+  const fresh = pkg({ type: 'webview', id: ol.VIEW, name: 'Sessions' });
+  const older = pkg({ type: 'webview', id: ol.VIEW, name: 'Sessions', when: ol.KEY });
+  const run = (text) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-manifest-'));
+    const dir = path.join(root, 'anthropic.claude-code-9.9.9');
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, 'package.json'), text);
+    const list = path.join(root, 'extensions.json');
+    fs.writeFileSync(list, '[]');
+    const old = new Date(Date.now() - 86400000);
+    fs.utimesSync(list, old, old);
+    const before = fs.statSync(list).mtimeMs;
+    const applied = mf.apply(dir);
+    const patched = fs.readFileSync(path.join(dir, 'package.json'), 'utf8');
+    const moved = fs.statSync(list).mtimeMs > before + 1000;
+    fs.utimesSync(list, old, old);
+    const restored = mf.restore(dir);
+    const back = fs.readFileSync(path.join(dir, 'package.json'), 'utf8');
+    const movedBack = fs.statSync(list).mtimeMs > before + 1000;
+    const out = { applied: applied.changed, status: mf.status(dir), when: viewOf(patched).when, moved, restored: restored.changed,
+      same: back === text, movedBack, backup: fs.existsSync(path.join(dir, 'package.json') + mf.BACKUP_SUFFIX), listText: fs.readFileSync(list, 'utf8') };
+    fs.rmSync(root, { recursive: true, force: true });
+    return out;
+  };
+  const a = run(fresh), b = run(older);
+  if (a.applied && a.when === '!' + mf.HIDDEN_KEY && a.moved && a.restored && a.same && a.movedBack && !a.backup && a.listText === '[]') {
+    ok('a manifest whose session list view has no when clause gets one on this extension\'s hidden key; extensions.json keeps its content and its time moves to now when the manifest is patched and again when it is restored, byte for byte');
+  } else bad(`patching a manifest without a when clause: ${JSON.stringify(a)}`);
+  if (b.applied && b.when === ol.KEY && b.same && ol.gated(JSON.parse(mf.patchSource(fresh).out)) && !ol.gated(JSON.parse(fresh))) {
+    ok('a manifest that already shows the list while Claude Code\'s own key is true keeps its when clause, and a patched manifest lets the setting hide the list where the unpatched one does not');
+  } else bad(`patching a manifest that has a when clause: ${JSON.stringify(b)}`);
+  const twice = mf.patchSource(mf.patchSource(fresh).out);
+  const tabbed = mf.patchSource(fresh.replace(/^ {2}/gm, '\t').replace(/\t {2}/g, '\t\t'));
+  if (twice.error && !tabbed.error && viewOf(tabbed.out).when === '!' + mf.HIDDEN_KEY) ok('a manifest that carries the patch is not patched again, and one indented with tabs is patched the same');
+  else bad(`patching twice or with tabs: ${JSON.stringify([twice.error, tabbed.error])}`);
 }
 
 /* Where else a conversation is open or runs, from the records Claude Code's processes keep in <config>/sessions

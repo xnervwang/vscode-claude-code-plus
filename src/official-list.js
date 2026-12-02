@@ -12,12 +12,12 @@
  * back to true. Nothing in Claude Code opens that view by itself. The Session history at the top of a conversation is
  * part of the conversation's page, which the key does not touch.
  *
- * From 2.1.334 Claude Code shows the list whatever the key says: neither the container nor the view has a when clause.
- * Putting one back means editing its package.json, and VS Code reads extension manifests from a cache that it checks
- * only after the window has started, so such an edit would take a second reload and ask for one each time Claude Code
- * updates. On those builds the setting does nothing and the question below is not asked.
+ * From 2.1.334 neither the container nor the view has a when clause, and Claude Code sets the key no more. Patching its
+ * package.json (src/manifest.js) gives the view one on HIDDEN_KEY, a key of this extension's own, so the setting sets that
+ * key too. The patched manifest is read from the next window start on; until then the question below is not asked.
  */
 const KEY = 'claude-vscode.sessionsListEnabled';
+const HIDDEN_KEY = require('./manifest').HIDDEN_KEY;
 const VIEW = 'claudeVSCodeSessionsList';
 const SETTING = 'hideOfficialSessionList';
 /* globalState: set once the question below has been answered, whatever the answer. */
@@ -29,8 +29,9 @@ const KEEP = 'Keep It';
 function create({ execute, hidden, log = () => {} }) {
   let hiding = false;
   const set = (shown) => Promise.resolve()
+    .then(() => execute('setContext', HIDDEN_KEY, !shown))
     .then(() => execute('setContext', KEY, shown))
-    .catch((e) => log(`official session list: setting ${KEY} failed: ${(e && e.message) || e}`));
+    .catch((e) => log(`official session list: setting ${HIDDEN_KEY} and ${KEY} failed: ${(e && e.message) || e}`));
   return {
     apply() {
       let want = false;
@@ -48,15 +49,15 @@ function create({ execute, hidden, log = () => {} }) {
   };
 }
 
-/* Whether Claude Code, from its package.json, shows its session list only while KEY is true, so that the setting can hide
-   it. False for a manifest that cannot be read. */
+/* Whether Claude Code, from the package.json this window read, shows its session list only while KEY is true or while
+   HIDDEN_KEY is false, so that the setting can hide it. False for a manifest that cannot be read. */
 function gated(manifest) {
   const views = manifest && manifest.contributes && manifest.contributes.views;
   if (!views || typeof views !== 'object') return false;
   for (const list of Object.values(views)) {
     if (!Array.isArray(list)) continue;
     const view = list.find((v) => v && v.id === VIEW);
-    if (view) return typeof view.when === 'string' && view.when.includes(KEY);
+    if (view) return typeof view.when === 'string' && (view.when.includes(KEY) || view.when.includes(HIDDEN_KEY));
   }
   return false;
 }
@@ -80,4 +81,4 @@ async function answer({ state, pick, hide }) {
   return 'kept';
 }
 
-module.exports = { KEY, VIEW, SETTING, ASKED, QUESTION, HIDE, KEEP, create, gated, notice, answer };
+module.exports = { KEY, HIDDEN_KEY, VIEW, SETTING, ASKED, QUESTION, HIDE, KEEP, create, gated, notice, answer };

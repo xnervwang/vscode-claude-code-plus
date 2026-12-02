@@ -176,6 +176,9 @@ let settings = null;
 const cfg = () => settings || (settings = vscode.workspace.getConfiguration());
 function enabled() { return cfg().get(SETTING, true); }
 
+/* "A", "A and B", "A, B and C". */
+const listed = (xs) => (xs.length < 3 ? xs.join(' and ') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+
 async function offerReload(text) {
   const pick = await noticeTime.info(vscode, text, 'Reload Window');
   if (pick === 'Reload Window') vscode.commands.executeCommand('workbench.action.reloadWindow');
@@ -580,10 +583,10 @@ function start(context, log, renamed, handing = false) {
         .then((pick) => { if (pick === details) log.show(true); }, () => {});
     }
     if (problems.length) noticeTime.warning(vscode, 'Claude Code Plus: ' + problems.join(' | '));
-    if (patched.length) offerReload(`Claude Code Plus is installed in ${patched.join(' and ')}. Reload the window once to start; after that, On/Off and colors change live.`);
+    if (patched.length) offerReload(`Claude Code Plus is installed in ${listed(patched)}. Reload the window once to start; after that, On/Off and colors change live.`);
     if (patched.length || restored.length) reloadOffered = true;
     // An uninstall already has the editor asking for a restart of its extensions; a second prompt would only compete.
-    if (restored.length && !leaving) offerReload(`Claude Code Plus was removed from ${restored.join(' and ')}. Reload the window to finish.`);
+    if (restored.length && !leaving) offerReload(`Claude Code Plus was removed from ${listed(restored)}. Reload the window to finish.`);
   }
 
   /* No status bar item for on and off.

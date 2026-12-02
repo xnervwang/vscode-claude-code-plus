@@ -148,7 +148,7 @@
  *                  with the focus and the caret after it, and nothing sent; a conversation that no tab shows opens here
  *                  first; one started in another folder is not opened, and Agent Plus puts the text on the clipboard and
  *                  says why
- *   removal        last: Remove from Claude Code restores both files, and turning the extension on puts the patch back
+ *   removal        last: Remove from Claude Code restores the three files, and turning the extension on puts the patch back
  *   self-check     no page of a Claude Code panel drew the warning that its messages are no longer found, all through the run
  *
  * Every step saves a screenshot to <out>/shots, and crops of the parts this extension draws are compared with the
@@ -181,7 +181,7 @@ const ENVELOPE = ' \u{1F4E9}';
 const ENVELOPE_TEXT = ' \u2709\uFE0E';
 const PANEL_VIEW = 'mainThreadWebview-claudeVSCodePanel';
 const CLAUDE_BUTTON = 'Claude Code: Open';
-const RELOAD = /^Claude Code Plus is installed in Claude Code panel and Claude Code host\. Reload the window once to start/;
+const RELOAD = /^Claude Code Plus is installed in Claude Code panel, Claude Code host and Claude Code manifest\. Reload the window once to start/;
 const LABELS = {
   info: 'About this conversation: its session id, process id, the directory it started in, where its transcripts are kept, their size, and the token mode',
   focusOff: 'Showing thinking and tool calls - click for Focus view: only your messages and the replies',
@@ -1001,8 +1001,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     await w.hostUp();
 
     await step('the patch', async () => {
-      const st = await until(async () => { const s = await patchState(); return s && s.targets.length === 2 && s.targets.every(([, x]) => x === 'patched') && s; }, 120000, 1000);
-      check(!!st, 'Claude Code Plus patches Claude Code\'s panel and its host on the first start', await patchState());
+      const st = await until(async () => { const s = await patchState(); return s && s.targets.length === 3 && s.targets.every(([, x]) => x === 'patched') && s; }, 120000, 1000);
+      check(!!st, 'Claude Code Plus patches Claude Code\'s panel, its host and its manifest on the first start', await patchState());
       const toast = await until(async () => (await toasts()).find((t) => RELOAD.test(t)) || '', 30000, 500);
       check(!!toast, 'and VS Code shows its prompt to reload the window', toast || await toasts());
       /* Shown as the extension starts, before any panel has reported the reader's zone. */
@@ -1029,7 +1029,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       await exec('notifications.clearAll');
       await w.reload();
       const st = await until(async () => { const s = await patchState(); return s && s.active && s; }, 60000, 1000);
-      check(!!st && st.targets.every(([, x]) => x === 'patched'), 'after the reload the extension is active and both files are still patched', st);
+      check(!!st && st.targets.every(([, x]) => x === 'patched'), 'after the reload the extension is active and the three files are still patched', st);
       await sleep(3000);
       const again = (await toasts()).filter((t) => RELOAD.test(t));
       check(!again.length, 'and VS Code does not ask for a reload again', again);
@@ -1081,8 +1081,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     });
 
     /* claudeCodePlus.hideOfficialSessionList: Claude Code shows its session list in the Activity Bar while one context key
-       is true, and the setting turns that key off (src/official-list.js). From 2.1.334 the list's view has no when clause
-       and the setting leaves it shown. */
+       is true, and the setting turns that key off (src/official-list.js). From 2.1.334 the view has a when clause only
+       once this extension has patched Claude Code's package.json and the window has started again (src/manifest.js),
+       which the reload step above does; without one the setting leaves the list shown. */
     await step('the official session list hidden', async () => {
       const setOwnList = (v) => call(`await vscode.workspace.getConfiguration('claudeCodePlus').update('hideOfficialSessionList', arg === null ? undefined : arg,
         vscode.ConfigurationTarget.Global); return true;`, v);
@@ -1092,7 +1093,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       check(before >= 1, 'with claudeCodePlus.hideOfficialSessionList off, Claude Code\'s session list has its icon in the Activity Bar', before);
       const gated = await call(`const p = (vscode.extensions.getExtension('anthropic.claude-code') || {}).packageJSON;
         const v = Object.values((p && p.contributes && p.contributes.views) || {}).flat().find((x) => x && x.id === 'claudeVSCodeSessionsList');
-        return !!(v && typeof v.when === 'string' && v.when.includes('claude-vscode.sessionsListEnabled'));`);
+        return !!(v && typeof v.when === 'string' && /claude-vscode\.sessionsListEnabled|claudeCodePlus\.officialListHidden/.test(v.when));`);
       if (!gated) {
         await setOwnList(true);
         try {
@@ -9047,30 +9048,30 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       }
     });
 
-    /* Last, since every step before needs the patch. Remove from Claude Code restores both files, and a reload does not
+    /* Last, since every step before needs the patch. Remove from Claude Code restores the three files, and a reload does not
        patch them again. Turning the extension on again puts the patch back, which the suite run after this stage
        expects. */
     await step('removing the patch', async () => {
-      const allAre = (st, want) => !!st && st.targets.length === 2 && st.targets.every(([, x]) => x === want);
+      const allAre = (st, want) => !!st && st.targets.length === 3 && st.targets.every(([, x]) => x === want);
       await exec('notifications.clearAll');
       await exec('claudeCodePlus.remove');
       const clean = await until(async () => { const st = await patchState(); return allAre(st, 'clean') && st; }, 60000, 1000);
       check(!!clean, 'Remove from Claude Code restores both of Claude Code\'s files', await patchState());
-      const asked = await until(async () => (await toasts()).find((x) => /^Claude Code Plus was removed from Claude Code panel and Claude Code host\. Reload the window to finish\./.test(x)) || '', 30000, 500);
+      const asked = await until(async () => (await toasts()).find((x) => /^Claude Code Plus was removed from Claude Code panel, Claude Code host and Claude Code manifest\. Reload the window to finish\./.test(x)) || '', 30000, 500);
       check(!!asked, 'and asks for a reload to finish', asked || await toasts());
       await shot('removed-reload-prompt');
       await exec('notifications.clearAll');
       await w.reload();
       const after = await until(async () => { const st = await patchState(); return st && st.active && st; }, 60000, 1000);
-      check(allAre(after, 'clean'), 'after the reload both files are still Claude Code\'s own: the extension does not patch them again', after);
+      check(allAre(after, 'clean'), 'after the reload the three files are still Claude Code\'s own: the extension does not patch them again', after);
       await shot('removed');
       await exec('claudeCodePlus.enable');
       const back = await until(async () => { const st = await patchState(); return allAre(st, 'patched') && st; }, 60000, 1000);
-      check(!!back, 'turning Claude Code Plus on again puts the patch back in both files', await patchState());
+      check(!!back, 'turning Claude Code Plus on again puts the patch back in the three files', await patchState());
       await exec('notifications.clearAll');
       await w.reload();
       const again = await until(async () => { const st = await patchState(); return st && st.active && st; }, 60000, 1000);
-      check(allAre(again, 'patched'), 'and after a reload both files are still patched', again);
+      check(allAre(again, 'patched'), 'and after a reload the three files are still patched', again);
     });
 
     await step('no self-check warning', async () => {
