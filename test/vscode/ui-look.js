@@ -47,6 +47,10 @@ const PLAIN = 'Done. The retry delay is set in config/sync.yml.';
 const LINUX = process.platform === 'linux';
 /* Where a terminal process cannot be told apart by its screen session (src/claude-elsewhere.js). */
 const WINDOWS = process.platform === 'win32';
+/* Claude Code's new look (claudeCode.newLook, which lib/demo.js turns on with CLAUDE_CODE_PLUS_UI_NEW_LOOK=1) draws some
+   of what the steps show in its own way: an agent's mark and the footer's count of agents, a helper's row, thinking
+   without text. Where a step's expect depends on one of these, it says what the look of the run shows. */
+const NEW_LOOK = process.env.CLAUDE_CODE_PLUS_UI_NEW_LOOK === '1';
 
 /* The helpers the steps share. */
 
@@ -561,9 +565,13 @@ function transcriptFile(d, id) {
 /* Runs the supervisor's script as conversation `asker` would: the tool call that runs it goes in that conversation's
    transcript first, since a window carries out only what the asker's own transcript shows it asked for. */
 const RELAY = path.join(__dirname, '..', '..', 'claude-plugin', 'agent-work-plan', 'hooks', 'steward-relay.py');
+/* The script as the demo's command lines name it, so that the pictures show no path of the machine the steps run on: the
+   copy Claude Code installs with the plugin in the demo's home, the one a supervisor runs. */
+const RELAY_SHOWN = '"$HOME/.claude/plugins/cache/claude-code-extras/agent-work-plan/'
+  + `${require('../../claude-plugin/agent-work-plan/.claude-plugin/plugin.json').version}/hooks/steward-relay.py"`;
 let relayCalls = 0;
 function relay(d, asker, args, input) {
-  const line = `python3 ${RELAY} ${args.join(' ')}` + (input ? ` <<'EOF'\n${input}\nEOF` : '');
+  const line = `python3 ${RELAY_SHOWN} ${args.join(' ')}` + (input ? ` <<'EOF'\n${input}\nEOF` : '');
   const answered = require('./lib/fake-home').appendToolCall(transcriptFile(d, asker), { sessionId: asker, cwd: d.profile.folder,
     uuid: `${asker.slice(0, 24)}${String(790000 + relayCalls++).padStart(12, '0')}`, toolId: `toolu_look_${relayCalls}`, command: line, description: 'Act for the user' });
   const data = path.join(d.profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras');
@@ -600,7 +608,7 @@ function leadTable(d, lead, observer, t) {
 const leadOfFile = (d, key) => { try { return (JSON.parse(fs.readFileSync(stewardsFile(d), 'utf8')).leads || {})[key] || null; } catch (_) { return null; } };
 /* The command line that runs the supervisor's script with `args`, and `input` in a here-document, as a supervisor writes
    it in a Bash call. */
-const relayLine = (d, args, input) => `python3 ${RELAY} ${args.join(' ')} ${path.dirname(stewardsFile(d))}` + (input ? ` <<'EOF'\n${input}\nEOF` : '');
+const relayLine = (d, args, input) => `python3 ${RELAY_SHOWN} ${args.join(' ')} ${path.dirname(stewardsFile(d))}` + (input ? ` <<'EOF'\n${input}\nEOF` : '');
 async function severalPanel(d) {
   const [t1, t2] = d.threads.slice(1);
   for (const t of [t1, t2]) { await d.exec('claude-vscode.editor.open', t.id); await d.sleep(1000); }
@@ -1192,9 +1200,12 @@ const STEPS = [
   {
     name: 'quiet-peer-shown', features: ['quiet-replies'],
     expect: 'A short conversation in a second tab, with Focus view off. After your message "Add a dry-run flag to the cleanup '
-      + 'script." and its reply come two messages from another conversation, each shown as an italic row "Message from '
-      + '@Release-notes: ..." followed by its thinking and Bash rows. The lone dash each of them got as its reply is not shown '
-      + 'anywhere, and no row holds only a dot.',
+      + 'script." and its reply come two messages from another conversation, each shown as '
+      + (NEW_LOOK ? 'a row "Message from @Release-notes: ..." with a small arrow at its end, and a short mark on the timeline at '
+        + 'its left that marks such a row (not a reply), followed by its Bash row. The new look draws no row for thinking that has '
+        + 'no text, so no thinking row comes between them.'
+        : 'an italic row "Message from @Release-notes: ..." followed by its thinking and Bash rows.')
+      + ' The lone dash each of them got as its reply is not shown anywhere, and no row holds only a dot.',
     unchanged: 'The side bar is back to its earlier width; the first tab is still there.',
     act: async (d) => { const frame = await thread(d, d.threads[2]); await focusIn(d, frame, false); await d.away(); return d.editor(); },
   },
@@ -2555,7 +2566,8 @@ const STEPS = [
     expect: 'The reply has landed: "' + PLAIN + '" is the newest reply. Its first row carries its time, how long the turn took, '
       + '"ctx" with a share between 1% and 100%, "cost $" with an amount, and the model name. The tab\'s logo has no dot at '
       + 'all and its title no envelope: the conversation stopped while its tab was in front. The usage meter shows in the footer.',
-    unchanged: 'The earlier messages of this conversation are as before.',
+    unchanged: 'The earlier messages of this conversation are as before, except that Focus view, on in the picture before, is now '
+      + 'off: the tool calls it folded there are drawn open again.',
     act: async (d) => {
       const frame = await live(d);
       d.model.release();
@@ -2888,7 +2900,9 @@ const STEPS = [
   {
     name: 'live-helper', features: ['view-filter', 'agent-map'],
     expect: 'The conversation started a helper (a sub-agent) in the background, which has finished: an Agent row "Look through the '
-      + 'notes" with the helper\'s prompt in a box and "Finished" under it, then the replies that followed. Claude Code writes a '
+      + 'notes" ' + (NEW_LOOK ? 'with "Finished" after the title on the same line, its start and end time under it and an "Open '
+        + 'transcript" link at the right (the new look shows no box with the helper\'s prompt)' : 'with the helper\'s prompt in a '
+        + 'box and "Finished" under it') + ', then the replies that followed. Claude Code writes a '
       + 'background helper\'s messages to a separate transcript and shows none of them in the conversation, so no row '
       + 'here carries the tag with the helper\'s task. A filter control reading "All . 1", which counts the helper, has appeared in '
       + 'the footer.',
@@ -2988,7 +3002,9 @@ const STEPS = [
     name: 'live-work-running', only: ['linux'], features: ['agent-map', 'dot-background'],
     expect: 'A close-up of the footer under the message box. The conversation started a claude -p worker and then a command in '
       + 'the background ("sleep 40"); its turn has ended and both still run. The agents button reads "1 task . 1 worker" and the '
-      + 'small dot at its start is a filled green dot - not grey. The button is whole and does not overlap the buttons beside it.',
+      + (NEW_LOOK ? 'small mark at its start is green and shaped like an asterisk, the new look\'s mark for running work - not a grey dot.'
+        : 'small dot at its start is a filled green dot - not grey.')
+      + ' The button is whole and does not overlap the buttons beside it.',
     unchanged: 'The conversation is as before, with two more short exchanges at its end.',
     act: async (d) => {
       const frame = await live(d);
@@ -3011,7 +3027,10 @@ const STEPS = [
     name: 'live-work-map', only: ['linux'], features: ['agent-map', 'dot-background', 'map-stop'],
     expect: 'The agent map, opened from that button. At the top THIS CONVERSATION and the conversation\'s own card (its title, '
       + 'with the tokens in context), which starts with a green ring. After it BACKGROUND TASKS 1, the '
-      + 'command\'s card (sleep 40) with a filled dot in the same green as the ring, and a section headed "claude -p SESSIONS" with a '
+      + (NEW_LOOK ? 'command\'s card ("Start the long job", "shell" under it) with a green mark shaped like an asterisk, the new '
+        + 'look\'s mark for a running task, '
+        : 'command\'s card (sleep 40) with a filled dot in the same green as the ring, ')
+      + 'and a section headed "claude -p SESSIONS" with a '
       + 'count badge 1: a card with a green dot, release-notes-worker, and its process id, start and running time, with a small '
       + 'outlined Stop button right below the card. No card lists a detached command or the shell that started the worker.',
     unchanged: 'The conversation behind the map is as before.',
@@ -3028,8 +3047,10 @@ const STEPS = [
   {
     name: 'live-work-ended', only: ['linux'], features: ['agent-map', 'reply-figures'],
     expect: 'The same close-up of the footer once the worker and the command have both ended and the conversation has '
-      + 'answered the notices of their ends. The agents button counts neither: it reads "0 agents" (the helper of an earlier '
-      + 'step has finished), and its dot is grey, not green.',
+      + 'answered the notices of their ends. The agents button counts neither: it reads '
+      + (NEW_LOOK ? '"1 agent" (while nothing runs, the new look counts every agent of the map, and the helper of an earlier step '
+        + 'is still listed there, finished)' : '"0 agents" (the helper of an earlier step has finished)')
+      + ', and its dot is grey, not green.',
     unchanged: 'The conversation is as before, with the answers to those notices at its end. The first line of the answer to '
       + 'Claude Code\'s notice that the background command completed says that turn took a few seconds, not the time since '
       + 'the message before it.',
@@ -3056,7 +3077,8 @@ const STEPS = [
     name: 'live-work-ended-map', only: ['linux'], features: ['agent-map'],
     expect: 'The agent map once both have ended: no claude -p SESSIONS and no BACKGROUND TASKS section; the conversation\'s own '
       + 'card starts with a grey dot, not a green one, and under SUBAGENTS the finished helper of an earlier step is still listed '
-      + 'with a grey dot.',
+      + (NEW_LOOK ? 'with "Finished" on its second line and a green dot: the new look marks a finished agent in its colour for '
+        + 'success.' : 'with a grey dot.'),
     unchanged: 'The conversation behind the map is as before.',
     act: async (d) => {
       const frame = await live(d);
@@ -3073,8 +3095,10 @@ const STEPS = [
   {
     name: 'live-bg-running', features: ['background-sessions', 'agent-map'],
     expect: 'A close-up of the footer under the message box. The conversation started a session with claude --bg and its turn '
-      + 'has ended; the session still runs. The agents button reads "1 bg" and the small dot at its start is filled and green, '
-      + 'not grey.',
+      + 'has ended; the session still runs. The agents button reads '
+      + (NEW_LOOK ? '"1 agent . 1 bg" (the new look also counts the finished helper of an earlier step, which the map still '
+        + 'lists) and the small mark at its start is green and shaped like an asterisk, the new look\'s mark for running work - '
+        + 'not a grey dot.' : '"1 bg" and the small dot at its start is filled and green, not grey.'),
     unchanged: 'The conversation is as before, with one more short exchange at its end.',
     act: async (d) => {
       const frame = await live(d);
@@ -3114,8 +3138,9 @@ const STEPS = [
     expect: 'The conversation once the claude --bg session has finished. Claude Code Plus has told it so through its inbox, '
       + 'and Claude Code draws no row for that: the conversation ends with the fake model\'s reply to the notice. No message '
       + 'of yours comes before that reply, and the reply\'s first line says the turn took a few seconds, not the minutes since '
-      + 'you last typed. In the footer the agents button reads "1 bg done" and its dot is grey, not green; the tab\'s logo has no '
-      + 'green ring.',
+      + 'you last typed. In the footer the agents button reads '
+      + (NEW_LOOK ? '"1 agent . 1 bg done" (the new look also counts the finished helper of an earlier step)' : '"1 bg done"')
+      + ' and its dot is grey, not green; the tab\'s logo has no green ring.',
     unchanged: 'The conversation is as before, with that reply at its end.',
     act: async (d) => {
       const frame = await live(d);
@@ -3152,8 +3177,11 @@ const STEPS = [
   {
     name: 'off-background-sessions', features: ['background-sessions'],
     expect: 'A close-up of the footer with the setting that lists claude --bg sessions turned off: the agents '
-      + 'button no longer counts the session. The button now reads "0 agents" with a grey dot in place of "1 bg '
-      + 'done". It stays in the footer because the agent map still lists the finished helper an earlier step ran. '
+      + 'button no longer counts the session. '
+      + (NEW_LOOK ? 'The button now reads "1 agent" with a grey dot in place of "1 agent . 1 bg done": the new look counts the '
+        + 'finished helper an earlier step ran, which the agent map still lists, and that is also why the button stays in the footer. '
+        : 'The button now reads "0 agents" with a grey dot in place of "1 bg done". It stays in the footer because the agent map '
+        + 'still lists the finished helper an earlier step ran. ')
       + 'The footer\'s other buttons are in place and nothing overlaps.',
     unchanged: 'The conversation is as before.',
     act: async (d) => {
@@ -3674,9 +3702,12 @@ const STEPS = [
   {
     name: 'map-task', features: ['agent-map'],
     expect: 'The same map once the conversation has put a command in the background. Under the conversation\'s card a thin '
-      + 'line across the dialog, then the heading BACKGROUND TASKS with a small count badge "1", and under it one card in '
-      + 'the same form as the conversation\'s: a filled green dot, "Start the nightly build" on one line, "shell" and how long '
-      + 'it has run on a second. No text says "click a task for details"; there is no SUBAGENTS heading.',
+      + 'line across the dialog, then the heading BACKGROUND TASKS with a small count badge "1", and under it one card'
+      + (NEW_LOOK ? ', which the new look draws without a box: a green mark shaped like an asterisk (its mark for a running task), '
+        + '"Start the nightly build" on one line with how long it has run and an arrow at the right end of that line, and "shell" '
+        + 'on a second.' : ' in the same form as the conversation\'s: a filled green dot, "Start the nightly build" on one line, '
+        + '"shell" and how long it has run on a second.')
+      + ' No text says "click a task for details"; there is no SUBAGENTS heading.',
     unchanged: 'The conversation behind the map has one more exchange at its end.',
     act: async (d) => {
       const frame = await thread(d, mapThread(d));
@@ -3779,7 +3810,11 @@ const STEPS = [
     name: 'map-subagent', features: ['agent-map'],
     expect: 'The agent map of another conversation, "Add a dry-run flag to the cleanup script", whose only background work '
       + 'is a helper (a sub-agent) still running. THIS CONVERSATION and its card, a thin line, then SUBAGENTS with a count '
-      + 'badge "1" and under it one card: a filled green dot, "Look through the notes" and how long it has run. The helper\'s '
+      + 'badge "1" and under it one card: '
+      + (NEW_LOOK ? 'a green mark shaped like an asterisk (the new look\'s mark for a running agent), "Look through the notes" with '
+        + 'how long it has run at the right end of that line, and "Working" under it.' : 'a filled green dot, "Look through the '
+        + 'notes" and how long it has run.')
+      + ' The helper\'s '
       + 'card sits under its heading at the left, in line with the conversation\'s card, not to the right of it on a line.',
     unchanged: 'A different conversation is in front.',
     act: async (d) => {
@@ -3799,7 +3834,10 @@ const STEPS = [
     expect: 'The agent map of the first conversation once it has also started a helper: everything at once. From the top: '
       + 'THIS CONVERSATION and its card; then these sections, each with a thin line above it and a count badge: SUBAGENTS 1, BACKGROUND '
       + 'TASKS 1, ' + (LINUX ? 'DETACHED COMMANDS 1, ' : '') + 'SCHEDULED PROMPTS 2, ' + (LINUX ? 'claude -p SESSIONS 1, ' : '')
-      + 'claude --bg SESSIONS 2. Every card has a dot, a title on one line and a second, dimmer line; the ' + (LINUX ? 'worker\'s card and the ' : '')
+      + 'claude --bg SESSIONS 2. Every card has '
+      + (NEW_LOOK ? 'a mark at its start (green and shaped like an asterisk for the running helper and the running background '
+        + 'task, the new look\'s mark for running work; a dot for the others)' : 'a dot')
+      + ', a title on one line and a second, dimmer line; the ' + (LINUX ? 'worker\'s card and the ' : '')
       + 'running claude --bg session\'s card each have a small outlined Stop button right below them, where they are in view. The headings are '
       + 'smaller than the card text, bold and in capitals. Nothing overlaps, nothing is cut off at the right edge. The map is '
       + 'taller than the editor and scrolls: shown from its top, its last section\'s cards may lie below the bottom edge, which '
@@ -3897,7 +3935,10 @@ const STEPS = [
       + '"Open in Sidebar" in its row menu in Agent Plus\'s session list reopened it there. The conversation has '
       + 'again started a helper and a command in the background there. Its agent map is open. The same sections '
       + 'as in map-busy-light, but SUBAGENTS 2: besides the new helper, the one started while the conversation '
-      + 'was in a tab, stopped when that tab closed, with a red dot. In the narrow width the cards\' second lines '
+      + 'was in a tab, stopped when that tab closed, '
+      + (NEW_LOOK ? 'with "Stopped" on its second line and a hollow grey ring, the new look\'s mark for a stopped agent.'
+        : 'with a red dot.')
+      + ' In the narrow width the cards\' second lines '
       + 'may end in an ellipsis (each card\'s hover text holds the whole line); cards no wider than the side bar '
       + 'or the map scrolls sideways.',
     unchanged: 'The tab of that conversation is gone from the editor.',
