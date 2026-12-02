@@ -1092,10 +1092,10 @@ console.log('\na reopened conversation');
   if (box.sessionRef.usageData.value === had) ok('a window the panel already has is left alone, object and all');
   else bad('fillWindow replaced a window the panel already had');
 
-  /* A turn runs with the window the turn before closed with. After a [1m] pick that follows a standard one, the
-     standard window is replaced until the turn closes, so a tool call of that turn and its reply show shares of the
-     same window; a window the panel learns while the [1m] model is picked is kept, and so is the large window after a
-     pick without the marker. */
+  /* During a turn the panel still has the window of the turn before. After a [1m] pick that follows a standard one,
+     the page replaces that standard window until the turn closes, so a tool call of that turn and its reply show shares
+     of the same window; a window the panel learns after the pick is kept, and so is the large window after a pick
+     without the marker. */
   {
     const s = session({ totalTokens: 40000, totalCost: 0.5, contextWindow: 200000, maxOutputTokens: 32000 }, 'global.anthropic.claude-opus-5-5');
     box.sessionRef = s;
@@ -1114,7 +1114,7 @@ console.log('\na reopened conversation');
     const back = win();
     const got = JSON.stringify([standard, picked, reserve, /^ctx 4% /.test(toolLine), told, back]);
     const what = 'after a [1m] pick that follows a standard model, the standard window is replaced with 1M and a tool call of the turn '
-      + 'shows its share of 1M; a window the panel learns under the [1m] pick, and the large window after a standard pick, are kept';
+      + 'shows its share of 1M; a window the panel learns under the [1m] pick is kept, and so is the large window after a standard pick';
     if (got === JSON.stringify([200000, 1000000, 32000, true, 200000, 1000000])) ok(what);
     else bad(`${what}: got ${got} (the tool call's line "${toolLine}")`);
   }
@@ -3103,8 +3103,8 @@ console.log('\nimages in replies, the page');
     ['span', true, 1, true, 1, 'abcdef01-0000-4000-8000-000000000010', 0, true],
     'an image drawn before the panel has its conversation waits and is asked for once the conversation is known, and gives up after about ten seconds');
   /* After a reload the host can drop the first answer (its panel is not registered yet). A request that gets no answer
-     is sent again and the retry gets through; if no try is answered, the image shows an error instead of loading
-     forever. */
+     is sent again and the retry gets through; if none of the tries gets an answer, the image shows an error instead of
+     loading forever. */
   const retry = make(false);
   retry.api.__cceImage(h, '/tmp/r.png', 'c');
   const askedOnce = retry.posted.length;
@@ -3122,8 +3122,7 @@ console.log('\nimages in replies, the page');
   same([askedTwice === askedOnce + 1, drewOnRetry.type, drewOnRetry.props.src, noMoreAfterAnswer,
     silent.posted.length, JSON.stringify(gaveUpSilent).includes('did not load'), silent.timers.length],
     [true, 'img', png, true, 7, true, 0],
-    'a request with no answer is sent again, an answered retry draws the image and stops the retries, and when no try is answered the image shows an error after a fixed number of tries');
-  /* When the panel comes back into view, every image still loading or in error is asked for again. */
+    'a request with no answer is sent again; once one is answered the image is drawn and no more are sent, and after a fixed number with no answer the image shows an error');
   const revive = make(false);
   revive.api.__cceImage(h, '/tmp/v1.png', 'a');
   revive.api.__cceImage(h, '/tmp/v2.png', 'b');
@@ -16273,7 +16272,7 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
 
   /* The same judgement from a transcript (src/quiet-reply.js), for the session list's unread mark and Agent Plus's
      notices. Each block is a record of its own, as Claude Code writes them, and a tool's result is a user record that
-     does not open a turn. A turn that ran a command and then answered quietly is as quiet here as on the page. */
+     does not open a turn. */
   {
     const { lastShownReplyAt } = require('../src/quiet-reply');
     let n = 0;
@@ -16297,7 +16296,7 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
     const got = Object.fromEntries(Object.entries(shapes).map(([k, ls]) => [k, lastShownReplyAt(ls) === answered]));
     eqWait([got, lastShownReplyAt(loud) === timeOf(loud[loud.length - 1])],
       [Object.fromEntries(Object.keys(shapes).map((k) => [k, true])), true],
-      'from a transcript, a turn that ends with a quiet reply leaves the reply before it the last one shown, also when it ran a command first, '
+      'from a transcript, a turn that ends with a quiet reply keeps the reply before it as the last one shown, also when the turn ran a command first, '
       + 'and a turn that ran a command and then answered in words is the last one shown');
   }
 
@@ -18143,12 +18142,12 @@ console.log('\neach reply\'s figures, kept for when its conversation is opened a
   } catch (e) { bad(`the kept figures in a page threw: ${(e && e.stack) || e}`); }
 }
 
-/* ── the model each conversation runs on, kept per conversation ──
+/* ── the model kept for each conversation ──
    src/model-memory.js keeps one small file per conversation; the host edit "a model picked stays in its conversation"
    keeps a pick out of Claude Code's settings file while claudeCodePlus.rememberModelPerConversation is on; and
-   src/page/96-model-memory.js puts a conversation's model back when the panel shows it and keeps it when it changes.
-   The module runs on a temporary folder, the edit on both shapes of the host's pick, the fragment in a stand-in page. */
-console.log('\nthe model each conversation runs on, kept per conversation');
+   src/page/96-model-memory.js puts a conversation's model back when the panel shows the conversation, and keeps the
+   model each time it changes. */
+console.log('\nthe model kept for each conversation');
 {
   const mm = require('../src/model-memory');
   const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
@@ -18156,19 +18155,19 @@ console.log('\nthe model each conversation runs on, kept per conversation');
   const S1 = '11111111-1111-4111-8111-111111111111', S2 = '22222222-2222-4222-8222-222222222222';
   try {
     same(mm.keep(dir, S1, 'global.anthropic.claude-opus-5-5[1m]'), true, 'a conversation\'s model is written to its file');
-    same(mm.read(mm.fileOf(dir, S1)), 'global.anthropic.claude-opus-5-5[1m]', 'and reads back exactly as it was picked, [1m] included');
+    same(mm.read(mm.fileOf(dir, S1)), 'global.anthropic.claude-opus-5-5[1m]', 'and reads back exactly as it was picked, with its [1m] suffix');
     const before = fs.statSync(mm.fileOf(dir, S1)).mtimeMs;
     same([mm.keep(dir, S1, 'global.anthropic.claude-opus-5-5[1m]'), fs.statSync(mm.fileOf(dir, S1)).mtimeMs], [false, before],
       'the model the file already holds is not written again');
     same([mm.keep(dir, S1, 'default'), mm.read(mm.fileOf(dir, S1))], [true, 'default'], 'another model replaces it, "default" included');
     same(fs.readdirSync(dir).filter((n) => n.endsWith('.tmp')), [], 'and no temporary file is left beside it');
     same([mm.keep(dir, S2, ''), mm.keep(dir, S2, 'x'.repeat(mm.MAX_LEN + 1)), mm.keep(dir, S2, 'opus\nsonnet'), mm.keep(dir, S2, 5)],
-      [false, false, false, false], 'an empty, overlong or multi-line model, or one that is not text, is not kept');
+      [false, false, false, false], 'a model that is empty, overlong, multi-line or not text is not kept');
     same([mm.keep(dir, 'nope', 'opus'), mm.keep(dir, '../' + S1, 'opus'), mm.fileOf(dir, '')], [false, false, ''], 'an id that is not a session id names no file');
     for (const [what, text] of [['not JSON', 'garbage'], ['another shape', '[1,2]'], ['without a model', '{"v":1}'], ['empty', '']]) {
       fs.writeFileSync(mm.fileOf(dir, S2), text);
       const got = mm.read(mm.fileOf(dir, S2));
-      if (got === null) ok(`a file that is ${what} reads as nothing kept`); else bad(`a file that is ${what} read as ${JSON.stringify(got)}`);
+      if (got === null) ok(`a file that is ${what} counts as no model kept`); else bad(`a file that is ${what} read as ${JSON.stringify(got)}`);
     }
     same([mm.keep(dir, S2, 'sonnet'), mm.read(mm.fileOf(dir, S2))], [true, 'sonnet'], 'a damaged file is replaced by the next model kept');
     const cap = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-models-cap-'));
@@ -18179,7 +18178,7 @@ console.log('\nthe model each conversation runs on, kept per conversation');
         fs.utimesSync(mm.fileOf(cap, ids[i]), new Date(1e12 + i * 1000), new Date(1e12 + i * 1000));
       }
       mm.keep(cap, ids[3], 'opus', { maxFiles: 3 });
-      same(ids.map((id) => fs.existsSync(mm.fileOf(cap, id))), [false, true, true, true], 'a new file past the limit removes the file changed longest ago');
+      same(ids.map((id) => fs.existsSync(mm.fileOf(cap, id))), [false, true, true, true], 'a new file past the limit removes the oldest one');
     } finally { fs.rmSync(cap, { recursive: true, force: true }); }
 
     const sent = [];
@@ -18275,7 +18274,7 @@ console.log('\nthe model each conversation runs on, kept per conversation');
     box.sessionRef.claudeChannelId = 'ch1';
     tick();
     tick(200);
-    same(asks(), [S1], 'once it has, and shows a model, the panel asks once for the model kept for the conversation');
+    same(asks(), [S1], 'once the process has started, the panel asks once for the model kept for the conversation');
     tick(1000);
     same(asks().length, 2, 'and asks again a second later while no answer comes');
     answer(S2, true, 'opus');
@@ -18297,9 +18296,9 @@ console.log('\nthe model each conversation runs on, kept per conversation');
     state.model = 'sonnet';
     panel('ch2');
     tick();
-    same(asks().slice(-1), [S2], 'another conversation in the panel is asked for from the start');
+    same(asks().slice(-1), [S2], 'for another conversation in the panel, the panel asks again from the start');
     answer(S2, true, null);
-    same(keeps().slice(-1), [[S2, 'sonnet']], 'a conversation with nothing kept has the model it is shown with kept for it');
+    same(keeps().slice(-1), [[S2, 'sonnet']], 'when nothing is kept for a conversation, the model it is shown with is kept');
     answer(S2, true, 'opus');
     same(picks.length, 1, 'a second answer for the same conversation is ignored');
 
@@ -18325,7 +18324,7 @@ console.log('\nthe model each conversation runs on, kept per conversation');
     state.model = 'opus';
     tick();
     answer(state.sid, true, 'sonnet');
-    same(picks.length, 1, 'a panel without a pick of its own to call picks nothing');
+    same(picks.length, 1, 'a panel without a setModel to call picks nothing');
 
     state.sid = '66666666-6666-4666-8666-666666666666';
     state.model = undefined;
@@ -18339,16 +18338,14 @@ console.log('\nthe model each conversation runs on, kept per conversation');
     panel('ch7');
     tick();
     answer(state.sid, true, null);
-    same(keeps().length, 2, 'with no model kept and none shown, nothing is kept');
+    same(keeps().length, 2, 'if the picker shows no model and none is kept, the panel posts nothing to keep');
   } catch (e) { bad(`the kept models in a page threw: ${(e && e.stack) || e}`); }
 }
 
-/* ── a supervisor's request: its flags, a list it is not on, and supervisors that no longer run ──
+/* ── a supervisor's request: its flags and who may act on it ──
    src/relay.js reads a request's flags from the line of the supervisor's command that ran steward-relay.py, where the
-   shell's operators can follow a flag; a conversation only supervisors that are gone manage is open to any supervisor,
-   as one nobody manages is; and a supervisor that does not have a conversation on its list is told to have the user give
-   it to it, which --take does, rather than to ask to lead it. */
-console.log('\na supervisor\'s request: its flags, a list it is not on, and supervisors that no longer run');
+   shell's operators can follow a flag. */
+console.log('\na supervisor\'s request: its flags and who may act on it');
 {
   const relay = require('../src/relay');
   const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
@@ -18372,11 +18369,11 @@ console.log('\na supervisor\'s request: its flags, a list it is not on, and supe
     const by = (to, action, ask = null) => { const found = {}; const c = relay.ranBy(file, to, '', now, action, false, found, [], ask); return c ? c.id : found.flag || null; };
     same([by(S(2), 'take-lead', true), by(S(3), 'take-lead', true), by(S(4), 'close'), by(S(5), 'close'), by(S(6), 'take-lead', true)],
       ['toolu_semi', 'toolu_and', 'toolu_pipe', 'toolu_paren', 'toolu_redir'],
-      'a flag followed by ; && | ) or > is read as the flag it is');
+      'a flag followed by ; && | ) or > is still read as that flag');
     same([by(S(7), 'take-lead', true), by(S(8), 'take-lead', true), by(S(9), 'close'), by(S(2), 'take-lead', false)],
       ['its line has no --ask of its own', 'its line has no --take-lead of its own', 'its line has --rename as well', 'its line has --ask, which only asks the question'],
       'a command that names the conversation but has a flag missing, or one too many, says which, and --asking is not --ask');
-    same(by(S(1), 'close'), null, 'a conversation no command names gives no reason of that kind');
+    same(by(S(1), 'close'), null, 'for a conversation no command names, no wrong flag is reported');
   } catch (e) { bad(`reading a supervisor's flags threw: ${(e && e.stack) || e}`); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 
   try {
@@ -18389,15 +18386,15 @@ console.log('\na supervisor\'s request: its flags, a list it is not on, and supe
     same([relay.managersOf(st, K1, gone), relay.managersOf(st, K1, running), relay.managersOf(st, K2, gone)], [[], [A], [B]],
       'the supervisors that manage a conversation leave out one that is gone');
     same(relay.notLead(st, C, K1, {}, gone), '',
-      'a conversation that only a supervisor no longer running manages is open to any supervisor, as one nobody manages is');
+      'a conversation managed only by a supervisor that no longer runs is open to any supervisor');
     const off = relay.notLead(st, C, K1, {}, running), led = relay.notLead(st, C, K2, {}, gone);
     same([off.includes('is not on your list') && off.includes(`--take ${K1}`) && !off.startsWith(`${K1} has no lead`),
       led.includes(`is not on your list, and ${B} leads it`) && led.includes(`--take ${K2}`)], [true, true],
-      'a supervisor that does not have the conversation on its list is told to have the user give it to it with --take, not to ask to lead it');
+      'a supervisor without the conversation on its list is told to ask the user for it and run --take, not to ask to lead it');
     const watching = { table: Object.assign({}, st.table, { [A]: { manages: [K1, K2], names: {}, at: 1, all: false } }), leads: st.leads };
     same([relay.notLead(st, B, K2, {}, gone), relay.notLead(watching, A, K2, {}, running)],
       ['', `${K2} is led by ${B}; you observe it. To act on it, run steward-relay.py --take-lead ${K2} --ask and ask the user.`],
-      'the lead may act, and a supervisor that has the conversation on its list but does not lead it is told to ask to lead it, as before');
+      'the lead may act, and a supervisor that has the conversation on its list but is not its lead is told to ask for the lead');
   } catch (e) { bad(`the lead checks threw: ${(e && e.stack) || e}`); }
 }
 

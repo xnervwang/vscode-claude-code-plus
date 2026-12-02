@@ -296,8 +296,6 @@ async function thread(d, t) {
   await d.sleep(1200);
   return frame;
 }
-/* In a conversation's page: with no `source`, the model its picker shows; with one, a pick of the first model the picker
-   offers whose value or name matches that regular expression, through the panel's own pick, and that model's value. */
 const modelIn = (frame, source) => frame.evaluate((src) => {
   const send = document.querySelector('button[type="submit"][data-permission-mode]');
   const k = send && Object.keys(send).find((x) => x.startsWith('__reactFiber$'));
@@ -1001,9 +999,9 @@ const STEPS = [
   },
   {
     name: 'model-kept-reopened', features: ['model-per-conversation'],
-    expect: 'The bottom of a conversation whose tab was closed and opened again after Haiku was picked in it: the model '
+    expect: 'The bottom of a conversation reopened after Haiku was picked in it: the model '
       + 'button in the footer, beside the message box, names Haiku, not the Sonnet or Opus model the conversation had before. '
-      + 'The footer and the message box are drawn whole.',
+      + 'Neither the footer nor the message box is cut off.',
     unchanged: null,
     act: async (d) => {
       const t = d.threads[1];

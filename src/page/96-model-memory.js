@@ -2,31 +2,31 @@
 // Copyright (c) 2026, Xnerv Wang
 // All rights reserved.
 
-// The model kept for this conversation: put back when the panel shows it, and kept again when it changes.
+// Each conversation's own model: picked again when the panel shows the conversation; a new choice replaces it.
 // Fragment of the in-page script - see README.md in this folder.
 
   /*
    * A conversation's Claude process starts with the model in Claude Code's settings file, which a pick in any other
-   * conversation may have changed since (src/model-memory.js). So once the panel has started the conversation's Claude
-   * process, this asks the extension for the model kept for the conversation. If one is kept and the picker shows
-   * another, it is picked again through the panel's own pick, which the patched host applies to this conversation
-   * alone. If none is kept, the model the picker shows is kept; the picker shows none while the settings file names no
-   * model, and then nothing is kept until a model is picked. After that, the model is kept each time the panel changes
-   * it: the panel counts each change it makes (modelSelectionWrites), whether a person picked a model or Claude Code
-   * moved the conversation to another, so the count alone says one happened.
+   * conversation may have changed (src/model-memory.js). So once the panel has started the conversation's Claude
+   * process, and the picker shows the model that process started with, this asks the extension for the model kept for
+   * the conversation. If one is kept and the picker shows a different one, the kept model is set again through the
+   * panel's own setModel, which Claude Code's host, as patched by src/host.js, applies to this conversation alone. The
+   * picker shows no model while the settings file names none; then the first model picked is the first one kept. After
+   * that, the model is kept each time the panel changes it: the panel counts each change it makes
+   * (modelSelectionWrites), whether a person picked a model or Claude Code moved the conversation to another.
    *
-   * Asked once a second five times, then every ten seconds until an answer comes, and asked again from the start for
-   * another conversation. With claudeCodePlus.rememberModelPerConversation off the answer says so, and nothing is picked
-   * or kept until the panel shows another conversation.
+   * The extension drops its answer while it finds no panel for the conversation, so the question is asked once a second
+   * five times, then every ten seconds until an answer comes. With claudeCodePlus.rememberModelPerConversation off the
+   * answer says so, and nothing is picked or kept until the panel shows another conversation.
    */
   var MODEL_ASK_MS = 1000, MODEL_ASK_SLOW_MS = 10000, MODEL_FAST_ASKS = 5;
-  /* modelStep: 0 waiting for the conversation to start, 1 asked, 2 settled, 3 off. */
+  /* modelStep: 0 waiting for the conversation to start, 1 asked, 2 answered, 3 off. */
   var modelFor = '', modelStep = 0, modelAsks = 0, modelAskedAt = 0, modelCount = -1, modelWired = false;
-  var modelPost = function(m){ try { acquireVsCodeApi().postMessage(m); } catch (e) { /* asked or kept again later */ } };
+  /* If posting fails, the next modelFollow asks again, but a model to keep is sent again only when it changes. */
+  var modelPost = function(m){ try { acquireVsCodeApi().postMessage(m); } catch (e) {} };
   var modelShown = function(){ var v = sigValue('modelSelection'); return typeof v === 'string' && v ? v : ''; };
   var modelChanges = function(){ var n = sessionRef && sessionRef.modelSelectionWrites; return typeof n === 'number' ? n : -1; };
-  /* Whether the panel has started a Claude process for the conversation, which is when the picker shows the model that
-     process started with. */
+  /* Whether the panel has started a Claude process for the conversation. */
   var modelStarted = function(){ return !!(sessionRef && sessionRef.claudeChannelId); };
   var modelArrived = function(m){
     if (m.on !== true) { modelStep = 3; return; }

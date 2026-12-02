@@ -29,7 +29,7 @@
       "settings": ["claudeCodePlus.show.footerInfo"] },
     { "id": "reply-images", "what": "An image a reply gives by path is drawn at most 640 by 480 px; a click shows a scaled-down one large and a click or Escape closes it; an image at a web address stays a link; switched off, an image shows as its text and path.",
       "settings": ["claudeCodePlus.show.replyImages"] },
-    { "id": "model-per-conversation", "what": "A model picked in a conversation stays with it: closed and opened again, the conversation shows that model, while Claude Code's settings file and the other conversations keep theirs.",
+    { "id": "model-per-conversation", "what": "A model picked in a conversation stays with it: reopened, the conversation shows that model, while Claude Code's settings file and the other conversations keep theirs.",
       "settings": ["claudeCodePlus.rememberModelPerConversation"],
       "window": ["a model kept for its conversation"] },
     { "id": "conversation-links", "what": "Another conversation named in a reply by its title, by its title in corner brackets or by the first 8 characters of its session id is drawn as a link like Claude Code's own; hovering names the conversation and its agent, and a click opens it in the window that shows it.",

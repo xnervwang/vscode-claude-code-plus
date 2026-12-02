@@ -25,7 +25,7 @@ Open `Claude Code Plus: Settings` for all 38 settings. Most take effect without 
 | Your time zone in Claude's context | Choose a token mode without it, or in Custom set `claudeCodePlus.tellClaudeYourTimeZone` to off. |
 | Work plan plugin, skill description included | Run `Claude Code Plus: Stop Loading the Work Plan Plugin`. |
 | Reopening Claude Code tabs VS Code did not restore | Set `claudeCodePlus.reopenDroppedTabs` to off. |
-| Each conversation keeping the model chosen in it | Set `claudeCodePlus.rememberModelPerConversation` to off. A model chosen in any conversation is then the model every conversation started or reopened afterwards uses. |
+| Each conversation's own model | Set `claudeCodePlus.rememberModelPerConversation` to off. Then, when you choose a model in any conversation, new and reopened conversations use it. |
 | Patch and restore Claude Code's files | Run `Claude Code Plus: Remove from Claude Code (restore original files)`, or uninstall. |
 
 Message appearance: `claudeCodePlus.userMessageColor` and `claudeCodePlus.userMessageEdge`. Use `claudeCodePlus.supervisorBadgeLanguage` (`auto`, `chinese` or `english`) to choose the badge language for messages a supervisor sends on your behalf. `claudeCodePlus.foldedMessageLines` (2 to 50, default 8) sets how many lines of your own message, or of one a supervisor sent for you, the panel shows before it folds the rest behind Show more; a message no longer than that is shown whole.

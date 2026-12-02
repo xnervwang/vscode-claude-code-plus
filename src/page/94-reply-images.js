@@ -74,9 +74,8 @@
   var IMG_SID_WAIT = 250, IMG_SID_TRIES = 40, imgNoSid = {};
   /* A reload also races the host. The page reads its sessionId from the panel's own fiber tree, and can do so before
      Claude Code has registered the restored panel; the host then has no panel to send the image to and drops the
-     answer. A request with no answer after IMG_RETRY_WAIT ms is sent again, up to IMG_RETRY_MAX times, and by then the
-     panel is registered. Each try uses a new id and the host keeps no state, so an answer to an earlier try finds its
-     id gone from imgWaiting and is ignored. */
+     answer. So an unanswered request is sent again a few times; by then the panel is registered. Each try uses a new
+     id and the host keeps no state, so an answer to an earlier try is ignored. */
   var IMG_RETRY_WAIT = 1800, IMG_RETRY_MAX = 7;
   var imgAsk = function(src, tries){
     var sid = sigValue('sessionId');
@@ -104,9 +103,9 @@
     catch (e) { delete imgWaiting[id]; imgKeep(src, { state: 'error', reason: 'The extension could not be asked for it.' }); }
     return imgFound[src];
   };
-  /* When the panel comes back into view, every image still loading or in error is asked for again with a new count of
-     tries, since its answer may have been lost while the panel was hidden or just after a reload. The waiting ids are
-     cleared, so the next render sends new requests. */
+  /* When the panel comes back into view, the page asks again for every image still loading or in error, with a new
+     count of tries, since its answer may have been lost while the panel was hidden. Clearing the waiting ids also
+     stops the retries still pending. */
   var imgRetryPending = function(){
     var changed = false;
     for (var i = imgOrder.length - 1; i >= 0; i--) {

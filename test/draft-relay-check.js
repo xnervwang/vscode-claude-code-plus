@@ -137,7 +137,7 @@ const path = require('path');
   expect('a draft whose command is not in the supervisor\'s transcript is refused',
     reason(unrun) === 'the supervisor conversation has not run steward-relay.py --draft for row 3 of that conversation with this text in its command in the last 5 minutes; put the text in a here-document inside that command',
     result(unrun));
-  expect('a draft for a row the command does not name is refused, and the reason says the row is not on its line',
+  expect('a draft for a row the command does not name is refused',
     /ran steward-relay\.py for row 4 of that conversation .*but its line does not name row 4 as a word of its own/.test(reason(otherRow)), result(otherRow));
   expect('the draft for the row its command names is carried out, and a second run of the same call is refused',
     result(sent) && result(sent).outcome === 'drafted' && reason(again) === 'that call has already been carried out', [result(sent), result(again)]);

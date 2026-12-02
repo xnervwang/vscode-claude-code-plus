@@ -56,7 +56,7 @@
  * Any process can write a request file. A window carries one out only if the asker's own transcript has the tool call
  * that ran steward-relay.py for it in the last RAN_MS (ranBy), with the action's flag, at most once per call, and only
  * if the asker may ask for it. Most actions need the conversation's lead. `open`, the list actions and `take-lead` need
- * only a supervisor; a `resume` is also carried out when no supervisor still running manages the conversation
+ * only a supervisor; a `resume` is also carried out when no running supervisor manages the conversation
  * (managersOf); a `handoff` needs the asking conversation to have a lead. For an archive, that call names every
  * conversation in the request.
  *
@@ -208,11 +208,11 @@ const MAX_DROPPED = 80;
  * others, with --confirmed when `confirmed` is set, --temp when `temp` is, `row` as a word of its own when given, and, for a switch,
  * the value right after the flag. A subagent's call that would otherwise match sets found.sidechain. The newest of the
  * asker's own calls that names the conversation and the text but is missing a flag, or has one too many, sets
- * found.flag to what is wrong with it. Claude Code writes a tool call to the transcript before running it, so the call
- * is already there while the script waits for an answer.
+ * found.flag to what is wrong with it, and the refusal says so. Claude Code writes a tool call to the transcript before
+ * running it, so the call is already there while the script waits for an answer.
  *
- * A flag is a word of its own: on each side of it the start or end of the line, a space, or one of the shell's
- * operators ; & | ( ) < >, as in `--ask; echo done`.
+ * A flag counts as a word of its own wherever the shell splits it off: at the start or end of the line, next to a
+ * space, or next to one of the operators ; & | ( ) < >, as in `--ask; echo done`.
  */
 const word = (w) => new RegExp(`(?:^|(?<=[\\s;&|()<>]))${w}(?=$|[\\s;&|()<>])`);
 function ranBy(file, to, text, now = Date.now(), action = 'send', confirmed = false, found = {}, also = [], ask = null, temp = false, row = '') {
@@ -1101,22 +1101,20 @@ function leadState(deps) {
 const leadNow = (deps, key) => { const st = leadState(deps); return leads.leadOf(st.table, st.leads, key); };
 const titled = (deps, id) => { const t = (deps.titleOf && deps.titleOf(id)) || ''; return t ? `"${t}"` : id; };
 const askAgain = (key) => `Ask the user again with ${SCRIPT} --take-lead ${key} --ask.`;
-/* What a supervisor that does not have `key` on its list does first: only the user puts a conversation on a list. */
+/* What a supervisor without `key` on its list is told to do. Only the user puts a conversation on a list. */
 const takeFirst = (key) => `Ask the user whether you should take it; once the user has said so in this conversation, run `
   + `${SCRIPT} --take ${key}, and then ${SCRIPT} --take-lead ${key} --ask if another supervisor still leads it.`;
 
 /*
- * The supervisors that manage `key` and are not gone: one that no window has shown for a while, or that is archived
- * (src/steward-view.js says when), no longer counts. A conversation only such supervisors manage is then open to any
- * supervisor, as one nobody manages is, rather than held by a supervisor that no longer runs.
+ * A supervisor that no window has shown for a while (src/steward-view.js says how long) is gone. A conversation managed
+ * only by gone supervisors is open to any supervisor, like one nobody manages.
  */
 const managersOf = (st, key, deps) => leads.candidates(st.table, key).filter((s) => !(deps.gone && deps.gone(s)));
 
 /*
  * Why `asker` may not act on `key` now, or ''. Only the lead may, and only for the lead term the request was written
- * under; a request from an earlier build carries no term and counts while its asker leads. A conversation no supervisor
- * still running manages has no lead to ask: resuming one makes the asker its lead. A supervisor that does not have the
- * conversation on its list is told to have the user give it the conversation first.
+ * under; a request from an earlier build carries no term and counts while its asker leads. A conversation that no
+ * running supervisor manages has no lead to ask: resuming one makes the asker its lead.
  */
 function notLead(st, asker, key, req, deps) {
   if (!managersOf(st, key, deps).length) return '';

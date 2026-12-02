@@ -4,19 +4,20 @@
 
 'use strict';
 /*
- * The model each conversation runs on, kept per conversation (claudeCodePlus.rememberModelPerConversation).
+ * Each conversation's own model (claudeCodePlus.rememberModelPerConversation).
  *
  * Claude Code saves a model picked in a panel as the model setting in ~/.claude/settings.json, which every Claude
  * process reads when it starts. A running process keeps the model it has, but every conversation that starts its
- * process after the pick (a new one, one reopened, every one after a reload) takes the model picked in another. With the
- * setting on, the patched host applies a pick to its own conversation only and leaves the file alone (the "a model
- * picked stays in its conversation" rule in src/host.js). The page (src/page/96-model-memory.js) asks here for the
- * model kept for the conversation it shows and puts it back when the panel shows another; a conversation with nothing
- * kept has the model it was shown with kept for it, and a pick made in it is kept as it is made.
+ * process after the pick takes the model picked in another. With claudeCodePlus.rememberModelPerConversation on,
+ * Claude Code's host, patched by the "a model picked stays in its conversation" rule in src/host.js, applies a pick
+ * only to the conversation it was made in and leaves the file alone. The page (src/page/96-model-memory.js) asks here
+ * for the model kept for the conversation it shows and picks it again when the picker shows a different model. When
+ * nothing is kept for a conversation, the model it is shown with is kept; each later pick in it replaces that model.
  *
- * One small file per conversation under this extension's global storage, { v: 1, model, at }, replaced whole through a
- * temporary file. A file that is missing or of another shape reads as nothing kept. The model is kept as Claude Code's
- * picker names it, "default" included. When a new file makes more than MAX_FILES files, the ones changed longest ago
+ * One small file per conversation under this extension's global storage, { v: 1, model, at } with `at` the time it was
+ * written, replaced whole through a temporary file. A file that is missing, is not JSON or holds no model that
+ * validModel accepts counts as no model kept. The model is kept as Claude Code's picker names it, "default" included.
+ * When there are more than MAX_FILES files after a new one is written, the ones with the oldest file modification times
  * are deleted. Deleting a conversation from the session list deletes its file too (forget).
  */
 const fs = require('fs');
@@ -25,13 +26,12 @@ const { SESSION, writeAtomic } = require('./claude-files');
 
 const DIR = 'models';
 const MAX_FILES = 2000;
-/* A model name, an alias or "default", with a [1m] or similar suffix; nothing a picker offers is longer. */
+/* A model name, an alias or "default", with a context-window suffix such as [1m]; nothing a picker offers is longer. */
 const MAX_LEN = 200;
 
 const fileOf = (dir, id) => (typeof dir === 'string' && dir && SESSION.test(String(id || '')) ? path.join(dir, String(id).toLowerCase() + '.json') : '');
 const validModel = (m) => typeof m === 'string' && m.length > 0 && m.length <= MAX_LEN && !/[\u0000-\u001f]/.test(m);
 
-/** The model kept in a file, or null. */
 function read(file) {
   if (!file) return null;
   let d;
@@ -39,7 +39,7 @@ function read(file) {
   return d && typeof d === 'object' && validModel(d.model) ? d.model : null;
 }
 
-/* Removes the files changed longest ago until at most `max` are left, never `spare`. */
+/* `spare`, the file just written, is never removed. */
 function prune(dir, max, spare) {
   let names;
   try { names = fs.readdirSync(dir).filter((n) => n.endsWith('.json') && SESSION.test(n.slice(0, -5))); } catch (_) { return; }
@@ -56,7 +56,8 @@ function prune(dir, max, spare) {
   }
 }
 
-/** Keeps `model` for the conversation. Returns whether the file was written; the same model is not written again. */
+/** Keeps `model` for the conversation. A model the file already holds is not written again, so a file's time says when
+    its model last changed. */
 function keep(dir, id, model, { maxFiles = MAX_FILES, now = Date.now() } = {}) {
   const file = fileOf(dir, id);
   if (!file || !validModel(model)) return false;
@@ -69,9 +70,9 @@ function keep(dir, id, model, { maxFiles = MAX_FILES, now = Date.now() } = {}) {
 }
 
 /*
- * The extension's side of it. `dir()` is the folder the files go in; `sendTo(sessionId, message)` posts to the panel
- * showing that conversation and says whether one was found. `on()` is false while the setting is off or the extension
- * is removed; the page is then told so and neither puts a model back nor keeps one.
+ * `dir()` gives the folder of the files. `sendTo(sessionId, message)` posts to the panel showing that conversation;
+ * with no such panel the answer is lost, and the page asks again. `on()` is false while the setting is off or the
+ * extension is removed; an answer then says so, and the page leaves the model alone.
  */
 function create({ dir, sendTo, on = () => true, log = () => {} }) {
   const say = (e) => log(`models kept per conversation: ${(e && e.message) || e}`);
@@ -86,7 +87,7 @@ function create({ dir, sendTo, on = () => true, log = () => {} }) {
       if (on() !== true) return;
       try { keep(dir(), sessionId, model); } catch (e) { say(e); }
     },
-    /* Deletes a conversation's file, once the conversation itself has been deleted. */
+    /* Called once the conversation itself has been deleted. */
     forget(sessionId) {
       const file = fileOf(dir(), sessionId);
       if (!file) return;

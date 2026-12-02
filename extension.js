@@ -1405,9 +1405,8 @@ function start(context, log, renamed, handing = false) {
   globalThis.__cceFiguresKeepHook = (id, rows) => { keptFigures.keep(id, rows); };
   globalThis.__cceFiguresAskHook = (id) => { keptFigures.ask(id); };
   context.subscriptions.push({ dispose: () => { delete globalThis.__cceFiguresKeepHook; delete globalThis.__cceFiguresAskHook; } });
-  /* The model each conversation runs on, kept per conversation so that a pick in one is not the model of every
-     conversation started after it (src/model-memory.js, src/page/96-model-memory.js). It has a setting of its own, so
-     claudeCodePlus.enabled leaves it alone. */
+  /* Each conversation's own model (src/model-memory.js, src/page/96-model-memory.js). claudeCodePlus.enabled does not
+     turn it off; its own setting does. */
   const modelsHere = () => !removed() && !uninstalling() && cfg().get(MODEL_SETTING, true) === true;
   const keptModels = modelMemory.create({
     dir: () => path.join(context.globalStorageUri.fsPath, modelMemory.DIR),

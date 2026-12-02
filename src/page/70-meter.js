@@ -45,15 +45,15 @@
    * A panel that starts another conversation keeps the last one's window until the new one's first turn closes. When
    * the tokens already exceed that window it cannot be this conversation's, and it is replaced the same way.
    *
-   * For the same reason a turn runs with the window of the turn before, so after a pick of a [1m] model following a
-   * standard one, the meter and the figures of that turn's tool calls are worked out against 200,000 while its reply
-   * is worked out against 1M. A window under 1M is therefore replaced too while a [1m] model is picked, but only one
-   * the panel had before that pick (pickAtWin): a window the panel learns while the [1m] model is picked is its own
-   * answer and is kept. The other way round is left alone: a pick without the marker can still have the large window.
-   *
    * Two sizes, told apart by the [1m] marker on the model that was picked. A table like that goes stale without saying
    * so; it is acceptable here only because it is shown until the first turn closes and no longer. Over 200,000 tokens
    * already settles it whatever the model says: a standard window cannot hold that many.
+   *
+   * After a pick of a [1m] model that follows a standard one, the panel keeps the standard window until the first turn
+   * on the new model closes, so the meter and the share of the window in use shown on that turn's tool calls are
+   * worked out against 200,000 while its reply uses 1M. A window under 1M is therefore replaced too while a [1m] model
+   * is picked, but only one the panel had before that pick: a window the panel learns after that pick is the panel's
+   * own and is kept. The other way round is left alone: a pick without the marker can still have the large window.
    *
    * The reserved output is filled too. The meter divides by the window less min(reserve, cap) less a margin, so a reserve
    * left at 0 would read low and then jump when the first reply lands. Any value at or above the cap gives the panel's
@@ -69,7 +69,7 @@
    * for a number that appears by itself as soon as the first reply closes its turn.
    */
   var STANDARD_WINDOW = 200000, LARGE_WINDOW = 1000000;
-  /* The window the panel last set itself, and the model picked when it did. */
+  /* The last window seen or written here, and the model picked when the panel last set a window of its own. */
   var winSeen = -1, pickAtWin = '';
   var fillWindow = function(){
     if (!isOn() || (isOff('contextMeter') && isOff('contextShare'))) return;

@@ -5299,8 +5299,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       check(!!seen && replies.indexOf('-') === -1,
         'a peer message answered with a dash after thinking with no text and a tool call: nothing of it is left on screen, fold row and dots included',
         { after: seen || await after(), folds: await folds(), replies });
-      /* The page's own judgement of that turn (src/page/27-quiet-reply.js), read from the panel's list of messages, in
-         which a tool's result is a message of its own; src/quiet-reply.js judges the transcript the same way. Earlier
+      /* The page judges that turn itself (src/page/27-quiet-reply.js) from the panel's list of messages, in which a
+         tool's result is a message of its own; src/quiet-reply.js judges the transcript the same way. Earlier
          steps can add turns to this conversation, so the list is cut after the dash that ends the peer turn and judged
          as if that turn were the last. */
       const judged = await conv.evaluate(() => {
@@ -5326,7 +5326,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         return null;
       }).catch(() => null);
       check(!!judged && judged.quiet === true && judged.tail.some((x) => x === 'user:tool_result'),
-        'the page judges that turn, a Bash call and then the dash, a quiet one, with the call\'s result a message of its own in the panel\'s list', judged);
+        'the page judges the turn of a Bash call and then the dash to be quiet, with the call\'s result a separate message in the panel\'s list', judged);
       await shot('quiet-peer-reply');
       if (!wasOn) await focus.click();
     });
@@ -5628,10 +5628,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
 
     /*
      * A model picked in a conversation stays with it (claudeCodePlus.rememberModelPerConversation, src/model-memory.js).
-     * The pick goes through the panel's own pick, as the picker makes it. With the setting on, Claude Code's settings file
-     * keeps the model it had, the conversation's file holds the pick, and the conversation's next turn asks the fake model
-     * for it. After the tab is closed and opened again the panel picks it again, and another conversation's turn still
-     * asks for the model it had. With the setting off, the pick goes to the settings file, as Claude Code makes it.
+     * The test picks through the panel's own setModel, which is what the model picker calls. After the tab is closed
+     * and opened, the panel picks it again, and a turn in another conversation still asks for that conversation's
+     * model. With the setting off, the pick goes to the settings file, as in Claude Code without the extension.
      */
     await step('a model kept for its conversation', async () => {
       const keptFile = (id) => path.join(profile.user, 'User', 'globalStorage', 'xnervwang.claude-code-plus', 'models', id + '.json');
@@ -5641,7 +5640,6 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const fileModel = () => { try { return JSON.parse(settingsText()).model; } catch (_) { return undefined; } };
       const setOn = (v) => call(`await vscode.workspace.getConfiguration('claudeCodePlus').update('rememberModelPerConversation', arg === null ? undefined : arg,
         vscode.ConfigurationTarget.Global); return true;`, v);
-      /* The panel's session: what its picker shows and whether its Claude process runs, the models it offers, or a pick. */
       const inSession = (f, what, arg) => f.evaluate(([w, a]) => {
         const send = document.querySelector('button[type="submit"][data-permission-mode]');
         const k = send && Object.keys(send).find((x) => x.startsWith('__reactFiber$'));
@@ -5676,7 +5674,6 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         }
         return null;
       };
-      /* The model the conversation's next turn asks the fake model for; the turn is let finish before the next step. */
       const asksFor = async (f, t, text) => {
         const from = model.seen.length;
         await f.locator('[contenteditable][role="textbox"]').first().click();
@@ -5696,16 +5693,17 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const before = await inSession(f, 'shown');
         const asked0 = await asksFor(f, tab0, 'which model answers before the pick');
         const offered = ((await inSession(f, 'offered')) || []).filter((o) => o.value !== 'default' && o.value !== (before && before.shown));
-        /* One that does not resolve to the model just asked for, when the picker says what each resolves to. */
+        /* Preferably one that resolves to a model other than the one just asked for, when the picker says what each
+           resolves to. */
         const chosen = offered.find((o) => o.resolved && o.resolved !== asked0) || offered[0];
         if (!chosen) throw new Error('the picker offers no model other than ' + JSON.stringify(before && before.shown));
         const pick = chosen.value;
         await inSession(f, 'pick', pick);
         const keptNow = await until(() => kept(tab0.id) === pick, 15000, 300);
-        check(!!keptNow && fileModel() === modelBefore, 'a model picked in a conversation is kept for it, and Claude Code\'s settings file keeps the model it had',
+        check(!!keptNow && fileModel() === modelBefore, 'picking a model in a conversation keeps it for that conversation, and Claude Code\'s settings file keeps the model it had',
           { pick, kept: kept(tab0.id), settings: [modelBefore, fileModel()] });
         const asked1 = await asksFor(f, tab0, 'which model answers after the pick');
-        check(!!asked1 && asked1 !== asked0, 'and the conversation\'s next turn asks for the model picked', { pick, asked0, asked1 });
+        check(!!asked1 && asked1 !== asked0, 'and the conversation\'s next turn asks for a different model than before the pick', { pick, asked0, asked1 });
 
         await exec('workbench.action.closeAllEditors');
         f = await open(tab0);
@@ -5723,7 +5721,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const pick2 = (offered.find((o) => o.value !== pick) || chosen).value;
         await inSession(g, 'pick', pick2);
         const written = await until(() => fileModel() === pick2, 15000, 300);
-        check(!!written && kept(other.id) !== pick2, 'with the setting off, a pick goes to Claude Code\'s settings file, as Claude Code makes it, and is not kept',
+        check(!!written && kept(other.id) !== pick2, 'with the setting off, a pick goes to Claude Code\'s settings file and is not kept',
           { pick2, settings: fileModel(), kept: kept(other.id) });
       } finally {
         await setOn(null).catch(() => {});
