@@ -3050,6 +3050,10 @@ console.log('\nthe agent map: headings, sections and cards');
       /:has\(>\[class\*="tree_"\]>\[class\*="node_"\]>\[class\*="rowMain_"\]\)/.test(css), /\.cce-map-head[^{]*\{[^}]*border-top:1px solid/.test(css)],
     [1, true, true, true, true],
     'the stylesheet goes in once: it hides the empty agents heading, and moves the rows only where the dialog has the shape it was written against');
+    const orders = [...css.matchAll(/\{[^}]*\border:(\d+)/g)].map((m) => Number(m[1])).filter((n) => n !== 7);
+    same([/::before,[^{,]*::after\{flex-shrink:0\}/.test(css), /::after\{order:7\}/.test(css), orders.length > 0 && Math.max(...orders) < 7],
+      [true, true, true],
+      'the new look\'s two scroll shadows in the map\'s content keep their height in its column, and the bottom one comes after every row');
   }
   {
     const shownAt = [];

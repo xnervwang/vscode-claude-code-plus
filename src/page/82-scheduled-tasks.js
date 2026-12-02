@@ -136,6 +136,12 @@
        dropped whole. */
     ':is(body.vscode-light,body.vscode-high-contrast-light) [class*="overlay_"]:has([data-cce-map-me]){--app-modal-background:rgba(0,0,0,.3)}',
     MAP_TREE + ',' + MAP_NODE + ',' + MAP_BOX + '>[data-cce-map]{display:contents}',
+    /* Claude Code's new look draws a scroll shadow at the top and at the bottom of a dialog's scrolling content: two
+       sticky pseudo-elements 16px high, each with a margin of -16px under it. In this column they are flex items, which
+       an overflowing map squeezed to nothing, leaving the two margins to lift every row 32px out of reach; and the bottom
+       one came first. */
+    MAP_BOX + '::before,' + MAP_BOX + '::after{flex-shrink:0}',
+    MAP_BOX + '::after{order:7}',
     // A column that scrolls would otherwise squeeze its items, down to nothing for an item that clips its overflow.
     MAP_BOX + '>*,' + MAP_NODE + '>*,' + MAP_BOX + '>[data-cce-map]>*{flex-shrink:0}',
     MAP_BOX + '>[data-cce-map]>[data-cce-map-me]{display:block;order:1}',
