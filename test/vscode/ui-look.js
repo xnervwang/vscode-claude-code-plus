@@ -761,8 +761,7 @@ function detachFor(d, sid, argv) {
   require('child_process').spawnSync('sh', ['-c', 'setsid timeout 3600 "$@" < /dev/null > /dev/null 2>&1 &', 'sh', ...argv], { env, cwd: d.profile.folder, stdio: 'ignore' });
 }
 /* The sleep that lib/demo.js starts detached under the demo conversation's session id ends after half an hour, and a
-   full run takes longer. The steps expect it to be running, so when it has ended this starts it again the same way and
-   waits until the demo conversation's footer counts it. */
+   full run takes longer. The steps expect it to be running. */
 async function keepDemoSleep(d) {
   if (!LINUX) return;
   const mark = `CLAUDE_CODE_SESSION_ID=${d.sid}`;
