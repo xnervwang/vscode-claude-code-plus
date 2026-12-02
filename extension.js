@@ -1074,6 +1074,7 @@ function start(context, log, renamed, handing = false) {
     activity: (id) => activityFor(id),
     waitingFor: (id) => { const w = waits.get(id); try { return w ? JSON.parse(w) : null; } catch (_) { return null; } },
     lastUserAt: (id) => lastUser.at(transcriptOf(id)),
+    lastTurnByUser: (id) => turnByUser(transcriptOf(id)),
     activeChat: () => activeChat(),
     logo: () => {
       const ext = vscode.extensions.getExtension(webview.id);
@@ -1817,6 +1818,8 @@ function start(context, log, renamed, handing = false) {
     context.subscriptions.push({ dispose: () => { delete globalThis.__cceActivityParts; } });
   }
   const lastUser = activity.lastUserReader();
+  /* Whether the user started or wrote during a conversation's latest turn, for Agent Plus's notices (src/relay.js). */
+  const turnByUser = relay.turnByUserCache();
   /* Kept while the plan, and the time of the user's last message, stay the same. */
   const questionSeen = new Map();
   const freshQuestionOf = (id) => {

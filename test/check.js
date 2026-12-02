@@ -16952,10 +16952,15 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
         const bare = C.createClaudeSource(base);
         const broken = C.createClaudeSource(Object.assign({}, base, { activity: () => { throw new Error('x'); }, lastUserAt: () => { throw new Error('x'); } }));
         const pick = (list) => list.map((c) => [c.sessionId.slice(0, 1), c.state, c.activity, c.unseen, c.lastUserAt === undefined ? '-' : c.lastUserAt]).sort();
+        const asked = [];
+        const timed = C.createClaudeSource(Object.assign({}, base, { lastTurnByUser: (sid) => { asked.push(sid.slice(0, 1)); return false; } }));
+        const timedBroken = C.createClaudeSource(Object.assign({}, base, { lastTurnByUser: () => { throw new Error('x'); } }));
+        const byUser = (list) => list.map((c) => [c.sessionId.slice(0, 1), c.lastTurnByUser === undefined ? '-' : c.lastTurnByUser]).sort();
         (async () => {
           const before = withFields.agentsNow();
           const out = { here: pick(await withFields.source.listConversations()), all: pick(await withFields.source.listAllConversations()),
             bare: pick(await bare.source.listAllConversations()), broken: pick(await broken.source.listAllConversations()) };
+          out.byUser = [byUser(await timed.source.listAllConversations()), asked.sort(), byUser(await timedBroken.source.listAllConversations())];
           const after = withFields.agentsNow();
           out.agentsNow = [before.records === null, Array.isArray(after.records) && after.records.length === 3, after.at > 0];
           process.stdout.write(JSON.stringify(out));
@@ -16968,13 +16973,79 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
         all: [['a', 'working', 'working', false, 1700000000000], ['b', 'unread', 'background', true, '-'], ['c', 'idle', 'stopped', false, '-']],
         bare: [['a', 'working', 'stopped', false, '-'], ['b', 'unread', 'stopped', true, '-'], ['c', 'idle', 'stopped', false, '-']],
         broken: [['a', 'working', 'stopped', false, '-'], ['b', 'unread', 'stopped', true, '-'], ['c', 'idle', 'stopped', false, '-']],
+        byUser: [[['a', '-'], ['b', false], ['c', '-']], ['b'], [['a', '-'], ['b', '-'], ['c', '-']]],
         agentsNow: [true, true, true],
       };
       if (JSON.stringify(o) === JSON.stringify(want)) {
         ok('each conversation the source lists carries activity, unseen and, when known, lastUserAt, beside the state older cores read; '
-          + 'an unread reply counts across windows only where this window shows the conversation');
+          + 'an unread reply counts across windows only where this window shows the conversation; only a stopped one with an unread reply '
+          + 'is asked whether the user started its latest turn, and carries lastTurnByUser: false when not');
       } else bad(`source fields ${JSON.stringify(o)}`);
     } finally { fs.rmSync(home, { recursive: true, force: true }); }
+  }
+
+  /* Whether the user started a conversation's latest turn or wrote during it, from its transcript (src/relay.js
+     lastTurnByUser), with the marks Claude Code writes: `origin` on a user row and on a message queued while a turn
+     runs, `turnOrigin` on the row that starts a turn. */
+  {
+    const relay = require('../src/relay');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-turn-by-user-'));
+    try {
+      let n = 0;
+      const at = () => new Date(Date.UTC(2026, 11, 1, 0, 0, ++n)).toISOString();
+      const row = (text, extra) => JSON.stringify(Object.assign({ type: 'user', uuid: `u${n}`, timestamp: at(), isSidechain: false,
+        message: { role: 'user', content: [{ type: 'text', text }] } }, extra || {}));
+      const typed = (text) => row(text, { origin: { kind: 'human' }, turnOrigin: 'human' });
+      const timer = () => row('Nudge: carry on with the plan.', { isMeta: true, turnOrigin: 'scheduled', wakeupSource: 'schedule_wakeup' });
+      const task = () => row('<task-notification>\n<status>completed</status>\n</task-notification>', { origin: { kind: 'task-notification' }, turnOrigin: 'task_notification' });
+      const peer = () => row('Another Claude session sent a message: hi', { isMeta: true, origin: { kind: 'peer', from: 'uds:/x' }, turnOrigin: 'peer' });
+      const queued = (text, kind) => JSON.stringify({ type: 'attachment', uuid: `q${n}`, timestamp: at(), isSidechain: false,
+        attachment: { type: 'queued_command', prompt: text, origin: { kind } } });
+      const tool = () => JSON.stringify({ type: 'assistant', timestamp: at(), isSidechain: false,
+        message: { role: 'assistant', stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'toolu_1', name: 'Bash', input: { command: 'ls' } }] } });
+      const result = () => JSON.stringify({ type: 'user', timestamp: at(), isSidechain: false,
+        message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'ok' }] } });
+      const reply = (text) => JSON.stringify({ type: 'assistant', timestamp: at(), isSidechain: false,
+        message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text }] } });
+      const hook = () => row('Stop hook feedback:\nThe plan has a row in doing.', { isMeta: true });
+      const before = [typed('Where is it set?'), reply('In config/sync.yml.')];
+      const shapes = {
+        'typed': [...before, typed('And the retry delay?'), tool(), result(), reply('5000 ms.')],
+        'a supervisor for the user': [...before, typed('Sent by the supervisor "Lead" (abc) for the user:\nRun the tests.'), reply('Done.')],
+        'a timer': [...before, timer(), tool(), result(), reply('Nothing new.')],
+        'a background task': [...before, task(), reply('The build passed.')],
+        'another session': [...before, peer(), reply('Noted.')],
+        'a notice of this extension typed in': [...before, typed('Claude Code Plus notice, not a message from the user: a command this conversation left running detached is no longer running.'), reply('Noted.')],
+        'a timer, then the user while it ran': [...before, timer(), tool(), queued('Also check the logs.', 'human'), result(), reply('Checked both.')],
+        'a timer, then a background task while it ran': [...before, timer(), tool(), queued('<task-notification>done</task-notification>', 'task-notification'), result(), reply('Both done.')],
+        'the user, continued by a Stop hook': [...before, typed('Fix it.'), reply('Fixed.'), hook(), reply('Plan updated.')],
+        'a timer, continued by a Stop hook': [...before, timer(), reply('Nothing new.'), hook(), reply('Plan updated.')],
+        'an older build: a row Claude Code wrote': [JSON.stringify({ type: 'user', timestamp: at(), message: { role: 'user', content: 'Where?' } }), reply('Here.'),
+          JSON.stringify({ type: 'user', isMeta: true, timestamp: at(), message: { role: 'user', content: 'Nudge.' } }), reply('Nothing new.')],
+        'an older build: a typed row': [reply('Hello.'), JSON.stringify({ type: 'user', timestamp: at(), message: { role: 'user', content: 'Where?' } }), reply('Here.')],
+        'only a Stop hook in the part read': [reply('Fixed.'), hook(), reply('Plan updated.')],
+        'nothing': [],
+      };
+      const got = {};
+      for (const [k, lines] of Object.entries(shapes)) {
+        const f = path.join(dir, `${Object.keys(got).length}.jsonl`);
+        fs.writeFileSync(f, lines.join('\n') + (lines.length ? '\n' : ''));
+        got[k] = relay.lastTurnByUser(f);
+      }
+      eqWait(got, {
+        'typed': true, 'a supervisor for the user': true, 'a timer': false, 'a background task': false, 'another session': false,
+        'a notice of this extension typed in': false, 'a timer, then the user while it ran': true, 'a timer, then a background task while it ran': false,
+        'the user, continued by a Stop hook': true, 'a timer, continued by a Stop hook': false, 'an older build: a row Claude Code wrote': false,
+        'an older build: a typed row': true, 'only a Stop hook in the part read': true, 'nothing': true,
+      }, 'a turn counts as the user\'s when the user or a supervisor for the user started it or wrote during it, and not when only a timer, '
+        + 'a background task, another session or this extension\'s notice did; a turn with none of them in the part read counts as the user\'s');
+      const notice = path.join(dir, 'notice.jsonl');
+      fs.writeFileSync(notice, [typed('Where?'), typed('Claude Code Plus notice, not a message from the user: news of a `claude --bg` session.')].join('\n') + '\n');
+      const cache = relay.turnByUserCache(), tf = path.join(dir, '2.jsonl');
+      eqWait([relay.lastUserAt(notice) === Date.parse(JSON.parse(fs.readFileSync(notice, 'utf8').split('\n')[0]).timestamp), cache(tf), cache(tf), cache(''),
+        cache(path.join(dir, 'missing.jsonl'))], [true, false, false, true, true],
+      'a notice of this extension typed into a panel is not the user\'s last message either, and the cached answer follows the file');
+    } catch (e) { bad(`whether the user started a turn threw: ${(e && e.stack) || e}`); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
 
   {

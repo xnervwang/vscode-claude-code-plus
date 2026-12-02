@@ -12,7 +12,9 @@
  *                    ('working', 'background', 'waiting' or 'stopped', src/activity.js), `unseen` (the host's mark of a
  *                    reply not read yet) and `lastUserAt` (the time, in milliseconds, of the user's last message to it,
  *                    if known). Agent Plus decides its notices from these three. `state` is still sent for Agent Plus
- *                    builds older than them. A waiting one also carries `waitingFor` (src/waiting-for.js)
+ *                    builds older than them. A waiting one also carries `waitingFor` (src/waiting-for.js), and a stopped
+ *                    one with an unread reply `lastTurnByUser: false` when the user neither started nor wrote during its
+ *                    latest turn (src/relay.js lastTurnByUser), so that Agent Plus does not announce that reply
  *   open             in this window, or in the window that shows the conversation (src/steward-view.js open)
  *   plans            <session id>.json in the companion plugin's data directory (src/workplan.js)
  *   focus            a change of the host's activeSessionId; a panel's onDidChangeViewState; sessionForTab(); and the
@@ -164,6 +166,7 @@ const isPanelTab = (tab) => !!tab && tab.input instanceof vscode.TabInputWebview
  *   live(), unread()                the host's latest states by session id; ids with an unread reply
  *   activity(sessionId)             optional: what it is doing (src/activity.js); 'stopped' when not given
  *   lastUserAt(sessionId)           optional: when the user last wrote to it, in milliseconds, or 0 when unknown
+ *   lastTurnByUser(sessionId)       optional: false when the user neither started nor wrote during its latest turn
  *   activeChat()                    the host's activeSessionId, or ''
  *   canDeliver(sessionId)           whether a panel in this window shows it, in a tab or the sidebar
  *   waitingFor(sessionId)           optional: the request or dialog this window's panel last reported showing,
@@ -249,6 +252,7 @@ function createClaudeSource(deps) {
   };
   const activityOf = (id) => { try { return typeof deps.activity === 'function' ? deps.activity(id) || 'stopped' : 'stopped'; } catch (_) { return 'stopped'; } };
   const lastUserOf = (id) => { try { return typeof deps.lastUserAt === 'function' ? Number(deps.lastUserAt(id)) || 0 : 0; } catch (_) { return 0; } };
+  const notByUser = (id) => { try { return typeof deps.lastTurnByUser === 'function' && deps.lastTurnByUser(id) === false; } catch (_) { return false; } };
   const replyOf = (s) => { try { return typeof deps.replyAt === 'function' ? Number(deps.replyAt(s)) || 0 : 0; } catch (_) { return 0; } };
   const isSteward = (id) => { try { return typeof deps.isSteward === 'function' && deps.isSteward(id) === true; } catch (_) { return false; } };
   /* The panel here knows the tool; `claude agents` only the kind of wait. */
@@ -278,6 +282,8 @@ function createClaudeSource(deps) {
     if (reply > 0) out.lastReplyAt = reply;
     if (steward) out.steward = true;
     if (out.activity === 'waiting') { const why = reasonOf(s); if (why) out.waitingFor = why; }
+    // Read only where Agent Plus would announce a finished turn, so a transcript still being written is not read.
+    if (out.activity === 'stopped' && out.unseen && notByUser(s.sessionId)) out.lastTurnByUser = false;
     return out;
   };
 
