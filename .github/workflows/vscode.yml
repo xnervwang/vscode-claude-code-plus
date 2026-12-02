@@ -20,7 +20,8 @@
 # Each platform's run is split into four jobs that run at once, each a run of consecutive window steps of about the same
 # length (CLAUDE_CODE_PLUS_UI_SHARD), and a fifth with the suite inside VS Code and test/check.js. Run by hand, the
 # workflow takes the platforms to run on and a regular expression for the window steps to run; given one, each platform
-# runs those steps in one job, without the suite, and given "suite", the suite alone. To try a fix for a step that fails
+# runs those steps in one job, without the suite, and given "suite", the suite alone. Run by hand with look "new", the
+# panels use the look Claude Code offers from 2.1.333 (claudeCode.newLook). To try a fix for a step that fails
 # on one platform:
 #   gh workflow run vscode.yml --ref <branch> -f os=macos-latest -f steps='^the steward panel$'
 name: vscode
@@ -45,6 +46,11 @@ on:
         type: choice
         options: [pinned, newest]
         default: pinned
+      look:
+        description: The look of Claude Code's panels; new sets claudeCode.newLook in the test window
+        type: choice
+        options: [old, new]
+        default: old
 
 permissions:
   contents: read
@@ -138,6 +144,7 @@ jobs:
       CLAUDE_CODE_PLUS_UI_SHARD: ${{ matrix.shard }}
       CLAUDE_CODE_PLUS_UI_STEPS_RE: ${{ inputs.steps != 'suite' && inputs.steps || '' }}
       CLAUDE_CODE_PLUS_UI_CLAUDE_CODE: ${{ needs.plan.outputs.claudeCode }}
+      CLAUDE_CODE_PLUS_UI_NEW_LOOK: ${{ inputs.look == 'new' && '1' || '' }}
     steps:
       # Some checks compare source text, so no CRLF on Windows.
       - run: git config --global core.autocrlf false
