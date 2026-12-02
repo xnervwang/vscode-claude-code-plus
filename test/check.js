@@ -3666,6 +3666,30 @@ console.log('\nabandoned work plans');
         return t;
       },
       (t, r) => r.deleted === 0 && left(t.dir).join() === [id(1) + '.json', id(2) + '.json', id(2) + '.json.4343.tmp'].join()],
+    /* Who gave a conversation its title, and the renames it made. Without the first a title the user gave reads as no
+       one's, and the conversation or a supervisor may replace it. Both names carry two extensions. */
+    ['who gave a conversation its title and the renames it made are kept while the conversation is still there',
+      () => {
+        const t = build([id(2)], []);
+        for (const s of ['.title.json', '.titling.json']) {
+          const f = path.join(t.dir, id(2) + s);
+          fs.writeFileSync(f, '{}');
+          fs.utimesSync(f, OLD / 1000, OLD / 1000);
+        }
+        return t;
+      },
+      (t, r) => r.deleted === 0 && left(t.dir).join() === [id(2) + '.title.json', id(2) + '.titling.json'].join()],
+    ['and go when the conversation does',
+      () => {
+        const t = build([id(1)], []);
+        for (const s of ['.title.json', '.titling.json']) {
+          const f = path.join(t.dir, id(2) + s);
+          fs.writeFileSync(f, '{}');
+          fs.utimesSync(f, OLD / 1000, OLD / 1000);
+        }
+        return t;
+      },
+      (t, r) => r.deleted === 2 && left(t.dir).length === 0],
     ['what the sweep read of the transcripts comes back with it, for the efforts beside the panel',
       () => build([id(1), id(2)], []),
       (t, r) => r.live instanceof Set && r.live.size === 2 && r.live.has(id(1))],
