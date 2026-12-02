@@ -3461,33 +3461,35 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       check(!!covered && !!shownAgain, 'once the file is there and another editor has covered the tab, the image is asked for again and drawn when the tab is back in front',
         { covered, whileCovered, reply: await lastReply() });
 
-      /* A host slower than the page's wait between tries. The answers about images are held back in the page until the
-         page has asked a second time; then only the answer to the first try is let through. */
-      const slow = path.join(path.dirname(late), 'slow.png');
+      /* A host slower than the page's wait between tries. The page's first request for the image is held back until the
+         page asks a second time; then only that first request reaches the host, and every later try is dropped. The
+         requests are held rather than the answers: the page's own listener for answers is on the window already, and
+         a listener added there later hears each answer after it. */
+      const slow = path.join(path.dirname(late), 'slow.png'), slowSrc = slow.replace(/\\/g, '/');
       fs.writeFileSync(slow, Buffer.from(BLUE_PNG, 'base64'));
-      const held = await conv.evaluate(() => {
-        const s = { answers: 0, released: false };
+      const held = await conv.evaluate((src) => {
+        const was = globalThis.acquireVsCodeApi;
+        if (typeof was !== 'function') return 'the page has no acquireVsCodeApi';
+        const api = was(), s = { asks: 0, released: false };
         let first = null;
-        const hold = (ev) => {
-          const d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
-          if (!m || m.type !== 'cce_image' || ev.cceTestReleased) return;
-          ev.stopImmediatePropagation();
-          s.answers++;
-          if (s.answers === 1) first = d;
-          else if (s.answers === 2) {
-            const again = new MessageEvent('message', { data: first });
-            again.cceTestReleased = true;
-            s.released = true;
-            window.dispatchEvent(again);
-          }
+        const wrapped = {
+          postMessage: (m) => {
+            if (!m || m.type !== 'cce_image' || m.src !== src) return api.postMessage(m);
+            s.asks++;
+            if (s.asks === 1) first = m;
+            else if (s.asks === 2) { s.released = true; api.postMessage(first); }
+            return undefined;
+          },
+          getState: (...a) => api.getState(...a),
+          setState: (...a) => api.setState(...a),
         };
-        window.addEventListener('message', hold, true);
-        window.__cceTestSlowImages = { state: s, off: () => window.removeEventListener('message', hold, true) };
+        globalThis.acquireVsCodeApi = () => wrapped;
+        window.__cceTestSlowImages = { state: s, off: () => { globalThis.acquireVsCodeApi = was; } };
         return true;
-      }).catch((e) => String(e).slice(0, 120));
+      }, slowSrc).catch((e) => String(e).slice(0, 120));
       const slowFrom = model.seen.length;
       await conv.locator('[contenteditable][role="textbox"]').first().click();
-      await page.keyboard.type(`Please show me the picture at ${slow.replace(/\\/g, '/')}`);
+      await page.keyboard.type(`Please show me the picture at ${slowSrc}`);
       await page.keyboard.press('Enter');
       const slowAsked = await until(() => model.seen.slice(slowFrom).find((x) => x.picture), 30000, 300);
       const slowDrawn = slowAsked && await until(() => conv.evaluate((src) => {
@@ -3495,15 +3497,17 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const img = m && [...m.querySelectorAll('img')].find((x) => x.getAttribute('src') === src);
         return img && img.complete && img.naturalWidth === 8;
       }, 'data:image/png;base64,' + BLUE_PNG).catch(() => false), 20000, 500);
+      const slowReply = await lastReply();
       const slowState = await conv.evaluate(() => {
         const t = window.__cceTestSlowImages;
         if (!t) return null;
         t.off();
         delete window.__cceTestSlowImages;
-        return { answers: t.state.answers, released: t.state.released };
+        return { asks: t.state.asks, released: t.state.released };
       }).catch(() => null);
       check(held === true && !!slowDrawn && !!slowState && slowState.released,
-        'an answer from the host to a first try that comes after the page has asked again still draws the image', { held, slowAsked: !!slowAsked, slowState, reply: await lastReply() });
+        'an answer from the host to a first try that comes after the page has asked again still draws the image',
+        { held, slowAsked: !!slowAsked, slowState, reply: slowReply });
     });
 
     /* CronCreate keeps a durable scheduled prompt in a file in the project's own folder. The Agents button counts it
