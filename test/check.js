@@ -8473,10 +8473,12 @@ console.log('\na panel whose bundle never arrives says so');
       ok('the extension records when it last heard from each page, and once a conversation\'s pages have been quiet for the no-page time it judges what the conversation is doing from claude agents');
     } else bad('extension.js does not pass the pages\' quiet to activityOf: missing ' + JSON.stringify(quietMissing));
     const awayUses = ['const windowless = () => pageAt > 0 && Date.now() - pageAt > duplicates.NO_PAGE_MS;',
-      'windowless: (pid) => duplicates.hostWindowless(pid, { dir: planDir() })', 'planDir,\n    windowless,', 'pageAt: () => pageAt, windowless,'];
+      'windowless: (pid) => duplicates.hostWindowless(pid, { dir: planDir() })', 'planDir,\n    windowless,', 'pageAt: () => pageAt, windowless,',
+      'if (!removed()) catchUpDue(catchUps.update(dupGroups, process.pid));', 'catchUpDue = (due) => { for (const id of new Set([...due, ...catchUpWaiting])) catchUpNow(id); };'];
     const awayMissing = awayUses.filter((u) => !extQ.includes(u));
     if (!awayMissing.length) {
-      ok('once its pages have been quiet for the no-page time, the window tells its source, its window entry and the places a conversation runs that it has no window');
+      ok('once its pages have been quiet for the no-page time, the window tells its source, its window entry and the places a conversation runs that it has no window; '
+        + 'each reading of the conversations run twice also looks for tabs to open again');
     } else bad('extension.js does not pass on that the window has no window: missing ' + JSON.stringify(awayMissing));
     const dots = [['working', false], ['working', true], ['background', false], ['background', true], ['waiting', false],
       ['stopped', false], ['stopped', true]].map(([a, q]) => act.dotOf(a, q));
@@ -9583,7 +9585,7 @@ console.log('\nconversation tabs opened by this extension');
   const calls = [...ext.matchAll(/executeCommand\('claude-vscode\.editor\.open', ([^)]*)\)/g)].map((m) => m[1].split(',').map((a) => a.trim()));
   const fifth = calls.map((a) => a[4] || '');
   const others = fifth.filter((a) => a !== 'AS_FULL_EDITOR');
-  if (/^const AS_FULL_EDITOR = true;$/m.test(ext) && fifth.filter((a) => a === 'AS_FULL_EDITOR').length === 5
+  if (/^const AS_FULL_EDITOR = true;$/m.test(ext) && fifth.filter((a) => a === 'AS_FULL_EDITOR').length === 6
       && JSON.stringify(others.sort()) === JSON.stringify(['', 't.fullEditor'])) {
     ok('this extension opens every Claude Code tab as a full editor tab, except when it brings forward a tab already open or reopens closed tabs as they were');
   } else bad(`fifth arguments of claude-vscode.editor.open: ${JSON.stringify(fifth)}`);
@@ -13983,6 +13985,29 @@ console.log('\nthe Supervisor panel');
         if (JSON.stringify(away) === '[true,false,false,true]') {
           ok('a process is under a host with no window when that host\'s entry has heard no page for five minutes, whether or not another process runs its conversation; one under no extension host is not');
         } else bad(`whose host has no window, for processes 100, 200, 300 and 500: ${JSON.stringify(away)}`);
+        if (JSON.stringify(g.map((p) => p.busy)) === '[false,true]') {
+          ok('each process found says whether its record has it busy now');
+        } else bad(`busy, for processes 100 and 200: ${JSON.stringify(g.map((p) => p.busy))}`);
+        /* A tab here is opened again once another process of its conversation, in another host, went on while this
+           window's process of it ran and has gone (src/catch-up.js). */
+        {
+          const cu = require('../src/catch-up');
+          const t = cu.tracker(), OWN = 7, X = 'x', Y = 'y', Z = 'z';
+          const G = (...ps) => new Map(ps);
+          const steps = [
+            t.update(G([X, [{ host: 9, busy: true }, { host: OWN, busy: false }]], [Y, [{ host: 9, busy: false }, { host: OWN, busy: false }]],
+              [Z, [{ host: 9, busy: true }, { host: 8, busy: false }]]), OWN),
+            t.update(G([X, [{ host: 9, busy: true }, { host: OWN, busy: false }]], [Y, [{ host: 9, busy: true }, { host: OWN, busy: true }]]), OWN),
+            t.update(G([Y, [{ host: 9, busy: false }, { host: OWN, busy: false }]]), OWN),
+            t.update(G(), OWN),
+            t.update(G(), OWN),
+          ];
+          const acts = [{ shown: false, busy: false, inFront: false }, { shown: true, busy: true, inFront: true }, { shown: true, busy: false, inFront: true },
+            { shown: true, busy: false, inFront: false }].map((o) => cu.actionFor(o));
+          if (JSON.stringify(steps) === JSON.stringify([[], [], [X], [Y], []]) && JSON.stringify(acts) === JSON.stringify(['none', 'wait', 'ask', 'reopen'])) {
+            ok('a conversation is due once the other host\'s process, seen busy beside this window\'s own, has gone, and only once; one this window does not run, or whose other process was never seen busy, is not; its tab is reopened, or the user asked when it is in front, and nothing is done while this window\'s process of it runs');
+          } else bad(`the conversations due and what is done for them: ${JSON.stringify([steps, acts])}`);
+        }
         /* One conversation run from two working directories, each process on the copy of the transcript kept for its
            own folder. */
         {

@@ -226,6 +226,9 @@ const LIST_THREADS = {
     turns: [['Find why the nightly export is slow.', 'The export waits on a lock held by the vacuum job that starts at 01:00.']] },
   retitleOpen: { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e6c7', title: 'Count the open tickets per team', days: 0,
     turns: [['Count the open tickets per team.', 'Storage has 14, networking 9 and the console team 3.']] },
+  caughtUp: { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e6e1', title: 'Rotate the keys of the artifact bucket', days: 0,
+    turns: [['Rotate the keys of the artifact bucket.', 'Rotated; the old keys stop working tomorrow.'],
+      ['List who still uses the old keys.', 'Only the nightly upload job uses them.']] },
   reopenLater: { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e6cb', title: 'Check the disk use of the log volume', days: 0,
     turns: [['Check the disk use of the log volume.', 'It is 71% full; the access logs of the last week take most of it.']] },
   neverRanReopened: { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e6d2', title: 'Find why the nightly backup ran twice', days: 0,
@@ -4499,6 +4502,34 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         if ((await afterTabs()).length) await closeAfter();
         await call(`const w = globalThis.__cceClosedHook; if (w && w.__cceTestWraps) globalThis.__cceClosedHook = w.__cceTestWraps;
           delete globalThis.__cceTestClosed; delete globalThis.__cceTestCloseAt; return true;`).catch(() => {});
+      }
+    });
+
+    /* After a reload, the old window's process of a conversation can go on with a turn and write a branch of the
+       transcript that the reopened tab's process does not have. Once that process has gone, this extension closes the
+       tab and opens it again (src/catch-up.js), and Claude Code resumes on the branch of the transcript's last row. Here
+       the branch is written into the transcript as that process would write it, with the tab behind another editor. */
+    await step('a tab opened again to show what another process of its conversation wrote', async () => {
+      const t = LIST_THREADS.caughtUp, branch = { ask: 'Check the nightly upload job.', answer: 'The upload job now reads the new keys.' };
+      fakeHome.writeThreads(profile.home, profile.folder, [t]);
+      const file = path.join(profile.home, '.claude', 'projects', fakeHome.folderName(profile.folder), `${t.id}.jsonl`);
+      const tabsOf = async () => (await claudeTabs()).filter((x) => titled(x.label, t.title));
+      await openTab(t.id);
+      try {
+        if (!await until(async () => (await tabsOf()).length === 1, 30000, 500)) throw new Error('the conversation did not open in a tab');
+        if (!await conversation(t, 60000)) throw new Error('the conversation did not load in its tab');
+        fakeHome.appendBranch(file, { sessionId: t.id, cwd: profile.folder, ...branch,
+          uuids: ['7d1f3c2a-4b5e-4f60-8a71-92b3c4d5f001', '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5f002'] });
+        await openNotes();
+        const what = await call('return typeof globalThis.__cceCatchUp === "function" ? globalThis.__cceCatchUp(arg) : null;', t.id);
+        const shows = await frameWhere((q) => new URLSearchParams(location.search).get('session') === q.id && document.body.innerText.includes(q.answer),
+          60000, { id: t.id, answer: branch.answer });
+        const text = shows ? await shows.evaluate(() => document.body.innerText).catch(() => '') : '';
+        check(what === 'reopen' && !!shows && !text.includes(t.turns[1][1]) && (await tabsOf()).length === 1,
+          'a conversation\'s tab behind another editor is opened again, and then shows the branch another process of the conversation wrote '
+          + 'instead of the turn this tab had after the point where the two split', { what, tabs: await tabsOf(), end: text.slice(-300) });
+      } finally {
+        if ((await tabsOf()).length) await closeTabTitled(t.title);
       }
     });
 

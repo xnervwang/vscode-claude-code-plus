@@ -88,6 +88,7 @@ const claudeSessionList = require('./src/claude-session-list');
 const titleRecord = require('./src/title-record');
 const claudeLogin = require('./src/claude-login');
 const claudeElsewhere = require('./src/claude-elsewhere');
+const catchUp = require('./src/catch-up');
 const sessionTotalsOf = require('./src/session-totals');
 const PACKAGE = require('./package.json');
 
@@ -1687,8 +1688,13 @@ function start(context, log, renamed, handing = false) {
           }
         }
       }
+      if (!removed()) catchUpDue(catchUps.update(dupGroups, process.pid));
     } catch (e) { log.appendLine('conversations run twice: ' + ((e && e.message) || e)); }
   };
+  /* Conversations whose tab here is to be opened again once another process of theirs that went on has gone
+     (src/catch-up.js). The tabs are looked at further down, once the helpers for them are defined. */
+  const catchUps = catchUp.tracker();
+  let catchUpDue = () => {};
   /* The supervisor hook (hooks/steward.py) cannot ask the editor, so the set is written to a file for it. Every window
      finds the same set, so a window writes the file only when it holds a different set or its writer has exited. */
   const WORKING_FILE = 'working.json';
@@ -2111,6 +2117,50 @@ function start(context, log, renamed, handing = false) {
     const dropped = gone.length ? keepPending({ done: gone }) : Promise.resolve();
     return dropped.then(() => (again.length ? reopenTabs(again, why, answerMs) : undefined));
   };
+  /* A conversation's tab is closed and opened again in its group, so that its process resumes the transcript afresh
+     (src/catch-up.js). */
+  const tabShowing = (id) => {
+    for (const g of vscode.window.tabGroups.all) for (const t of g.tabs) if (isClaudeTab(t) && claude.source.sessionForTab(t) === id) return t;
+    return null;
+  };
+  const reopenToCatchUp = async (id, tab) => {
+    const title = stripMark(tab.label), column = tab.group && tab.group.viewColumn;
+    try {
+      await vscode.window.tabGroups.close(tab);
+      if (FOCUS_GROUP[column - 1]) await vscode.commands.executeCommand(FOCUS_GROUP[column - 1]);
+      await vscode.commands.executeCommand('claude-vscode.editor.open', id, undefined, undefined, undefined, AS_FULL_EDITOR, { programmatic: 'pin-to-panel' });
+      log.appendLine(`reopened "${title}" (${id}): its other process, in a host with no window, went on after this tab opened, and the tab now carries on from what it wrote`);
+      return true;
+    } catch (e) {
+      log.appendLine(`reopening "${title}" (${id}) to show what its other process wrote: ${e && e.message}`);
+      return false;
+    }
+  };
+  /* A conversation whose own process here runs a turn or waits is looked at again with the next scan. */
+  const catchUpWaiting = new Set();
+  const catchUpNow = (id) => {
+    const tab = tabShowing(id), activity = tab ? activityFor(id) : '';
+    const inFront = !!tab && tab.isActive && tab.group === vscode.window.tabGroups.activeTabGroup && vscode.window.state.focused;
+    const what = catchUp.actionFor({ shown: !!tab, busy: activity === 'working' || activity === 'waiting', inFront });
+    if (what === 'wait') { catchUpWaiting.add(id); return what; }
+    catchUpWaiting.delete(id);
+    if (what === 'reopen') reopenToCatchUp(id, tab);
+    else if (what === 'ask') {
+      const title = stripMark(tab.label);
+      log.appendLine(`asked whether to reopen "${title}" (${id}): its other process went on after this tab opened, and the tab is in front`);
+      Promise.resolve(noticeTime.info(vscode, `"${title}" went on in the window the reload replaced, and this tab does not show what it wrote there. `
+        + 'Reopen the tab before you write to it to carry on from that point.', 'Reopen')).then((b) => {
+        const t = b === 'Reopen' ? tabShowing(id) : null;
+        if (t) reopenToCatchUp(id, t);
+      });
+    }
+    return what;
+  };
+  catchUpDue = (due) => { for (const id of new Set([...due, ...catchUpWaiting])) catchUpNow(id); };
+  if (process.env.CLAUDE_CODE_PLUS_UI_CONTROL) {
+    globalThis.__cceCatchUp = (id) => catchUpNow(id);
+    context.subscriptions.push({ dispose: () => { delete globalThis.__cceCatchUp; } });
+  }
   /* Hooks for the window test. __cceReopenDropped(list, answerMs) reopens `list`, or the kept conversations when there
      is no list, and resolves when each tab has answered or been closed. __cceReopenOnFocus = false stops the reopening
      when the window comes to the front. */

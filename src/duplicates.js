@@ -93,7 +93,8 @@ function hostWindowless(pid, { dir, proc = '/proc', now = Date.now() } = {}) {
 
 /*
  * Session id -> the processes running it, for each conversation run by several editor processes: [{ pid, procStart,
- * startedAt, host, window, windowless, idle }], oldest first. `records` are the live session records
+ * startedAt, host, window, windowless, busy, idle }], oldest first. `busy` is what the process's record says now; `idle`
+ * also needs it and its transcript to have stayed so for IDLE_MS. `records` are the live session records
  * (src/background.js liveRecords).
  */
 function find({ records, dir, proc = '/proc', now = Date.now(), transcript = transcriptOf, projects = projectsDir() }) {
@@ -128,6 +129,7 @@ function find({ records, dir, proc = '/proc', now = Date.now(), transcript = tra
         pid: r.pid, procStart: typeof r.procStart === 'string' ? r.procStart : '', startedAt: Number(r.startedAt) || 0, host,
         window: windowName(w),
         windowless: quiet(w, now),
+        busy: r.status === 'busy',
         idle: r.status === 'idle' && now - (Number(r.statusUpdatedAt) || 0) > IDLE_MS && now - written > IDLE_MS,
       };
       if (copies) {

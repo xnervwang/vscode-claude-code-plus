@@ -234,4 +234,26 @@ function appendToolCall(file, { sessionId, cwd, uuid, toolId, command, descripti
     timestamp: new Date().toISOString(), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: toolId, content: output }] } }) + '\n');
 }
 
-module.exports = { trustKeys, write, writeThreads, appendToolCall, folderName, THREADS, OTHER_THREADS, BACKGROUND, MODEL, KEY };
+/* Appends to the transcript in `file` a question and its answer that hang off the first answer in it, as a second
+   process of the conversation that resumed it from that point writes them: the transcript then has two branches, and
+   these are its last rows. `uuids` are the two records' ids. */
+function appendBranch(file, { sessionId, cwd, ask, answer, uuids }) {
+  let from = null;
+  for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+    let r;
+    try { r = JSON.parse(line); } catch (_) { continue; }
+    if (r.type === 'assistant' && r.uuid) { from = r.uuid; break; }
+  }
+  const base = { sessionId, cwd, isSidechain: false, userType: 'external', entrypoint: 'claude-vscode', version: VERSION, gitBranch: 'main' };
+  const at = Date.now();
+  fs.appendFileSync(file, [
+    { parentUuid: from, ...base, type: 'user', uuid: uuids[0], timestamp: new Date(at).toISOString(), message: { role: 'user', content: ask },
+      permissionMode: 'default', origin: { kind: 'human' }, promptSource: 'user' },
+    { parentUuid: uuids[0], ...base, type: 'assistant', uuid: uuids[1], timestamp: new Date(at + 1000).toISOString(),
+      message: { id: `msg_fake_branch_${uuids[1].slice(-4)}`, type: 'message', role: 'assistant', model: MODEL, content: [{ type: 'text', text: answer }],
+        stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 1200, cache_creation_input_tokens: 0, cache_read_input_tokens: 18000, output_tokens: 40, service_tier: 'standard' } } },
+  ].map((r) => JSON.stringify(r)).join('\n') + '\n');
+  return from;
+}
+
+module.exports = { trustKeys, write, writeThreads, appendToolCall, appendBranch, folderName, THREADS, OTHER_THREADS, BACKGROUND, MODEL, KEY };
