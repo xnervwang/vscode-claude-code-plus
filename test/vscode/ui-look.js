@@ -2621,6 +2621,34 @@ const STEPS = [
     },
   },
   {
+    name: 'live-quiet-unread', features: ['quiet-replies', 'unread-envelope', 'need-you-notices'],
+    expect: 'The same conversation, read first, then answered a message with a quiet reply ([[quiet]]) while its tab was in the '
+      + 'background behind notes.txt again. That leaves nothing to read: the tab\'s title has no envelope and its logo no dot, and in '
+      + 'Agent Plus\'s session list its row has no envelope icon and no dot. No notification at the bottom right.',
+    unchanged: 'The tab bar has the same tabs as before.',
+    act: async (d) => {
+      const frame = await live(d);
+      const list = await agentList(d);
+      const id = d.threads[0].id;
+      await d.exec('claude-vscode.editor.open', id);
+      if (!await d.until(() => !seenUnread(d, id), SEEN_MS, 300)) throw new Error('Agent Plus still saw the earlier reply unread 60 s after the tab came to the front');
+      await d.exec('notifications.clearAll');
+      d.model.hold();
+      const turns = d.model.turns();
+      await send(d, frame, fakeModel.ECHO_REQUEST('[[quiet]]'));
+      if (!await d.until(() => d.model.turns() > turns, 30000, 300)) throw new Error('the message did not reach the model in 30 s');
+      if (!await d.until(() => seenWorking(d, id), SEEN_MS, 300)) throw new Error('Agent Plus did not see the turn running in 60 s');
+      await notesInFront(d);
+      await d.sleep(800);
+      d.model.release();
+      await d.away();
+      if (!await d.until(() => attentionHas(d, id, (x) => x.activity === 'stopped'), SEEN_MS, 300)) throw new Error('Agent Plus did not see the turn end in 60 s');
+      await d.sleep(6000);
+      await agentRowWhere(d, list, titleNow(d, d.threads[0]), (s) => s.unread === 0 && s.dot === 'none', 20000, 'shows an envelope or a dot');
+      return d.body();
+    },
+  },
+  {
     name: 'need-you-count', features: ['need-you-notices'],
     expect: 'A close-up shows Agent Plus\'s Conversations entry in the status bar\'s own colours with no warning background. The '
       + 'entry reads "1 conversation needs you" because a conversation in another VS Code window is waiting for you to approve a '
@@ -2690,6 +2718,14 @@ const STEPS = [
       + NOTICE_SOURCE,
     unchanged: 'The editor and the side bar are as before.',
     ...waitNotice(LOOK_ID(2), 'Pick the region for the new cluster', { kind: 'question' }, '"Pick the region for the new cluster" has a question for you.'),
+  },
+  {
+    name: 'wait-notice-held', features: ['wait-notices'],
+    expect: 'At the bottom right, one notification from Agent Plus with an Open and a Dismiss button, wholly inside the window and '
+      + 'readable. It reads: "Review the release notes" has a message from another conversation for you to review. No notification '
+      + 'from Claude Code saying a message from another session is waiting for review. ' + NOTICE_SOURCE,
+    unchanged: 'The editor and the side bar are as before.',
+    ...waitNotice(LOOK_ID(9), 'Review the release notes', { kind: 'heldMessage' }, '"Review the release notes" has a message from another conversation for you to review.'),
   },
   {
     name: 'wait-notice-replay', features: ['wait-notices'],
@@ -2967,7 +3003,7 @@ const STEPS = [
     undo: async (d) => { await d.page.keyboard.press('Escape'); await d.sleep(400); },
   },
   {
-    name: 'live-work-ended', only: ['linux'], features: ['agent-map'],
+    name: 'live-work-ended', only: ['linux'], features: ['agent-map', 'reply-figures'],
     expect: 'The same close-up of the footer once the worker and the command have both ended and the conversation has '
       + 'answered the notices of their ends. The agents button counts neither: it reads "0 agents" (the helper of an earlier '
       + 'step has finished), and its dot is grey, not green.',
