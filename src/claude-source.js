@@ -166,7 +166,7 @@ const isPanelTab = (tab) => !!tab && tab.input instanceof vscode.TabInputWebview
  *   live(), unread()                the host's latest states by session id; ids with an unread reply
  *   activity(sessionId)             optional: what it is doing (src/activity.js); 'stopped' when not given
  *   lastUserAt(sessionId)           optional: when the user last wrote to it, in milliseconds, or 0 when unknown
- *   lastTurnByUser(sessionId)       optional: false when the user neither started nor wrote during its latest turn
+ *   lastTurnByUser(sessionId)       optional (src/relay.js)
  *   activeChat()                    the host's activeSessionId, or ''
  *   canDeliver(sessionId)           whether a panel in this window shows it, in a tab or the sidebar
  *   waitingFor(sessionId)           optional: the request or dialog this window's panel last reported showing,

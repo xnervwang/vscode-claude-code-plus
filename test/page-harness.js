@@ -367,7 +367,7 @@ const PHASES = String.raw`
       if (TIME.test(labelOf(us[k]))) prompt++;
       if (parseFloat(getComputedStyle(us[k]).borderLeftWidth) > 0) bars++;
     }
-    /* The new look's copies in the turn headers: none may carry a time or the bar. */
+    /* None of the new look's copies in the turn headers may carry a time or the bar. */
     var copies = document.querySelectorAll('[data-pinned-line]'), copyMarks = 0, copyBars = 0;
     for (var c = 0; c < copies.length; c++) {
       if (labelOf(copies[c])) copyMarks++;
@@ -646,7 +646,7 @@ const PHASES = String.raw`
    behind an attribute that a flip adds to the root. */
 const offRules = (keys) => (keys || []).map((k) => `--cce-off-${k}:1;`).join('');
 
-/* The panel's own stylesheet: newLook.css in Claude Code's new look (claudeCode.newLook), index.css otherwise. */
+/* The panel's own stylesheet, in either look (claudeCode.newLook). */
 const panelCss = (cfg) => (cfg.newLook ? 'newLook.css' : 'index.css');
 
 function page(cfg, script) {
@@ -656,7 +656,7 @@ function page(cfg, script) {
     + '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; '
     + 'style-src file: data: \'unsafe-inline\'; img-src file: data:; font-src file: data:">'
     + (cfg.efforts || cfg.flip ? `<link rel="stylesheet" href="${panelCss(cfg)}">` : '')
-    /* The theme colour the bar on the user's messages is drawn in; without it the bar's declaration has no value. */
+    /* The theme colour of the bar on the user's messages; without it the bar's declaration has no value. */
     + (cfg.newLook ? '<style>:root{--vscode-focusBorder:#0078d4}</style>' : '')
     + (cfg.offSwitches ? '<style>:root{' + offRules(cfg.offSwitches) + '}</style>' : '')
     + '</head><body><pre id="out"></pre>'

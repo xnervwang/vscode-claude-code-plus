@@ -4,10 +4,11 @@
 
 'use strict';
 /*
- * The agent map's Stop (src/page/82-scheduled-tasks.js): ends a `claude --bg` session or a `claude -p` worker that the
- * map lists for a conversation. The page sends the conversation's session id with the job id of a session, or the
- * session id and pid of a worker. Each is looked up again in the lists the map is drawn from before anything is run or
- * signalled: the page may be showing a list from before the work ended.
+ * The agent map's Stop, whose button is in src/page/82-scheduled-tasks.js: ends a `claude --bg` session or a
+ * `claude -p` (print mode) worker that the map lists for a conversation. A click sends the conversation's session id
+ * and either a session's job id or a worker's own session id and pid. Before `claude stop` is run for a session or a
+ * worker is signalled, the session or worker is looked up again in the lists the map is drawn from (`sessions()` and
+ * `workers()` below): the page may be showing a list from before the work ended.
  *
  * A `claude --bg` session is ended with `claude stop <job>`, run with Claude Code's own binary from its extension
  * folder, as `claude agents` is (src/waiting.js). Claude Code's daemon starts a session again when its process is
@@ -15,14 +16,12 @@
  * `stopped <job>` or `removed <job>`, with a zero exit counts as done. A session is stopped only while it runs or waits
  * for permission.
  *
- * A `claude -p` worker is sent SIGTERM by its pid, once its session record (~/.claude/sessions/<pid>.json) is read again
- * and still names the worker, and the process now holding the pid has the start that record gives: a worker that has
- * ended can leave its record behind, and its pid can go to another process. The signal goes to the process group the
- * worker leads when it leads one, as a worker started with setsid does, so that what it started ends with it, and
- * otherwise to the worker alone. This extension's own process, its ancestors and its own process group are never
- * signalled. Where a process's start cannot be read (Windows), or its record gives none, nothing is signalled.
- *
- * Commands that run inside a session or a worker are not stopped one by one: they end with it.
+ * A `claude -p` worker is sent SIGTERM by its pid once its session record (~/.claude/sessions/<pid>.json), read again,
+ * still gives the worker's session id and the start time of the process that now holds the pid: a worker that has ended
+ * can leave its record behind, and its pid can go to another process. If the worker leads a process group, as one
+ * started with setsid does, the whole group is signalled so that what it started ends with it; otherwise only the
+ * worker is. The extension host process this code runs in, its ancestors and its own process group are never signalled.
+ * Where a process's start time cannot be read (Windows), or its record gives none, nothing is signalled.
  */
 const cp = require('child_process');
 const fs = require('fs');
@@ -33,7 +32,6 @@ const { isWorker } = require('./background');
 const procStart = require('./proc-start');
 
 const JOB_ID = /^[0-9a-f]{8}$/;
-/* The states in which a session's process runs: working, and blocked on a permission prompt. */
 const LIVE = new Set(['working', 'blocked']);
 /* `claude stop` waits up to 10 seconds for the daemon to confirm, so the limit here is longer. */
 const STOP_MS = 30000;
@@ -41,7 +39,8 @@ const PS_MS = 5000;
 const ANSWER_MAX = 4096;
 const MAX_DEPTH = 64;
 
-/* A process's parent, process group and start time (in clock ticks since boot) from its stat file, or null. */
+/* A process's parent, process group and start time (in clock ticks since boot), fields 4, 5 and 22 of
+   /proc/<pid>/stat, or null. */
 function statOf(pid, proc = '/proc') {
   let s;
   try { s = fs.readFileSync(path.join(proc, String(pid), 'stat'), 'latin1'); } catch (_) { return null; }
@@ -86,7 +85,7 @@ function stopConfirmed(r, job) {
 const oneLine = (r) => String((r && (r.stderr || r.stdout)) || '').trim().split('\n')[0].slice(0, 200);
 const lower = (v) => (typeof v === 'string' ? v.toLowerCase() : '');
 
-/* The session record Claude Code keeps for the process `pid`, read now, or null. */
+/* The session record Claude Code keeps for the process `pid`, or null. */
 function readRecord(pid, dir = path.join(claudeDir(), 'sessions')) {
   try {
     const d = JSON.parse(fs.readFileSync(path.join(dir, `${pid}.json`), 'utf8'));
@@ -96,17 +95,25 @@ function readRecord(pid, dir = path.join(claudeDir(), 'sessions')) {
 
 /*
  * `sessions()` lists the `claude --bg` sessions the map shows ({ session, id, state }, src/background.js collect()),
- * and `workers()` the `claude -p` workers ({ session, id, pid }, workersNow()). `bin()` is Claude Code's own binary,
- * or '' when none is found. `refresh` is called once a stop is done, whatever its outcome, so the map is drawn again.
- * `record(pid)` reads a session record; `proc` is the folder read for stat files, `run` runs `claude stop` (and ps where
- * there is no /proc), and `startOf` reads a start as Claude Code records it where there is no /proc.
- * stop() resolves to stopped, gone (no longer listed, ended, or its pid is now another process), refused or failed.
+ * and `workers()` the `claude -p` workers ({ session, id, pid }, workersNow() in the same file). `bin()` is Claude
+ * Code's own binary, or '' when none is found. In both lists `session` is the conversation's session id, and `id` the
+ * job id or the worker's own session id. `refresh` is called once a stop is done, whatever its outcome, so the map is
+ * drawn again.
+ * The stop() that createMapStop returns resolves to one of these strings:
+ *   stopped   `claude stop` confirmed the session stopped, or SIGTERM was sent to the worker
+ *   gone      the session or worker is no longer listed, the session has already ended, or the worker's pid is now
+ *             another process's
+ *   refused   not tried: the request is malformed or the process cannot safely be signalled
+ *   failed    `claude stop` did not confirm the session stopped, SIGTERM could not be sent, or Claude Code's
+ *             binary was not found
  */
 function createMapStop({ sessions = () => [], workers = () => [], bin = () => '', refresh = () => {}, log = () => {},
   record = (pid) => readRecord(pid), proc = '/proc', run = runFile, startOf = procStart.startOf,
   kill = (pid, signal) => process.kill(pid, signal), self = process.pid, platform = process.platform } = {}) {
   const hasProc = () => !!statOf(self, proc);
-  /* A process's parent, process group and start, from /proc, or else from ps; null when it is not running. */
+  /* statOf's three fields: from /proc where the extension host's own entry can be read; otherwise the parent and group
+     from ps and the start time from startOf (src/proc-start.js), as a string compared exactly with the procStart field
+     of the worker's session record. null when the process `pid` is not running. */
   const infoOf = async (pid) => {
     if (hasProc()) return statOf(pid, proc);
     if (platform === 'win32') return null;

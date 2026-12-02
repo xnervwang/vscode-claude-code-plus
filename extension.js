@@ -477,7 +477,7 @@ function start(context, log, renamed, handing = false) {
      the first write is done. */
   let revsToldOnce = false;
   /* Written by a replaced window too: until a window runs the installed build, nobody else writes it, and the agent map
-     would keep the background sessions, scheduled prompts and detached commands of the moment of the install. A window
+     would keep the background sessions, scheduled prompts and detached commands as they were at the install. A window
      of the installed build that writes it first is not overwritten (writeLive). */
   const writeLiveNow = () => {
     if (!keepsWork()) { revWatch.watch([]); return; }
@@ -1788,9 +1788,9 @@ function start(context, log, renamed, handing = false) {
   globalThis.__cceWithBackground = (infos) => (Array.isArray(infos) && bgWorking.size
     ? infos.map((i) => (i && i.state === 'idle' && bgWorking.has(i.sessionId) ? Object.assign({}, i, { state: 'running' }) : i))
     : infos);
-  /* The agent map's Stop (src/map-stop.js), checked against the same lists the map is drawn from. Once it is done the
-     stylesheet is written again, for a session's new state, and the running work is read again a moment later, by
-     when a signalled worker has gone. */
+  /* The agent map's Stop (src/map-stop.js), with the session and worker lists the map is drawn from. After a stop the
+     stylesheet is rewritten for the session's new state, and the running work is read again a moment later, by which
+     time a signalled worker has gone. */
   let stopRescan = 0;
   const mapStop = createMapStop({ sessions: () => background.collect(), workers: () => background.workersNow() || [],
     bin: () => pluginInstall.findClaude(claudeFolders()), log: (m) => log.appendLine(m),
@@ -2423,10 +2423,11 @@ function start(context, log, renamed, handing = false) {
   };
 
   /*
-   * A single 30-second timer has the next list of conversations run `claude agents` again and sweeps abandoned plans,
-   * and, while the additions are on and this window keeps the shared files (keepsWork), re-checks the transcript, the
-   * live stylesheet and the log. Task files are written by another process, so nothing else would notice them change. Only the live settings are rewritten, and the page's revision moves only when their
-   * content changes. While the additions are off the transcript is not watched.
+   * A single 30-second timer has the next list of conversations run `claude agents` again and sweeps abandoned plans;
+   * while the additions are on and this window keeps the shared files (keepsWork), it also re-checks the transcript,
+   * the live stylesheet and the log. Task files are written by another process, so nothing else would notice them
+   * change. Only the live settings are rewritten, and the page's revision moves only when their content changes. While
+   * the additions are off the transcript is not watched.
    */
   const tick = setInterval(() => {
     claude.invalidate();
@@ -2434,8 +2435,8 @@ function start(context, log, renamed, handing = false) {
     decideReopen();
     sweepPlans().catch((e) => log.appendLine('orphan work plans: ' + e.message));
     recover();
-    /* A replaced window goes on as one of the installed build while keepsWork allows, since no other window writes the
-       shared files then; otherwise it only scans, for its own tabs' dots. */
+    /* A replaced window works as one of the installed build while it keeps the shared files, since no other window
+       writes them then; otherwise it only scans, for its own tabs' dots. */
     const yields = replaced() && !keepsWork();
     if (removed() || !enabled() || uninstalling() || yields) {
       if (yields) scanBackground();

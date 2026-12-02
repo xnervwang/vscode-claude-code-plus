@@ -55,9 +55,9 @@
  *                  and grey, and the setting that leaves it out; and a second session the conversation launches from a
  *                  command it put in the background, piped through tail, with the CLI's words in that command's output
  *                  file only: it shows the same marks as the first session; the agent map's Stop below a running
- *                  session's card, which has Claude Code's own binary asked `claude stop <id>` and the card then say
- *                  stopped (Linux and macOS), and below a `claude -p` worker's card, which ends the worker and the
- *                  command it runs and takes its card out of the map (Linux)
+ *                  session's card, after which Claude Code's own binary has been asked `claude stop <id>` and the card
+ *                  says stopped (Linux and macOS), and below a `claude -p` worker's card, after which the worker and
+ *                  the command it runs have ended and the card is gone from the map (Linux)
  *   what needs you a question the plan put to the user and a choice box: the red dot, Agent Plus's notice with Open and
  *                  Dismiss and its count, Open bringing the conversation forward, and no notice with either of the
  *                  agentPlus.notifications settings off; a question put while the turn runs: no notice, no count and a
@@ -1141,7 +1141,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const b = getComputedStyle(e, '::before');
         return b.display !== 'none' && !/^(none|normal|""|'')$/.test(b.content) ? 'drawn' : `${b.display} ${b.content}`;
       }));
-      check(drawn.length === tab0.turns.length && drawn.every((x) => x === 'drawn'), 'and it is drawn in front of the message', drawn);
+      check(drawn.length === tab0.turns.length && drawn.every((x) => x === 'drawn'), 'and the time is drawn in front of the message', drawn);
       check(!!st && s.reply.length === tab0.turns.length && s.reply.every((x) => new RegExp(`^${STAMP} {2}\\d+s(${SEP}ctx${NB}\\d+%)?${SEP}sonnet-5-5$`).test(x)),
         'each reply carries its time, how long it took and its model', s.reply);
       const edges = await conv.evaluate(() => [...document.querySelectorAll('[class*="userMessage_"]:not([data-pinned-line])')].map((e) => getComputedStyle(e).borderLeftWidth));
@@ -2176,7 +2176,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         check(!!stopped, 'and Stop ends the command: the agents button no longer counts it', await footer());
         for (let i = 0; i < 3 && (await dialogs()).length; i++) { await page.keyboard.press('Escape'); await sleep(300); }
       } finally { model.releaseHelper(); fs.rmSync(file, { force: true }); }
-      /* Claude Code's new look counts the agents the map holds, finished ones too, and says that none of them works. */
+      /* Claude Code's new look counts every agent the map holds, finished ones too, and shows none as running. */
       const cleared = await until(async () => {
         const f = await footer(), d = await dotsOn(t.label);
         return status() === 'idle' && d && d.running === 0 && (!f || !/\b[1-9]\d* (task|timer)s?\b/.test(f.label)
@@ -2745,8 +2745,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     /* The agent map's Stop on a claude --bg session (src/map-stop.js). The host runs `claude stop <id>` with Claude
        Code's own binary from its extension folder; for the click, that binary in this run's extensions is put behind a
        script that hands `stop` to the stand-in (BG_SESSION_SCRIPT), which records it and stops the session, and passes
-       everything else on to the binary. Native Windows has no such script in place of claude.exe. The sessions of the
-       steps before are put aside, as in the step before, and this one's after it. */
+       everything else on to the binary. Native Windows has no such script in place of claude.exe. As in the step
+       before, sessions left from earlier steps are put aside first, and this step's session once it is done. */
     await step('a claude --bg session stopped from the agent map', async () => {
       if (process.platform === 'win32') { note('on native Windows the binary of Claude Code\'s extension cannot be put behind a script, so this is checked on Linux and macOS'); return; }
       if (!conv) throw new Error('the conversation did not open');
@@ -2775,7 +2775,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         if (asking) await conv.locator('button, [role="button"]').filter({ hasText: /^\s*1\s*Yes\s*$/ }).first().click({ timeout: 5000 });
         job = await until(() => jobs()[0], 30000, 500) || null;
         const running = await until(async () => { const f = await footer(); return sessionStatus(tab0.id) === 'idle' && f && f.dot === 'running' && /\b1 bg\b(?! done)/.test(f.label) && f; }, 60000, 500);
-        check(!!job && !!running, 'the conversation starts a claude --bg session and its turn ends while the session runs, counted as 1 bg', { job, footer: await footer() });
+        check(!!job && !!running, 'the conversation starts a claude --bg session and its turn ends while the session runs', { job, footer: await footer() });
         if (!job || !running) return;
         await conv.locator('button[data-agents-dot]').first().click({ timeout: 5000 });
         const button = conv.locator(`[data-cce-map-section="background"] .cce-map-acted [data-cce-map-act="stop"][data-cce-map-stop="${job}"]`).first();
@@ -2792,12 +2792,11 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const clicked = Date.now();
         await button.click({ timeout: 5000 });
         const dimmed = await until(() => button.evaluate((b) => b.disabled && b.style.opacity === '0.5').catch(() => false), 3000, 100);
-        /* The stand-in logs the stop before it ends the session and records it stopped, so the wait is for all three. */
         const asked = await until(() => recorded().includes(`stop ${job}`) && stateOf(job) === 'stopped'
           && !liveRecords().some((r) => r.kind === 'bg' && r.jobId === job), 40000, 300);
         unwrap();
         check(!!dimmed && !!asked && recorded().length === 1 && stateOf(job) === 'stopped' && !liveRecords().some((r) => r.kind === 'bg' && r.jobId === job),
-          'a click on Stop dims the button, and Claude Code\'s binary is asked once to stop the session by its id, which ends the session',
+          'a click on Stop dims the button, and Claude Code\'s binary is asked once to stop the session by its id',
           { dimmed, stops: recorded(), state: stateOf(job), seconds: (Date.now() - clicked) / 1000 });
         const after = await until(async () => {
           const sec = mapSection(await mapLook(), 'claude --bg sessions');
@@ -2810,7 +2809,6 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         await sleep(500);
         const grey = await until(async () => { const f = await footer(); return f && f.dot !== 'running' && !/\b1 bg\b(?! done)/.test(f.label) && f; }, 20000, 500);
         check(!!grey, 'and the agents button no longer counts it as running', await footer());
-        /* The conversation is told the session ended and answers; that turn is let end before the next step. */
         if (process.platform !== 'win32') {
           await until(() => model.seen.slice(before).some((x) => /news of a `claude --bg` session/.test(x.ask || '')), 90000, 1000);
           await until(() => sessionStatus(tab0.id) === 'idle', 30000, 500);
@@ -2822,9 +2820,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       }
     });
 
-    /* The agent map's Stop on a claude -p worker: the host sends SIGTERM to the worker by its pid, once the worker's
-       session record still names it with the start of the process now holding that pid. The stand-in ends the command it
-       runs when it gets the signal, as the CLI does. A worker is found through /proc, so this runs on Linux only. */
+    /* The agent map's Stop on a claude -p worker: the host sends SIGTERM to the worker by its pid once its session
+       record shows that the pid still belongs to it. The stand-in ends the command it runs when it gets the signal, as
+       the CLI does. A worker is found through /proc, so this runs on Linux only. */
     await step('a claude -p worker stopped from the agent map', async () => {
       if (process.platform !== 'linux') { note('a worker is found through /proc, so this runs on Linux only'); return; }
       if (!conv) throw new Error('the conversation did not open');
@@ -2845,7 +2843,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       if (asking) await conv.locator('button, [role="button"]').filter({ hasText: /^\s*1\s*Yes\s*$/ }).first().click({ timeout: 5000 });
       const rec = await until(() => liveRecords().find((r) => r.sessionId === WORKER), 30000, 500);
       const counted = await until(async () => { const f = await footer(); return sessionStatus(tab0.id) === 'idle' && f && /\b1 worker\b/.test(f.label) && f; }, 60000, 500);
-      check(!!rec && !!counted && typeof rec.procStart === 'string' && !!rec.procStart, 'the worker runs with a session record that gives its start, and the agents button counts it once the turn has ended',
+      check(!!rec && !!counted && typeof rec.procStart === 'string' && !!rec.procStart, 'the worker runs with a session record, and the agents button counts it once the turn has ended',
         { rec, footer: await footer() });
       if (!rec || !counted) return;
       const kids = childrenOf(rec.pid);
@@ -2861,12 +2859,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const ended = await until(() => !alive(rec.pid) && kids.every((k) => !alive(k)), 15000, 300);
       check(kids.length >= 1 && !!ended, 'a click on Stop ends the worker and the command it runs within seconds', { pid: rec.pid, kids, left: [rec.pid, ...kids].filter(alive) });
       const gone = await until(async () => !mapSection(await mapLook(), 'claude -p sessions'), 30000, 500);
-      check(!!gone, 'and at the next refresh the map lists no worker', mapSection(await mapLook(), 'claude -p sessions'));
+      check(!!gone, 'at the next refresh the map lists no worker', mapSection(await mapLook(), 'claude -p sessions'));
       await shot('agent-map-worker-stopped');
       await page.keyboard.press('Escape');
       await sleep(500);
-      /* The shell that started the worker ends after it, and the conversation is told so and answers; that turn is let
-         end before the next step. */
       await until(() => model.seen.slice(before).some((x) => /left running detached is no longer running/.test(x.ask || '')), 60000, 1000);
       const quiet = await until(async () => { const f = await footer(); return sessionStatus(tab0.id) === 'idle' && (!f || !/\bworkers?\b/.test(f.label)) && { f }; }, 60000, 1000);
       check(!!quiet, 'once the worker is stopped, the agents button no longer counts it', { footer: await footer(), status: sessionStatus(tab0.id) });

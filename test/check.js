@@ -768,9 +768,9 @@ function checkWaitNotices(out, label) {
    before is a change in the panel nobody has checked that against, so it fails here - before the version record can
    call the build verified, and in the scheduled run against the marketplace before the update arrives. */
 const replyShape = require('./reply-shape');
-// Refusal rows render only for a gateway refusal, in place of the blocks; advice and a bare null come after the blocks. A
-// limit stop's line replaces the blocks and the time line of a reply a usage limit stopped, in the new look; no block is
-// left there to put the figures on, as with a refusal.
+// Refusal rows render only for a gateway refusal, in place of the blocks; advice and a bare null come after the blocks.
+// A reply a usage limit stopped shows, in the new look, the limit line in place of its blocks and its time line; no
+// block is left there to put the figures on, as with a refusal.
 const KNOWN_REPLY_CHILDREN = ['time line', 'mod rows', 'limit stop', 'refusal', 'blocks', 'nothing', 'new look only', 'advice', 'actions'];
 function checkReplyShape(src, label) {
   const r = replyShape.replyChildren(src);
@@ -833,9 +833,9 @@ console.log('\nwhat a reply holds, read from a bundle');
     + '!Y&&F(sA,{message:Z,context:X,placement:"response",busy:J.busy}),N&&K?F(N.WarningSign,{}):null,'
     + 'N&&Y?F(N.LimitLine,{stop:Y,context:X}):null,G.map((W)=>F(B,{content:W}))]})};';
   if (kinds(rs.replyChildren(limited('nL'))) === 'time line, limit stop, limit stop, blocks') {
-    ok('a reply stopped by a usage limit in the new look: its warning sign and limit line are named, and so are the time line and blocks they leave out');
+    ok('a reply stopped by a usage limit in the new look: its warning sign and limit line are named');
   } else bad(`a reply stopped by a usage limit read as "${kinds(rs.replyChildren(limited('nL')))}"`);
-  if (kinds(rs.replyChildren(limited('oL'))) === 'time line, unknown, unknown, blocks') ok('but only when they are drawn in the new look alone');
+  if (kinds(rs.replyChildren(limited('oL'))) === 'time line, unknown, unknown, blocks') ok('but the warning sign and limit line are named only when the new look alone draws them');
   else bad(`a warning sign and limit line outside the new look read as "${kinds(rs.replyChildren(limited('oL')))}"`);
 }
 
@@ -2495,7 +2495,7 @@ console.log('\nbackground sessions');
        user's folds to claudeCodePlus.foldedMessageLines lines. */
     const FOLD = '{max-height:calc(var(--cce-fold-lines) * 1lh) !important;}';
     if (webview.liveCss({ enabled: true }).includes(FOLD) && !webview.liveCss({ enabled: false }).includes(FOLD)) {
-      ok('in the new look a message of the user\'s folds to the set number of lines while the marks are on, and to Claude Code\'s three when they are off');
+      ok('while the marks are on, the new look folds a message of the user\'s to the set number of lines, and to Claude Code\'s three when they are off');
     } else bad('the new look\'s fold height is not in the live stylesheet as expected');
     const HIDE = '[data-message-stamp] time{display:none !important;}';
     const dflt = webview.liveCss({ enabled: true }), noTimes = webview.liveCss({ enabled: true, off: ['timestamps'] });
@@ -2552,7 +2552,7 @@ console.log('\nbackground sessions');
   if (label === '3 agents · 4 bg (1 waiting)') ok(`the button counts the sessions still running or waiting (${label})`);
   else bad(`the button read "${label}"`);
   /* Finished sessions are named only while no agent runs. In Claude Code's new look the count is then every agent the
-     map holds, finished ones too, so the dot Claude Code gave the button says whether one runs. */
+     map holds, finished ones too, so whether one runs is read from the button's dot as Claude Code drew it. */
   {
     const doneCss = webview.liveCss({ enabled: true, background: [{ session: SID, id: '77777777', state: 'done' }] });
     const donePacked = (doneCss.match(/--cce-background:"([^"]+)"/) || [])[1] || '';
@@ -2563,7 +2563,7 @@ console.log('\nbackground sessions');
     const got = [env.window.__cceAgentsLabel('0 agents', 0), env.window.__cceAgentsLabel('2 agents', 2, undefined, 'idle'),
       env.window.__cceAgentsLabel('2 agents', 2, undefined, 'running')];
     if (JSON.stringify(got) === JSON.stringify(['1 bg done', '2 agents · 1 bg done', '2 agents'])) {
-      ok('a finished session is named while no agent runs, also when the new look counts the finished agents, and not while one runs');
+      ok('a finished session is named only while no agent runs, even when the new look counts finished agents too');
     } else bad(`a finished session on the button: ${JSON.stringify(got)}`);
   }
   if (api.__cceScheduleCount() >= 2) ok('the sessions open the button even with no agent running');
@@ -2874,7 +2874,7 @@ console.log('\nworkers in the agent map, and the dots that follow background wor
       four.__cceAgentsTitle(words.tooltip, 'running', 'running', 3, words)],
     ['2 tasks · 1 detached · 2 more', '2 tasks · 1 detached · 2 more',
       '2 tasks · 1 detached · 1 timer · 1 worker · Background tasks are running · Click to open the agent map'],
-    'in the new look Claude Code\'s own count of the commands leads the label and they are not counted again, past three parts too');
+    'in the new look Claude Code\'s own count of the commands leads the label and the commands are not counted again, also when the label runs past three parts');
   }
 
   const noWorkers = make({ off: ['backgroundSessions'] });
@@ -7543,7 +7543,7 @@ console.log('\na window whose install was replaced by a rebuild of the same vers
   }
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
   const guarded = [
-    ['patching or restoring, though the live stylesheet is still written then', /async function sync\([^)]*\) \{\s*if \(replaced\(\)\) \{[\s\S]{0,500}?writeLiveNow\(\);\s*return;\s*\}/],
+    ['patching or restoring, which it skips while still writing the live stylesheet', /async function sync\([^)]*\) \{\s*if \(replaced\(\)\) \{[\s\S]{0,500}?writeLiveNow\(\);\s*return;\s*\}/],
     ['writing the live stylesheet', /const writeLiveNow = \(\) => \{\s*if \(!keepsWork\(\)\) \{ revWatch\.watch\(\[\]\); return; \}/],
     ['the timed refresh', /const yields = replaced\(\) && !keepsWork\(\);\s*if \(removed\(\) \|\| !enabled\(\) \|\| uninstalling\(\) \|\| yields\) \{\s*if \(yields\) scanBackground\(\);\s*unwatchEffort\(\);\s*return;\s*\}\s*scanBackground\(\);/],
     ['the efforts beside the panel', /if \(!r \|\| !r\.css \|\| !keepsWork\(\)\) return;\s*for \(const dir of installs\(webview\)\) webview\.writeEffort/],
@@ -7552,13 +7552,13 @@ console.log('\na window whose install was replaced by a rebuild of the same vers
     ['the record of background sessions', /const write = keepsWork\(\);\s*background\.scan\(id, \{ write \}\)\s*\.then\(\(r\) => \{ if \(r && r\.added && write\) writeLiveNow\(\); \}\)/],
   ];
   const missing = guarded.filter(([, re]) => !re.test(ext)).map(([what]) => what);
-  if (!missing.length) ok('a replaced window leaves the patch to the installed build and writes the other shared files by the rule of keepsWork: ' + guarded.map(([what]) => what).join(', '));
+  if (!missing.length) ok('a replaced window leaves the patch to the installed build and writes the other shared files only when keepsWork is true: ' + guarded.map(([what]) => what).join(', '));
   else bad('not guarded against a replaced install: ' + missing.join(', '));
 }
 
-/* While no window runs the installed build, a window whose build an install has replaced keeps the live stylesheet
-   current, so the agent map follows the work that runs; once a window of the installed build is open it leaves the file
-   to that window. The window is made replaced by its install state (src/removal.js standing). */
+/* Until a window of the newly installed build is open, a window still running the replaced build keeps the live
+   stylesheet current, so the agent map follows the work that runs; once one is open it leaves the file to that window.
+   */
 console.log('\nthe live stylesheet in a window whose build was replaced');
 {
   const SID = 'dddddddd-1111-4222-8333-444444444444', JOB = '9a8b7c6d';
@@ -7571,7 +7571,6 @@ console.log('\nthe live stylesheet in a window whose build was replaced');
   const run = (extra) => activateStub({ extensions: { 'anthropic.claude-code': cc }, files: Object.assign({}, files, extra || {}), preamble,
     tickMs: 200, laterMs: 500, after: 2500, later });
   const cssOf = (r) => (r.files || {})[WV + 'claude-code-extras.css'];
-  /* The background sessions the stylesheet carries, which it holds base64-encoded (src/webview.js). */
   const sessionsIn = (text) => {
     const m = /--cce-background:"([A-Za-z0-9+/=]*)"/.exec(text || '');
     try { return m ? JSON.parse(Buffer.from(m[1], 'base64').toString('utf8')) : null; } catch (_) { return null; }
@@ -7580,8 +7579,8 @@ console.log('\nthe live stylesheet in a window whose build was replaced');
   const beside = run({ [DATA + 'windows/' + process.pid + '.json']: JSON.stringify({ at: Date.now(), installed: true, build: 'a newer build' }) });
   const css = cssOf(alone), listed = sessionsIn(css);
   if (!alone.threw && Array.isArray(listed) && listed.some((b) => b && b.id === JOB) && !beside.threw && cssOf(beside) === undefined) {
-    ok('a replaced window keeps the live stylesheet current while no window runs the installed build, a background session started '
-      + 'afterwards included, and leaves it alone once such a window is open');
+    ok('a replaced window keeps the live stylesheet current while no window runs the installed build, also for a background session '
+      + 'started afterwards, and leaves it alone once such a window is open');
   } else bad(`the live stylesheet of a replaced window: ${JSON.stringify({ threw: [(alone.threw || '').slice(0, 300), (beside.threw || '').slice(0, 300)],
     listed, beside: typeof cssOf(beside), logs: (alone.logs || []).filter((l) => /sync|live/.test(l)).slice(0, 4) })}`);
 }
@@ -8137,13 +8136,12 @@ console.log('\na panel whose bundle never arrives says so');
     else bad(`with the stylesheet already in: ${JSON.stringify(t)}`);
   }
   {
-    /* Claude Code's new look (claudeCode.newLook) has the panel load newLook.css in place of index.css. */
     const NEW = CSS.replace(/index\.css$/, 'newLook.css');
     const p = page({ css: NEW, entries: [{ name: NEW, startTime: 10, responseStart: 14, responseEnd: 15 }] });
     p.advance(17000);
     const t = texts(p);
     if (t.length === 1 && / css=ok@before-watch /.test(t[0]) && p.images.length === 1 && /\/webview\/newLook\.css\?cce-fresh=\d+$/.test(p.images[0].src)) {
-      ok('in the new look, newLook.css is the stylesheet watched and the one asked for from scratch');
+      ok('in the new look, newLook.css is the stylesheet the watch follows');
     } else bad(`with newLook.css: ${JSON.stringify([t, p.images.map((i) => i.src)])}`);
   }
   {
@@ -14989,7 +14987,7 @@ console.log('\nanswering from the Conversations tab');
       ok('a reply\'s image is drawn by the page when it answers, and by Claude Code as before when it does not');
     } else bad(`the image component: ${JSON.stringify({ error: r3.error, drawn, left })}`);
     /* Claude Code's new look turns an image of a file on this machine into a picture element holding the file's path,
-       drawn as a note naming it. The page draws it from that path; without an answer from the page, the note. */
+       drawn as a note naming it. */
     const pic = 'const c={...K&&Z&&b()?{table:K.MarkdownTable,picture:Z.PictureOfFile}:void 0,img:({src:y,alt:b})=>{if(y?.startsWith("data:"))'
       + 'return m("img",{src:y,alt:b||""});return m("span",{title:`Image blocked: ${y||"unknown"}`,children:"[Image]"})}};';
     const r4 = applyEdits(pic, ['images in replies', 'images of files in replies in the new look'].map((n) => webview.EDITS.find((e) => e.name === n)));
@@ -15002,7 +15000,7 @@ console.log('\nanswering from the Conversations tab');
       [webview.EDITS.find((e) => e.name === 'images of files in replies in the new look')]);
     if (ours && ours.t === 'ours' && ours.p.src === '/w/a red.png' && ours.p.alt === 'chart' && theirs && theirs.t === 'note' && theirs.p === node
         && !old.error && old.chosen[0].index === 1) {
-      ok('in the new look a reply\'s image of a file is drawn by the page from the file\'s path, and as Claude Code\'s note without it; a build without it is left as it is');
+      ok('in the new look a reply\'s image of a file is drawn by the page from the file\'s path, and as Claude Code\'s note without it');
     } else bad(`the picture of a file: ${JSON.stringify({ error: r4.error || old.error, ours, theirs })}`);
   }
 
@@ -16738,16 +16736,16 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
 
   /* From 2.1.333 the panel can hold back a message from another session for the user to review, which makes the
      conversation wait once nothing runs. The report names that wait, and Claude Code's notice of it is left to an
-     Agent Plus that names it too. */
+     Agent Plus that lists the feature heldMessage. */
   eqWait([WF.fromPanel({ held: true }), WF.fromPanel({ held: 'yes' }), WF.fromPanel({ tool: 'Bash', held: true })],
     [{ kind: 'heldMessage' }, null, { kind: 'permission', tool: 'Bash' }],
-    'a panel\'s report of a held message gives the wait for it, and a permission request in front still comes first');
+    'a panel\'s report of a held message is read as that wait, and a permission request in front still comes first');
   eqWait([WF.leftHeldToAgentPlus({ core: core(['waitingFor', 'heldMessage'], says(true)), on: true, announcesWaits: link.announcesWaits, coreHas: link.coreHas }),
     WF.leftHeldToAgentPlus({ core: core(['waitingFor'], says(true)), on: true, announcesWaits: link.announcesWaits, coreHas: link.coreHas }),
     WF.leftHeldToAgentPlus({ core: core(['waitingFor', 'heldMessage'], says(false)), on: true, announcesWaits: link.announcesWaits, coreHas: link.coreHas }),
     WF.leftHeldToAgentPlus({ core: core(['waitingFor', 'heldMessage'], says(true)), on: false, announcesWaits: link.announcesWaits, coreHas: link.coreHas })],
   [true, false, false, false],
-  'the notice of a held message is left out only while the other notices are and Agent Plus lists heldMessage among its features');
+  'the notice of a held message is left out only while the other notices are, and only when Agent Plus lists heldMessage among its features');
   {
     const report333 = 'Zt(()=>{let p=(c.permissionRequests.value.length??0)>0||c.userDialogRequests.value.length>0,f=c.busy.value,'
       + 'g=c.backgroundTaskIds.value.size>0,_;if(p)_="waiting_input";else if(f||g)_="running";else if(c.heldPeerMessages.value.length>0)_="waiting_input";'
@@ -16765,7 +16763,7 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
     };
     eqWait(r3.error || rr.error || [heldOf(r3.out, [{ id: 'h1' }], false), heldOf(r3.out, [], false), heldOf(r3.out, [{ id: 'h1' }], true), heldOf(rr.out, null, true)],
       [['waiting_input', { held: true }], ['idle', 'none'], ['running', { held: true }], ['running', 'none']],
-      'from 2.1.333 the panel reports a held message as what it waits for, and a build whose panel has no held messages reports no such wait');
+      'from 2.1.333 the panel reports a held message as what it waits for, and an earlier build never does');
   }
   {
     const held333 = 'class S{constructor(n,o){this.heldPeerMessages={value:[],peek(){return this.value}};this.seen=[];'
@@ -16786,8 +16784,8 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
     else try {
       eqWait([heldShown(true), heldShown(false), heldShown(undefined), old.error || old.out === auto],
         [[], ['A message from another session is waiting for your review'], ['A message from another session is waiting for your review'], true],
-        'Claude Code\'s notice of a held message is left out while the page says Agent Plus tells of it, shown otherwise, and a build '
-        + 'without such a notice is left as it is');
+        'Claude Code\'s notice of a held message is left out while the page says Agent Plus tells of it and shown when the page says '
+        + 'otherwise or nothing, and a build without such a notice is left as it is');
     } catch (e) { bad('the edit of the notice of a held message threw: ' + ((e && e.stack) || e)); }
   }
   {
@@ -17447,8 +17445,8 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
       };
       if (JSON.stringify(o) === JSON.stringify(want)) {
         ok('each conversation the source lists carries activity, unseen and, when known, lastUserAt, beside the state older cores read; '
-          + 'an unread reply counts across windows only where this window shows the conversation; only a stopped one with an unread reply '
-          + 'is asked whether the user started its latest turn, and carries lastTurnByUser: false when not');
+          + 'an unread reply counts across windows only where this window shows the conversation, and a stopped conversation with one '
+          + 'is the only kind asked whether the user started its latest turn, carrying lastTurnByUser: false when not');
       } else bad(`source fields ${JSON.stringify(o)}`);
     } finally { fs.rmSync(home, { recursive: true, force: true }); }
   }
@@ -18895,7 +18893,7 @@ let supervisorSends = Promise.resolve();
     const got = r.error || [shown(page, LINE + '\nThe desktop restarted.'), shown(page, 'Just a question.'), shown({}, LINE + '\nThe desktop restarted.'),
       rows.supText(42), r.chosen[0].index];
     if (JSON.stringify(got) === JSON.stringify(['The desktop restarted.', 'Just a question.', LINE + '\nThe desktop restarted.', null, 0])) {
-      ok('the copy of a supervisor\'s message in the new look\'s sticky header is drawn without its line, other text as it is, and without the page as it was');
+      ok('the copy of a supervisor\'s message in the new look\'s sticky header is drawn without its line, other text as it is, and unchanged without the page\'s function');
     } else bad(`the pinned copy of a supervisor's message: ${JSON.stringify(got)}`);
   }
   const spans = (t) => rows.supOwnSpans(t).map(([a, z]) => t.slice(a, z));
@@ -19030,8 +19028,8 @@ let supervisorSends = Promise.resolve();
     'a message of the user\'s and a slash command tell their fold to use the page\'s height while the page says so, and not without the page');
 
   /* Claude Code's new look folds a message once it is taller than four and a half lines, whatever height it is given.
-     With the page's height (cceFold) it folds only when it is taller than that height, in the two shapes the fold has
-     had; a build whose fold takes neither shape is patched with the fold left as it is. */
+     With the page's height (cceFold) it folds only when it is taller than that height, in both known shapes of the
+     fold; in a build whose fold has neither shape the edit still applies and the fold is not changed. */
   {
     const edit = webview.EDITS.find((e) => e.name === 'a message folds at the page\'s height in the new look');
     const shapes = {
@@ -19039,7 +19037,8 @@ let supervisorSends = Promise.resolve();
       '2.1.333': 'function ZX({children:e,maxHeight:t=250}){let n=T(null),o=T(null);le(()=>{let k=n.current;if(!k)return;let w=()=>s(k.scrollHeight>(b()?4.5*parseFloat(getComputedStyle(k).lineHeight)||t:t));w()},[t])}',
       older: 'function QD({children:e,maxHeight:t=250}){let n=T(null),o=T(null);re(()=>{let v=n.current;if(!v)return;let k=()=>s(v.scrollHeight>t);k()},[t])}',
     };
-    /* A message of five 20px lines (100px), given a height of 8 such lines (160px), in the new look. */
+    /* A message of five 20px lines (100px), given a height of 8 such lines (160px), in the new look: taller than four
+       and a half lines, shorter than the height. */
     const run = (src, own) => {
       const name = /function (\w+)/.exec(src)[1];
       let folded = null;
@@ -19056,7 +19055,7 @@ let supervisorSends = Promise.resolve();
     }
     const want = { '2.1.334': [false, true, 0, false], '2.1.333': [false, true, 1, false], older: [false, false, 2, true] };
     if (JSON.stringify(got) === JSON.stringify(want)) {
-      ok('in the new look a message of the user\'s folds at the page\'s height, not at four and a half lines, and a fold of another shape is left as it is');
+      ok('in the new look a message of the user\'s folds at the page\'s height, not at four and a half lines, and a fold of another shape keeps Claude Code\'s rule');
     } else bad(`the fold in the new look: ${JSON.stringify(got)}`);
   }
 
@@ -20697,10 +20696,10 @@ const repo = path.join(__dirname, '..');
   }
 
   /* The agent map's Stop (src/map-stop.js): a claude --bg session listed for the conversation and still running is
-     stopped with `claude stop <job>` run with Claude Code's own binary; a claude -p worker listed for it is sent SIGTERM
-     once its session record, read again, still names it and its process has the start that record gives, to its process
-     group when it leads one. Most cases read a made-up /proc and session records and record what would be run and
-     signalled; the last ones stop real processes. */
+     stopped with `claude stop <job>` run with Claude Code's own binary; a claude -p worker listed for it is sent
+     SIGTERM, to its process group when it leads one, once its session record still names it and gives the start time of
+     the process that now has its pid. Most cases read a made-up /proc and session records and record what would be run
+     and signalled; the last ones stop real processes. */
   console.log('\nthe agent map\'s Stop');
   {
     const { createMapStop, statOf, stopConfirmed, runFile, readRecord } = require('../src/map-stop');
@@ -20777,8 +20776,8 @@ const repo = path.join(__dirname, '..');
         const nobin = await stop({ kind: 'background', id: 'abcd1234' }, { bin: '' });
         eq([done, ended, theirs, unknown, unread, odd, nobin].map((x) => [x.outcome, x.ran.length, x.refreshed]),
           [['gone', 0, 1], ['gone', 0, 1], ['gone', 0, 1], ['gone', 0, 1], ['gone', 0, 1], ['refused', 0, 1], ['failed', 0, 1]],
-          'nothing is run for a session that has finished or was stopped, one listed only for another conversation or not at all, when the list cannot be read, '
-            + 'for a job id that is not eight hex digits, or when Claude Code\'s binary is not found');
+          'nothing is run for a session that has finished or was stopped, is listed only for another conversation or not at all, or has a job id that is not '
+            + 'eight hex digits, nor when the list cannot be read or Claude Code\'s binary is not found');
         eq([said(done, /has already ended \(done\)/), said(nobin, /command line was not found; claude --bg session abcd1234 is still running \(claude stop abcd1234 stops it\)/)],
           [true, true], 'and the log says why, with the command that would stop it');
       }
@@ -20817,7 +20816,7 @@ const repo = path.join(__dirname, '..');
         const noStart = await stop({ kind: 'worker', id: w(13), pid: 4400 });
         const windows = await stop({ kind: 'worker', id: w(10), pid: 4100 }, { platform: 'win32', at: path.join(dir, 'none') });
         eq([noStart.outcome, noStart.killed, windows.outcome, windows.killed, said(noStart, /cannot be told from a later one with its pid here/)], ['refused', [], 'refused', [], true],
-          'nor for one whose record gives no start, nor on Windows, where the start of a process cannot be read');
+          'nothing is signalled either when the worker\'s record gives no start time, or on Windows, where a process\'s start time cannot be read');
       }
       {
         const self = await stop({ kind: 'worker', id: w(14), pid: SELF });
@@ -20828,8 +20827,8 @@ const repo = path.join(__dirname, '..');
         const nowhere = await stop({ kind: 'worker', id: w(10), pid: 4100 }, {}, 'not a conversation');
         eq([self.outcome, parent.outcome, self.killed, parent.killed, bad.map((x) => [x.outcome, x.killed.length, x.ran.length]), nowhere.outcome],
           ['refused', 'refused', [], [], bad.map(() => ['refused', 0, 0]), 'refused'],
-          'this window\'s own process and its parents are never signalled, nor a pid of 0 or 1, a negative one or one that is not a number, '
-            + 'a worker id that is not a session id, anything but a session or a worker, or anything when the conversation is not named');
+          'this window\'s own process and its parents are never signalled, nor a pid that is 0, 1, negative or not a number, '
+            + 'a worker id that is not a session id, a kind other than a session or a worker, or any request that names no conversation');
       }
       {
         /* Without /proc, as on macOS: the parent and group from ps, and the start as Claude Code records it there. */
@@ -20846,20 +20845,21 @@ const repo = path.join(__dirname, '..');
       /* ── the pieces ── */
       eq([stopConfirmed({ code: 0, stdout: 'stopped abcd1234\n' }, 'abcd1234'), stopConfirmed({ code: 0, stdout: 'removed abcd1234' }, 'abcd1234'),
         stopConfirmed({ code: 1, stdout: 'stopped abcd1234\n' }, 'abcd1234'), stopConfirmed({ code: 0, stdout: 'Stopped abcd1234' }, 'abcd1234'), stopConfirmed(null, 'abcd1234')],
-      [true, true, false, false, false], 'only a zero exit with the one line stopped or removed and the job id counts as stopped');
+      [true, true, false, false, false], 'stopConfirmed takes stopped or removed with the job id and a zero exit, and no other answer');
       {
         const sdir = path.join(dir, 'sessions');
         fs.mkdirSync(sdir, { recursive: true });
         fs.writeFileSync(path.join(sdir, '4100.json'), JSON.stringify(records[4100]));
         fs.writeFileSync(path.join(sdir, '4101.json'), '{"pid":');
         eq([readRecord(4100, sdir).sessionId, readRecord(4101, sdir), readRecord(4102, sdir), statOf(4100, proc), statOf(4999, proc)],
-          [w(10), null, null, { ppid: 1, pgrp: 4100, start: '41000' }, null], 'a session record is read as it is now, and none for a file half written or missing; likewise a stat file');
+          [w(10), null, null, { ppid: 1, pgrp: 4100, start: '41000' }, null], 'a session record is read as it is now, and a half-written or missing file gives none; so does a stat file');
       }
 
       /* ── real processes ── */
       if (statOf(process.pid)) {
-        /* A worker leading its own group, as setsid makes one, with a child in the group: both hold the write end of the
-           pipe the test reads, which ends only once both have exited. Its session record is written as Claude Code writes one. */
+        /* A worker leading its own group, as setsid makes one, with a child in the group: both hold the write end of
+           the pipe the test reads, which ends only once both have exited. It gets a session record in Claude Code's
+           format. */
         const script = 'const c = require("child_process").spawn(process.execPath, ["-e", "setInterval(() => {}, 1e6)"], { stdio: ["ignore", "inherit", "ignore"] });'
           + 'process.stdout.write(c.pid + "\\n"); setInterval(() => {}, 1e6);';
         const lead = cp.spawn(process.execPath, ['-e', script], { detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
@@ -20899,7 +20899,7 @@ const repo = path.join(__dirname, '..');
         const late = await runFile(process.execPath, ['-e', 'setInterval(() => {}, 1e6)'], { timeoutMs: 300 });
         const missing = await runFile(path.join(dir, 'nothing-here'), ['stop', 'abcd1234']);
         eq([late.code, /no answer within 0.3 s/.test(late.stderr), missing.code, !!missing.stderr], [null, true, null, true],
-          'a program that does not answer in time is stopped and one that cannot start says why, neither with an exit code');
+          'a program that does not answer in time is stopped, and one that cannot start says why; neither gets an exit code');
       }
 
       /* ── the host's message and extension.js ── */
@@ -20919,12 +20919,12 @@ const repo = path.join(__dirname, '..');
         }
         eq([r.error || '', got], ['', [['s1', { kind: 'background', id: 'abcd1234', pid: 0 }], ['s1', { kind: 'worker', id: 'w', pid: 4100 }],
           ['s1', { kind: '', id: '', pid: 0 }], ['s1', { kind: 'worker', id: 'x'.repeat(64), pid: 0 }]]],
-        'in the patched host a click on Stop reaches __cceMapStopHook with the conversation, the kind of work, its id and pid, anything else of the page\'s passed on as nothing, and one naming no conversation does not');
+        'in the patched host a click on Stop reaches __cceMapStopHook with the conversation, the kind of work, its id and pid, anything else of the page\'s passed on as nothing, and a click naming no conversation does not reach it');
         const ext = fs.readFileSync(path.join(repo, 'extension.js'), 'utf8');
         eq([/createMapStop\(\{ sessions: \(\) => background\.collect\(\), workers: \(\) => background\.workersNow\(\) \|\| \[\],\s*bin: \(\) => pluginInstall\.findClaude\(claudeFolders\(\)\)/.test(ext),
           /globalThis\.__cceMapStopHook = \(sessionId, ask\) => \{\s*if \(removed\(\) \|\| !enabled\(\) \|\| switchedOff\(\)\.includes\('backgroundSessions'\)\) return;\s*mapStop\.stop\(sessionId, ask\)/.test(ext),
           /refresh: \(\) => \{\s*writeLiveNow\(\);[\s\S]{0,200}readBgWorking\(\)/.test(ext)],
-        [true, true, true], 'the extension stops what the map lists, by the lists it is drawn from and with the binary it runs claude agents with, and draws the map again after');
+        [true, true, true], 'the extension gives Stop the session and worker lists the map is drawn from and the binary it runs claude agents with, and draws the map again after');
       }
 
       /* ── the page ── */
@@ -20961,7 +20961,7 @@ const repo = path.join(__dirname, '..');
           titleOf(cardOf(b))]),
         [['Stop', w(40), 'cce-map-acts', 'cce-map-acted', 'worker', 'notes-worker'], ['Stop', w(41), 'cce-map-acts', 'cce-map-acted', 'worker', 'idle-worker'],
           ['Stop', '2b3c4d5e', 'cce-map-acts', 'cce-map-acted', 'background', 'asks'], ['Stop', '1a2b3c4d', 'cce-map-acts', 'cce-map-acted', 'background', 'nightly']],
-        'a Stop button sits below the card of each claude -p worker and each claude --bg session that runs or waits, and below none of a session that has finished, was stopped or failed');
+        'a Stop button sits below the card of each claude -p worker and each claude --bg session that runs or waits, and not below a session that has finished, was stopped or failed');
         eq([JSON.stringify(stops[0].props.style) === JSON.stringify(copy.props.style), !!stops[0].props.style.border, stops.every((b) => b.props.type === 'button')],
           [true, true, true], 'Stop is drawn as the buttons that copy a session\'s commands are');
         const el = () => ({ disabled: false, style: {} });
@@ -20975,8 +20975,8 @@ const repo = path.join(__dirname, '..');
         eq([posted, [bgEl.disabled, bgEl.style.opacity, wEl.disabled, noSid.disabled], prop1],
           [[{ type: 'cce_map_stop', sessionId: T, kind: 'background', id: '1a2b3c4d' }, { type: 'cce_map_stop', sessionId: T, kind: 'worker', id: w(40), pid: 7001 }],
             [true, '0.5', true, false], 1],
-          'a click asks the host to stop the session by its job id, or the worker by its session id and pid, for the conversation the page shows, once however often it is clicked and without asking the user; '
-            + 'the button is dimmed, the click goes no further, and a page that does not know its conversation sends nothing');
+          'a click asks the host to stop the session by its job id, or the worker by its session id and pid, for the conversation the page shows, without asking the user and only once; '
+            + 'the button is dimmed and the click goes no further; nothing is sent when the page does not know its conversation');
         const bare = nodes.filter((e) => 'children' in e.props && !Array.isArray(e.props.children));
         eq(bare.length, 0, 'every element passes its children as an array');
         const css = /'\.cce-map-acted\{display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:100%\}'/.test(fs.readFileSync(path.join(repo, 'src', 'page', '82-scheduled-tasks.js'), 'utf8'));

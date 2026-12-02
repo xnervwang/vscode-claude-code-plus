@@ -48,7 +48,7 @@ const LOAD_WATCH_OFF = '__cceNoLoadWatch';
 /* Read the same way: true while Agent Plus, rather than Claude Code, shows the notices of waits (src/waiting-for.js),
    so that a panel opened during that time knows it from the start (src/page/95-wait-notices.js). */
 const WAITS_LEFT_ON = '__cceWaitsAnnounced';
-/* The same for the notice of a message held for review, which only an Agent Plus that names that wait takes over. */
+/* The same for the notice of a message held for review (src/waiting-for.js leftHeldToAgentPlus). */
 const HELD_LEFT_ON = '__cceHeldAnnounced';
 /* Whether a model picked in a panel is applied to its conversation alone (src/model-memory.js). Asked on each pick, so
    turning claudeCodePlus.rememberModelPerConversation off takes effect at once; when the hook is missing or throws, the

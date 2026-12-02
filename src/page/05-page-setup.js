@@ -327,7 +327,7 @@
   window.__cceFoldPx = function(){ var px = foldOwnPx(); return px === null ? PANEL_FOLD_PX : px; };
   /* Whether the height is the page's. Claude Code's new look folds a message once it is taller than four and a half
      lines, whatever height it is given; with the page's height a message folds only when it is taller than that, as it
-     does in the old look (the edit 'a message folds at the page's height in the new look' in src/webview.js). */
+     does in the old look (FOLD_OWN in src/webview.js reads this). */
   window.__cceFoldOwn = function(){ return foldOwnPx() !== null; };
   /* Run when a stylesheet arrives. */
   var foldMoved = function(){ foldLinesKept = null; foldLineKept = 0; };

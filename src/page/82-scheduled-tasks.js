@@ -184,7 +184,7 @@
     '[data-cce-map-dot="failed"]{background:var(--app-error-foreground)}',
     '.cce-map-item{max-width:100%}',
     '.cce-map-body{box-sizing:border-box;width:300px;max-width:100%;margin:6px 0 2px;padding-left:14px}',
-    // A card with buttons below it, laid out as Codex Plus lays out its map's Stop and Remove, so the two maps match.
+    // A card with buttons below it, laid out like the Stop and Remove of Codex Plus's map.
     '.cce-map-acted{display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:100%}',
     '.cce-map-acts{display:flex;gap:6px;flex-wrap:wrap}',
   ].join('\n');
@@ -304,14 +304,14 @@
     color: 'inherit', background: 'transparent', border: '1px solid var(--app-input-border, rgba(128,128,128,0.4))',
   };
   /*
-   * Stop, below the card of a claude --bg session that runs or waits and of each claude -p worker, which is listed only
-   * while its process runs. A click asks the extension host (src/map-stop.js) to end it, without asking the user first:
-   * a session through `claude stop`, which keeps its conversation, a worker by a signal. What either runs at the time
-   * ends with it, so nothing inside one has a button of its own. The button is dimmed and does nothing more once
-   * clicked; the card shows how it went when the host next refreshes the map, and a map opened again draws the button
-   * afresh. Only the button's own attribute and style change, as for the copy buttons below.
+   * Stop sits below the card of a claude --bg session that runs or waits, and below the card of each claude -p worker,
+   * which is listed only while its process runs. A click asks the extension host (src/map-stop.js) to end it, without
+   * asking the user first: `claude stop` ends a session and keeps its conversation, and a signal ends a worker. What
+   * either runs at the time ends with it, so the commands inside get no button of their own. The button is dimmed and
+   * does nothing more once clicked; the card shows how it went when the host next refreshes the map, and a map opened
+   * again draws the button afresh.
    */
-  var stopPost = function(m){ try { acquireVsCodeApi().postMessage(m); } catch (e) { /* the button can be clicked again once the map is reopened */ } };
+  var stopPost = function(m){ try { acquireVsCodeApi().postMessage(m); } catch (e) {} };
   var stopButton = function(h, ask){
     return h('button', {
       type: 'button', 'data-cce-map-act': 'stop', 'data-cce-map-stop': ask.id, style: SMALL_BUTTON,
@@ -607,13 +607,14 @@
 
   // The button's own label counts agents, so on a session with only our kinds it would read "0 agents". Detached
   // sessions are counted while they run or wait; finished ones are named only when nothing else would be.
-  /* In Claude Code's new look (claudeCode.newLook) the footer hands the button words of its own while no agent runs
+  /* In Claude Code's new look (claudeCode.newLook) the footer labels the button itself while no agent runs
      and a command runs in the background: a label counting those commands, "1 task", and a hover saying so. The label
      then stands first however many agents there are, and the commands are not counted again. */
   var TASK_WORDS = /^\d+ tasks?$/;
   var countsTasks = function(words){ return !!words && typeof words.label === 'string' && TASK_WORDS.test(words.label); };
-  /* How many agents run. `count` is that in the old look; in the new look, while none runs, it is every agent the map
-     holds, finished ones too. `was` is the button's dot as Claude Code drew it: with it idle or failed, none runs. */
+  /* The number of agents running: `count` in the old look; in the new look, while none runs, `count` is every agent the
+     map holds, finished ones too. `was` is the button's dot as Claude Code drew it: with it idle or failed, none runs.
+     */
   var runningAgents = function(count, was){ return was === 'idle' || was === 'failed' ? 0 : count; };
   var ourParts = function(count, words, was){
     var c = ourCounts(), parts = [];
@@ -631,12 +632,13 @@
      first kinds and adds up the rest as "N more", and the button's hover names them all (__cceAgentsTitle). Claude
      Code's own count of agents, when there is one, is the first of those parts. */
   var LABEL_KINDS = 2;
-  // Whether Claude Code's own label is one of the parts: its count of agents, or its words in the new look.
+  // Whether Claude Code's own label is one of the parts.
   var leads = function(count, words){ return count > 0 || countsTasks(words); };
   var named = function(lead){ return lead ? LABEL_KINDS - 1 : LABEL_KINDS; };
   var shortened = function(parts, lead){ return parts.length > named(lead) + 1; };
   var joinParts = function(official, lead, texts){ return lead ? [official].concat(texts).join(' · ') : texts.join(' · '); };
-  // `words` are the words Claude Code's footer gives the button, if any (TASK_WORDS above); `was` is as for runningAgents.
+  // `words` are Claude Code's own label and hover for the button, if any (TASK_WORDS above); `was` is as for
+  // runningAgents.
   window.__cceAgentsLabel = function(official, count, words, was){
     try {
       if (typeof official !== 'string') return official;
@@ -662,8 +664,8 @@
     } catch (e) { return official; }
   };
   var WORK_RUNS_TITLE = 'Background work is running · Click to open the agent map';
-  /* `count` and `words` are as for __cceAgentsLabel. When the label sums some kinds of work as "N more", the hover
-     lists every kind first. */
+  /* `count` is as for runningAgents and `words` as for __cceAgentsLabel. When the label sums some kinds of work as "N
+     more", the hover lists every kind first. */
   window.__cceAgentsTitle = function(text, dot, was, count, words){
     try {
       var said = dot === 'running' && was !== 'running' ? WORK_RUNS_TITLE : text;

@@ -23,7 +23,7 @@
  */
 const QUESTION_TOOL = 'AskUserQuestion';
 const PLAN_TOOL = 'ExitPlanMode';
-/* The kind for a held message, and the feature by which Agent Plus says that it names it. */
+/* The kind for a held message; an Agent Plus that reports it lists the same name among its features. */
 const HELD = 'heldMessage';
 const MAX_TOOL = 80;
 const AGENTS = {

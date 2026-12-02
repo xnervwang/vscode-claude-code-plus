@@ -94,8 +94,8 @@ function replyChildren(src) {
   const esc = (name) => name.replace(/\$/g, '\\$');
   /* Whether a minified function tells Claude Code's new look (body[data-look="new"]) from the old one. */
   const isLook = (fn) => new RegExp('function ' + esc(fn) + '\\(\\)\\{return [^}]*dataset\\.look==="new"').test(src);
-  /* Whether a local of the reply is false or undefined outside the new look: set from the look's function, or from
-     another such local and more (`k=w()?...`, `x=k&&...`). */
+  /* True for a local of the reply that is false or undefined outside the new look: set from the look's function, or
+     from another such local and more (`k=w()?...`, `x=k&&...`). */
   const newLookLocal = (name, depth = 3) => {
     const m = new RegExp('[,;{(\\s]' + esc(name) + '=([\\w$]+)(\\(\\)\\?|&&)').exec(before);
     if (!m) return false;
@@ -105,8 +105,8 @@ function replyChildren(src) {
     children: items(src.slice(open + 1, end)).map((code) => {
       if (/^[\w$]+\.content\.map\(/.test(code)) return { kind: 'blocks', code };
       // From 2.1.319 the blocks map a local that is message.content, or [] for a gateway refusal; from 2.1.333 Claude
-      // Code's new look may mark the first words of a failed reply's content first, and from 2.1.334 the local is [] as
-      // well for a reply that a usage limit stopped.
+      // Code's new look may first mark the opening words of a failed reply's content, and from 2.1.334 the local is []
+      // as well for a reply that a usage limit stopped.
       const list = /^([\w$]+)\.map\(/.exec(code);
       if (list && new RegExp('[,;{(\\s]' + esc(list[1]) + '=[\\w$]+\\?\\.sentence===void 0(?:&&![\\w$]+)?\\?(?:[^;]{0,200}?:)?[\\w$]+\\.content:\\[\\]')
         .test(before)) return { kind: 'blocks', code };
@@ -119,7 +119,7 @@ function replyChildren(src) {
       // From 2.1.334, for a reply stopped by a usage limit in the new look: a warning sign, and a line about the limit.
       const stop = /^([\w$]+)&&([\w$]+)\?[\w$]+\(([\w$]+)\.(?:WarningSign|LimitLine),\{/.exec(code);
       if (stop && stop[1] === stop[3] && code.endsWith(':null') && newLookLocal(stop[2])) return { kind: 'limit stop', code };
-      // From 2.1.334 the time line is left out of a reply stopped by a usage limit.
+      // The time line, which from 2.1.334 is drawn only for a reply a usage limit did not stop.
       const comp = /^(?:![\w$]+&&)?[\w$]+\(([\w$]+),\{message:[\w$]+,context:[\w$]+,placement:"response"/.exec(code);
       if (comp && drawsStamp(src, comp[1])) return { kind: 'time line', code };
       const ink = /^([\w$]+)\?\.ink\(/.exec(code);

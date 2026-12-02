@@ -3172,10 +3172,8 @@ const STEPS = [
     },
     undo: async (d) => { await d.page.keyboard.press('Escape'); await setting(d, 'claudeCodePlus.show.backgroundSessions', undefined); await d.sleep(1500); },
   },
-  /* The agent map's Stop on a claude --bg session: another session in the same conversation, its card with Stop below it,
-     and the card once Stop has been clicked. The host runs `claude stop` with Claude Code's own binary, which for the
-     click is put behind a script that hands `stop` to the stand-in (BG_SESSION_SCRIPT), as in ui.js; native Windows
-     has no such script in place of claude.exe. */
+  /* Another claude --bg session in the same conversation, its card with Stop below it, and the card once Stop has been
+     clicked. */
   {
     name: 'live-bg-stop', only: ['linux', 'darwin'], features: ['map-stop', 'background-sessions', 'agent-map'],
     expect: 'The agent map once the conversation has started another claude --bg session. Under "claude --bg SESSIONS" with a '
@@ -3208,7 +3206,7 @@ const STEPS = [
   {
     name: 'live-bg-stopped', only: ['linux', 'darwin'], features: ['map-stop', 'background-sessions'],
     expect: 'The same map a few seconds after a click on that Stop button: the new nightly-report card now starts with a red '
-      + 'dot, its second line starts with "stopped", and there is no Stop button below it or anywhere else in the map. The '
+      + 'dot, its second line starts with "stopped", and no Stop button is left in the map. The '
       + 'finished card is as before. No notification or error appears.',
     unchanged: 'The conversation behind the map is as before.',
     act: async (d) => {
@@ -3240,7 +3238,6 @@ const STEPS = [
       await d.away();
       return d.editor();
     },
-    /* The conversation is told the session ended, and answers; the steps after find it idle. */
     undo: async (d) => {
       await d.page.keyboard.press('Escape');
       await d.until(() => d.model.seen.slice(d.stopFrom || 0).some((x) => /news of a `claude --bg` session/.test(x.ask || '')), 90000, 1000);

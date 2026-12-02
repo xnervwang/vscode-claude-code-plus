@@ -29,10 +29,10 @@
  *                      drawn with the dot its tab has.
  *   open finished      Opening a conversation counts as finished in a background tab too, where the page gets no
  *                      animation frames, so a tab loaded behind others is still reopened after later reloads.
- *   wait notices       Three: Claude Code's own notice of a permission request (which also covers a question and a plan
- *                      to review), of auto mode's Continue or Stop dialog and, from 2.1.333, of a message from another
- *                      session held for review is left out while Agent Plus tells of the same waits
- *                      (src/waiting-for.js); the panel's state report says what it waits for.
+ *   wait notices       Three of Claude Code's own notices are left out while Agent Plus tells of the same waits
+ *                      (src/waiting-for.js): of a permission request (which also covers a question and a plan to
+ *                      review), of auto mode's Continue or Stop dialog and, from 2.1.333, of a message from another
+ *                      session held for review. The panel's state report says what it waits for.
  *
  * Then this file appends a script that reads those times back out of React props and marks rows through an attribute,
  * plus the table of contents, the view filter, the context breakdown and the chime. A row whose real time it cannot
@@ -115,7 +115,8 @@ const EFFORT_FILE = /^claude-code-extras\.effort\.([0-9a-f-]{36})\.css$/i;
  */
 const POLL_MS = 300000;
 
-/** How the panel marks the user's own messages: not the one-line copy in a turn's sticky header in the new look. */
+/** How the panel marks the user's own messages: not the one-line copy in a turn's sticky header in Claude Code's new
+    look (claudeCode.newLook). */
 const USER_SELECTOR = '[class*="userMessage_"]:not([data-pinned-line])';
 
 /*
@@ -129,11 +130,11 @@ const USER_SELECTOR = '[class*="userMessage_"]:not([data-pinned-line])';
  * It is drawn fainter than the text it stands on, except in the High Contrast themes: there the panel already draws some
  * rows, such as Thinking, in a dimmer colour, and the stamp dimmed on top of that fell to about 3.4:1 on black.
  *
- * In Claude Code's new look (claudeCode.newLook) the first line of a message of the user's is a span whose ::before the
- * panel takes as well, with a more specific rule: a float keeping the line's end clear on a message that starts from the
- * right, and display:none on every other. So on those messages the stamp's content, display and gap before the text
- * win with !important, and the float is undone; the panel keeps the line's end clear with the span's max-width all the
- * same.
+ * In Claude Code's new look the first line of a message of the user's is a span whose ::before holds the stamp, and the
+ * panel styles that ::before too, with a more specific rule: a float keeping the line's end clear of Claude Code's time
+ * and actions button on a message marked data-starts="right", and display:none on every other. So on a message of the
+ * user's the stamp's rule wins with !important and undoes the float; the panel keeps the line's end clear with the
+ * span's max-width all the same.
  */
 const STAMP_CSS = `[${ATTR}]::before{content:attr(${ATTR});display:inline-block;margin-inline-end:.7em;`
   + 'unicode-bidi:isolate;vertical-align:baseline;font-family:var(--vscode-editor-font-family,monospace);'
@@ -171,10 +172,10 @@ const EDGE_CSS = `${USER_SELECTOR}{`
   + `body.vscode-light ${USER_SELECTOR}{${USER_FILL(0.12)}}`
   + `body.vscode-high-contrast ${USER_SELECTOR},body.vscode-high-contrast-light ${USER_SELECTOR}{box-shadow:none !important;}`;
 
-/* The tab icons' green and red (src/tabdot.js) for the dot on the footer's agents button and for every dot in the agent map it opens, whose
-   tree of rows (rowMain_ is the conversation's own row) is drawn in every view of it. Two rules, so a browser that
-   cannot read :has() still colours the button. Claude Code's new look (claudeCode.newLook) gives a running dot its busy
-   colour from --app-working-mark, set on the dot itself, so that one is set too. */
+/* The tab icons' green and red (src/tabdot.js) for the dot on the footer's agents button and for every dot in the agent
+   map it opens, whose tree of rows (rowMain_ is the conversation's own row) is drawn in every view of it. Two rules, so
+   a browser that cannot read :has() still colours the button. Claude Code's new look gives a running dot its busy
+   colour from --app-working-mark, which it sets on the dot itself, so that variable is set here as well. */
 const DOT_COLOURS = `{--app-status-busy:${tabdot.GREEN};--app-working-mark:${tabdot.GREEN};--app-status-pending:${tabdot.RED};}`;
 const MAP_DOTS_CSS = `[class*="agentsPill_"]${DOT_COLOURS}[role="dialog"]:has([class*="rowMain_"])${DOT_COLOURS}`;
 
@@ -304,7 +305,7 @@ function liveCss(opts = {}) {
      its own format, and on those two kinds only. Shown beside this script's, the same message carried two times in two
      places, and a reply's tool calls a third format - so while this script's times are on, Claude Code's are hidden and
      one kind of time is shown everywhere. Its date line where the day changes is another element and stays. A
-     supervisor's badge row then keeps clear only the room of the message's actions button (97-supervisor-rows.js). */
+     supervisor's badge row then leaves room only for the message's actions button (97-supervisor-rows.js). */
   if (on && !off.includes('timestamps')) css += '[data-message-stamp] time{display:none !important;}:root{--cce-stamp-room:0px;}\n';
   if (color) css += `${USER_SELECTOR},${USER_SELECTOR} *{color:${color} !important;}\n`;
   /* The bar itself is in the injected script; this is only the switch that turns it off, written as nothing at all when
@@ -312,8 +313,8 @@ function liveCss(opts = {}) {
   if (opts.userEdge === false) css += ':root{--cce-edge:0;}\n';
   css += `:root{--cce-fold-lines:${foldLinesOf(opts.foldLines === undefined ? FOLD_LINES : opts.foldLines)};}\n`;
   /* Claude Code's new look (body[data-look="new"]) folds a message to three lines with an !important rule, whatever
-     height it is given. A message of the user's folds to the count above instead, the height the page gives it
-     (05-page-setup.js) and the one it is folded at ('a message folds at the page's height in the new look'). */
+     height it is given. A message of the user's folds to the count above instead. That is the height the page gives it
+     (05-page-setup.js). */
   if (on) css += 'body[data-look="new"] [class*="userMessage_"] [class*="expandableContainer_"] [class*="content_"][class*="collapsed_"]'
     + '{max-height:calc(var(--cce-fold-lines) * 1lh) !important;}\n';
   /* One property per addition switched off; absent means on, so the stylesheet lists only departures from the defaults
@@ -392,7 +393,7 @@ const WAIT_OF = (s) => `(()=>{try{let cceR=${s}.permissionRequests.value[0];if(c
 /* The check the two notice edits insert: whether the page knows that Agent Plus shows the notices of waits
    (95-wait-notices.js). Without the page's function the notice is shown as in Claude Code. */
 const WAITS_LEFT = '(typeof window.__cceWaitsAnnounced==="function"&&window.__cceWaitsAnnounced()===!0)';
-/* The same for the notice of a held message, which Agent Plus takes over only once it names that wait. */
+/* The same for the notice of a held message (src/waiting-for.js leftHeldToAgentPlus). */
 const HELD_LEFT = '(typeof window.__cceHeldAnnounced==="function"&&window.__cceHeldAnnounced()===!0)';
 /* Whether conversation `s` ended its last turn with a quiet reply (27-quiet-reply.js). */
 const QUIET_OF = (s) => `(typeof window.__cceQuietEnd==="function"&&window.__cceQuietEnd(${s})===!0)`;
@@ -401,7 +402,8 @@ const QUIET_OF = (s) => `(typeof window.__cceQuietEnd==="function"&&window.__cce
 const STEWARD_HREF = String.raw`/^vscode:\/\/xnervwang\.claude-code-plus\/open\?session=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:&|$)/i`;
 
 const FOLD_PX = '(typeof window.__cceFoldPx==="function"?window.__cceFoldPx():60)';
-/* Whether that height is the page's own (05-page-setup.js); the fold then goes by it in Claude Code's new look too. */
+/* Whether that height is the page's own (05-page-setup.js); in Claude Code's new look the decision whether to fold
+   then goes by it too. */
 const FOLD_OWN = '(typeof window.__cceFoldOwn==="function"&&window.__cceFoldOwn()===!0)';
 const EDITS = [
   {
@@ -583,13 +585,13 @@ const EDITS = [
   },
   {
     /*
-     * Claude Code's new look (claudeCode.newLook) folds a message once it is taller than four and a half lines,
-     * whatever height it is given; the height is only what it is folded to. A message of the user's is given the
-     * page's height by the two edits around this one, with `cceFold` set when that height is the page's
-     * (claudeCodePlus.foldedMessageLines), and then folds only when it is taller than that, as it does in the old look,
-     * where the fold has always gone by the height. Claude Code reworks that decision from one build to the next, so
-     * the last shape changes nothing: a build whose fold decides in some other way is still patched, and there such a
-     * message folds as Claude Code folds it.
+     * Claude Code's new look folds a message once it is taller than four and a half lines, whatever height it is given;
+     * the height is only what it is folded to. The edits 'folded height of a slash command message' and 'supervisor
+     * messages drawn with a badge' give a message of the user's the page's height, with `cceFold` set when that height
+     * is the page's (claudeCodePlus.foldedMessageLines), and the message then folds only when it is taller than that,
+     * as it does in the old look. Claude Code reworks that decision from one build to the next, so the last shape
+     * changes nothing: a build whose fold decides in some other way is still patched, and there Claude Code's own rule
+     * decides when such a message folds.
      */
     name: 'a message folds at the page\'s height in the new look',
     shapes: [
@@ -645,7 +647,7 @@ const EDITS = [
        label and the hover text are each one expression, which depends on `words` and on Claude Code's new look; the
        whole expression is what the page amends. In the new look `words` are a label of Claude Code's own counting the
        commands in the background, so the page gets them too, and does not count those commands again; and while no
-       agent runs, `count` is every agent of the map, so the page is told the dot Claude Code gave the button. */
+       agent runs, `count` is every agent of the map, so the page also gets the button's dot as Claude Code drew it. */
     name: 'agent button label and dot',
     re: /function ([\w$]+)\(\{count:([\w$]+),dot:([\w$]+),onOpen:([\w$]+)((?:,[\w$]+:[\w$]+(?:=[\w$.!"]+)?)*)\}\)\{let ([\w$]+)=([^,;]+),([\w$]+)=([^,;]+)([,;])/g,
     to: (m, fn, count, dot, onOpen, rest, label, made, title, said, next) => {
@@ -723,11 +725,11 @@ const EDITS = [
       + `if(cceImg)return cceImg;if(${src}?.startsWith("data:"))return ${h}("img",`,
   },
   {
-    /* In Claude Code's new look (claudeCode.newLook, from 2.1.333) a reply's image whose source is a file on this
-       machine becomes a link holding a `picture` element, with the file's path decoded, which Claude Code draws as a
-       note naming the file. The page draws it as it draws the other images of a reply; when it returns null,
-       Claude Code's note is drawn. Through 2.1.332 there is no such element, and the image edit above is left as it
-       is. */
+    /* In Claude Code's new look a reply's image whose source is a file path becomes a link holding a `picture` element
+       that carries the file's path with its percent escapes decoded; Claude Code draws that element as a note naming
+       the file. The page's __cceImage draws the `picture` element as it draws a reply's other images; when that returns
+       null, Claude Code's note is drawn. Builds through 2.1.332 have no such element; for them this edit matches the
+       return that builds an `img` for a `data:` source and leaves it unchanged. */
     name: 'images of files in replies in the new look',
     shapes: [
       {
@@ -759,10 +761,9 @@ const EDITS = [
     },
   },
   {
-    /* Claude Code's new look (claudeCode.newLook, from 2.1.333) keeps a one-line copy of a message in its turn's
-       sticky header. For a supervisor's message the copy is drawn without the line naming the supervisor, as the
-       message itself is. Through 2.1.332 there is no such copy, and the end of the message the badge edit above draws
-       is left as it is. */
+    /* Claude Code's new look keeps a one-line copy of a message in its turn's sticky header. For a supervisor's message
+       the copy is drawn without the line naming the supervisor, as the message itself is. Through 2.1.332 there is no
+       such copy; there this edit matches the end of the badge edit's render code above and leaves it unchanged. */
     name: 'pinned copy of a supervisor message without its line',
     shapes: [
       {

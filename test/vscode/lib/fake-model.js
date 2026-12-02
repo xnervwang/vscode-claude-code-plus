@@ -67,7 +67,7 @@ const BG_OUTPUT_RUN = 'sleep 15; "$HOME/fake-bg/claude" --bg "Write the weekly d
  * a process running detached from any terminal, in its own process group. That process writes a busy session record of
  * kind "bg" for the job and keeps the job's record fresh; after `seconds` it records the job as done with a result,
  * removes its session record and exits. The session's own transcript says it is a `claude --bg` session.
- * Asked `stop <id>`, as `claude stop` is, it adds the line "stop <id>" to stops.log beside itself, ends that session's
+ * Run with `stop <id>`, it adds the line "stop <id>" to stops.log beside itself, ends that session's
  * process, records the job as stopped, removes its session record and prints "stopped <id>"; for a job with no running
  * session it says what the CLI says and exits 1.
  */
@@ -131,10 +131,10 @@ const CHOICE = { question: 'Which config should I change?', header: 'Config', op
 const ASK_TO_PAUSE = 'pause for two seconds';
 const PAUSE_RUN = 'sleep 2';
 /*
- * A stand-in for the CLI's `claude -p`, at $HOME/fake-bin/claude: it writes a session record of the CLI's shape for
- * its own process, as a worker started with --output-format stream-json does, with the start of its process as
- * procStart in the CLI's form (field 22 of /proc/<pid>/stat, or else ps's lstart), and runs a command for `seconds`.
- * Sent SIGTERM, it ends that command and exits, as the CLI ends the commands it runs.
+ * A stand-in for the CLI's `claude -p`, at $HOME/fake-bin/claude: it writes a session record of the CLI's shape for its
+ * own process, as a worker started with --output-format stream-json does, giving the process's start time as procStart
+ * in the CLI's form (field 22 of /proc/<pid>/stat, or else ps's lstart), and runs a command for `seconds`.
+ * On SIGTERM it ends that command and exits, as the CLI does.
  */
 const WORKER_SCRIPT = (sessionId, seconds) => [
   '#!/bin/bash',

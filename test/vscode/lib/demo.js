@@ -135,7 +135,7 @@ function writeSettings(user, model, extra = {}) {
       { name: 'ANTHROPIC_BASE_URL', value: model.url }, { name: 'ANTHROPIC_API_KEY', value: KEY },
       { name: 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC', value: '1' }, { name: 'DISABLE_AUTOUPDATER', value: '1' }],
     'agentPlus.webviewRequestLimit': 'leave',
-    /* With CLAUDE_CODE_PLUS_UI_NEW_LOOK=1, the panels use the look Claude Code offers from 2.1.333 (newLook.css). */
+    /* Claude Code's new look, offered from 2.1.333 (newLook.css). */
     ...(process.env.CLAUDE_CODE_PLUS_UI_NEW_LOOK === '1' ? { 'claudeCode.newLook': true } : {}),
     ...extra,
   }, null, 2));
@@ -274,7 +274,7 @@ async function open({ pack, vsix, core, cache, root, salt, settings, prepare }) 
        when Claude Code's host may already be running unpatched. That host takes the patch in only at the reload this
        extension then asks for, and until then no panel tells this extension which conversation it shows, so the shared
        session list counts none of them open in this window. The same goes for a host that an earlier build patched:
-       it runs that build's patch until the reload, which this run's build has rewritten since this extension host
+       it runs that earlier patch until the reload, though this run's build rewrote it after this extension host
        started. */
     const unpatchedHost = () => call(`const mine = vscode.extensions.getExtension(${JSON.stringify(MINE)}), cc = vscode.extensions.getExtension('anthropic.claude-code');
       if (!mine || !mine.isActive || !cc) return null;
