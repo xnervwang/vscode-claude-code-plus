@@ -4,8 +4,9 @@
 
 'use strict';
 /*
- * Compares element screenshots with an approved copy per platform, in test/vscode/baseline/<platform>/<name>.png. Only
- * what this extension draws is cropped, never Claude Code's or VS Code's own parts, which change with their releases.
+ * Compares element screenshots with an approved copy per platform, in test/vscode/baseline/<platform>/<name>.png, where
+ * a run in Claude Code's new look names the platform with -new-look after it. Only what this extension draws is cropped,
+ * never Claude Code's or VS Code's own parts, which change with their releases.
  *
  * Every crop is written to <out>/actual/<platform>/<name>.png. With no approved copy for this platform the crop is only
  * saved, and the run prints a note saying so; update-baseline.js turns a run's crops into the approved copies. With one,

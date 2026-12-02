@@ -304,7 +304,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
   check = (cond, what, detail) => { const ok = checkAll(cond, what, detail); if (!ok) failedHere++; return ok; };
   const shotsDir = path.join(out, 'shots');
   fs.mkdirSync(shotsDir, { recursive: true });
-  const base = baselines({ out, check, note });
+  /* Claude Code's new look draws the footer and the rows around this extension's elements at other sizes, so it has
+     approved copies of its own (baseline/<platform>-new-look/). */
+  const base = baselines({ out, check, note,
+    platform: process.platform + (process.env.CLAUDE_CODE_PLUS_UI_NEW_LOOK === '1' ? '-new-look' : '') });
   let shotNo = 0;
   const w = await win.open({ exe, profile, env, playwright, log: path.join(out, 'vscode-window.log') });
   const { page, call } = w;
@@ -1078,7 +1081,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     });
 
     /* claudeCodePlus.hideOfficialSessionList: Claude Code shows its session list in the Activity Bar while one context key
-       is true, and the setting turns that key off (src/official-list.js). */
+       is true, and the setting turns that key off (src/official-list.js). From 2.1.334 the list's view has no when clause
+       and the setting leaves it shown. */
     await step('the official session list hidden', async () => {
       const setOwnList = (v) => call(`await vscode.workspace.getConfiguration('claudeCodePlus').update('hideOfficialSessionList', arg === null ? undefined : arg,
         vscode.ConfigurationTarget.Global); return true;`, v);
@@ -1086,6 +1090,17 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         .filter((a) => a.offsetParent && /^Claude Code\b/.test(a.getAttribute('aria-label') || '')).length);
       const before = await icons();
       check(before >= 1, 'with claudeCodePlus.hideOfficialSessionList off, Claude Code\'s session list has its icon in the Activity Bar', before);
+      const gated = await call(`const p = (vscode.extensions.getExtension('anthropic.claude-code') || {}).packageJSON;
+        const v = Object.values((p && p.contributes && p.contributes.views) || {}).flat().find((x) => x && x.id === 'claudeVSCodeSessionsList');
+        return !!(v && typeof v.when === 'string' && v.when.includes('claude-vscode.sessionsListEnabled'));`);
+      if (!gated) {
+        await setOwnList(true);
+        try {
+          await sleep(3000);
+          check((await icons()) === before, 'on a Claude Code whose list does not follow the context key, as from 2.1.334, turning it on leaves the list in the Activity Bar', await icons());
+        } finally { await setOwnList(null); }
+        return;
+      }
       await setOwnList(true);
       try {
         const gone = await until(async () => (await icons()) === before - 1, 15000, 300);

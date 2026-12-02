@@ -1016,7 +1016,9 @@ function start(context, log, renamed, handing = false) {
     front: () => activeChat(),
     /* The note above the list that asks whether to hide Claude Code's own list (src/official-list.js). */
     notice: () => (removed() ? null : officialList.notice({ state: context.globalState, command: PREFIX + OFFICIAL_LIST_ANSWER,
-      hidden: () => cfg().get(HIDE_OFFICIAL_LIST_SETTING, false) === true, t: (text) => vscode.l10n.t(text) })),
+      hidden: () => cfg().get(HIDE_OFFICIAL_LIST_SETTING, false) === true,
+      works: () => officialList.gated((vscode.extensions.getExtension(webview.id) || {}).packageJSON),
+      t: (text) => vscode.l10n.t(text) })),
   });
   context.subscriptions.push(registerCommand(OFFICIAL_LIST_ANSWER, (pick) => officialList.answer({
     state: context.globalState, pick, hide: () => cfg().update(HIDE_OFFICIAL_LIST_SETTING, true, vscode.ConfigurationTarget.Global),

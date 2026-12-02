@@ -768,8 +768,10 @@ function checkWaitNotices(out, label) {
    before is a change in the panel nobody has checked that against, so it fails here - before the version record can
    call the build verified, and in the scheduled run against the marketplace before the update arrives. */
 const replyShape = require('./reply-shape');
-// Refusal rows render only for a gateway refusal, in place of the blocks; advice and a bare null come after the blocks.
-const KNOWN_REPLY_CHILDREN = ['time line', 'mod rows', 'refusal', 'blocks', 'nothing', 'new look only', 'advice', 'actions'];
+// Refusal rows render only for a gateway refusal, in place of the blocks; advice and a bare null come after the blocks. A
+// limit stop's line replaces the blocks and the time line of a reply a usage limit stopped, in the new look; no block is
+// left there to put the figures on, as with a refusal.
+const KNOWN_REPLY_CHILDREN = ['time line', 'mod rows', 'limit stop', 'refusal', 'blocks', 'nothing', 'new look only', 'advice', 'actions'];
 function checkReplyShape(src, label) {
   const r = replyShape.replyChildren(src);
   if (r.error) { bad(`${label}: what a reply holds could not be read: ${r.error}`); return; }
@@ -825,6 +827,16 @@ console.log('\nwhat a reply holds, read from a bundle');
     + 'C!==void 0&&F("div",{className:k0.replyAdvice,children:C}),C!==void 0&&F("div",{className:k0.replyHint,children:C})'));
   if (kinds(advised) === 'time line, blocks, nothing, advice, unknown') ok('the advice after a reply\'s blocks and a bare null are named, and another box is not');
   else bad(`a reply with advice read as "${kinds(advised)}"`);
+  const limited = (look) => stamp + 'function nL(){return document.body.dataset.look==="new"}function oL(){return !1}'
+    + 'var M=function({message:Z,context:X,gatewayRefusal:L,readOnly:U}){let K=' + look + '()?Z.failed:!1,Y=K&&!U?Z.stop:void 0,'
+    + 'G=L?.sentence===void 0&&!Y?Z.content:[];return R("div",{"data-testid":"assistant-message",children:['
+    + '!Y&&F(sA,{message:Z,context:X,placement:"response",busy:J.busy}),N&&K?F(N.WarningSign,{}):null,'
+    + 'N&&Y?F(N.LimitLine,{stop:Y,context:X}):null,G.map((W)=>F(B,{content:W}))]})};';
+  if (kinds(rs.replyChildren(limited('nL'))) === 'time line, limit stop, limit stop, blocks') {
+    ok('a reply stopped by a usage limit in the new look: its warning sign and limit line are named, and so are the time line and blocks they leave out');
+  } else bad(`a reply stopped by a usage limit read as "${kinds(rs.replyChildren(limited('nL')))}"`);
+  if (kinds(rs.replyChildren(limited('oL'))) === 'time line, unknown, unknown, blocks') ok('but only when they are drawn in the new look alone');
+  else bad(`a warning sign and limit line outside the new look read as "${kinds(rs.replyChildren(limited('oL')))}"`);
 }
 
 /* Looked for with test/class-names-shape.js in each installed panel's pristine bundle; test/against-latest.js looks in
@@ -6518,6 +6530,14 @@ console.log('\nClaude Code\'s own session list hidden on request');
         && already === null && text === ol.QUESTION && text.length <= 300) {
       ok('a note above Agent Plus\'s session list asks whether to hide Claude Code\'s own list until one of its buttons is pressed: Hide It turns the setting on, Keep It leaves the list shown, and the note does not come back; with the list already hidden there is no note');
     } else bad(`asking whether to hide the official session list: ${JSON.stringify([got, already, text])}`);
+    const manifest = (when) => ({ contributes: { views: { 'claude-sidebar': [{ id: 'claudeVSCodeSidebar' }],
+      'claude-sessions-sidebar': [{ id: ol.VIEW, name: 'Sessions', ...(when === undefined ? {} : { when }) }] } } });
+    const gates = [manifest(ol.KEY), manifest(), manifest('claude-vscode.otherKey'), {}, null].map((m) => ol.gated(m));
+    const cannot = ol.notice({ state: memo(), command: cmd, works: () => false });
+    const threw = ol.notice({ state: memo(), command: cmd, works: () => { throw new Error('no manifest'); } });
+    if (JSON.stringify(gates) === JSON.stringify([true, false, false, false, false]) && cannot === null && threw === null) {
+      ok('the question is not asked while the installed Claude Code shows its list without that key in the view\'s when clause, as from 2.1.334, or its manifest cannot be read');
+    } else bad(`Claude Code builds that cannot hide their list: ${JSON.stringify([gates, cannot, threw])}`);
   })().catch((e) => bad(`the official session list switch threw ${e && e.stack}`));
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
   const setting = require('../package.json').contributes.configuration.properties['claudeCodePlus.' + ol.SETTING];
@@ -6531,7 +6551,8 @@ console.log('\nClaude Code\'s own session list hidden on request');
     asked: /notice: \(\) => \(removed\(\) \? null : officialList\.notice\(\{ state: context\.globalState, command: PREFIX \+ OFFICIAL_LIST_ANSWER,/.test(ext)
       && /registerCommand\(OFFICIAL_LIST_ANSWER, \(pick\) => officialList\.answer\(\{/.test(ext)
       && /hide: \(\) => cfg\(\)\.update\(HIDE_OFFICIAL_LIST_SETTING, true, vscode\.ConfigurationTarget\.Global\)/.test(ext)
-      && /officialSessionList\.apply\(\); sessionList\.noticeChanged\(\); \}/.test(ext),
+      && /officialSessionList\.apply\(\); sessionList\.noticeChanged\(\); \}/.test(ext)
+      && /works: \(\) => officialList\.gated\(\(vscode\.extensions\.getExtension\(webview\.id\) \|\| \{\}\)\.packageJSON\)/.test(ext),
     source: /const claude = createClaudeSource\(\{\s*sessionList,/.test(ext),
     totals: /globalThis\.__cceSessionTotalsHook = \(id, totals\) => \{ try \{ sessionTotals\.note\(id, totals\);/.test(ext) && /delete globalThis\.__cceSessionTotalsHook/.test(ext),
     closed: /globalThis\.__cceClosedHook = \(id\) => \{\s*try \{ sessionList\.closed\(id, 'tab'\);/.test(ext),

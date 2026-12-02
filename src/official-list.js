@@ -11,8 +11,14 @@
  * setting the key to false then hides the list until Claude Code activates again, and turning the setting off sets it
  * back to true. Nothing in Claude Code opens that view by itself. The Session history at the top of a conversation is
  * part of the conversation's page, which the key does not touch.
+ *
+ * From 2.1.334 Claude Code shows the list whatever the key says: neither the container nor the view has a when clause.
+ * Putting one back means editing its package.json, and VS Code reads extension manifests from a cache that it checks
+ * only after the window has started, so such an edit would take a second reload and ask for one each time Claude Code
+ * updates. On those builds the setting does nothing and the question below is not asked.
  */
 const KEY = 'claude-vscode.sessionsListEnabled';
+const VIEW = 'claudeVSCodeSessionsList';
 const SETTING = 'hideOfficialSessionList';
 /* globalState: set once the question below has been answered, whatever the answer. */
 const ASKED = 'officialSessionListAsked';
@@ -42,10 +48,25 @@ function create({ execute, hidden, log = () => {} }) {
   };
 }
 
+/* Whether Claude Code, from its package.json, shows its session list only while KEY is true, so that the setting can hide
+   it. False for a manifest that cannot be read. */
+function gated(manifest) {
+  const views = manifest && manifest.contributes && manifest.contributes.views;
+  if (!views || typeof views !== 'object') return false;
+  for (const list of Object.values(views)) {
+    if (!Array.isArray(list)) continue;
+    const view = list.find((v) => v && v.id === VIEW);
+    if (view) return typeof view.when === 'string' && view.when.includes(KEY);
+  }
+  return false;
+}
+
 /* The note above Agent Plus's session list that asks the question (sessionsNotice in its protocol). Its two buttons run
-   `command` with 'hide' or 'keep'. Null once the question has been answered, or while the list is hidden anyway. */
-function notice({ state, command, hidden = () => false, t = (s) => s }) {
+   `command` with 'hide' or 'keep'. Null once the question has been answered, while the list is hidden anyway, or while
+   the installed Claude Code cannot hide it (`works` false). */
+function notice({ state, command, hidden = () => false, works = () => true, t = (s) => s }) {
   if (state.get(ASKED) === true) return null;
+  try { if (works() !== true) return null; } catch (_) { return null; }
   try { if (hidden() === true) return null; } catch (_) { /* asked */ }
   return { text: t(QUESTION), actions: [{ label: t(HIDE), command, arguments: ['hide'] }, { label: t(KEEP), command, arguments: ['keep'] }] };
 }
@@ -59,4 +80,4 @@ async function answer({ state, pick, hide }) {
   return 'kept';
 }
 
-module.exports = { KEY, SETTING, ASKED, QUESTION, HIDE, KEEP, create, notice, answer };
+module.exports = { KEY, VIEW, SETTING, ASKED, QUESTION, HIDE, KEEP, create, gated, notice, answer };
