@@ -3094,6 +3094,81 @@ console.log('\nthe agent map: headings, sections and cards');
     [1, true, true, true, true],
     'the stylesheet goes in once: it hides the empty agents heading, and moves the rows only where the dialog has the shape it was written against');
   }
+  {
+    const shownAt = [];
+    const withHint = make(sheet);
+    const card = all(withHint.__cceSchedule(h)).find((e) => cls(e) === 'cce-map-card');
+    const props2 = {};
+    for (const n of ['--cce-workers', '--cce-detached', '--cce-schedule', '--cce-background']) props2[n] = `"${prop(sheet, n)}"`;
+    const env2 = { window: {}, navigator: {}, console, TextDecoder, Promise: microtask, document: { documentElement: {} },
+      getComputedStyle: () => ({ getPropertyValue: (name) => props2[name] || '' }), atob: (x) => Buffer.from(x, 'base64').toString('binary'),
+      sigValue: () => SID, isOff: () => false, showLabelAt: (el) => shownAt.push(el), hideLabel: () => {} };
+    new vm.Script(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '82-scheduled-tasks.js'), 'utf8')}})()`,
+      { filename: '82-scheduled-tasks.js' }).runInNewContext(env2);
+    const card2 = all(env2.window.__cceSchedule(h)).find((e) => cls(e) === 'cce-map-card');
+    const at = { id: 'card' };
+    if (card2 && card2.props.onMouseEnter) card2.props.onMouseEnter({ currentTarget: at });
+    same([!!(card && card.props.onMouseEnter && card.props.onMouseLeave), shownAt], [true, [at]],
+      'a card\'s hover text is shown through showLabelAt, which keeps the card so the label can be taken down when the map closes');
+  }
+}
+
+/* The hover label this page draws (03-kit.js, 05-page-setup.js), once its element has left the page and no pointer-leave
+   event came for it. */
+console.log('\nhover labels left behind');
+{
+  const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
+  const setup = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '05-page-setup.js'), 'utf8');
+  const block = /  var tips = agentPlusKit\.labels\([\s\S]*?\n  var setLabel = function\(el, text\)\{[\s\S]*?\n  \};/.exec(setup);
+  const body = [];
+  const node = (name) => {
+    const n = { name, style: {}, attrs: {}, on: {}, isConnected: true, parentNode: null, textContent: '' };
+    n.setAttribute = (k, v) => { n.attrs[k] = String(v); };
+    n.getAttribute = (k) => (k in n.attrs ? n.attrs[k] : null);
+    n.addEventListener = (t, fn) => { (n.on[t] = n.on[t] || []).push(fn); };
+    n.fire = (t) => (n.on[t] || []).forEach((fn) => fn({ currentTarget: n }));
+    n.getBoundingClientRect = () => ({ left: 100, top: 300, width: 80, height: 20, bottom: 320 });
+    n.removeChild = (c) => { const i = body.indexOf(c); if (i >= 0) body.splice(i, 1); c.parentNode = null; };
+    return n;
+  };
+  const docBody = node('body');
+  docBody.appendChild = (c) => { body.push(c); c.parentNode = docBody; };
+  const env = { document: { body: docBody, createElement: () => node('box') }, globalThis: { innerWidth: 1200 }, out: {} };
+  let got = null;
+  if (block) try {
+    new vm.Script(`(function(){${KIT}\n${block[0]}\n;out.showAt = showLabelAt; out.show = showLabel; out.follow = labelFollow; out.wire = setLabel;})()`,
+      { filename: 'hover labels' }).runInNewContext(env);
+    const o = env.out, text = () => body.map((b) => b.textContent);
+    const card = node('card');
+    card.setAttribute('aria-label', 'done · 39s ago · 95a6319a');
+    o.showAt(card);
+    o.follow();
+    const kept = text();
+    card.isConnected = false;
+    o.follow();
+    const closed = text();
+    const info = node('info');
+    o.wire(info, 'Session details');
+    info.fire('mouseenter');
+    o.follow();
+    const hovering = text();
+    info.isConnected = false;
+    o.follow();
+    const dropped = text();
+    const again = node('again');
+    o.showAt(again);
+    o.show(node('other'), 'Another control');
+    again.isConnected = false;
+    o.follow();
+    got = [kept, closed, hovering, dropped, text()];
+  } catch (e) { got = `threw: ${e.message}`; }
+  same(got, [['done · 39s ago · 95a6319a'], [], ['Session details'], [], ['Another control']],
+    'a label stays while its element is in the document and is taken down once the element has left it with no leave event, as a map card does when '
+    + 'the map closes, a footer button\'s label too; a label shown since for another control is left alone');
+  const sweep = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '99-sweep.js'), 'utf8');
+  const tickEnd = sweep.indexOf('}, 700);'), tick = tickEnd > 0 ? sweep.slice(sweep.lastIndexOf('setInterval(function(){', tickEnd), tickEnd) : '';
+  same([tick.includes('labelFollow()'), /try \{ labelFollow\(\); \} catch \(e\) \{\}\n    marksFollowSwitches\(\);/.test(sweep)],
+    [true, true], 'the page\'s timer and each sweep look at the label, so it goes without waiting for the page to change');
 }
 
 /* Images in replies, the page side: a data: image drawn at once, a local file asked of the host and drawn from its
