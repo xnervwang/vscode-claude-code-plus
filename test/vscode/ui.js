@@ -169,6 +169,8 @@ const { ASK_FOR_BG_SESSION, BG_SESSION_NAME, BG_SESSION_SCRIPT, ASK_FOR_BG_OUTPU
 const { ECHO_REQUEST, ASK_TO_PAUSE, PAUSE_RUN } = require('./lib/fake-model');
 /* An 8x8 red PNG. */
 const SQUARE_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR42mO4YGCAFTEMLQkA2ntMAZZ5tYQAAAAASUVORK5CYII=';
+/* An 8x8 blue PNG, told apart from the red one by its data: URL. */
+const BLUE_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR42mNQSHiAFTEMLQkAMsZYAbkEGyIAAAAASUVORK5CYII=';
 const tabdot = require('../../src/tabdot');
 
 const { sleep, until } = win;
@@ -3455,14 +3457,53 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const whileCovered = await conv.evaluate(() => document.visibilityState).catch((e) => 'unread: ' + String(e).slice(0, 80));
       await page.locator('.tabs-container .tab').filter({ hasText: tab.label.slice(0, 16) }).first().click();
       const shownAgain = missing && await until(async () => { const r = await lastReply(); return r && r.width === 8 && r; }, 20000, 500);
-      /* The page asks again when its document becomes visible again. A tab behind another editor of the same window may
-         leave the document visible, in which case nothing asks again, and that is recorded rather than failed. */
-      if (whileCovered === 'hidden' || shownAgain) {
-        check(!!covered && !!shownAgain, 'once the file is there and the panel\'s document has been hidden behind another editor, the image is asked for again and drawn when the tab is back in front',
-          { covered, whileCovered, reply: await lastReply() });
-      } else {
-        note(`the panel's document stayed ${JSON.stringify(whileCovered)} while another editor covered its tab, so the image was not asked for again (src/page/94-reply-images.js asks on visibilitychange)`);
-      }
+      /* The panel's document may stay visible behind the other editor; Claude Code's host tells the panel all the same. */
+      check(!!covered && !!shownAgain, 'once the file is there and another editor has covered the tab, the image is asked for again and drawn when the tab is back in front',
+        { covered, whileCovered, reply: await lastReply() });
+
+      /* A host slower than the page's wait between tries. The answers about images are held back in the page until the
+         page has asked a second time; then only the answer to the first try is let through. */
+      const slow = path.join(path.dirname(late), 'slow.png');
+      fs.writeFileSync(slow, Buffer.from(BLUE_PNG, 'base64'));
+      const held = await conv.evaluate(() => {
+        const s = { answers: 0, released: false };
+        let first = null;
+        const hold = (ev) => {
+          const d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
+          if (!m || m.type !== 'cce_image' || ev.cceTestReleased) return;
+          ev.stopImmediatePropagation();
+          s.answers++;
+          if (s.answers === 1) first = d;
+          else if (s.answers === 2) {
+            const again = new MessageEvent('message', { data: first });
+            again.cceTestReleased = true;
+            s.released = true;
+            window.dispatchEvent(again);
+          }
+        };
+        window.addEventListener('message', hold, true);
+        window.__cceTestSlowImages = { state: s, off: () => window.removeEventListener('message', hold, true) };
+        return true;
+      }).catch((e) => String(e).slice(0, 120));
+      const slowFrom = model.seen.length;
+      await conv.locator('[contenteditable][role="textbox"]').first().click();
+      await page.keyboard.type(`Please show me the picture at ${slow.replace(/\\/g, '/')}`);
+      await page.keyboard.press('Enter');
+      const slowAsked = await until(() => model.seen.slice(slowFrom).find((x) => x.picture), 30000, 300);
+      const slowDrawn = slowAsked && await until(() => conv.evaluate((src) => {
+        const m = [...document.querySelectorAll('[data-testid="assistant-message"]')].pop();
+        const img = m && [...m.querySelectorAll('img')].find((x) => x.getAttribute('src') === src);
+        return img && img.complete && img.naturalWidth === 8;
+      }, 'data:image/png;base64,' + BLUE_PNG).catch(() => false), 20000, 500);
+      const slowState = await conv.evaluate(() => {
+        const t = window.__cceTestSlowImages;
+        if (!t) return null;
+        t.off();
+        delete window.__cceTestSlowImages;
+        return { answers: t.state.answers, released: t.state.released };
+      }).catch(() => null);
+      check(held === true && !!slowDrawn && !!slowState && slowState.released,
+        'an answer from the host to a first try that comes after the page has asked again still draws the image', { held, slowAsked: !!slowAsked, slowState, reply: await lastReply() });
     });
 
     /* CronCreate keeps a durable scheduled prompt in a file in the project's own folder. The Agents button counts it
