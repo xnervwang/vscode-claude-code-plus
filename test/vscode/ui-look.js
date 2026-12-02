@@ -2951,12 +2951,12 @@ const STEPS = [
     },
   },
   {
-    name: 'live-work-map', only: ['linux'], features: ['agent-map', 'dot-background'],
+    name: 'live-work-map', only: ['linux'], features: ['agent-map', 'dot-background', 'map-stop'],
     expect: 'The agent map, opened from that button. At the top THIS CONVERSATION and the conversation\'s own card (its title, '
       + 'with the tokens in context), which starts with a green ring. After it BACKGROUND TASKS 1, the '
       + 'command\'s card (sleep 40) with a filled dot in the same green as the ring, and a section headed "claude -p SESSIONS" with a '
-      + 'count badge 1: a card with a green dot, release-notes-worker, and its process id, start and running time. No card lists '
-      + 'a detached command or the shell that started the worker.',
+      + 'count badge 1: a card with a green dot, release-notes-worker, and its process id, start and running time, with a small '
+      + 'outlined Stop button right below the card. No card lists a detached command or the shell that started the worker.',
     unchanged: 'The conversation behind the map is as before.',
     act: async (d) => {
       const frame = await live(d);
@@ -3036,11 +3036,11 @@ const STEPS = [
     },
   },
   {
-    name: 'live-bg-map', features: ['background-sessions', 'agent-map'],
+    name: 'live-bg-map', features: ['background-sessions', 'agent-map', 'map-stop'],
     expect: 'Clicking that button opens the agent map. A section headed "claude --bg SESSIONS" ("claude --bg" in a code font) '
       + 'with a count badge 1 holds one card: a green dot, nightly-report, and under it "running", for how long and its '
-      + 'eight-digit job id. The conversation\'s own card, first under THIS CONVERSATION, starts with a green ring, '
-      + 'not a filled dot. Nothing in the map overlaps.',
+      + 'eight-digit job id; right below the card a small outlined button reading "Stop". The conversation\'s own card, first '
+      + 'under THIS CONVERSATION, starts with a green ring, not a filled dot. Nothing in the map overlaps.',
     unchanged: 'The conversation behind the map is as before.',
     act: async (d) => {
       const frame = await live(d);
@@ -3114,6 +3114,82 @@ const STEPS = [
       return { x, y, width: Math.min(ed.x + ed.width, was.x + was.width + 240) - x, height: Math.min(ed.y + ed.height, was.y + was.height + 40) - y };
     },
     undo: async (d) => { await d.page.keyboard.press('Escape'); await setting(d, 'claudeCodePlus.show.backgroundSessions', undefined); await d.sleep(1500); },
+  },
+  /* The agent map's Stop on a claude --bg session: another session in the same conversation, its card with Stop below it,
+     and the card once Stop has been clicked. The host runs `claude stop` with Claude Code's own binary, which for the
+     click is put behind a script that hands `stop` to the stand-in (BG_SESSION_SCRIPT), as in ui.js; native Windows
+     has no such script in place of claude.exe. */
+  {
+    name: 'live-bg-stop', only: ['linux', 'darwin'], features: ['map-stop', 'background-sessions', 'agent-map'],
+    expect: 'The agent map once the conversation has started another claude --bg session. Under "claude --bg SESSIONS" with a '
+      + 'count badge 2, the first card is the new nightly-report, with a filled green dot and "running" at the start of its '
+      + 'second line, and right below that card, at its left edge, a small button reading "Stop": thin outline, no fill, the '
+      + 'same size and font as the claude attach and claude logs buttons. The second card, the nightly-report that finished '
+      + 'earlier, has a grey dot and no Stop button. Nothing overlaps.',
+    unchanged: 'The conversation behind the map has one more exchange at its end.',
+    act: async (d) => {
+      const frame = await live(d);
+      const bin = path.join(d.profile.home, 'fake-bg');
+      fs.mkdirSync(bin, { recursive: true });
+      fs.writeFileSync(path.join(bin, 'claude'), fakeModel.BG_SESSION_SCRIPT(1800), { mode: 0o755 });
+      const jobs = () => { try { return fs.readdirSync(path.join(d.profile.home, '.claude', 'jobs')).filter((n) => /^[0-9a-f]{8}$/.test(n)); } catch (_) { return []; } };
+      const had = jobs();
+      await runAsked(d, frame, `Please ${fakeModel.ASK_FOR_BG_SESSION}.`, '--bg');
+      const job = await d.until(() => jobs().find((j) => !had.includes(j)), 30000, 500);
+      if (!job) throw new Error('the claude --bg session did not start within 30 s');
+      d.stopJob = job;
+      if (!await d.until(async () => { const b = await agentsButton(frame); return b && b.dot === 'running' && /\b1 bg\b/.test(b.label); }, 40000, 500)) {
+        throw new Error(`the agents button did not count the session within 40 s: ${JSON.stringify(await agentsButton(frame))}`);
+      }
+      await frame.locator('button[data-agents-dot]').first().click({ timeout: 5000 });
+      if (!await d.until(() => frame.locator(`[data-cce-map-stop="${job}"]`).first().isVisible().catch(() => false), 10000, 500)) throw new Error('the map shows no Stop below the new session');
+      await d.sleep(1200);
+      await d.away();
+      return d.editor();
+    },
+  },
+  {
+    name: 'live-bg-stopped', only: ['linux', 'darwin'], features: ['map-stop', 'background-sessions'],
+    expect: 'The same map a few seconds after a click on that Stop button: the new nightly-report card now starts with a red '
+      + 'dot, its second line starts with "stopped", and there is no Stop button below it or anywhere else in the map. The '
+      + 'finished card is as before. No notification or error appears.',
+    unchanged: 'The conversation behind the map is as before.',
+    act: async (d) => {
+      const frame = d.liveFrame || await live(d);
+      const job = d.stopJob;
+      if (!job) throw new Error('no claude --bg session was started for this step (it follows live-bg-stop)');
+      const button = frame.locator(`[data-cce-map-act="stop"][data-cce-map-stop="${job}"]`).first();
+      if (!await button.isVisible().catch(() => false)) {
+        await frame.locator('button[data-agents-dot]').first().click({ timeout: 5000 });
+        if (!await d.until(() => button.isVisible().catch(() => false), 10000, 500)) throw new Error('the map shows no Stop below the session');
+      }
+      const cli = claudeCli(d), real = cli + '.real', standIn = path.join(d.profile.home, 'fake-bg', 'claude');
+      const stops = path.join(d.profile.home, 'fake-bg', 'stops.log');
+      const asked = () => { try { return fs.readFileSync(stops, 'utf8').includes(`stop ${job}\n`); } catch (_) { return false; } };
+      /* The binary is in the cache this run shares with later ones: a run stopped while the script stood in for it left
+         the binary beside the script, and it is put back first rather than renamed over. */
+      if (fs.existsSync(real)) fs.renameSync(real, cli);
+      fs.renameSync(cli, real);
+      try {
+        fs.writeFileSync(cli, `#!/bin/sh\nif [ "$1" = stop ]; then exec ${JSON.stringify(process.execPath)} ${JSON.stringify(standIn)} "$@"; fi\nexec ${JSON.stringify(real)} "$@"\n`, { mode: 0o755 });
+        d.stopFrom = d.model.seen.length;
+        await button.click({ timeout: 5000 });
+        if (!await d.until(asked, 40000, 300)) throw new Error(`Claude Code's binary was not asked to stop ${job} within 40 s`);
+      } finally { fs.renameSync(real, cli); }
+      const shown = await d.until(async () => (await frame.locator(`[data-cce-map-stop="${job}"]`).count()) === 0
+        && frame.evaluate(() => [...document.querySelectorAll('[data-cce-map-section="background"] .cce-map-meta')].some((m) => /^stopped\b/.test(m.textContent))), 20000, 500);
+      if (!shown) throw new Error('the map did not show the session as stopped within 20 s');
+      await d.sleep(1200);
+      await d.away();
+      return d.editor();
+    },
+    /* The conversation is told the session ended, and answers; the steps after find it idle. */
+    undo: async (d) => {
+      await d.page.keyboard.press('Escape');
+      await d.until(() => d.model.seen.slice(d.stopFrom || 0).some((x) => /news of a `claude --bg` session/.test(x.ask || '')), 90000, 1000);
+      await d.until(() => liveOf(d, d.threads[0].id).some((r) => r.status === 'idle'), 30000, 500);
+      await d.sleep(1500);
+    },
   },
 
   /* This extension's commands. */
@@ -3557,11 +3633,12 @@ const STEPS = [
     undo: closeMap,
   },
   {
-    name: 'map-worker', only: ['linux'], features: ['agent-map'],
+    name: 'map-worker', only: ['linux'], features: ['agent-map', 'map-stop'],
     expect: 'With a claude -p worker also started, the map has another thin line after BACKGROUND TASKS and '
       + 'a heading reading "claude -p SESSIONS", with "claude -p" in lower case in a code font, and a count '
       + 'badge "1". Its card: a green dot, release-notes-worker on one line, and on a second its process id, when it started '
-      + 'and how long it has run. No card shows the shell that started the worker.',
+      + 'and how long it has run; right below the card, at its left edge, a small outlined button reading "Stop". No card shows '
+      + 'the shell that started the worker.',
     unchanged: 'Behind the map, the conversation ends with one more exchange than in the step before.',
     act: async (d) => {
       const frame = await thread(d, mapThread(d));
@@ -3575,12 +3652,12 @@ const STEPS = [
     undo: closeMap,
   },
   {
-    name: 'map-bg', features: ['agent-map', 'background-sessions'],
+    name: 'map-bg', features: ['agent-map', 'background-sessions', 'map-stop'],
     expect: 'After the conversation has started two claude --bg sessions, the first already finished, the map has a section '
       + 'headed "claude --bg SESSIONS" ("claude --bg" in a code font), count badge "2", with two nightly-report cards: the '
-      + 'running one with a filled green dot and "running", how long and an eight-digit job id on its second line; the '
-      + 'finished one with a grey dot and "done", when it finished and its job id. Each card has a small arrow at the end of '
-      + 'its title line, pointing right.',
+      + 'running one with a filled green dot and "running", how long and an eight-digit job id on its second line, and a small '
+      + 'outlined Stop button right below it; the finished one with a grey dot and "done", when it finished and its job id, and '
+      + 'no Stop button. Each card has a small arrow at the end of its title line, pointing right.',
     unchanged: 'The conversation behind the map has three more replies than before. One follows each of your two messages '
       + 'asking for a claude --bg session. The other reply answers the notice Claude Code Plus sends to the conversation when the '
       + 'first claude --bg session finishes. That reply may appear between the other two replies or after both, with no message '
@@ -3664,11 +3741,12 @@ const STEPS = [
     undo: closeMap,
   },
   {
-    name: 'map-busy', features: ['agent-map', 'background-sessions'],
+    name: 'map-busy', features: ['agent-map', 'background-sessions', 'map-stop'],
     expect: 'The agent map of the first conversation once it has also started a helper: everything at once. From the top: '
       + 'THIS CONVERSATION and its card; then these sections, each with a thin line above it and a count badge: SUBAGENTS 1, BACKGROUND '
       + 'TASKS 1, ' + (LINUX ? 'DETACHED COMMANDS 1, ' : '') + 'SCHEDULED PROMPTS 2, ' + (LINUX ? 'claude -p SESSIONS 1, ' : '')
-      + 'claude --bg SESSIONS 2. Every card has a dot, a title on one line and a second, dimmer line. The headings are '
+      + 'claude --bg SESSIONS 2. Every card has a dot, a title on one line and a second, dimmer line; the ' + (LINUX ? 'worker\'s card and the ' : '')
+      + 'running claude --bg session\'s card each have a small outlined Stop button right below them, where they are in view. The headings are '
       + 'smaller than the card text, bold and in capitals. Nothing overlaps, nothing is cut off at the right edge. The map is '
       + 'taller than the editor and scrolls: shown from its top, its last section\'s cards may lie below the bottom edge, which '
       + 'the next step scrolls to.',

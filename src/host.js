@@ -112,7 +112,8 @@ const EDITS = [
    * for extension.js), a request for a plan summary and a click on a plan bar (src/page/96-plan-bar.js, for
    * src/plan-bar.js), a reply's figures to keep and a request for those kept for a conversation
    * (src/page/77-kept-figures.js, for src/reply-figures.js), a request for the model kept for a conversation and a
-   * model to keep for it (src/page/96-model-memory.js, for src/model-memory.js), and the state a panel reports for its
+   * model to keep for it (src/page/96-model-memory.js, for src/model-memory.js), a click on Stop in the agent map with
+   * what it stops (src/page/82-scheduled-tasks.js, for src/map-stop.js), and the state a panel reports for its
    * conversation: whether
    * a turn runs, and what the conversation waits for (src/webview.js, for src/activity.js and src/waiting-for.js).
    *
@@ -156,6 +157,9 @@ const EDITS = [
       + `globalThis.__cceFiguresKeepHook&&globalThis.__cceFiguresKeepHook(${msg}.sessionId,${msg}.replies)}`
       + `else if(${msg}&&${msg}.type==="cce_figures_ask"&&typeof ${msg}.sessionId==="string"){`
       + `globalThis.__cceFiguresAskHook&&globalThis.__cceFiguresAskHook(${msg}.sessionId)}`
+      + `else if(${msg}&&${msg}.type==="cce_map_stop"&&typeof ${msg}.sessionId==="string"){globalThis.__cceMapStopHook&&globalThis.__cceMapStopHook(`
+      + `${msg}.sessionId,{kind:${msg}.kind==="worker"||${msg}.kind==="background"?${msg}.kind:"",id:typeof ${msg}.id==="string"?${msg}.id.slice(0,64):"",`
+      + `pid:Number.isSafeInteger(${msg}.pid)?${msg}.pid:0})}`
       + `else if(${msg}&&${msg}.type==="cce_alive"){globalThis.__cceAliveHook&&globalThis.__cceAliveHook()}`
       + `else if(${msg}&&${msg}.type==="request"&&${msg}.request&&${msg}.request.type==="update_session_state"`
       + `&&typeof ${msg}.request.sessionId==="string"){globalThis.__cceTurnHook&&globalThis.__cceTurnHook(${msg}.request.sessionId,`

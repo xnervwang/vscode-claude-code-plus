@@ -20179,6 +20179,296 @@ const repo = path.join(__dirname, '..');
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
 
+  /* The agent map's Stop (src/map-stop.js): a claude --bg session listed for the conversation and still running is
+     stopped with `claude stop <job>` run with Claude Code's own binary; a claude -p worker listed for it is sent SIGTERM
+     once its session record, read again, still names it and its process has the start that record gives, to its process
+     group when it leads one. Most cases read a made-up /proc and session records and record what would be run and
+     signalled; the last ones stop real processes. Then the host's message, extension.js, and the page's button. */
+  console.log('\nthe agent map\'s Stop');
+  {
+    const { createMapStop, statOf, stopConfirmed, runFile, readRecord } = require('../src/map-stop');
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-mapstop-')));
+    try {
+      const T = 'abcdef01-0000-4000-8000-0000000000a1', OTHER = 'abcdef01-0000-4000-8000-0000000000a2';
+      const w = (n) => `c0ffee00-0000-4000-8000-0000000000${n}`;
+      const SELF = 900, PARENT = 800, BIN = '/opt/ext/resources/native-binary/claude';
+      const proc = path.join(dir, 'proc');
+      /* A stat line with the fields src/map-stop.js reads: the parent, the process group and the start time. */
+      const writeProc = (at, pid, { ppid = 1, pgrp = pid, start = '1000' } = {}) => {
+        fs.mkdirSync(path.join(at, String(pid)), { recursive: true });
+        fs.writeFileSync(path.join(at, String(pid), 'stat'), `${pid} (some prog) S ${ppid} ${pgrp} ${pgrp} 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 ${start} 1000 10 0\n`);
+      };
+      writeProc(proc, PARENT, { pgrp: 700 });
+      writeProc(proc, SELF, { ppid: PARENT, pgrp: 700 });
+      writeProc(proc, 700, { pgrp: 700, start: '700' });
+      writeProc(proc, 4100, { start: '41000' });
+      writeProc(proc, 50, { pgrp: 11, start: '500' });
+      writeProc(proc, 4300, { start: '43001' });
+      writeProc(proc, 4400, { start: '44000' });
+      const rec = (pid, id, more = {}) => Object.assign({ pid, sessionId: id, kind: 'interactive', entrypoint: 'sdk-cli', status: 'busy', procStart: String((statOf(pid, proc) || {}).start || '') }, more);
+      const records = {
+        4100: rec(4100, w(10)), 50: rec(50, w(11)), 4300: rec(4300, w(12), { procStart: '43000' }), 4400: rec(4400, w(13), { procStart: undefined }),
+        [SELF]: rec(SELF, w(14)), [PARENT]: rec(PARENT, w(15)), 700: rec(700, w(16)),
+      };
+      const sessions = [{ session: T, id: 'abcd1234', state: 'working' }, { session: T, id: 'beef0001', state: 'blocked' },
+        { session: T, id: 'd0e00001', state: 'done' }, { session: T, id: 'deadbeef', state: 'stopped' }, { session: OTHER, id: 'cafe0001', state: 'working' }];
+      const workers = [[4100, 10], [50, 11], [4300, 12], [4400, 13], [SELF, 14], [PARENT, 15], [700, 16]].map(([pid, n]) => ({ session: T, id: w(n), pid }))
+        .concat([{ session: OTHER, id: w(20), pid: 4100 }]);
+      /* One stopper per case, recording what it ran, signalled, logged and refreshed. `refuse` lists the signal targets
+         process.kill throws for, as { [target]: code }. */
+      const make = ({ list = () => sessions, crew = () => workers, answer = () => ({ code: 0, stdout: '', stderr: '' }), refuse = {}, at = proc,
+        bin = BIN, recs = records, platform = 'linux', startOf = () => null } = {}) => {
+        const r = { ran: [], killed: [], logged: [], refreshed: 0 };
+        r.stopper = createMapStop({ sessions: list, workers: crew, bin: () => bin, proc: at, self: SELF, platform, startOf,
+          record: (pid) => (recs[pid] ? Object.assign({}, recs[pid]) : null), log: (l) => r.logged.push(l), refresh: () => { r.refreshed++; },
+          run: async (file, args) => { r.ran.push([file, args]); return answer(file, args); },
+          kill: (pid, signal) => { r.killed.push([pid, signal]); if (refuse[pid]) throw Object.assign(new Error(`kill ${refuse[pid]}`), { code: refuse[pid] }); } });
+        return r;
+      };
+      const stop = async (ask, opts, thread = T) => { const r = make(opts); r.outcome = await r.stopper.stop(thread, ask); return r; };
+      const said = (r, re) => re.test(r.logged.join('\n'));
+
+      /* ── claude --bg ── */
+      {
+        const yes = (file, args) => ({ code: 0, stdout: `stopped ${args[1]}\n`, stderr: '' });
+        const r = await stop({ kind: 'background', id: 'abcd1234' }, { answer: yes });
+        const blocked = await stop({ kind: 'background', id: 'beef0001' }, { answer: yes });
+        const upper = await stop({ kind: 'background', id: 'abcd1234' }, { answer: yes }, T.toUpperCase());
+        eq([r.outcome, r.ran, r.killed, r.refreshed, blocked.outcome, blocked.ran, upper.outcome],
+          ['stopped', [[BIN, ['stop', 'abcd1234']]], [], 1, 'stopped', [[BIN, ['stop', 'beef0001']]], 'stopped'],
+          'a claude --bg session of the conversation that runs or waits is stopped with claude stop and its job id, run with Claude Code\'s own binary; nothing is killed, and the map is drawn again');
+      }
+      {
+        const chat = 'I can help with that. Which session would you like me to stop? Please share more details about abcd1234.\n';
+        const answers = [{ code: 0, stdout: chat, stderr: '' }, { code: 0, stdout: 'stopped abcd1234\nand something else\n', stderr: '' },
+          { code: 1, stdout: '', stderr: "No session matching 'abcd1234'. Run 'claude agents' to list running sessions.\n" }, { code: 0, stdout: 'stopped beef0001\n', stderr: '' },
+          { code: null, stdout: '', stderr: 'no answer within 30 s' }];
+        const got = [];
+        for (const a of answers) got.push(await stop({ kind: 'background', id: 'abcd1234' }, { answer: () => a }));
+        eq([got.map((x) => x.outcome), got.map((x) => x.killed.length + x.ran.length + x.refreshed), said(got[0], /did not say it stopped the session \(exit 0\): I can help/),
+          said(got[2], /exit 1\): No session matching 'abcd1234'/)],
+        [['failed', 'failed', 'failed', 'failed', 'failed'], [2, 2, 2, 2, 2], true, true],
+        'an answer that is not the one line "stopped <job>" with a zero exit is not taken as stopped: a conversation, more than one line, an error, another job, '
+          + 'no answer in time; nothing is killed instead, the map is drawn again, and the log has the first line of the answer');
+      }
+      {
+        const done = await stop({ kind: 'background', id: 'd0e00001' });
+        const ended = await stop({ kind: 'background', id: 'deadbeef' });
+        const theirs = await stop({ kind: 'background', id: 'cafe0001' });
+        const unknown = await stop({ kind: 'background', id: 'aaaa0000' });
+        const unread = await stop({ kind: 'background', id: 'abcd1234' }, { list: () => { throw new Error('no plan folder'); } });
+        const odd = await stop({ kind: 'background', id: '../abcd12' });
+        const nobin = await stop({ kind: 'background', id: 'abcd1234' }, { bin: '' });
+        eq([done, ended, theirs, unknown, unread, odd, nobin].map((x) => [x.outcome, x.ran.length, x.refreshed]),
+          [['gone', 0, 1], ['gone', 0, 1], ['gone', 0, 1], ['gone', 0, 1], ['gone', 0, 1], ['refused', 0, 1], ['failed', 0, 1]],
+          'nothing is run for a session that has finished or was stopped, one listed only for another conversation or not at all, when the list cannot be read, '
+            + 'for a job id that is not eight hex digits, or when Claude Code\'s binary is not found');
+        eq([said(done, /has already ended \(done\)/), said(nobin, /command line was not found; claude --bg session abcd1234 is still running \(claude stop abcd1234 stops it\)/)],
+          [true, true], 'and the log says why, with the command that would stop it');
+      }
+
+      /* ── claude -p ── */
+      {
+        const lead = await stop({ kind: 'worker', id: w(10), pid: 4100 });
+        const fallback = await stop({ kind: 'worker', id: w(10), pid: 4100 }, { refuse: { [-4100]: 'EPERM' } });
+        const alone = await stop({ kind: 'worker', id: w(11), pid: 50 });
+        const ownGroup = await stop({ kind: 'worker', id: w(16), pid: 700 });
+        const upper = await stop({ kind: 'worker', id: w(11).toUpperCase(), pid: 50 });
+        eq([[lead.outcome, lead.killed, lead.ran], [fallback.outcome, fallback.killed], [alone.outcome, alone.killed], [ownGroup.outcome, ownGroup.killed], upper.outcome],
+          [['stopped', [[-4100, 'SIGTERM']], []], ['stopped', [[-4100, 'SIGTERM'], [4100, 'SIGTERM']]], ['stopped', [[50, 'SIGTERM']]], ['stopped', [[700, 'SIGTERM']]], 'stopped'],
+          'a claude -p worker that leads its process group is sent SIGTERM to the group, and to itself alone when that fails or when it is in another\'s group; '
+            + 'the leader of this window\'s own group is signalled alone; nothing is run');
+        const stuck = await stop({ kind: 'worker', id: w(11), pid: 50 }, { refuse: { 50: 'EPERM' } });
+        eq([stuck.outcome, said(stuck, /could not stop pid 50: EPERM/), stuck.refreshed], ['failed', true, 1], 'a signal refused is logged rather than thrown, and the map is drawn again');
+      }
+      {
+        const cases = [
+          [{ kind: 'worker', id: w(12), pid: 4300 }, {}],
+          [{ kind: 'worker', id: w(10), pid: 4101 }, {}],
+          [{ kind: 'worker', id: w(11), pid: 4100 }, {}],
+          [{ kind: 'worker', id: w(20), pid: 4100 }, { crew: () => workers.filter((x) => x.session === OTHER) }],
+          [{ kind: 'worker', id: w(10), pid: 4100 }, { crew: () => { throw new Error('no scan'); } }],
+          [{ kind: 'worker', id: w(10), pid: 4100 }, { recs: {} }],
+          [{ kind: 'worker', id: w(10), pid: 4100 }, { recs: { 4100: rec(4100, w(11)) } }],
+          [{ kind: 'worker', id: w(10), pid: 4100 }, { recs: { 4100: rec(4100, w(10), { entrypoint: 'cli' }) } }],
+          [{ kind: 'worker', id: w(10), pid: 4100 }, { recs: { 4100: rec(4100, w(10), { kind: 'bg' }) } }],
+        ];
+        const got = [];
+        for (const [ask, opts] of cases) got.push(await stop(ask, opts));
+        eq(got.map((x) => [x.outcome, x.killed.length, x.ran.length, x.refreshed]), cases.map(() => ['gone', 0, 0, 1]),
+          'nothing is signalled for a worker whose pid is now held by a process that started at another time, a pid or session not listed for this conversation, '
+            + 'one listed only for another, when the list cannot be read, or when the pid\'s session record is gone, names another session or is not a claude -p worker\'s');
+        const noStart = await stop({ kind: 'worker', id: w(13), pid: 4400 });
+        const windows = await stop({ kind: 'worker', id: w(10), pid: 4100 }, { platform: 'win32', at: path.join(dir, 'none') });
+        eq([noStart.outcome, noStart.killed, windows.outcome, windows.killed, said(noStart, /cannot be told from a later one with its pid here/)], ['refused', [], 'refused', [], true],
+          'nor for one whose record gives no start, nor on Windows, where the start of a process cannot be read');
+      }
+      {
+        const self = await stop({ kind: 'worker', id: w(14), pid: SELF });
+        const parent = await stop({ kind: 'worker', id: w(15), pid: PARENT });
+        const bad = [];
+        for (const ask of [{ kind: 'worker', id: w(10), pid: 0 }, { kind: 'worker', id: w(10), pid: 1 }, { kind: 'worker', id: w(10), pid: -4100 },
+          { kind: 'worker', id: w(10), pid: '4100' }, { kind: 'worker', id: 'abcd1234', pid: 4100 }, { kind: 'command', id: w(10), pid: 4100 }, null]) bad.push(await stop(ask));
+        const nowhere = await stop({ kind: 'worker', id: w(10), pid: 4100 }, {}, 'not a conversation');
+        eq([self.outcome, parent.outcome, self.killed, parent.killed, bad.map((x) => [x.outcome, x.killed.length, x.ran.length]), nowhere.outcome],
+          ['refused', 'refused', [], [], bad.map(() => ['refused', 0, 0]), 'refused'],
+          'this window\'s own process and its parents are never signalled, nor a pid of 0 or 1, a negative one or one that is not a number, '
+            + 'a worker id that is not a session id, anything but a session or a worker, or anything when the conversation is not named');
+      }
+      {
+        /* Without /proc, as on macOS: the parent and group from ps, and the start as Claude Code records it there. */
+        const bare = path.join(dir, 'no-proc');
+        const LSTART = 'Tue Dec  1 20:45:32 2026';
+        const recs = { 4100: rec(4100, w(10), { procStart: LSTART }) };
+        const ps = (file, args) => (file === '/bin/ps' ? { code: 0, stdout: args[3] === '4100' ? ' 1 4100\n' : args[3] === String(SELF) ? ' 1 700\n' : '', stderr: '' } : { code: 1 });
+        const mac = await stop({ kind: 'worker', id: w(10), pid: 4100 }, { at: bare, platform: 'darwin', recs, answer: ps, startOf: (pid) => (pid === 4100 ? LSTART : 'other') });
+        const later = await stop({ kind: 'worker', id: w(10), pid: 4100 }, { at: bare, platform: 'darwin', recs, answer: ps, startOf: () => 'Tue Dec  1 21:00:00 2026' });
+        eq([mac.outcome, mac.killed, mac.ran[0], later.outcome, later.killed], ['stopped', [[-4100, 'SIGTERM']], ['/bin/ps', ['-o', 'ppid=,pgid=', '-p', '4100']], 'gone', []],
+          'without /proc the process group comes from ps and the start from ps\'s lstart, the form Claude Code records there');
+      }
+
+      /* ── the pieces ── */
+      eq([stopConfirmed({ code: 0, stdout: 'stopped abcd1234\n' }, 'abcd1234'), stopConfirmed({ code: 0, stdout: 'removed abcd1234' }, 'abcd1234'),
+        stopConfirmed({ code: 1, stdout: 'stopped abcd1234\n' }, 'abcd1234'), stopConfirmed({ code: 0, stdout: 'Stopped abcd1234' }, 'abcd1234'), stopConfirmed(null, 'abcd1234')],
+      [true, true, false, false, false], 'only a zero exit with the one line stopped or removed and the job id counts as stopped');
+      {
+        const sdir = path.join(dir, 'sessions');
+        fs.mkdirSync(sdir, { recursive: true });
+        fs.writeFileSync(path.join(sdir, '4100.json'), JSON.stringify(records[4100]));
+        fs.writeFileSync(path.join(sdir, '4101.json'), '{"pid":');
+        eq([readRecord(4100, sdir).sessionId, readRecord(4101, sdir), readRecord(4102, sdir), statOf(4100, proc), statOf(4999, proc)],
+          [w(10), null, null, { ppid: 1, pgrp: 4100, start: '41000' }, null], 'a session record is read as it is now, and none for a file half written or missing; likewise a stat file');
+      }
+
+      /* ── real processes ── */
+      if (statOf(process.pid)) {
+        /* A worker leading its own group, as setsid makes one, with a child in the group: both hold the write end of the
+           pipe the test reads, which ends only once both have exited. Its session record is written as Claude Code writes one. */
+        const script = 'const c = require("child_process").spawn(process.execPath, ["-e", "setInterval(() => {}, 1e6)"], { stdio: ["ignore", "inherit", "ignore"] });'
+          + 'process.stdout.write(c.pid + "\\n"); setInterval(() => {}, 1e6);';
+        const lead = cp.spawn(process.execPath, ['-e', script], { detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
+        let out = '';
+        const ended = new Promise((resolve) => lead.stdout.on('end', resolve));
+        const exited = new Promise((resolve) => lead.on('exit', (code, signal) => resolve(signal)));
+        await new Promise((resolve) => lead.stdout.on('data', (b) => { out += b; if (out.includes('\n')) resolve(); }));
+        const child = Number(out.trim());
+        const st = statOf(lead.pid);
+        const sdir = path.join(dir, 'real-sessions');
+        fs.mkdirSync(sdir, { recursive: true });
+        fs.writeFileSync(path.join(sdir, `${lead.pid}.json`), JSON.stringify({ pid: lead.pid, sessionId: w(30), kind: 'interactive', entrypoint: 'sdk-cli', procStart: st.start }));
+        const logged = [];
+        const stopper = createMapStop({ workers: () => [{ session: T, id: w(30), pid: lead.pid }], record: (pid) => readRecord(pid, sdir), log: (l) => logged.push(l) });
+        const before = [st.pgrp === lead.pid, (statOf(child) || {}).pgrp === lead.pid];
+        let guard;
+        const outcome = await stopper.stop(T, { kind: 'worker', id: w(30), pid: lead.pid });
+        const done = await Promise.race([Promise.all([exited, ended]).then(([signal]) => signal),
+          new Promise((resolve) => { guard = setTimeout(() => resolve('still running after 20 s'), 20000); })]);
+        clearTimeout(guard);
+        if (done !== 'SIGTERM') { try { process.kill(-lead.pid, 'SIGKILL'); } catch (_) { /* gone */ } }
+        eq([before, outcome, done, logged], [[true, true], 'stopped', 'SIGTERM', [`agent map: sent SIGTERM to process group ${lead.pid}, of claude -p worker c0ffee00`]],
+          'a real worker leading its group is stopped with SIGTERM, and the child in its group with it');
+      } else note('the agent map\'s Stop of a real process is checked where there is /proc');
+      if (process.platform !== 'win32') {
+        /* A stand-in for Claude Code's binary answering as `claude stop` does, and a launcher that reads the words as a prompt. */
+        const real = path.join(dir, 'real', 'claude'), launcher = path.join(dir, 'other', 'claude');
+        for (const f of [real, launcher]) fs.mkdirSync(path.dirname(f), { recursive: true });
+        fs.writeFileSync(real, '#!/bin/sh\n[ "$1" = stop ] && [ "$#" = 2 ] && { echo "stopped $2"; exit 0; }\necho "unexpected: $*" >&2\nexit 2\n', { mode: 0o755 });
+        fs.writeFileSync(launcher, '#!/bin/sh\necho "Sure, I can help you stop $2."\necho "What would you like to do next?"\n', { mode: 0o755 });
+        const logged = [];
+        const withBin = (file) => createMapStop({ sessions: () => sessions, bin: () => file, log: (l) => logged.push(l), kill: () => { throw new Error('nothing may be killed here'); } });
+        const outcomes = [await withBin(real).stop(T, { kind: 'background', id: 'abcd1234' }), await withBin(launcher).stop(T, { kind: 'background', id: 'beef0001' })];
+        eq([outcomes, logged[0], /did not say it stopped the session \(exit 0\): Sure, I can help you stop beef0001\.$/.test(logged[1] || '')],
+          [['stopped', 'failed'], 'agent map: stopped claude --bg session abcd1234', true],
+          'run for real, the one-line answer counts as stopped and a launcher\'s chat does not');
+        const late = await runFile(process.execPath, ['-e', 'setInterval(() => {}, 1e6)'], { timeoutMs: 300 });
+        const missing = await runFile(path.join(dir, 'nothing-here'), ['stop', 'abcd1234']);
+        eq([late.code, /no answer within 0.3 s/.test(late.stderr), missing.code, !!missing.stderr], [null, true, null, true],
+          'a program that does not answer in time is stopped and one that cannot start says why, neither with an exit code');
+      }
+
+      /* ── the host's message and extension.js ── */
+      {
+        const edit = require('../src/host').EDITS.find((e) => e.name === 'panel messages');
+        const r = require('../src/edits').applyEdits('function eT($,J){let Q=`Received message from webview: ${bl0(J)}`;$.info(Q)}', [edit]);
+        const got = [];
+        const henv = { bl0: (m) => JSON.stringify(m), __cceMapStopHook: (sid, ask) => got.push([sid, ask]) };
+        henv.globalThis = henv;
+        vm.createContext(henv);
+        if (!r.error) {
+          vm.runInContext(r.out + ';eT({info(){}},{type:"cce_map_stop",sessionId:"s1",kind:"background",id:"abcd1234"});'
+            + 'eT({info(){}},{type:"cce_map_stop",sessionId:"s1",kind:"worker",id:"w",pid:4100});'
+            + 'eT({info(){}},{type:"cce_map_stop",sessionId:"s1",kind:"command",id:7,pid:"4100"});'
+            + `eT({info(){}},{type:"cce_map_stop",sessionId:"s1",kind:"worker",id:"${'x'.repeat(100)}",pid:4.5});`
+            + 'eT({info(){}},{type:"cce_map_stop",kind:"background",id:"abcd1234"});', henv);
+        }
+        eq([r.error || '', got], ['', [['s1', { kind: 'background', id: 'abcd1234', pid: 0 }], ['s1', { kind: 'worker', id: 'w', pid: 4100 }],
+          ['s1', { kind: '', id: '', pid: 0 }], ['s1', { kind: 'worker', id: 'x'.repeat(64), pid: 0 }]]],
+        'in the patched host a click on Stop reaches __cceMapStopHook with the conversation, the kind of work, its id and pid, anything else of the page\'s passed on as nothing, and one naming no conversation does not');
+        const ext = fs.readFileSync(path.join(repo, 'extension.js'), 'utf8');
+        eq([/createMapStop\(\{ sessions: \(\) => background\.collect\(\), workers: \(\) => background\.workersNow\(\) \|\| \[\],\s*bin: \(\) => pluginInstall\.findClaude\(claudeFolders\(\)\)/.test(ext),
+          /globalThis\.__cceMapStopHook = \(sessionId, ask\) => \{\s*if \(removed\(\) \|\| !enabled\(\) \|\| switchedOff\(\)\.includes\('backgroundSessions'\)\) return;\s*mapStop\.stop\(sessionId, ask\)/.test(ext),
+          /refresh: \(\) => \{\s*writeLiveNow\(\);[\s\S]{0,200}readBgWorking\(\)/.test(ext)],
+        [true, true, true], 'the extension stops what the map lists, by the lists it is drawn from and with the binary it runs claude agents with, and draws the map again after');
+      }
+
+      /* ── the page ── */
+      {
+        const prop = (css, name) => (css.match(new RegExp(`${name}:"([A-Za-z0-9+/=]+)"`)) || [])[1] || '';
+        const sheet = webview.liveCss({ enabled: true,
+          background: [{ session: T, id: '1a2b3c4d', name: 'nightly', state: 'working', startedAt: Date.now() - 60000 },
+            { session: T, id: '2b3c4d5e', name: 'asks', state: 'blocked', needs: 'a choice', startedAt: Date.now() - 60000 },
+            { session: T, id: '5e6f7a8b', name: 'weekly', state: 'done', endedAt: Date.now() - 120000, result: 'all done' },
+            { session: T, id: '9c0d1e2f', name: 'third', state: 'stopped', endedAt: Date.now() - 120000 },
+            { session: T, id: 'aaaa0001', name: 'broke', state: 'failed', endedAt: Date.now() - 120000 }],
+          workers: [{ session: T, id: w(40), pid: 7001, name: 'notes-worker', status: 'busy', startedAt: Date.now() - 60000 },
+            { session: T, id: w(41), pid: 7002, name: 'idle-worker', status: 'idle', startedAt: Date.now() - 120000 }] });
+        const props = {};
+        for (const n of ['--cce-workers', '--cce-background']) props[n] = `"${prop(sheet, n)}"`;
+        const posted = [];
+        const sid = { v: T };
+        const env = { window: {}, navigator: {}, console, TextDecoder, document: { documentElement: {} },
+          getComputedStyle: () => ({ getPropertyValue: (name) => props[name] || '' }), atob: (x) => Buffer.from(x, 'base64').toString('binary'),
+          sigValue: (name) => (name === 'sessionId' ? sid.v : undefined), isOff: () => false,
+          acquireVsCodeApi: () => ({ postMessage: (m) => posted.push(m) }) };
+        new vm.Script(`(function(){${fs.readFileSync(path.join(repo, 'src', 'page', '82-scheduled-tasks.js'), 'utf8')}})()`, { filename: '82-scheduled-tasks.js' }).runInNewContext(env);
+        const h = (type, props) => ({ type, props: props || {} });
+        const kids = (e) => (e && Array.isArray(e.props.children) ? e.props.children : []);
+        const text = (e) => (typeof e === 'string' ? e : kids(e).map(text).join(''));
+        const all = (e, out = [], up = null) => { if (e && typeof e === 'object') { e.up = up; out.push(e); kids(e).forEach((k) => all(k, out, e)); } return out; };
+        const tree = env.window.__cceSchedule(h);
+        const nodes = all(tree);
+        const stops = nodes.filter((e) => e.type === 'button' && e.props['data-cce-map-act'] === 'stop');
+        const cardOf = (b) => { const acted = b.up && b.up.up; const first = kids(acted)[0]; return first && (first.type === 'details' ? kids(first)[0] : first); };
+        const copy = nodes.find((e) => e.type === 'button' && text(e) === 'claude attach 5e6f7a8b');
+        const titleOf = (card) => text(kids(kids(card)[0]).find((k) => k && k.props && k.props.className === 'cce-map-text'));
+        eq(stops.map((b) => [text(b), b.props['data-cce-map-stop'], b.up.props.className, b.up.up.props.className, (cardOf(b) || { props: {} }).props['data-cce-map-card'],
+          titleOf(cardOf(b))]),
+        [['Stop', w(40), 'cce-map-acts', 'cce-map-acted', 'worker', 'notes-worker'], ['Stop', w(41), 'cce-map-acts', 'cce-map-acted', 'worker', 'idle-worker'],
+          ['Stop', '2b3c4d5e', 'cce-map-acts', 'cce-map-acted', 'background', 'asks'], ['Stop', '1a2b3c4d', 'cce-map-acts', 'cce-map-acted', 'background', 'nightly']],
+        'a Stop button sits below the card of each claude -p worker and each claude --bg session that runs or waits, and below none of a session that has finished, was stopped or failed');
+        eq([JSON.stringify(stops[0].props.style) === JSON.stringify(copy.props.style), !!stops[0].props.style.border, stops.every((b) => b.props.type === 'button')],
+          [true, true, true], 'Stop is drawn as the buttons that copy a session\'s commands are');
+        const el = () => ({ disabled: false, style: {} });
+        const click = (b, target, extra = {}) => { let stopped = 0; b.props.onClick(Object.assign({ currentTarget: target, stopPropagation: () => { stopped++; }, preventDefault() {} }, extra)); return stopped; };
+        const bgEl = el(), wEl = el(), noSid = el();
+        const prop1 = click(stops[3], bgEl);
+        click(stops[3], bgEl);
+        click(stops[0], wEl);
+        sid.v = '';
+        click(stops[1], noSid);
+        eq([posted, [bgEl.disabled, bgEl.style.opacity, wEl.disabled, noSid.disabled], prop1],
+          [[{ type: 'cce_map_stop', sessionId: T, kind: 'background', id: '1a2b3c4d' }, { type: 'cce_map_stop', sessionId: T, kind: 'worker', id: w(40), pid: 7001 }],
+            [true, '0.5', true, false], 1],
+          'a click asks the host to stop the session by its job id, or the worker by its session id and pid, for the conversation the page shows, once however often it is clicked and without asking the user; '
+            + 'the button is dimmed, the click goes no further, and a page that does not know its conversation sends nothing');
+        const bare = nodes.filter((e) => 'children' in e.props && !Array.isArray(e.props.children));
+        eq(bare.length, 0, 'every element passes its children as an array');
+        const css = /'\.cce-map-acted\{display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:100%\}'/.test(fs.readFileSync(path.join(repo, 'src', 'page', '82-scheduled-tasks.js'), 'utf8'));
+        eq(css, true, 'a card with a button below it is a column, the button 6 px under the card, as in Codex Plus');
+      }
+    } catch (e) { bad(`the agent map's Stop: ${(e && e.stack) || e}`); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  }
+
   /* The stand-in for the model that the window test sends its turns to: the streamed events Claude Code's CLI reads, a
      Bash tool call for a message that asks for one, and text again once the tool's result comes back. */
   /* src/load-marks.js: the unread marks that loading restored tabs cleared, put back once the loader has finished. */

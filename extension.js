@@ -25,6 +25,7 @@ const host = require('./src/host');
 const { safeColor } = webview;
 const { readTasks, taskDirs } = require('./src/tasks');
 const background = require('./src/background');
+const { createMapStop } = require('./src/map-stop');
 const planNames = require('./src/plan-names');
 const stewardView = require('./src/steward-view');
 const relay = require('./src/relay');
@@ -1783,6 +1784,24 @@ function start(context, log, renamed, handing = false) {
   globalThis.__cceWithBackground = (infos) => (Array.isArray(infos) && bgWorking.size
     ? infos.map((i) => (i && i.state === 'idle' && bgWorking.has(i.sessionId) ? Object.assign({}, i, { state: 'running' }) : i))
     : infos);
+  /* The agent map's Stop (src/map-stop.js), checked against the same lists the map is drawn from. Once it is done the
+     stylesheet is written again, for a session's new state, and the running work is read again a moment later, by
+     when a signalled worker has gone. */
+  let stopRescan = 0;
+  const mapStop = createMapStop({ sessions: () => background.collect(), workers: () => background.workersNow() || [],
+    bin: () => pluginInstall.findClaude(claudeFolders()), log: (m) => log.appendLine(m),
+    refresh: () => {
+      writeLiveNow();
+      clearTimeout(stopRescan);
+      stopRescan = setTimeout(() => {
+        readBgWorking().catch((e) => log.appendLine('work running after a stop: ' + (e && e.message))).finally(() => { writeLiveNow(); refreshMarks(); });
+      }, 1500);
+    } });
+  globalThis.__cceMapStopHook = (sessionId, ask) => {
+    if (removed() || !enabled() || switchedOff().includes('backgroundSessions')) return;
+    mapStop.stop(sessionId, ask).catch((e) => log.appendLine('agent map: stop: ' + ((e && e.message) || e)));
+  };
+  context.subscriptions.push({ dispose: () => { clearTimeout(stopRescan); delete globalThis.__cceMapStopHook; } });
   /*
    * Each conversation's dot (src/activity.js). A conversation this window does not show is judged by `claude agents`,
    * as fresh as the last time something asked for it (src/claude-source.js), and not at all once that is older than

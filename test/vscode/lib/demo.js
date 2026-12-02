@@ -271,12 +271,17 @@ async function open({ pack, vsix, core, cache, root, salt, settings, prepare }) 
     /* A Claude Code that this run has just installed into the cache is patched by this extension as the window starts,
        when Claude Code's host may already be running unpatched. That host takes the patch in only at the reload this
        extension then asks for, and until then no panel tells this extension which conversation it shows, so the shared
-       session list counts none of them open in this window. */
+       session list counts none of them open in this window. The same goes for a host that an earlier build patched:
+       it runs that build's patch until the reload, which this run's build has rewritten since this extension host
+       started. */
     const unpatchedHost = () => call(`const mine = vscode.extensions.getExtension(${JSON.stringify(MINE)}), cc = vscode.extensions.getExtension('anthropic.claude-code');
       if (!mine || !mine.isActive || !cc) return null;
-      const A = require(require('path').join(mine.extensionPath, 'src', 'adapters'));
+      const path = require('path'), A = require(path.join(mine.extensionPath, 'src', 'adapters'));
       if (!A.every((a) => a.status(cc.extensionPath) === 'patched')) return null;
-      return { stale: cc.isActive && typeof globalThis.__cceAnswer !== 'function' };`).catch(() => null);
+      const host = require(path.join(mine.extensionPath, 'src', 'host'));
+      let rewritten = false;
+      try { rewritten = require('fs').statSync(host.hostFile(cc.extensionPath)).mtimeMs > Date.now() - process.uptime() * 1000; } catch (_) { /* read as current */ }
+      return { stale: cc.isActive && (typeof globalThis.__cceAnswer !== 'function' || rewritten) };`).catch(() => null);
     const patched = await until(unpatchedHost, 120000, 500);
     if (!patched) throw new Error('Claude Code Plus did not patch Claude Code in 120 s');
     if (patched.stale) {

@@ -20,6 +20,8 @@
   "a claude -p worker and a command in the background": 131,
   "a claude --bg session": 98,
   "a claude --bg session launched by a background command": 136,
+  "a claude --bg session stopped from the agent map": 60,
+  "a claude -p worker stopped from the agent map": 60,
   "what needs you": 103,
   "a question answered in its turn": 65,
   "a tab closed right after its wait is answered": 66,

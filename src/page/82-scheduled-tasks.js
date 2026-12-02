@@ -184,6 +184,9 @@
     '[data-cce-map-dot="failed"]{background:var(--app-error-foreground)}',
     '.cce-map-item{max-width:100%}',
     '.cce-map-body{box-sizing:border-box;width:300px;max-width:100%;margin:6px 0 2px;padding-left:14px}',
+    // A card with buttons below it, laid out as Codex Plus lays out its map's Stop and Remove, so the two maps match.
+    '.cce-map-acted{display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:100%}',
+    '.cce-map-acts{display:flex;gap:6px;flex-wrap:wrap}',
   ].join('\n');
   var mapStyle = null;
   var putMapStyle = function(){
@@ -296,13 +299,49 @@
     return mapSection(h, 'scheduled', mapHead(h, 'Scheduled prompts', list.length, IDLE_NOTE), cards);
   };
 
+  /* The look of a small button in the map: the commands of a claude --bg session and Stop. */
+  var SMALL_BUTTON = {
+    cursor: 'pointer', font: 'inherit', fontSize: '0.92em', padding: '2px 8px', borderRadius: '4px',
+    color: 'inherit', background: 'transparent', border: '1px solid var(--app-input-border, rgba(128,128,128,0.4))',
+  };
+  /*
+   * Stop, below the card of a claude --bg session that runs or waits and of each claude -p worker, which is listed only
+   * while its process runs. A click asks the extension host (src/map-stop.js) to end it, without asking the user first:
+   * a session through `claude stop`, which keeps its conversation, a worker by a signal. What either runs at the time
+   * ends with it, so nothing inside one has a button of its own. The button is dimmed and does nothing more once
+   * clicked; the card shows how it went when the host next refreshes the map, and a map opened again draws the button
+   * afresh. Only the button's own attribute and style change, as for the copy buttons below.
+   */
+  var stopPost = function(m){ try { acquireVsCodeApi().postMessage(m); } catch (e) { /* the button can be clicked again once the map is reopened */ } };
+  var stopButton = function(h, ask){
+    return h('button', {
+      type: 'button', 'data-cce-map-act': 'stop', 'data-cce-map-stop': ask.id, style: SMALL_BUTTON,
+      onClick: function(ev){
+        try {
+          if (ev) { ev.stopPropagation(); ev.preventDefault(); }
+          var el = ev && ev.currentTarget, sid = sigValue('sessionId');
+          if (!el || el.disabled || !sid) return;
+          el.disabled = true;
+          el.style.opacity = '0.5';
+          var msg = { type: 'cce_map_stop', sessionId: sid, kind: ask.kind, id: ask.id };
+          if (ask.pid) msg.pid = ask.pid;
+          stopPost(msg);
+        } catch (e) {}
+      },
+      children: ['Stop'],
+    });
+  };
+  var withStop = function(h, card, ask){
+    return h('div', { className: 'cce-map-acted', children: [card, h('div', { className: 'cce-map-acts', children: [stopButton(h, ask)] })] });
+  };
+
   /*
    * The detached sessions this conversation started with `claude --bg`, which the extension host finds in the
    * conversation's transcript and hands over the same way as the schedules.
    *
    * Opening one here is deliberately not offered. The panel starts Claude on any conversation it opens, so opening a
    * session that its own process is still writing would put a second process on it. What is offered instead is the
-   * command that attaches to it from a terminal, which is the CLI's own way in.
+   * command that attaches to it from a terminal, which is the CLI's own way in, and Stop while it runs.
    *
    * A session that has finished stays listed with how it ended, as the panel does for its own agents: the result is the
    * thing most worth reading, and a list that dropped finished sessions could not tell "done" from "never started".
@@ -351,10 +390,7 @@
   var bgButton = function(h, text){
     return h('button', {
       type: 'button', title: 'Copy to the clipboard',
-      style: {
-        cursor: 'pointer', font: 'inherit', fontSize: '0.92em', padding: '2px 8px', borderRadius: '4px',
-        color: 'inherit', background: 'transparent', border: '1px solid var(--app-input-border, rgba(128,128,128,0.4))',
-      },
+      style: SMALL_BUTTON,
       onClick: function(ev){ try { ev.stopPropagation(); } catch (e) {} bgCopy(ev && ev.currentTarget, text); },
       children: [text],
     });
@@ -377,10 +413,12 @@
     if (at) meta.push(at);
     if (tk) meta.push(tk);
     meta.push(b.id);
-    return mapCard(h, { kind: 'background', dot: BG_DOT[b.state] || 'idle', title: b.name || b.id, meta: meta.join(' · '), body: body });
+    var card = mapCard(h, { kind: 'background', dot: BG_DOT[b.state] || 'idle', title: b.name || b.id, meta: meta.join(' · '), body: body });
+    return bgLive(b) ? withStop(h, card, { kind: 'background', id: b.id }) : card;
   };
   var BG_NOTE = 'Sessions this conversation started with claude --bg. Each runs in its own process; click one for its '
-              + 'result and the commands that reach it from a terminal.';
+              + 'result and the commands that reach it from a terminal. Stop ends one that still runs, with claude stop, '
+              + 'which keeps its conversation.';
   var BG_ORDER = ['working', 'blocked', 'failed', 'done', 'stopped'];
   /* The heading's hover text counts each state, which the dots alone tell apart only roughly. */
   var bgSection = function(h, list){
@@ -480,11 +518,12 @@
   var workerRow = function(h, w){
     var live = w.status === 'busy' || w.status === 'shell', meta = ['pid ' + w.pid];
     if (w.startedAt > 0) meta.push('started ' + startText(w.startedAt), bgSpan(Date.now() - w.startedAt));
-    return mapCard(h, { kind: 'worker', dot: live ? 'running' : 'idle', title: w.name || w.id.slice(0, 8), meta: meta.join(' · '),
-      note: 'claude -p session ' + w.id + ' · ' + (WORKER_STATE[w.status] || w.status || 'state unknown') });
+    return withStop(h, mapCard(h, { kind: 'worker', dot: live ? 'running' : 'idle', title: w.name || w.id.slice(0, 8), meta: meta.join(' · '),
+      note: 'claude -p session ' + w.id + ' · ' + (WORKER_STATE[w.status] || w.status || 'state unknown') }), { kind: 'worker', id: w.id, pid: w.pid });
   };
   var WORKER_NOTE = 'claude -p sessions this conversation started that are still running, found from their session '
-                  + 'records. Each runs in its own process and writes its output wherever the command that started it sent it.';
+                  + 'records. Each runs in its own process and writes its output wherever the command that started it sent it. '
+                  + 'Stop ends one, and what it runs, with SIGTERM.';
   var workerSection = function(h, list){
     var cards = [];
     for (var i = 0; i < list.length; i++) cards.push(workerRow(h, list[i]));

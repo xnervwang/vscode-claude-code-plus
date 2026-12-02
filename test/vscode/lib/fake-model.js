@@ -67,6 +67,9 @@ const BG_OUTPUT_RUN = 'sleep 15; "$HOME/fake-bg/claude" --bg "Write the weekly d
  * a process running detached from any terminal, in its own process group. That process writes a busy session record of
  * kind "bg" for the job and keeps the job's record fresh; after `seconds` it records the job as done with a result,
  * removes its session record and exits. The session's own transcript says it is a `claude --bg` session.
+ * Asked `stop <id>`, as `claude stop` is, it adds the line "stop <id>" to stops.log beside itself, ends that session's
+ * process, records the job as stopped, removes its session record and prints "stopped <id>"; for a job with no running
+ * session it says what the CLI says and exits 1.
  */
 const BG_SESSION_SCRIPT = (seconds) => `#!/usr/bin/env node
 'use strict';
@@ -89,11 +92,30 @@ if (flag === '--bg') {
   console.log('  claude attach ' + id + '   open in this terminal');
   console.log('  claude logs ' + id + '     show recent output');
   console.log('  claude stop ' + id + '     stop this session');
+} else if (flag === 'stop') {
+  const [id] = rest, dir = path.join(claude, 'sessions');
+  fs.appendFileSync(path.join(__dirname, 'stops.log'), 'stop ' + id + '\\n');
+  let names = [];
+  try { names = fs.readdirSync(dir).filter((n) => n.endsWith('.json')); } catch (_) {}
+  const own = names.map((n) => { try { return Object.assign(JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8')), { file: path.join(dir, n) }); } catch (_) { return null; } })
+    .find((d) => d && d.kind === 'bg' && d.jobId === id);
+  if (!own) {
+    console.error("No session matching '" + id + "'. Run 'claude agents' to list running sessions.");
+    process.exit(1);
+  }
+  const alive = () => { try { process.kill(own.pid, 0); return true; } catch (e) { return !!(e && e.code === 'EPERM'); } };
+  try { process.kill(own.pid, 'SIGTERM'); } catch (_) {}
+  for (let i = 0; i < 50 && alive(); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+  const d = JSON.parse(fs.readFileSync(stateFile(id), 'utf8')), now = new Date().toISOString();
+  write(stateFile(id), Object.assign(d, { state: 'stopped', detail: '', updatedAt: now, firstTerminalAt: now, lastTerminalAt: now }));
+  try { fs.unlinkSync(own.file); } catch (_) {}
+  console.log('stopped ' + id);
 } else if (flag === '--run') {
   const [id, session] = rest, record = path.join(claude, 'sessions', process.pid + '.json');
   write(record, { pid: process.pid, sessionId: session, cwd: process.cwd(), startedAt: Date.now(), kind: 'bg', jobId: id, entrypoint: 'cli',
     status: 'busy', statusUpdatedAt: Date.now() });
   const fresh = setInterval(() => { try { const d = JSON.parse(fs.readFileSync(stateFile(id), 'utf8')); d.updatedAt = new Date().toISOString(); write(stateFile(id), d); } catch (_) {} }, 5000);
+  process.on('SIGTERM', () => { clearInterval(fresh); process.exit(143); });
   setTimeout(() => {
     clearInterval(fresh);
     const d = JSON.parse(fs.readFileSync(stateFile(id), 'utf8')), now = new Date().toISOString();
@@ -110,14 +132,20 @@ const ASK_TO_PAUSE = 'pause for two seconds';
 const PAUSE_RUN = 'sleep 2';
 /*
  * A stand-in for the CLI's `claude -p`, at $HOME/fake-bin/claude: it writes a session record of the CLI's shape for
- * its own process, as a worker started with --output-format stream-json does, and runs for `seconds`.
+ * its own process, as a worker started with --output-format stream-json does, with the start of its process as
+ * procStart in the CLI's form (field 22 of /proc/<pid>/stat, or else ps's lstart), and runs a command for `seconds`.
+ * Sent SIGTERM, it ends that command and exits, as the CLI ends the commands it runs.
  */
 const WORKER_SCRIPT = (sessionId, seconds) => [
   '#!/bin/bash',
   'mkdir -p "$HOME/.claude/sessions"',
-  `printf '{"pid":%d,"sessionId":"${sessionId}","cwd":"%s","startedAt":%s,"kind":"interactive","entrypoint":"sdk-cli",`
-    + `"name":"${WORKER_NAME}","status":"busy"}\\n' "$$" "$PWD" "$(date +%s%3N)" > "$HOME/.claude/sessions/$$.json"`,
-  `sleep ${Number(seconds) || 60}`,
+  `if [ -r "/proc/$$/stat" ]; then start=$(sed 's/.*) //' "/proc/$$/stat" | cut -d' ' -f20); `
+    + `else start=$(LC_ALL=C TZ=UTC ps -o lstart= -p $$ | sed 's/^ *//;s/ *$//'); fi`,
+  `printf '{"pid":%d,"sessionId":"${sessionId}","cwd":"%s","startedAt":%s,"procStart":"%s","kind":"interactive","entrypoint":"sdk-cli",`
+    + `"name":"${WORKER_NAME}","status":"busy"}\\n' "$$" "$PWD" "$(date +%s%3N)" "$start" > "$HOME/.claude/sessions/$$.json"`,
+  'trap \'kill "$child" 2>/dev/null; exit 143\' TERM',
+  `sleep ${Number(seconds) || 60} & child=$!`,
+  'wait "$child"',
   '',
 ].join('\n');
 

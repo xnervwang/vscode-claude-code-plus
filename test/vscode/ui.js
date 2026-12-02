@@ -54,7 +54,10 @@
  *                  button's 1 bg and its green dot, the tab's ring, the map's row, the notice when it ends, 1 bg done
  *                  and grey, and the setting that leaves it out; and a second session the conversation launches from a
  *                  command it put in the background, piped through tail, with the CLI's words in that command's output
- *                  file only: it shows the same marks as the first session
+ *                  file only: it shows the same marks as the first session; the agent map's Stop below a running
+ *                  session's card, which has Claude Code's own binary asked `claude stop <id>` and the card then say
+ *                  stopped (Linux and macOS), and below a `claude -p` worker's card, which ends the worker and the
+ *                  command it runs and takes its card out of the map (Linux)
  *   what needs you a question the plan put to the user and a choice box: the red dot, Agent Plus's notice with Open and
  *                  Dismiss and its count, Open bringing the conversation forward, and no notice with either of the
  *                  agentPlus.notifications settings off; a question put while the turn runs: no notice, no count and a
@@ -2676,6 +2679,134 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const back = await until(async () => { const f = await footer(); return f && /\b1 bg done\b/.test(f.label) && f; }, 30000, 1000);
         check(!!back, 'with its own session put aside and those of the step before put back, the agents button says 1 bg done again, as that step left it', await footer());
       }
+    });
+
+    /* The agent map's Stop on a claude --bg session (src/map-stop.js). The host runs `claude stop <id>` with Claude
+       Code's own binary from its extension folder; for the click, that binary in this run's extensions is put behind a
+       script that hands `stop` to the stand-in (BG_SESSION_SCRIPT), which records it and stops the session, and passes
+       everything else on to the binary. Native Windows has no such script in place of claude.exe. The sessions of the
+       steps before are put aside, as in the step before, and this one's after it. */
+    await step('a claude --bg session stopped from the agent map', async () => {
+      if (process.platform === 'win32') { note('on native Windows the binary of Claude Code\'s extension cannot be put behind a script, so this is checked on Linux and macOS'); return; }
+      if (!conv) throw new Error('the conversation did not open');
+      const bin = path.join(profile.home, 'fake-bg'), standIn = path.join(bin, 'claude'), stops = path.join(bin, 'stops.log');
+      fs.mkdirSync(bin, { recursive: true });
+      fs.writeFileSync(standIn, BG_SESSION_SCRIPT(600), { mode: 0o755 });
+      const cli = claudeCli();
+      if (!cli || !fs.existsSync(cli)) throw new Error(`Claude Code's binary was not found in this run's extensions: ${cli}`);
+      const jobsDir = path.join(profile.home, '.claude', 'jobs'), aside = path.join(profile.home, 'jobs-aside');
+      const jobs = () => { try { return fs.readdirSync(jobsDir).filter((n) => /^[0-9a-f]{8}$/.test(n)); } catch (_) { return []; } };
+      const stateOf = (id) => { try { return JSON.parse(fs.readFileSync(path.join(jobsDir, id, 'state.json'), 'utf8')).state; } catch (_) { return null; } };
+      const recorded = () => { try { return fs.readFileSync(stops, 'utf8').split('\n').filter(Boolean); } catch (_) { return []; } };
+      const earlier = jobs();
+      fs.mkdirSync(aside, { recursive: true });
+      for (const j of earlier) fs.renameSync(path.join(jobsDir, j), path.join(aside, j));
+      const real = cli + '.real';
+      let job = null, wrapped = false;
+      const unwrap = () => { if (wrapped) { fs.renameSync(real, cli); wrapped = false; } };
+      try {
+        const before = model.seen.length;
+        await conv.locator('[contenteditable][role="textbox"]').first().click();
+        await page.keyboard.type(`Please ${ASK_FOR_BG_SESSION}.`);
+        await page.keyboard.press('Enter');
+        check(!!await until(() => model.seen.slice(before).some((x) => x.tool), 30000, 300), 'the fake model answers with a Bash call of claude --bg', model.seen.slice(before));
+        const asking = await until(() => conv.evaluate(() => /Allow this bash command\?/.test(document.body.innerText) && document.body.innerText.includes('--bg')), 8000, 500);
+        if (asking) await conv.locator('button, [role="button"]').filter({ hasText: /^\s*1\s*Yes\s*$/ }).first().click({ timeout: 5000 });
+        job = await until(() => jobs()[0], 30000, 500) || null;
+        const running = await until(async () => { const f = await footer(); return sessionStatus(tab0.id) === 'idle' && f && f.dot === 'running' && /\b1 bg\b(?! done)/.test(f.label) && f; }, 60000, 500);
+        check(!!job && !!running, 'the conversation starts a claude --bg session and its turn ends while the session runs, counted as 1 bg', { job, footer: await footer() });
+        if (!job || !running) return;
+        await conv.locator('button[data-agents-dot]').first().click({ timeout: 5000 });
+        const button = conv.locator(`[data-cce-map-section="background"] .cce-map-acted [data-cce-map-act="stop"][data-cce-map-stop="${job}"]`).first();
+        const shown = await until(() => button.isVisible().catch(() => false), 10000, 500);
+        const look = mapSection(await mapLook(), 'claude --bg sessions');
+        check(!!shown && !!look && look.cards.length === 1 && look.cards[0].dot === 'running' && (await button.textContent().catch(() => '')) === 'Stop',
+          'the agent map has a Stop button below the running session\'s card', { shown, look });
+        if (!shown) return;
+        await shot('agent-map-bg-stop');
+        if (fs.existsSync(real)) fs.renameSync(real, cli);
+        fs.renameSync(cli, real);
+        wrapped = true;
+        fs.writeFileSync(cli, `#!/bin/sh\nif [ "$1" = stop ]; then exec ${JSON.stringify(process.execPath)} ${JSON.stringify(standIn)} "$@"; fi\nexec ${JSON.stringify(real)} "$@"\n`, { mode: 0o755 });
+        const clicked = Date.now();
+        await button.click({ timeout: 5000 });
+        const dimmed = await until(() => button.evaluate((b) => b.disabled && b.style.opacity === '0.5').catch(() => false), 3000, 100);
+        const asked = await until(() => recorded().includes(`stop ${job}`), 40000, 300);
+        unwrap();
+        check(!!dimmed && !!asked && recorded().length === 1 && stateOf(job) === 'stopped' && !liveRecords().some((r) => r.kind === 'bg' && r.jobId === job),
+          'a click on Stop dims the button, and Claude Code\'s binary is asked once to stop the session by its id, which ends the session',
+          { dimmed, stops: recorded(), state: stateOf(job), seconds: (Date.now() - clicked) / 1000 });
+        const after = await until(async () => {
+          const sec = mapSection(await mapLook(), 'claude --bg sessions');
+          const left = await conv.locator(`[data-cce-map-act="stop"][data-cce-map-stop="${job}"]`).count();
+          return sec && sec.cards.length === 1 && sec.cards[0].dot === 'failed' && sec.cards[0].meta.startsWith('stopped') && left === 0 && { sec };
+        }, 20000, 500);
+        check(!!after, 'at the next refresh the map shows the session as stopped, with no Stop button below it', after || mapSection(await mapLook(), 'claude --bg sessions'));
+        await shot('agent-map-bg-stopped');
+        await page.keyboard.press('Escape');
+        await sleep(500);
+        const grey = await until(async () => { const f = await footer(); return f && f.dot !== 'running' && !/\b1 bg\b(?! done)/.test(f.label) && f; }, 20000, 500);
+        check(!!grey, 'and the agents button no longer counts it as running', await footer());
+        /* The conversation is told the session ended and answers; that turn is let end before the next step. */
+        if (process.platform !== 'win32') {
+          await until(() => model.seen.slice(before).some((x) => /news of a `claude --bg` session/.test(x.ask || '')), 90000, 1000);
+          await until(() => sessionStatus(tab0.id) === 'idle', 30000, 500);
+        }
+      } finally {
+        unwrap();
+        if (job && fs.existsSync(path.join(jobsDir, job))) fs.renameSync(path.join(jobsDir, job), path.join(aside, job));
+        for (const j of earlier) fs.renameSync(path.join(aside, j), path.join(jobsDir, j));
+      }
+    });
+
+    /* The agent map's Stop on a claude -p worker: the host sends SIGTERM to the worker by its pid, once the worker's
+       session record still names it with the start of the process now holding that pid. The stand-in ends the command it
+       runs when it gets the signal, as the CLI does. A worker is found through /proc, so this runs on Linux only. */
+    await step('a claude -p worker stopped from the agent map', async () => {
+      if (process.platform !== 'linux') { note('a worker is found through /proc, so this runs on Linux only'); return; }
+      if (!conv) throw new Error('the conversation did not open');
+      const WORKER = 'c0ffee00-5555-4666-8777-888888888888';
+      const bin = path.join(profile.home, 'fake-bin');
+      fs.mkdirSync(bin, { recursive: true });
+      fs.writeFileSync(path.join(bin, 'claude'), WORKER_SCRIPT(WORKER, 600), { mode: 0o755 });
+      const alive = (pid) => { try { process.kill(pid, 0); return fs.readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1][0] !== 'Z'; } catch (_) { return false; } };
+      const childrenOf = (pid) => fs.readdirSync('/proc').filter((n) => /^\d+$/.test(n)).filter((n) => {
+        try { const f = fs.readFileSync(`/proc/${n}/stat`, 'utf8').split(') ')[1].split(' '); return f[1] === String(pid) && f[0] !== 'Z'; } catch (_) { return false; }
+      }).map(Number);
+      const before = model.seen.length;
+      await conv.locator('[contenteditable][role="textbox"]').first().click();
+      await page.keyboard.type(`Please ${ASK_FOR_WORKER}.`);
+      await page.keyboard.press('Enter');
+      check(!!await until(() => model.seen.slice(before).some((x) => x.tool), 30000, 300), 'the fake model answers with a Bash call that starts a claude -p worker', model.seen.slice(before));
+      const asking = await until(() => conv.evaluate(() => /Allow this bash command\?/.test(document.body.innerText) && document.body.innerText.includes('fake-bin')), 8000, 500);
+      if (asking) await conv.locator('button, [role="button"]').filter({ hasText: /^\s*1\s*Yes\s*$/ }).first().click({ timeout: 5000 });
+      const rec = await until(() => liveRecords().find((r) => r.sessionId === WORKER), 30000, 500);
+      const counted = await until(async () => { const f = await footer(); return sessionStatus(tab0.id) === 'idle' && f && /\b1 worker\b/.test(f.label) && f; }, 60000, 500);
+      check(!!rec && !!counted && typeof rec.procStart === 'string' && !!rec.procStart, 'the worker runs with a session record that gives its start, and the agents button counts it once the turn has ended',
+        { rec, footer: await footer() });
+      if (!rec || !counted) return;
+      const kids = childrenOf(rec.pid);
+      await conv.locator('button[data-agents-dot]').first().click({ timeout: 5000 });
+      const button = conv.locator(`[data-cce-map-section="workers"] .cce-map-acted [data-cce-map-act="stop"][data-cce-map-stop="${WORKER}"]`).first();
+      const shown = await until(() => button.isVisible().catch(() => false), 10000, 500);
+      const look = mapSection(await mapLook(), 'claude -p sessions');
+      check(!!shown && !!look && look.cards.some((c) => c.title === WORKER_NAME && c.meta.startsWith(`pid ${rec.pid} `)),
+        'the agent map has a Stop button below the worker\'s card', { shown, look });
+      if (!shown) { await page.keyboard.press('Escape'); return; }
+      await shot('agent-map-worker-stop');
+      await button.click({ timeout: 5000 });
+      const ended = await until(() => !alive(rec.pid) && kids.every((k) => !alive(k)), 15000, 300);
+      check(kids.length >= 1 && !!ended, 'a click on Stop ends the worker and the command it runs within seconds', { pid: rec.pid, kids, left: [rec.pid, ...kids].filter(alive) });
+      const gone = await until(async () => !mapSection(await mapLook(), 'claude -p sessions'), 30000, 500);
+      check(!!gone, 'and at the next refresh the map lists no worker', mapSection(await mapLook(), 'claude -p sessions'));
+      await shot('agent-map-worker-stopped');
+      await page.keyboard.press('Escape');
+      await sleep(500);
+      /* The shell that started the worker ends after it, and the conversation is told so and answers; that turn is let
+         end before the next step. */
+      await until(() => model.seen.slice(before).some((x) => /left running detached is no longer running/.test(x.ask || '')), 60000, 1000);
+      const quiet = await until(async () => { const f = await footer(); return sessionStatus(tab0.id) === 'idle' && (!f || !/\bworkers?\b/.test(f.label)) && { f }; }, 60000, 1000);
+      check(!!quiet, 'once the worker is stopped, the agents button no longer counts it', { footer: await footer(), status: sessionStatus(tab0.id) });
     });
 
     /* What makes a conversation wait for the user besides a permission prompt: a question its plan put to the user since
