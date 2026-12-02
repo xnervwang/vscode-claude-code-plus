@@ -8845,7 +8845,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           if (t) {
             const ocRenamed = await sv.run({ id: front.id, folder: profile.folder }, ['--rename', KEY], 'Parser port');
             const ocCalls = await call('return globalThis.__cceTestOcCalls || [];');
-            check(/^Renamed\./.test(ocRenamed) && ocCalls.length === 1 && ocCalls[0][0] === 'rename' && ocCalls[0][1][0] === SID && ocCalls[0][2].title === 'Parser port'
+            /* A supervisor that renamed or suggested a title in the last 30 minutes is reminded first, on a line of its own. */
+            check(/(^|\n)Renamed\.\s*$/.test(String(ocRenamed).replace(/\r/g, '')) && ocCalls.length === 1 && ocCalls[0][0] === 'rename' && ocCalls[0][1][0] === SID && ocCalls[0][2].title === 'Parser port'
               && ocCalls[0][2].by === 'supervisor' && ocCalls[0][2].steward === front.id,
             'the supervisor that leads it renames it, and Agent Plus hands the title to its agent, saying that a supervisor asks', { ocRenamed, ocCalls });
           }
