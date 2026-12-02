@@ -57,7 +57,7 @@
       var d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
       if (!m || m.type !== 'cce_image' || typeof m.id !== 'string' || !imgWaiting[m.id]) return;
       var src = imgWaiting[m.id];
-      delete imgWaiting[m.id];
+      for (var w in imgWaiting) if (Object.prototype.hasOwnProperty.call(imgWaiting, w) && imgWaiting[w] === src) delete imgWaiting[w];
       imgKeep(src, m.ok === true && typeof m.dataUrl === 'string' && IMG_DATA.test(m.dataUrl) ? { state: 'ok', url: m.dataUrl }
         : { state: 'error', reason: typeof m.reason === 'string' && m.reason ? m.reason : 'The image could not be read.' });
       imgRedraw();
@@ -75,7 +75,9 @@
   /* A reload also races the host. The page reads its sessionId from the panel's own fiber tree, and can do so before
      Claude Code has registered the restored panel; the host then has no panel to send the image to and drops the
      answer. So an unanswered request is sent again a few times; by then the panel is registered. Each try uses a new
-     id and the host keeps no state, so an answer to an earlier try is ignored. */
+     id and the host keeps no state. A host slower than the wait answers an earlier try after a later one was sent, so
+     every try's id is kept until one of them is answered, after the last try has given up too, and that answer is the
+     one drawn. */
   var IMG_RETRY_WAIT = 1800, IMG_RETRY_MAX = 7;
   var imgAsk = function(src, tries){
     var sid = sigValue('sessionId');
@@ -95,7 +97,6 @@
       acquireVsCodeApi().postMessage({ type: 'cce_image', id: id, src: src, sessionId: sid });
       setTimeout(function(){
         if (imgWaiting[id] !== src) return;
-        delete imgWaiting[id];
         if (n + 1 >= IMG_RETRY_MAX) { imgKeep(src, { state: 'error', reason: 'The image did not load. Reopen the conversation to show it.' }); imgRedraw(); return; }
         imgAsk(src, n + 1);
       }, IMG_RETRY_WAIT);
