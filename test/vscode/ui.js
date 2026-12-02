@@ -7,7 +7,7 @@
  * The window stage of run.js: a real VS Code window with Claude Code, Agent Plus and this extension freshly installed,
  * driven through Playwright. It checks, in order:
  *
- *   the patch      both of Claude Code's patched files are written on the first start and VS Code says to reload; the
+ *   the patch      the three patched files of Claude Code are written on the first start and VS Code says to reload; the
  *                  tab bar keeps the one Claude button, Claude Code's own, before the reload and after it
  *   session list   Claude Code's own session list: the conversations by their titles, nothing of this extension's drawn
  *                  in it, and claude --bg, claude -p and daemon sessions left out, with the first two listed once
@@ -8717,8 +8717,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       await exec('notifications.clearAll');
       await exec('claudeCodePlus.status');
       const status = await until(async () => (await toasts()).find((x) => x.startsWith('Claude Code Plus — ')) || '', 10000, 300);
-      check(/^Claude Code Plus — Claude Code panel anthropic\.claude-code-\S+: patched \| Claude Code host anthropic\.claude-code-\S+: patched \| Token mode: All features \(agentPlus\.tokenMode\); in Claude Code: work plan on, time-zone note on, conversation brief on, notices when a detached command stops on$/.test(status),
-        'Show Status says both of Claude Code\'s files are patched, and the token mode', status);
+      check(/^Claude Code Plus — Claude Code panel anthropic\.claude-code-\S+: patched \| Claude Code host anthropic\.claude-code-\S+: patched \| Claude Code manifest anthropic\.claude-code-\S+: patched \| Token mode: All features \(agentPlus\.tokenMode\); in Claude Code: work plan on, time-zone note on, conversation brief on, notices when a detached command stops on$/.test(status),
+        'Show Status says the three files of Claude Code are patched, and the token mode', status);
       await shot('command-status');
       await exec('notifications.clearAll');
 
@@ -9321,7 +9321,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       await exec('notifications.clearAll');
       await exec('claudeCodePlus.remove');
       const clean = await until(async () => { const st = await patchState(); return allAre(st, 'clean') && st; }, 60000, 1000);
-      check(!!clean, 'Remove from Claude Code restores both of Claude Code\'s files', await patchState());
+      check(!!clean, 'Remove from Claude Code restores the three files of Claude Code', await patchState());
       const asked = await until(async () => (await toasts()).find((x) => /^Claude Code Plus was removed from Claude Code panel, Claude Code host and Claude Code manifest\. Reload the window to finish\./.test(x)) || '', 30000, 500);
       check(!!asked, 'and asks for a reload to finish', asked || await toasts());
       await shot('removed-reload-prompt');
