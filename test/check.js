@@ -15724,12 +15724,13 @@ console.log('\nthe workflow in a real VS Code window');
     expect(/^\s+env:\s*\n\s+CLAUDE_CODE_PLUS_UI_SHARD: \$\{\{ matrix\.shard \}\}\s*\n\s+CLAUDE_CODE_PLUS_UI_STEPS_RE: \$\{\{ inputs\.steps != 'suite' && inputs\.steps \|\| '' \}\}\s*\n\s+CLAUDE_CODE_PLUS_UI_CLAUDE_CODE: \$\{\{ needs\.plan\.outputs\.claudeCode \}\}\s*$/m.test(ui)
       && /matrix: \$\{\{ fromJSON\(needs\.plan\.outputs\.matrix\) \}\}/.test(ui),
     'and each job is given its part, the pattern (left empty for suite) and the Claude Code build to install');
-    const newLookSetting = "...(process.env.CLAUDE_CODE_PLUS_UI_NEW_LOOK === '1' ? { 'claudeCode.newLook': true } : {}),";
+    const newLookSetting = "'claudeCode.newLook': process.env.CLAUDE_CODE_PLUS_UI_NEW_LOOK === '1',";
     const readVs = (rel) => { try { return fs.readFileSync(path.join(__dirname, 'vscode', rel), 'utf8'); } catch (_) { return ''; } };
     expect(/^ {6}look:\n {8}description: [^\n]+\n {8}type: choice\n {8}options: \[old, new\]\n {8}default: old$/m.test(ui)
       && /^\s+CLAUDE_CODE_PLUS_UI_NEW_LOOK: \$\{\{ inputs\.look == 'new' && '1' \|\| '' \}\}\s*$/m.test(ui)
       && readVs('run.js').includes(newLookSetting) && readVs(path.join('lib', 'demo.js')).includes(newLookSetting),
-    'a run by hand can ask for Claude Code\'s new look, which the window test and the look demo put in the test window\'s settings as claudeCode.newLook');
+    'a run by hand can ask for Claude Code\'s new look, which the window test and the look demo put in the test window\'s settings as claudeCode.newLook, '
+      + 'and set to false for the old look, so that Claude Code\'s "auto" never picks the look');
     /* What a run by hand installs unless told otherwise: the pinned Agent Plus commit and the newest Claude Code in
        supported-versions.json. The daily run takes the newest of each instead. */
     const pinned = (() => { try { return fs.readFileSync(path.join(__dirname, 'vscode', 'agent-plus-commit'), 'utf8').trim(); } catch (_) { return ''; } })();
