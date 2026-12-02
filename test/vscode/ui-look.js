@@ -3828,7 +3828,8 @@ const STEPS = [
     unchanged: 'The conversation is as before; the agent map, open in the picture before, is closed.',
     act: async (d) => {
       const frame = await thread(d, mapThread(d));
-      const shown = await d.until(async () => { const b = await agentsButton(frame); return b && /^1 agent · [^·]+ · \d+ more$/.test(b.label) && b; }, 20000, 500);
+      /* The button's aria-label is its label, then its hover text. */
+      const shown = await d.until(async () => { const b = await agentsButton(frame); return b && /^1 agent · [^·]+ · \d+ more( ·|$)/.test(b.label) && b; }, 20000, 500);
       if (!shown) throw new Error(`the agents button did not name the helper and add up the rest within 20 s: ${JSON.stringify(await agentsButton(frame))}`);
       await d.away();
       await d.sleep(800);
