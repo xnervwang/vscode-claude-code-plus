@@ -4505,7 +4505,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       }
     });
 
-    /* After a reload, the old window's process of a conversation can go on with a turn and write a branch of the
+    /* After a reload, a conversation's process in the old window can carry on with a turn and write a branch of the
        transcript that the reopened tab's process does not have. Once that process has gone, this extension closes the
        tab and opens it again (src/catch-up.js), and Claude Code resumes on the branch of the transcript's last row. Here
        the test writes that branch into the transcript itself, with another editor in front of the tab, so that the tab

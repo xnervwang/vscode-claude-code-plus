@@ -1692,8 +1692,7 @@ function start(context, log, renamed, handing = false) {
       if (!removed()) catchUpDue(catchUps.update(dupGroups, process.pid));
     } catch (e) { log.appendLine('conversations run twice: ' + ((e && e.message) || e)); }
   };
-  /* Conversations to reopen here once another process of theirs, seen busy, has exited (src/catch-up.js). catchUpDue
-     is set further down, where the helpers it needs are defined. */
+  /* catchUpDue is set further down, where the helpers it needs are defined. */
   const catchUps = catchUp.tracker();
   let catchUpDue = () => {};
   /* The supervisor hook (hooks/steward.py) cannot ask the editor, so the set is written to a file for it. Every window
@@ -2129,7 +2128,7 @@ function start(context, log, renamed, handing = false) {
       await vscode.window.tabGroups.close(tab);
       if (FOCUS_GROUP[column - 1]) await vscode.commands.executeCommand(FOCUS_GROUP[column - 1]);
       await vscode.commands.executeCommand('claude-vscode.editor.open', id, undefined, undefined, undefined, AS_FULL_EDITOR, { programmatic: 'pin-to-panel' });
-      log.appendLine(`reopened "${title}" (${id}) to show what its other process, in another extension host, wrote after this tab opened`);
+      log.appendLine(`reopened "${title}" (${id}) to show what its other process wrote after this tab opened`);
       return true;
     } catch (e) {
       log.appendLine(`reopening "${title}" (${id}) to show what its other process wrote: ${e && e.message}`);
@@ -2148,7 +2147,7 @@ function start(context, log, renamed, handing = false) {
       const title = stripMark(tab.label);
       log.appendLine(`asked whether to reopen "${title}" (${id}): its tab is in front`);
       Promise.resolve(noticeTime.info(vscode, `"${title}" went on with its turn in the window the reload replaced, and this tab does not show the rest of that turn. `
-        + 'Reopen the tab before you write to it, so that the conversation carries on from where that turn ended.', 'Reopen')).then((b) => {
+        + 'Reopen the tab before you write to it.', 'Reopen')).then((b) => {
         const t = b === 'Reopen' ? tabShowing(id) : null;
         if (t) reopenToCatchUp(id, t);
       });

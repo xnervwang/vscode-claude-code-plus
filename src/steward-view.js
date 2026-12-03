@@ -707,8 +707,7 @@ function create(vscode, deps) {
   /* This window's entry in the windows folder, written when what it shows changes and once a minute besides. */
   let published = false;
   const writeEntry = windowEntries.publisher(deps.dir, () => {
-    /* Other windows go by these lists to tell where a conversation is open, and in a host with no window it is open
-       nowhere anyone sees. */
+    /* Other windows go by these lists to tell where a conversation is open. */
     const away = deps.windowless ? deps.windowless() === true : false;
     const entry = { name: deps.windowName(), folders: deps.windowFolders(), sessions: away ? [] : deps.shownList() };
     // Omitted until the first heartbeat, so a host with no heartbeat counts as having its window (src/duplicates.js).

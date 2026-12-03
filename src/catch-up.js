@@ -4,8 +4,6 @@
 
 'use strict';
 /*
- * A tab in this window can miss what another process of its conversation wrote, and is then opened again to show it.
- *
  * After a reload, the old extension host lives on without a window until the server disposes of it (src/duplicates.js),
  * and a turn its process was running goes on there. The reopened tab's process resumed the transcript before that turn
  * ended, so it neither shows the rest of the turn nor has it in its context: the two processes write two branches of

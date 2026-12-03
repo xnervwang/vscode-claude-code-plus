@@ -13983,7 +13983,7 @@ console.log('\nthe Supervisor panel');
         } else bad(`what may be stopped: ${JSON.stringify([auto, both, busy])}`);
         const away = [100, 200, 300, 500].map((pid) => dup.hostWindowless(pid, { dir: ddir, proc, now }));
         if (JSON.stringify(away) === '[true,false,false,true]') {
-          ok('a process is under a host with no window when that host\'s entry has heard no page for five minutes, whether or not another process runs its conversation; one under no extension host is not');
+          ok('a process is under a host with no window when that host\'s entry has heard no page for five minutes, whether or not another process runs its conversation, and a process under no extension host never is');
         } else bad(`whose host has no window, for processes 100, 200, 300 and 500: ${JSON.stringify(away)}`);
         if (JSON.stringify(g.map((p) => p.busy)) === '[false,true]') {
           ok('each process found is busy when its record\'s status says so');
@@ -16444,7 +16444,7 @@ console.log('\nClaude Code\'s own source');
       ok('sessionForTab() claims only Claude Code tabs');
     } else bad(`claims ${JSON.stringify([o.claims, o.listeners, o.afterDispose])}`);
     if (JSON.stringify(o.windowless) === JSON.stringify([['', false, false], ['A', true, true]])) {
-      ok('while the extension host has no window, sessionForTab, shows and canDeliver claim no conversation; with its window back they claim them again');
+      ok('while the extension host has no window, sessionForTab, shows and canDeliver claim no conversation; with its window back they claim conversations again');
     } else bad(`what a host with no window claims: ${JSON.stringify(o.windowless)}`);
     if (JSON.stringify(o.coming) === JSON.stringify(['', 'OLD', 'NEW', 'NEW'])) {
       ok('a tab brought to the front over another is not taken for the one it covers while its own panel has no session yet');
