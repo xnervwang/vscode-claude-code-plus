@@ -7,8 +7,8 @@
  * runs. The whole suite runs before a push to main (build/git-hooks/pre-push), so a section left out here is still run
  * before the change reaches main; what this has to avoid is leaving out a section often, not ever.
  *
- * A section of check.js starts `if (section('<title>')) {` at the start of a line and runs to the next section or part
- * that always runs. It runs when the staged diff of check.js changes one of its lines,
+ * A section of check.js starts with a line `if (section(...)) {` and runs to the next section or to a part that always
+ * runs. It runs when the staged diff of check.js changes one of its lines,
  * or when its text names a staged file, or a file that requires or imports one: by its file name (`relay.js`,
  * `plan-row.py`), or as a require path ends (`/relay'`). A fragment of the page counts as a change to src/webview.js,
  * which puts them together. A change to check.js outside every section, to this file or to the hooks runs every
@@ -26,8 +26,8 @@ const HEADER = /^(\s*)console\.log\('\\n(.*)'\);\s*$/;
 /* Files whose change runs every section: what decides the sections, and what runs them. */
 const ALL = new Set(['test/sections.js', 'build/git-hooks/pre-commit', 'build/git-hooks/pre-push']);
 
-/* git without the GIT_* variables a hook sets, reading the index the pre-commit hook names in CCP_STAGED_INDEX: the
-   one `git commit -- <path>` makes the commit from. */
+/* The GIT_* variables a hook sets would point git at another repository or index than `root`'s. The index read is the
+   one the pre-commit hook names in CCP_STAGED_INDEX, which `git commit -- <path>` makes the commit from. */
 function git(root, args) {
   const env = Object.assign({}, process.env);
   for (const k of Object.keys(env)) if (k.startsWith('GIT_')) delete env[k];
@@ -63,7 +63,8 @@ function changedLines(diff) {
   return out;
 }
 
-/* Every repository file that requires, imports or puts together one of `changed`, with those files themselves. */
+/* Every repository file that requires, imports or puts together one of `changed`, directly or through other such files,
+   with those files themselves. */
 function reach(root, changed, files) {
   const by = new Map();
   const link = (from, to) => { if (!by.has(to)) by.set(to, new Set()); by.get(to).add(from); };

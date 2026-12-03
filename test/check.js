@@ -18537,9 +18537,10 @@ if (section('Restricted Mode')) {
 }
 
 /* ── which sections a commit runs ──
-   The pre-commit hook runs `check.js --staged`, which runs only the sections the staged change can reach
-   (test/sections.js): one whose lines the staged diff of check.js changes, or whose text names a staged file or a file
-   that requires, imports or puts it together. A change outside every section, or to what picks them, runs them all. */
+   The pre-commit hook runs `check.js --staged`, which runs the sections the staged change can reach (test/sections.js):
+   one whose lines the staged diff of check.js changes, or whose text names a staged file or a file that requires,
+   imports or puts it together. A change outside every section, or to what picks them, runs them all, since it can
+   affect any section or which ones run. */
 if (section('which sections a commit runs')) {
   const sec = require('./sections');
   const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
