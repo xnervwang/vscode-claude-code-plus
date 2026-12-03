@@ -8268,6 +8268,23 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           check(!listedThere.length, 'and the second window, given the focus after it, shows nothing more of them', { there: listedThere });
           await refuseIn(Z, zf);
           await answerChoice(yf);
+
+          /* A reply to a turn the user starts in the second window, landing while its tab there is behind another
+             editor and the first window has the focus, gets Agent Plus's notice in the first window that the
+             conversation finished. */
+          await testFocus(false, folderD);
+          await testFocus(true);
+          await exec('notifications.clearAll');
+          await inD('await vscode.commands.executeCommand("notifications.clearAll"); return true;');
+          const zDone = `"${Z.title}" finished.`;
+          await sendBehind(Z, zf, 'Thanks, that is all for now.', /./);
+          const zFinished = await until(async () => (await needNotices()).find((n) => n.text === zDone), noticeDelay.finished + 20000, 300)
+            || (await listedNotices()).find((n) => n.text === zDone);
+          const zThere = (await needNotices(pageD)).filter(about(Z));
+          check(!!zFinished && ['Open', 'Dismiss'].every((b) => zFinished.buttons.includes(b)) && !zThere.length,
+            'a reply to a turn the user started in the second window, landing behind another editor there, gets Agent Plus\'s notice in the focused '
+              + 'first window that the conversation finished, with Open and Dismiss, and none in the second window',
+            zFinished ? { notice: zFinished, there: zThere } : { toasts: await needNotices(), listed: await listedNotices(), agentPlus: attentionOf(Z.id), files: attentionFiles() });
         } finally {
           await testFocus(null, folderD).catch(() => {});
           await exec('notifications.clearAll').catch(() => {});
