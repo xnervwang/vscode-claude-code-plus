@@ -2307,7 +2307,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       };
       const told = await until(noticeReply, 15000, 500);
       /* That turn carries on the work the conversation was given, so it counts as the user's (src/relay.js
-         lastTurnByUser): no window tells Agent Plus lastTurnByUser false for it, and Agent Plus may announce its reply. */
+         lastTurnByUser) and Agent Plus may announce its reply. */
       const attentionItems = (id) => {
         const dir = path.join(profile.home, '.agent-work-plan', 'attention');
         let names = [];
@@ -4479,8 +4479,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         if (!await until(async () => !(await tabsOf()).length, 10000, 300)) throw new Error('the conversation\'s tab stayed open');
       };
       /* The key goes to the workbench, with an editor in front as after closing a tab. The step before closes a second
-         window, so the key is pressed once VS Code counts this window as focused again. Each press records the focus
-         before and after that wait and the keys the workbench page received, for a check that fails. */
+         window, so the key is pressed once VS Code counts this window as focused again. What each press saw is kept
+         only to explain a check that fails. */
       const pressed = [];
       const press = async () => {
         const before = await focused();
@@ -8083,9 +8083,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           if (await askedChoice(frame).catch(() => false)) await frame.getByText(/Submit answers?\s*$/).last().click({ timeout: 5000 }).catch(() => {});
           return until(() => frame.evaluate((q) => !document.body.innerText.includes(q) || !/Esc to cancel/.test(document.body.innerText), CHOICE.question).catch(() => false), 20000, 500);
         };
-        /* Opening a conversation's tab again can replace its page, so the prompt is answered in the page found after
-           that. A tab already in front, with the prompt on screen in `frame`, is not opened again. A failure keeps the
-           end of Playwright's call log, the second window's notices and a picture of that window. */
+        /* Opening a conversation's tab again can replace its page, so a tab already showing the prompt in `frame` is not
+           opened again. */
         const refuseIn = async (c, frame) => {
           await inD('await vscode.commands.executeCommand("notifications.clearAll"); return true;');
           const front = await inD('const t = vscode.window.tabGroups.activeTabGroup.activeTab; return t ? t.label : "";');

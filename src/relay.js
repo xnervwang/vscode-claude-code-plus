@@ -808,9 +808,8 @@ const HOOK_TEXT = /^[A-Za-z]+(?::\S+)? hook (?:feedback|additional context|block
 const metaStart = (r) => !!r.isMeta && (typeof r.turnOrigin === 'string' || !!(r.origin && typeof r.origin.kind === 'string'));
 
 /*
- * The text of the message that started the conversation's current turn, from its transcript `file`: the latest user
- * row that is not a tool result, and that Claude Code did not write (isMeta) unless it started a turn (metaStart). ''
- * when the part read has none.
+ * The text of the message that started the conversation's current turn, from its transcript `file`, or '' when the
+ * part read has none.
  */
 function turnStart(file) {
   const lines = file ? sentCheck.tail(file, TAIL_BYTES) : [];
@@ -1053,12 +1052,11 @@ const answered = (r) => { const u = r.toolUseResult; return !!u && typeof u === 
 
 /*
  * Whether `r`, the row that started a turn with text `text`, is the result of the conversation's own background work:
- * Claude Code's task notification of a background command, a Monitor event or a subagent (origin.kind
- * "task-notification" with no subkind and no source; a build that marks no origin starts the text with
- * <task-notification>), or this extension's notice that a `claude --bg` session, a detached command or the work of
- * another process of the conversation ended (src/bgends.js, src/detachedends.js, src/stoppedwork.js). Claude Code also
- * marks a timer, a message through the session's inbox, another session's message, an outside event and a periodic
- * check-in as task notifications, each with a subkind or a source, and those are not results.
+ * Claude Code's task notification of a background command, a Monitor event or a subagent (a build that marks no origin
+ * starts the text with <task-notification>), or one of this extension's notices about that work (src/bgends.js,
+ * src/detachedends.js, src/stoppedwork.js). Claude Code also marks a timer, a message through the session's inbox,
+ * another session's message, an outside event and a periodic check-in as task notifications, each with a subkind or a
+ * source, and those are not results.
  */
 const WORK_ENDS = [
   /^[\w .-]{1,40} notice, not a message from the user: news of (?:a `claude --bg` session|`claude --bg` sessions) this conversation started\./,
