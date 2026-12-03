@@ -255,8 +255,8 @@ function createClaudeSource(deps) {
   };
   const activityOf = (id) => { try { return typeof deps.activity === 'function' ? deps.activity(id) || 'stopped' : 'stopped'; } catch (_) { return 'stopped'; } };
   const lastUserOf = (id) => { try { return typeof deps.lastUserAt === 'function' ? Number(deps.lastUserAt(id)) || 0 : 0; } catch (_) { return 0; } };
-  /* A turn this extension cannot read, as when the transcript is missing or reading it throws, is left without
-     lastTurnByUser. Agent Plus then takes the turn as the user's and announces its reply. */
+  /* If the transcript is missing or cannot be read, the turn is left without lastTurnByUser. Agent Plus then takes
+     the turn as the user's and announces its reply. */
   const notByUser = (id) => { try { return typeof deps.lastTurnByUser === 'function' && deps.lastTurnByUser(id) === false; } catch (_) { return false; } };
   const replyOf = (s) => { try { return typeof deps.replyAt === 'function' ? Number(deps.replyAt(s)) || 0 : 0; } catch (_) { return 0; } };
   const isSteward = (id) => { try { return typeof deps.isSteward === 'function' && deps.isSteward(id) === true; } catch (_) { return false; } };

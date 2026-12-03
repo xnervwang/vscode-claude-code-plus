@@ -17848,7 +17848,7 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
         + 'a notice about anything else did; this holds across a compaction and when the message that started the turn is megabytes back, and a turn '
         + 'with none of these in the part read counts as the user\'s');
       /* relay.turnsSince reads the turns behind a supervisor's notice of rows closed on their own, and turnStarter and
-         typedTurn the message taken as the current turn's. A turn a timer or another session started is a turn of
+         typedTurn the message taken as the current turn's. A turn a timer or another session started is one of
          its own, started by neither the user nor the supervisor before it. A hook's output belongs to the turn it
          came in. */
       const stewards = require('../src/stewards');
@@ -18801,7 +18801,7 @@ console.log('\neach reply\'s figures, kept for when its conversation is opened a
     henv.globalThis = henv;
     vm.createContext(henv);
     if (!r.error) vm.runInContext(r.out + ';eT({info(){}},{type:"cce_turn_ask",sessionId:"s1"});eT({info(){}},{type:"cce_turn_ask"});', henv);
-    same([r.error || '', got], ['', ['s1']], 'in the patched host, a page\'s question whether a finished turn counts as the user\'s reaches its hook, and one naming no conversation does not');
+    same([r.error || '', got], ['', ['s1']], 'in the patched host, a page\'s question whether a finished turn counts as the user\'s reaches its hook, and a question that names no conversation does not');
   } catch (e) { bad(`the turn question in the host threw: ${(e && e.stack) || e}`); }
 
   // The page's side, with 75-turn-stats.js.
