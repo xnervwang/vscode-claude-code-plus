@@ -243,7 +243,7 @@
           "type": "number",
           "default": 14,
           "minimum": 1,
-          "markdownDescription": "How many days Claude Code's transcript cleanup leaves some conversations alone. The margin holds while no VS Code window with this extension connects to the machine that stores their transcripts. These are the conversations pinned with an earlier version and, with Agent Plus 1.9.0 or later, the others Agent Plus's session list will not delete within this many days, except empty transcripts, `claude --bg` and `claude -p` sessions, and Claude Code's own daemon sessions. After each refresh their files are this many days, or at most one day more, short of `cleanupPeriodDays` (Claude Code's setting, 30 days by default). A value above half of `cleanupPeriodDays` counts as half."
+          "markdownDescription": "How many days Claude Code's transcript cleanup leaves some conversations alone. The margin holds while no VS Code window with this extension connects to the machine that stores their transcripts. The margin applies to conversations pinned with an earlier version of Claude Code Plus. With Agent Plus 1.9.0 or later, it also applies to other conversations that Agent Plus's session list will not delete within this many days. Among those other conversations, Claude Code's cleanup can still delete empty transcripts, `claude --bg` and `claude -p` sessions, and Claude Code's own daemon sessions. After each refresh their files are this many days, or at most one day more, short of `cleanupPeriodDays` (Claude Code's setting, 30 days by default). A value above half of `cleanupPeriodDays` counts as half."
         },
         "claudeCodePlus.show.footerInfo": {
           "type": "boolean",

@@ -50,8 +50,9 @@
     var want = ownerVisible(owner) ? '' : 'none';
     if (el.style.display !== want) el.style.display = want;
   };
-  /* Hiding the other messages leaves the list shorter than the panel, so the browser scrolls it to the top and nothing
-     scrolls it back when they show again: All goes back to where it was left, or to the end if it was left there. */
+  /* Hiding the other messages can leave the list shorter than the panel, so the browser scrolls it to the top and does
+     not scroll it back when they show again. Back on All, the list is put where it was left, or at its end, past any
+     turn that arrived meanwhile, if it was left there. */
   var VIEW_PLACE = null;
   var keepPlace = function(){
     var any = document.querySelector(ASSIST) || document.querySelector(USER), sc = any && scrollerOf(any);

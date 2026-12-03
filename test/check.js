@@ -352,19 +352,18 @@ if (section('what the page costs, in a browser')) {
       } else bad('switching the contents list off while open: ' + (tocLive.error || JSON.stringify({ rail: [tocLive.railBeforeFlip,
         tocLive.railAfterFlip], key: [tocLive.keyMovedBeforeFlip, tocLive.keyMovedAfterFlip] })));
       /* Claude Code's new look (claudeCode.newLook) loads newLook.css in place of index.css, and draws a copy of each of
-         the user's messages in its turn's sticky header, with the same class, which covers a long message while it is
-         pinned. The live stylesheet is found beside newLook.css all the same. A copy is not a message and gets no row in
-         the contents list, but it carries the message's time and bar, and loses the time with the message's. Its arrow
-         button lets the fill show through. */
+         the user's messages, with the same class, in its turn's sticky header; the copy covers a long message while it
+         is pinned. The live stylesheet is found beside newLook.css all the same. A copy is not a message and gets no row
+         in the contents list, but it carries the message's time and bar, and its arrow button lets the fill show
+         through. */
       const newLook = harness.run(browser, { turns: 30, newLook: true, flip: ['toc', 'timestamps'] });
       const nb = newLook.timesBeforeFlip || {}, na = newLook.timesAfterFlip || {};
       if (!newLook.error && nb.prompts > 0 && nb.prompt === nb.prompts && nb.bars === nb.prompts && nb.copies === nb.prompts
           && nb.copyMarks === nb.copies && nb.copyBars === nb.copies && nb.copyClear === nb.copies && nb.tocRows === nb.prompts + newLook.compactions
           && newLook.railBeforeFlip && !newLook.railAfterFlip && na.prompt === 0 && na.copyMarks === 0) {
-        ok(`in the new look the live stylesheet beside newLook.css is loaded, and the copies of the ${nb.prompts} messages in their turns' headers carry their time and bar but get no row`);
+        ok(`in the new look the live stylesheet beside newLook.css is loaded; the ${nb.prompts} copies in the turn headers carry their messages' time and bar, and get no row`);
       } else bad('in the new look: ' + (newLook.error || JSON.stringify({ before: nb, after: na,
         rail: [newLook.railBeforeFlip, newLook.railAfterFlip], compactions: newLook.compactions })));
-      /* A copy stands in for its message, so a sub-agent's view hides it with the message. */
       const copyView = harness.run(browser, { turns: 30, newLook: true, pickView: true });
       const cv = copyView.copiesInView || {};
       if (!copyView.error && copyView.picked && cv.all > 0 && cv.hidden === cv.all) {
@@ -470,13 +469,12 @@ if (section('what the page costs, in a browser')) {
         ok('in the view of a sub-agent whose reply is far behind the newest, the contents list holds its tool call');
       } else bad('the contents list in the view of an early sub-agent: ' + (early.error || JSON.stringify(
         { picked: early.picked, rail: early.railInView, rows: (early.tocInView || []).slice(0, 3) })));
-      /* A sub-agent's view leaves the list shorter than the panel, which scrolls it to the top; All goes back to where
-         it was, and to the end when it was left there, past a turn that arrived meanwhile. */
+      /* A sub-agent's view leaves the list shorter than the panel, so the browser scrolls it to the top. */
       const back = harness.run(browser, { turns: SHORT, viewBack: true });
       const vb = back.viewBack || {}, fe = vb.fromEnd || {}, fm = vb.fromMid || {};
       if (!back.error && fe.picked && fm.picked && fe.inView === 0 && fm.inView === 0 && fe.gap <= 6 && vb.mid > 600
           && Math.abs(fm.top - vb.mid) <= 6) {
-        ok('back to All after a sub-agent\'s view, the conversation is where it was: at the end, past a turn that came meanwhile, or part way down');
+        ok('back to All after a sub-agent\'s view, a conversation left part way down is where it was, and one left at its end is at its new end after a turn that came meanwhile');
       } else bad('back to All after a sub-agent\'s view: ' + (back.error || JSON.stringify(vb)));
       /* A new prompt rebuilds the contents list, and placing each compaction rule may take one halving of the prompts. */
       const bound = (r) => r.compactions * (Math.ceil(Math.log2(r.prompts + 1)) + 1);
@@ -2534,7 +2532,7 @@ if (section('background sessions')) {
     if (webview.liveCss({ enabled: true }).includes(FOLD) && !webview.liveCss({ enabled: false }).includes(FOLD)) {
       ok('while the marks are on, the new look folds a message of the user\'s to the set number of lines, and to Claude Code\'s three when they are off');
     } else bad('the new look\'s fold height is not in the live stylesheet as expected');
-    /* The new look's copy of a pinned message carries a time of Claude Code's too. */
+    /* Claude Code also draws its own time on the new look's copy of a pinned message. */
     const HIDE = '[data-message-stamp] time{display:none !important;}[data-pinned-line] [data-time]{display:none !important;}';
     const dflt = webview.liveCss({ enabled: true }), noTimes = webview.liveCss({ enabled: true, off: ['timestamps'] });
     const allOff = webview.liveCss({ enabled: false });
@@ -13168,7 +13166,6 @@ if (section('the Supervisor panel')) {
           + 'waits on the build: "CI run on main"\\. It runs no background command, claude --bg or claude -p job, helper, scheduled prompt or alarm that would wake it\\.$');
         const again = (h) => new RegExp(`^- "Two" \\(${I.S2}\\) is still idle, since \\d\\d:\\d\\d UTC, and row 2 "Wait for the nightly build" still waits on the build `
           + `with nothing of its own running for it; you were told ${h} ago\\.( This is the last notice about this row\\.)?$`);
-        /* The three ways are said once in each notice that has such a line, after the lines. */
         const WAYS = 'For each of these: if a command can tell when the wait is over, ask the conversation to start one background command that exits then, '
           + 'so that its end wakes the conversation; if none can, ask it to check once now; if the row waits for a person to act, leave it.';
         const waysOnce = (got.ways || []).some(([rows]) => rows) && (got.ways || []).every(([rows, ways, after]) => (rows ? ways.length === 1 && ways[0] === WAYS && after : !ways.length));
@@ -13183,7 +13180,7 @@ if (section('the Supervisor panel')) {
             && JSON.stringify(Object.keys(got.forgot || {})) === JSON.stringify([I.S5])) {
           ok('the lead hears of a row waiting on the build with nothing watching for it after 30 minutes stopped, again after 1, 2 and 4 hours, the last saying so, and no more; '
             + 'not of a row waiting on the user, one with an alarm set, or one the supervisor only observes; of one stopped 10 minutes only once it has been stopped 30; and the record goes once the row is done; '
-            + 'each notice with such rows says the three ways once, after them');
+            + 'each notice with such rows says what to do about them once, after the last of them');
         } else bad(`unwatched waits: ${JSON.stringify(got)}`);
         const of = (l, id) => (l || []).filter((x) => x.includes(`(${id})`));
         const w = got.watched || {}, d = got.dropped || {};

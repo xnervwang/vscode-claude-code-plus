@@ -857,9 +857,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     await until(() => sl.evaluate(() => !document.querySelector('.sl-ctx-sub')), 2000, 100);
     await item.click({ position: { x: 6, y: 6 }, timeout });
   };
-  /* Right-clicks `t`'s row and clicks the item `label` of its menu, and resolves to the number of right-clicks that took.
-     Agent Plus closes the menu when its page loses the focus, which a Claude Code page that finishes loading takes, so a
-     menu that is gone before its item is clicked is opened again, up to three times. */
+  /* Right-clicks `t`'s row and clicks the item `label` of its menu. A Claude Code page that finishes loading takes the
+     focus, and Agent Plus closes the menu when its page loses it, so a menu that is gone before its item is clicked is
+     opened again, at most twice. */
   const slPick = async (t, label) => {
     let last = null;
     for (let n = 1; n <= 3; n++) {
@@ -2407,7 +2407,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       check(!!grey, 'and the agents button\'s dot is no longer green', { drawn: await footer(), now: await footerNow(), after: Date.now() - greyFrom });
 
       /* The helper's view hides the main thread's messages, which leaves the list shorter than the panel; back to All,
-         the list is where it was: at the end, or part way down. */
+         the list is where it was. The view menu lists the sub-agents after All and Main, so its last row is a helper. */
       const list = () => conv.evaluate(() => {
         const sc = document.querySelector('[class*="messagesContainer_"]');
         return sc && { top: Math.round(sc.scrollTop), gap: Math.round(sc.scrollHeight - sc.scrollTop - sc.clientHeight), room: sc.scrollHeight - sc.clientHeight };
@@ -2420,18 +2420,18 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         return list();
       };
       const shown = await until(async () => (await conv.locator('[data-cce-view]').count()) > 0, 20000, 500);
-      check(!!shown, 'the footer has the view filter, the helper being one of its views');
+      check(!!shown, 'the footer has the view filter');
       if (shown) {
         await conv.evaluate(() => { const sc = document.querySelector('[class*="messagesContainer_"]'); if (sc) sc.scrollTop = sc.scrollHeight; });
         await sleep(800);
         const atEnd = await list(), helperView = await viewTo(true), endBack = await viewTo(false);
         check(!!atEnd && atEnd.room > 0 && atEnd.gap <= 6 && !!endBack && endBack.gap <= 6,
-          'scrolled to its end, the conversation is at its end again after the helper\'s view and All', { atEnd, helperView, endBack });
+          'left at its end, the conversation is there again after the helper\'s view and All', { atEnd, helperView, endBack });
         const mid = atEnd ? Math.round(atEnd.room / 2) : 0;
         await conv.evaluate((y) => { const sc = document.querySelector('[class*="messagesContainer_"]'); if (sc) sc.scrollTop = y; }, mid);
         await sleep(800);
         const midView = await viewTo(true), midBack = await viewTo(false);
-        check(!!midBack && Math.abs(midBack.top - mid) <= 6, 'and scrolled half way, it is half way again', { mid, midView, midBack });
+        check(!!midBack && Math.abs(midBack.top - mid) <= 6, 'and one left half way down goes back there too', { mid, midView, midBack });
       }
     });
 
@@ -6195,7 +6195,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       }
       const groups = (await tabs()).filter((g) => g.tabs.some((x) => x.view === PANEL_VIEW));
       check(groups.length === 1, 'the conversations share one editor group, the last opened in front', await tabs());
-      /* A Claude Code page that finishes loading takes the focus, which closes an open row menu of Agent Plus's. */
+      /* Marking waits for these pages to finish loading, for the reason given at slPick. */
       const opening = async () => (await openUnfinished()).filter((x) => [front, ...behind].some((t) => x.startsWith(t.id.slice(-12))));
       if (!await until(async () => !(await opening()).length && await loaded(front), 30000, 500)) {
         note(`the pages of these conversations had not finished loading in 30 s: ${JSON.stringify(await opening())}`);
@@ -6222,8 +6222,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         marks.push({ id: t.id.slice(-2), said, held: held || await hostUnread() });
       }
       const marked = await until(async () => { const e = await envelopesNow(behind); return e.every(everywhere) && e; }, 20000, 500);
-      /* Where the mark stopped: the conversations this extension was told were seen or unseen (focus.seen), the host's
-         marks and panels, whether the host is patched, and each tab's label as VS Code has it. */
+      /* Where the mark stopped: focus.seen holds the conversations this extension was told were seen or unseen, and
+         focus.unread and focus.panels the host's marks and panels. */
       const lostAt = marked ? null : {
         focus: await call('return typeof globalThis.__cceFocusState === "function" ? globalThis.__cceFocusState() : null;').catch(() => null),
         patched: await patchState().catch(() => null), labels: (await claudeTabs()).map((x) => x.label) };

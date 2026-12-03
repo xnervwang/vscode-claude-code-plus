@@ -187,7 +187,8 @@ const SETUP = String.raw`
         copy.className = 'userMessage_k3j2';
         copy.setAttribute('data-pinned-line', '');
         copy.setAttribute('aria-hidden', 'true');
-        /* Its arrow button is filled with the colour the copy sets, as Claude Code's is. */
+        /* The copy sets the colour its arrow button is filled with, as Claude Code's does, so a check can tell whether the
+           live stylesheet makes the button transparent. */
         copy.style.setProperty('--app-input-background', 'rgb(51, 51, 51)');
         copy.innerHTML = '<div data-clamp=""><div><span>question ' + i + ' about the hooks</span></div></div>'
           + '<button type="button" style="background-color:var(--app-input-background)"></button>';
@@ -384,7 +385,6 @@ const PHASES = String.raw`
       if (TIME.test(labelOf(us[k]))) prompt++;
       if (parseFloat(getComputedStyle(us[k]).borderLeftWidth) > 0) bars++;
     }
-    /* None of the new look's copies in the turn headers may carry a time or the bar. */
     var copies = document.querySelectorAll('[data-pinned-line]'), copyMarks = 0, copyBars = 0, copyClear = 0;
     for (var c = 0; c < copies.length; c++) {
       if (labelOf(copies[c])) copyMarks++;
@@ -584,7 +584,8 @@ const PHASES = String.raw`
     });
   };
   /* All picked again after the sub-agent's view: once from the end of the list, with a turn arriving while the view is
-     on, and once from a third of the way down. Each time, where the list stood in the view and where it stands after. */
+     on, and once from a third of the way down. Each trip records the list's scroll position in the view and back on
+     All. */
   var pickRow = function(label){
     var btn = document.querySelector('[data-cce-view]');
     if (btn) btn.click();
@@ -728,8 +729,8 @@ function page(cfg, script) {
 
 /**
  * Run one simulated panel to completion. `cfg`: turns, compactEvery, focus, focusCtx, clickFocus, handFolds, subagent,
- * subagentTurn, switchSession, offSwitches (off from the start), pickView, viewBack (the sub-agent's view and back to All,
- * from the end and from part way down), flip (switches turned off later), listMessages
+ * subagentTurn, switchSession, offSwitches (off from the start), pickView, viewBack (the sub-agent's view and back to All),
+ * flip (switches turned off later), listMessages
  * and foldFirst (the session's message list, and how many replies have no row), redraw (the oldest reply's rows drawn
  * again), foldBack (most replies taken off the page and put back), notice (the origin of a message with no box, and a
  * reply to it, after the last turn; needs listMessages), taskLine (Claude Code's line in a user message of the main thread

@@ -19,7 +19,8 @@
   var ACTS_OF = new WeakMap();
   /* The owner of each of the panel's lines in a user message (META), which cannot change. */
   var OWNER_OF = new WeakMap();
-  /* The uuid of the message each new-look copy (PINNED) stands for, looked up once per copy. */
+  /* The uuid of the message each new-look copy (PINNED) stands for, kept once found so that later sweeps skip the walk
+     up React's tree (ctxOf). */
   var COPY_OF = new WeakMap();
 
   // A line that begins with what used to follow the time: the tag's or the figures' own leading space goes with it.
@@ -297,7 +298,7 @@
     for (var pq = 0; pq < copies.length; pq++) {
       var cu = COPY_OF.get(copies[pq]);
       if (cu === undefined) {
-        // Not kept while the message has no uuid yet, as the newest one may not.
+        // The newest message may not have its uuid yet.
         var cmsg = ctxOf(copies[pq]).message;
         if (!cmsg || !cmsg.uuid) continue;
         cu = cmsg.uuid;
