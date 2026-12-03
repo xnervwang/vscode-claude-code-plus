@@ -4466,10 +4466,26 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         if (!await closeTabTitled(t.title)) throw new Error('the conversation\'s tab was not there to close');
         if (!await until(async () => !(await tabsOf()).length, 10000, 300)) throw new Error('the conversation\'s tab stayed open');
       };
-      /* The key goes to the workbench, with an editor in front as after closing a tab. */
+      /* The key goes to the workbench, with an editor in front as after closing a tab. The step before closes a second
+         window, so the key is pressed once VS Code counts this window as focused again. Each press records the focus
+         before and after that wait and the keys the workbench page received, for a check that fails. */
+      const pressed = [];
       const press = async () => {
+        const before = await focused();
+        const front = await focusWindow();
         await openNotes();
+        await page.evaluate(() => {
+          if (!window.__cceTestKeyLog) {
+            window.__cceTestKeyLog = [];
+            window.__cceTestKeyHandler = (e) => window.__cceTestKeyLog.push({ key: e.key, meta: e.metaKey, ctrl: e.ctrlKey, shift: e.shiftKey,
+              focus: document.hasFocus(), in: String((document.activeElement && (document.activeElement.className || document.activeElement.tagName)) || '').slice(0, 40) });
+            window.addEventListener('keydown', window.__cceTestKeyHandler, true);
+          }
+          window.__cceTestKeyLog.length = 0;
+        }).catch(() => {});
         await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+T' : 'Control+Shift+T');
+        pressed.push({ focusedBefore: before, focused: front,
+          keys: await page.evaluate(() => (window.__cceTestKeyLog || []).slice()).catch((e) => String(e).slice(0, 80)) });
       };
       await openTab(t.id);
       try {
@@ -4484,7 +4500,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const back = await until(async () => { const x = await tabsOf(); return x.length === 1 && x[0].active && x; }, 30000, 500);
         const out = back && await until(async () => { const r = await slRowsOf(t.id); return r.length && !r.some((x) => x.section === 'closed') && r; }, 15000, 500);
         check(!!back && !!out && (await tabsOf()).length === 1, 'Ctrl+Shift+T reopens the conversation closed last in one tab, in front, and takes it out of Recently closed',
-          { tabs: await tabsOf(), rows: await slRowsOf(t.id), place: await placeFacts() });
+          { tabs: await tabsOf(), rows: await slRowsOf(t.id), place: await placeFacts(), pressed });
         await shot('agent-plus-list-reopened');
 
         await closeConversation();
@@ -4496,7 +4512,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const reopened = await until(async () => { const x = await afterTabs(); return x.length === 1 && x[0].active && x; }, 15000, 300);
         check(!!reopened && !(await tabsOf()).length && await inClosed(),
           'when another editor was closed after the conversation, Ctrl+Shift+T reopens that editor and the conversation stays in Recently closed',
-          { editor: await afterTabs(), tabs: await tabsOf(), rows: await slRowsOf(t.id) });
+          { editor: await afterTabs(), tabs: await tabsOf(), rows: await slRowsOf(t.id), pressed });
       } finally {
         /* The steps after this one count the conversations and tabs open here. */
         if ((await tabsOf()).length) {
@@ -4506,6 +4522,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         if ((await afterTabs()).length) await closeAfter();
         await call(`const w = globalThis.__cceClosedHook; if (w && w.__cceTestWraps) globalThis.__cceClosedHook = w.__cceTestWraps;
           delete globalThis.__cceTestClosed; delete globalThis.__cceTestCloseAt; return true;`).catch(() => {});
+        await page.evaluate(() => {
+          if (window.__cceTestKeyHandler) window.removeEventListener('keydown', window.__cceTestKeyHandler, true);
+          delete window.__cceTestKeyHandler; delete window.__cceTestKeyLog;
+        }).catch(() => {});
       }
     });
 
@@ -8038,18 +8058,28 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           return until(() => frame.evaluate((q) => !document.body.innerText.includes(q) || !/Esc to cancel/.test(document.body.innerText), CHOICE.question).catch(() => false), 20000, 500);
         };
         /* Opening a conversation's tab again can replace its page, so the prompt is answered in the page found after
-           that. */
+           that. A tab already in front, with the prompt on screen in `frame`, is not opened again. A failure keeps the
+           end of Playwright's call log, the second window's notices and a picture of that window. */
         const refuseIn = async (c, frame) => {
           await inD('await vscode.commands.executeCommand("notifications.clearAll"); return true;');
-          await inD('await vscode.commands.executeCommand("claude-vscode.editor.open", arg); return true;', c.id);
-          await sleep(800);
-          /* A reopened tab's page shows the prompt a moment after the tab opens. */
-          const f = await frameOf(c) || frame;
-          await askedBash(f).catch(() => false);
+          const front = await inD('const t = vscode.window.tabGroups.activeTabGroup.activeTab; return t ? t.label : "";');
+          const shown = titled(front, c.title) && await frame.evaluate((re) => document.visibilityState === 'visible'
+            && new RegExp(re).test(document.body.innerText), ASK_TEXT.source).catch(() => false);
+          let f = frame;
+          if (!shown) {
+            await inD('await vscode.commands.executeCommand("claude-vscode.editor.open", arg); return true;', c.id);
+            await sleep(800);
+            /* A reopened tab's page shows the prompt a moment after the tab opens. */
+            f = await frameOf(c) || frame;
+            await askedBash(f).catch(() => false);
+          }
           return refuse(f).catch(async (e) => {
             const pages = (await pagesOf(c)).map((p) => p.paints);
             const tail = await f.evaluate(() => document.body.innerText.slice(-400)).catch(() => '');
-            throw new Error(`${String(e.message).split('\n')[0]}; pages showing the conversation: ${JSON.stringify(pages)}; the end of its text: ${JSON.stringify(tail)}`);
+            const notices = (await notificationItems(pageD, '.notifications-toasts').catch(() => [])).map((n) => n.text);
+            await pageD.screenshot({ path: path.join(shotsDir, `${String(++shotNo).padStart(2, '0')}-refuse-in-second-window-error.png`) }).catch(() => {});
+            throw new Error(`${failure(e)}; opened again: ${!shown}; pages showing the conversation: ${JSON.stringify(pages)}; `
+              + `the second window's notices: ${JSON.stringify(notices)}; the end of its text: ${JSON.stringify(tail)}`);
           });
         };
         /* After Open on a notice about `c`: once the second window's tab in front is `c`'s and `frame` shows text
@@ -8165,10 +8195,14 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
               const n = await needNotices(), a = n.find((x) => x.text === zText), b = n.find((x) => x.text === yText);
               return a && b ? [a, b] : null;
             }, SEEN_MS, 300);
-            const pairHere = (await needNotices()).filter((x) => about(Z)(x) || about(Y)(x)), pairThere = (await needNotices(pageD)).filter((x) => about(Z)(x) || about(Y)(x));
+            /* The notice that the question's turn finished can come after the notices were cleared, so only notices of
+               waits are counted here. */
+            const waitNotice = (x) => x.text === zText || x.text === yText;
+            const nowHere = await needNotices(), pairHere = nowHere.filter(waitNotice), pairThere = (await needNotices(pageD)).filter((x) => about(Z)(x) || about(Y)(x));
             check(!!pair && pair.every((n) => ['Open', 'Dismiss'].every((b) => n.buttons.includes(b))) && pairHere.length === 2 && !pairThere.length,
               'two conversations of the second window that start to wait at once give two notices in the focused window, one per conversation with Open and Dismiss on each, and none in the second window',
-              { asked: [zNow, yNow], notices: pair, here: pairHere, there: pairThere, onScreen: pair ? undefined : await notificationItems(page, '.notifications-toasts'),
+              { asked: [zNow, yNow], notices: pair, here: pairHere, otherHere: nowHere.filter((x) => !waitNotice(x) && (about(Z)(x) || about(Y)(x))), there: pairThere,
+                onScreen: pair ? undefined : await notificationItems(page, '.notifications-toasts'),
                 files: pair ? undefined : attentionFiles() });
             trace.mark(pair ? 'two notices on screen' : 'two notices not seen');
             await shot('wait-notices-two-at-once');
