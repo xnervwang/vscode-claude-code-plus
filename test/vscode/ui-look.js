@@ -762,17 +762,35 @@ function detachFor(d, sid, argv) {
   require('child_process').spawnSync('sh', ['-c', 'setsid timeout 3600 "$@" < /dev/null > /dev/null 2>&1 &', 'sh', ...argv], { env, cwd: d.profile.folder, stdio: 'ignore' });
 }
 /* The sleep that lib/demo.js starts detached under the demo conversation's session id ends after half an hour, and a
-   full run takes longer. The steps expect it to be running. */
+   full run takes longer. The steps expect it to be running, so between two steps one with less than DEMO_SLEEP_LEFT_S
+   to go is replaced: some steps take minutes, and one that ends during a step leaves the map without it. */
+const DEMO_SLEEP_S = 1800, DEMO_SLEEP_LEFT_S = 300;
+/* Claude Code Plus reads the running work every 10 s (extension.js), so a sleep that started or ended since its last
+   read is not yet in the footer. */
+const WORK_SCAN_MS = 12000;
 async function keepDemoSleep(d) {
   if (!LINUX) return;
   const mark = `CLAUDE_CODE_SESSION_ID=${d.sid}`;
-  const running = fs.readdirSync('/proc').some((p) => {
+  const pid = fs.readdirSync('/proc').find((p) => {
     if (!/^\d+$/.test(p)) return false;
-    try { return fs.readFileSync(`/proc/${p}/cmdline`, 'utf8') === 'sleep\u00001800\u0000' && fs.readFileSync(`/proc/${p}/environ`, 'utf8').split('\0').includes(mark); } catch (_) { return false; }
+    try { return fs.readFileSync(`/proc/${p}/cmdline`, 'utf8') === `sleep\u0000${DEMO_SLEEP_S}\u0000` && fs.readFileSync(`/proc/${p}/environ`, 'utf8').split('\0').includes(mark); } catch (_) { return false; }
   });
-  if (running) return;
-  detachFor(d, d.sid, ['sleep', '1800']);
-  d.log('started the demo conversation\'s detached sleep again: the one lib/demo.js started has ended');
+  let left = 0;
+  if (pid) {
+    try {
+      /* starttime, the 22nd field of stat, in clock ticks of 1/100 s since boot; the fields after the command name
+         start at the 3rd. */
+      const started = Number(fs.readFileSync(`/proc/${pid}/stat`, 'utf8').replace(/^.*\) /s, '').split(' ')[19]) / 100;
+      left = DEMO_SLEEP_S - (Number(fs.readFileSync('/proc/uptime', 'utf8').split(' ')[0]) - started);
+    } catch (_) { left = 0; }
+    if (left > DEMO_SLEEP_LEFT_S) return;
+    try { process.kill(Number(pid)); } catch (_) { /* it has just ended */ }
+  }
+  detachFor(d, d.sid, ['sleep', String(DEMO_SLEEP_S)]);
+  d.log(pid ? `replaced the demo conversation's detached sleep, which had ${Math.round(left)} s left`
+    : 'started the demo conversation\'s detached sleep again: the one lib/demo.js started has ended');
+  /* Until the next read, the footer can still show the sleep that ended, so the wait for its button starts after it. */
+  await d.sleep(WORK_SCAN_MS);
   await d.until(() => d.conv.evaluate(() => [...document.querySelectorAll('button, [role="button"]')].some((b) => /\bdetached\b/.test(b.textContent))).catch(() => false), 30000, 500);
 }
 const scheduleFile = (d) => path.join(d.profile.folder, '.claude', 'scheduled_tasks.json');
@@ -3471,7 +3489,8 @@ const STEPS = [
     expect: 'VS Code\'s settings editor shows exactly four Claude Code Plus settings: Work Plan, Tell Claude Your Time Zone, '
       + 'Conversation Brief (its box unticked) and Detached End Notices. Each description is readable and ends saying it is used '
       + 'only while the token mode, shown as a link to Agent Plus\'s setting rather than as raw text with # signs, is Custom.',
-    unchanged: 'The side bar is as before.',
+    unchanged: 'The side bar is as before where it shows. The step may maximize the settings editor to show the last description '
+      + 'whole; it then covers the whole window, side bar included, and nothing is compared.',
     act: async (d) => {
       const keys = ['workPlan', 'tellClaudeYourTimeZone', 'conversationBrief', 'detachedEndNotices'].map((k) => `claudeCodePlus.${k}`);
       await d.exec('workbench.action.openSettings', `@id:${keys.join(',')}`);
@@ -3899,7 +3918,9 @@ const STEPS = [
     expect: 'A close-up of the footer under the message box of the same conversation, with its agent map closed and its helper '
       + 'still running. The agents button has words, not just an icon, in three parts: Claude Code\'s own count first, "1 agent", then '
       + 'one kind of this extension\'s work with its count (such as "1 detached" or "2 timers"), then the rest added up as "N more". The '
-      + 'small dot at its start is green. The button is whole, its text is not cut off, and it does not overlap the buttons beside it.',
+      + (NEW_LOOK ? 'small mark at its start is green and shaped like an asterisk, the new look\'s mark for running work.'
+        : 'small dot at its start is green.')
+      + ' The button is whole, its text is not cut off, and it does not overlap the buttons beside it.',
     unchanged: 'The conversation is as before.',
     act: async (d) => {
       const frame = await thread(d, mapThread(d));
@@ -3943,7 +3964,8 @@ const STEPS = [
   {
     name: 'map-agent-detail', features: ['agent-map'],
     expect: 'The helper\'s card in the map clicked: Claude Code\'s own dialog for that agent is open over the map, with a back '
-      + 'arrow, the title "Look through the notes" next to a green dot, and what the helper is doing.',
+      + `arrow, the title "Look through the notes" next to ${NEW_LOOK ? 'a green asterisk, the new look\'s mark for running work' : 'a green dot'}, `
+      + 'and what the helper is doing.',
     unchanged: 'The map is closed and opened again behind that dialog.',
     act: async (d) => {
       const frame = await thread(d, mapThread(d));
