@@ -849,7 +849,7 @@ const STEPS = [
     name: 'conversation', features: ['timestamps', 'reply-figures', 'user-messages', 'navigation', 'self-check', 'dot-background'],
     expect: 'A conversation in an editor tab with its tool rows shown (rows headed Bash, Read, Edit, Write and the like, with IN '
       + 'and OUT boxes). Each of your own messages starts with a date and time and appears in a box with a blue bar down '
-      + 'its left edge. The box is filled with a blue that reads plainly as blue, not grey, and about as strong as the purple fill of a supervisor\'s message; the text is easy to read against it. Every row of a reply starts with a small grey date and time: a thinking row, a text row, and each tool row, where '
+      + 'its left edge. The box is filled with a blue that reads plainly as blue, not grey; the text is easy to read against it. Every row of a reply starts with a small grey date and time: a thinking row, a text row, and each tool row, where '
       + 'the time is the tool\'s start and end joined by an arrow, on a line of its own above the tool\'s name. The first row of '
       + 'each reply also shows, after its time, how long the turn had taken, the model and its effort (for example "22s . '
       + 'opus-5-5 xhigh"). A narrow column of buttons runs down the right edge and covers no letters. No warning banner from '
@@ -1456,8 +1456,9 @@ const STEPS = [
   {
     name: 'agent-plus-elsewhere', features: ['agent-plus-elsewhere'],
     expect: 'A terminal now has "Add a dry-run flag to the cleanup script" open. In Agent Plus\'s session list, '
-      + 'its row has a greyed logo, title and time. Only the outline of the stripe shows at the start of the row. '
-      + 'The other rows are not greyed. A hover box under that row names Claude Code '
+      + 'its row has a greyed logo and title; the pointer rests on it, so its pin, pencil and archive buttons stand where its time '
+      + 'would be. Only the outline of the stripe shows at the start of the row, a thin hollow bar. '
+      + 'The other rows are not greyed where the hover box leaves them in view. A hover box under that row names Claude Code '
       + 'and the row\'s section, gives the session id and when it started and was last active, then '
       + (WINDOWS ? '"Open in a terminal"' : '"Open in screen session "mywork""')
       + ', then "Process" with a number and "running for 2m", then "Folder:" with a path. The box is readable and wholly inside the '
@@ -1685,7 +1686,8 @@ const STEPS = [
   {
     name: 'steward-relayed-light', features: ['supervisor-badge', 'light-theme'],
     expect: 'The editor is back at its usual width and shows the same conversation in the light theme. The supervisor\'s '
-      + 'message has a darker purple bar and a very faint purple tint on the white background; the badge is pale purple '
+      + 'message has a darker purple bar and a faint purple tint on the white background, about as strong as the blue fill of your '
+      + 'own messages; the badge is pale purple '
       + 'with dark purple text and a dark purple compass, the "Open the supervisor" link dark purple, and the supervisor\'s marked sentence a slightly '
       + 'deeper purple shade. Everything reads clearly against the light background.',
     unchanged: 'The messages and the layout, apart from the colours.',
@@ -3846,8 +3848,9 @@ const STEPS = [
       + 'THIS CONVERSATION and its card; then these sections, each with a thin line above it and a count badge: SUBAGENTS 1, BACKGROUND '
       + 'TASKS 1, ' + (LINUX ? 'DETACHED COMMANDS 1, ' : '') + 'SCHEDULED PROMPTS 2, ' + (LINUX ? 'claude -p SESSIONS 1, ' : '')
       + 'claude --bg SESSIONS 2. Every card has '
-      + (NEW_LOOK ? 'a mark at its start (green and shaped like an asterisk for the running helper and the running background '
-        + 'task, the new look\'s mark for running work; a dot for the others)' : 'a dot')
+      + (NEW_LOOK ? 'a mark at its start (a green ring, hollow in the middle, for this conversation\'s card; green and shaped like an '
+        + 'asterisk for the running helper and the running background task, the new look\'s mark for running work; a dot for the '
+        + 'others)' : 'a dot')
       + ', a title on one line and a second, dimmer line; the ' + (LINUX ? 'worker\'s card and the ' : '')
       + 'running claude --bg session\'s card each have a small outlined Stop button right below them, where they are in view. The headings are '
       + 'smaller than the card text, bold and in capitals. Nothing overlaps, nothing is cut off at the right edge. The map is '
