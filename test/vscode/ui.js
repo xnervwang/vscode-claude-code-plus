@@ -8289,7 +8289,17 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           await exec('notifications.clearAll');
           await inD('await vscode.commands.executeCommand("notifications.clearAll"); return true;');
           const zDone = `"${Z.title}" finished.`;
-          await sendBehind(Z, zf, 'Thanks, that is all for now.', /./);
+          /* The reply waits until Agent Plus has seen the turn running, so that the turn's end is one it sees happen. */
+          const zBefore = model.seen.length;
+          model.hold();
+          try {
+            await inD('await vscode.commands.executeCommand("claude-vscode.editor.open", arg); return true;', Z.id);
+            await sleep(800);
+            await say(await frameOf(Z) || zf, pageD, 'Thanks, that is all for now.');
+            await until(() => model.seen.length > zBefore, 30000, 300);
+            await until(() => { const a = attentionOf(Z.id); return a && a.activity === 'working'; }, SEEN_MS, 300);
+            await behindD();
+          } finally { model.release(); }
           const zFinished = await until(async () => (await needNotices()).find((n) => n.text === zDone), noticeDelay.finished + 20000, 300)
             || (await listedNotices()).find((n) => n.text === zDone);
           const zThere = (await needNotices(pageD)).filter(about(Z));
