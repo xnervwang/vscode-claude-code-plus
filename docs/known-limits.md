@@ -16,8 +16,9 @@ Back to the [README](../README.md).
 ## After the remote connection is lost
 
 - After you reload a window that lost its remote connection, the remote machine keeps the Claude Code processes from before the reload running for five minutes, then stops them. If Claude is still writing a reply in one of those processes when it stops, the reply is cut short. What Claude wrote up to that point stays in the conversation.
-- If VS Code did not restore a Claude Code tab, Claude Code Plus reopens it once that conversation's old process stops. You can reopen it immediately from the session list. Each Claude Code tab shows the conversation as it was when it opened.
-- Claude Code Plus closes and reopens the tab to show what the old process wrote once that process has stopped and the tab has no turn of its own in progress. If the tab is in front in the focused window, Claude Code Plus asks first in a notification with a Reopen button. To see what the old process wrote, select Reopen if prompted and wait until Claude Code Plus reopens the tab before writing in it. If you send a message before then, reopening the tab shows your message instead of the old process's reply.
+- If VS Code did not restore a Claude Code tab, Claude Code Plus reopens it once that conversation's old process stops. You can reopen it immediately from the session list. Each Claude Code tab in the reloaded window runs a new process of its own and shows the conversation as it was when the tab opened.
+- If the old process was running a turn after the tab opened in the reloaded window, Claude Code Plus closes and reopens the tab when that process stops. It waits while the tab's own process is answering or waiting for your answer to a prompt. If the tab is in front in the focused window, Claude Code Plus asks first in a notification with a Reopen button.
+- To see what the old process wrote, select Reopen if prompted and wait until Claude Code Plus reopens the tab before writing in it. If you send a message before then, reopening the tab shows your message instead of the old process's reply.
 - If you close a Claude Code tab while the window cannot reach its remote machine, the tab opens again the next time the window starts, because the close could not be recorded. Close it again once connected.
 
 ## Supervisor
