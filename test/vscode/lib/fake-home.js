@@ -234,8 +234,9 @@ function appendToolCall(file, { sessionId, cwd, uuid, toolId, command, descripti
     timestamp: new Date().toISOString(), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: toolId, content: output }] } }) + '\n');
 }
 
-/* Appends to the transcript in `file` a question and its answer, as a second process resumed from the first answer in it
-   writes them. `uuids` are the two records' ids. */
+/* Appends to the transcript in `file` a question and its answer whose parent is the first answer in it, as a second
+   process resumed from that answer writes them. The transcript then has two branches, and these are its last rows.
+   `uuids` are the two records' ids. */
 function appendBranch(file, { sessionId, cwd, ask, answer, uuids }) {
   let from = null;
   for (const line of fs.readFileSync(file, 'utf8').split('\n')) {

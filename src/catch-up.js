@@ -6,7 +6,7 @@
 /*
  * After a reload, the old extension host lives on without a window until the server disposes of it (src/duplicates.js),
  * and a turn its process was running goes on there. The reopened tab's process resumed the transcript before that turn
- * ended, so it neither shows the rest of the turn nor has it in its context: the two processes write two branches of
+ * ended, and the rest of the turn is missing from its screen and its context: the two processes write two branches of
  * one transcript. Claude Code resumes a conversation on the branch of the transcript's last row, so once the other
  * process is gone, opening the tab again picks up that process's branch, as long as this window's process has written
  * nothing since.

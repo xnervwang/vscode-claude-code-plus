@@ -2131,7 +2131,7 @@ function start(context, log, renamed, handing = false) {
       log.appendLine(`reopened "${title}" (${id}) to show what its other process wrote after this tab opened`);
       return true;
     } catch (e) {
-      log.appendLine(`reopening "${title}" (${id}) to show what its other process wrote: ${e && e.message}`);
+      log.appendLine(`reopening "${title}" (${id}): ${e && e.message}`);
       return false;
     }
   };
