@@ -6,9 +6,8 @@
 # Before a push that updates main, run the whole suite, test/check.js, on the commit being pushed. A push to any other
 # branch runs nothing here: the pre-commit hook has run the sections each of its commits can reach.
 #
-# Git passes one line per ref on standard input: <local ref> <local sha> <remote ref> <remote sha>. The suite has to
-# check the commit being pushed, which this tree need not hold: another commit may be checked out, or tracked files may
-# differ from it.
+# Git passes one line per ref on standard input: <local ref> <local sha> <remote ref> <remote sha>. This tree need not
+# hold the commit being pushed: another commit may be checked out, or tracked files may differ from it.
 
 zero=0000000000000000000000000000000000000000
 sha=

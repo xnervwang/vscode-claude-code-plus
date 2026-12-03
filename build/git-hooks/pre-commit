@@ -15,13 +15,12 @@
 # one command to run is the version that cannot fail silently.
 #
 # It runs `test/check.js --staged`: the record check, every check outside the suite's sections, and the sections the
-# staged change can reach (test/sections.js). The whole suite runs before a push to main (pre-push), so a section
-# this leaves out still runs before the change reaches main.
+# staged change can reach (test/sections.js). The whole suite runs before a push to main (pre-push).
 #
 # Git exports GIT_DIR, GIT_INDEX_FILE and the like to a hook. The suite runs git in scratch repositories of its own, and
-# with those set every such call would act on this repository instead, so they are cleared first. The index the commit
-# is made from, which `git commit -- <path>` keeps in a file of its own, is passed on as CCP_STAGED_INDEX for
-# test/sections.js to read the staged change from.
+# with those set every such call would act on this repository instead, so they are cleared first. `git commit -- <path>`
+# makes the commit from an index in a separate file; that index is passed on as CCP_STAGED_INDEX, for test/sections.js
+# to read the staged change from.
 
 top=$(git rev-parse --show-toplevel) || exit 1
 case "$GIT_INDEX_FILE" in

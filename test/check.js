@@ -47,7 +47,7 @@ const planPathSource = (hooks = path.join(__dirname, '..', 'claude-plugin', 'age
   PLAN_PATH.map((f) => fs.readFileSync(path.join(hooks, f), 'utf8')).join('\n');
 
 /* With --staged, as the pre-commit hook runs it, only the sections the staged change can reach run (test/sections.js),
-   and those marked 'always'; the whole suite runs before a push to main. A section that runs prints its title. */
+   and those marked 'always'; the whole suite runs before a push to main. */
 const PICKED = process.argv.includes('--staged') ? require('./sections').pick(path.join(__dirname, '..'), __filename) : { titles: null };
 let sectionsRun = 0, sectionsLeft = 0;
 const section = (title, always) => {
@@ -18550,7 +18550,7 @@ if (section('which sections a commit runs')) {
     [['always', 1, 2, false, -1], ['one', 2, 3, true, -1], ['inner', 3, 6, true, 1], ["it's two", 6, 8, true, -1]],
     'check.js splits into its titled sections and the parts that always run, each running to the next part, and a nested section points to the one around it');
   same([...sec.changedLines('@@ -3,0 +4,2 @@\n@@ -9,2 +11,0 @@\n@@ -20 +22 @@')].sort((x, y) => x - y), [3, 4, 10, 21],
-    'the lines a staged diff adds or changes, and the line where it only removes some');
+    'the lines a staged diff adds or changes, and for a hunk that only removes lines, the line just before them');
   const clean = Object.assign({}, process.env);
   for (const k of Object.keys(clean)) if (k.startsWith('GIT_') || k === 'CCP_STAGED_INDEX') delete clean[k];
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-sections-')));
@@ -21568,7 +21568,7 @@ const repo = path.join(__dirname, '..');
   const today = /^\d\d:\d\d( [^\s\]]+)?$/;
   const offDay = NOTICES.stamps.filter((s) => !today.test(s));
   if (!NOTICES.stamps.length && !NOTICES.unstamped.length && sectionsLeft) {
-    ok('the sections run for this change showed no notifications, so there are no times to check');
+    ok('the sections run for this change showed no notifications');
   } else if (NOTICES.stamps.length && !NOTICES.unstamped.length && !offDay.length) {
     ok(`all ${NOTICES.stamps.length} notifications the stand-in editors were shown start with [HH:MM] or [HH:MM zone]`);
   } else {
@@ -21579,7 +21579,7 @@ const repo = path.join(__dirname, '..');
   fs.rmSync(scratch, { recursive: true, force: true });
   fs.rmSync(SHARED_HOME, { recursive: true, force: true });
   const ran = `${passed} passed` + (skipped ? `, ${skipped} skipped for want of an install here` : '')
-    + (sectionsLeft ? `; ${sectionsLeft} section(s) the staged change does not reach were not run` : '');
+    + (sectionsLeft ? `; ${sectionsLeft} section(s) skipped because the staged change does not reach them` : '');
   /* CI runs these with Agent Plus checked out beside this repository; said last, so that a run here that left them out
      does not read as having run them. */
   if (withoutCore) console.log(`\nnot run here: the checks with Agent Plus, since ${withoutCore}`);
