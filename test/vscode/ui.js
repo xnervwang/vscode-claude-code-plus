@@ -7080,9 +7080,17 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         if (asked) await answerIn(page, 'Cancel');
         await sleep(2000);
         check(JSON.stringify(sv.leadOf(X.id)) === before, 'when the user cancels the dialog, nothing changes', { before: JSON.parse(before), now: sv.leadOf(X.id) });
-        let agreed = null;
+        let agreed = null, beforeAgain = null;
         if (offer && offer.take) {
-          await panelA.locator(`button[data-take-lead="${X.id}"]`).first().click();
+          /* After the dialog the button is looked for again, in the panel's page as it is now, which may be another one. */
+          beforeAgain = { row: await roleIn(panelA, X.id), detached: panelA.isDetached() };
+          const again = await until(async () => {
+            for (const f of [panelA, await stewardIn(page)]) { const r = f && !f.isDetached() && await roleIn(f, X.id); if (r && r.takeOn) return f; }
+            return null;
+          }, 20000, 500);
+          if (again) panelA = again;
+          else note(`after the dialog was cancelled the button to lead the conversation from here was not found again: ${JSON.stringify(beforeAgain)}`);
+          await panelA.locator(`button[data-take-lead="${X.id}"]`).first().click({ timeout: 10000 });
           if (await until(() => dialogIn(page), 10000, 300)) await answerIn(page, 'Take over');
           agreed = await until(() => { const e = sv.leadOf(X.id); return e && e.lead === Q1.id && e.pending && e.pending.to === SA.id && e.pending.by === 'panel' && e; }, 10000, 300);
         }
