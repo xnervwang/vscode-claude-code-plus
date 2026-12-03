@@ -49,7 +49,7 @@ conversation source. Agent Plus's `docs/protocol.md` describes the interface.
 
 ## Working on it
 
-Run `node test/check.js` for the full suite. No npm install or dependencies are needed. The checks on what the page costs also need Chrome or Chromium; without one they report themselves as skipped, except in CI, which requires one. Run `bash build/pack.sh` to produce a `.vsix` for installing locally; the package the marketplaces get is described under Publishing.
+Run `node test/check.js` for the full suite, or `node test/check.js --staged` for the part of it the staged change reaches, as the pre-commit hook does. No npm install or dependencies are needed. The checks on what the page costs also need Chrome or Chromium; without one they report themselves as skipped, except in CI, which requires one. Run `bash build/pack.sh` to produce a `.vsix` for installing locally; the package the marketplaces get is described under Publishing.
 
 The in-page script stays in ordinary `.js` files rather than one large template literal. In a literal, every backslash needed doubling. A missed backslash failed only at runtime: `/\s+/` became `/s+/` and replaced the letter *s* in every label it passed through.
 
@@ -234,4 +234,4 @@ This check needs the installed bundles, so it cannot run in CI. A runner has no 
 git config core.hooksPath build/git-hooks
 ```
 
-Git does not install repository hooks automatically. The hook runs the same suite; it reports a mismatch and stops rather than writing the record for you.
+Git does not install repository hooks automatically. The command above enables both hooks in `build/git-hooks`. The `pre-commit` hook runs `node test/check.js --staged`, which always checks the record of verified Claude Code builds and runs every check outside the suite's sections. It runs only the sections that the staged changes reach. `test/sections.js` selects a section if the staged diff of `test/check.js` changes one of that section's lines or if the section's text names a staged file or a file that requires or imports one. A changed page fragment counts as a change to `src/webview.js`. A staged change to `test/check.js` outside all sections, to `test/sections.js`, or to either hook selects every section. Before a push that updates `main`, the `pre-push` hook runs the whole suite on the commit being pushed. A push to any other branch runs no checks. If either hook finds a mismatch, it reports it and stops without writing the record.

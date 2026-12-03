@@ -46,6 +46,20 @@ const PLAN_PATH = ['plan_path.py', 'plan_common.py', 'plan_agent.py'];
 const planPathSource = (hooks = path.join(__dirname, '..', 'claude-plugin', 'agent-work-plan', 'hooks')) =>
   PLAN_PATH.map((f) => fs.readFileSync(path.join(hooks, f), 'utf8')).join('\n');
 
+/* With --staged, as the pre-commit hook runs it, only the sections the staged change can reach run (test/sections.js),
+   and those marked 'always'; the whole suite runs before a push to main. A section that runs prints its title. */
+const PICKED = process.argv.includes('--staged') ? require('./sections').pick(path.join(__dirname, '..'), __filename) : { titles: null };
+let sectionsRun = 0, sectionsLeft = 0;
+const section = (title, always) => {
+  if (PICKED.titles && !PICKED.titles.has(title) && always !== 'always') { sectionsLeft++; return false; }
+  sectionsRun++;
+  console.log('\n' + title);
+  return true;
+};
+if (process.argv.includes('--staged')) {
+  console.log(PICKED.titles ? `for the staged change (${PICKED.why}): ${PICKED.titles.size} of ${PICKED.of} sections, and every check outside them`
+    : `for the staged change: every section, since ${PICKED.why}`);
+}
 let failures = 0;
 /* Checks that could not run, as against ones that ran and passed. Two whole sections need a real Claude Code install and
    an installed copy of this extension, so on a machine that has neither - a CI runner - thirty-odd checks quietly do not
@@ -224,8 +238,7 @@ else bad('the injected script carries code marked TEMPORARY, which belongs to an
    can be exact without depending on the machine. The same conversation at two lengths, so that work growing with the
    conversation shows up as a ratio. A runner with no browser would let every regression here through while reporting
    green, so CI sets CCE_REQUIRE_BROWSER and a missing browser fails there; elsewhere it is reported as skipped. */
-console.log('\nwhat the page costs, in a browser');
-{
+if (section('what the page costs, in a browser')) {
   const harness = require('./page-harness');
   const browser = harness.findBrowser();
   if (!browser) {
@@ -464,8 +477,7 @@ console.log('\nwhat the page costs, in a browser');
    Each of these runs on a timer for as long as a window is open, against files that only grow. Counted in bytes, in a
    child process with the file functions wrapped, so what is measured is the module's own reads. A pass over a file that
    has not changed reads nothing, and a pass after an append reads the append. */
-console.log('\nwhat the periodic work reads');
-{
+if (section('what the periodic work reads')) {
   const src = path.join(__dirname, '..', 'src');
   const counting = `
     const fs = require('fs'), os = require('os'), path = require('path');
@@ -577,8 +589,7 @@ console.log('\nwhat the periodic work reads');
    the difference in what it read is the part of the transcript it took. The count is the kernel's, from /proc/self/io
    as the process exits, so it is exact and there is no timing in it. The control - a script that does read the whole
    transcript - is what shows the count can see a read at all. */
-console.log('\nwhat the hooks read of a transcript');
-{
+if (section('what the hooks read of a transcript')) {
   if (!fs.existsSync('/proc/self/io')) note('skipped: no /proc/self/io here, which is how a process says how much it read');
   else {
     const hooksDir = path.join(__dirname, '..', 'claude-plugin', 'agent-work-plan', 'hooks');
@@ -670,8 +681,7 @@ console.log('\nwhat the hooks read of a transcript');
    An edit may carry several alternative shapes for builds that differ. The rule is that exactly one shape must match
    exactly once: a shape matching twice is as unusable as one matching never, since neither identifies a single site.
    Checked on synthetic input, because the real bundles only exercise whichever shape they happen to carry. */
-console.log('\nshape selection');
-{
+if (section('shape selection')) {
   const shape = (re, note) => ({ re, to: () => 'X', note });
   const cases = [
     ['first shape wins when it fits', 'aaa bbb', [shape(/aaa/g, 'new'), shape(/bbb/g, 'old')], 0],
@@ -799,8 +809,7 @@ function reportUnusedShapes() {
   }
 }
 
-console.log('\nwhat a reply holds, read from a bundle');
-{
+if (section('what a reply holds, read from a bundle')) {
   const rs = require('./reply-shape');
   const stamp = 'function sA({message:$,context:J,placement:Z,busy:X}){if(!J.on)return null;return F(sB,{at:1})}'
     + 'function sB({at:$}){return F("div",{"data-message-stamp":"",children:$})}';
@@ -845,8 +854,7 @@ console.log('\nwhat a reply holds, read from a bundle');
 
 /* Looked for with test/class-names-shape.js in each installed panel's pristine bundle; test/against-latest.js looks in
    the marketplace's build. */
-console.log('\nthe class names and test ids the page script looks for, in Claude Code\'s bundle');
-{
+if (section('the class names and test ids the page script looks for, in Claude Code\'s bundle')) {
   const shape = require('./class-names-shape');
   const want = shape.wanted();
   if (want.classes.includes('userMessage_') && want.classes.includes('usageButtonV2') && want.testIds.includes('assistant-message')
@@ -920,8 +928,7 @@ reportUnusedShapes();
    Run against a stand-in scroller, since what can go wrong is arithmetic rather than layout: landing short of the end,
    or chasing an end that has moved. A reply still streaming makes the conversation longer while the view is on its way
    down, so the bottom is asserted to be re-measured on the next attempt rather than fixed at the click. */
-console.log('\nthe top and bottom buttons');
-{
+if (section('the top and bottom buttons')) {
   const fragment = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '45-toc.js'), 'utf8');
   const scroller = {
     scrollTop: 1200, scrollHeight: 5000, clientHeight: 500, parentElement: null,
@@ -983,8 +990,7 @@ console.log('\nthe top and bottom buttons');
   }
 }
 
-console.log('\nthe model pill comparison');
-{
+if (section('the model pill comparison')) {
   const rule = webview.EDITS.find((e) => e.name === 'model pill ignores provider prefix');
   const original = 'h(J)!==h($.resolvedModel??"")';
   const rewritten = original.replace(rule.re, rule.to);
@@ -1046,8 +1052,7 @@ console.log('\nthe model pill comparison');
    Reopened, the panel has the token count but no window: that arrives only on the message that closes a turn, which the
    transcript never records. These pin down when the page fills the window in, and that the history it replays does not
    pick up the current figures as if they were its own. */
-console.log('\na reopened conversation');
-{
+if (section('a reopened conversation')) {
   const read = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', 'page', f), 'utf8');
   /* Nothing kept on disk here (77-kept-figures.js has its own section): the newest reply shows what was worked out, an
      older one what it had. */
@@ -1191,8 +1196,7 @@ console.log('\na reopened conversation');
   else bad(`with the context share switched off later, that reply showed "${keptShareOff}"`);
 }
 
-console.log('\nwhere a stamp may wrap, and where a tool call\'s goes');
-{
+if (section('where a stamp may wrap, and where a tool call\'s goes')) {
   const fragment = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '35-marks.js'), 'utf8');
   const box = { out: {}, ATTR: 'data-cce-ts', WALK: { text: 0 }, WeakMap, Set };
   new vm.Script(`(function(){${fragment}\n;out.set = set;})()`, { filename: '35-marks.js' }).runInNewContext(box);
@@ -1240,8 +1244,7 @@ console.log('\nwhere a stamp may wrap, and where a tool call\'s goes');
 
 /* In a browser, with the stamp's own rule from the live stylesheet: its size on a heading is its size on a paragraph, and at no width does it break
    inside the model's name while that part would fit on a line of its own. */
-console.log('\na stamp\'s size, and where it breaks, in a browser');
-{
+if (section('a stamp\'s size, and where it breaks, in a browser')) {
   const harness = require('./page-harness');
   const browser = harness.findBrowser();
   if (!browser) {
@@ -1287,8 +1290,7 @@ console.log('\na stamp\'s size, and where it breaks, in a browser');
 
 /* With the usage meter switch off the meter is Claude Code's own again (hidden while more than half the window is free,
    Claude Code's thresholds), and this script's arc trim and outline are removed. */
-console.log('\nthe usage meter, kept on screen or left to Claude Code');
-{
+if (section('the usage meter, kept on screen or left to Claude Code')) {
   const { applyEdits } = require('../src/edits');
   const pick = (name) => webview.EDITS.find((e) => e.name === name);
   const code = 'function Yy5($){if($<62.5)return 50;if($<87)return 75;return 99}var AI1=null;'
@@ -1330,8 +1332,7 @@ console.log('\nthe usage meter, kept on screen or left to Claude Code');
 
 /* Hovering the usage meter shows the panel's tooltip unchanged. After two seconds the breakdown replaces it; the
    breakdown starts with the tooltip's text and has a Work plan section. */
-console.log('\nthe context breakdown on the usage meter');
-{
+if (section('the context breakdown on the usage meter')) {
   const fragment = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '55-context-detail.js'), 'utf8');
   const made = [], timers = [];
   const el = () => {
@@ -1478,8 +1479,7 @@ console.log('\nthe context breakdown on the usage meter');
 /* ── the effort each reply was sent with ──
    Read by the extension from the transcripts (src/efforts.js) as the replies where it changed, handed to the page in a
    stylesheet per conversation, and carried forward by the page through its replies in order (76-effort.js). */
-console.log('\nreply efforts');
-{
+if (section('reply efforts')) {
   const U = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
   const H = (n) => U(n).replace(/-/g, '');
 
@@ -1800,10 +1800,9 @@ console.log('\nreply efforts');
   } else bad('the effort code polls on its own, or the revisions sent to the page no longer reach it');
 }
 
-console.log('\nverified builds');
 /* With no verified builds the list would read "Verified against Claude Code no build." and be parsed back as a build
    named "no build", so an empty list writes nothing and the no-build sentence parses as no builds. */
-{
+if (section('verified builds', 'always')) {
   const was = fs.readFileSync(supported.README_FILE, 'utf8');
   const wrote = supported.syncReadme([]);
   const same = fs.readFileSync(supported.README_FILE, 'utf8') === was;
@@ -1865,8 +1864,7 @@ if (process.argv.includes('--without-version-record')) {
    The host encodes the tasks into the stylesheet and the page decodes them and builds an element tree, which the panel
    then renders. A mistake in that tree is NOT caught by the try around it - the panel renders it after our code has
    returned - so the whole chain is exercised here against a stand-in element factory. */
-console.log('\nscheduled prompts');
-{
+if (section('scheduled prompts')) {
   const task = {
     id: 'abc12345', cron: '*/7 * * * *', recurring: true,
     createdAt: Date.now() - 86400000, lastFiredAt: Date.now() - 200000,
@@ -2110,8 +2108,7 @@ console.log("\nClaude Code's directory, read the same way everywhere");
    false positives below are real ones: a document describing the output format matched the words, and so did a
    conversation printing an id it had just looked up. The scanning half is asynchronous, so it runs in a child process
    that waits for it and prints what it saw - this suite is synchronous to the end. */
-console.log('\nbackground sessions');
-{
+if (section('background sessions')) {
   const bg = require('../src/background');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-bg-'));
   const jobs = path.join(root, 'jobs'), plans = path.join(root, 'plans'), proj = path.join(root, 'projects', '-p');
@@ -2664,8 +2661,7 @@ console.log('\nbackground sessions');
 
 /* The commands a conversation left running detached, host to page: carried in the stylesheet, listed in that
    conversation's agent map with the command, pid and start, and counted on the Agents button. */
-console.log('\ndetached commands in the agent map');
-{
+if (section('detached commands in the agent map')) {
   const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
   const SID = 'abcdef01-0000-4000-8000-000000000001', OTHER = 'abcdef01-0000-4000-8000-000000000002';
   const long = 'python3 scripts/driver.py ' + 'x'.repeat(200);
@@ -2796,8 +2792,7 @@ console.log('\ndetached commands in the agent map');
 
 /* The `claude -p` workers a conversation started, in its agent map and on the footer's agents button; and the dots of
    that button and of the map's own row, which are green while any background work of the conversation runs. */
-console.log('\nworkers in the agent map, and the dots that follow background work');
-{
+if (section('workers in the agent map, and the dots that follow background work')) {
   const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
   const SID = 'abcdef01-0000-4000-8000-000000000011', OTHER = 'abcdef01-0000-4000-8000-000000000012';
   const W = 'abcdef01-0000-4000-8000-000000000021', INNER = 'abcdef01-0000-4000-8000-000000000022', THEIRS = 'abcdef01-0000-4000-8000-000000000023';
@@ -2971,8 +2966,7 @@ console.log('\nworkers in the agent map, and the dots that follow background wor
    heading of its own (a label and a count), every row in Claude Code's card form, empty sections left out, and Claude
    Code's two headings given the same look when they keep their own wording, and left alone when they do not. The host
    side: the title a detached command's card carries. */
-console.log('\nthe agent map: headings, sections and cards');
-{
+if (section('the agent map: headings, sections and cards')) {
   const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
   const det = require('../src/detached');
   const argv = (...a) => a.join('\0');
@@ -3139,8 +3133,7 @@ console.log('\nthe agent map: headings, sections and cards');
 
 /* The hover label this page draws (03-kit.js, 05-page-setup.js), once its element has left the page and no pointer-leave
    event came for it. */
-console.log('\nhover labels left behind');
-{
+if (section('hover labels left behind')) {
   const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
   const setup = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '05-page-setup.js'), 'utf8');
   const block = /  var tips = agentPlusKit\.labels\([\s\S]*?\n  var setLabel = function\(el, text\)\{[\s\S]*?\n  \};/.exec(setup);
@@ -3197,8 +3190,7 @@ console.log('\nhover labels left behind');
 
 /* Images in replies, the page side: a data: image drawn at once, a local file asked of the host and drawn from its
    answer, a web address left a link, and with the option off, each one as its text. */
-console.log('\nimages in replies, the page');
-{
+if (section('images in replies, the page')) {
   const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
   const make = (off, sid = { v: 'abcdef01-0000-4000-8000-000000000009' }, doc = {}) => {
     const posted = [], listeners = [], timers = [], keys = [], body = [];
@@ -3441,8 +3433,7 @@ if (explicit.length) {
 
    Translations are the one place another language belongs, and they are kept where the scan can tell them apart:
    package.nls.<language>.json and src/l10n/. Each must carry exactly the entries its English does. */
-console.log('\na Claude Code build the patch does not fit yet');
-{
+if (section('a Claude Code build the patch does not fit yet')) {
   const un = require('../src/unsupported');
   const { pickShape } = require('../src/edits');
   const miss = pickShape('nothing here', { name: 'some rule', re: /absent/g }, 'Claude Code');
@@ -3473,8 +3464,7 @@ console.log('\na Claude Code build the patch does not fit yet');
   } else bad(`translations: ${JSON.stringify({ bundles, off })}`);
 }
 
-console.log('\nshipped text');
-{
+if (section('shipped text')) {
   const CJK = /[぀-ヿ㐀-䶿一-鿿豈-﫿가-힯！-｠]/;
   const TEXT = /\.(js|json|md|svg|py|sh|ya?ml|txt)$/;
   const root = path.join(__dirname, '..');
@@ -3538,8 +3528,7 @@ console.log('\nshipped text');
 
    Drifting apart has a specific shape worth naming: a gate that refuses at one length while the view cuts at another is
    a gate nobody can satisfy, and the message it prints would state a number that is not the one being enforced. */
-console.log('\none limit on a description');
-{
+if (section('one limit on a description')) {
   const root = path.join(__dirname, '..');
   const plan = require('../src/workplan');
   const hook = planPathSource();
@@ -3565,8 +3554,7 @@ console.log('\none limit on a description');
 /* ── 8. deleting the plans of conversations that no longer exist ──
    The only code here that removes a file somebody wrote, so the cases that must NOT delete matter more than the one that
    must. Everything below runs against a directory made for the purpose; the real one is never named. */
-console.log('\nabandoned work plans');
-{
+if (section('abandoned work plans')) {
   const plan = require('../src/workplan');
   const OLD = Date.now() - 30 * 24 * 60 * 60 * 1000;
   const NEW = Date.now();
@@ -3818,8 +3806,7 @@ console.log('\nabandoned work plans');
    The file belongs to the Claude Code install; an extension host belongs to a window, and every one of them writes it.
    Two windows that disagree about its content put their own version back in turn, and the panel reloads the stylesheet
    each time - which is a setting that appears and disappears on a timer. A regression here is silent, hence these. */
-console.log('\none live stylesheet, several windows');
-{
+if (section('one live stylesheet, several windows')) {
   const tasks = require('../src/tasks');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-live-'));
   const project = (name, n, tag) => {
@@ -4008,8 +3995,7 @@ console.log('\none live stylesheet, several windows');
 /* ── 10. what is left to do, drawn first ──
    A plan only grows, so in the file's own order the few rows that still need doing scatter among the many that are done.
    The block injected every turn draws the open ones first; the number a person says has to survive that. */
-console.log('\nwhat is left to do, drawn first');
-{
+if (section('what is left to do, drawn first')) {
   const plan = require('../src/workplan');
   const N = (title, state) => ({ title, state });
 
@@ -4083,8 +4069,7 @@ console.log('\nwhat is left to do, drawn first');
    nothing to inject and the skill is found only when its description happens to match. Both halves of that are worth
    a test: it has to speak on a conversation keeping no plan, and it has to do so exactly once. Run as a process, since
    the thing under test is the whole script including the marker it writes. */
-console.log('\nwhat the Stop hook says, and how often');
-{
+if (section('what the Stop hook says, and how often')) {
   const hook = path.join(__dirname, '..', 'claude-plugin', 'agent-work-plan', 'hooks', 'nudge-work-plan.py');
   const session = '30000000-0000-0000-0000-000000000000';
 
@@ -4360,8 +4345,7 @@ console.log('\nwhat the Stop hook says, and how often');
    Every figure this produces is a subtraction between two lines that are far apart, so the risk is not arithmetic: it
    is pairing the wrong two. A trigger that never matches reports nothing and looks like a fast machine, and a gap that
    is really someone leaving the window alone reports minutes that nobody waited. Both are tested here. */
-console.log('\nthe waiting, paired out of the official log');
-{
+if (section('the waiting, paired out of the official log')) {
   const L = require('../src/openlatency');
   const at = (clock, msg) => `2026-09-29 21:0${clock} [info] ${msg}`;
   const clicked = 'Received message from webview: {"type":"request","requestId":"a","request":{"type":"open_in_editor","sessionId":"s"}}';
@@ -4784,8 +4768,7 @@ console.log('\nthe waiting, paired out of the official log');
    A switch is three things that have to agree: a setting a person can see, a property written into the live stylesheet,
    and a place in the injected script that reads it and skips the work. Any one of them missing leaves a switch that
    looks real and does nothing - the failure this section exists to catch, since nothing else would. */
-console.log('\none switch per addition, wired at both ends');
-{
+if (section('one switch per addition, wired at both ends')) {
   const webview = require('../src/webview');
   const root = path.join(__dirname, '..');
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
@@ -4845,8 +4828,7 @@ console.log('\none switch per addition, wired at both ends');
    Hiding the view alone would be the worst of both: every turn still pays for the rows in front of the model and the
    reminder at the end of one, with nothing on screen to show for it. So off has to reach the plugin, and the checks here
    are one per hook, because each falls silent for its own reason and any one of them still speaking gives the cost back. */
-console.log('\nswitched off, the work plan costs nothing and keeps nothing');
-{
+if (section('switched off, the work plan costs nothing and keeps nothing')) {
   const hooks = path.join(__dirname, '..', 'claude-plugin', 'agent-work-plan', 'hooks');
   const session = '42000000-0000-0000-0000-000000000000';
 
@@ -5046,8 +5028,7 @@ console.log('\nswitched off, the work plan costs nothing and keeps nothing');
 }
 
 /* Chimes when the browser holds the audio context back. Run in a child, since resuming is asynchronous. */
-console.log('\nthe chimes, against the browser\'s autoplay rule');
-{
+if (section('the chimes, against the browser\'s autoplay rule')) {
   const script = `
     const vm = require('vm'), fs = require('fs');
     const fragment = fs.readFileSync(${JSON.stringify(path.join(__dirname, '..', 'src', 'page', '03-kit.js'))}, 'utf8') + '\\n'
@@ -5151,8 +5132,7 @@ console.log('\nthe chimes, against the browser\'s autoplay rule');
    The three cannot import from each other - JavaScript, Python and prose - so this is what holds them together. A state
    one of them does not know is drawn as `todo`, refused by the row command, or never explained, and none of those says
    anything when it happens. */
-console.log('\none list of states, in three places');
-{
+if (section('one list of states, in three places')) {
   const root = path.join(__dirname, '..');
   const plan = require('../src/workplan');
   const py = planPathSource();
@@ -5197,8 +5177,7 @@ console.log('\none list of states, in three places');
    The block is the one thing said before the work rather than after it, so what it says about `doing` is checked here
    word for word: whether anything is `doing` changes the sentence, how long a row has been `doing` or `waiting` is on the
    row, and the command that changes a row is given with a path that exists. */
-console.log('\nwhat the injected block says about the work in hand');
-{
+if (section('what the injected block says about the work in hand')) {
   const hooks = path.join(__dirname, '..', 'claude-plugin', 'agent-work-plan', 'hooks');
   const session = '43000000-0000-0000-0000-000000000000';
   const inject = (nodes, extra = {}) => {
@@ -5302,8 +5281,7 @@ console.log('\nwhat the injected block says about the work in hand');
 /* ── 18. the reminder when a turn starts working ──
    It speaks at most once a turn and only when it is owed, and most of what is tested here is the silence: a reminder
    that fires where nothing was owed teaches the reader to skip it, which costs the one time it is needed. */
-console.log('\nthe reminder when a turn starts working');
-{
+if (section('the reminder when a turn starts working')) {
   const hooks = path.join(__dirname, '..', 'claude-plugin', 'agent-work-plan', 'hooks');
   const session = '44000000-0000-0000-0000-000000000000';
   const stage = (nodes, limits) => {
@@ -5443,8 +5421,7 @@ console.log('\nthe reminder when a turn starts working');
 /* ── 19. the row command ──
    The one script here that writes a plan, so what it must leave alone matters as much as what it changes: every other
    row, every other field, and a correction the user made by hand a moment ago. */
-console.log('\nthe row command');
-{
+if (section('the row command')) {
   const tool = path.join(__dirname, '..', 'claude-plugin', 'agent-work-plan', 'hooks', 'plan-row.py');
   const session = '45000000-0000-0000-0000-000000000000';
   const stage = (body, name = session + '.json') => {
@@ -5705,8 +5682,7 @@ console.log('\nthe row command');
 /* ── 19a. where the hook settings are written ──
    The hooks read config.json from the plugin's data directory, and nothing reports a settings file written anywhere
    else: the hooks just keep their defaults, so every setting the editor offers for them silently does nothing. */
-console.log('\nwhere the hook settings are written');
-{
+if (section('where the hook settings are written')) {
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
   const body = (/function writeHookSettings\(\) \{[\s\S]*?\n  \}\n/.exec(ext) || [''])[0];
   if (/hookSettings\.writeHookSettings\(planDir\(\), values\)/.test(body) && !/(path\.join|mkdirSync)\(PLAN_DIR\b/.test(body)) {
@@ -5736,8 +5712,7 @@ console.log('\nwhere the hook settings are written');
    One asks for the rows being worked on to be brought up to date as the context nears the compaction line, the other
    points the turn that resumes after it at the plan. Both carry their own checks, against transcripts built for the
    purpose: which marks ask and when, how the window is told, the quiet pattern, a plan switched off. */
-console.log('\nthe hooks around a compaction');
-{
+if (section('the hooks around a compaction')) {
   const hooks = path.join(__dirname, '..', 'claude-plugin', 'agent-work-plan', 'hooks');
   for (const name of ['refresh-work-plan.py', 'resume-work-plan.py']) {
     const r = cp.spawnSync('python3', [path.join(hooks, name), '--selftest'], { encoding: 'utf8' });
@@ -5830,8 +5805,7 @@ console.log("\nthe reader's time zone, told to the model");
    side-file names, the row walk and the row command line exist once, in plan_path.py. Copies can drift, for example: a
    fixed temporary name two processes can collide on, marker files written in place, a plan-name check missing from the
    function that builds the name. */
-console.log('\none copy of what the hooks share');
-{
+if (section('one copy of what the hooks share')) {
   const hooks = path.join(__dirname, '..', 'claude-plugin', 'agent-work-plan', 'hooks');
   const scripts = fs.readdirSync(hooks).filter((f) => f.endsWith('.py') && !PLAN_PATH.includes(f));
   const copies = [
@@ -5864,8 +5838,7 @@ console.log('\none copy of what the hooks share');
    claudeCodePlus.skillRouting setting, hooks.json runs no route-skills.py, the plugin and shared.json carry no
    skill_route.py, the token mode has no Claude Code Plus switch for skill suggestions, and the README names none of
    it. */
-console.log('\nno skill suggestions');
-{
+if (section('no skill suggestions')) {
   const root = path.join(__dirname, '..');
   const plugin = path.join(root, 'claude-plugin', 'agent-work-plan');
   const props = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).contributes.configuration.properties;
@@ -5893,8 +5866,7 @@ console.log('\nno skill suggestions');
    come hours or days after the uninstall. deactivate runs at the restart that follows an uninstall - and at every reload
    and every window closing too, so what decides everything is the test for "this copy is being uninstalled". Most of
    the cases below are the ones that must not count as one. */
-console.log('\nan uninstall puts Claude Code back at once');
-{
+if (section('an uninstall puts Claude Code back at once')) {
   const removal = require('../src/removal');
   {
     const found = removal.roots('/x/extensions');
@@ -6071,8 +6043,7 @@ console.log('\nan uninstall puts Claude Code back at once');
   }
 }
 
-console.log('\nthe uninstall hook with another editor on the machine');
-{
+if (section('the uninstall hook with another editor on the machine')) {
   const removal = require('../src/removal');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-two-editors-'));
   const realHome = process.env.HOME, realProfile = process.env.USERPROFILE, realExt = process.env.VSCODE_EXTENSIONS;
@@ -6112,8 +6083,7 @@ console.log('\nthe uninstall hook with another editor on the machine');
    The memory of having registered the plugin is kept by the editor and outlives an uninstall of this extension, which
    unregisters the plugin; a reinstall then read "registered" and never registered it again. The cases that must NOT
    bring it back matter as much: removing the plugin on purpose leaves its marketplace known, and that has to stick. */
-console.log('\nthe work plan plugin after an uninstall and a reinstall');
-{
+if (section('the work plan plugin after an uninstall and a reinstall')) {
   const pi = require('../src/plugin-install');
   const home = (plugins, markets) => {
     const h = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-reg-'));
@@ -6433,8 +6403,7 @@ console.log('\nthe work plan plugin after an uninstall and a reinstall');
 /* ── 23. the sweep of abandoned plans is the module's ──
    extension.js once called a module function on a variable of another kind: the daily sweep of abandoned plans threw
    "is not a function" every time it ran, and nothing showed it but one line in the output channel. */
-console.log('\nthe sweep of abandoned plans');
-{
+if (section('the sweep of abandoned plans')) {
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
   if (/\bsweepOrphans\b[^\n]*require\('\.\/src\/workplan'\)/.test(ext) && /const r = sweepOrphans\(\);/.test(ext)) {
     ok('the sweep of abandoned plans is the module\'s function, imported as such');
@@ -6443,8 +6412,7 @@ console.log('\nthe sweep of abandoned plans');
 
 /* Settings were named claudeCodeExtras.* and then claudeCodeWorkPlan.*. Moving them is the one part of a rename that can
    lose a user's settings, so it is run against a stand-in for the editor's settings. */
-console.log('\nsettings moved from their old names');
-{
+if (section('settings moved from their old names')) {
   // A real path: on macOS the temporary folder is reached through a symbolic link, and a module required by two spellings
   // of its path is loaded twice, leaving this test and the extension with two different stand-ins.
   const stub = path.join(fs.realpathSync(os.tmpdir()), 'cce-vscode-rename-stub.js');
@@ -6547,8 +6515,7 @@ console.log('\nsettings moved from their old names');
 
 /* The extension is xnervwang.claude-code-plus, and every command title, setting and README name says Claude Code Plus;
    its state and files keep their older names. */
-console.log('\nthe name a person sees');
-{
+if (section('the name a person sees')) {
   const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
   const c = manifest.contributes;
   const keys = [].concat(c.configuration).flatMap((x) => Object.keys(x.properties));
@@ -6575,8 +6542,7 @@ console.log('\nthe name a person sees');
 
 /* A .vsix is an Open Packaging Conventions zip, and the Marketplace reads it as one: a file whose extension has no entry
    in [Content_Types].xml is not in the package, and a declared one it cannot find fails the upload. */
-console.log('\nwhat the package format can carry');
-{
+if (section('what the package format can carry')) {
   const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-manifest-'));
   const put = (rel) => { fs.mkdirSync(path.dirname(path.join(stage, rel)), { recursive: true }); fs.writeFileSync(path.join(stage, rel), ''); };
   try {
@@ -6737,8 +6703,7 @@ const activateStub = (opts = {}) => {
 /* Keybindings made before a rename use the old command names, so both old prefixes stay registered, unlisted. When
    another extension in the same host holds one of them, as the old extension itself does in a window that has not
    restarted its extensions since an update, the editor refuses it, and that must not stop the rest. */
-console.log('\ncommands under both old names');
-{
+if (section('commands under both old names')) {
   const declared = require('../package.json').contributes.commands.map((x) => x.command.replace(/^[^.]+\./, ''));
   const r = activateStub({ taken: ['claudeCodeExtras.status'] });
   const has = new Set(r.commands || []);
@@ -6759,8 +6724,7 @@ console.log('\ncommands under both old names');
 
 /* Claude Code shows its session list while one context key is true, and sets it once as it activates; this extension
    activates after it and can hide the list by setting the key false (src/official-list.js). */
-console.log('\nClaude Code\'s own session list hidden on request');
-{
+if (section('Claude Code\'s own session list hidden on request')) {
   const ol = require('../src/official-list');
   (async () => {
     const calls = [], logs = [];
@@ -6840,8 +6804,7 @@ console.log('\nClaude Code\'s own session list hidden on request');
 
 /* From 2.1.334 Claude Code's session list has no when clause; src/manifest.js gives its view one on this extension's
    own key, and touches extensions.json so that VS Code reads the manifest again at the next window start. */
-console.log('\nClaude Code\'s manifest patched so its session list can be hidden');
-{
+if (section('Claude Code\'s manifest patched so its session list can be hidden')) {
   const mf = require('../src/manifest');
   const ol = require('../src/official-list');
   const viewOf = (text) => Object.values(JSON.parse(text).contributes.views).flat().find((v) => v && v.id === ol.VIEW);
@@ -6886,8 +6849,7 @@ console.log('\nClaude Code\'s manifest patched so its session list can be hidden
 
 /* Where else a conversation is open or runs, from the records Claude Code's processes keep in <config>/sessions
    (src/claude-elsewhere.js), for the session list's rows. */
-console.log('\nwhere else a Claude Code conversation is open');
-{
+if (section('where else a Claude Code conversation is open')) {
   const el = require('../src/claude-elsewhere');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-elsewhere-'));
   try {
@@ -7021,8 +6983,7 @@ console.log('\nwhere else a Claude Code conversation is open');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
-console.log('\nthe figures of a conversation running here, for the Account & usage section');
-{
+if (section('the figures of a conversation running here, for the Account & usage section')) {
   const st = require('../src/session-totals');
   const rowsOf = (t) => st.rows(st.figures(t)).map((r) => `${r.label}: ${r.value}`);
   const four = { total_cost_usd: 1.234, total_api_duration_ms: 130400, total_duration_ms: 3_780_000, total_lines_added: 12, total_lines_removed: 1 };
@@ -7062,8 +7023,7 @@ console.log('\nthe figures of a conversation running here, for the Account & usa
    a sibling folder this extension would never read. They are copied, not moved, since the old
    extension can still be installed, and only when this extension has none of its own. Everything else in
    that folder is rebuilt or asked for again, and stays where it is. */
-console.log('\npins and colors from the old extension\'s storage');
-{
+if (section('pins and colors from the old extension\'s storage')) {
   const OLD = 'User/globalStorage/' + LEGACY_ID + '/', NEW = 'User/globalStorage/xnervwang.claude-code-plus/';
   const sid = 'abababab-1111-4222-8333-444444444444';
   const pins = { pinned: [sid], times: {} }, colors = { colors: { [sid]: 'green' } }, mine = { colors: { [sid]: 'red' } };
@@ -7091,8 +7051,7 @@ console.log('\npins and colors from the old extension\'s storage');
    with that one installed everything runs as usual. */
 /* The editor puts panels back before this extension starts, and each reports its icon and its state as it comes up:
    the host is asked for both again once this extension's hooks for them are installed. */
-console.log('\npanels the editor restored before this extension started');
-{
+if (section('panels the editor restored before this extension started')) {
   const cc = '$HOME/ext/anthropic.claude-code-2.1.999-linux-x64';
   const r = activateStub({ files: { 'ext/anthropic.claude-code-2.1.999-linux-x64/webview/index.js': '', 'ext/anthropic.claude-code-2.1.999-linux-x64/extension.js': '' },
     extensions: { 'anthropic.claude-code': { packageJSON: { name: 'claude-code', version: '2.1.999' }, extensionPath: cc } },
@@ -7105,8 +7064,7 @@ console.log('\npanels the editor restored before this extension started');
   } else bad(`asked at activation: ${JSON.stringify(r.extra)}${r.threw ? ', threw ' + r.threw.slice(0, 200) : ''}`);
 }
 
-console.log('\nwhile the old extension is still installed');
-{
+if (section('while the old extension is still installed')) {
   const cc = '$HOME/ext/anthropic.claude-code-2.1.999-linux-x64';
   const base = { files: { 'ext/anthropic.claude-code-2.1.999-linux-x64/webview/index.js': '', 'ext/anthropic.claude-code-2.1.999-linux-x64/extension.js': '',
     [`User/globalStorage/${LEGACY_ID}/session-pins.json`]: '{"pinned":[],"times":{}}' } };
@@ -7154,8 +7112,7 @@ console.log('\nwhile the old extension is still installed');
 /* Uninstalling this extension puts Claude Code back and unregisters the plugin. With an earlier version of the old
    extension in the same folder, that would take the patch and the plugin out from under it, so the folder is left to
    it; in another editor's folder, an earlier version counts the same as a copy of this extension. */
-console.log('\nan uninstall while the old extension is still installed');
-{
+if (section('an uninstall while the old extension is still installed')) {
   const removal = require('../src/removal');
   const ID = 'xnervwang.claude-code-plus';
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-uninst-old-'));
@@ -7202,8 +7159,7 @@ console.log('\nan uninstall while the old extension is still installed');
 /* shim/ is the last version of the old id. Auto-update brings it to everyone who has the old extension, and the editor
    installs what it depends on. It must never touch Claude Code: the patch and the plugin belong to this extension by
    then, and this extension asks people to uninstall the shim. */
-console.log('\nthe old id\'s last version, shim/');
-{
+if (section('the old id\'s last version, shim/')) {
   const dir = path.join(__dirname, '..', 'shim');
   const read = (f) => { try { return fs.readFileSync(path.join(dir, f), 'utf8'); } catch (_) { return ''; } };
   let pkg = {};
@@ -7359,8 +7315,7 @@ console.log('\nthe old id\'s last version, shim/');
 }
 
 /* What the work plan has added to the context, counted from the transcript back to its latest compaction. */
-console.log('\nthe work plan\'s part of the context');
-{
+if (section('the work plan\'s part of the context')) {
   const pi = require('../src/plan-injections');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-planline-'));
   const rec = (o) => JSON.stringify(o) + '\n';
@@ -7432,8 +7387,7 @@ console.log('\nthe work plan\'s part of the context');
    ~/.claude/agent-work-plan-plans-<stamp>/, since Claude Code deletes the plan directory along with the plugin. Once
    this extension has registered the plugin again, the plans come back. A folder still being written is left for later,
    because the same uninstall goes on to delete the plan directory and anything copied into it. */
-console.log('\nplans an uninstall copied aside come back');
-{
+if (section('plans an uninstall copied aside come back')) {
   let carry = {};
   try { carry = require('../src/carryover'); } catch (_) { carry = {}; }
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-rescue-'));
@@ -7554,8 +7508,7 @@ console.log('\nplans an uninstall copied aside come back');
    longer be recognized in a Claude Code install patched by an earlier build, the marketplace and plugin names are what
    Claude Code registered and named the plan directory after, and the state keys are what the last version of the old
    extension exports for this one to read. */
-console.log('\nnames the rename leaves alone');
-{
+if (section('names the rename leaves alone')) {
   const pi = require('../src/plugin-install');
   const src = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   /* The lines the page prints to its devtools console are read by people, so, unlike the names below, they say
@@ -7580,8 +7533,7 @@ console.log('\nnames the rename leaves alone');
   for (const [what, pass] of checks) (pass ? ok : bad)(pass ? what + ' keep their earlier names' : what + ' were renamed');
 }
 
-console.log('\nthe latest tool call, on the working line while Focus view folds the tool calls');
-{
+if (section('the latest tool call, on the working line while Focus view folds the tool calls')) {
   const fragment = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '88-tool-clock.js'), 'utf8');
   let searches = 0, busy = false, prompts = 0, focusOn = true, off = false;
   const session = { messages: { value: [] } };
@@ -7667,8 +7619,7 @@ console.log('\nthe latest tool call, on the working line while Focus view folds 
   else bad('99-sweep.js no longer calls paintToolClock from its timer, so the label is never drawn');
 }
 
-console.log('\nthe heartbeat carries the panel process\'s heap and what the script spent');
-{
+if (section('the heartbeat carries the panel process\'s heap and what the script spent')) {
   /* The function is taken from the page and run against stand-ins for what it reads. */
   const sweep = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '99-sweep.js'), 'utf8');
   const body = /var beat = [\s\S]*?\n    var beatText = function\(\)\{[\s\S]*?\n    \};/.exec(sweep);
@@ -7691,8 +7642,7 @@ console.log('\nthe heartbeat carries the panel process\'s heap and what the scri
   } else bad(`the heartbeat: sent ${sent}, first ${JSON.stringify(first)}, second ${JSON.stringify(second)}, longest sweep after ${beatMaxAfter}`);
 }
 
-console.log('\nthe plan directory\'s names, kept from a watch');
-{
+if (section('the plan directory\'s names, kept from a watch')) {
   const names = require('../src/plan-names');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-names-'));
   fs.writeFileSync(path.join(dir, 'a.json'), '{}');
@@ -7721,8 +7671,7 @@ console.log('\nthe plan directory\'s names, kept from a watch');
   } else bad(`plan directory names: ${JSON.stringify({ unwatched, first, cached, told, later, unnamed, after })}`);
 }
 
-console.log('\na window whose install was replaced by a rebuild of the same version');
-{
+if (section('a window whose install was replaced by a rebuild of the same version')) {
   const removal = require('../src/removal');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-replaced-'));
   const write = (meta) => fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'x', version: '1.0.8', ...(meta ? { __metadata: meta } : {}) }));
@@ -7780,8 +7729,7 @@ console.log('\na window whose install was replaced by a rebuild of the same vers
 /* Until a window of the newly installed build is open, a window still running the replaced build keeps the live
    stylesheet current, so the agent map follows the work that runs; once one is open it leaves the file to that window.
    */
-console.log('\nthe live stylesheet in a window whose build was replaced');
-{
+if (section('the live stylesheet in a window whose build was replaced')) {
   const SID = 'dddddddd-1111-4222-8333-444444444444', JOB = '9a8b7c6d';
   const DATA = '.claude/plugins/data/agent-work-plan-claude-code-extras/';
   const WV = 'ext/anthropic.claude-code-2.1.999-linux-x64/webview/';
@@ -7810,8 +7758,7 @@ console.log('\nthe live stylesheet in a window whose build was replaced');
    and the other version's is not. It is neither uninstalling nor reinstalled over, and if it kept syncing it would
    treat the newer marker as outdated, patch both bundles back to its own edits on any settings or extensions change,
    and fight every reloaded window. It counts as replaced. */
-console.log('\na window still running a version that another one has replaced');
-{
+if (section('a window still running a version that another one has replaced')) {
   const removal = require('../src/removal');
   const ID = 'xnervwang.claude-code-plus';
   const old = ID + '-1.0.17', next = ID + '-1.0.18';
@@ -7856,8 +7803,7 @@ console.log('\na window still running a version that another one has replaced');
    small but adds up: two half-minute timers doing similar work, four settings listeners, the marks and the manifest
    reread three or four times per tick, a couple of dozen settings copies per tick, the live stylesheet's options
    computed per bundle though only the panel's uses them, and a colour change rereading ten megabytes of bundles. */
-console.log('\nwhat a tick and a change of setting cost');
-{
+if (section('what a tick and a change of setting cost')) {
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
   const count = (re) => (ext.match(re) || []).length;
   const listener = (/context\.subscriptions\.push\(vscode\.workspace\.onDidChangeConfiguration\(\(e\) => \{([\s\S]*?)\n  \}\)\);/.exec(ext) || [])[1] || '';
@@ -8064,8 +8010,7 @@ console.log('\nwhat a tick and a change of setting cost');
 }
 
 /* On Windows a command started without windowsHide flashes a console window. */
-console.log('\nno console window for the commands this extension starts');
-{
+if (section('no console window for the commands this extension starts')) {
   const files = ['extension.js', 'uninstall.js', ...fs.readdirSync(path.join(__dirname, '..', 'src')).filter((f) => f.endsWith('.js')).map((f) => 'src/' + f)];
   const bare = [];
   for (const f of files) {
@@ -8079,8 +8024,7 @@ console.log('\nno console window for the commands this extension starts');
 }
 
 /* Finding Python can take seconds; if Remove is run meanwhile, the plugin is not registered. */
-console.log('\nRemove pressed while the plugin is being registered');
-{
+if (section('Remove pressed while the plugin is being registered')) {
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
   const body = (/const syncPlugin = async \(retry\) => \{([\s\S]*?)\n  \};/.exec(ext) || [])[1] || '';
   const asked = body.indexOf('await pluginInstall.findPython('), again = body.indexOf('if (removed() || uninstalling() || replaced()) return;', asked);
@@ -8090,8 +8034,7 @@ console.log('\nRemove pressed while the plugin is being registered');
 }
 
 /* Deleting after the confirmation, when the conversation was opened meanwhile. */
-console.log('\nconversation links, wired up at activation');
-{
+if (section('conversation links, wired up at activation')) {
   const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
   const CX = '0199a213-81c0-7800-8aa1-bbab2a035a53';
   const r = activateStub({ after: 1500, preamble: `
@@ -8145,8 +8088,7 @@ console.log('\nconversation links, wired up at activation');
 /* As the window closes, the editor disposes what activation registered in the order it was registered: the output
    channel first. Writing to a closed channel throws. Unhooking Agent Plus comes later; a line logged there would stop
    the rest of that cleanup, and a command sent to Claude Code is cancelled. */
-console.log('\nclosing the window with Agent Plus registered');
-{
+if (section('closing the window with Agent Plus registered')) {
   const r = activateStub({ after: 1500, preamble: `
     const closeOut = globalThis.__closeOut = { panels: [], reopen: 0 };
     globalThis.__cceToAllPanels = (m) => { if (m && m.type === 'cce_waits_announced') closeOut.panels.push(m.on); return 1; };
@@ -8176,8 +8118,7 @@ console.log('\nclosing the window with Agent Plus registered');
   } else bad(`closing with Agent Plus registered: got ${JSON.stringify(got).slice(0, 600)}, want ${JSON.stringify(want)}`);
 }
 
-console.log('\na session list row of a conversation another window shows');
-{
+if (section('a session list row of a conversation another window shows')) {
   const A = 'aaaaaaaa-0000-4000-8000-0000000000a1', B = 'aaaaaaaa-0000-4000-8000-0000000000b2';
   const r = activateStub({ after: 1500, preamble: `
     const wdir = path.join(process.env.HOME, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras', 'windows');
@@ -8203,8 +8144,7 @@ console.log('\na session list row of a conversation another window shows');
    things are checked against a fake page whose clock the test drives. It must never break the panel it watches: the
    bundle asks for its message handle as it starts, and the editor throws on a second request. And it has to speak only
    when there is something to say, in a form Claude Code writes into its log verbatim. */
-console.log('\na panel whose bundle never arrives says so');
-{
+if (section('a panel whose bundle never arrives says so')) {
   const { applyEdits } = require('../src/edits');
   const JS = 'https://file+.vscode-resource.vscode-cdn.net/x/webview/index.js?v=1';
   const CSS = 'https://file+.vscode-resource.vscode-cdn.net/x/webview/index.css';
@@ -8641,8 +8581,7 @@ console.log('\na panel whose bundle never arrives says so');
   } else bad('extension.js does not set the watch flag from the latency setting');
 }
 
-console.log('\nconversations kept from Claude Code\'s cleanup');
-{
+if (section('conversations kept from Claude Code\'s cleanup')) {
   const { applyEdits } = require('../src/edits');
   const pins = require('../src/sessionpins');
   const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-222222222222';
@@ -8780,8 +8719,7 @@ console.log('\nconversations kept from Claude Code\'s cleanup');
   } else bad('extension.js or the manifest does not keep conversations from the cleanup as expected');
 }
 
-console.log('\nthe date on a message or reply from before today');
-{
+if (section('the date on a message or reply from before today')) {
   /* The same order as the session list and the plan tree: month before day, the year only when it is not this one. */
   const FIXED = new Date(2026, 9, 16, 12, 0, 0).getTime();
   class FixedDate extends Date { constructor(...a) { if (a.length) super(...a); else super(FIXED); } }
@@ -8810,8 +8748,7 @@ console.log('\nthe date on a message or reply from before today');
 
 /* OPEN SESSIONS: the edits hand over what the session list reads and draws with, and the page lists this window's open
    conversations from it. The edits are also checked against every installed build, in the section on matching. */
-console.log('\nopening in the sidebar on request');
-{
+if (section('opening in the sidebar on request')) {
   const { applyEdits } = require('../src/edits');
   const ci = 'function CI1({programmatic:$,preferredLocation:J,sessionAlreadyOpenInPanel:Q,fullEditor:X}){if($)return{target:$==="honor-preferred-location"&&J==="sidebar"&&!Q?"sidebar":"panel",updatePreferredLocationToPanel:!1,focusInput:!1};return{target:"panel",updatePreferredLocationToPanel:!X,focusInput:!0}}';
   const cr = applyEdits(ci, [host.EDITS.find((e) => e.name === 'open in the sidebar on request')]);
@@ -8830,8 +8767,7 @@ console.log('\nopening in the sidebar on request');
   }
 }
 
-console.log('\nthe open conversations\' states, as the host sends them');
-{
+if (section('the open conversations\' states, as the host sends them')) {
   const { applyEdits } = require('../src/edits');
   const hedit = (name) => host.EDITS.find((e) => e.name === name);
   const loop = 'function b(){let z=this.sidebarComms,G=["S"];for(let K of this.allComms)K.sendSessionStates([{sessionId:"A",state:"idle"}],this.activeSessionId,["A"],[],[],K===z?void 0:G);return 1}';
@@ -8890,8 +8826,7 @@ console.log('\nthe open conversations\' states, as the host sends them');
   }
 }
 
-console.log('\ntabs VS Code did not restore');
-{
+if (section('tabs VS Code did not restore')) {
   const dropped = require('../src/droppedtabs');
   const { applyEdits } = require('../src/edits');
   const id = (n) => `0000000${n}-0000-4000-8000-000000000000`;
@@ -9043,8 +8978,7 @@ console.log('\ntabs VS Code did not restore');
   } else bad('the reopening is not wired as expected');
 }
 
-console.log('\ndeleting an archived conversation');
-{
+if (section('deleting an archived conversation')) {
   const del = require('../src/deletesession');
   const { applyEdits } = require('../src/edits');
   const A = '0aaaaaaa-0000-4000-8000-000000000000', B = '0bbbbbbb-0000-4000-8000-000000000000';
@@ -9205,8 +9139,7 @@ console.log('\ndeleting an archived conversation');
   }
 }
 
-console.log('\nthe margin kept from Claude Code\'s cleanup');
-{
+if (section('the margin kept from Claude Code\'s cleanup')) {
   const sp = require('../src/sessionpins');
   const got = [sp.marginDays(90), sp.marginDays(90, 30), sp.marginDays(90, 60), sp.marginDays(20, 14), sp.marginDays(90, 0), sp.marginDays(90, 'x')];
   if (JSON.stringify(got) === JSON.stringify([14, 30, 45, 10, 14, 14])) ok('the margin is the setting, 14 by default, never more than half the retention, and a value below one day falls back to 14');
@@ -9240,8 +9173,7 @@ console.log('\nthe margin kept from Claude Code\'s cleanup');
   } else bad('the margin setting is not wired as expected');
 }
 
-console.log('\na new tab in a window that drew no page takes its conversation\'s title');
-{
+if (section('a new tab in a window that drew no page takes its conversation\'s title')) {
   const { applyEdits } = require('../src/edits');
   const te = host.EDITS.find((e) => e.name === "a new tab takes its conversation's title");
   const tsrc = 'function f(e){let d=e===void 0?void 0:this.listedSessions.get(e)?.title??this.sessionStates.get(e)?.info.title,c=open(d);return c}';
@@ -9304,8 +9236,7 @@ console.log('\na new tab in a window that drew no page takes its conversation\'s
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
-console.log('\nlead supervisors: who leads each managed conversation');
-{
+if (section('lead supervisors: who leads each managed conversation')) {
   const sl = require('../src/steward-leads');
   const id = (n) => `1ead0000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`;
   const [A, B, C] = [id(1), id(2), id(3)];
@@ -9389,8 +9320,7 @@ console.log('\nlead supervisors: who leads each managed conversation');
   }
 }
 
-console.log('\nlead supervisors: only the lead acts, and a take-over needs the user');
-{
+if (section('lead supervisors: only the lead acts, and a take-over needs the user')) {
   const r = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'lead-relay-check.js')], { encoding: 'utf8', timeout: 120000 });
   let cases = null;
   try { cases = JSON.parse(r.stdout); } catch (_) { cases = null; }
@@ -9401,8 +9331,7 @@ console.log('\nlead supervisors: only the lead acts, and a take-over needs the u
   }
 }
 
-console.log('\na supervisor\'s suggested answer: the lead\'s draft goes to Agent Plus\'s Answer view, and its outcome comes back');
-{
+if (section('a supervisor\'s suggested answer: the lead\'s draft goes to Agent Plus\'s Answer view, and its outcome comes back')) {
   const r = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'draft-relay-check.js')], { encoding: 'utf8', timeout: 120000 });
   let cases = null;
   try { cases = JSON.parse(r.stdout); } catch (_) { cases = null; }
@@ -9413,8 +9342,7 @@ console.log('\na supervisor\'s suggested answer: the lead\'s draft goes to Agent
   }
 }
 
-console.log('\na tab the person closes');
-{
+if (section('a tab the person closes')) {
   const { applyEdits } = require('../src/edits');
   const he = host.EDITS.find((e) => e.name === 'closed tab reaches this extension');
   const hsrc = 'function d($,Z,q,X){if(!this.discardedReplacements.has($))this.pushRecentlyClosedSession(Z,q,!!X)}';
@@ -9448,8 +9376,7 @@ console.log('\na tab the person closes');
   }
 }
 
-console.log('\na conversation asking for a title of its own');
-{
+if (section('a conversation asking for a title of its own')) {
   const eq = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
   const rt = require('../src/retitle');
   const marks = [rt.cleanTitle('  Port   the\n reader  '), rt.cleanTitle('Fix the import \u{1F451} \u{1F4E9}'), [...rt.cleanTitle('x'.repeat(30) + ' ' + 'y'.repeat(80))].length,
@@ -9518,8 +9445,7 @@ console.log('\na conversation asking for a title of its own');
   } else bad(`retitle host: ${r.stdout || r.stderr}`);
 }
 
-console.log('\nwho gave a conversation its title');
-{
+if (section('who gave a conversation its title')) {
   const eq = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
   const tr = require('../src/title-record');
   eq([tr.tooWide('x'.repeat(32)), !!tr.tooWide('x'.repeat(33)), tr.tooWide('中'.repeat(16)), !!tr.tooWide('中'.repeat(17))], ['', true, '', true],
@@ -9628,8 +9554,7 @@ print(json.dumps([pc.title_fault('x' * 40), pc.title_rule({'by': 'user', 'at': T
   } else bad(`rename requests against the title record: ${r.stdout || r.stderr}`);
 }
 
-console.log('\nconversation tabs opened by this extension');
-{
+if (section('conversation tabs opened by this extension')) {
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
   const calls = [...ext.matchAll(/executeCommand\('claude-vscode\.editor\.open', ([^)]*)\)/g)].map((m) => m[1].split(',').map((a) => a.trim()));
   const fifth = calls.map((a) => a[4] || '');
@@ -9640,8 +9565,7 @@ console.log('\nconversation tabs opened by this extension');
   } else bad(`fifth arguments of claude-vscode.editor.open: ${JSON.stringify(fifth)}`);
 }
 
-console.log('\na panel whose script never arrived');
-{
+if (section('a panel whose script never arrived')) {
   const { applyEdits } = require('../src/edits');
   const fe = host.EDITS.find((e) => e.name === 'a panel that failed to load reaches this extension');
   const fsrc = 'class P{async receivePanelLoadFailure(e){try{if(e.type==="panel_load_failure_action")return;this.handled.push(e.reason)}catch(t){this.handled.push("caught")}}}';
@@ -9707,8 +9631,7 @@ console.log('\na panel whose script never arrived');
   else bad(`a closed panel: scheduled ${goneMs}, threw ${JSON.stringify(threw)}`);
 }
 
-console.log('\na patched file written by several windows at once');
-{
+if (section('a patched file written by several windows at once')) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-atomic-'));
   const file = host.hostFile(dir);
   const renames = [];
@@ -9736,8 +9659,7 @@ console.log('\na patched file written by several windows at once');
 
 /* A restore in one window and a patch in another at the same moment: whatever order their steps fall in, a patched file
    keeps a backup. The other window's patch is run from inside the restore's rename, right after it lands. */
-console.log('\na restore and a patch in two windows at once');
-{
+if (section('a restore and a patch in two windows at once')) {
   for (const [name, adapter] of [['the panel', webview], ['the host', host]]) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-race-'));
     const file = adapter.targetFile(dir);
@@ -9772,8 +9694,7 @@ console.log('\na restore and a patch in two windows at once');
   }
 }
 
-console.log('\ntext colours kept from earlier versions, for the session list\'s import');
-{
+if (section('text colours kept from earlier versions, for the session list\'s import')) {
   const colors = require('../src/sessioncolors');
   const A = '7d2a5c81-9e4f-4b63-8a17-c5f0e2b9d346', B = '3c9e1f27-5b4d-4e8a-9f61-2d7c8b0a4e53', C = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
   const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'cce-colors-'));
@@ -9800,8 +9721,7 @@ console.log('\ntext colours kept from earlier versions, for the session list\'s 
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
-console.log('\nbackground sessions left out of the session list');
-{
+if (section('background sessions left out of the session list')) {
   const bg = require('../src/bgsessions');
   const { applyEdits } = require('../src/edits');
   const A = '2e6b9d14-7c3a-4f58-b2e9-6a1d8c4f7b30', B = '3c9e1f27-5b4d-4e8a-9f61-2d7c8b0a4e53', C = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
@@ -9971,8 +9891,7 @@ console.log('\nbackground sessions left out of the session list');
     ok('background sessions are left out by default, a setting turns that off and has Claude Code list claude -p sessions, and flipping it makes every panel read the list again');
   } else bad('the background-session setting is not wired as expected');
 }
-console.log('\nconversations whose background sessions are busy');
-{
+if (section('conversations whose background sessions are busy')) {
   const bgr = require('../src/background');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-busy-'));
   try {
@@ -10508,8 +10427,7 @@ console.log('\nconversations whose background sessions are busy');
 }
 
 /* src/load-tabs.js against stand-in tab groups. */
-console.log('\nloading restored tabs');
-{
+if (section('loading restored tabs')) {
   const lt = require('../src/load-tabs');
   const tab = (claude, active) => ({ claude, isActive: active });
   const groups = [
@@ -10590,8 +10508,7 @@ console.log('\nloading restored tabs');
    Which conversations a supervisor manages is kept in stewards.json (src/stewards.js), written only by the panel
    (src/steward-view.js); the plugin's steward.py tells the supervisor at each turn, steward-peek.py reads one conversation
    for it, and the panel posts a notice to the supervisor's inbox when one of them stops. */
-console.log('\nthe Supervisor panel');
-{
+if (section('the Supervisor panel')) {
   const st = require('../src/stewards');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-stw-'));
   try {
@@ -14779,8 +14696,7 @@ console.log('\nthe Supervisor panel');
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 }
 
-console.log('\nthe patch markers follow the code');
-{
+if (section('the patch markers follow the code')) {
   /* A marker that stays the same while what patching writes changes leaves the old patch in place, and every step
      after it - packaging, installing, reloading - reports success. Each module is loaded again with one replacement
      changed and nothing else; its marker has to change. */
@@ -14813,8 +14729,7 @@ console.log('\nthe patch markers follow the code');
 /* ── conversations ──
    What Claude Code's source lists: this workspace's running conversations from `claude agents --json` with their state
    as Claude Code reports it, and the stopped ones whose plans still have open rows. */
-console.log('\nconversations');
-{
+if (section('conversations')) {
   const w = require('../src/waiting');
   const conv = require('../src/conversations');
   const bgs = require('../src/bgsessions');
@@ -15140,8 +15055,7 @@ console.log('\nconversations');
 
 }
 
-console.log('\nanswering from the Conversations tab');
-{
+if (section('answering from the Conversations tab')) {
   /* The host hands an answer only to the panel showing that conversation, and asked without text only says whether it has one. */
   {
     const host = require('../src/host');
@@ -15806,8 +15720,7 @@ console.log('\nanswering from the Conversations tab');
 }
 
 /* The to-do tools gate (test/todo-gate.js), on stand-ins shaped like the 2.1.318 CLI and on any CLI installed here. */
-console.log('\nthe built-in to-do tools');
-{
+if (section('the built-in to-do tools')) {
   const gate = require('./todo-gate');
   const cli = (models) => Buffer.from('x'.repeat(5000) + `var Q=new Set([${models.map((m) => `"${m}"`).join(',')}]);`
     + 'function f(e){return Q.has(e)}function a8(){let e=g();if(e===void 0||f(e))return!0;'
@@ -15853,8 +15766,7 @@ console.log('\nthe built-in to-do tools');
   }
 }
 
-console.log('\nthe workflows');
-{
+if (section('the workflows')) {
   const dir = path.join(__dirname, '..', '.github', 'workflows');
   const bare = [];
   for (const name of fs.readdirSync(dir).filter((n) => n.endsWith('.yml'))) {
@@ -15870,8 +15782,7 @@ console.log('\nthe workflows');
    Read from the YAML rather than run. A test stage left on the network, a screen of a different size than the approved Linux
    crops were made at, or a results folder kept only when the run passed, all still let the run go green, so each is a
    check of its own. */
-console.log('\nthe workflow in a real VS Code window');
-{
+if (section('the workflow in a real VS Code window')) {
   const dir = path.join(__dirname, '..', '.github', 'workflows');
   const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch (_) { return ''; } };
   const ui = read(path.join(dir, 'vscode.yml'));
@@ -15986,8 +15897,7 @@ console.log('\nthe workflow in a real VS Code window');
    The parts of test/vscode/ that keep a run away from the real home folder and the network, and the fake conversations
    it opens. A window run happens only on CI and when someone runs it on purpose, so these are checked with every commit
    instead. */
-console.log('\nthe window test\'s own parts');
-{
+if (section('the window test\'s own parts')) {
   const expect = (cond, msg, detail) => (cond ? ok(msg) : bad(detail === undefined ? msg : `${msg}: ${detail}`));
   const env = Object.assign({}, process.env);
   delete env.CI;
@@ -16177,8 +16087,7 @@ console.log('\nthe window test\'s own parts');
     'and test/vscode/LOOK.md, in ASCII, tells the agent that reviews the pictures what to read and what to write');
 }
 
-console.log('\nplan rows in unknown states');
-{
+if (section('plan rows in unknown states')) {
   const plan = require('../src/workplan');
   const conv = require('../src/conversations');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-plan-at-'));
@@ -16205,8 +16114,7 @@ console.log('\nplan rows in unknown states');
 /* ── Claude Code as a source of Agent Plus ──
    Agent Plus (xnervwang.agent-plus) draws the work plan, Conversations and Answer views; this extension gives
    it Claude Code's conversations through registerSource(), protocol 1 (its docs/protocol.md). */
-console.log('\nwhat the manifest declares for Agent Plus');
-{
+if (section('what the manifest declares for Agent Plus')) {
   const pkg = require('../package.json');
   const c = pkg.contributes;
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
@@ -16233,8 +16141,7 @@ console.log('\nwhat the manifest declares for Agent Plus');
   else bad(`declared but not registered: ${missing.join(', ')}`);
 }
 
-console.log('\nClaude Code\'s own source');
-{
+if (section('Claude Code\'s own source')) {
   /* Runs in a child process because deliveries resolve later. The panel's wait is cut short by a setTimeout that runs
      anything of the source's length at once. */
   const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-claude-source-')));
@@ -16759,8 +16666,7 @@ console.log('\nClaude Code\'s own source');
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
 
-console.log('\nClaude Code\'s source for notices from every window');
-{
+if (section('Claude Code\'s source for notices from every window')) {
   const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-claude-all-')));
   try {
     const stub = path.join(home, 'vscode-stub.js');
@@ -17318,8 +17224,7 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
   } else bad('extension.js does not decide, or does not pass on, whether Agent Plus shows the notices of waits as expected');
 }
 
-console.log('\nwhat a conversation is doing: its dot, its envelope, and the fields Agent Plus reads');
-{
+if (section('what a conversation is doing: its dot, its envelope, and the fields Agent Plus reads')) {
   const act = require('../src/activity');
   const { applyEdits } = require('../src/edits');
 
@@ -18080,8 +17985,7 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
   } else bad('extension.js does not wire the turn reports and the dots as expected');
 }
 
-console.log('\nClaude Code\'s source and closed panels');
-{
+if (section('Claude Code\'s source and closed panels')) {
 
   const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-claude-review-')));
   try {
@@ -18140,8 +18044,7 @@ console.log('\nClaude Code\'s source and closed panels');
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
 
-console.log('\nwhich message a row of a reply is drawn from');
-{
+if (section('which message a row of a reply is drawn from')) {
   /* An element keeps the fiber it was made with, and React swaps each fiber with its alternate on every update, so the
      props of a row's fiber may be those of an earlier render: in the new look, of the reply before it had its uuid. */
   const env = { out: {}, WALK: { fiber: 0, text: 0 } };
@@ -18170,8 +18073,7 @@ console.log('\nwhich message a row of a reply is drawn from');
     + 'inside further up is not taken for it');
 }
 
-console.log('\na panel\'s page getting the focus');
-{
+if (section('a panel\'s page getting the focus')) {
   const fragment = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '92-focus.js'), 'utf8');
   const posted = [], listeners = {};
   const page = { sid: undefined, focused: false };
@@ -18226,8 +18128,7 @@ console.log('\na panel\'s page getting the focus');
    agentPlus.tokenMode in Agent Plus decides which of the four features that add to Claude's context run
    (src/token-mode.js). For each mode the checks read config.json, which the hooks read, count the redraws of Agent
    Plus's list, and look for the notice shown when a feature's own setting is changed outside Custom. */
-console.log('\nthe token mode');
-{
+if (section('the token mode')) {
   const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-mode-')));
   try {
     const stub = path.join(home, 'vscode-stub.js');
@@ -18571,8 +18472,7 @@ console.log('\nthe token mode');
   } else bad(`a window in Interface features: ${JSON.stringify(s2.map((s) => [s.mode, s.told]))} ${(r2.threw || '').slice(0, 300)}`);
 }
 
-console.log('\nRestricted Mode');
-{
+if (section('Restricted Mode')) {
   /* In a workspace that is not trusted, activation starts nothing: no timer, no hook for the patched host, no registration
      with Agent Plus, and nothing written under the home folder. Trusting the workspace starts all of it. */
   const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-restricted-')));
@@ -18638,11 +18538,66 @@ console.log('\nRestricted Mode');
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
 
+/* ── which sections a commit runs ──
+   The pre-commit hook runs `check.js --staged`, which runs only the sections the staged change can reach
+   (test/sections.js): one whose lines the staged diff of check.js changes, or whose text names a staged file or a file
+   that requires, imports or puts it together. A change outside every section, or to what picks them, runs them all. */
+if (section('which sections a commit runs')) {
+  const sec = require('./sections');
+  const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
+  const lines = ['const a = 1;', "console.log('\\nalways');", "if (section('one')) {", "  if (section('inner')) {", '  }', '}',
+    "if (section('it\\'s two', 'always')) {", '}'];
+  same(sec.sectionsOf(lines).map((x) => [x.title, x.from, x.to, x.block, x.parent]),
+    [['always', 1, 2, false, -1], ['one', 2, 3, true, -1], ['inner', 3, 6, true, 1], ["it's two", 6, 8, true, -1]],
+    'the parts of check.js are its titled sections, each to the next, nested ones with the part around them, and what always runs');
+  same([...sec.changedLines('@@ -3,0 +4,2 @@\n@@ -9,2 +11,0 @@\n@@ -20 +22 @@')].sort((x, y) => x - y), [3, 4, 10, 21],
+    'the lines a staged diff adds or changes, and the line where it only removes some');
+  const clean = Object.assign({}, process.env);
+  for (const k of Object.keys(clean)) if (k.startsWith('GIT_') || k === 'CCP_STAGED_INDEX') delete clean[k];
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-sections-')));
+  const savedIndex = process.env.CCP_STAGED_INDEX;
+  delete process.env.CCP_STAGED_INDEX;
+  try {
+    const run = (...args) => cp.execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { env: clean, encoding: 'utf8' });
+    const put = (f, text) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); };
+    put('src/b.js', 'module.exports = 1;\n');
+    put('src/a.js', "require('./b');\n");
+    put('src/page/10-frag.js', '// a fragment\n');
+    put('src/webview.js', '// puts the fragments together\n');
+    put('hooks/common.py', 'X = 1\n');
+    put('hooks/tool.py', 'from common import X\n');
+    put('docs/notes.md', 'notes\n');
+    put('test/check.js', ['// helpers', "if (section('reads a')) {", "  require('../src/a');", '}', "if (section('the fragments')) {",
+      "  fs.readFileSync('src/webview.js');", '}', "if (section('the tool')) {", "  run('tool.py');", '}', "if (section('nothing named')) {", '  1;', '}', ''].join('\n'));
+    run('init', '-q');
+    run('add', '-A');
+    run('commit', '-q', '-m', 'start');
+    const pickFor = (edit) => {
+      edit();
+      run('add', '-A');
+      const got = sec.pick(dir, path.join(dir, 'test', 'check.js'));
+      run('reset', '-q', '--hard');
+      return got.titles ? [...got.titles].sort() : null;
+    };
+    const add = (f, text) => () => fs.appendFileSync(path.join(dir, f), text);
+    same([pickFor(add('src/b.js', '// more\n')), pickFor(add('src/page/10-frag.js', '// more\n')), pickFor(add('hooks/common.py', 'Y = 2\n')),
+      pickFor(add('docs/notes.md', 'more\n')), pickFor(() => { const f = path.join(dir, 'test', 'check.js');
+        fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('  1;', '  2;')); }),
+      pickFor(() => { const f = path.join(dir, 'test', 'check.js'); fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('// helpers', '// helpers too')); }),
+      pickFor(() => {}), pickFor(add('test/sections.js', '// more\n'))],
+      [['reads a'], ['the fragments'], ['the tool'], [], ['nothing named'], null, null, null],
+      'a staged file runs the sections that name it or a file requiring or importing it, a page fragment those that name webview.js, '
+        + 'a change inside a section that section, and a change outside every section, no change at all or one to test/sections.js every section');
+  } catch (e) { bad(`which sections a commit runs threw: ${(e && e.stack) || e}`); } finally {
+    if (savedIndex !== undefined) process.env.CCP_STAGED_INDEX = savedIndex;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 /* ── where the checks find Agent Plus ──
    test/agent-plus-checkout.js: AGENT_WORK_PLAN_DIR, a checkout beside this repository, or one beside its main worktree
    for a linked worktree; a checkout without the commit that the window tests build is not used. */
-console.log('\nwhere the checks find Agent Plus');
-{
+if (section('where the checks find Agent Plus')) {
   const { find } = require('./agent-plus-checkout');
   /* The native call, which on Windows also turns a short name such as RUNNER~1 into the long one git prints. */
   const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-ap-find-')));
@@ -18697,8 +18652,7 @@ console.log('\nwhere the checks find Agent Plus');
    src/reply-figures.js keeps one small file per conversation; src/page/77-kept-figures.js decides which replies to
    keep and shows their figures. Both halves are run here: the module on a temporary folder, the fragment with
    75-turn-stats.js in a stand-in page, with a scripted session, turn state and messages to and from the extension. */
-console.log('\neach reply\'s figures, kept for when its conversation is opened again');
-{
+if (section('each reply\'s figures, kept for when its conversation is opened again')) {
   const rf = require('../src/reply-figures');
   const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-figures-'));
@@ -18927,8 +18881,7 @@ console.log('\neach reply\'s figures, kept for when its conversation is opened a
    keeps a pick out of Claude Code's settings file while claudeCodePlus.rememberModelPerConversation is on; and
    src/page/96-model-memory.js puts a conversation's model back when the panel shows the conversation, and keeps the
    model each time it changes. */
-console.log('\nthe model kept for each conversation');
-{
+if (section('the model kept for each conversation')) {
   const mm = require('../src/model-memory');
   const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-models-'));
@@ -19242,8 +19195,7 @@ console.log('\nthe model kept for each conversation');
 /* ── a supervisor's request: its flags and who may act on it ──
    src/relay.js reads a request's flags from the line of the supervisor's command that ran steward-relay.py, where the
    shell's operators can follow a flag. */
-console.log('\na supervisor\'s request: its flags and who may act on it');
-{
+if (section('a supervisor\'s request: its flags and who may act on it')) {
   const relay = require('../src/relay');
   const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
   const S = (n) => '5e5e5e5e-0000-4000-8000-00000000000' + n;
@@ -19640,8 +19592,7 @@ let supervisorSends = Promise.resolve();
    test/with-core.js activates Agent Plus from its checkout beside this one, then this extension, in Agent
    Plus's stand-in VS Code. It runs as a child with an empty home folder, since both extensions write under it. Without
    that checkout it notes so, which is not a failure. */
-console.log('\nwith Agent Plus');
-{
+if (section('with Agent Plus')) {
   const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-with-core-')));
   try {
     const env = Object.assign({}, process.env, { HOME: home, USERPROFILE: home, AGENT_WORK_PLAN_HOME: path.join(home, 'shared') });
@@ -19660,8 +19611,7 @@ console.log('\nwith Agent Plus');
    src/notice-time.js puts it before the text of every notification this extension shows: HH:MM in the reader's zone,
    the month and day too for another day there, and this machine's zone with its name while the reader's is not
    known. */
-console.log('\nthe time a notification starts with');
-{
+if (section('the time a notification starts with')) {
   const nt = require('../src/notice-time');
   /* 2026-11-27 04:05 UTC is 20:05 the day before in Los Angeles. */
   const now = Date.UTC(2026, 10, 27, 4, 5);
@@ -19736,8 +19686,7 @@ const repo = path.join(__dirname, '..');
      (src/rev-watch.js): every panel when the settings changed, only a conversation's own panels when only its work or its
      efforts did. The files are replaced by a rename, as src/webview.js writes them, which a watch on a file itself would
      lose. */
-  console.log('\nthe revision image\'s watch tells this window\'s panels');
-  {
+  if (section('the revision image\'s watch tells this window\'s panels')) {
     /* Panels restored with the window ask before this extension runs, so it tells them all once its first write is done. */
     const extText = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
     const write = (/const writeLiveNow = \(\) => \{[\s\S]*?\n  \};/.exec(extText) || [''])[0];
@@ -19785,8 +19734,7 @@ const repo = path.join(__dirname, '..');
      temporary open is armed is the new one, and it is registered with Agent Plus once it reports its session id; the
      session list's create and delete pass temporary on; a temporary conversation a supervisor opens is registered by
      'supervisor', and only when the command that ran the script has --temp. */
-  console.log('\ntemporary conversations');
-  {
+  if (section('temporary conversations')) {
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-temporary-')));
     try {
     const tmod = require('../src/temporary');
@@ -19924,8 +19872,7 @@ const repo = path.join(__dirname, '..');
     } finally { fs.rmSync(root, { recursive: true, force: true }); }
   }
 
-  console.log('\nthe lock around a file every window writes (src/file-lock.js, src/proc-start.js)');
-  {
+  if (section('the lock around a file every window writes (src/file-lock.js, src/proc-start.js)')) {
     const lk = require('../src/file-lock');
     const ps = require('../src/proc-start');
     const win = process.platform === 'win32';
@@ -20252,8 +20199,7 @@ const repo = path.join(__dirname, '..');
     }
   }
 
-  console.log('\nthe host, for a session list row of a conversation another window shows');
-  {
+  if (section('the host, for a session list row of a conversation another window shows')) {
     const { applyEdits } = require('../src/edits');
     const ee = host.EDITS.find((e) => e.name === 'session list open of a conversation another window shows');
     const esrc = 'async function h($){if($.request.type==="x"){}else if($.request.type==="open_in_editor"){if($.request.sessionId!==void 0&&!xw($.request.sessionId))return{type:"open_in_editor_response"};'
@@ -20273,8 +20219,7 @@ const repo = path.join(__dirname, '..');
     }
   }
 
-  console.log('\nClaude Code\'s conversations for Agent Plus\'s session list');
-  {
+  if (section('Claude Code\'s conversations for Agent Plus\'s session list')) {
     const csl = require('../src/claude-session-list');
     const marks = require('../src/title-marks');
     const projects = tmp('projects');
@@ -20639,8 +20584,7 @@ const repo = path.join(__dirname, '..');
       'when this window cannot tell which conversations are open, nothing is deleted');
   }
 
-  console.log('\nClaude Code\'s rows as Agent Plus\'s session list reads them');
-  {
+  if (section('Claude Code\'s rows as Agent Plus\'s session list reads them')) {
     const csl = require('../src/claude-session-list');
     const projects = tmp('rows');
     const folder = path.join(scratch, 'work', 'rows');
@@ -20736,8 +20680,7 @@ const repo = path.join(__dirname, '..');
     list.dispose();
   }
 
-  console.log('\nconversation links, what the extension sends the panels');
-  {
+  if (section('conversation links, what the extension sends the panels')) {
     try {
       /* What the extension sends the panels (src/conversation-links.js). */
       const links = require('../src/conversation-links');
@@ -20798,8 +20741,7 @@ const repo = path.join(__dirname, '..');
     } catch (e) { bad(`the check of what the extension sends the panels threw: ${(e && e.stack) || e}`); }
   }
 
-  console.log('\nthe plan bar, what the extension sends the panels');
-  {
+  if (section('the plan bar, what the extension sends the panels')) {
     try {
       /* The summaries a panel's plan bar is sent and where its clicks go (src/plan-bar.js). */
       const bars = require('../src/plan-bar');
@@ -20863,8 +20805,7 @@ const repo = path.join(__dirname, '..');
   }
 
   /* The image files a reply shows: read only when they are images, by their bytes, and small enough. */
-  console.log('\nimages in replies, read by the extension');
-  {
+  if (section('images in replies, read by the extension')) {
     const ri = require('../src/reply-images');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-images-'));
     try {
@@ -20887,8 +20828,7 @@ const repo = path.join(__dirname, '..');
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
 
-  console.log('\nan answer the panel says it could not send, looked up in the transcript');
-  {
+  if (section('an answer the panel says it could not send, looked up in the transcript')) {
     const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-sent-check-')));
     try {
       const S = require('../src/sent-check');
@@ -20967,8 +20907,7 @@ const repo = path.join(__dirname, '..');
     } finally { fs.rmSync(home, { recursive: true, force: true }); }
   }
 
-  console.log('\na conversation opened in the sidebar');
-  {
+  if (section('a conversation opened in the sidebar')) {
     /* The sidebar branch of the open command, shaped as in 2.1.327. */
     const sb = 'async function OP(w,A){let O={target:"sidebar"};if(O.target==="sidebar"){let M=c.activateInSidebar(w,A);try{await Pe.commands.executeCommand(f?"claudeVSCodeSidebarSecondary.focus":"claudeVSCodeSidebar.focus")}catch(V){throw c.clearPendingSidebarActivation(M),V}return}}';
     const sr = require('../src/edits').applyEdits(sb, [require('../src/host').EDITS.find((e) => e.name === 'a sidebar open that the new sidebar missed is asked again')]);
@@ -21004,8 +20943,7 @@ const repo = path.join(__dirname, '..');
   }
 
   /* The notice a conversation gets once a command it left running detached is no longer running. */
-  console.log('\ndetached commands that are no longer running');
-  {
+  if (section('detached commands that are no longer running')) {
     const de = require('../src/detachedends');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-ends-'));
     try {
@@ -21132,8 +21070,7 @@ const repo = path.join(__dirname, '..');
   }
 
   /* The notice a conversation gets about a `claude --bg` session it started. */
-  console.log('\nbackground sessions that ended or wait for an answer');
-  {
+  if (section('background sessions that ended or wait for an answer')) {
     const be = require('../src/bgends');
     const de = require('../src/detachedends');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-bgends-'));
@@ -21184,8 +21121,7 @@ const repo = path.join(__dirname, '..');
   }
 
   /* What stops with an editor process that is stopped because another process runs its conversation. */
-  console.log('\nbackground work that stops with a stopped process');
-  {
+  if (section('background work that stops with a stopped process')) {
     const sw = require('../src/stoppedwork');
     const de = require('../src/detachedends');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-stopwork-'));
@@ -21236,8 +21172,7 @@ const repo = path.join(__dirname, '..');
      SIGTERM, to its process group when it leads one, once its session record still names it and gives the start time of
      the process that now has its pid. Most cases read a made-up /proc and session records and record what would be run
      and signalled; the last ones stop real processes. */
-  console.log('\nthe agent map\'s Stop');
-  {
+  if (section('the agent map\'s Stop')) {
     const { createMapStop, statOf, stopConfirmed, runFile, readRecord } = require('../src/map-stop');
     const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-mapstop-')));
     try {
@@ -21524,8 +21459,7 @@ const repo = path.join(__dirname, '..');
   /* The stand-in for the model that the window test sends its turns to: the streamed events Claude Code's CLI reads, a
      Bash tool call for a message that asks for one, and text again once the tool's result comes back. */
   /* src/load-marks.js: the unread marks that loading restored tabs cleared, put back once the loader has finished. */
-  console.log('\nunread marks through loading restored tabs');
-  {
+  if (section('unread marks through loading restored tabs')) {
     let lm = null;
     try { lm = require('../src/load-marks'); } catch (_) { /* reported below */ }
     if (!lm) bad('nothing puts back the unread marks that loading restored tabs cleared (src/load-marks.js)');
@@ -21633,7 +21567,9 @@ const repo = path.join(__dirname, '..');
   console.log('\nevery notification shown above starts with its time');
   const today = /^\d\d:\d\d( [^\s\]]+)?$/;
   const offDay = NOTICES.stamps.filter((s) => !today.test(s));
-  if (NOTICES.stamps.length && !NOTICES.unstamped.length && !offDay.length) {
+  if (!NOTICES.stamps.length && !NOTICES.unstamped.length && sectionsLeft) {
+    ok('no stand-in editor that shows notifications ran for this change');
+  } else if (NOTICES.stamps.length && !NOTICES.unstamped.length && !offDay.length) {
     ok(`all ${NOTICES.stamps.length} notifications the stand-in editors were shown start with [HH:MM] or [HH:MM zone]`);
   } else {
     bad(`notifications shown without their time: ${JSON.stringify(NOTICES.unstamped.slice(0, 5))}; with another kind of time: `
@@ -21642,7 +21578,8 @@ const repo = path.join(__dirname, '..');
 })().catch((e) => bad(`a check copied from Agent Plus threw: ${(e && e.stack) || e}`)).finally(() => {
   fs.rmSync(scratch, { recursive: true, force: true });
   fs.rmSync(SHARED_HOME, { recursive: true, force: true });
-  const ran = `${passed} passed` + (skipped ? `, ${skipped} skipped for want of an install here` : '');
+  const ran = `${passed} passed` + (skipped ? `, ${skipped} skipped for want of an install here` : '')
+    + (sectionsLeft ? `; ${sectionsLeft} section(s) the staged change does not reach were not run` : '');
   /* CI runs these with Agent Plus checked out beside this repository; said last, so that a run here that left them out
      does not read as having run them. */
   if (withoutCore) console.log(`\nnot run here: the checks with Agent Plus, since ${withoutCore}`);

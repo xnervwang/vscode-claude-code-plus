@@ -7934,8 +7934,14 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       };
       /* Answers No on the permission prompt in `frame` and waits for the prompt to go. A notice at the bottom right can
          lie over the panel's buttons, so the caller clears them first. */
+      /* A click Playwright resolves but never goes on with, as on a macOS window without the focus, is made in the page
+         instead, and noted. */
       const refuse = async (frame) => {
-        await frame.locator('button, [role="button"]').filter({ hasText: /^\s*3\s*No\s*$/ }).first().click({ timeout: 5000 });
+        const no = frame.locator('button, [role="button"]').filter({ hasText: /^\s*3\s*No\s*$/ }).first();
+        await no.click({ timeout: 5000 }).catch(async (e) => {
+          if (!await no.evaluate((b) => { b.click(); return true; }, undefined, { timeout: 5000 }).catch(() => false)) throw e;
+          note(`No on the permission prompt was clicked in the page, after Playwright's click: ${String(e.message).split('\n')[0]}`);
+        });
         return until(() => frame.evaluate((re) => !new RegExp(re).test(document.body.innerText), ASK_TEXT.source), 15000, 500);
       };
       await exec('claude-vscode.editor.open', tab0.id);

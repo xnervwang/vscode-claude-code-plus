@@ -3,8 +3,9 @@
 # Copyright (c) 2026, Xnerv Wang
 # All rights reserved.
 #
-# Refuse a commit whose record of verified Claude Code builds is out of date, and refuse one that breaks a build this
-# machine has installed. Enable it once per clone - Git never installs hooks from a repository by itself:
+# Refuse a commit whose record of verified Claude Code builds is out of date, and refuse one that breaks a check its
+# staged change can reach. Enable this hook and pre-push once per clone - Git never installs hooks from a repository by
+# itself:
 #
 #     git config core.hooksPath build/git-hooks
 #
@@ -13,13 +14,21 @@
 # this hook added to the index would be left out of exactly the commit it was meant to accompany. A message naming the
 # one command to run is the version that cannot fail silently.
 #
-# It runs the whole check suite rather than the record alone. The suite takes about three minutes, most of them in
-# checks that wait out real timeouts. It has to pass before a commit anyway, and with one entry point there is no second
-# list of checks to keep in step.
+# It runs `test/check.js --staged`: every check outside the suite's sections, the record among them, and the sections
+# the staged change can reach (test/sections.js). The whole suite runs before a push to main (pre-push), so a section
+# this leaves out still runs before the change reaches main.
 #
 # Git exports GIT_DIR, GIT_INDEX_FILE and the like to a hook. The suite runs git in scratch repositories of its own, and
-# with those set every such call would act on this repository instead, so they are cleared first.
+# with those set every such call would act on this repository instead, so they are cleared first. The index the commit
+# is made from, which `git commit -- <path>` keeps in a file of its own, is passed on as CCP_STAGED_INDEX for
+# test/sections.js to read the staged change from.
 
 top=$(git rev-parse --show-toplevel) || exit 1
+case "$GIT_INDEX_FILE" in
+  '') CCP_STAGED_INDEX= ;;
+  /*) CCP_STAGED_INDEX=$GIT_INDEX_FILE ;;
+  *) CCP_STAGED_INDEX=$PWD/$GIT_INDEX_FILE ;;
+esac
+export CCP_STAGED_INDEX
 unset $(git rev-parse --local-env-vars)
-cd "$top" && exec node test/check.js
+cd "$top" && exec node test/check.js --staged
