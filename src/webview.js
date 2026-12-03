@@ -115,8 +115,9 @@ const EFFORT_FILE = /^claude-code-extras\.effort\.([0-9a-f-]{36})\.css$/i;
  */
 const POLL_MS = 300000;
 
-/** Your messages as the panel draws them, for their time, bar, fill and colour. In the new look this takes in the copy
-    of a long message that its turn's sticky header draws over it while it is pinned (data-pinned-line). */
+/** The panel gives your messages this class, and the time, bar, fill and colour go on them. In the new look this also
+    matches the copy that a turn's sticky header draws over a long message while the message is pinned
+    (data-pinned-line). */
 const USER_SELECTOR = '[class*="userMessage_"]';
 
 /*
@@ -171,7 +172,7 @@ const EDGE_CSS = `${USER_SELECTOR}{`
   + `${USER_FILL(0.18)}}`
   + `body.vscode-light ${USER_SELECTOR}{${USER_FILL(0.12)}}`
   + `body.vscode-high-contrast ${USER_SELECTOR},body.vscode-high-contrast-light ${USER_SELECTOR}{box-shadow:none !important;}`
-  /* The pinned copy's arrow button is filled with the panel's grey, which on the fill would show as a grey square. */
+  /* The pinned copy paints its arrow button with the panel's grey, which would leave a square on the fill. */
   + `${USER_SELECTOR}[data-pinned-line]>button{--app-input-background:transparent;}`;
 
 /* The tab icons' green and red (src/tabdot.js) for the dot on the footer's agents button and for every dot in the agent
@@ -306,9 +307,8 @@ function liveCss(opts = {}) {
   /* Claude Code (2.1.284 and later) draws its own time on your messages and on replies with text: at the top right, in
      its own format, and on those two kinds only. Shown beside this script's, the same message carried two times in two
      places, and a reply's tool calls a third format - so while this script's times are on, Claude Code's are hidden and
-     one kind of time is shown everywhere, the new look's copy of a pinned message included. Its date line where the day
-     changes is another element and stays. A supervisor's badge row then leaves room only for the message's actions
-     button (97-supervisor-rows.js). */
+     one kind of time is shown everywhere. Its date line where the day changes is another element and stays. A
+     supervisor's badge row then leaves room only for the message's actions button (97-supervisor-rows.js). */
   if (on && !off.includes('timestamps')) {
     css += '[data-message-stamp] time{display:none !important;}[data-pinned-line] [data-time]{display:none !important;}:root{--cce-stamp-room:0px;}\n';
   }
