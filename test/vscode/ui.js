@@ -7144,14 +7144,14 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         }
         const toldQ1 = !!agreed && (process.platform === 'win32' || !!await until(() => sv.messages(Q1t, 'The user agreed to hand ').some((x) => x.includes(`--hand-over ${X.id}`) && x.includes(SA.title.slice(0, 20))), 30000, 1000));
         check(!!agreed && toldQ1, 'when the user confirms, the supervisor that leads the conversation keeps it until it hands it over, and is told to send its hand-over note', { lead: sv.leadOf(X.id), toldQ1 });
-        const note = `I asked it to keep the totals query as it is; "${SA.title}" takes over from here.`;
-        const over = agreed ? await sv.run(Q1t, ['--hand-over', X.id], note) : '';
+        const handNote = `I asked it to keep the totals query as it is; "${SA.title}" takes over from here.`;
+        const over = agreed ? await sv.run(Q1t, ['--hand-over', X.id], handNote) : '';
         const flipped = /^Handed over: /.test(over) && await until(async () => {
           const a = await roleIn(panelA, X.id), b = await roleIn(panelB, X.id);
           return a && b && a.role === 'Lead' && !a.take && b.role === 'Observer' && b.take && { a, b };
         }, 30000, 500);
         const after = sv.leadOf(X.id);
-        const noteText = `From your lead supervisor "${Q1.title}": from now on your lead supervisor is "${SA.title}".\n${note}`;
+        const noteText = `From your lead supervisor "${Q1.title}": from now on your lead supervisor is "${SA.title}".\n${handNote}`;
         const noted = !!flipped && !!await until(() => sv.holds(Xt, noteText), 15000, 500);
         check(!!flipped && !!after && after.lead === SA.id && after.why === 'panel' && after.was === Q1.id && !after.pending && noted,
           'the old lead\'s note reaches the conversation; once it is sent, the supervisor chosen in the panel leads it, and both windows\' panels show the new roles',
