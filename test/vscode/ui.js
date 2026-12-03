@@ -4508,8 +4508,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     /* After a reload, the old window's process of a conversation can go on with a turn and write a branch of the
        transcript that the reopened tab's process does not have. Once that process has gone, this extension closes the
        tab and opens it again (src/catch-up.js), and Claude Code resumes on the branch of the transcript's last row. Here
-       the branch is written into the transcript as that process would write it, with another editor in front of the tab,
-       so that the tab is reopened without asking. */
+       the test writes that branch into the transcript itself, with another editor in front of the tab, so that the tab
+       is reopened without asking. */
     await step('a tab opened again to show what another process of its conversation wrote', async () => {
       const t = LIST_THREADS.caughtUp, branch = { ask: 'Check the nightly upload job.', answer: 'The upload job now reads the new keys.' };
       fakeHome.writeThreads(profile.home, profile.folder, [t]);

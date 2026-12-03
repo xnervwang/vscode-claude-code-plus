@@ -1025,8 +1025,8 @@ function lastUserCache() {
  *
  * The turn is what came after the previous turn's closing reply (stop_reason end_turn); a Stop hook's continuation
  * belongs to the turn it continued. Long tool output can put the turn's first message megabytes back, so the part read
- * grows until it holds that closing reply or a message of the user's. When none of the turn's messages is in the part
- * read, the turn counts as the user's and its reply is announced.
+ * grows, to at most SAID_BYTES, until it holds that closing reply or a message of the user's. When none of the turn's
+ * messages is in the part read, the turn counts as the user's and its reply is announced.
  */
 function lastTurnByUser(file) {
   let size = 0;
@@ -1039,9 +1039,9 @@ function lastTurnByUser(file) {
   }
 }
 
-/* lastTurnByUser over `lines`, the end of a transcript: { by, seen }, where `by` is null when no earlier turn's closing
-   reply is among the lines and no message of the user's is, so that the turn may have started before them, and `seen`
-   says whether any message of the turn is. */
+/* lastTurnByUser over `lines`, the end of a transcript. `by` is null when the lines hold neither an earlier turn's
+   closing reply nor a message of the user's, so the turn may have started before them; `seen` is true when they hold
+   any message of the turn. */
 function turnByUserIn(lines) {
   let seen = false;
   for (let i = lines.length - 1; i >= 0; i--) {

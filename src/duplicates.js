@@ -80,7 +80,6 @@ function windowsIn(dir) {
 }
 
 const windowName = (w) => String((w && w.name) || '').replace(/\s*\[[^\]]*\]\s*$/, '');
-/* Whether window entry `w` is of a host that has no window. */
 const quiet = (w, now) => !!(w && typeof w.pageAt === 'number' && now - w.pageAt > NO_PAGE_MS);
 const freshHosts = (wins, now) => new Set([...wins].filter(([, w]) => typeof w.at === 'number' && now - w.at < ENTRY_FRESH_MS).map(([pid]) => pid));
 

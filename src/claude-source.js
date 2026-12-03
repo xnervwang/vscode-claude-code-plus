@@ -199,8 +199,8 @@ const isPanelTab = (tab) => !!tab && tab.input instanceof vscode.TabInputWebview
  *   transcriptOf(sessionId)         optional: the path of its transcript, or ''
  *   elsewhere(sessionId)            optional: the names of the other VS Code windows that show it
  *   windowless()                    optional: whether this extension host has no window, its pages having gone quiet
- *                                   (src/duplicates.js). Its tabs then show nothing anyone sees, so sessionForTab,
- *                                   shows and canDeliver claim no conversation, and another window opens it instead
+ *                                   (src/duplicates.js). No one sees its tabs then, so sessionForTab, shows and
+ *                                   canDeliver claim no conversation, and another window opens it instead
  *   prefillTimes                    optional, for tests: { all, ready, go, check, retry, ask } in place of the PREFILL_ waits
  *   isBackground(id, cwd)           optional, for tests
  *   sessionList                     optional: the members for Agent Plus's session list (src/claude-session-list.js),
