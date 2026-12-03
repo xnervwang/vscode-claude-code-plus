@@ -982,10 +982,12 @@ const STEPS = [
     undo: (d) => rest(d, d.conv),
   },
   {
-    name: 'image-in-reply', features: ['reply-images'],
+    name: 'image-in-reply', features: ['reply-images', 'user-messages'],
     expect: 'A reply that shows a bar chart inside the conversation. The chart is drawn at a moderate size: no more than about '
       + '640 by 480 px in this picture, clearly narrower than the conversation column, and large enough to read its labels; '
-      + 'not stretched, not cut off, not a thumbnail.',
+      + 'not stretched, not cut off, not a thumbnail. At the top, the message the reply answers ("Before the colours: ...") '
+      + `stays pinned${NEW_LOOK ? ', folded to two lines with an arrow at its right' : ''}. Like your other messages it has the `
+      + 'blue bar down its left edge, a blue fill and its date and time in front of its text.',
     unchanged: 'The tab bar, the side bar and the footer look as before.',
     act: async (d) => { await toImage(d); await d.away(); return d.editor(); },
   },
@@ -2991,9 +2993,9 @@ const STEPS = [
   {
     name: 'off-view-filter', features: ['view-filter'], ...off('claudeCodePlus.show.footerViewFilter'),
     expect: 'The filter control is gone from the footer; the other footer buttons stay, without overlapping.',
-    unchanged: 'The tab bar and the side bar are as before. For this picture the conversation is scrolled to its end, wherever '
-      + 'previous shows it: there it holds the same last messages as view-filter-menu.full.jpg in this folder, ending with the '
-      + 'replies after "Please ask a helper in the background."',
+    unchanged: 'The tab bar and the side bar are as before, and so is the conversation: back on All after the helper\'s view, '
+      + 'previous shows it at its end again, with the same last messages as view-filter-menu.full.jpg in this folder, ending '
+      + 'with the replies after "Please ask a helper in the background." This picture is scrolled to the end as well.',
     area: async (d) => { const frame = await live(d); await toBottom(frame); await d.sleep(600); return d.editor(); },
   },
   {

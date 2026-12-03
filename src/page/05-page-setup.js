@@ -19,6 +19,9 @@
   /* In Claude Code's new look (claudeCode.newLook) each turn's sticky header holds a one-line copy of the message,
      drawn with the same class and marked data-pinned-line; it is not a message of its own. */
   var USER = '[class*="userMessage_"]:not([data-pinned-line])', ASSIST = '[data-testid="assistant-message"]';
+  /* That copy. It stands in for the message while the message is pinned, so it shows the message's time and follows the
+     view filter as the message does, but it gets no row in the contents list. */
+  var PINNED = '[class*="userMessage_"][data-pinned-line]';
   /* A line the panel draws in a user message that holds no text of yours: that a background command or a helper has
      ended, that the prompt cache has likely expired. */
   var META = '[class*="metaMessage_"]';

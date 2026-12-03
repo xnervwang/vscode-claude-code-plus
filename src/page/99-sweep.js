@@ -19,6 +19,8 @@
   var ACTS_OF = new WeakMap();
   /* The owner of each of the panel's lines in a user message (META), which cannot change. */
   var OWNER_OF = new WeakMap();
+  /* The uuid of the message each new-look copy (PINNED) stands for, looked up once per copy. */
+  var COPY_OF = new WeakMap();
 
   // A line that begins with what used to follow the time: the tag's or the figures' own leading space goes with it.
   var lead = function(v){ return v ? v.replace(/^\s+/, '') : v; };
@@ -102,7 +104,7 @@
       g.push(b);
     }
     var tB = clock();
-    var prompts = [], lastBubble = bubbles.length ? bubbles[bubbles.length - 1] : null;
+    var prompts = [], lastBubble = bubbles.length ? bubbles[bubbles.length - 1] : null, markOf = {};
     groups.forEach(function(list, m){
       /*
        * One row for each thing you said, not one for each message you sent.
@@ -141,6 +143,7 @@
         // A supervisor's message has its time in front of the badge, on the badge's own row (97-supervisor-rows.js).
         var badge = supHeadOf(b);
         set(badge || b, row.mark, !!badge);
+        if (m.uuid && row.mark && !markOf[m.uuid]) markOf[m.uuid] = row.mark;
         if (row.text) prompts.push(row);
       }
     });
@@ -289,6 +292,19 @@
         OWNER_OF.set(metas[mq], mown);
       }
       applyOwner(metas[mq], mown);
+    }
+    var copies = document.querySelectorAll(PINNED);
+    for (var pq = 0; pq < copies.length; pq++) {
+      var cu = COPY_OF.get(copies[pq]);
+      if (cu === undefined) {
+        // Not kept while the message has no uuid yet, as the newest one may not.
+        var cmsg = ctxOf(copies[pq]).message;
+        if (!cmsg || !cmsg.uuid) continue;
+        cu = cmsg.uuid;
+        COPY_OF.set(copies[pq], cu);
+      }
+      applyOwner(copies[pq], 'main');
+      if (markOf[cu]) set(copies[pq], markOf[cu]);
     }
     SEEN = seen;
     showNote(VIEW !== 'all' && VIEW !== 'main' && shownRows === 0);

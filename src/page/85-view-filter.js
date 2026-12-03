@@ -50,6 +50,22 @@
     var want = ownerVisible(owner) ? '' : 'none';
     if (el.style.display !== want) el.style.display = want;
   };
+  /* Hiding the other messages leaves the list shorter than the panel, so the browser scrolls it to the top and nothing
+     scrolls it back when they show again: All goes back to where it was left, or to the end if it was left there. */
+  var VIEW_PLACE = null;
+  var keepPlace = function(){
+    var any = document.querySelector(ASSIST) || document.querySelector(USER), sc = any && scrollerOf(any);
+    VIEW_PLACE = sc ? { sc: sc, top: sc.scrollTop, end: sc.scrollHeight - sc.scrollTop - sc.clientHeight <= LAND_TOL } : null;
+  };
+  var backToPlace = function(){
+    var k = VIEW_PLACE;
+    VIEW_PLACE = null;
+    if (!k || !k.sc.isConnected) return;
+    var sc = k.sc;
+    var want = function(){ var end = sc.scrollHeight - sc.clientHeight; return k.end ? end : Math.min(k.top, end); };
+    holdScroll(sc, function(){ sc.scrollTo({ top: want(), behavior: 'auto' }); },
+      function(){ return Math.abs(sc.scrollTop - want()) <= LAND_TOL; });
+  };
   /* With the filter switched off, a view picked before is let go and whatever it hid is shown again. */
   var viewFilterOff = function(){
     if (!isOff('footerViewFilter')) return false;
@@ -57,6 +73,7 @@
       VIEW = 'all'; SIG = '';
       var hid = document.querySelectorAll('[' + OWNER_ATTR + ']');
       for (var i = 0; i < hid.length; i++) if (hid[i].style.display === 'none') hid[i].style.display = '';
+      backToPlace();
     }
     return true;
   };
@@ -74,14 +91,18 @@
   /* A sub-agent of the conversation the panel has left is not one of the conversation it shows now. */
   var leaveView = function(){
     if (VIEW !== 'all' && VIEW !== 'main') { VIEW = 'all'; SIG = ''; }
+    VIEW_PLACE = null;
     closeViewMenu();
   };
   var setView = function(v){
+    if (VIEW === 'all' && v !== 'all') keepPlace();
+    var back = VIEW !== 'all' && v === 'all';
     VIEW = v;
     closeViewMenu();
     if (VIEWBTN) VIEWBTN.textContent = viewLabel();
     SIG = '';           // the table of contents must be rebuilt for the new view
     try { run(); } catch (e) {}
+    if (back) backToPlace();
   };
   var menuRow = function(label, val, dotColor, dim){
     var d = document.createElement('div');
