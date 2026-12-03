@@ -364,6 +364,12 @@ if (section('what the page costs, in a browser')) {
         ok(`in the new look the live stylesheet beside newLook.css is loaded, and the copies of the ${nb.prompts} messages in their turns' headers carry their time and bar but get no row`);
       } else bad('in the new look: ' + (newLook.error || JSON.stringify({ before: nb, after: na,
         rail: [newLook.railBeforeFlip, newLook.railAfterFlip], compactions: newLook.compactions })));
+      /* A copy stands in for its message, so a sub-agent's view hides it with the message. */
+      const copyView = harness.run(browser, { turns: 30, newLook: true, pickView: true });
+      const cv = copyView.copiesInView || {};
+      if (!copyView.error && copyView.picked && cv.all > 0 && cv.hidden === cv.all) {
+        ok(`in the new look a sub-agent's view hides the ${cv.all} copies in the turns' headers along with their messages`);
+      } else bad('the new look\'s copies in a sub-agent\'s view: ' + (copyView.error || JSON.stringify({ picked: copyView.picked, copies: cv })));
       /* A write the page answers with a sweep that makes the write again keeps an idle page sweeping four times a second.
          Such a page never holds still long enough to count as settled, and changes things while idle. */
       const restless = runs.filter(([, r]) => !(r.settledAfter < harness.DEFAULTS.settleCapMs && r.idleSweeps === 0
