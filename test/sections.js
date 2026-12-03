@@ -9,10 +9,9 @@
  *
  * A section of check.js starts with a line `if (section(...)) {` and runs to the next section or to a part that always
  * runs. It runs when the staged diff of check.js changes one of its lines, or when its text names a staged file or a
- * file that requires or imports one. A file is named by its file name (`relay.js`, `plan-row.py`) or by the end of a
- * require path (`/relay'`). A page fragment counts as a change to src/webview.js, which puts the fragments together.
- * A change to check.js outside every section, to this file or to the hooks runs every section, as does a commit whose
- * changes cannot be read.
+ * file that requires or imports one. A page fragment counts as a change to src/webview.js, which puts the fragments
+ * together. A change to check.js outside every section, to this file or to the hooks runs every section, as does a
+ * commit whose changes cannot be read.
  */
 const cp = require('child_process');
 const fs = require('fs');
@@ -52,7 +51,7 @@ function sectionsOf(lines) {
     block: h.block, parent: h.parent }));
 }
 
-/* The 0-based lines of the new side that the unified diff `diff` (with -U0) adds or changes. */
+/* The lines, counted from 0 in the new file, that `diff`, a unified diff made with -U0, adds or changes. */
 function changedLines(diff) {
   const out = new Set();
   for (const m of diff.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm)) {
@@ -87,15 +86,14 @@ function reach(root, changed, files) {
   return seen;
 }
 
-/* The strings that count as naming file `f` in a section's text. */
 function namesOf(f) {
   const base = path.posix.basename(f), stem = base.replace(/\.[^.]+$/, '');
   return [base, `/${stem}'`, `/${stem}"`];
 }
 
 /*
- * The titles of the sections to run for what is staged in the repository at `root`, whose check.js is `file`; null to
- * run every section. `why` says how they were chosen.
+ * The titles of the sections of check.js `file` to run for what is staged in repository `root`; null to run every
+ * section. `why` says how they were chosen.
  */
 function pick(root, file) {
   try {

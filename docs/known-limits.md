@@ -4,7 +4,7 @@ Back to the [README](../README.md).
 
 ## Work plan
 
-- A plan file is deleted when its conversation's transcript is gone and the file has gone a week without writes. Claude Code deletes transcripts `cleanupPeriodDays` days after last modification (default 30). With Agent Plus 1.9.0 or later, Claude Code Plus advances unpinned conversations' transcript modification times unless Agent Plus's session list will delete those conversations within `claudeCodePlus.sessionPinsMarginDays` days (default 14). Empty transcripts, `claude --bg` or `claude -p` sessions, and Claude Code's own daemon sessions remain eligible for cleanup. Claude Code Plus always advances transcript modification times for conversations pinned with its earlier versions.
+- A plan file is deleted when its conversation's transcript is gone and the file has gone a week without writes. Claude Code deletes transcripts `cleanupPeriodDays` days after last modification (default 30). Claude Code Plus always advances transcript modification times for conversations pinned with its earlier versions. With Agent Plus 1.9.0 or later, Claude Code Plus also advances other conversations' transcript modification times unless Agent Plus's session list will delete those conversations within `claudeCodePlus.sessionPinsMarginDays` days (default 14). Empty transcripts, `claude --bg` or `claude -p` sessions, and Claude Code's own daemon sessions remain eligible for Claude Code's cleanup.
 - Uninstalling tries to copy plans to `~/.claude/agent-work-plan-plans-<timestamp>/` before unregistering the plugin, which deletes its data directory. Uninstalling continues if the copy fails, so keep your own copy of a plan that matters.
 
 ## The patch
