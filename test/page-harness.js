@@ -577,6 +577,8 @@ const PHASES = String.raw`
     if (row) row.click();
     later(600, function(){
       R.hiddenInView = countHidden(); R.railInView = railShown(); R.tocInView = tocRows();
+      var copies = document.querySelectorAll('[data-pinned-line]');
+      R.copiesInView = { all: copies.length, hidden: Array.prototype.filter.call(copies, function(c){ return c.style.display === 'none'; }).length };
       R.taskLineInView = taskLine ? taskLine.style.display : null;
       next();
     });
