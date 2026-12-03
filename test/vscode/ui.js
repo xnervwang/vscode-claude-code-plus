@@ -7130,7 +7130,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         check(JSON.stringify(sv.leadOf(X.id)) === before, 'when the user cancels the dialog, nothing changes', { before: JSON.parse(before), now: sv.leadOf(X.id) });
         let agreed = null, beforeAgain = null;
         if (offer && offer.take) {
-          /* After the dialog the button is looked for again, in the panel's page as it is now, which may be another one. */
+          /* After the dialog the panel's page may be a new one, and `panelA` detached. */
           beforeAgain = { row: await roleIn(panelA, X.id), detached: panelA.isDetached() };
           const again = await until(async () => {
             for (const f of [panelA, await stewardIn(page)]) { const r = f && !f.isDetached() && await roleIn(f, X.id); if (r && r.takeOn) return f; }
@@ -7990,13 +7990,12 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       };
       /* Answers No on the permission prompt in `frame` and waits for the prompt to go. A notice at the bottom right can
          lie over the panel's buttons, so the caller clears them first. */
-      /* A click Playwright resolves but never goes on with, as on a macOS window without the focus, is made in the page
-         instead, and noted. */
+      /* Playwright can find the button and then never complete the click, as on a macOS window without the focus. */
       const refuse = async (frame) => {
         const no = frame.locator('button, [role="button"]').filter({ hasText: /^\s*3\s*No\s*$/ }).first();
         await no.click({ timeout: 5000 }).catch(async (e) => {
           if (!await no.evaluate((b) => { b.click(); return true; }, undefined, { timeout: 5000 }).catch(() => false)) throw e;
-          note(`No on the permission prompt was clicked in the page, after Playwright's click: ${String(e.message).split('\n')[0]}`);
+          note(`No on the permission prompt was clicked in the page because Playwright's click did not complete: ${String(e.message).split('\n')[0]}`);
         });
         return until(() => frame.evaluate((re) => !new RegExp(re).test(document.body.innerText), ASK_TEXT.source), 15000, 500);
       };
