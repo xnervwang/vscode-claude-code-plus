@@ -1020,8 +1020,8 @@ function lastUserCache() {
  * conversation was asked to do. For a turn that does not count, Agent Plus's lastTurnByUser keeps the reply unread but
  * does not announce it, and the page plays no chime (src/page/65-chime.js).
  *
- * The user also takes part in a turn by answering a question card. Approving a permission prompt leaves no user
- * row in the transcript, so it does not count.
+ * The user also takes part in a turn by answering a question card. Approving a permission prompt adds no message from
+ * the user to the transcript, so it does not count.
  *
  * Claude Code marks where a message came from: `origin.kind` on a user row, and on a queued_command attachment for a
  * message that came while a turn ran, and `turnOrigin` on the row that starts a turn. "human" is what was typed in the
