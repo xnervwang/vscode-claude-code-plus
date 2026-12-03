@@ -80,11 +80,10 @@ function windowsIn(dir) {
 }
 
 const windowName = (w) => String((w && w.name) || '').replace(/\s*\[[^\]]*\]\s*$/, '');
-/* Whether window entry `w` is of a host that has heard no page for NO_PAGE_MS, so that it has no window. */
+/* Whether window entry `w` is of a host that has no window. */
 const quiet = (w, now) => !!(w && typeof w.pageAt === 'number' && now - w.pageAt > NO_PAGE_MS);
 const freshHosts = (wins, now) => new Set([...wins].filter(([, w]) => typeof w.at === 'number' && now - w.at < ENTRY_FRESH_MS).map(([pid]) => pid));
 
-/* Whether process `pid` runs under an extension host that has no window, by that host's entry in `dir`. */
 function hostWindowless(pid, { dir, proc = '/proc', now = Date.now() } = {}) {
   const wins = windowsIn(dir);
   const host = hostOf(pid, proc, freshHosts(wins, now));
@@ -93,9 +92,9 @@ function hostWindowless(pid, { dir, proc = '/proc', now = Date.now() } = {}) {
 
 /*
  * Session id -> the processes running it, for each conversation run by several editor processes: [{ pid, procStart,
- * startedAt, host, window, windowless, busy, idle }], oldest first. `busy` is what the process's record says now; `idle`
- * also needs it and its transcript to have stayed so for IDLE_MS. `records` are the live session records
- * (src/background.js liveRecords).
+ * startedAt, host, window, windowless, busy, idle }], oldest first. `busy` and `idle` are the status in the process's
+ * record, `idle` only once that status and the transcript have gone unchanged for IDLE_MS. `records` are the live
+ * session records (src/background.js liveRecords).
  */
 function find({ records, dir, proc = '/proc', now = Date.now(), transcript = transcriptOf, projects = projectsDir() }) {
   const by = new Map();

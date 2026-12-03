@@ -6899,7 +6899,7 @@ console.log('\nwhere else a Claude Code conversation is open');
     const gone = el.create({ dir, sys, ownPid: 4000, claimed: (id) => id === S(8), windowless: (pid) => pid === 109 || pid === 101, now: () => t0 }).scan();
     const after = [S(9), S(1)].map((id) => { const w = gone.get(id); return w && [w.processes, w.elsewhere.map((p) => p.kind)]; });
     if (JSON.stringify(after) === JSON.stringify([[1, []], [1, ['terminal']]])) {
-      ok('a VS Code panel\'s process under an extension host with no window, as after a reload, is counted but not named as another VS Code window; a terminal is named as before');
+      ok('a VS Code panel\'s process under an extension host with no window, as after a reload, is counted but not named as another VS Code window; a terminal\'s process is named whatever windowless() says of it');
     } else bad(`a panel's process under a host with no window: ${JSON.stringify(after)}`);
     fs.writeFileSync(path.join(dir, '400.json'), JSON.stringify({ pid: 400, sessionId: S(40), entrypoint: 'cli', kind: 'interactive', cwd: '/' + 'x'.repeat(120), procStart: '4000' }));
     const long = el.create({ dir, sys, ownPid: 4000, now: () => t0 }).scan().get(S(40)).elsewhere[0];
@@ -8477,7 +8477,7 @@ console.log('\na panel whose bundle never arrives says so');
       'if (!removed()) catchUpDue(catchUps.update(dupGroups, process.pid));', 'catchUpDue = (due) => { for (const id of new Set([...due, ...catchUpWaiting])) catchUpNow(id); };'];
     const awayMissing = awayUses.filter((u) => !extQ.includes(u));
     if (!awayMissing.length) {
-      ok('once its pages have been quiet for the no-page time, the window tells its source, its window entry and the places a conversation runs that it has no window; '
+      ok('once its pages have been quiet for the no-page time, the extension host tells its source, its window entry and the places a conversation runs that it has no window; '
         + 'each reading of the conversations run twice also looks for tabs to open again');
     } else bad('extension.js does not pass on that the window has no window: missing ' + JSON.stringify(awayMissing));
     const dots = [['working', false], ['working', true], ['background', false], ['background', true], ['waiting', false],
@@ -13989,7 +13989,7 @@ console.log('\nthe Supervisor panel');
           ok('each process found says whether its record has it busy now');
         } else bad(`busy, for processes 100 and 200: ${JSON.stringify(g.map((p) => p.busy))}`);
         /* A tab here is opened again once another process of its conversation, in another host, went on while this
-           window's process of it ran and has gone (src/catch-up.js). */
+           window's process of it ran and has gone. */
         {
           const cu = require('../src/catch-up');
           const t = cu.tracker(), OWN = 7, X = 'x', Y = 'y', Z = 'z';
@@ -14005,7 +14005,7 @@ console.log('\nthe Supervisor panel');
           const acts = [{ shown: false, busy: false, inFront: false }, { shown: true, busy: true, inFront: true }, { shown: true, busy: false, inFront: true },
             { shown: true, busy: false, inFront: false }].map((o) => cu.actionFor(o));
           if (JSON.stringify(steps) === JSON.stringify([[], [], [X], [Y], []]) && JSON.stringify(acts) === JSON.stringify(['none', 'wait', 'ask', 'reopen'])) {
-            ok('a conversation is due once the other host\'s process, seen busy beside this window\'s own, has gone, and only once; one this window does not run, or whose other process was never seen busy, is not; its tab is reopened, or the user asked when it is in front, and nothing is done while this window\'s process of it runs');
+            ok('a conversation is due once the other host\'s process, seen busy beside this window\'s own, has gone, and only once; one this window does not run, or whose other process was never seen busy, is not; its tab is reopened, or the user is asked when it is in front, and nothing is done while this window\'s process of it runs');
           } else bad(`the conversations due and what is done for them: ${JSON.stringify([steps, acts])}`);
         }
         /* One conversation run from two working directories, each process on the copy of the transcript kept for its
@@ -16446,7 +16446,7 @@ console.log('\nClaude Code\'s own source');
       ok('sessionForTab() claims only Claude Code tabs');
     } else bad(`claims ${JSON.stringify([o.claims, o.listeners, o.afterDispose])}`);
     if (JSON.stringify(o.windowless) === JSON.stringify([['', false, false], ['A', true, true]])) {
-      ok('while the extension host has no window, its tabs claim no conversation and it says it shows none and can deliver to none, so another window opens it; with its window back it claims them again');
+      ok('while the extension host has no window, its tabs claim no conversation and it says it shows none and can deliver to none; with its window back it claims them again');
     } else bad(`what a host with no window claims: ${JSON.stringify(o.windowless)}`);
     if (JSON.stringify(o.coming) === JSON.stringify(['', 'OLD', 'NEW', 'NEW'])) {
       ok('a tab brought to the front over another is not taken for the one it covers while its own panel has no session yet');

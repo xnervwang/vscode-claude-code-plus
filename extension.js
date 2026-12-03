@@ -428,7 +428,8 @@ function start(context, log, renamed, handing = false) {
   /* Conversations run by several editor processes (src/duplicates.js), refreshed with the background work, and the
      time of the last heartbeat from a page of this window's panels (src/page/99-sweep.js). */
   let dupGroups = new Map(), pageAt = 0;
-  /* This host has no window once its pages have gone quiet, as src/duplicates.js judges it from the window entry. */
+  /* The test src/duplicates.js makes of this host's window entry, so that this host stops claiming its conversations
+     when other windows start treating it as having no window. */
   const windowless = () => pageAt > 0 && Date.now() - pageAt > duplicates.NO_PAGE_MS;
   const options = () => {
     const off = switchedOff();
@@ -2117,8 +2118,7 @@ function start(context, log, renamed, handing = false) {
     const dropped = gone.length ? keepPending({ done: gone }) : Promise.resolve();
     return dropped.then(() => (again.length ? reopenTabs(again, why, answerMs) : undefined));
   };
-  /* A conversation's tab is closed and opened again in its group, so that its process resumes the transcript afresh
-     (src/catch-up.js). */
+  /* Opening the tab again starts a process that resumes the transcript as it now is (src/catch-up.js). */
   const tabShowing = (id) => {
     for (const g of vscode.window.tabGroups.all) for (const t of g.tabs) if (isClaudeTab(t) && claude.source.sessionForTab(t) === id) return t;
     return null;
@@ -2129,14 +2129,13 @@ function start(context, log, renamed, handing = false) {
       await vscode.window.tabGroups.close(tab);
       if (FOCUS_GROUP[column - 1]) await vscode.commands.executeCommand(FOCUS_GROUP[column - 1]);
       await vscode.commands.executeCommand('claude-vscode.editor.open', id, undefined, undefined, undefined, AS_FULL_EDITOR, { programmatic: 'pin-to-panel' });
-      log.appendLine(`reopened "${title}" (${id}): its other process, in a host with no window, went on after this tab opened, and the tab now carries on from what it wrote`);
+      log.appendLine(`reopened "${title}" (${id}): its other process, in another extension host, went on after this tab opened, and the tab now carries on from what it wrote`);
       return true;
     } catch (e) {
       log.appendLine(`reopening "${title}" (${id}) to show what its other process wrote: ${e && e.message}`);
       return false;
     }
   };
-  /* A conversation whose own process here runs a turn or waits is looked at again with the next scan. */
   const catchUpWaiting = new Set();
   const catchUpNow = (id) => {
     const tab = tabShowing(id), activity = tab ? activityFor(id) : '';

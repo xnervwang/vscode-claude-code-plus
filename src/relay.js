@@ -1024,9 +1024,9 @@ function lastUserCache() {
  * (isMeta), such as a timer's prompt, as not the user's.
  *
  * The turn is what came after the previous turn's closing reply (stop_reason end_turn); a Stop hook's continuation
- * belongs to the turn it continued. The end of the file is read back from TAIL_BYTES, doubling, until that closing
- * reply is among the lines, the whole file is read, or SAID_BYTES have been read. When none of the turn's messages is in
- * the part read, the turn counts as the user's and its reply is announced.
+ * belongs to the turn it continued. Long tool output can put the turn's first message megabytes back, so the part read
+ * grows until it holds that closing reply or a message of the user's. When none of the turn's messages is in the part
+ * read, the turn counts as the user's and its reply is announced.
  */
 function lastTurnByUser(file) {
   let size = 0;

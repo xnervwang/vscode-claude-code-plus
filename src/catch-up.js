@@ -12,13 +12,9 @@
  * one transcript. Claude Code resumes a conversation on the branch of the transcript's last row, so once the other
  * process is gone, the tab opened again carries on from what that process wrote, as long as this window's process has
  * written nothing since.
- *
- * A conversation counts once another process of it, in another host, has been seen busy while this window's process of
- * it ran. It is reported once no process of it runs in another host any more.
  */
 
-/* `groups` is Map of session id to its processes, [{ host, busy }] (src/duplicates.js find), and `ownHost` this
-   window's extension host. update() returns the ids now due. */
+/* `groups` is src/duplicates.js find's result; `ownHost` is this window's extension host. */
 function tracker() {
   const wentOn = new Set();
   return {
@@ -40,11 +36,8 @@ function tracker() {
   };
 }
 
-/*
- * What to do for a conversation now due: 'wait' while this window's process of it runs a turn, 'ask' when its tab is
- * the one in front of a focused window, where the user may be typing, 'reopen' when it is not, and 'none' when no tab
- * here shows it.
- */
+/* Closing a tab ends its process, so a tab whose process is running a turn or waiting for an answer is left as it is
+   for now. A tab in front of a focused window is asked about rather than reopened, since the user may be typing in it. */
 function actionFor({ shown, busy, inFront }) {
   if (!shown) return 'none';
   if (busy) return 'wait';
