@@ -607,8 +607,9 @@ function leadTable(d, lead, observer, t) {
 }
 const leadOfFile = (d, key) => { try { return (JSON.parse(fs.readFileSync(stewardsFile(d), 'utf8')).leads || {})[key] || null; } catch (_) { return null; } };
 /* The command line that runs the supervisor's script with `args`, and `input` in a here-document, as a supervisor writes
-   it in a Bash call. */
-const relayLine = (d, args, input) => `python3 ${RELAY_SHOWN} ${args.join(' ')} ${path.dirname(stewardsFile(d))}` + (input ? ` <<'EOF'\n${input}\nEOF` : '');
+   it in a Bash call. Its data folder is named under $HOME, as RELAY_SHOWN is, since the pictures show the line. */
+const relayLine = (d, args, input) => `python3 ${RELAY_SHOWN} ${args.join(' ')} "$HOME/.claude/plugins/data/${path.basename(path.dirname(stewardsFile(d)))}"`
+  + (input ? ` <<'EOF'\n${input}\nEOF` : '');
 async function severalPanel(d) {
   const [t1, t2] = d.threads.slice(1);
   for (const t of [t1, t2]) { await d.exec('claude-vscode.editor.open', t.id); await d.sleep(1000); }
@@ -2256,7 +2257,7 @@ const STEPS = [
      script itself, as a Bash call the fake model brings and Claude Code asks to run, and the fake model's reply gives
      what the script printed: its message to the led conversation refused, with the lead named; then the take-over
      question; then, after the user's yes, the answer saying the lead is asked to hand the conversation over. The last
-     step has the lead send its hand-over note. */
+     step has the lead send its hand-over note, running the script the same way. */
   {
     name: 'steward-observer-refused', features: ['steward-observer-refused'],
     expect: 'The conversation "Why does the nightly export skip archived rows?" is in front. It is one of the two supervisors of "Add a dry-run flag '
@@ -2333,8 +2334,13 @@ const STEPS = [
     act: async (d) => {
       const [t0, t1, t2] = d.threads;
       const note = 'I asked it to keep the dry-run flag off by default; the other supervisor takes over from here.';
-      const said = await relay(d, t0.id, ['--hand-over', t2.id], note);
-      if (!/^Handed over: /.test(said)) throw new Error(`the lead did not hand the conversation over: ${said}`);
+      /* The hand-over sends the lead a notice while the script runs, which its process takes as a turn at once; a call
+         written into its transcript from outside would then sit on a second branch beside that turn. */
+      const lead = await thread(d, t0);
+      await runAsked(d, lead, fakeModel.COMMAND_REQUEST(relayLine(d, ['--hand-over', t2.id], note)), 'steward-relay.py');
+      if (!await d.until(() => transcriptHas(d, t0.id, 'Handed over: '), 20000, 500)) {
+        throw new Error(`the lead did not hand the conversation over: ${JSON.stringify(leadOfFile(d, t2.id))}`);
+      }
       const e = leadOfFile(d, t2.id);
       if (!e || e.lead !== t1.id) throw new Error(`the conversation's lead did not change: ${JSON.stringify(e)}`);
       const frame = await thread(d, t2);
