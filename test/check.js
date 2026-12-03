@@ -354,11 +354,12 @@ if (section('what the page costs, in a browser')) {
       /* Claude Code's new look (claudeCode.newLook) loads newLook.css in place of index.css, and draws a copy of each of
          the user's messages in its turn's sticky header, with the same class, which covers a long message while it is
          pinned. The live stylesheet is found beside newLook.css all the same. A copy is not a message and gets no row in
-         the contents list, but it carries the message's time and bar, and loses the time with the message's. */
+         the contents list, but it carries the message's time and bar, and loses the time with the message's. Its arrow
+         button lets the fill show through. */
       const newLook = harness.run(browser, { turns: 30, newLook: true, flip: ['toc', 'timestamps'] });
       const nb = newLook.timesBeforeFlip || {}, na = newLook.timesAfterFlip || {};
       if (!newLook.error && nb.prompts > 0 && nb.prompt === nb.prompts && nb.bars === nb.prompts && nb.copies === nb.prompts
-          && nb.copyMarks === nb.copies && nb.copyBars === nb.copies && nb.tocRows === nb.prompts + newLook.compactions
+          && nb.copyMarks === nb.copies && nb.copyBars === nb.copies && nb.copyClear === nb.copies && nb.tocRows === nb.prompts + newLook.compactions
           && newLook.railBeforeFlip && !newLook.railAfterFlip && na.prompt === 0 && na.copyMarks === 0) {
         ok(`in the new look the live stylesheet beside newLook.css is loaded, and the copies of the ${nb.prompts} messages in their turns' headers carry their time and bar but get no row`);
       } else bad('in the new look: ' + (newLook.error || JSON.stringify({ before: nb, after: na,
