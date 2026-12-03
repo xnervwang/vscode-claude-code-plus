@@ -5097,9 +5097,7 @@ console.log('\nthe chimes, against the browser\'s autoplay rule');
   }
 }
 
-/* The chime of a finished turn follows Agent Plus's notice: the page asks the host whether the turn counts as the user's
-   (src/relay.js lastTurnByUser) and chimes only when it does, or when no answer comes; a quiet reply asks nothing and
-   plays nothing. */
+/* The chime of a finished turn follows Agent Plus's notice of that turn (src/relay.js lastTurnByUser). */
 {
   const script = `
     const vm = require('vm'), fs = require('fs');
@@ -17846,10 +17844,9 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
         'this extension\'s notice that a claude --bg session ended': true, 'this extension\'s notice that a detached command ended': true,
         'this extension\'s notice that another process\'s work stopped': true, 'nothing': true,
       }, 'a turn counts as the user\'s when the user or a supervisor for the user started it, wrote during it or answered a question card in it, '
-        + 'or when the result of the conversation\'s own background work started it: a background task\'s notification or this extension\'s notice that '
-        + 'a claude --bg session, a detached command or another process\'s work ended; not when only a timer, another session, a message through the inbox, '
-        + 'an outside event, a check-in, a supervisor notice, a handoff or another notice of this extension did, also across a compaction and when the '
-        + 'message that started it is megabytes back; a turn with none of them in the part read counts as the user\'s');
+        + 'or when the result of the conversation\'s own background work started it, and not when only a timer, another session, an outside event or '
+        + 'a notice about anything else did, also across a compaction and when the message that started it is megabytes back; a turn with none of '
+        + 'them in the part read counts as the user\'s');
       /* The turns a supervisor's notice of rows closed on their own is read from (relay.turnsSince), and the message
          taken as the current turn's (turnStarter, typedTurn): a turn a timer or another session started is one of its own,
          started by neither the user nor the supervisor before it, and a hook's output belongs to the turn it came in. */
