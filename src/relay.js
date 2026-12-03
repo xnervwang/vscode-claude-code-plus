@@ -803,13 +803,12 @@ const isToolResult = (r) => blocksOf(r).some((p) => p && p.type === 'tool_result
 const isSkillText = (r) => !!r.sourceToolUseID || /^Base directory for this skill/.test(textOf(r.message && r.message.content).trim());
 /* Output of a hook, such as the reason a Stop hook gave for not stopping. */
 const HOOK_TEXT = /^[A-Za-z]+(?::\S+)? hook (?:feedback|additional context|blocking error|error)\b/i;
-/* A row Claude Code wrote (isMeta) that starts a turn, such as a timer's prompt or another session's message: it carries
-   where the turn came from, which a hook's output or a skill's text does not. */
+/* A row Claude Code wrote (isMeta) that starts a turn, such as a timer's prompt. Unlike a hook's output or a skill's
+   text, it says where the turn came from. */
 const metaStart = (r) => !!r.isMeta && (typeof r.turnOrigin === 'string' || !!(r.origin && typeof r.origin.kind === 'string'));
 
 /*
- * The text of the message that started the conversation's current turn, from its transcript `file`, or '' when the
- * part read has none.
+ * The text of the message that started the current turn in transcript `file`, or '' when the part read has none.
  */
 function turnStart(file) {
   const lines = file ? sentCheck.tail(file, TAIL_BYTES) : [];
@@ -1018,10 +1017,11 @@ function lastUserCache() {
 /*
  * Whether the latest turn in transcript `file` counts as the user's: the user started it or wrote during it, or the
  * result of the conversation's own background work started it (workResult), since that turn carries on what the
- * conversation was asked to do. Agent Plus's lastTurnByUser keeps the reply of a turn that does not count unread but
- * does not announce it, and the page plays no chime for it (src/page/65-chime.js).
+ * conversation was asked to do. For a turn that does not count, Agent Plus's lastTurnByUser keeps the reply unread but
+ * does not announce it, and the page plays no chime (src/page/65-chime.js).
  *
- * The user also takes part in a turn by answering a question card in it; approving a permission prompt does not count.
+ * The user also takes part in a turn by answering a question card in it. Approving a permission prompt leaves no user
+ * row in the transcript, so it does not count.
  *
  * Claude Code marks where a message came from: `origin.kind` on a user row, and on a queued_command attachment for a
  * message that came while a turn ran, and `turnOrigin` on the row that starts a turn. "human" is what was typed in the
@@ -1047,7 +1047,7 @@ function lastTurnByUser(file) {
 }
 
 /* A tool result that holds the user's answers on a question card (AskUserQuestion), which src/activity.js typedAt counts
-   as the user's message too. Approving a permission prompt writes no row of the user's. */
+   as the user's message too. */
 const answered = (r) => { const u = r.toolUseResult; return !!u && typeof u === 'object' && !!u.answers && typeof u.answers === 'object' && Object.keys(u.answers).length > 0; };
 
 /*

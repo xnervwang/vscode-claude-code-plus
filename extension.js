@@ -1857,7 +1857,7 @@ function start(context, log, renamed, handing = false) {
   const lastUser = activity.lastUserReader();
   /* Whether the user started or wrote during a conversation's latest turn, for Agent Plus's notices (src/relay.js). */
   const turnByUser = relay.turnByUserCache();
-  /* A page asks this as a turn ends and plays the chime of a finished turn only for one that counts as the user's
+  /* A page asks this when a turn ends and plays its chime only for a turn that counts as the user's
      (src/page/65-chime.js). */
   globalThis.__cceTurnAskHook = (id) => {
     let byUser = true;
