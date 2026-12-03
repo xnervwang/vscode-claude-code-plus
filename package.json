@@ -237,13 +237,13 @@
         "claudeCodePlus.show.chime": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "The three sounds at the end of a turn. Turning it off stops the work, not only the drawing, and takes effect without a reload."
+          "markdownDescription": "The three sounds: a turn finishing, Claude asking for permission and Claude asking a question. Turning it off stops the work, not only the drawing, and takes effect without a reload."
         },
         "claudeCodePlus.sessionPinsMarginDays": {
           "type": "number",
           "default": 14,
           "minimum": 1,
-          "markdownDescription": "How many days Claude Code's transcript cleanup leaves some conversations alone. The margin holds while no VS Code window with this extension connects to the machine that stores their transcripts. These are the conversations Agent Plus's session list will not delete yet, and those pinned with an earlier version. After each refresh their files are this many days, or at most one day more, short of `cleanupPeriodDays` (Claude Code's setting, 30 days by default). A value above half of `cleanupPeriodDays` counts as half."
+          "markdownDescription": "How many days Claude Code's transcript cleanup leaves some conversations alone. The margin holds while no VS Code window with this extension connects to the machine that stores their transcripts. These are the conversations pinned with an earlier version and, with Agent Plus 1.9.0 or later, the others Agent Plus's session list will not delete within this many days, except empty transcripts, `claude --bg` and `claude -p` sessions, and Claude Code's own daemon sessions. After each refresh their files are this many days, or at most one day more, short of `cleanupPeriodDays` (Claude Code's setting, 30 days by default). A value above half of `cleanupPeriodDays` counts as half."
         },
         "claudeCodePlus.show.footerInfo": {
           "type": "boolean",

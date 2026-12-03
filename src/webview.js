@@ -281,7 +281,7 @@ const SWITCHES = [
   'subAgentTags',     // which sub-agent a row came from
   'toc',              // the handle on the right edge, and the list of your messages behind it
   'contextMeter',     // the usage meter kept on screen after the panel would have hidden it
-  'chime',            // the three sounds at the end of a turn
+  'chime',            // the three sounds: a turn finishing, a permission request, a question
   'footerInfo',       // the info button and what it shows
   'footerPlainView',  // the button that turns Claude Code's Focus view on and off
   'footerViewFilter', // main thread versus one sub-agent
