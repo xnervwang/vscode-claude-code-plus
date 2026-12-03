@@ -2306,7 +2306,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         return reply && { from: Date.parse(recs[at].timestamp), at: Date.parse(reply.timestamp), origin: recs[at].origin && recs[at].origin.kind };
       };
       const told = await until(noticeReply, 15000, 500);
-      /* That turn carries on the work the conversation was given, so it counts as the user's (src/relay.js
+      /* That turn carries on what the conversation was asked to do, so it counts as the user's (src/relay.js
          lastTurnByUser) and Agent Plus may announce its reply. */
       const attentionItems = (id) => {
         const dir = path.join(profile.home, '.agent-work-plan', 'attention');
@@ -2316,7 +2316,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           .filter(Boolean);
       };
       const byUser = told && await until(() => { const it = attentionItems(tab0.id); return it.length && it.every((x) => x.lastTurnByUser !== false) && it; }, 15000, 500);
-      check(!!byUser, 'the turn Claude Code\'s notice that the command ended started counts as the user\'s: Agent Plus is not told lastTurnByUser false for it',
+      check(!!byUser, 'the turn started by Claude Code\'s notice that the command ended counts as the user\'s: Agent Plus does not get lastTurnByUser set to false for it',
         { told, items: attentionItems(tab0.id) });
       const tookMs = (ms) => {
         const s = Math.round(ms / 1000); if (s < 60) return `${s}s`;
@@ -4479,8 +4479,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         if (!await until(async () => !(await tabsOf()).length, 10000, 300)) throw new Error('the conversation\'s tab stayed open');
       };
       /* The key goes to the workbench, with an editor in front as after closing a tab. The step before closes a second
-         window, so the key is pressed once VS Code counts this window as focused again. What each press saw is kept
-         only to explain a check that fails. */
+         window, so the key is pressed once VS Code counts this window as focused again. */
       const pressed = [];
       const press = async () => {
         const before = await focused();
@@ -8220,8 +8219,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
               const n = await needNotices(), a = n.find((x) => x.text === zText), b = n.find((x) => x.text === yText);
               return a && b ? [a, b] : null;
             }, SEEN_MS, 300);
-            /* The notice that the question's turn finished can come after the notices were cleared, so only notices of
-               waits are counted here. */
+            /* After the notices are cleared, the question's turn can still finish and add its own notice, so only
+               notices of waits are counted here. */
             const waitNotice = (x) => x.text === zText || x.text === yText;
             const nowHere = await needNotices(), pairHere = nowHere.filter(waitNotice), pairThere = (await needNotices(pageD)).filter((x) => about(Z)(x) || about(Y)(x));
             check(!!pair && pair.every((n) => ['Open', 'Dismiss'].every((b) => n.buttons.includes(b))) && pairHere.length === 2 && !pairThere.length,
@@ -8294,15 +8293,15 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           await refuseIn(Z, zf);
           await answerChoice(yf);
 
-          /* A reply to a turn the user starts in the second window, landing while its tab there is behind another
-             editor and the first window has the focus, gets Agent Plus's notice in the first window that the
-             conversation finished. */
+          /* The user starts a turn in the second window. When its reply lands with the tab there behind another editor
+             and the focus in the first window, Agent Plus's notice that the conversation finished shows in the first
+             window. */
           await testFocus(false, folderD);
           await testFocus(true);
           await exec('notifications.clearAll');
           await inD('await vscode.commands.executeCommand("notifications.clearAll"); return true;');
           const zDone = `"${Z.title}" finished.`;
-          /* The reply waits until Agent Plus has seen the turn running, so that the turn's end is one it sees happen. */
+          /* The reply is held until Agent Plus has seen the turn running, so that Agent Plus sees the turn end. */
           const zBefore = model.seen.length;
           model.hold();
           try {
@@ -8317,8 +8316,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             || (await listedNotices()).find((n) => n.text === zDone);
           const zThere = (await needNotices(pageD)).filter(about(Z));
           check(!!zFinished && ['Open', 'Dismiss'].every((b) => zFinished.buttons.includes(b)) && !zThere.length,
-            'a reply to a turn the user started in the second window, landing behind another editor there, gets Agent Plus\'s notice in the focused '
-              + 'first window that the conversation finished, with Open and Dismiss, and none in the second window',
+            'a reply to a turn the user started in the second window, landing behind another editor there, gets Agent Plus\'s notice that the '
+              + 'conversation finished, with Open and Dismiss, in the focused first window and not in the second',
             zFinished ? { notice: zFinished, there: zThere } : { toasts: await needNotices(), listed: await listedNotices(), agentPlus: attentionOf(Z.id), files: attentionFiles() });
         } finally {
           await testFocus(null, folderD).catch(() => {});

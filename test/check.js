@@ -5078,7 +5078,7 @@ if (section('the chimes, against the browser\'s autoplay rule')) {
   }
 }
 
-/* The chime of a finished turn follows Agent Plus's notice of that turn (src/relay.js lastTurnByUser). */
+/* The chime of a finished turn follows Agent Plus's notice (src/relay.js lastTurnByUser). */
 {
   const script = `
     const vm = require('vm'), fs = require('fs');
@@ -5118,7 +5118,7 @@ if (section('the chimes, against the browser\'s autoplay rule')) {
   if (r.error) bad('the chime run with the host\'s answer threw: ' + r.error);
   else {
     const one = (x) => JSON.stringify(x.asked) === JSON.stringify(['abcdabcd-0000-4000-8000-000000000001']);
-    const what = 'a finished turn asks the host about its conversation and chimes when the turn counts as the user\'s, not when it does not, and when no answer comes; '
+    const what = 'a finished turn asks the host about its conversation and chimes when the turn counts as the user\'s or when no answer comes, but not when it does not count; '
       + 'a turn that ended with a quiet reply asks nothing and stays silent';
     if (one(r.user) && r.user.started > 0 && one(r.notUser) && r.notUser.started === 0 && one(r.silent) && r.silent.started > 0 && !r.quiet.asked.length && r.quiet.started === 0) ok(what);
     else bad(`${what}: ${JSON.stringify(r)}`);
@@ -17750,11 +17750,12 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
         'this extension\'s notice that another process\'s work stopped': true, 'nothing': true,
       }, 'a turn counts as the user\'s when the user or a supervisor for the user started it, wrote during it or answered a question card in it, '
         + 'or when the result of the conversation\'s own background work started it, and not when only a timer, another session, an outside event or '
-        + 'a notice about anything else did, also across a compaction and when the message that started it is megabytes back; a turn with none of '
-        + 'them in the part read counts as the user\'s');
-      /* The turns a supervisor's notice of rows closed on their own is read from (relay.turnsSince), and the message
-         taken as the current turn's (turnStarter, typedTurn): a turn a timer or another session started is one of its own,
-         started by neither the user nor the supervisor before it, and a hook's output belongs to the turn it came in. */
+        + 'a notice about anything else did; this holds across a compaction and when the message that started the turn is megabytes back, and a turn '
+        + 'with none of these in the part read counts as the user\'s');
+      /* relay.turnsSince reads the turns behind a supervisor's notice of rows closed on their own, and turnStarter and
+         typedTurn the message taken as the current turn's. A turn a timer or another session started is a turn of
+         its own, started by neither the user nor the supervisor before it. A hook's output belongs to the turn it
+         came in. */
       const stewards = require('../src/stewards');
       const lead = 'cdcdcdcd-0000-4000-8000-000000000001';
       const ledTurn = typed(stewards.withFrom(lead, 'Lead', 'Run the tests.'));
@@ -17765,8 +17766,8 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
       fs.appendFileSync(turnsFile, [typed('And the staging config?'), reply('Also sync.yml.'), peer(), reply('Noted.')].join('\n') + '\n');
       const afterPeer = [relay.turnsSince(turnsFile, 0, dir).map((t) => t.by), relay.turnStarter(turnsFile), relay.typedTurn(turnsFile, dir)];
       eqWait([afterTimer, afterPeer], [[['user', lead, ''], '', null], [['user', lead, '', 'user', ''], '', null]],
-        'a turn a timer or another session started counts as a turn of its own that neither the user nor a supervisor started, '
-          + 'so a plan row it closes is told to the lead and the supervisor whose turn came before is not told that turn ended');
+        'a turn a timer or another session starts is a turn of its own, not the user\'s or a supervisor\'s, '
+          + 'so a plan row closed in it is reported to the lead and the supervisor whose turn came before is not told that this turn ended');
       const notice = path.join(dir, 'notice.jsonl');
       fs.writeFileSync(notice, [typed('Where?'), typed('Claude Code Plus notice, not a message from the user: news of a `claude --bg` session.')].join('\n') + '\n');
       const cache = relay.turnByUserCache(), tf = path.join(dir, '2.jsonl');

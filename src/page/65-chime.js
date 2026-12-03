@@ -42,9 +42,9 @@
     var s = sessionRef && sessionRef[name];
     return !!(s && s.value === true);
   };
-  // A finished turn chimes only when Agent Plus would announce it: the turn counts as the user's (src/relay.js
-  // lastTurnByUser) and did not end with a quiet reply. The page cannot tell who started a turn, so it asks the host, and
-  // chimes when no answer comes within CHIME_ASK_MS, as a turn that cannot be read counts as the user's.
+  // Like Agent Plus's notice, the chime of a finished turn plays only for a turn that counts as the user's
+  // (src/relay.js lastTurnByUser) and did not end with a quiet reply. The page cannot tell who started a turn and asks
+  // the host. With no answer within CHIME_ASK_MS it chimes, as a turn that cannot be read counts as the user's.
   var CHIME_ASK_MS = 2000;
   var turnAsk = null, turnWired = false;
   var chimeDone = function(){
