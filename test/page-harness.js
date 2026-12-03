@@ -187,7 +187,10 @@ const SETUP = String.raw`
         copy.className = 'userMessage_k3j2';
         copy.setAttribute('data-pinned-line', '');
         copy.setAttribute('aria-hidden', 'true');
-        copy.innerHTML = '<div data-clamp=""><div><span>question ' + i + ' about the hooks</span></div></div>';
+        /* Its arrow button is filled with the colour the copy sets, as Claude Code's is. */
+        copy.style.setProperty('--app-input-background', 'rgb(51, 51, 51)');
+        copy.innerHTML = '<div data-clamp=""><div><span>question ' + i + ' about the hooks</span></div></div>'
+          + '<button type="button" style="background-color:var(--app-input-background)"></button>';
         copy[FIBER] = { memoizedProps: { text: 'question ' + i }, return: { memoizedProps: { message: said }, return: sessionFiber } };
         holder.insertBefore(copy, holder.firstChild);
       }
@@ -382,13 +385,15 @@ const PHASES = String.raw`
       if (parseFloat(getComputedStyle(us[k]).borderLeftWidth) > 0) bars++;
     }
     /* None of the new look's copies in the turn headers may carry a time or the bar. */
-    var copies = document.querySelectorAll('[data-pinned-line]'), copyMarks = 0, copyBars = 0;
+    var copies = document.querySelectorAll('[data-pinned-line]'), copyMarks = 0, copyBars = 0, copyClear = 0;
     for (var c = 0; c < copies.length; c++) {
       if (labelOf(copies[c])) copyMarks++;
       if (parseFloat(getComputedStyle(copies[c]).borderLeftWidth) > 0) copyBars++;
+      var arrow = copies[c].querySelector('button');
+      if (arrow && getComputedStyle(arrow).backgroundColor === 'rgba(0, 0, 0, 0)') copyClear++;
     }
     R['times' + suffix] = { replies: rs.length, text: text, first: first, firstFigures: firstFigures, prompts: us.length, prompt: prompt,
-      bars: bars, copies: copies.length, copyMarks: copyMarks, copyBars: copyBars, tocRows: tocRows().length };
+      bars: bars, copies: copies.length, copyMarks: copyMarks, copyBars: copyBars, copyClear: copyClear, tocRows: tocRows().length };
   };
   /* Idle starts once the boot has finished, judged by the sweep count holding still for a second after the first sweep
      - a fixed moment would sometimes land before the script had put its controls in, and a count still at zero is a

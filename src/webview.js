@@ -170,7 +170,9 @@ const EDGE_CSS = `${USER_SELECTOR}{`
   + 'padding-left:calc(6px + 2px * var(--cce-edge, 1) * var(--cce-on, 1)) !important;'
   + `${USER_FILL(0.18)}}`
   + `body.vscode-light ${USER_SELECTOR}{${USER_FILL(0.12)}}`
-  + `body.vscode-high-contrast ${USER_SELECTOR},body.vscode-high-contrast-light ${USER_SELECTOR}{box-shadow:none !important;}`;
+  + `body.vscode-high-contrast ${USER_SELECTOR},body.vscode-high-contrast-light ${USER_SELECTOR}{box-shadow:none !important;}`
+  /* The pinned copy's arrow button is filled with the panel's grey, which on the fill would show as a grey square. */
+  + `${USER_SELECTOR}[data-pinned-line]>button{--app-input-background:transparent;}`;
 
 /* The tab icons' green and red (src/tabdot.js) for the dot on the footer's agents button and for every dot in the agent
    map it opens, whose tree of rows (rowMain_ is the conversation's own row) is drawn in every view of it. Two rules, so
