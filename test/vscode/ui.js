@@ -2395,6 +2395,34 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const greyFrom = Date.now();
       const grey = await until(async () => { const f = await footer(); return (!f || (f.dot !== 'running' && f.colour !== GREEN)) && { f }; }, 30000, 1000);
       check(!!grey, 'and the agents button\'s dot is no longer green', { drawn: await footer(), now: await footerNow(), after: Date.now() - greyFrom });
+
+      /* The helper's view hides the main thread's messages, which leaves the list shorter than the panel; back to All,
+         the list is where it was: at the end, or part way down. */
+      const list = () => conv.evaluate(() => {
+        const sc = document.querySelector('[class*="messagesContainer_"]');
+        return sc && { top: Math.round(sc.scrollTop), gap: Math.round(sc.scrollHeight - sc.scrollTop - sc.clientHeight), room: sc.scrollHeight - sc.clientHeight };
+      });
+      const viewTo = async (last) => {
+        await conv.locator('[data-cce-view]').first().click({ timeout: 5000 });
+        const row = last ? conv.locator('#cce-view-menu > div').last() : conv.locator('#cce-view-menu > div').filter({ hasText: /^All$/ }).first();
+        await row.click({ timeout: 5000 });
+        await sleep(1500);
+        return list();
+      };
+      const shown = await until(async () => (await conv.locator('[data-cce-view]').count()) > 0, 20000, 500);
+      check(!!shown, 'the footer has the view filter, the helper being one of its views');
+      if (shown) {
+        await conv.evaluate(() => { const sc = document.querySelector('[class*="messagesContainer_"]'); if (sc) sc.scrollTop = sc.scrollHeight; });
+        await sleep(800);
+        const atEnd = await list(), helperView = await viewTo(true), endBack = await viewTo(false);
+        check(!!atEnd && atEnd.room > 0 && atEnd.gap <= 6 && !!endBack && endBack.gap <= 6,
+          'scrolled to its end, the conversation is at its end again after the helper\'s view and All', { atEnd, helperView, endBack });
+        const mid = atEnd ? Math.round(atEnd.room / 2) : 0;
+        await conv.evaluate((y) => { const sc = document.querySelector('[class*="messagesContainer_"]'); if (sc) sc.scrollTop = y; }, mid);
+        await sleep(800);
+        const midView = await viewTo(true), midBack = await viewTo(false);
+        check(!!midBack && Math.abs(midBack.top - mid) <= 6, 'and scrolled half way, it is half way again', { mid, midView, midBack });
+      }
     });
 
     /* A program started with setsid leads a session of its own, outside Claude Code's account of its background work.

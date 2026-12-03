@@ -115,9 +115,9 @@ const EFFORT_FILE = /^claude-code-extras\.effort\.([0-9a-f-]{36})\.css$/i;
  */
 const POLL_MS = 300000;
 
-/** How the panel marks the user's own messages: not the one-line copy in a turn's sticky header in Claude Code's new
-    look (claudeCode.newLook). */
-const USER_SELECTOR = '[class*="userMessage_"]:not([data-pinned-line])';
+/** Your messages as the panel draws them, for their time, bar, fill and colour. In the new look this takes in the copy
+    of a long message that its turn's sticky header draws over it while it is pinned (data-pinned-line). */
+const USER_SELECTOR = '[class*="userMessage_"]';
 
 /*
  * The stamp wraps when its column is too narrow, but only at a normal space: 35-marks.js puts no-break spaces inside
@@ -304,9 +304,12 @@ function liveCss(opts = {}) {
   /* Claude Code (2.1.284 and later) draws its own time on your messages and on replies with text: at the top right, in
      its own format, and on those two kinds only. Shown beside this script's, the same message carried two times in two
      places, and a reply's tool calls a third format - so while this script's times are on, Claude Code's are hidden and
-     one kind of time is shown everywhere. Its date line where the day changes is another element and stays. A
-     supervisor's badge row then leaves room only for the message's actions button (97-supervisor-rows.js). */
-  if (on && !off.includes('timestamps')) css += '[data-message-stamp] time{display:none !important;}:root{--cce-stamp-room:0px;}\n';
+     one kind of time is shown everywhere, the new look's copy of a pinned message included. Its date line where the day
+     changes is another element and stays. A supervisor's badge row then leaves room only for the message's actions
+     button (97-supervisor-rows.js). */
+  if (on && !off.includes('timestamps')) {
+    css += '[data-message-stamp] time{display:none !important;}[data-pinned-line] [data-time]{display:none !important;}:root{--cce-stamp-room:0px;}\n';
+  }
   if (color) css += `${USER_SELECTOR},${USER_SELECTOR} *{color:${color} !important;}\n`;
   /* The bar itself is in the injected script; this is only the switch that turns it off, written as nothing at all when
      it is on so that a stylesheet carries no trace of a setting left at its default. */

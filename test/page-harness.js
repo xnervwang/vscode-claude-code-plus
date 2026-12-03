@@ -576,6 +576,36 @@ const PHASES = String.raw`
       next();
     });
   };
+  /* All picked again after the sub-agent's view: once from the end of the list, with a turn arriving while the view is
+     on, and once from a third of the way down. Each time, where the list stood in the view and where it stands after. */
+  var pickRow = function(label){
+    var btn = document.querySelector('[data-cce-view]');
+    if (btn) btn.click();
+    var rows = document.querySelectorAll('#cce-view-menu > div');
+    for (var i = 0; i < rows.length; i++) if (rows[i].textContent === label) { rows[i].click(); return true; }
+    return false;
+  };
+  var viewBack = function(){
+    var sc = document.getElementById('list'), gap = function(){ return Math.round(sc.scrollHeight - sc.scrollTop - sc.clientHeight); };
+    var trip = function(from, during, done){
+      sc.scrollTop = from;
+      later(300, function(){
+        var picked = pickRow('Survey the hooks');
+        later(400, function(){
+          var inView = Math.round(sc.scrollTop);
+          if (during) during();
+          later(400, function(){
+            var back = pickRow('All');
+            later(1500, function(){ done({ picked: picked && back, inView: inView, top: Math.round(sc.scrollTop), gap: gap() }); });
+          });
+        });
+      });
+    };
+    trip(sc.scrollHeight, addTurn, function(fromEnd){
+      var mid = Math.round((sc.scrollHeight - sc.clientHeight) / 3);
+      trip(mid, null, function(fromMid){ R.viewBack = { fromEnd: fromEnd, mid: mid, fromMid: fromMid }; next(); });
+    });
+  };
   /* Switches turned off while the page is open, as the extension does it (a new live stylesheet and revision number),
      then a check of what remains: the times, what the view hid, the contents rail and its keys, and the footer
      controls. */
@@ -654,6 +684,7 @@ const PHASES = String.raw`
   if (CFG.foldBack) STEPS.push(foldedBack);
   if (CFG.switchSession) STEPS.push(switched);
   if (CFG.pickView) STEPS.push(pickView);
+  if (CFG.viewBack) STEPS.push(viewBack);
   if (CFG.flip) STEPS.push(flipped);
   later(500, function(){ settle(-1, 0, 500); });
 `;
@@ -690,7 +721,8 @@ function page(cfg, script) {
 
 /**
  * Run one simulated panel to completion. `cfg`: turns, compactEvery, focus, focusCtx, clickFocus, handFolds, subagent,
- * subagentTurn, switchSession, offSwitches (off from the start), pickView, flip (switches turned off later), listMessages
+ * subagentTurn, switchSession, offSwitches (off from the start), pickView, viewBack (the sub-agent's view and back to All,
+ * from the end and from part way down), flip (switches turned off later), listMessages
  * and foldFirst (the session's message list, and how many replies have no row), redraw (the oldest reply's rows drawn
  * again), foldBack (most replies taken off the page and put back), notice (the origin of a message with no box, and a
  * reply to it, after the last turn; needs listMessages), taskLine (Claude Code's line in a user message of the main thread
@@ -720,6 +752,7 @@ function run(browser, cfg, script) {
       fs.writeFileSync(path.join(dir, 'claude-code-extras.css'), `:root[data-cce-test-flip]{${offRules(full.flip)}}\n` + wv.liveCss({ enabled: true }));
     }
     const steps = (full.clickFocus ? 1000 : 0) + (full.handFolds ? 1000 : 0) + (full.switchSession ? 2000 : 0) + (full.pickView ? 1000 : 0)
+      + (full.viewBack ? 6000 : 0)
       + (full.flip ? 8500 : 0) + (full.redraw ? 2000 : 0) + (full.foldBack ? 3500 : 0);
     const budget = full.settleCapMs + full.idleMs + full.grows * 300 + 3000 + steps;
     /* No --user-data-dir. Headless already starts from a temporary profile of its own, which is what keeps it apart

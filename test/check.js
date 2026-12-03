@@ -351,15 +351,16 @@ if (section('what the page costs, in a browser')) {
         ok('the contents list switched off while open takes its rail away, and the , and . keys stop stepping');
       } else bad('switching the contents list off while open: ' + (tocLive.error || JSON.stringify({ rail: [tocLive.railBeforeFlip,
         tocLive.railAfterFlip], key: [tocLive.keyMovedBeforeFlip, tocLive.keyMovedAfterFlip] })));
-      /* Claude Code's new look (claudeCode.newLook) loads newLook.css in place of index.css, and draws a one-line copy
-         of each of the user's messages in its turn's sticky header, with the same class. The live stylesheet is found
-         beside newLook.css all the same, and a copy is not a message: no time, no bar, no row in the contents list. */
+      /* Claude Code's new look (claudeCode.newLook) loads newLook.css in place of index.css, and draws a copy of each of
+         the user's messages in its turn's sticky header, with the same class, which covers a long message while it is
+         pinned. The live stylesheet is found beside newLook.css all the same. A copy is not a message and gets no row in
+         the contents list, but it carries the message's time and bar, and loses the time with the message's. */
       const newLook = harness.run(browser, { turns: 30, newLook: true, flip: ['toc', 'timestamps'] });
       const nb = newLook.timesBeforeFlip || {}, na = newLook.timesAfterFlip || {};
       if (!newLook.error && nb.prompts > 0 && nb.prompt === nb.prompts && nb.bars === nb.prompts && nb.copies === nb.prompts
-          && nb.copyMarks === 0 && nb.copyBars === 0 && nb.tocRows === nb.prompts + newLook.compactions
-          && newLook.railBeforeFlip && !newLook.railAfterFlip && na.prompt === 0) {
-        ok(`in the new look the live stylesheet beside newLook.css is loaded, and the copies of the ${nb.prompts} messages in their turns' headers get no time, bar or row`);
+          && nb.copyMarks === nb.copies && nb.copyBars === nb.copies && nb.tocRows === nb.prompts + newLook.compactions
+          && newLook.railBeforeFlip && !newLook.railAfterFlip && na.prompt === 0 && na.copyMarks === 0) {
+        ok(`in the new look the live stylesheet beside newLook.css is loaded, and the copies of the ${nb.prompts} messages in their turns' headers carry their time and bar but get no row`);
       } else bad('in the new look: ' + (newLook.error || JSON.stringify({ before: nb, after: na,
         rail: [newLook.railBeforeFlip, newLook.railAfterFlip], compactions: newLook.compactions })));
       /* A write the page answers with a sweep that makes the write again keeps an idle page sweeping four times a second.
@@ -462,6 +463,14 @@ if (section('what the page costs, in a browser')) {
         ok('in the view of a sub-agent whose reply is far behind the newest, the contents list holds its tool call');
       } else bad('the contents list in the view of an early sub-agent: ' + (early.error || JSON.stringify(
         { picked: early.picked, rail: early.railInView, rows: (early.tocInView || []).slice(0, 3) })));
+      /* A sub-agent's view leaves the list shorter than the panel, which scrolls it to the top; All goes back to where
+         it was, and to the end when it was left there, past a turn that arrived meanwhile. */
+      const back = harness.run(browser, { turns: SHORT, viewBack: true });
+      const vb = back.viewBack || {}, fe = vb.fromEnd || {}, fm = vb.fromMid || {};
+      if (!back.error && fe.picked && fm.picked && fe.inView === 0 && fm.inView === 0 && fe.gap <= 6 && vb.mid > 600
+          && Math.abs(fm.top - vb.mid) <= 6) {
+        ok('back to All after a sub-agent\'s view, the conversation is where it was: at the end, past a turn that came meanwhile, or part way down');
+      } else bad('back to All after a sub-agent\'s view: ' + (back.error || JSON.stringify(vb)));
       /* A new prompt rebuilds the contents list, and placing each compaction rule may take one halving of the prompts. */
       const bound = (r) => r.compactions * (Math.ceil(Math.log2(r.prompts + 1)) + 1);
       if (short.rebuildCdp > 0 && short.rebuildCdp <= bound(short) && long.rebuildCdp <= bound(long)) {
@@ -2518,7 +2527,8 @@ if (section('background sessions')) {
     if (webview.liveCss({ enabled: true }).includes(FOLD) && !webview.liveCss({ enabled: false }).includes(FOLD)) {
       ok('while the marks are on, the new look folds a message of the user\'s to the set number of lines, and to Claude Code\'s three when they are off');
     } else bad('the new look\'s fold height is not in the live stylesheet as expected');
-    const HIDE = '[data-message-stamp] time{display:none !important;}';
+    /* The new look's copy of a pinned message carries a time of Claude Code's too. */
+    const HIDE = '[data-message-stamp] time{display:none !important;}[data-pinned-line] [data-time]{display:none !important;}';
     const dflt = webview.liveCss({ enabled: true }), noTimes = webview.liveCss({ enabled: true, off: ['timestamps'] });
     const allOff = webview.liveCss({ enabled: false });
     if (dflt.includes(HIDE) && !noTimes.includes(HIDE) && !allOff.includes(HIDE)) {
@@ -3908,7 +3918,7 @@ if (section('one live stylesheet, several windows')) {
     /'body\.vscode-light ' \+ SUP_ROW \+ '\{border-left-color:#7c3aed !important;background:rgba\(124,58,237,\.06\) !important;\}'/.test(sup)];
   const fill = (a) => `rgb(from var(--vscode-charts-blue, #3794ff) r g b / calc(${a} * var(--cce-edge, 1) * var(--cce-on, 1)))`;
   const filled = webview.SCRIPT.includes(fill('0.18')) && webview.SCRIPT.includes(fill('0.12'))
-    && webview.SCRIPT.includes('body.vscode-high-contrast [class*=\\"userMessage_\\"]:not([data-pinned-line]),body.vscode-high-contrast-light [class*=\\"userMessage_\\"]:not([data-pinned-line]){box-shadow:none !important;}');
+    && webview.SCRIPT.includes('body.vscode-high-contrast [class*=\\"userMessage_\\"],body.vscode-high-contrast-light [class*=\\"userMessage_\\"]{box-shadow:none !important;}');
   if (filled && purple.every(Boolean)) ok('your own messages have a fill of the theme\'s blue, more opaque than the purple of a supervisor\'s message; the bar\'s switch turns it on and off, and high-contrast themes have none');
   else bad(`the fill of your own messages: ${JSON.stringify({ filled, purple })}`);
   /* The High Contrast themes already draw rows such as Thinking in a dimmer colour. Both the injected script and the
