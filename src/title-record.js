@@ -45,8 +45,8 @@ const clock = (ms) => new Date(ms).toISOString().slice(0, 16).replace('T', ' ') 
    made it. */
 function tooWide(title) {
   const w = textWidth.width(title);
-  return w > MAX_WIDTH ? `the title is ${w} wide and the limit is ${MAX_WIDTH}, where a Chinese, Japanese or Korean `
-    + `character counts 2; shorten it to ${MAX_WIDTH} or less` : '';
+  return w > MAX_WIDTH ? `the title is ${w} wide, over the limit of ${MAX_WIDTH}; shorten it. A CJK or full-width character `
+    + 'or an emoji counts 2, any other character 1' : '';
 }
 
 /*
@@ -57,12 +57,12 @@ function tooWide(title) {
 function refusal(rec, { asked = false, now = Date.now() } = {}) {
   if (!rec || asked) return '';
   if (rec.by === 'user') {
-    return 'the user named this conversation, so it is renamed only when the user asks for it; suggest the new title '
+    return 'the user named this conversation, so it keeps that title until they ask for another; suggest the new title '
       + 'in your reply instead';
   }
   if ((rec.by === 'self' || rec.by === 'supervisor') && Number(rec.at) > 0 && now - Number(rec.at) < DAY_MS) {
-    return `it was renamed by ${rec.by === 'self' ? 'itself' : 'a supervisor'} at ${clock(Number(rec.at))}, and is renamed `
-      + `at most once a day; the next rename can come after ${clock(Number(rec.at) + DAY_MS)}`;
+    return `${rec.by === 'self' ? 'it renamed itself' : 'a supervisor renamed it'} at ${clock(Number(rec.at))}; unless the `
+      + `user asks for it, the next rename waits until ${clock(Number(rec.at) + DAY_MS)}`;
   }
   return '';
 }

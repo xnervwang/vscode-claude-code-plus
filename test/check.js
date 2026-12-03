@@ -9543,7 +9543,7 @@ print(json.dumps([pc.title_fault('x' * 40), pc.title_rule({'by': 'user', 'at': T
   try { got = JSON.parse(r.stdout); } catch (_) { got = null; }
   if (got && got.out.wide[0] === 'refused' && /40 wide/.test(got.out.wide[1]) && got.out.user[0] === 'refused' && /the user named/.test(got.out.user[1])
       && got.out.asked[0] === 'done' && got.out.relayed[0] === 'refused' && /typed nothing in this conversation/.test(got.out.relayed[1])
-      && got.out.fresh[0] === 'refused' && /once a day/.test(got.out.fresh[1])
+      && got.out.fresh[0] === 'refused' && /the next rename waits until /.test(got.out.fresh[1])
       && got.out.stale[0] === 'refused' && /typed nothing in this conversation in the 30 minutes before/.test(got.out.stale[1])
       && JSON.stringify(got.renamed) === JSON.stringify([['6e000000-0000-4000-8000-000000000003', 'Port the reader', { by: 'user' }]])) {
     ok('a conversation\'s rename is refused for a title too wide, for a title the user gave when the user did not ask, when a supervisor\'s message came just before the call, '
@@ -12562,7 +12562,7 @@ if (section('the Supervisor panel')) {
           ok('a supervisor\'s rename is refused when the title is too wide or the user named the conversation, and made for a title the user gave when --said-at names the user\'s own message; '
             + 'its answer gives that message\'s time and words and says who asked, and a rename of another agent\'s conversation goes to Agent Plus, which answers later');
         } else bad(`supervisor renames against the title record gave ${JSON.stringify(named)}`);
-        if (res[S(6)] && res[S(6)][0] === 'refused' && /at most once a day; the next rename can come after /.test(res[S(6)][1])
+        if (res[S(6)] && res[S(6)][0] === 'refused' && /; unless the user asks for it, the next rename waits until /.test(res[S(6)][1])
             && res[S(7)] && res[S(7)][0] === 'refused' && /^a rename the user asked for needs the user's own message, typed in this supervisor conversation in the last 30 minutes\./.test(res[S(7)][1])
             && !(named.did || []).some((d) => d[0] === S(6) || d[0] === S(7)) && (named.did || []).some((d) => d[0] === 'other' && d[1] === OK)) {
           ok('a supervisor\'s second rename of a conversation within a day is refused, and so is one claimed as asked for when --said-at names no message the user typed in the last 30 minutes; '
@@ -13139,24 +13139,34 @@ if (section('the Supervisor panel')) {
             out.turnBetween = await at(12 * H + 5 * MIN);
             out.afterTurn = await at(12 * H + 25 * MIN);
             out.ids = { S2: S(2), S5: S(5), S7: S(7), S8: S(8) };
+            out.ways = posts.map((p) => {
+              const l = p.split('\\n'), at = l.findIndex((x) => x.startsWith('For each of these: '));
+              const last = l.reduce((k, x, i) => (/ waits on /.test(x) ? i : k), -1);
+              return [l.filter((x) => / waits on /.test(x)).length, l.filter((x) => x.startsWith('For each of these: ')), at > last];
+            });
             process.stdout.write(JSON.stringify(out), () => process.exit(0));
           })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack }), () => process.exit(0)));`], { encoding: 'utf8', timeout: 60000 }));
         const I = got.ids || {};
         const first = new RegExp(`^- "Two" \\(${I.S2}\\) has been idle for 40 minutes, since \\d\\d:\\d\\d UTC, and row 2 of its plan, "Wait for the nightly build", `
-          + 'waits on the build: "CI run on main"\\. Nothing of its own watches for that: .* if the row waits for a person to act, leave it\\.$');
-        const again = (h) => new RegExp(`^- "Two" \\(${I.S2}\\) is still idle, since \\d\\d:\\d\\d UTC, and row 2 "Wait for the nightly build" still waits on the build, `
-          + `with nothing of its own watching for it; you were told ${h} ago\\. If no command can tell when this has happened, ask it to check once now whether it has\\.`);
+          + 'waits on the build: "CI run on main"\\. It runs no background command, claude --bg or claude -p job, helper, scheduled prompt or alarm that would wake it\\.$');
+        const again = (h) => new RegExp(`^- "Two" \\(${I.S2}\\) is still idle, since \\d\\d:\\d\\d UTC, and row 2 "Wait for the nightly build" still waits on the build `
+          + `with nothing of its own running for it; you were told ${h} ago\\.( This is the last notice about this row\\.)?$`);
+        /* The three ways are said once in each notice that has such a line, after the lines. */
+        const WAYS = 'For each of these: if a command can tell when the wait is over, ask the conversation to start one background command that exits then, '
+          + 'so that its end wakes the conversation; if none can, ask it to check once now; if the row waits for a person to act, leave it.';
+        const waysOnce = (got.ways || []).some(([rows]) => rows) && (got.ways || []).every(([rows, ways, after]) => (rows ? ways.length === 1 && ways[0] === WAYS && after : !ways.length));
         /* Five had been stopped 10 minutes at the first pass, so its first notice comes at the next look after 30. */
         const two = (l) => (l || []).filter((x) => x.includes(`(${I.S2})`));
         got.early = two(got.early); got.hour = two(got.hour); got.twoHours = two(got.twoHours); got.fourHours = two(got.fourHours); got.after = two(got.after);
-        if (!got.error && (got.first || []).length === 1 && first.test(got.first[0]) && got.early.length === 0 && (got.fiveFirst || []).length === 1
+        if (!got.error && (got.first || []).length === 1 && first.test(got.first[0]) && got.early.length === 0 && (got.fiveFirst || []).length === 1 && waysOnce
             && got.hour.length === 1 && again('1 hour').test(got.hour[0]) && !/last notice/.test(got.hour[0])
             && got.twoHours.length === 1 && again('2 hours').test(got.twoHours[0])
             && got.fourHours.length === 1 && again('4 hours').test(got.fourHours[0]) && / This is the last notice about this row\.$/.test(got.fourHours[0])
             && got.after.length === 0 && got.toldRows && JSON.stringify(Object.keys(got.toldRows).sort()) === JSON.stringify([I.S2, I.S5].sort())
             && JSON.stringify(Object.keys(got.forgot || {})) === JSON.stringify([I.S5])) {
           ok('the lead hears of a row waiting on the build with nothing watching for it after 30 minutes stopped, again after 1, 2 and 4 hours, the last saying so, and no more; '
-            + 'not of a row waiting on the user, one with an alarm set, or one the supervisor only observes; of one stopped 10 minutes only once it has been stopped 30; and the record goes once the row is done');
+            + 'not of a row waiting on the user, one with an alarm set, or one the supervisor only observes; of one stopped 10 minutes only once it has been stopped 30; and the record goes once the row is done; '
+            + 'each notice with such rows says the three ways once, after them');
         } else bad(`unwatched waits: ${JSON.stringify(got)}`);
         const of = (l, id) => (l || []).filter((x) => x.includes(`(${id})`));
         const w = got.watched || {}, d = got.dropped || {};
@@ -14615,7 +14625,7 @@ if (section('the Supervisor panel')) {
         ok('steward-relay.py prints the whole answer for a message the window queued, says that it is queued rather than sent, and exits 0');
       } else bad(`steward-relay.py for a kept message: ${JSON.stringify(keptOut)}`);
       const replacing = parsed(answering('submitted', [S(2)], { dropped: ['Please run the slow tests'] }));
-      if (replacing.code === 0 && replacing.out.includes('Your earlier message to it, kept unsent until its panel answered, is dropped, since this one came after it: "Please run the slow tests".')) {
+      if (replacing.code === 0 && replacing.out.includes('This message replaces your earlier one, which the panel had not taken yet: "Please run the slow tests".')) {
         ok('when a message replaces an earlier one the window had kept unsent, steward-relay.py says the earlier one is dropped');
       } else bad(`steward-relay.py for a message that replaces a kept one: ${JSON.stringify(replacing)}`);
       const ocRename = parsed(answering('submitted', ['--rename', O(1)]));

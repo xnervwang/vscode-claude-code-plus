@@ -1,5 +1,5 @@
 {
-  "core": "dcbea88ebf8ca49fbad2d10c4f16a44079b6e268",
+  "core": "ede865dfb3850ad0be47fc62d3966b858be346d5",
   "files": [
     {
       "path": "build/sync-shared.js",
@@ -79,7 +79,7 @@
     {
       "path": "claude-plugin/agent-work-plan/hooks/plan_common.py",
       "from": "shared/plugin/hooks/plan_common.py",
-      "sha256": "32d604ea4c580c4da7bad9b485484d01be10af08c14b6eb98a357bdd9ddf4357"
+      "sha256": "ae008c8cad272a404626d9f5f30bc7f78eb2729b5e08c4ea692c02f496bbf092"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/plan-row.py",
@@ -89,7 +89,7 @@
     {
       "path": "claude-plugin/agent-work-plan/hooks/retitle.py",
       "from": "shared/plugin/hooks/retitle.py",
-      "sha256": "f0f1684032e6e73a5ed11cdbfae07a6123188fbe83d450f630a272b3bcc7e0b2"
+      "sha256": "7ca2c899efc874faf03f97bedb34366dc73fb8942b998a25704a38654d2f164a"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/changes.py",
@@ -99,7 +99,7 @@
     {
       "path": "claude-plugin/agent-work-plan/hooks/inject-work-plan.py",
       "from": "shared/plugin/hooks/inject-work-plan.py",
-      "sha256": "c76c97b9f2b85adefbdb74621c999159983f1be9cb1257fbf131d12cb8803294"
+      "sha256": "b4ea5276c9f8f322bbcf5001c64eb4730637281e596800fd6413c143eda96514"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/resume-work-plan.py",
@@ -196,7 +196,7 @@
     {
       "path": "claude-plugin/agent-work-plan/hooks/steward-relay.py",
       "from": "shared/plugin/claude/steward-relay.py",
-      "sha256": "232605b208dd5a83e00c79aaa595fdb8950f2c4e798d15bf567b76ce44a26a27"
+      "sha256": "a1cdbca7cbaa1191e7d15b3362f92cf437199531ed66f9acce647a150c06193e"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/steward.py",
@@ -231,7 +231,7 @@
     {
       "path": "claude-plugin/agent-work-plan/skills/supervisor/SKILL.md",
       "from": "shared/plugin/claude/steward-skill.md",
-      "sha256": "760c455e74233ecb8090196497131fcfee70e1b2f266d571f08652d4b76db7b3"
+      "sha256": "aa5caae217f353b0e3bebe4f2437bdf40b47e7bbe21dd1b00a9ca51e078ac88d"
     }
   ]
 }

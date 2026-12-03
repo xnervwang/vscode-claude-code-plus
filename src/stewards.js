@@ -626,6 +626,10 @@ const clockOf = (ms) => new Date(ms).toISOString().slice(11, 16) + ' UTC';
 const WAITS_ON = { build: 'the build', someone: 'someone else', other: 'something outside the conversation' };
 const hoursAgo = (ms) => { const h = Math.max(1, Math.round(ms / 3600000)); return h === 1 ? '1 hour' : `${h} hours`; };
 const ROW_TITLE = 120;
+/* Said once after the "unwatched" lines of a notice; the lines themselves give only the facts. */
+const UNWATCHED_WAYS = 'For each of these: if a command can tell when the wait is over, ask the conversation to start one background '
+  + 'command that exits then, so that its end wakes the conversation; if none can, ask it to check once now; if the row waits for a '
+  + 'person to act, leave it.';
 function noticeText(list, names, details = {}) {
   const said = new Set();
   const line = (c) => {
@@ -646,15 +650,13 @@ function noticeText(list, names, details = {}) {
                 + 'it is not waiting for the user and runs no background work; see whether it is stuck.'
                 : c.what === 'unwatched' ? (c.told
                   ? `- ${name} (${c.id}) is still idle, since ${clockOf(c.since)}, and row ${c.row.num} "${String(c.row.title || '').slice(0, ROW_TITLE)}" `
-                    + `still waits on ${WAITS_ON[c.row.waitingOn] || WAITS_ON.other}, with nothing of its own watching for it; you were told `
-                    + `${hoursAgo(c.now - c.told)} ago. If no command can tell when this has happened, ask it to check once now whether it has.`
+                    + `still waits on ${WAITS_ON[c.row.waitingOn] || WAITS_ON.other} with nothing of its own running for it; you were told `
+                    + `${hoursAgo(c.now - c.told)} ago.`
                     + (c.last ? ' This is the last notice about this row.' : '')
                   : `- ${name} (${c.id}) has been idle for ${Math.max(1, Math.round((c.now - c.since) / 60000))} minutes, since ${clockOf(c.since)}, `
                     + `and row ${c.row.num} of its plan, "${String(c.row.title || '').slice(0, ROW_TITLE)}", waits on ${WAITS_ON[c.row.waitingOn] || WAITS_ON.other}`
-                    + `${c.row.note ? `: "${c.row.note}"` : ''}. Nothing of its own watches for that: no background command, claude --bg or claude -p job, `
-                    + 'helper, scheduled prompt or alarm runs in its name. If a command can tell when that has happened, ask it to start one background '
-                    + 'command that exits then, so that the command\'s end wakes it; if none can, ask it to check once now; if the row waits for a person '
-                    + 'to act, leave it.')
+                    + `${c.row.note ? `: "${c.row.note}"` : ''}. It runs no background command, claude --bg or claude -p job, helper, scheduled prompt `
+                    + 'or alarm that would wake it.')
                 : c.what === 'typed' ? `- ${name} (${c.id}) finished a turn the user started by typing in it directly, not through you: "${c.said}".`
                   + (c.status ? `\n  Its plan says: ${['doing', 'progress', 'next'].filter((k) => c.status[k]).map((k) => `${k}: ${c.status[k]}`).join('; ')}`
                     : c.reply && c.reply.length ? `\n  Its reply began: ${c.reply.map((l) => `"${l}"`).join(' / ')}` : '')
@@ -674,6 +676,7 @@ function noticeText(list, names, details = {}) {
   };
   return NOTICE_HEAD + ', not a message from the user. Conversations you manage changed:\n'
     + list.map(line).join('\n')
+    + (list.some((c) => c.what === 'unwatched') ? `\n${UNWATCHED_WAYS}` : '')
     + '\nRead one with the supervisor skill\'s steward-peek.py only if you need its latest reply. If none of it needs the'
     + ' user, reply with exactly [[quiet]] or a single dash.';
 }
