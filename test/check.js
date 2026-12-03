@@ -12579,7 +12579,7 @@ if (section('the Supervisor panel')) {
           ok('a supervisor\'s rename is refused when the title is too wide or the user named the conversation, and made for a title the user gave when --said-at names the user\'s own message; '
             + 'its answer gives that message\'s time and words and says who asked, and a rename of another agent\'s conversation goes to Agent Plus, which answers later');
         } else bad(`supervisor renames against the title record gave ${JSON.stringify(named)}`);
-        if (res[S(6)] && res[S(6)][0] === 'refused' && /; unless the user asks for it, it can be renamed again after /.test(res[S(6)][1])
+        if (res[S(6)] && res[S(6)][0] === 'refused' && /; unless the user asks for a new title, it can be renamed again after /.test(res[S(6)][1])
             && res[S(7)] && res[S(7)][0] === 'refused' && /^a rename the user asked for needs the user's own message, typed in this supervisor conversation in the last 30 minutes\./.test(res[S(7)][1])
             && !(named.did || []).some((d) => d[0] === S(6) || d[0] === S(7)) && (named.did || []).some((d) => d[0] === 'other' && d[1] === OK)) {
           ok('a supervisor\'s second rename of a conversation within a day is refused, and so is one claimed as asked for when --said-at names no message the user typed in the last 30 minutes; '
