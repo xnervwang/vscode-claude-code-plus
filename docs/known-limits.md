@@ -15,7 +15,9 @@ Back to the [README](../README.md).
 
 ## After the remote connection is lost
 
-- After you reload a window that lost its remote connection, the remote machine keeps the Claude Code processes from before the reload running for five minutes, then stops them. A Claude Code tab that VS Code did not restore, and whose conversation is still running there, opens only then, about five minutes after the reload. If Claude was writing a reply in it, the reply stops at that point; what it had written so far stays in the conversation.
+- After you reload a window that lost its remote connection, the remote machine keeps the Claude Code processes from before the reload running for five minutes, then stops them. If Claude is still writing a reply in one of those processes when it stops, the reply is cut short. What Claude wrote up to that point stays in the conversation.
+- If VS Code did not restore a Claude Code tab, Claude Code Plus reopens it once that conversation's old process stops, about five minutes after the reload. You can reopen it immediately from the session list. Each Claude Code tab shows the conversation as it was when it opened. If the old process is still running a turn, that turn does not appear in the tab.
+- Once that process stops and the tab is not busy with a turn of its own, Claude Code Plus closes and reopens the tab to show what the process wrote. If the tab is in front in the focused window, Claude Code Plus asks first in a notification with a Reopen button. To see what the old process wrote, select Reopen if prompted and wait until Claude Code Plus reopens the tab before writing in it. Once you write in the tab, reopening it shows what you wrote there instead of what the old process wrote.
 - If you close a Claude Code tab while the window cannot reach its remote machine, the tab opens again the next time the window starts, because the close could not be recorded. Close it again once connected.
 
 ## Supervisor
