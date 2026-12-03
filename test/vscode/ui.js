@@ -1638,7 +1638,11 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       conv = await conversation(tab0, 30000) || conv;
       /* A panel too narrow for the link hides it, and then the badge itself opens the supervisor. */
       const link = conv.locator('[data-cce-sup-open]').last(), wide = await link.isVisible().catch(() => false);
-      await (wide ? link : conv.locator('[data-cce-sup-badge]').last()).click();
+      const target = wide ? link : conv.locator('[data-cce-sup-badge]').last();
+      /* The new look keeps the turn's first message pinned at the top of the list, over what is scrolled under it, and a
+         click scrolls its target only as far as the top edge. */
+      await target.evaluate((e) => e.scrollIntoView({ block: 'center' })).catch(() => {});
+      await target.click();
       const opened = await until(async () => (await claudeTabs()).find((x) => x.active && titled(x.label, lead.title)), 30000, 500);
       check(!!opened, `a click on the ${wide ? 'badge\'s link' : 'badge, as the panel is too narrow for the link,'} opens the supervisor's conversation`, opened || await claudeTabs());
       if (opened) await call('const t = vscode.window.tabGroups.activeTabGroup.activeTab; if (t) await vscode.window.tabGroups.close(t); return true;');
