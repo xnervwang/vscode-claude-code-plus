@@ -17733,6 +17733,11 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
       const reply = (text) => JSON.stringify({ type: 'assistant', timestamp: at(), isSidechain: false,
         message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text }] } });
       const hook = () => row('Stop hook feedback:\nThe plan has a row in doing.', { isMeta: true });
+      const ask = () => JSON.stringify({ type: 'assistant', timestamp: at(), isSidechain: false,
+        message: { role: 'assistant', stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'toolu_2', name: 'AskUserQuestion', input: { questions: [{ question: 'Which config?' }] } }] } });
+      const answer = () => JSON.stringify({ type: 'user', timestamp: at(), isSidechain: false, toolUseResult: { questions: [{ question: 'Which config?' }], answers: { 'Which config?': 'staging' } },
+        message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_2', content: 'User has answered your questions: "Which config?"="staging".' }] } });
+      const compacted = () => row('This session is being continued from a previous conversation that ran out of context.', { isCompactSummary: true });
       /* A tool's output longer than the first part of the file lastTurnByUser reads. */
       const long = () => JSON.stringify({ type: 'user', timestamp: at(), isSidechain: false,
         message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'x'.repeat(3 * 1024 * 1024) }] } });
@@ -17755,6 +17760,12 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
         'a timer, then a long tool output': [...before, timer(), tool(), long(), reply('Nothing new.')],
         'the user, then a long tool output and another session while it ran': [...before, typed('Run the migration.'), tool(), long(), tool(),
           queued('Another Claude session sent a message: hi', 'peer'), result(), reply('Migrated.')],
+        'a timer, then the user answers its question card': [...before, timer(), ask(), answer(), reply('Staging it is.')],
+        'the user, then a compaction': [...before, typed('Fix it.'), tool(), compacted(), result(), reply('Fixed.')],
+        'a timer, then a compaction': [...before, timer(), tool(), compacted(), result(), reply('Nothing new.')],
+        'another session\'s message as text': [...before, typed('<cross-session-message from="uds:/x">hi</cross-session-message>'), reply('Noted.')],
+        'a supervisor notice': [...before, typed('Supervisor notice from Claude Code Plus: "Lexer" is waiting for you.'), reply('Noted.')],
+        'a handoff': [...before, typed('Handoff from "Lexer": done.'), reply('Noted.')],
         'nothing': [],
       };
       const got = {};
@@ -17768,10 +17779,27 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
         'a notice of this extension typed in': false, 'a timer, then the user while it ran': true, 'a timer, then a background task while it ran': false,
         'the user, continued by a Stop hook': true, 'a timer, continued by a Stop hook': false, 'an older build: a row Claude Code wrote': false,
         'an older build: a typed row': true, 'only a Stop hook in the part read': true,
-        'a timer, then a long tool output': false, 'the user, then a long tool output and another session while it ran': true, 'nothing': true,
-      }, 'a turn counts as the user\'s when the user or a supervisor for the user started it or wrote during it, and not when only a timer, '
-        + 'a background task, another session or this extension\'s notice did, also when the message that started it is megabytes back; '
-        + 'a turn with none of them in the part read counts as the user\'s');
+        'a timer, then a long tool output': false, 'the user, then a long tool output and another session while it ran': true,
+        'a timer, then the user answers its question card': true, 'the user, then a compaction': true, 'a timer, then a compaction': false,
+        'another session\'s message as text': false, 'a supervisor notice': false, 'a handoff': false, 'nothing': true,
+      }, 'a turn counts as the user\'s when the user or a supervisor for the user started it, wrote during it or answered a question card in it, '
+        + 'and not when only a timer, a background task, another session, a supervisor notice, a handoff or this extension\'s notice did, '
+        + 'also across a compaction and when the message that started it is megabytes back; a turn with none of them in the part read counts as the user\'s');
+      /* The turns a supervisor's notice of rows closed on their own is read from (relay.turnsSince), and the message
+         taken as the current turn's (turnStarter, typedTurn): a turn a timer or another session started is one of its own,
+         started by neither the user nor the supervisor before it, and a hook's output belongs to the turn it came in. */
+      const stewards = require('../src/stewards');
+      const lead = 'cdcdcdcd-0000-4000-8000-000000000001';
+      const ledTurn = typed(stewards.withFrom(lead, 'Lead', 'Run the tests.'));
+      const turnsFile = path.join(dir, 'turns.jsonl');
+      fs.writeFileSync(turnsFile, [typed('Where is it set?'), reply('In config/sync.yml.'), ledTurn, reply('Done.'),
+        timer(), tool(), result(), hook(), reply('Nothing new.')].join('\n') + '\n');
+      const afterTimer = [relay.turnsSince(turnsFile, 0, dir).map((t) => t.by), relay.turnStarter(turnsFile), relay.typedTurn(turnsFile, dir)];
+      fs.appendFileSync(turnsFile, [typed('And the staging config?'), reply('Also sync.yml.'), peer(), reply('Noted.')].join('\n') + '\n');
+      const afterPeer = [relay.turnsSince(turnsFile, 0, dir).map((t) => t.by), relay.turnStarter(turnsFile), relay.typedTurn(turnsFile, dir)];
+      eqWait([afterTimer, afterPeer], [[['user', lead, ''], '', null], [['user', lead, '', 'user', ''], '', null]],
+        'a turn a timer or another session started counts as a turn of its own that neither the user nor a supervisor started, '
+          + 'so a plan row it closes is told to the lead and the supervisor whose turn came before is not told that turn ended');
       const notice = path.join(dir, 'notice.jsonl');
       fs.writeFileSync(notice, [typed('Where?'), typed('Claude Code Plus notice, not a message from the user: news of a `claude --bg` session.')].join('\n') + '\n');
       const cache = relay.turnByUserCache(), tf = path.join(dir, '2.jsonl');

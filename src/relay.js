@@ -803,10 +803,14 @@ const isToolResult = (r) => blocksOf(r).some((p) => p && p.type === 'tool_result
 const isSkillText = (r) => !!r.sourceToolUseID || /^Base directory for this skill/.test(textOf(r.message && r.message.content).trim());
 /* Output of a hook, such as the reason a Stop hook gave for not stopping. */
 const HOOK_TEXT = /^[A-Za-z]+(?::\S+)? hook (?:feedback|additional context|blocking error|error)\b/i;
+/* A row Claude Code wrote (isMeta) that starts a turn, such as a timer's prompt or another session's message: it carries
+   where the turn came from, which a hook's output or a skill's text does not. */
+const metaStart = (r) => !!r.isMeta && (typeof r.turnOrigin === 'string' || !!(r.origin && typeof r.origin.kind === 'string'));
 
 /*
  * The text of the message that started the conversation's current turn, from its transcript `file`: the latest user
- * row that is neither a tool result nor one Claude Code wrote (isMeta). '' when the part read has none.
+ * row that is not a tool result, and that Claude Code did not write (isMeta) unless it started a turn (metaStart). ''
+ * when the part read has none.
  */
 function turnStart(file) {
   const lines = file ? sentCheck.tail(file, TAIL_BYTES) : [];
@@ -814,7 +818,7 @@ function turnStart(file) {
     if (lines[i].indexOf('"user"') === -1) continue;
     let r;
     try { r = JSON.parse(lines[i]); } catch (_) { continue; }
-    if (!r || r.type !== 'user' || r.isSidechain || r.isMeta || r.isCompactSummary || isToolResult(r)) continue;
+    if (!r || r.type !== 'user' || r.isSidechain || (r.isMeta && !metaStart(r)) || r.isCompactSummary || isToolResult(r)) continue;
     const text = textOf(r.message && r.message.content).trim();
     if (text && !text.startsWith('[Request interrupted')) return text;
   }
@@ -838,10 +842,10 @@ function typedTurn(file, planDir, now = Date.now()) {
     if (lines[i].indexOf('"user"') === -1) continue;
     let r;
     try { r = JSON.parse(lines[i]); } catch (_) { continue; }
-    if (!r || r.type !== 'user' || r.isSidechain || r.isMeta || r.isCompactSummary || isToolResult(r)) continue;
+    if (!r || r.type !== 'user' || r.isSidechain || (r.isMeta && !metaStart(r)) || r.isCompactSummary || isToolResult(r)) continue;
     const text = ownText(r.message && r.message.content).trim();
     if (!text || text.startsWith('[Request interrupted')) continue;
-    if (stewardTable.senderOf(text) || notTyped(lines[i], text, planDir, now)) return null;
+    if (r.isMeta || stewardTable.senderOf(text) || notTyped(lines[i], text, planDir, now)) return null;
     return { at: Date.parse(r.timestamp) || 0, text };
   }
   return null;
@@ -879,11 +883,11 @@ function turnsSince(file, since, planDir, now = Date.now()) {
       if (l.indexOf('"user"') === -1) continue;
       let r;
       try { r = JSON.parse(l); } catch (_) { continue; }
-      if (!r || r.type !== 'user' || r.isSidechain || r.isMeta || r.isCompactSummary || isToolResult(r)) continue;
+      if (!r || r.type !== 'user' || r.isSidechain || (r.isMeta && !metaStart(r)) || r.isCompactSummary || isToolResult(r)) continue;
       const text = ownText(r.message && r.message.content).trim();
       if (!text || text.startsWith('[Request interrupted') || HOOK_TEXT.test(text)) continue;
-      const f = stewardTable.senderOf(text);
-      out.push({ at: Date.parse(r.timestamp) || 0, by: f ? f.steward : notTyped(l, text, planDir, now) ? '' : 'user' });
+      const f = r.isMeta ? null : stewardTable.senderOf(text);
+      out.push({ at: Date.parse(r.timestamp) || 0, by: f ? f.steward : r.isMeta || notTyped(l, text, planDir, now) ? '' : 'user' });
     }
     if (bytes >= size || bytes >= SAID_BYTES || out.some((t) => t.at && t.at <= since)) return out;
   }
@@ -1016,6 +1020,8 @@ function lastUserCache() {
  * Whether the user started the latest turn in transcript `file` or wrote during it. Agent Plus's lastTurnByUser keeps
  * the reply of a turn the user had no part in unread but does not announce it.
  *
+ * The user also takes part in a turn by answering a question card in it; approving a permission prompt does not count.
+ *
  * Claude Code marks where a message came from: `origin.kind` on a user row, and on a queued_command attachment for a
  * message that came while a turn ran, and `turnOrigin` on the row that starts a turn. "human" is what was typed in the
  * panel, which a supervisor's message for the user is too; a timer is "scheduled", the end of a background task
@@ -1039,6 +1045,10 @@ function lastTurnByUser(file) {
   }
 }
 
+/* A tool result that holds the user's answers on a question card (AskUserQuestion), which src/activity.js typedAt counts
+   as the user's message too. Approving a permission prompt writes no row of the user's. */
+const answered = (r) => { const u = r.toolUseResult; return !!u && typeof u === 'object' && !!u.answers && typeof u.answers === 'object' && Object.keys(u.answers).length > 0; };
+
 /* lastTurnByUser over `lines`, the end of a transcript. `by` is null when the lines hold neither an earlier turn's
    closing reply nor a message of the user's, so the turn may have started before them; `seen` is true when they hold
    any message of the turn. */
@@ -1057,6 +1067,7 @@ function turnByUserIn(lines) {
     }
     let text = '', origin = null, meta = !!r.isMeta;
     if (r.type === 'user' && r.message) {
+      if (isToolResult(r) && answered(r)) return { by: true, seen: true };
       if (r.isCompactSummary || r.turnCompanion || isToolResult(r) || isSkillText(r)) continue;
       text = textOf(r.message.content).trim();
       origin = r.origin;
