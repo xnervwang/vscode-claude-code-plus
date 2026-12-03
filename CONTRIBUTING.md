@@ -128,7 +128,7 @@ gh workflow run vscode.yml --ref <branch> -f os=macos-latest -f steps='^the stew
 
 The window checks these steps in order:
 
-- On the first start, Claude Code Plus patches three Claude Code files: its panel, its host and its manifest (`package.json`). VS Code then asks for a reload. The tab bar then has exactly one Claude button: Claude Code's own.
+- On the first start, Claude Code Plus patches three Claude Code files: its panel, its host and its manifest (`package.json`). VS Code asks for a reload. The tab bar then has exactly one Claude button: Claude Code's own.
 - The session list has New in tab and New in sidebar, a pin and dates on each row, Resume in tab, Resume in sidebar and Text color in the right-click menu, and hover text for a row.
 - A conversation resumed in a tab has times on every message and reply, a bar on your own messages, the rail and its list, footer buttons and their hover text, and the information box. At the top of the session list, OPEN SESSIONS lists the conversation while its tab is open, and RECENTLY CLOSED lists it once the tab is closed. The times disappear and return when this extension is turned off and on.
 - The tab's logo has a green dot while a turn runs; when the reply lands with the tab in the background, the dot disappears, the tab title ends in an envelope, and its row in Open sessions shows the envelope and no dot. The dot is red while Claude Code waits for permission to run a command, and an idle conversation's tab has no dot and no envelope.
@@ -234,8 +234,8 @@ This check needs the installed bundles, so it cannot run in CI. A runner has no 
 git config core.hooksPath build/git-hooks
 ```
 
-Git does not install repository hooks automatically. The command above enables both hooks in `build/git-hooks`. The `pre-commit` hook runs `node test/check.js --staged`, which always checks the record of verified Claude Code builds and runs every check outside the suite's sections. It runs only the sections that the staged changes reach.
+Git does not install repository hooks automatically. The command above enables both hooks in `build/git-hooks`. The `pre-commit` hook runs `node test/check.js --staged`, which always checks the record of verified Claude Code builds and runs every check outside the suite's sections. Within the suite's sections, it runs only those a staged change can reach.
 
-`test/sections.js` selects a section if the staged diff of `test/check.js` changes one of that section's lines or if the section's text names a staged file or a file that requires or imports one. A changed page fragment counts as a change to `src/webview.js`. A staged change to `test/check.js` outside all sections, to `test/sections.js`, or to either hook selects every section.
+`test/sections.js` selects a section when the staged diff of `test/check.js` changes a line in that section. It also selects sections whose text names a staged file or a file that requires or imports a staged file. A changed page fragment counts as a change to `src/webview.js`. A staged change to `test/check.js` outside all sections, to `test/sections.js`, or to either hook selects every section.
 
 Before a push that updates `main`, the `pre-push` hook runs the whole suite on the commit being pushed. A push to any other branch runs no checks. If any check fails, either hook exits with an error and Git refuses the commit or push. Neither hook writes the record. Use `node build/update-versions.js -w` to write it.

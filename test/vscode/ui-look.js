@@ -1184,8 +1184,8 @@ const STEPS = [
     unchanged: 'The side bar shows the same view as before, only wider.',
     act: async (d) => {
       const ed = await d.editor(), sb = await d.sidebar();
-      /* The page keeps the last place the pointer had in it when the pointer jumps out to the sash, and once the editor
-         is narrower it shows the hover of whatever now lies there; so that place is first moved to a blank margin. */
+      /* When the pointer jumps out of the page to the sash, the page keeps its last position, and once the editor is
+         narrower it shows the hover of whatever lies there now; so the pointer is first moved to a blank margin. */
       if (ed) await d.page.mouse.move(ed.x + 6, ed.y + Math.round(ed.height / 2));
       if (ed && sb && ed.width > 420) await d.sideTo(sb.width + ed.width - 400);
       await demoAt(d, CSV);

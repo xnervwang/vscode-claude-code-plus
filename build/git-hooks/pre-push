@@ -17,8 +17,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
 done
 [ -n "$sha" ] || exit 0
 
-# Git exports GIT_DIR and the like to a hook. The suite runs git in scratch repositories of its own, and with those set
-# every such call would act on this repository instead, so they are cleared first.
+# GIT_DIR and the like are cleared first, for the reason given in pre-commit.
 root=$(git rev-parse --show-toplevel) || exit 1
 unset $(git rev-parse --local-env-vars)
 if [ "$(git -C "$root" rev-parse HEAD)" = "$sha" ] && [ -z "$(git -C "$root" status --porcelain --untracked-files=no)" ]; then
