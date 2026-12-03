@@ -8,22 +8,22 @@
  * before the change reaches main; what this has to avoid is leaving out a section often, not ever.
  *
  * A section of check.js starts with a line `if (section(...)) {` and runs to the next section or to a part that always
- * runs. It runs when the staged diff of check.js changes one of its lines,
- * or when its text names a staged file, or a file that requires or imports one: by its file name (`relay.js`,
- * `plan-row.py`), or as a require path ends (`/relay'`). A fragment of the page counts as a change to src/webview.js,
- * which puts them together. A change to check.js outside every section, to this file or to the hooks runs every
- * section, as does a commit whose changes cannot be read.
+ * runs. It runs when the staged diff of check.js changes one of its lines, or when its text names a staged file or a
+ * file that requires or imports one. A file is named by its file name (`relay.js`, `plan-row.py`) or by the end of a
+ * require path (`/relay'`). A page fragment counts as a change to src/webview.js, which puts the fragments together.
+ * A change to check.js outside every section, to this file or to the hooks runs every section, as does a commit whose
+ * changes cannot be read.
  */
 const cp = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-/* A section that runs on its own starts `if (section('<title>')) {`, or `if (section('<title>', 'always')) {` for one
-   check.js runs whatever is staged; a part that always runs starts with its title printed, `console.log('\n<title>');`.
-   Each at the start of a line, after any indentation. */
+/* The openings matched, each at the start of a line after any indentation: `if (section('<title>')) {` for a section
+   that runs on its own, or `if (section('<title>', 'always')) {` for one check.js runs whatever is staged; and
+   `console.log('\n<title>');` for a part that always runs. */
 const SECTION = /^(\s*)if \(section\('(.*?)'(?:, 'always')?\)\) \{\s*$/;
 const HEADER = /^(\s*)console\.log\('\\n(.*)'\);\s*$/;
-/* Files whose change runs every section: what decides the sections, and what runs them. */
+/* A change to the picker or to a hook can change which sections run, so it runs them all. */
 const ALL = new Set(['test/sections.js', 'build/git-hooks/pre-commit', 'build/git-hooks/pre-push']);
 
 /* The GIT_* variables a hook sets would point git at another repository or index than `root`'s. The index read is the
@@ -36,8 +36,8 @@ function git(root, args) {
 }
 
 /* The parts of check.js's source `lines`: { title, from, to, block, parent } with 0-based line numbers, `to` exclusive,
-   `block` true for a section that runs on its own, and `parent` the index of the part a nested one sits in, by its
-   indentation, or -1. A part runs to the next one at any depth. */
+   `block` true for a section that runs on its own, and `parent` the index of the enclosing part, found by indentation,
+   or -1. A part runs to the next one at any depth. */
 function sectionsOf(lines) {
   const heads = [];
   for (let i = 0; i < lines.length; i++) {
@@ -87,7 +87,7 @@ function reach(root, changed, files) {
   return seen;
 }
 
-/* The words by which a section's text names file `f`. */
+/* The strings that count as naming file `f` in a section's text. */
 function namesOf(f) {
   const base = path.posix.basename(f), stem = base.replace(/\.[^.]+$/, '');
   return [base, `/${stem}'`, `/${stem}"`];

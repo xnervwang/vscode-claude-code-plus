@@ -18537,10 +18537,10 @@ if (section('Restricted Mode')) {
 }
 
 /* ── which sections a commit runs ──
-   The pre-commit hook runs `check.js --staged`, which runs the sections the staged change can reach (test/sections.js):
-   one whose lines the staged diff of check.js changes, or whose text names a staged file or a file that requires,
-   imports or puts it together. A change outside every section, or to what picks them, runs them all, since it can
-   affect any section or which ones run. */
+   The pre-commit hook runs `check.js --staged`, which runs the sections the staged change can reach (test/sections.js).
+   A section runs if the staged diff of check.js changes one of its lines, or if its text names a staged file or a
+   file that requires, imports or puts it together. A change outside every section, or to what picks them, runs them
+   all, since it can affect any section or which ones run. */
 if (section('which sections a commit runs')) {
   const sec = require('./sections');
   const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
@@ -18548,7 +18548,7 @@ if (section('which sections a commit runs')) {
     "if (section('it\\'s two', 'always')) {", '}'];
   same(sec.sectionsOf(lines).map((x) => [x.title, x.from, x.to, x.block, x.parent]),
     [['always', 1, 2, false, -1], ['one', 2, 3, true, -1], ['inner', 3, 6, true, 1], ["it's two", 6, 8, true, -1]],
-    'the parts of check.js are its titled sections, each to the next, nested ones with the part around them, and what always runs');
+    'check.js splits into its titled sections and the parts that always run, each running to the next part, and a nested section points to the one around it');
   same([...sec.changedLines('@@ -3,0 +4,2 @@\n@@ -9,2 +11,0 @@\n@@ -20 +22 @@')].sort((x, y) => x - y), [3, 4, 10, 21],
     'the lines a staged diff adds or changes, and the line where it only removes some');
   const clean = Object.assign({}, process.env);
@@ -18585,8 +18585,9 @@ if (section('which sections a commit runs')) {
       pickFor(() => { const f = path.join(dir, 'test', 'check.js'); fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('// helpers', '// helpers too')); }),
       pickFor(() => {}), pickFor(add('test/sections.js', '// more\n'))],
       [['reads a'], ['the fragments'], ['the tool'], [], ['nothing named'], null, null, null],
-      'a staged file runs the sections that name it or a file requiring or importing it, a page fragment those that name webview.js, '
-        + 'a change inside a section that section, and a change outside every section, no change at all or one to test/sections.js every section');
+      'a staged file runs the sections that name it or a file requiring or importing it, and a page fragment those that name '
+        + 'webview.js; a change inside a section runs that section; and a change outside every section, no change at all or a '
+        + 'change to test/sections.js runs every section');
   } catch (e) { bad(`which sections a commit runs threw: ${(e && e.stack) || e}`); } finally {
     if (savedIndex !== undefined) process.env.CCP_STAGED_INDEX = savedIndex;
     fs.rmSync(dir, { recursive: true, force: true });
@@ -21567,7 +21568,7 @@ const repo = path.join(__dirname, '..');
   const today = /^\d\d:\d\d( [^\s\]]+)?$/;
   const offDay = NOTICES.stamps.filter((s) => !today.test(s));
   if (!NOTICES.stamps.length && !NOTICES.unstamped.length && sectionsLeft) {
-    ok('no stand-in editor that shows notifications ran for this change');
+    ok('the sections run for this change showed no notifications, so there are no times to check');
   } else if (NOTICES.stamps.length && !NOTICES.unstamped.length && !offDay.length) {
     ok(`all ${NOTICES.stamps.length} notifications the stand-in editors were shown start with [HH:MM] or [HH:MM zone]`);
   } else {

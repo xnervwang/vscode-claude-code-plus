@@ -1181,8 +1181,8 @@ const STEPS = [
     unchanged: 'The side bar shows the same view as before, only wider.',
     act: async (d) => {
       const ed = await d.editor(), sb = await d.sidebar();
-      /* The page keeps the last place the pointer had in it when the pointer jumps out to the sash, and once the editor
-         is narrower it shows the hover of whatever now lies there; so that place is first moved to a blank margin. */
+      /* When the pointer jumps out of the page to the sash, the page keeps its last position, and once the editor is
+         narrower it shows the hover of whatever lies there now; so the pointer is first moved to a blank margin. */
       if (ed) await d.page.mouse.move(ed.x + 6, ed.y + Math.round(ed.height / 2));
       if (ed && sb && ed.width > 420) await d.sideTo(sb.width + ed.width - 400);
       await demoAt(d, CSV);
@@ -2992,8 +2992,8 @@ const STEPS = [
     name: 'off-view-filter', features: ['view-filter'], ...off('claudeCodePlus.show.footerViewFilter'),
     expect: 'The filter control is gone from the footer; the other footer buttons stay, without overlapping.',
     unchanged: 'The tab bar and the side bar are as before. For this picture the conversation is scrolled to its end, wherever '
-      + 'previous shows it: there it holds the same last messages as view-filter-menu.full.jpg in this folder, ending with the '
-      + 'replies after "Please ask a helper in the background."',
+      + 'previous shows it, so its last messages are the ones view-filter-menu.full.jpg in this folder ends with: the replies '
+      + 'after "Please ask a helper in the background."',
     area: async (d) => { const frame = await live(d); await toBottom(frame); await d.sleep(600); return d.editor(); },
   },
   {

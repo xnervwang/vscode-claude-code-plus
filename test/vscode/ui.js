@@ -7088,7 +7088,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             return null;
           }, 20000, 500);
           if (again) panelA = again;
-          else note(`after the dialog was cancelled the button to lead the conversation from here was not found again: ${JSON.stringify(beforeAgain)}`);
+          else note(`no button to lead the conversation was found after the dialog was cancelled: ${JSON.stringify(beforeAgain)}`);
           await panelA.locator(`button[data-take-lead="${X.id}"]`).first().click({ timeout: 10000 });
           if (await until(() => dialogIn(page), 10000, 300)) await answerIn(page, 'Take over');
           agreed = await until(() => { const e = sv.leadOf(X.id); return e && e.lead === Q1.id && e.pending && e.pending.to === SA.id && e.pending.by === 'panel' && e; }, 10000, 300);

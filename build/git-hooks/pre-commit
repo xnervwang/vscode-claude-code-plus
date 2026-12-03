@@ -14,8 +14,8 @@
 # this hook added to the index would be left out of exactly the commit it was meant to accompany. A message naming the
 # one command to run is the version that cannot fail silently.
 #
-# It runs `test/check.js --staged`: every check outside the suite's sections, the record among them, and the sections
-# the staged change can reach (test/sections.js). The whole suite runs before a push to main (pre-push), so a section
+# It runs `test/check.js --staged`: the record check, every check outside the suite's sections, and the sections the
+# staged change can reach (test/sections.js). The whole suite runs before a push to main (pre-push), so a section
 # this leaves out still runs before the change reaches main.
 #
 # Git exports GIT_DIR, GIT_INDEX_FILE and the like to a hook. The suite runs git in scratch repositories of its own, and
