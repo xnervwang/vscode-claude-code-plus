@@ -949,7 +949,9 @@ const STEPS = [
       + 'followed by exactly two rounded bubbles (first a yellow speech-bubble mark and "11" on a yellow tint, then a purple '
       + 'circle and "4" on a purple tint) and a stretch of empty space before the solid amber section on the right with a '
       + 'question mark and "3 to decide" in dark letters, not red, followed by an arrow. The bar is one line, nothing in it is '
-      + 'cut at the top or bottom, and it covers neither the conversation nor the message box.',
+      + 'cut at the top or bottom, and it does not cover the message box. Like the message box, it floats over the conversation, '
+      + 'which scrolls on behind it: reply text may show cut off at the bar\'s top edge and beside its ends, but none is drawn '
+      + 'on top of the bar.',
     unchanged: 'The conversation above the bar and the message box below it are as before.',
     act: async (d) => {
       await demoAt(d, CSV, { focus: true });
@@ -1061,7 +1063,8 @@ const STEPS = [
       + 'message\'s opening words, the times lined up in one column, a filter box at the top. A message too long for its row '
       + 'ends in an ellipsis rather than being cut in the middle of a letter. Exactly one row, the one under the mouse, is '
       + 'highlighted. The list does not cover the column of buttons.',
-    unchanged: 'The conversation behind the list is as before, with its tool rows shown again.',
+    unchanged: 'The conversation behind the list is scrolled to your message "What happens if someone sets a budget for a '
+      + 'category...", wherever it was before, and its tool rows are shown again; the side bar is as before.',
     act: async (d) => {
       await demoAt(d, BUDGET);
       await openToc(d);
@@ -1173,12 +1176,16 @@ const STEPS = [
     expect: 'The conversation in a narrow editor, about 400 px wide, with tool rows shown. Every line of reply text wraps inside '
       + 'the panel: no word is cut off at the right edge. Each row\'s time and figures fit or wrap; they do not push past the '
       + 'edge or squeeze a tool\'s name or description. The column of buttons on the right edge covers no letters. Code blocks '
-      + 'and tables may be cut at the edge only if they scroll sideways.',
+      + 'and tables may be cut at the edge only if they scroll sideways; a tool\'s IN box may cut a long command line at its '
+      + 'right edge, as it does in a wide editor.',
     unchanged: 'The side bar shows the same view as before, only wider.',
     act: async (d) => {
       const ed = await d.editor(), sb = await d.sidebar();
+      /* The page keeps the last place the pointer had in it when the pointer jumps out to the sash, and once the editor
+         is narrower it shows the hover of whatever now lies there; so that place is first moved to a blank margin. */
+      if (ed) await d.page.mouse.move(ed.x + 6, ed.y + Math.round(ed.height / 2));
       if (ed && sb && ed.width > 420) await d.sideTo(sb.width + ed.width - 400);
-      await demoAt(d, BUDGET);
+      await demoAt(d, CSV);
       return d.editor();
     },
   },
@@ -1203,7 +1210,8 @@ const STEPS = [
       + (NEW_LOOK ? 'a row "Message from @Release-notes: ..." with a small arrow at its end, and a short mark on the timeline at '
         + 'its left that a reply does not get, followed by its Bash row. The new look draws no row for thinking that has '
         + 'no text.'
-        : 'an italic row "Message from @Release-notes: ..." followed by its thinking and Bash rows.')
+        : 'an italic row "Message from @Release-notes: ...". The first is followed by a Thinking row, its Bash row and a '
+        + 'second Thinking row; the second by its Bash row alone, since that turn had no thinking.')
       + ' The lone dash each of them got as its reply is not shown anywhere, and no row holds only a dot.',
     unchanged: 'The side bar is back to its earlier width; the first tab is still there.',
     act: async (d) => { const frame = await thread(d, d.threads[2]); await focusIn(d, frame, false); await d.away(); return d.editor(); },
@@ -1224,7 +1232,8 @@ const STEPS = [
     expect: 'The conversation with this extension\'s times switched off: your messages and the reply rows no longer start with '
       + 'its grey date and time (Claude Code may show its own, shorter times instead). The reply figures (duration, model) '
       + 'may remain. Nothing else is missing, and no gap is left where the times were.',
-    unchanged: 'The same messages and rows as in the first picture of this conversation, in the same place.',
+    unchanged: 'The same messages and rows, in the same place, as in conversation.jpg in this folder, the first step\'s close-up '
+      + 'of this conversation, apart from the times.',
     area: async (d) => { await demoAt(d, CSV); return d.editor(); },
   },
   {
@@ -2982,7 +2991,9 @@ const STEPS = [
   {
     name: 'off-view-filter', features: ['view-filter'], ...off('claudeCodePlus.show.footerViewFilter'),
     expect: 'The filter control is gone from the footer; the other footer buttons stay, without overlapping.',
-    unchanged: 'The conversation above the message box is as before.',
+    unchanged: 'The tab bar and the side bar are as before. For this picture the conversation is scrolled to its end, wherever '
+      + 'previous shows it: there it holds the same last messages as view-filter-menu.full.jpg in this folder, ending with the '
+      + 'replies after "Please ask a helper in the background."',
     area: async (d) => { const frame = await live(d); await toBottom(frame); await d.sleep(600); return d.editor(); },
   },
   {
@@ -3457,10 +3468,15 @@ const STEPS = [
       const keys = ['workPlan', 'tellClaudeYourTimeZone', 'conversationBrief', 'detachedEndNotices'].map((k) => `claudeCodePlus.${k}`);
       await d.exec('workbench.action.openSettings', `@id:${keys.join(',')}`);
       await d.until(() => d.page.evaluate(() => document.querySelectorAll('.settings-editor .setting-item-contents').length >= 4), 15000, 500);
+      /* VS Code can open the settings editor in a box over the window, too short to show the last description whole. */
+      d.settingsMaximized = await d.page.evaluate(() => !!document.querySelector('.modal-editor-part .settings-editor'));
+      if (d.settingsMaximized) await d.exec('workbench.action.toggleModalEditorMaximized');
       await d.sleep(1500);
       return d.body();
     },
     undo: async (d) => {
+      if (d.settingsMaximized) await d.exec('workbench.action.toggleModalEditorMaximized').catch(() => {});
+      d.settingsMaximized = false;
       await d.exec('workbench.action.closeActiveEditor');
       await setting(d, 'claudeCodePlus.conversationBrief', undefined);
       await modeTo(d, 'all');
@@ -3601,7 +3617,9 @@ const STEPS = [
       + 'list in the side bar, its row shows an envelope icon after the title, before the time, drawn dark like the text. No '
       + 'colour emoji envelope anywhere. No notification at the bottom right: Agent Plus shows none for a conversation this window '
       + 'shows.',
-    unchanged: 'Agent Plus\'s session list is as before, apart from the envelope.',
+    unchanged: 'Agent Plus\'s session list is as before, apart from the envelope and what this step\'s own switching changes: the '
+      + 'step opened "Where the retry delay..." and sent it a message before putting notes.txt in front, so THIS CONVERSATION '
+      + 'now describes it, its row\'s time reads now, and no row is highlighted.',
     act: async (d) => {
       const frame = await live(d);
       const list = await agentList(d);
