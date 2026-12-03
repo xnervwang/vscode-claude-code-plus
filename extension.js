@@ -2146,7 +2146,7 @@ function start(context, log, renamed, handing = false) {
     else if (what === 'ask') {
       const title = stripMark(tab.label);
       log.appendLine(`asked whether to reopen "${title}" (${id}): its tab is in front`);
-      Promise.resolve(noticeTime.info(vscode, `"${title}" went on with its turn in the window the reload replaced, and this tab does not show the rest of that turn. `
+      Promise.resolve(noticeTime.info(vscode, `"${title}" went on with its turn in another window, and this tab does not show the rest of that turn. `
         + 'Reopen the tab before you write to it.', 'Reopen')).then((b) => {
         const t = b === 'Reopen' ? tabShowing(id) : null;
         if (t) reopenToCatchUp(id, t);
