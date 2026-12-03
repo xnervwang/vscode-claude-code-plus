@@ -729,7 +729,7 @@ function page(cfg, script) {
 
 /**
  * Run one simulated panel to completion. `cfg`: turns, compactEvery, focus, focusCtx, clickFocus, handFolds, subagent,
- * subagentTurn, switchSession, offSwitches (off from the start), pickView, viewBack (the sub-agent's view and back to All),
+ * subagentTurn, switchSession, offSwitches (off from the start), pickView, viewBack,
  * flip (switches turned off later), listMessages
  * and foldFirst (the session's message list, and how many replies have no row), redraw (the oldest reply's rows drawn
  * again), foldBack (most replies taken off the page and put back), notice (the origin of a message with no box, and a
