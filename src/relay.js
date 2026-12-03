@@ -1015,12 +1015,12 @@ function lastUserCache() {
 }
 
 /*
- * Whether the latest turn in transcript `file` counts as the user's: the user started it or wrote during it, or the
- * result of the conversation's own background work started it (workResult), since that turn carries on what the
+ * Whether the latest turn in transcript `file` counts as the user's: the user started it or wrote during it, or it
+ * began with the result of the conversation's own background work (workResult), since that turn carries on what the
  * conversation was asked to do. For a turn that does not count, Agent Plus's lastTurnByUser keeps the reply unread but
  * does not announce it, and the page plays no chime (src/page/65-chime.js).
  *
- * The user also takes part in a turn by answering a question card in it. Approving a permission prompt leaves no user
+ * The user also takes part in a turn by answering a question card. Approving a permission prompt leaves no user
  * row in the transcript, so it does not count.
  *
  * Claude Code marks where a message came from: `origin.kind` on a user row, and on a queued_command attachment for a
@@ -1054,9 +1054,9 @@ const answered = (r) => { const u = r.toolUseResult; return !!u && typeof u === 
  * Whether `r`, the row that started a turn with text `text`, is the result of the conversation's own background work:
  * Claude Code's task notification of a background command, a Monitor event or a subagent (a build that marks no origin
  * starts the text with <task-notification>), or one of this extension's notices about that work (src/bgends.js,
- * src/detachedends.js, src/stoppedwork.js). Claude Code also marks a timer, a message through the session's inbox,
- * another session's message, an outside event and a periodic check-in as task notifications, each with a subkind or a
- * source, and those are not results.
+ * src/detachedends.js, src/stoppedwork.js). A task notification with a subkind or a source is not a result: Claude Code
+ * uses those for a timer, a message through the session's inbox, another session's message, an outside event and a
+ * periodic check-in.
  */
 const WORK_ENDS = [
   /^[\w .-]{1,40} notice, not a message from the user: news of (?:a `claude --bg` session|`claude --bg` sessions) this conversation started\./,

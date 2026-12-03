@@ -2316,7 +2316,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           .filter(Boolean);
       };
       const byUser = told && await until(() => { const it = attentionItems(tab0.id); return it.length && it.every((x) => x.lastTurnByUser !== false) && it; }, 15000, 500);
-      check(!!byUser, 'the turn started by Claude Code\'s notice that the command ended counts as the user\'s: Agent Plus does not get lastTurnByUser set to false for it',
+      check(!!byUser, 'the turn started by Claude Code\'s notice that the command ended counts as the user\'s',
         { told, items: attentionItems(tab0.id) });
       const tookMs = (ms) => {
         const s = Math.round(ms / 1000); if (s < 60) return `${s}s`;
@@ -4479,7 +4479,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         if (!await until(async () => !(await tabsOf()).length, 10000, 300)) throw new Error('the conversation\'s tab stayed open');
       };
       /* The key goes to the workbench, with an editor in front as after closing a tab. The step before closes a second
-         window, so the key is pressed once VS Code counts this window as focused again. */
+         window, so `press` waits until VS Code counts this window as focused again. */
       const pressed = [];
       const press = async () => {
         const before = await focused();
@@ -8219,8 +8219,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
               const n = await needNotices(), a = n.find((x) => x.text === zText), b = n.find((x) => x.text === yText);
               return a && b ? [a, b] : null;
             }, SEEN_MS, 300);
-            /* After the notices are cleared, the question's turn can still finish and add its own notice, so only
-               notices of waits are counted here. */
+            /* After the notices are cleared, the question's turn can still finish and add its own notice, so the check
+               counts only the notices that say a conversation is waiting. */
             const waitNotice = (x) => x.text === zText || x.text === yText;
             const nowHere = await needNotices(), pairHere = nowHere.filter(waitNotice), pairThere = (await needNotices(pageD)).filter((x) => about(Z)(x) || about(Y)(x));
             check(!!pair && pair.every((n) => ['Open', 'Dismiss'].every((b) => n.buttons.includes(b))) && pairHere.length === 2 && !pairThere.length,
