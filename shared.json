@@ -1,5 +1,5 @@
 {
-  "core": "ede865dfb3850ad0be47fc62d3966b858be346d5",
+  "core": "4bf52f634f82416540777fdf048761ef62aa6f94",
   "files": [
     {
       "path": "build/sync-shared.js",
@@ -89,7 +89,7 @@
     {
       "path": "claude-plugin/agent-work-plan/hooks/retitle.py",
       "from": "shared/plugin/hooks/retitle.py",
-      "sha256": "7ca2c899efc874faf03f97bedb34366dc73fb8942b998a25704a38654d2f164a"
+      "sha256": "6f46a109aa94aabc3aad08861b389516bd02fcf5a1bd5d6bd3fce1e7a3e631d5"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/changes.py",
@@ -99,7 +99,7 @@
     {
       "path": "claude-plugin/agent-work-plan/hooks/inject-work-plan.py",
       "from": "shared/plugin/hooks/inject-work-plan.py",
-      "sha256": "b4ea5276c9f8f322bbcf5001c64eb4730637281e596800fd6413c143eda96514"
+      "sha256": "8a51e43c150addf7bbc78c71cbe632984d0eda1039c624590f8bc521277820f0"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/resume-work-plan.py",
@@ -141,7 +141,7 @@
       "path": "claude-plugin/agent-work-plan/skills/retitle/SKILL.md",
       "from": "shared/plugin/skills/retitle/SKILL.md",
       "fill": "shared/plugin/claude/retitle-skill.txt",
-      "sha256": "d1c202a2d9790f4857e8eabaa27a494ea4e01e0d68c76b48f67e652915733459"
+      "sha256": "8fe433656905dfeff516ac7127ee8a8497bf63103ae03029c3b14194cbd55e06"
     },
     {
       "path": "src/python-runtime.js",
