@@ -3969,7 +3969,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         fs.writeFileSync(path.join(folder, `${key}.tmp`), JSON.stringify({ format: 1, key, agent: 'Claude Code', sessionId: shut.id, title: AGAIN, at: Date.now(), via: 'command' }));
         fs.renameSync(path.join(folder, `${key}.tmp`), path.join(folder, `${key}.json`));
         const answer = await until(() => { try { return JSON.parse(fs.readFileSync(path.join(folder, `${key}.result.json`), 'utf8')); } catch (_) { return null; } }, 20000, 300);
-        check(!!answer && answer.outcome === 'refused' && /the next rename waits until /.test(answer.reason || '') && !customTitles(shut).includes(AGAIN),
+        check(!!answer && answer.outcome === 'refused' && /it can be renamed again after /.test(answer.reason || '') && !customTitles(shut).includes(AGAIN),
           'a second rename the same day that reaches the window without the script\'s own check is refused by the window, and the title stays', { answer, titles: customTitles(shut) });
         try { fs.rmSync(path.join(folder, `${key}.result.json`), { force: true }); } catch (_) { /* read and removed */ }
       }
@@ -4857,7 +4857,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           const record = readRecord();
           const again = /^Renamed\./.test(renamed) ? await act(['--rename', target.id], 'Renamed twice in a day') : '';
           check(!!record && record.by === 'supervisor' && record.steward === front.id && record.title === title
-            && /^Not done: .*the next rename waits until /.test(again),
+            && /^Not done: .*it can be renamed again after /.test(again),
           'the title is recorded as the supervisor\'s, and its second rename the same day is refused', { record, again });
           /* A rename sent straight to the window is checked against that record too, as one from a script that skips
              the check would be. */
@@ -4865,7 +4865,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             const twice = 'Renamed twice in a day';
             const direct = await sv.request({ id: front.id, folder: profile.folder }, { action: 'rename', to: target.id, text: twice, term: (sv.leadOf(target.id) || {}).term },
               { args: ['--rename', target.id], input: twice });
-            check(!!direct && direct.outcome === 'refused' && /the next rename waits until /.test(direct.reason || '')
+            check(!!direct && direct.outcome === 'refused' && /it can be renamed again after /.test(direct.reason || '')
               && fs.readFileSync(transcriptOf(target), 'utf8').indexOf(`"customTitle":"${twice}"`) < 0,
             'a second rename the same day sent straight to the window, without the script, is refused there as well', direct);
           }

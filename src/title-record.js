@@ -62,7 +62,7 @@ function refusal(rec, { asked = false, now = Date.now() } = {}) {
   }
   if ((rec.by === 'self' || rec.by === 'supervisor') && Number(rec.at) > 0 && now - Number(rec.at) < DAY_MS) {
     return `${rec.by === 'self' ? 'it renamed itself' : 'a supervisor renamed it'} at ${clock(Number(rec.at))}; unless the `
-      + `user asks for it, the next rename waits until ${clock(Number(rec.at) + DAY_MS)}`;
+      + `user asks for it, it can be renamed again after ${clock(Number(rec.at) + DAY_MS)}`;
   }
   return '';
 }
