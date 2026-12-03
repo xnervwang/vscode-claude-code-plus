@@ -851,19 +851,29 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
   const slItem = (label) => sl.locator('.sl-ctx:not(.sl-ctx-sub) .sl-ctx-item').filter({ hasText: label }).first();
   /* Clicks the item `label` of the open row menu. In a narrow list Agent Plus opens a submenu as soon as the pointer rests
      on its item, and the submenu covers the right part of the items below, so the item is pointed at near its left end. */
-  const slChoose = async (label) => {
+  const slChoose = async (label, timeout) => {
     const item = slItem(label);
     await item.hover({ position: { x: 6, y: 6 } }).catch(() => {});
     await until(() => sl.evaluate(() => !document.querySelector('.sl-ctx-sub')), 2000, 100);
-    await item.click({ position: { x: 6, y: 6 } });
+    await item.click({ position: { x: 6, y: 6 }, timeout });
   };
-  /* Right-clicks `t`'s row and clicks the item `label` of its menu. */
+  /* Right-clicks `t`'s row and clicks the item `label` of its menu, and resolves to the number of right-clicks that took.
+     Agent Plus closes the menu when its page loses the focus, which a Claude Code page that finishes loading takes, so a
+     menu that is gone before its item is clicked is opened again, up to three times. */
   const slPick = async (t, label) => {
-    await page.keyboard.press('Escape');
-    await slRowAt(t).click({ button: 'right' });
-    const m = await slMenu();
-    if (!m || !m.includes(label)) throw new Error(`the row's menu had no ${label}: ${JSON.stringify(m)}`);
-    await slChoose(label);
+    let last = null;
+    for (let n = 1; n <= 3; n++) {
+      await page.keyboard.press('Escape');
+      try { await slRowAt(t).click({ button: 'right', timeout: 10000 }); } catch (e) { last = e; continue; }
+      const m = await slMenu();
+      if (m && !m.includes(label)) throw new Error(`the row's menu had no ${label}: ${JSON.stringify(m)}`);
+      if (!m) { last = new Error(`the row's menu did not open, or closed at once (right-click ${n})`); continue; }
+      try { await slChoose(label, 5000); return n; } catch (e) {
+        if (await slItem(label).count().catch(() => 0)) throw e;
+        last = e;
+      }
+    }
+    throw last;
   };
 
   /* ── the session list, Claude Code's own webview ── */
@@ -6185,6 +6195,11 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       }
       const groups = (await tabs()).filter((g) => g.tabs.some((x) => x.view === PANEL_VIEW));
       check(groups.length === 1, 'the conversations share one editor group, the last opened in front', await tabs());
+      /* A Claude Code page that finishes loading takes the focus, which closes an open row menu of Agent Plus's. */
+      const opening = async () => (await openUnfinished()).filter((x) => [front, ...behind].some((t) => x.startsWith(t.id.slice(-12))));
+      if (!await until(async () => !(await opening()).length && await loaded(front), 30000, 500)) {
+        note(`the pages of these conversations had not finished loading in 30 s: ${JSON.stringify(await opening())}`);
+      }
       /* Each conversation behind is marked unread in turn from its row in Agent Plus's session list. Agent Plus records
          the mark and passes it to this extension (noteSeen), which sets the host's own; the next conversation is marked
          only once the host holds this one's mark. */
@@ -6192,23 +6207,29 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       await showSl();
       /* A row Agent Plus already counts as unread, because it never saw the reply on screen, offers Mark as Read instead,
          so it is marked read first. */
+      const tries = (n) => (n > 1 ? `, at right-click ${n}` : '');
       const markUnread = async (t) => {
-        try { await slPick(t, 'Mark as Unread'); return 'marked'; } catch (e) { if (!/Mark as Read/.test(String((e && e.message) || e))) throw e; }
+        try { return `marked${tries(await slPick(t, 'Mark as Unread'))}`; } catch (e) { if (!/Mark as Read/.test(String((e && e.message) || e))) throw e; }
         await page.keyboard.press('Escape');
         await slPick(t, 'Mark as Read');
         await sleep(500);
-        await slPick(t, 'Mark as Unread');
-        return 'marked, after marking it read';
+        return `marked, after marking it read${tries(await slPick(t, 'Mark as Unread'))}`;
       };
       for (const t of behind) {
         let said;
-        try { said = await markUnread(t); } catch (e) { said = String((e && e.message) || e).split('\n')[0]; }
+        try { said = await markUnread(t); } catch (e) { said = failure(e); }
         const held = await until(async () => { const u = await hostUnread(); return Array.isArray(u) && u.includes(t.id) && u; }, 10000, 300);
         marks.push({ id: t.id.slice(-2), said, held: held || await hostUnread() });
       }
       const marked = await until(async () => { const e = await envelopesNow(behind); return e.every(everywhere) && e; }, 20000, 500);
+      /* Where the mark stopped: the conversations this extension was told were seen or unseen (focus.seen), the host's
+         marks and panels, whether the host is patched, and each tab's label as VS Code has it. */
+      const lostAt = marked ? null : {
+        focus: await call('return typeof globalThis.__cceFocusState === "function" ? globalThis.__cceFocusState() : null;').catch(() => null),
+        patched: await patchState().catch(() => null), labels: (await claudeTabs()).map((x) => x.label) };
+      if (lostAt) { await shot('restored-tabs-marks-missing'); await savePages('restored tabs keep their envelopes, the marks missing'); }
       check(!!marked, 'the conversation behind the one in front, marked unread, shows the envelope on its tab, its row and in the host\'s marks',
-        { now: marked || await envelopesNow(behind), marks });
+        { now: marked || await envelopesNow(behind), marks, ...(lostAt ? { lostAt } : {}) });
 
       /* First, without the setting, what a reload alone keeps, for comparison. */
       await reloadAndWait(front);
