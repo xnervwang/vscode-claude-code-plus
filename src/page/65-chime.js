@@ -42,6 +42,34 @@
     var s = sessionRef && sessionRef[name];
     return !!(s && s.value === true);
   };
+  // A finished turn chimes only when Agent Plus would announce it: the turn counts as the user's (src/relay.js
+  // lastTurnByUser) and did not end with a quiet reply. The page cannot tell who started a turn, so it asks the host, and
+  // chimes when no answer comes within CHIME_ASK_MS, as a turn that cannot be read counts as the user's.
+  var CHIME_ASK_MS = 2000;
+  var turnAsk = null, turnWired = false;
+  var chimeDone = function(){
+    var sid = '';
+    try { sid = typeof sigValue === 'function' ? sigValue('sessionId') : ''; } catch (e) { sid = ''; }
+    if (typeof sid !== 'string' || !/^[0-9a-f-]{36}$/i.test(sid)) { beep('done'); return; }
+    if (!turnWired) {
+      turnWired = true;
+      try {
+        window.addEventListener('message', function(ev){
+          var d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
+          if (!m || m.type !== 'cce_turn' || !turnAsk || typeof m.sessionId !== 'string' || m.sessionId.toLowerCase() !== turnAsk.sid) return;
+          var ask = turnAsk;
+          turnAsk = null;
+          clearTimeout(ask.timer);
+          if (m.byUser !== false && chimeOn()) beep('done');
+        });
+      } catch (e) {}
+    }
+    if (turnAsk) clearTimeout(turnAsk.timer);
+    var ask = { sid: sid.toLowerCase() };
+    ask.timer = setTimeout(function(){ if (turnAsk !== ask) return; turnAsk = null; if (chimeOn()) beep('done'); }, CHIME_ASK_MS);
+    turnAsk = ask;
+    try { acquireVsCodeApi().postMessage({ type: 'cce_turn_ask', sessionId: sid }); } catch (e) {}
+  };
   var wasBusy = false, hadPerm = 0, hadDialog = 0, wasWaiting = false;
   /* No chime here: a conversation switch is not a finished turn or a request for input. */
   var primeIdle = function(){
@@ -109,6 +137,10 @@
     else if (on && waiting && !wasWaiting) beep('question');
     hadPerm = nPerm; hadDialog = nDialog; wasWaiting = waiting;
     var b = sigOn('busy');
-    if (on && wasBusy && !b) beep('done');
+    if (on && wasBusy && !b) {
+      var quiet = false;
+      try { quiet = typeof window.__cceQuietEnd === 'function' && window.__cceQuietEnd(sessionRef) === true; } catch (e) { quiet = false; }
+      if (!quiet) chimeDone();
+    }
     wasBusy = b;
   };

@@ -1857,6 +1857,14 @@ function start(context, log, renamed, handing = false) {
   const lastUser = activity.lastUserReader();
   /* Whether the user started or wrote during a conversation's latest turn, for Agent Plus's notices (src/relay.js). */
   const turnByUser = relay.turnByUserCache();
+  /* A page asks this as a turn ends and plays the chime of a finished turn only for one that counts as the user's
+     (src/page/65-chime.js); a turn that cannot be read counts as the user's. */
+  globalThis.__cceTurnAskHook = (id) => {
+    let byUser = true;
+    try { byUser = turnByUser(transcriptOf(id)) !== false; } catch (_) { byUser = true; }
+    try { if (typeof globalThis.__cceToPanel === 'function') globalThis.__cceToPanel(id, { type: 'cce_turn', sessionId: id, byUser }); } catch (_) { /* the page chimes on its own after a while */ }
+  };
+  context.subscriptions.push({ dispose: () => { delete globalThis.__cceTurnAskHook; } });
   /* Kept while the plan, and the time of the user's last message, stay the same. */
   const questionSeen = new Map();
   const freshQuestionOf = (id) => {

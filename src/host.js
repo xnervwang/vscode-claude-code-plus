@@ -157,6 +157,8 @@ const EDITS = [
       + `globalThis.__cceFiguresKeepHook&&globalThis.__cceFiguresKeepHook(${msg}.sessionId,${msg}.replies)}`
       + `else if(${msg}&&${msg}.type==="cce_figures_ask"&&typeof ${msg}.sessionId==="string"){`
       + `globalThis.__cceFiguresAskHook&&globalThis.__cceFiguresAskHook(${msg}.sessionId)}`
+      + `else if(${msg}&&${msg}.type==="cce_turn_ask"&&typeof ${msg}.sessionId==="string"){`
+      + `globalThis.__cceTurnAskHook&&globalThis.__cceTurnAskHook(${msg}.sessionId)}`
       + `else if(${msg}&&${msg}.type==="cce_map_stop"&&typeof ${msg}.sessionId==="string"){globalThis.__cceMapStopHook&&globalThis.__cceMapStopHook(`
       + `${msg}.sessionId,{kind:${msg}.kind==="worker"||${msg}.kind==="background"?${msg}.kind:"",id:typeof ${msg}.id==="string"?${msg}.id.slice(0,64):"",`
       + `pid:Number.isSafeInteger(${msg}.pid)?${msg}.pid:0})}`

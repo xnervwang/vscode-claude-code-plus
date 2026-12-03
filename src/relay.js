@@ -1017,8 +1017,10 @@ function lastUserCache() {
 }
 
 /*
- * Whether the user started the latest turn in transcript `file` or wrote during it. Agent Plus's lastTurnByUser keeps
- * the reply of a turn the user had no part in unread but does not announce it.
+ * Whether the latest turn in transcript `file` counts as the user's: the user started it or wrote during it, or the
+ * result of the conversation's own background work started it (workResult), since that turn carries on what the
+ * conversation was asked to do. Agent Plus's lastTurnByUser keeps the reply of a turn that does not count unread but
+ * does not announce it, and the page plays no chime for it (src/page/65-chime.js).
  *
  * The user also takes part in a turn by answering a question card in it; approving a permission prompt does not count.
  *
@@ -1049,6 +1051,28 @@ function lastTurnByUser(file) {
    as the user's message too. Approving a permission prompt writes no row of the user's. */
 const answered = (r) => { const u = r.toolUseResult; return !!u && typeof u === 'object' && !!u.answers && typeof u.answers === 'object' && Object.keys(u.answers).length > 0; };
 
+/*
+ * Whether `r`, the row that started a turn with text `text`, is the result of the conversation's own background work:
+ * Claude Code's task notification of a background command, a Monitor event or a subagent (origin.kind
+ * "task-notification" with no subkind and no source; a build that marks no origin starts the text with
+ * <task-notification>), or this extension's notice that a `claude --bg` session, a detached command or the work of
+ * another process of the conversation ended (src/bgends.js, src/detachedends.js, src/stoppedwork.js). Claude Code also
+ * marks a timer, a message through the session's inbox, another session's message, an outside event and a periodic
+ * check-in as task notifications, each with a subkind or a source, and those are not results.
+ */
+const WORK_ENDS = [
+  /^[\w .-]{1,40} notice, not a message from the user: news of (?:a `claude --bg` session|`claude --bg` sessions) this conversation started\./,
+  /^[\w .-]{1,40} notice, not a message from the user: (?:a command|commands) this conversation left running detached (?:is|are) no longer running\./,
+  /^[\w .-]{1,40} notice, not a message from the user: another process was also running this conversation and has been stopped\./,
+];
+function workResult(r, text) {
+  const o = r.origin;
+  if (o && typeof o.kind === 'string') {
+    if (o.kind === 'task-notification' && o.subkind === undefined && o.source === undefined) return true;
+  } else if (text.startsWith('<task-notification')) return true;
+  return WORK_ENDS.some((re) => re.test(text));
+}
+
 /* lastTurnByUser over `lines`, the end of a transcript. `by` is null when the lines hold neither an earlier turn's
    closing reply nor a message of the user's, so the turn may have started before them; `seen` is true when they hold
    any message of the turn. */
@@ -1078,6 +1102,7 @@ function turnByUserIn(lines) {
     } else continue;
     if (!text || text.startsWith('[Request interrupted') || HOOK_TEXT.test(text)) continue;
     seen = true;
+    if (r.type === 'user' && workResult(r, text)) return { by: true, seen };
     if (notTypedText(text)) continue;
     const kind = origin && typeof origin.kind === 'string' ? origin.kind : typeof r.turnOrigin === 'string' ? r.turnOrigin : '';
     if (kind ? kind === 'human' : !meta) return { by: true, seen };

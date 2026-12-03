@@ -2306,6 +2306,18 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         return reply && { from: Date.parse(recs[at].timestamp), at: Date.parse(reply.timestamp), origin: recs[at].origin && recs[at].origin.kind };
       };
       const told = await until(noticeReply, 15000, 500);
+      /* That turn carries on the work the conversation was given, so it counts as the user's (src/relay.js
+         lastTurnByUser): no window tells Agent Plus lastTurnByUser false for it, and Agent Plus may announce its reply. */
+      const attentionItems = (id) => {
+        const dir = path.join(profile.home, '.agent-work-plan', 'attention');
+        let names = [];
+        try { names = fs.readdirSync(dir).filter((n) => n.endsWith('.json')); } catch (_) { return []; }
+        return names.map((n) => { try { return (JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8')).items || []).find((x) => x.sessionId === id); } catch (_) { return null; } })
+          .filter(Boolean);
+      };
+      const byUser = told && await until(() => { const it = attentionItems(tab0.id); return it.length && it.every((x) => x.lastTurnByUser !== false) && it; }, 15000, 500);
+      check(!!byUser, 'the turn Claude Code\'s notice that the command ended started counts as the user\'s: Agent Plus is not told lastTurnByUser false for it',
+        { told, items: attentionItems(tab0.id) });
       const tookMs = (ms) => {
         const s = Math.round(ms / 1000); if (s < 60) return `${s}s`;
         const mi = Math.floor(s / 60); return mi < 60 ? `${mi}m${s % 60 ? `${s % 60}s` : ''}` : `${Math.floor(mi / 60)}h${mi % 60}m`;

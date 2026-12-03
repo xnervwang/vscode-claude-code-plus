@@ -5097,6 +5097,55 @@ console.log('\nthe chimes, against the browser\'s autoplay rule');
   }
 }
 
+/* The chime of a finished turn follows Agent Plus's notice: the page asks the host whether the turn counts as the user's
+   (src/relay.js lastTurnByUser) and chimes only when it does, or when no answer comes; a quiet reply asks nothing and
+   plays nothing. */
+{
+  const script = `
+    const vm = require('vm'), fs = require('fs');
+    const fragment = fs.readFileSync(${JSON.stringify(path.join(__dirname, '..', 'src', 'page', '03-kit.js'))}, 'utf8') + '\\n'
+      + fs.readFileSync(${JSON.stringify(path.join(__dirname, '..', 'src', 'page', '65-chime.js'))}, 'utf8');
+    const SID = 'abcdabcd-0000-4000-8000-000000000001';
+    const run = async (answer, quiet) => {
+      const made = [], posts = [], listeners = [];
+      function Spy() {
+        const me = { state: 'running', currentTime: 0, destination: {}, started: 0 };
+        const param = () => ({ setValueAtTime() {}, exponentialRampToValueAtTime() {} });
+        me.createOscillator = () => ({ frequency: param(), connect() {}, start() { me.started++; }, stop() {} });
+        me.createGain = () => ({ gain: param(), connect() {} });
+        me.resume = () => Promise.resolve();
+        made.push(me);
+        return me;
+      }
+      const win = { AudioContext: Spy, localStorage: { getItem: () => null, setItem() {} },
+        addEventListener: (t, f) => { if (t === 'message') listeners.push(f); }, __cceQuietEnd: () => quiet };
+      const env = { AudioContext: Spy, window: win, Promise, setTimeout, clearTimeout, MUTE: null,
+        document: { addEventListener() {} }, isOff: () => false, sessionRef: { busy: { value: false } }, sigValue: (n) => (n === 'sessionId' ? SID : undefined),
+        acquireVsCodeApi: () => ({ postMessage: (m) => posts.push(m) }) };
+      vm.createContext(env);
+      vm.runInContext(fragment, env);
+      env.sessionRef.busy.value = true; vm.runInContext('watchIdle()', env);
+      env.sessionRef.busy.value = false; vm.runInContext('watchIdle()', env);
+      const asked = posts.filter((m) => m.type === 'cce_turn_ask').map((m) => m.sessionId);
+      if (answer !== undefined) listeners.forEach((f) => f({ data: { type: 'from-extension', message: { type: 'cce_turn', sessionId: SID.toUpperCase(), byUser: answer } } }));
+      await new Promise((r) => setTimeout(r, answer === undefined ? 2600 : 400));
+      return { asked, started: made.reduce((n, c) => n + c.started, 0) };
+    };
+    (async () => process.stdout.write(JSON.stringify({ user: await run(true, false), notUser: await run(false, false),
+      silent: await run(undefined, false), quiet: await run(true, true) })))().catch((e) => process.stdout.write(JSON.stringify({ error: String(e && e.stack || e) })));
+  `;
+  let r;
+  try { r = JSON.parse(cp.execFileSync(process.execPath, ['-e', script], { encoding: 'utf8' })); } catch (e) { r = { error: e.message }; }
+  if (r.error) bad('the chime run with the host\'s answer threw: ' + r.error);
+  else {
+    const one = (x) => JSON.stringify(x.asked) === JSON.stringify(['abcdabcd-0000-4000-8000-000000000001']);
+    const what = 'a finished turn asks the host about its conversation and chimes when the turn counts as the user\'s, not when it does not, and when no answer comes; '
+      + 'a turn that ended with a quiet reply asks nothing and stays silent';
+    if (one(r.user) && r.user.started > 0 && one(r.notUser) && r.notUser.started === 0 && one(r.silent) && r.silent.started > 0 && !r.quiet.asked.length && r.quiet.started === 0) ok(what);
+    else bad(`${what}: ${JSON.stringify(r)}`);
+  }
+}
+
 /* ── 16. one list of states, in three places ──
    The view draws a state, the plugin's scripts write and read it, and the skill tells the model what each one means.
    The three cannot import from each other - JavaScript, Python and prose - so this is what holds them together. A state
@@ -17749,6 +17798,7 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
         'a background task': [...before, task(), reply('The build passed.')],
         'another session': [...before, peer(), reply('Noted.')],
         'a notice of this extension typed in': [...before, typed('Claude Code Plus notice, not a message from the user: a command this conversation left running detached is no longer running.'), reply('Noted.')],
+        'another notice of this extension typed in': [...before, typed('Claude Code Plus notice, not a message from the user: a test of a turn this extension starts. Nothing is needed.'), reply('Noted.')],
         'a timer, then the user while it ran': [...before, timer(), tool(), queued('Also check the logs.', 'human'), result(), reply('Checked both.')],
         'a timer, then a background task while it ran': [...before, timer(), tool(), queued('<task-notification>done</task-notification>', 'task-notification'), result(), reply('Both done.')],
         'the user, continued by a Stop hook': [...before, typed('Fix it.'), reply('Fixed.'), hook(), reply('Plan updated.')],
@@ -17766,6 +17816,15 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
         'another session\'s message as text': [...before, typed('<cross-session-message from="uds:/x">hi</cross-session-message>'), reply('Noted.')],
         'a supervisor notice': [...before, typed('Supervisor notice from Claude Code Plus: "Lexer" is waiting for you.'), reply('Noted.')],
         'a handoff': [...before, typed('Handoff from "Lexer": done.'), reply('Noted.')],
+        'a background task, as an older build writes it': [...before, row('<task-notification>\n<status>completed</status>\n</task-notification>'), reply('The build passed.')],
+        'a timer, as a task notification': [...before, row('Run the nightly check.', { origin: { kind: 'task-notification', subkind: 'scheduled-trigger' }, turnOrigin: 'task_notification' }), reply('Checked.')],
+        'a message through the session\'s inbox': [...before, row('Another session: hi', { origin: { kind: 'task-notification', subkind: 'session-inbox' }, turnOrigin: 'task_notification' }), reply('Noted.')],
+        'another session, as a task notification': [...before, row('hi', { origin: { kind: 'task-notification', subkind: 'peer-send-message' }, turnOrigin: 'task_notification' }), reply('Noted.')],
+        'an outside event': [...before, row('A pull request was opened.', { origin: { kind: 'task-notification', subkind: 'external-event' }, turnOrigin: 'task_notification' }), reply('Noted.')],
+        'a check-in': [...before, row('How is the goal going?', { origin: { kind: 'task-notification', source: 'goal-checkin' }, turnOrigin: 'task_notification' }), reply('On track.')],
+        'this extension\'s notice that a claude --bg session ended': [...before, typed(require('../src/bgends').noticeText([{ job: 'd0c615eb', name: 'Lint', goneAt: 1, state: 'done' }])), reply('Read it.')],
+        'this extension\'s notice that a detached command ended': [...before, typed(require('../src/detachedends').noticeText([{ pid: 42, command: 'npm test', startedAt: 0, goneAt: 1 }])), reply('Read it.')],
+        'this extension\'s notice that another process\'s work stopped': [...before, typed(require('../src/stoppedwork').noticeText([{ pid: 42, goneAt: 1, work: [{ type: 'shell', id: 'b1', command: 'npm test' }] }])), reply('Restarted.')],
         'nothing': [],
       };
       const got = {};
@@ -17775,16 +17834,22 @@ console.log('\nwhat a conversation is doing: its dot, its envelope, and the fiel
         got[k] = relay.lastTurnByUser(f);
       }
       eqWait(got, {
-        'typed': true, 'a supervisor for the user': true, 'a timer': false, 'a background task': false, 'another session': false,
-        'a notice of this extension typed in': false, 'a timer, then the user while it ran': true, 'a timer, then a background task while it ran': false,
+        'typed': true, 'a supervisor for the user': true, 'a timer': false, 'a background task': true, 'another session': false,
+        'a notice of this extension typed in': true, 'another notice of this extension typed in': false, 'a timer, then the user while it ran': true, 'a timer, then a background task while it ran': false,
         'the user, continued by a Stop hook': true, 'a timer, continued by a Stop hook': false, 'an older build: a row Claude Code wrote': false,
         'an older build: a typed row': true, 'only a Stop hook in the part read': true,
         'a timer, then a long tool output': false, 'the user, then a long tool output and another session while it ran': true,
         'a timer, then the user answers its question card': true, 'the user, then a compaction': true, 'a timer, then a compaction': false,
-        'another session\'s message as text': false, 'a supervisor notice': false, 'a handoff': false, 'nothing': true,
+        'another session\'s message as text': false, 'a supervisor notice': false, 'a handoff': false,
+        'a background task, as an older build writes it': true, 'a timer, as a task notification': false, 'a message through the session\'s inbox': false,
+        'another session, as a task notification': false, 'an outside event': false, 'a check-in': false,
+        'this extension\'s notice that a claude --bg session ended': true, 'this extension\'s notice that a detached command ended': true,
+        'this extension\'s notice that another process\'s work stopped': true, 'nothing': true,
       }, 'a turn counts as the user\'s when the user or a supervisor for the user started it, wrote during it or answered a question card in it, '
-        + 'and not when only a timer, a background task, another session, a supervisor notice, a handoff or this extension\'s notice did, '
-        + 'also across a compaction and when the message that started it is megabytes back; a turn with none of them in the part read counts as the user\'s');
+        + 'or when the result of the conversation\'s own background work started it: a background task\'s notification or this extension\'s notice that '
+        + 'a claude --bg session, a detached command or another process\'s work ended; not when only a timer, another session, a message through the inbox, '
+        + 'an outside event, a check-in, a supervisor notice, a handoff or another notice of this extension did, also across a compaction and when the '
+        + 'message that started it is megabytes back; a turn with none of them in the part read counts as the user\'s');
       /* The turns a supervisor's notice of rows closed on their own is read from (relay.turnsSince), and the message
          taken as the current turn's (turnStarter, typedTurn): a turn a timer or another session started is one of its own,
          started by neither the user nor the supervisor before it, and a hook's output belongs to the turn it came in. */
@@ -18729,6 +18794,17 @@ console.log('\neach reply\'s figures, kept for when its conversation is opened a
     same([r.error || '', got], ['', [['keep', 's1', [['u', 1, 2]]], ['ask', 's1']]],
       'in the patched host, a reply\'s figures to keep and a request for a conversation\'s reach their hooks, and malformed ones do not');
   } catch (e) { bad(`the kept figures' messages in the host threw: ${(e && e.stack) || e}`); }
+
+  try {
+    const edit = host.EDITS.find((e) => e.name === 'panel messages');
+    const r = require('../src/edits').applyEdits('function eT($,J){let Q=`Received message from webview: ${bl0(J)}`;$.info(Q)}', [edit]);
+    const got = [];
+    const henv = { bl0: (m) => JSON.stringify(m), __cceTurnAskHook: (s) => got.push(s) };
+    henv.globalThis = henv;
+    vm.createContext(henv);
+    if (!r.error) vm.runInContext(r.out + ';eT({info(){}},{type:"cce_turn_ask",sessionId:"s1"});eT({info(){}},{type:"cce_turn_ask"});', henv);
+    same([r.error || '', got], ['', ['s1']], 'in the patched host, a page\'s question whether a finished turn counts as the user\'s reaches its hook, and one naming no conversation does not');
+  } catch (e) { bad(`the turn question in the host threw: ${(e && e.stack) || e}`); }
 
   // The page's side, with 75-turn-stats.js.
   try {
