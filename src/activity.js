@@ -121,8 +121,8 @@ function freshQuestion(nodes, since) {
  * Text that reaches a conversation as a user message without the user typing it: another session's message and a task
  * notification in builds that mark neither, a handoff from a managed conversation, a supervisor's notice, this
  * extension's notices of work left running (src/bgends.js, src/detachedends.js, src/stoppedwork.js), which can reach a
- * panel as typed text, and a message another conversation sent through Agent Plus, which this extension types in and
- * which its first line names (src/message-line.js). The panel may put blocks about the editor before such a message.
+ * panel as typed text, and a message another conversation sent through Agent Plus, which this extension types in under
+ * a first line naming the sender (src/message-line.js). The panel may put blocks about the editor before such a message.
  */
 const NOT_TYPED = ['<cross-session-message', '<task-notification', 'Handoff from '];
 const PLUGIN_NOTICE = /^[\w .-]{1,40} notice, not a message from the user:/;

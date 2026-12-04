@@ -3019,8 +3019,8 @@ if (section('workers in the agent map, and the dots that follow background work'
   { dot: 'idle', title: 'T', label: '1 task' }, { dot: 'idle', title: 'says idle', label: '2 agents' },
   JSON.stringify(['3 agents', 3, null, 'idle'])],
   'from 2.1.333 the page is given the new look\'s words and the dot Claude Code drew, with Claude Code\'s own finished label and hover; without the page they are Claude Code\'s');
-  /* From 2.1.336 whether the new look shows the button idle is declared first, and the hover text holds a comma inside
-     a template. */
+  /* From 2.1.336 the component declares first whether the new look shows the button idle, and the hover text holds a
+     comma inside a template. */
   const src336 = 'function szn({count:e,dot:t,onOpen:n,failed:o=0,failedEarlier:r=0,words:a}){let i=w()&&t==="idle",s=a?a.label:i?"Agents":OAe(e),'
     + 'l=a?a.tooltip:i?`${e>1?`${OAe(e)}, none working`:"No agents are working"} · ${azn(t)}`:azn(t),c=r>0?`${r} failed earlier · ${l}`:l;'
     + 'return{dot:t,title:c,label:s,idle:i}}';
@@ -3291,7 +3291,7 @@ if (section('the agent map\'s text in full')) {
   const call = (id, input, result) => ({ content: { type: 'tool_use', id, name: 'Bash', input }, toolResult: { value: result === undefined ? undefined : { content: result } } });
   const said = (text) => ({ type: 'assistant', content: [{ content: { type: 'text', text } }] });
   let walks = 0;
-  /* A message whose blocks count the times they are read, so the checks can tell a lookup that walked the messages. */
+  /* A message whose blocks count the times they are read, so the checks can see whether a lookup walked the messages. */
   const counted = (m) => {
     const c = Object.assign({}, m), blocks = c.content;
     delete c.content;
@@ -3364,7 +3364,7 @@ if (section('the agent map\'s text in full')) {
   [REPORT, 'Note above.\n' + REPORT, REPORT, null, null, null, null],
   'a finished subagent\'s card shows the report it handed back in place of the line that sends you to the message, read from the message\'s report '
     + 'or from its text as the panel reads it; the line stays when no message from that agent carries one, and any other text is left alone');
-  /* The line, as the panels that have it word it. */
+  /* The line in the wording of each installed panel that has it. */
   const worded = [];
   for (const dir of extensionsDirs()) {
     let names2 = [];
@@ -3409,7 +3409,6 @@ if (section('the agent map\'s text in full')) {
   same([shownLong, once, leftLong, env.labels.length], [['Check how cstring attributes are stored and fetched from a heap tuple'], 1, 0, 0],
     'hovering a tool call cut short shows its whole text once, leaving it takes the label down, and one that fits shows none');
 
-  /* The edits, on stand-ins. */
   const { applyEdits } = require('../src/edits');
   const pick = (name) => webview.EDITS.filter((e) => e.name === name);
   const run = (code, call, win, extra) => vm.runInNewContext(`${code};${call}`, Object.assign({ window: win }, extra || {}));
@@ -13351,7 +13350,7 @@ if (section('the Supervisor panel')) {
             out.postedLast = posted.slice(2);
             out.left = kept();
             /* A panel with no message input yet, as a tab still loading after its window reloaded, is handed the
-               message again until it has one, and for no longer than a resume's message waits. */
+               message again until it has one, for at most the wait a resume's message gets. */
             const handed = deps.deliver;
             let tries = 0, inputAfter = 3;
             deps.deliver = async (id, text) => { tries++; return tries < inputAfter
@@ -20177,9 +20176,10 @@ if (section('a message from another conversation drawn as a message of its own')
 }
 
 /* ── messages between conversations through Agent Plus ──
-   Agent Plus's docs/protocol.md, "Messages between conversations": src/conversation-messages.js gives the source its
-   SendMessage address, the sentence for it and the check that a conversation ran message.py send itself, and decides
-   whether a message another conversation sent goes in as input or waits in the input box. src/activity.js and
+   Agent Plus's docs/protocol.md, "Messages between conversations": src/conversation-messages.js works out a
+   conversation's SendMessage address and the sentence that tells a sender to use it, checks that a conversation itself
+   ran message.py send, and decides whether a message another conversation sent goes in as input or waits in the input
+   box. src/activity.js and
    src/relay.js leave such a message out of the user's own words, and src/page/98-peer-messages.js draws it. */
 if (section('messages between conversations through Agent Plus')) {
   const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
@@ -20270,7 +20270,7 @@ if (section('messages between conversations through Agent Plus')) {
       [{ layer: 'project', value: 'hold', noBypass: true }, { layer: 'user', value: 'accept', noBypass: false }]],
       'it reads the managed settings, the project\'s two files and the user\'s settings; a missing file or one that is not JSON sets nothing');
 
-    /* The user's own words leave out a message from another conversation. */
+    /* A message from another conversation does not count as the user's own words. */
     const activity = require('../src/activity'), relay = require('../src/relay');
     const first = line.firstLine({ title: 'Nightly export', sourceId: 'codex', sessionId: '0199a1b2-c3d4' });
     same([activity.notTypedText(first + '\nRebase please.'), activity.notTypedText('<ide_opened_file>a.js</ide_opened_file>' + first + '\nRebase.'),
@@ -20424,8 +20424,8 @@ if (section('messages between conversations through Agent Plus')) {
       const plain = C.createClaudeSource(base);
       const msg = line.compose({ title: 'Codex review', sourceId: 'codex', sessionId: '0199a1b2-c3d4', text: 'Please rebase.' });
       let n = 0;
-      /* One delivery: 'ready' carries the mode the page shows (null for a page that reports none); 'final' is what the
-         page answers to the go, by whether it was told to leave the text in the input. */
+      /* One delivery: 'ready' carries the mode the page shows (null for a page that reports none); 'final' is the page's
+         answer to the go, which depends on whether the go told it to leave the text in the input. */
       const run = async (text, mode, final) => {
         const before = handed.length, p = c.source.deliverAnswer(SID, text, { deliveryId: 'd' + (++n) });
         await null; await null;

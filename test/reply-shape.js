@@ -120,8 +120,8 @@ function replyChildren(src) {
       // From 2.1.334, for a reply stopped by a usage limit in the new look: a warning sign, and a line about the limit.
       const stop = /^([\w$]+)&&([\w$]+)\?[\w$]+\(([\w$]+)\.(?:WarningSign|LimitLine),\{/.exec(code);
       if (stop && stop[1] === stop[3] && code.endsWith(':null') && newLookLocal(stop[2])) return { kind: 'limit stop', code };
-      // From 2.1.336, in the new look: the Details and Request ID lines a reply the safeguards stopped ends with, taken
-      // out of its text and drawn after its blocks.
+      // From 2.1.336, in the new look: when the safeguards stop a reply, the Details and Request ID lines it ends with
+      // are taken out of its text and drawn after its blocks.
       const lines = /^([\w$]+)&&([\w$]+)\?[\w$]+\(([\w$]+),\{lines:([\w$]+)\}\):null$/.exec(code);
       if (lines && lines[1] === lines[3] && lines[2] === lines[4] && newLookLocal(lines[2])
         && new RegExp('[,;{(\\s]' + esc(lines[2]) + '=[^,;]*\\.supportLinesOf\\(').test(before)) return { kind: 'support lines', code };

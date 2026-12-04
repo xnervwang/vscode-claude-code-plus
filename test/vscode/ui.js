@@ -1581,7 +1581,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         fs.mkdirSync(path.dirname(settingsFile), { recursive: true });
         fs.writeFileSync(settingsFile, JSON.stringify(d, null, 2));
       };
-      /* The permission mode the panel shows for its conversation, which the page reports with its ready; `to` sets it. */
+      /* Reads the permission mode the panel shows for its conversation, which the page reports when it says it is ready,
+         and sets it to `to` when given; gives the mode it had. */
       const panelMode = (to) => conv.evaluate((m) => {
         const send = document.querySelector('button[type="submit"][data-permission-mode]');
         const k = send && Object.keys(send).find((x) => x.startsWith('__reactFiber$'));
@@ -1631,7 +1632,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           'the turns they started are not the user\'s, and the time of the user\'s last message stays where it was',
           { byUser: relay.lastTurnByUser(file), userAt: [userBefore, relay.lastUserAt(file)], attention: [attentionBefore, userAt()] });
 
-        /* Held: the conversation bypasses permission prompts, then its settings hold such messages; refused: they refuse them. */
+        /* Hands a message over in a case where it should wait in the input box: below, a conversation that bypasses
+           permission prompts, then settings that say hold. A refusal is checked after them. */
         const held = async (label, setUp, undo) => {
           await setUp();
           const body = `${label}: check the cache size as well.`;
@@ -1719,7 +1721,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const sent = await H.send(page, h, a, b, 'The cache size is fine now.');
         const got = await until(async () => { const r = await H.lastReceived(page, h, b); return r && r.text.includes('The cache size is fine now.') ? r : null; }, 60000, 1000);
         const left = await H.draft(page, h, b);
-        /* A conversation opened as a new one, as the runner opens them, takes a message through Agent Plus too. */
+        /* The runner opens its conversations as new ones, and such a conversation takes a message through Agent Plus too. */
         const bid = b.slice(H.SOURCE.length + 1);
         const held = await call('return typeof globalThis.__cceAnswer === "function" && globalThis.__cceAnswer(arg) === true;', bid).catch((e) => String(e));
         const viaCore = await handTo({ id: bid }, line.compose({ title: 'Codex review', sourceId: 'codex', sessionId: '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61', text: 'Through Agent Plus to a new conversation.' }));
@@ -2439,9 +2441,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     });
 
     /* Text the map cuts short (src/page/83-map-text.js): a command in the background whose description is longer than
-       its row, and a subagent whose one tool call is described at length and which hands its report back. A row cut
-       short shows its whole text on hover and a row that fits shows none; a card's title wraps whole; a shell task's
-       card shows its command; the finished subagent's card shows its report. */
+       its row, and a subagent that makes one tool call with a long description and then hands its report back. A row
+       cut short shows its whole text on hover and a row that fits shows none; a card's title wraps onto as many lines as
+       it needs; a shell task's card shows its command; the finished subagent's card shows its report. */
     await step('the agent map\'s text in full', async () => {
       if (!conv) throw new Error('the conversation did not open');
       const sessions = path.join(profile.home, '.claude', 'sessions');
@@ -2478,8 +2480,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         for (let f = k ? row[k] : null, i = 0; f && i < 8 && given === null; f = f.return, i++) if (f.memoizedProps && f.memoizedProps.task) given = String(f.memoizedProps.task.description || '');
         return { text: title.textContent.trim(), cut: [...title.children].some((c) => c.scrollWidth > c.clientWidth), given };
       }, needle);
-      /* The card open over the map: its title, whether that wraps or runs past its box, the command block, its text and
-         its tool calls. */
+      /* What the card open over the map shows: its title and whether that wraps or runs past its box, the command block
+         and its text, and its tool calls. */
       const cardNow = () => conv.evaluate(() => {
         const d = [...document.querySelectorAll('[role="dialog"]')].filter((x) => x.getClientRects().length && x.querySelector('[class*="cardTitle_"]')).pop();
         if (!d) return null;

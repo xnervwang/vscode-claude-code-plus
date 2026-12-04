@@ -55,15 +55,15 @@ const HELD_LEFT_ON = '__cceHeldAnnounced';
    pick is written to the settings file. */
 const MODEL_HERE = '(()=>{try{return typeof globalThis.__cceModelHere==="function"&&globalThis.__cceModelHere()===!0}catch(e){return!1}})()';
 
-/* The sidebar branch of Claude Code's open command with the second ask (the edit "a sidebar open that the new sidebar
-   missed is asked again"); `leave` is what the build runs ahead of focusing the sidebar, kept as it is. */
+/* The sidebar branch of Claude Code's open command, with the second ask the edit "a sidebar open that the new sidebar
+   missed is asked again" adds. Whatever the build runs before it focuses the sidebar comes in as `leave`, unchanged. */
 const askedAgain = (r, pend, c, sid, prompt, leave, api, cmd, err) => `if(${r}.target==="sidebar"){let ${pend}=${c}.activateInSidebar(${sid},${prompt});${c}.cceSidebarAsk=${pend};`
   + `try{${leave}await ${api}.commands.executeCommand(${cmd})}catch(${err}){throw ${c}.clearPendingSidebarActivation(${pend}),${err}}`
   + `if(${sid})setTimeout(()=>{try{if(${c}.cceSidebarAsk===${pend}&&${c}.sidebarComms&&${c}.sidebarChatShows?.()!==${sid})${c}.activateInSidebar(${sid},${prompt})}catch(cceE){}},4000);`
   + 'return}';
 
-/* The loop that sends the open conversations' states to every panel, with this extension handed them first (the edit
-   "session states reach this extension"); `ids` is the build's last argument, worked out for each panel in the loop. */
+/* The loop of the edit "session states reach this extension", which hands this extension the open conversations'
+   states before it sends them to every panel. Its last argument, `ids`, depends on the panel and is left inside it. */
 const statesReach = (c, args, side, ids) => 'let cceF=globalThis.__cceWithBackground,cceBg=(cceA)=>{try{if(typeof cceF==="function")'
   + 'cceA[0]=cceF(cceA[0])}catch(cceE){}return cceA},cceArgs=null;'
   + `{let ${c};try{cceArgs=cceBg([${args}])}catch(cceE){}}`
@@ -249,8 +249,8 @@ const EDITS = [
    * sidebar shows another conversation a few seconds later, the conversation is sent to it once more, unless another
    * open to the sidebar came after it, such as a new conversation there.
    *
-   * From 2.1.336 the sidebar may first hold a stand-in page, shown when it opens unasked at the first start; the open
-   * replaces it with the chat page before focusing the sidebar, so that page too is created by the request.
+   * From 2.1.336, when the sidebar opens by itself at the first start it shows a stand-in page; the open replaces that
+   * page with the chat page before focusing the sidebar, so the chat page is then created by the request too.
    */
   {
     name: 'a sidebar open that the new sidebar missed is asked again',
@@ -328,8 +328,8 @@ const EDITS = [
    *
    * From 2.1.336 the last argument, the conversations open in the sidebar, depends on the panel as well: a panel other
    * than the sidebar and the session list also hears of the conversations a tab left running when it switched to
-   * another, unless it runs them itself. It stays inside the loop, worked out for each panel, and this extension is not
-   * handed it.
+   * another, unless it runs them itself. That argument therefore stays inside the loop, worked out for each panel, and
+   * this extension is not handed it.
    */
   {
     name: 'session states reach this extension',

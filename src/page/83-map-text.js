@@ -13,7 +13,7 @@
    * is all the panel is told. The call itself carries the whole description and the command. The panel keeps the id of
    * that call on the task (toolUseId) when it saw the task start; otherwise the call's result names the task's id.
    *
-   * A call found is kept for good, since a call's input does not change once the tool runs. A miss is kept only until
+   * Once found, a call is kept for good, since its input does not change once the tool runs. A miss is kept only until
    * the messages change, so a lookup the map's render repeats does not walk the conversation again.
    */
   var FULL_TASK_ID = /^[\w-]{1,64}$/;
@@ -86,9 +86,9 @@
   };
 
   /*
-   * The command a background task runs, in its card in the agent map, between the line saying how it stands and its
-   * output: without output yet, nothing else in the card says what it does. Built with the panel's element function `h`
-   * in the panel's own render; null when the call that started the task gave no command.
+   * The command a background task runs, in its card in the agent map, between its status line and its output: without
+   * output yet, nothing else in the card says what it does. Built with the panel's element function `h` in the panel's
+   * own render; null when the starting call gave no command.
    */
   window.__cceTaskCommand = function(h, task){
     try {
@@ -105,9 +105,9 @@
 
   /*
    * A subagent's report, in its card. A subagent that hands its report back with SubagentHandback has it delivered as
-   * a message from it; the card, in the old look, says only that it was, and to read it there. That message is among the
-   * conversation's messages, from the agent's task, and carries the report as the agent wrote it. The new look shows the
-   * report itself where it can, and this is not reached then.
+   * a message from it. In the old look the card then says only that the report went out as a message, to be read there.
+   * That message is among the conversation's messages, from the agent's task, and carries the report as the agent wrote
+   * it. The new look shows the report itself where it can, and this is not reached then.
    */
   var HANDED_LINE = /^This agent's report was delivered to you as a message from "[\w-]{1,100}" \(its [^()\n]{1,80} call\)[^\n]*Read it there; it is not repeated here\.$/;
   var HANDED_FRAME = /^\[Subagent hand-back\]/;
@@ -127,7 +127,7 @@
     for (var i = 0; i < bs.length; i++) { var c = bs[i] && bs[i].content; if (c && c.type === 'text' && typeof c.text === 'string') out.push(c.text); }
     return out.join('\n');
   };
-  /* The report the newest hand-back of task `id` in `msgs` carries, or ''. */
+  /* The report carried by the newest hand-back of task `id` in `msgs`, or ''. */
   var handedReportOf = function(msgs, id){
     for (var i = msgs.length - 1; i >= 0; i--) {
       var m = msgs[i], o = m && m.origin;

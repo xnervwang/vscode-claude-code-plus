@@ -321,9 +321,9 @@ function createClaudeSource(deps) {
     }
     return r;
   };
-  /* A message from another conversation on Agent Plus's channel (src/conversation-messages.js): refused here when the
-     conversation's settings refuse such messages, and otherwise handed to a panel that says it is ready, which then
-     sends it or leaves it in the input box as onReady decides from the mode it reports. */
+  /* A message from another conversation on Agent Plus's channel (src/conversation-messages.js) is refused here when the
+     conversation's settings refuse such messages. Otherwise the panel is handed it and, once ready, reports the
+     permission mode it shows; onReady then decides whether the panel sends the message or leaves it in the input box. */
   const ruleFor = (sessionId, text) => {
     if (!messages) return null;
     let is = false;

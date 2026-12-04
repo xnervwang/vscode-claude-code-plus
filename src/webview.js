@@ -374,8 +374,8 @@ function pageFragments() {
 const TITLE_MARKS = String.raw`(?:\u{1F451}|\u{1F6CE}|\u{1F4E9}|\u2709)[\uFE0E\uFE0F]?`;
 
 /* src/message-line.js, which Agent Plus's sync copies here unchanged, run inside the page with a module object of its
-   own: the page tells a message another conversation sent through Agent Plus by the same rules as everything else
-   (98-peer-messages.js). */
+   own, so that the page (98-peer-messages.js) reads the first line of a message sent through Agent Plus with the code
+   the extension host uses. */
 const messageLineCode = () => fs.readFileSync(path.join(__dirname, 'message-line.js'), 'utf8').replace(/\s+$/, '');
 
 function configBlock() {
@@ -739,9 +739,9 @@ const EDITS = [
        whole expression is what the page amends. In the new look `words` are a label of Claude Code's own counting the
        commands in the background, so the page gets them too, and does not count those commands again; and while no
        agent runs, `count` is every agent of the map, so the page also gets the button's dot as Claude Code drew it.
-       From 2.1.336 a declaration of whether the new look shows the button idle comes first, and the label and the hover
-       text follow it; the hover text can hold a comma in a template, so it ends where the count of agents that failed
-       earlier begins. It is worked out from the dot the page gave, so the button the page marks as running is not
+       From 2.1.336 the component first declares whether the new look shows the button idle, then the label and the hover
+       text; the hover text can hold a comma in a template, so it ends where the count of agents that failed earlier
+       begins. The idle test is worked out from the dot the page gave, so the button the page marks as running is not
        labelled idle. The older shape does not take a first declaration of that kind, so that the label is never read
        from it. */
     name: 'agent button label and dot',
@@ -778,7 +778,7 @@ const EDITS = [
       + `||${task}.description||${kind}(${task}.taskType)}`,
   },
   {
-    /* A background task's card, between the line saying how it stands and its output: the command the task runs, which
+    /* A background task's card, between its status line and its output: the command the task runs, which
        the page builds with the panel's element function from the call that started it (83-map-text.js), or null. */
     name: 'background task command in its card',
     re: /,([\w$]+)&&([\w$]+)\.taskType==="local_bash"&&([\w$]+)\(([\w$]+),\{session:([\w$]+),taskId:\2\.taskId,/g,
@@ -786,7 +786,7 @@ const EDITS = [
   },
   {
     /* A subagent's card, once it has finished. From 2.1.333 a subagent can hand its report back as a message, and the
-       card's text then says so and to read it there; the page replaces that line with the report the message carries
+       card's text then only points to that message; the page puts the report the message carries in place of that line
        (83-map-text.js). Claude Code's new look shows the report itself from 2.1.334, before this is reached. Through
        2.1.332 there is no such message, and the card's text is left as it is. */
     name: 'a subagent\'s handed-back report in its card',
