@@ -102,9 +102,8 @@
   };
 
   /*
-   * A subagent that hands its report back with SubagentHandback sends it to the conversation as a message. In the old
-   * look the card then says only that the report went out as a message, to be read there. Where the new look shows the
-   * report itself, this is not reached.
+   * A subagent that hands its report back with SubagentHandback sends it to the conversation as a message. Where the new
+   * look shows the report itself, this is not reached.
    */
   var HANDED_LINE = /^This agent's report was delivered to you as a message from "[\w-]{1,100}" \(its [^()\n]{1,80} call\)[^\n]*Read it there; it is not repeated here\.$/;
   var HANDED_FRAME = /^\[Subagent hand-back\]/;
@@ -194,7 +193,8 @@
     try { clamp = String(getComputedStyle(el).webkitLineClamp || 'none'); } catch (e) {}
     return clamp !== 'none' && clamp !== '' && el.scrollHeight > el.clientHeight;
   };
-  /* The text of the first element in `box`, itself and two levels down, that runs past its box; '' when none does. */
+  /* Finds the first element in `box`, itself or up to two levels down, whose text runs past its box, and gives that
+     text, or '' when none does. */
   var cutTextIn = function(box){
     var els = [box], kids = box.children || [];
     for (var k = 0; k < kids.length && els.length < 24; k++) {

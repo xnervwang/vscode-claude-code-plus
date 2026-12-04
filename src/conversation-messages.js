@@ -73,9 +73,6 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /* `message.py send --to <to>`, the key bare or in quotes, as the messages skill writes it. */
 const sendTo = (to) => new RegExp(`message\\.py["']?\\s+send\\s+--to\\s+(["']?)${escapeRe(to)}\\1(?=$|[\\s;&|<>)])`);
 
-/*
- * Whether the end of a transcript, `lines`, holds the call that made a send request.
- */
 function callMade(lines, { to, text, at }) {
   if (typeof to !== 'string' || !to.trim() || typeof text !== 'string' || !text || !Number.isFinite(at)) return false;
   const want = sendTo(to.trim());

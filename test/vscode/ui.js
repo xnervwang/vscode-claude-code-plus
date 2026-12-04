@@ -2439,9 +2439,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     });
 
     /* Text the map cuts short (src/page/83-map-text.js): a command in the background whose description is longer than
-       its row, and a subagent that makes one tool call with a long description and then hands its report back. A row
-       cut short shows its whole text on hover and a row that fits shows none; a card's title wraps onto as many lines as
-       it needs. */
+       its row. A row cut short shows its whole text on hover and a row that fits shows none; a card's title wraps onto as
+       many lines as it needs. */
     await step('the agent map\'s text in full', async () => {
       if (!conv) throw new Error('the conversation did not open');
       const sessions = path.join(profile.home, '.claude', 'sessions');
