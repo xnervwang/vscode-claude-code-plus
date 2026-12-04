@@ -776,6 +776,11 @@ function checkReplyCost(out, label) {
   const writes = out.match(/if\(([\w$]+)\.total_cost_usd!==void 0\)\{[^{}]*?this\.usageData\.value=\{totalTokens:[\w$]+\.totalTokens,totalCost:\1\.total_cost_usd,/g) || [];
   if (writes.length === 1) ok(`${label}: each result leaves its cost where the reply line reads it`);
   else bad(`${label}: ${writes.length} places write a result's cost to usageData.totalCost (expected 1); the reply line would show no cost`);
+  /* The usage of each assistant message rewrites usageData too, and a tool row's line is taken between two results. */
+  const updates = out.match(/this\.usageData\.value=\{totalTokens:[\w$]+,(totalCost:[\w$]+\.totalCost,)?contextWindow:([\w$]+)\.contextWindow,/g) || [];
+  const keep = updates.filter((u) => /totalCost:/.test(u));
+  if (updates.length === 1 && keep.length === 1) ok(`${label}: a usage update between two results keeps the cost the last result wrote`);
+  else bad(`${label}: ${updates.length} usage updates, ${keep.length} of them keeping the cost (expected 1 and 1); a tool row in the middle of a turn would show no cost`);
 }
 
 /* The panel's notices with a View button, shown only while the conversation is off screen, are all notices of a wait,

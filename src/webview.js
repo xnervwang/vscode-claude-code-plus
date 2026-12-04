@@ -671,6 +671,25 @@ const EDITS = [
     ],
   },
   {
+    /* Each assistant message's usage replaces usageData with its own token count. 2.1.335 leaves the cost out of that
+       copy as well, so between two results the cost is gone and a tool row that stops being the newest then keeps a
+       line with no cost. This keeps the cost the last result wrote. */
+    name: 'reply cost through a usage update',
+    shapes: [
+      {
+        note: '2.1.335 and later: the cost is kept',
+        re: /this\.usageData\.value=\{totalTokens:([\w$]+),contextWindow:([\w$]+)\.contextWindow,maxOutputTokens:\2\.maxOutputTokens\}/g,
+        to: (m, tokens, was) => `this.usageData.value={totalTokens:${tokens},totalCost:${was}.totalCost,contextWindow:${was}.contextWindow,`
+          + `maxOutputTokens:${was}.maxOutputTokens}`,
+      },
+      {
+        note: 'through 2.1.334: the panel keeps the cost itself',
+        re: /this\.usageData\.value=\{totalTokens:[\w$]+,totalCost:([\w$]+)\.totalCost,contextWindow:\1\.contextWindow,/g,
+        to: (m) => m,
+      },
+    ],
+  },
+  {
     /* With the button open for schedules alone, its label would read "0 agents". The label is built from the count in
        one place, so the page gets to amend the finished text - the only field that needs to know about both kinds.
        Its dot follows the agents alone, so a conversation whose only work running is a command, a worker or a
