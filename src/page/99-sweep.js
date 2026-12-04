@@ -86,6 +86,7 @@
     var seed = bubbles[0] || document.querySelector(ASSIST) || document.querySelector(SEND);
     var found = seed ? findSession(seed) : null;
     if (found && found !== sessionRef) useSession(found);
+    try { answersFollow(); } catch (e) {}
     viewFilterOff();
     try { imgFollowSwitch(); } catch (e) {}
     try { wireStewardLinks(); wireConversationLinks(); mentionsFollow(); askConversations(); } catch (e) {}

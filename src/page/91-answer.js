@@ -313,13 +313,21 @@
      (src/relay.js) is sent its text at once. So the page says, through the answers' own reply, when it listens for its
      conversation: as it starts listening, and when it finds which conversation it shows. */
   var ANSWERS_READY = 'cce-answers-ready';
-  var answersOn = false;
+  var answersOn = false, answersSaidFor = '';
   var sayAnswersReady = function(){
     var sid = sigValue('sessionId');
     if (!answersOn || typeof sid !== 'string' || !sid) return;
     /* With reason 'confirms' the host learns to send this page a go before it types (waitForGo above). */
-    try { acquireVsCodeApi().postMessage({ type: 'cce_answer_result', id: ANSWERS_READY, sent: false, reason: 'confirms', detail: sid }); }
-    catch (e) { /* the supervisor's text then waits until its wait runs out */ }
+    try {
+      acquireVsCodeApi().postMessage({ type: 'cce_answer_result', id: ANSWERS_READY, sent: false, reason: 'confirms', detail: sid });
+      answersSaidFor = sid;
+    } catch (e) { /* the supervisor's text then waits until its wait runs out */ }
+  };
+  /* Each sweep: the session the page found can get its id, or another one, only after the page found it, and the page
+     then says so, once for each id. */
+  var answersFollow = function(){
+    var sid = sigValue('sessionId');
+    if (answersOn && typeof sid === 'string' && sid && sid !== answersSaidFor) sayAnswersReady();
   };
   var listenForAnswers = function(){
     window.addEventListener('message', function(ev){

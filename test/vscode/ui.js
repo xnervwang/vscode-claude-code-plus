@@ -7651,8 +7651,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           check(/^Sent: /.test(waitSent) && !!toldL && !toldO.length,
             'when the managed conversation begins to wait for the user, only its lead is sent a notice, even though the user typed to one of the observers last',
             { waitSent, toldL: !!toldL, observersTold: toldO.map((o) => o.title), trace: seen });
+          /* The question rides on the lead's first notice after it is in the plan: the wait's, or the one for the end of
+             the turn the lead started, when the window saw that turn end before the next one began. */
           const askedL = notices(L, `Question for the user: ${question}`);
-          check(askedL.some((x) => x.includes(waiting)) && [O1, O2].every((o) => !notices(o, question).length),
+          check(askedL.length > 0 && [O1, O2].every((o) => !notices(o, question).length),
             'only the lead\'s notice holds the question the managed conversation put in its plan', { askedL: askedL.length, toL: notices(L, `(${M.id})`) });
         }
         await exec('claude-vscode.editor.open', M.id);

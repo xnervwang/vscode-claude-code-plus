@@ -14018,24 +14018,31 @@ if (section('the Supervisor panel')) {
           const ctx = { out: {}, window: { addEventListener: (t, f) => listeners.push(t) }, document: {}, setTimeout, sessionRef: session,
             acquireVsCodeApi: () => ({ postMessage: (m) => posted.push(m) }) };
           new vm.Script('(function(){var sigValue = function(n){ var s = sessionRef && sessionRef[n]; return s ? s.value : undefined; };'
-            + src + '\\n;sayAnswersReady(); var before = out.before = posted_len(); listenForAnswers(); out.say = sayAnswersReady;})()')
+            + src + '\\n;sayAnswersReady(); var before = out.before = posted_len(); listenForAnswers(); out.follow = answersFollow;})()')
             .runInNewContext(Object.assign(ctx, { posted_len: () => posted.length }));
           const atStart = posted.slice();
+          ctx.out.follow();
           session.sessionId.value = 'S-LATER';
-          ctx.out.say();
+          ctx.out.follow();
+          ctx.out.follow();
           return { before: ctx.out.before, atStart, after: posted.slice(atStart.length), listeners };
         };
         process.stdout.write(JSON.stringify({ known: run('S-1'), unknown: run(undefined) }));`], { encoding: 'utf8', timeout: 30000 }));
       const said = (sid) => ({ type: 'cce_answer_result', id: readyId, sent: false, reason: 'confirms', detail: sid });
       if (readyPage.known.before === 0 && JSON.stringify(readyPage.known.atStart) === JSON.stringify([said('S-1')])
+          && JSON.stringify(readyPage.known.after) === JSON.stringify([said('S-LATER')])
           && JSON.stringify(readyPage.known.listeners) === '["message"]'
           && readyPage.unknown.atStart.length === 0 && JSON.stringify(readyPage.unknown.after) === JSON.stringify([said('S-LATER')])) {
-        ok('a page says it listens for answers and names its conversation, again when it learns which one it shows, and only once it listens does it say it waits for a go before typing one');
+        ok('a page says it listens for answers and names its conversation, again on the sweep after its conversation gets an id or another one, once for each, and only once it listens does it say it waits for a go before typing one');
       } else bad(`a page saying it listens: ${JSON.stringify(readyPage)}`);
       const sessionPage = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '25-session.js'), 'utf8');
       if (/sessionRef = s;\s*try \{ sayFocusIfFocused\(\); \} catch \(e\) \{\}\s*try \{ sayAnswersReady\(\); \} catch \(e\) \{\}/.test(sessionPage)) {
         ok('a page says so again each time it finds the conversation it shows');
       } else bad('src/page/25-session.js does not say the page listens when it finds its conversation');
+      const sweepPage = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '99-sweep.js'), 'utf8');
+      if (/if \(found && found !== sessionRef\) useSession\(found\);\s*try \{ answersFollow\(\); \} catch \(e\) \{\}/.test(sweepPage)) {
+        ok('and each sweep looks whether the conversation it found has an id it has not said yet');
+      } else bad('src/page/99-sweep.js does not look for a conversation id the page has not said yet');
     }
 
     /* What a supervisor's notices add (src/steward-watch.js): what a waiting conversation waits on, background work that
