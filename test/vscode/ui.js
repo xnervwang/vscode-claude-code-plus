@@ -7603,6 +7603,26 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         check(!!e0 && e0.lead === L.id && e0.why === 'first', 'the first of three supervisors to tick the conversation leads it', e0);
         const term0 = e0 ? e0.term : 0;
 
+        /* For the details of the notice checks below: what this window makes of M and of the supervisors, sampled from
+           M's first turn until the notices are looked at, each sample kept only when it differs from the one before. */
+        const trace = [], traceFrom = Date.now();
+        let traced = '', tracing = true;
+        const sampleOnce = async () => {
+          const got = await call('const has = (f) => { try { const l = typeof globalThis[f] === "function" ? globalThis[f]() || [] : []; return arg.map((id) => l.includes(id)); } catch (e) { return null; } };'
+            + 'let parts = null; try { parts = typeof globalThis.__cceActivityParts === "function" ? globalThis.__cceActivityParts(arg[3]) : null; } catch (e) { parts = String(e); }'
+            + 'return { shown: has("__cceSessionsShown"), elsewhere: has("__cceSessionsElsewhere"), parts };', [L.id, O1.id, O2.id, M.id]).catch((e) => ({ error: String(e) }));
+          const s = Object.assign({ status: sessionStatus(M.id), toldL: notices(L, `(${M.id})`).length, toldO: notices(O1, `(${M.id})`).length + notices(O2, `(${M.id})`).length }, got);
+          const k = JSON.stringify(s);
+          if (k !== traced) { traced = k; trace.push(Object.assign({ ms: Date.now() - traceFrom }, s)); }
+        };
+        const sampler = (async () => { while (tracing && trace.length < 400 && Date.now() - traceFrom < 240000) { await sampleOnce(); await sleep(700); } })();
+        const traceOut = async () => {
+          tracing = false;
+          await sampler;
+          try { fs.writeFileSync(path.join(out, 'take-over-trace.json'), JSON.stringify(trace, null, 1)); } catch (_) { /* details only */ }
+          return trace;
+        };
+
         /* M's first turn: the whole note about its lead, and no word of an observer. */
         const first = 'Please start with the rounding of the invoice totals.';
         const sent1 = await sendAs(L, first);
@@ -7620,17 +7640,20 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const waitSent = await sendAs(L, `Please ${ASK_TO_RUN}.`);
         const waiting = `(${M.id}) is waiting for the user`;
         const gap = require('../../src/steward-view').NOTICE_GAP_MS;
-        if (win32) note('on native Windows no supervisor is sent a notice, so who hears of the wait is not looked at');
-        else {
+        if (win32) {
+          await traceOut();
+          note('on native Windows no supervisor is sent a notice, so who hears of the wait is not looked at');
+        } else {
           const toldL = await until(() => notices(L, waiting)[0], gap + 40000, 1000);
           await sleep(5000);
           const toldO = [O1, O2].filter((o) => notices(o, `(${M.id})`).length);
+          const seen = await traceOut();
           check(/^Sent: /.test(waitSent) && !!toldL && !toldO.length,
             'when the managed conversation begins to wait for the user, only its lead is sent a notice, even though the user typed to one of the observers last',
-            { waitSent, toldL: !!toldL, observersTold: toldO.map((o) => o.title) });
+            { waitSent, toldL: !!toldL, observersTold: toldO.map((o) => o.title), trace: seen });
           const askedL = notices(L, `Question for the user: ${question}`);
           check(askedL.some((x) => x.includes(waiting)) && [O1, O2].every((o) => !notices(o, question).length),
-            'only the lead\'s notice holds the question the managed conversation put in its plan', { askedL: askedL.length });
+            'only the lead\'s notice holds the question the managed conversation put in its plan', { askedL: askedL.length, toL: notices(L, `(${M.id})`) });
         }
         await exec('claude-vscode.editor.open', M.id);
         const mPage = await conversation(M, 30000);
