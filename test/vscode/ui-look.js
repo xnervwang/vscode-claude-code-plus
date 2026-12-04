@@ -4760,8 +4760,8 @@ const STEPS = [
       + 'OpenCode docs" with a cyan bar and the name not a link; the third "Message from supervisor Lead", a middle dot and "not from '
       + 'you", with a purple bar, "Lead" a link. Below each label is the message itself: "The review found one typo in the parser.", '
       + '"The docs build passed on all three systems." and "Carry on with the parser after that." No message shows a line starting '
-      + '"Message from \"" or ending "not from the user:". The time of each message sits at the right of its label row and covers '
-      + 'none of the label.',
+      + '"Message from \"" or ending "not from the user:". The time of each message is on its label row and covers none of the '
+      + 'label.',
     unchanged: 'The other tabs and the side bar are as before.',
     act: async (d) => {
       const t = d.threads[2], [lead] = d.threads;
@@ -4774,11 +4774,14 @@ const STEPS = [
       ];
       const frame = await thread(d, t);
       await focusIn(d, frame, false);
+      let replies = await frame.evaluate(() => document.querySelectorAll('[data-testid="assistant-message"]').length).catch(() => 0);
       for (const s of senders) {
         const r = await d.call('return await vscode.extensions.getExtension("xnervwang.agent-plus").exports.agentPlus.deliver({ sourceId: "claude-code", sessionId: arg.id, text: arg.text });',
           { id: t.id, text: line.compose({ title: s.title, sourceId: s.sourceId, sessionId: s.sessionId, text: s.text }) }, 60000);
         if (!r || r.outcome !== 'submitted') throw new Error(`Agent Plus did not deliver the message from ${s.title}: ${JSON.stringify(r)}`);
-        await d.sleep(2500);
+        /* Its reply comes before the next one goes, so that each turn has one message. */
+        await d.until(() => frame.evaluate((n) => document.querySelectorAll('[data-testid="assistant-message"]').length > n, replies).catch(() => false), 30000, 300);
+        replies = await frame.evaluate(() => document.querySelectorAll('[data-testid="assistant-message"]').length).catch(() => replies + 1);
       }
       const list = [{ sourceId: 'claude-code', label: 'Claude Code', sessionId: t.id, title: t.title, cwd: '', lastActiveAt: 1, supervisors: [lead.id] }]
         .concat(senders.map((s) => Object.assign({ sourceId: s.sourceId, label: s.sourceId, sessionId: s.sessionId, title: s.title, cwd: '', lastActiveAt: 1 }, s.color ? { color: s.color } : {})));

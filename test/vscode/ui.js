@@ -1718,6 +1718,11 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const sent = await H.send(page, h, a, b, 'The cache size is fine now.');
         const got = await until(async () => { const r = await H.lastReceived(page, h, b); return r && r.text.includes('The cache size is fine now.') ? r : null; }, 60000, 1000);
         const left = await H.draft(page, h, b);
+        /* A conversation opened as a new one, as the runner opens them, takes a message through Agent Plus too. */
+        const bid = b.slice(H.SOURCE.length + 1);
+        const held = await call('return typeof globalThis.__cceAnswer === "function" && globalThis.__cceAnswer(arg) === true;', bid).catch((e) => String(e));
+        const viaCore = await handTo({ id: bid }, line.compose({ title: 'Codex review', sourceId: 'codex', sessionId: '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61', text: 'Through Agent Plus to a new conversation.' }));
+        check(!!viaCore && viaCore.outcome === 'submitted', 'a conversation the harness opened as a new one takes a message through Agent Plus', { viaCore, panelHolds: held });
         check(!!sent && sent.via === H.CHANNEL && sent.outcome === 'submitted' && !!got && got.kind === 'peer' && /^Message from /.test(got.label) && left === '',
           'the harness opens two conversations, has the sender list them and send to the other with SendMessage at the address its line gives, and finds the '
             + 'message drawn in the receiver as one from another conversation, its input empty', { sent, got, left, a, b });
