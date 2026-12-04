@@ -462,6 +462,24 @@ const EDITS = [
       + `cceWait:${WAIT_OF(session)},cceQuiet:${QUIET_OF(session)},`,
   },
   {
+    /* The size of a conversation's transcript, for the info box (80-session-info.js). Through 2.1.335 the panel keeps
+       it on the session as fileSize when it takes a session list entry; from 2.1.336 it keeps no size, though the entry
+       still carries one, so the patched panel keeps it in a field of this extension's. */
+    name: 'transcript size for the info box',
+    shapes: [
+      {
+        note: '2.1.336 and later: the panel keeps no size of its own',
+        re: /([\w$]+)\.isExplicit\.value=!0,\1\.gitBranch\.value=([\w$]+)\.gitBranch,(?!\1\.fileSize)/g,
+        to: (m, session, entry) => `${m}${session}.cceFileSize=${entry}.fileSize,`,
+      },
+      {
+        note: 'through 2.1.335: the panel keeps the size as fileSize',
+        re: /([\w$]+)\.gitBranch\.value=([\w$]+)\.gitBranch,\1\.fileSize\.value=\2\.fileSize/g,
+        to: (m) => m,
+      },
+    ],
+  },
+  {
     /* When a turn ends with nothing left running while the panel is not on screen, the panel marks the tab as holding a
        reply not seen yet and asks the host to mark the conversation unread. A turn that ended with a quiet reply leaves
        nothing on the page to read, so neither is done for it. */

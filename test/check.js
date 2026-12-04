@@ -3036,6 +3036,16 @@ if (section('workers in the agent map, and the dots that follow background work'
   { dot: 'idle', title: '1 failed earlier · 2 agents, none working · says idle', label: 'Agents', idle: true },
   { dot: 'running', title: 'says running', label: '1 agents', idle: false }],
   'from 2.1.336 the page is given the label and the hover text that follow the idle test, which is made from the dot the page gave; without the page they are Claude Code\'s, and the older shape does not take the idle test for the label');
+  /* The size of a conversation's transcript, which the info box shows: kept by the panel itself through 2.1.335, and
+     from 2.1.336 by the patched panel from the session list entry. */
+  const take = (body) => `function tk(o,e){if(o.isExplicit.value=!0,${body}o.archived.value=e.archived===!0,e.x)o.y=1;return o}`;
+  const sig = () => ({ value: void 0 });
+  const taken = (code) => vm.runInNewContext(`${code};var o={isExplicit:sig(),gitBranch:sig(),fileSize:sig(),archived:sig()};tk(o,{gitBranch:"b",fileSize:4096});`
+    + '[o.fileSize.value,o.cceFileSize,o.gitBranch.value]', { sig });
+  const sizes = [take('o.gitBranch.value=e.gitBranch,o.fileSize.value=e.fileSize,'), take('o.gitBranch.value=e.gitBranch,')]
+    .map((s) => applyEdits(s, pick('transcript size for the info box')));
+  same(sizes.map((r) => r.error || taken(r.out)), [[4096, undefined, 'b'], [undefined, 4096, 'b']],
+    'a session list entry\'s transcript size stays on the session: the panel keeps it through 2.1.335, and from 2.1.336 the patched panel keeps it for the info box');
 }
 
 /* The agent map's look, the page side: a heading over the conversation's own row, a section per kind of work with a
