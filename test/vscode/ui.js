@@ -1583,7 +1583,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         fs.mkdirSync(path.dirname(settingsFile), { recursive: true });
         fs.writeFileSync(settingsFile, JSON.stringify(d, null, 2));
       };
-      /* The permission mode the panel shows for its conversation, which the page reports with its ready; `to` sets it. */
+      /* Reads the permission mode the panel shows for its conversation, which the page reports when it says it is ready. */
       const panelMode = (to) => conv.evaluate((m) => {
         const send = document.querySelector('button[type="submit"][data-permission-mode]');
         const k = send && Object.keys(send).find((x) => x.startsWith('__reactFiber$'));
@@ -1633,7 +1633,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           'the turns they started are not the user\'s, and the time of the user\'s last message stays where it was',
           { byUser: relay.lastTurnByUser(file), userAt: [userBefore, relay.lastUserAt(file)], attention: [attentionBefore, userAt()] });
 
-        /* Held: the conversation bypasses permission prompts, then its settings hold such messages; refused: they refuse them. */
+        /* Hands a message over in a case where it should wait in the input box: below, a conversation that bypasses
+           permission prompts, then settings that say hold. A refusal is checked after them. */
         const held = async (label, setUp, undo) => {
           await setUp();
           const body = `${label}: check the cache size as well.`;
@@ -1721,7 +1722,6 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const sent = await H.send(page, h, a, b, 'The cache size is fine now.');
         const got = await until(async () => { const r = await H.lastReceived(page, h, b); return r && r.text.includes('The cache size is fine now.') ? r : null; }, 60000, 1000);
         const left = await H.draft(page, h, b);
-        /* A conversation opened as a new one, as the runner opens them, takes a message through Agent Plus too. */
         const bid = b.slice(H.SOURCE.length + 1);
         const held = await call('return typeof globalThis.__cceAnswer === "function" && globalThis.__cceAnswer(arg) === true;', bid).catch((e) => String(e));
         const viaCore = await handTo({ id: bid }, line.compose({ title: 'Codex review', sourceId: 'codex', sessionId: '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61', text: 'Through Agent Plus to a new conversation.' }));
@@ -2441,9 +2441,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     });
 
     /* Text the map cuts short (src/page/83-map-text.js): a command in the background whose description is longer than
-       its row, and a subagent whose one tool call is described at length and which hands its report back. A row cut
-       short shows its whole text on hover and a row that fits shows none; a card's title wraps whole; a shell task's
-       card shows its command; the finished subagent's card shows its report. */
+       its row. A row cut short shows its whole text on hover and a row that fits shows none; a card's title wraps onto as
+       many lines as it needs. */
     await step('the agent map\'s text in full', async () => {
       if (!conv) throw new Error('the conversation did not open');
       const sessions = path.join(profile.home, '.claude', 'sessions');
@@ -2455,7 +2454,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         }
         return null;
       };
-      /* Idle on two readings two seconds apart: a message from the reviewer starts a turn of its own. */
+      /* The conversation counts as idle only on two readings two seconds apart, since a message from the reviewer starts
+         a turn of its own. */
       const settled = async () => status() === 'idle' && (await sleep(2000), status() === 'idle');
       const dialogs = () => conv.evaluate(() => [...document.querySelectorAll('[role="dialog"]')].filter((d) => d.getClientRects().length).length);
       const closeAll = async () => { for (let i = 0; i < 6 && await dialogs(); i++) { await page.keyboard.press('Escape'); await sleep(300); } };
@@ -2469,8 +2469,6 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         await page.keyboard.press('Enter');
         return before;
       };
-      /* A row of the map holding `needle`: the text of its title, whether that runs past its box, and the name the panel
-         was given for a background task. */
       const rowOf = (needle) => conv.evaluate((n) => {
         const d = [...document.querySelectorAll('[role="dialog"]')].find((x) => [...x.querySelectorAll('h3')].some((h) => h.textContent.trim() === 'Agent map'));
         const row = d && [...d.querySelectorAll('button')].find((b) => b.querySelector(':scope > [class*="rowTitle_"]') && b.textContent.includes(n));
@@ -2480,8 +2478,6 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         for (let f = k ? row[k] : null, i = 0; f && i < 8 && given === null; f = f.return, i++) if (f.memoizedProps && f.memoizedProps.task) given = String(f.memoizedProps.task.description || '');
         return { text: title.textContent.trim(), cut: [...title.children].some((c) => c.scrollWidth > c.clientWidth), given };
       }, needle);
-      /* The card open over the map: its title, whether that wraps or runs past its box, the command block, its text and
-         its tool calls. */
       const cardNow = () => conv.evaluate(() => {
         const d = [...document.querySelectorAll('[role="dialog"]')].filter((x) => x.getClientRects().length && x.querySelector('[class*="cardTitle_"]')).pop();
         if (!d) return null;
@@ -2502,7 +2498,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       check(!!await until(() => model.seen.slice(before).some((x) => x.tool), 30000, 300), 'the fake model answers with a command in the background', model.seen.slice(before));
       if (await until(() => asked(WORDY_RUN), 8000, 500)) await allow();
       check(!!await until(settled, 60000, 500), 'the turn that put it in the background ends', { status: status() });
-      /* Claude Code runs a command it takes for read-only, such as sleep, without asking; if it asks, the call is let
+      /* Claude Code runs a command it treats as read-only, such as sleep, without asking; if it asks, the call is let
          through. */
       before = await say(ASK_FOR_REVIEWER);
       const turns = () => model.seen.slice(before).map((x) => x.review).filter(Boolean);
@@ -2548,7 +2544,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const callRow = agentCard && agentCard.calls.find((c) => c.text.includes(REVIEW_CALL.description));
       check(!!callRow, 'its tool call is listed with its whole description', agentCard && agentCard.calls);
       await conv.locator('[role="dialog"] li[class*="toolCall_"]').filter({ hasText: REVIEW_CALL.description.slice(0, 24) }).first().hover({ timeout: 5000 }).catch(() => {});
-      /* The old look cuts the line short; the new look wraps it, and a line that is not cut gets no label. */
+      /* The old look cuts the line short; the new look wraps it. */
       if (callRow && callRow.cut) {
         const callTip = await until(async () => { const x = await tipNow(); return x.includes(REVIEW_CALL.description) && x; }, 4000, 200);
         check(!!callTip, 'cut short on screen, the call shows its whole description on hover', { tip: await tipNow() });
@@ -2596,7 +2592,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         await openNotes(t.column);
         hidden = !!await until(async () => { const x = (await claudeTabs()).find((y) => y.label === t.label); return x && !x.active; }, 5000, 200);
       } finally { model.release(); }
-      /* Claude Code runs a command it takes for read-only, such as sleep, without asking. */
+      /* Claude Code runs a command it treats as read-only, such as sleep, without asking. */
       const asking = await until(() => conv.evaluate((cmd) => /Allow this bash command\?/.test(document.body.innerText) && document.body.innerText.includes(cmd), BG_RUN), 8000, 500);
       if (asking) {
         note('Claude Code asked before running the command, so the tab came to the front to answer it, and the envelope after a turn that ended out of sight was not checked');
@@ -7664,8 +7660,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           check(/^Sent: /.test(waitSent) && !!toldL && !toldO.length,
             'when the managed conversation begins to wait for the user, only its lead is sent a notice, even though the user typed to one of the observers last',
             { waitSent, toldL: !!toldL, observersTold: toldO.map((o) => o.title), trace: seen });
-          /* The question rides on the lead's first notice after it is in the plan: the wait's, or the one for the end of
-             the turn the lead started, when the window saw that turn end before the next one began. */
+          /* The question rides on the lead's first notice after it is in the plan. That is the notice of the wait, or, if
+             the window saw the lead's turn end before the next one began, the notice of that turn's end. */
           const askedL = notices(L, `Question for the user: ${question}`);
           check(askedL.length > 0 && [O1, O2].every((o) => !notices(o, question).length),
             'only the lead\'s notice holds the question the managed conversation put in its plan', { askedL: askedL.length, toL: notices(L, `(${M.id})`) });

@@ -5,11 +5,11 @@
 'use strict';
 /*
  * Claude Code's part in Agent Plus's messages between conversations (its docs/protocol.md, "Messages between
- * conversations"), for src/claude-source.js:
+ * conversations"):
  *
  *   address        how another Claude Code conversation names this one in SendMessage, from the live session
  *                  records in ~/.claude/sessions (src/background.js liveRecords)
- *   instruction    the sentence Agent Plus gives a Claude Code sender for that address
+ *   instruction    the sentence Agent Plus passes on to a Claude Code sender: use SendMessage with that address
  *   madeRequest    whether the conversation itself ran message.py send with that text, by its transcript
  *   inbound        what to do with a message that reached this window on Agent Plus's channel: type it into the
  *                  conversation as input, leave it in the message input for the user, or refuse it
@@ -20,11 +20,9 @@
  *   v(e) = e.mode === "bypassPermissions" || QR(e.mode, e.isBypassPermissionsModeAvailable)
  *   QR(e, n) { return e === "plan" && n === !0 && !ge() }
  *
- * so bypassPermissions, and plan where the session may switch to bypassPermissions; default, acceptEdits, auto and
- * dontAsk do not. Its crossSessionInbound setting (accept, hold or refuse, in the user's, the project's or the managed
- * settings) comes before that comparison. Agent Plus's channel types a message in as input, which Claude Code would
- * not hold, so the same rules are applied here: a conversation that bypasses prompts, or whose mode this window cannot
- * read, gets the message in its input box and not sent.
+ * Its crossSessionInbound setting (accept, hold or refuse) comes before that comparison. Agent Plus's channel types a
+ * message in as input, which Claude Code would not hold, so the same rules are applied here: a conversation that
+ * bypasses prompts, or whose mode this window cannot read, gets the message in its input box and not sent.
  */
 const fs = require('fs');
 const path = require('path');
@@ -36,9 +34,9 @@ const CHANNELS = Object.freeze([Object.freeze({ id: CHANNEL, send: true, receive
 const MAX_ADDRESS = 300;
 
 /*
- * The address a sender gives SendMessage for session `sessionId`, from `records`, the live session records: its name
- * while no other live session has that name, else uds: and its messaging socket; '' when it is not running or has no
- * socket. A name SendMessage would have to tell apart with " [ref]" is not given.
+ * The `to` another session gives SendMessage to reach session `sessionId`: its name, while no other live session in
+ * `records` has that name; otherwise uds: and its messaging socket; '' when it is not running or has no socket. A name
+ * SendMessage would have to tell apart with " [ref]" is not given.
  */
 function addressOf(records, sessionId) {
   const id = typeof sessionId === 'string' ? sessionId.toLowerCase() : '';
@@ -54,18 +52,19 @@ function addressOf(records, sessionId) {
   return socket.length <= MAX_ADDRESS ? socket : '';
 }
 
-/* The sentence Agent Plus passes on unchanged to a Claude Code conversation that sends to `address`. */
+/* Agent Plus passes this sentence on unchanged to a Claude Code conversation that sends to `address`. */
 function instructionFor(channelId, address) {
   if (channelId !== CHANNEL || typeof address !== 'string' || !address) return '';
   return `Use SendMessage with \`to\` set to ${JSON.stringify(address)}; if only one conversation bypasses permission prompts, Claude Code holds the message `
     + 'until the receiving conversation\'s user approves it, so the message is not lost.';
 }
 
-/* The call can wait for its permission prompt before it runs and writes the request; Claude Code writes the call to the
-   transcript before it runs it. */
+/* The call can wait at its permission prompt before it runs and writes the request, and Claude Code records the call in
+   the transcript before running it. */
 const CALL_BEFORE_MS = 5 * 60e3;
 const CALL_AFTER_MS = 5000;
-/* Only the end of the transcript is read: the call is the conversation's latest one but for those running beside it. */
+/* Only the end of the transcript is read: the send is the conversation's newest call, or among the newest when other
+   calls run alongside it. */
 const MADE_TAIL_BYTES = 1 << 20;
 const MADE_WAIT_MS = 8000;
 const MADE_EVERY_MS = 400;
@@ -74,11 +73,6 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /* `message.py send --to <to>`, the key bare or in quotes, as the messages skill writes it. */
 const sendTo = (to) => new RegExp(`message\\.py["']?\\s+send\\s+--to\\s+(["']?)${escapeRe(to)}\\1(?=$|[\\s;&|<>)])`);
 
-/*
- * Whether `lines`, the end of a transcript, hold the call that made a send request: a command of the conversation's own
- * (a tool call whose input has a `command`) that runs message.py send --to `to` with `text` in it, written at most
- * CALL_BEFORE_MS before `at` and at most CALL_AFTER_MS after it.
- */
 function callMade(lines, { to, text, at }) {
   if (typeof to !== 'string' || !to.trim() || typeof text !== 'string' || !text || !Number.isFinite(at)) return false;
   const want = sendTo(to.trim());
@@ -127,10 +121,11 @@ const INBOUND = ['accept', 'hold', 'refuse'];
 const LAYER_NAMES = { user: 'your user settings', project: 'the project\'s settings', managed: 'the managed settings' };
 
 /*
- * The crossSessionInbound that applies, from `layers`, [{ layer, value }] with `layer` 'user', 'project' or 'managed'
- * and `value` undefined where a file does not set it: { action, layer }, `action` 'refuse', 'hold', 'accept' or '' for
- * none. A refusal anywhere wins, then a hold; as in Claude Code, a project may only tighten, so its accept does not
- * count, and a value it does not know counts as a hold, or in the managed settings as a refusal.
+ * Picks the crossSessionInbound that applies. `layers` is [{ layer, value }], with `layer` 'user', 'project' or
+ * 'managed' and `value` undefined where a file does not set it; the result is { action, layer }, with `action`
+ * 'refuse', 'hold', 'accept', or '' when none is set. A refusal anywhere wins, then a hold. As in Claude Code, a project
+ * may only tighten, so its accept does not count, and an unknown value counts as a hold, or as a refusal in the managed
+ * settings.
  */
 function inboundSetting(layers) {
   let refuse = null, hold = null, accept = null;
@@ -145,7 +140,7 @@ function inboundSetting(layers) {
   return refuse || hold || accept || { action: '', layer: '', invalid: false };
 }
 
-/* Reads the settings files: `files` is [{ layer, file }]. A file that is missing or not JSON sets nothing. */
+/* `files` is [{ layer, file }]; a file that is missing or not JSON sets nothing. */
 function readLayers(files) {
   const out = [];
   for (const f of files) {
@@ -169,10 +164,9 @@ function settingsFiles({ claudeDir, managedDir, cwd }) {
 }
 
 /*
- * What `layers` say before the message is handed to the panel: { action, why, bypassAvailable }. `allowBypass` is
- * claudeCode.allowDangerouslySkipPermissions in this window, true or false, or undefined when it cannot be read; the
- * VS Code extension starts Claude Code able to switch to bypassPermissions only with it, unless a settings file has
- * permissions.disableBypassPermissionsMode set to "disable".
+ * Applies `layers` before the message is handed to the panel and returns { action, why, bypassAvailable }.
+ * `allowBypass` is claudeCode.allowDangerouslySkipPermissions in this window, true or false, or undefined when it cannot
+ * be read; the VS Code extension lets Claude Code switch to bypassPermissions only when it is on.
  */
 function inboundRule(layers, allowBypass) {
   const s = inboundSetting(layers);
@@ -197,9 +191,9 @@ function modeClass(mode, bypassAvailable) {
 
 /*
  * What the panel does once it says it is ready, from `rule` (inboundRule) and `detail`, the page's ready report for a
- * message (src/page/91-answer.js): { go: 'send' } to type it in and send it, { go: 'draft', why } to leave it in the
- * input, or { go: 'none', why } when the page cannot be asked to leave it there, being an earlier one that never sends
- * that report.
+ * message (src/page/91-answer.js): { go: 'send' }, { go: 'draft', why } to leave it in the
+ * input, or { go: 'none', why } for a page from an earlier build, which never sends that report and cannot be asked to
+ * leave the message in the input.
  */
 function onReady(rule, detail) {
   let said = null;

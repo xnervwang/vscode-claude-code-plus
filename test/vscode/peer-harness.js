@@ -3,10 +3,10 @@
 // All rights reserved.
 'use strict';
 /*
- * Claude Code's part of a window test in which Claude Code, Codex and OpenCode conversations of one VS Code window send
- * each other messages through Agent Plus (its docs/protocol.md, "Messages between conversations"). A runner that
- * installs all four extensions calls these; ui.js's step "messages between two conversations of the peer harness" runs
- * them on two Claude Code conversations. Every call drives the window through the Playwright `page` it is given, the
+ * For a test in which conversations of Claude Code, Codex and OpenCode in one VS Code window send each other messages
+ * through Agent Plus (its docs/protocol.md, "Messages between conversations"), these calls drive the Claude Code side.
+ * A runner that installs all four extensions calls them; ui.js's step "messages between two conversations of the peer
+ * harness" runs them on two Claude Code conversations. Every call works through the Playwright `page` it is given, the
  * fake model behind Claude Code (lib/fake-model.js) and files under the shared home; nothing needs this repository's
  * helper extension.
  *
@@ -16,12 +16,12 @@
  *                                             workspace folder, shared by every extension
  *   settings(handle)                          the user settings Claude Code needs, known once the model runs
  *   stop(handle)
- *   open(page, handle, title)                 a new conversation in a tab, `title` its first message; its key,
- *                                             claude-code:<session id>
- *   send(page, handle, fromKey, toKey, text)  has fromKey's model run `message.py list` and send as toKey's line says:
- *                                             message.py send on Agent Plus's channel, SendMessage to the address given
- *                                             between two Claude Code conversations. { outcome, via }, `via` 'generic' or
- *                                             the native channel's id
+ *   open(page, handle, title)                 opens a new conversation in a tab with `title` as its first message and
+ *                                             gives its key, claude-code:<session id>
+ *   send(page, handle, fromKey, toKey, text)  the model of fromKey runs `message.py list`, then sends the way the list's
+ *                                             line for toKey says: message.py send on Agent Plus's channel, or
+ *                                             SendMessage to the address given when both are Claude Code conversations.
+ *                                             { outcome, via }, `via` 'generic' or the native channel's id
  *   lastReceived(page, handle, key)           the last message from another conversation drawn in key's panel:
  *                                             { text, kind, label, barColor }, `kind` 'peer' or 'supervisor'
  *   draft(page, handle, key)                  the text in key's message input
@@ -31,8 +31,8 @@
  *   supervise(page, handle, supervisorKey, key)  makes supervisorKey, a Claude Code conversation, the lead supervisor of
  *                                             key in this extension's supervisors table (src/stewards.js)
  *
- * opts.out is a folder of the harness's own, where it logs what it did. Agent Plus's runner of these is
- * test/vscode/peers.js on its branch test/three-agents, with test/vscode/peers/README.md.
+ * The harness logs what it did in the folder opts.out. Agent Plus runs these calls from test/vscode/peers.js on its branch
+ * test/three-agents, which test/vscode/peers/README.md describes.
  *
  * The Bash calls the model makes stop for permission, since the window starts conversations in the default mode; the
  * harness answers Yes. The runner reads lastTurnByUser and lastUserAt from Agent Plus's own list.
@@ -105,7 +105,8 @@ async function start(opts = {}) {
   return { model, home: opts.home, folder: opts.folder, out: opts.out || '', control, titles: new Map(), pages: new Map() };
 }
 
-/* Runs `body` in the extension host as an async function of (vscode, require, arg), as lib/window.js's call does. */
+/* Runs `body` in the extension host as an async function of (vscode, require, arg); lib/window.js's call works the
+   same way. */
 let calls = 0;
 async function call(handle, body, arg, ms = 60000) {
   if (typeof handle.call === 'function') return handle.call(body, arg, ms);
@@ -130,7 +131,7 @@ function log(handle, line) {
 function settings(handle) {
   return {
     'claudeCode.initialPermissionMode': 'default',
-    /* Without it Claude Code keeps a panel out of bypassPermissions, which setInbound's 'bypass' sets. */
+    /* setInbound's 'bypass' needs it: without it Claude Code keeps a panel out of bypassPermissions. */
     'claudeCode.allowDangerouslySkipPermissions': true,
     'claudeCode.disableLoginPrompt': true, 'claudeCode.hideOnboarding': true,
     'claudeCodePlusTestHelper.control': handle.control,
@@ -144,7 +145,7 @@ function settings(handle) {
 
 async function stop(handle) { if (handle && handle.model) await handle.model.close(); }
 
-/* A handle around a fake model that is already running, for a window whose settings already name it (ui.js). */
+/* A handle for ui.js, whose window runs the fake model and names it in its settings before the harness is called. */
 const attach = (model, opts, run) => ({ model, home: opts.home, folder: opts.folder, out: opts.out || '', call: run, titles: new Map(), pages: new Map() });
 
 const projectDir = (handle) => path.join(handle.home, '.claude', 'projects', fakeHome.folderName(handle.folder));
@@ -172,7 +173,7 @@ async function frameOf(page, handle, id, ms = 30000, visible = false) {
 }
 
 /* Whether frame `f` is on screen: a hidden webview's page still lays itself out and reads as visible from inside, so
-   each iframe that holds it is looked at from the page around it. */
+   the visibility of each iframe that holds it is checked from the page around it. */
 async function onScreen(f) {
   try {
     for (let x = f; x && x.parentFrame(); x = x.parentFrame()) {
@@ -184,7 +185,7 @@ async function onScreen(f) {
   } catch (_) { return false; }
 }
 
-/* The page of conversation `id` in front: its tab clicked by its title when its page is not on screen. */
+/* Brings the page of conversation `id` to the front, clicking its tab by its title when the page is not on screen. */
 async function front(page, handle, id) {
   let f = await frameOf(page, handle, id, 2000, true);
   if (f) return f;
@@ -253,12 +254,13 @@ async function open(page, handle, title) {
   if (!id) throw new Error(`no transcript began with "${title}" within 60 s`);
   handle.titles.set(id, title);
   handle.pages.set(id, page);
-  /* The title the conversation is listed by, as a rename in the panel records it; the fake model's own title for it
-     would be its canned reply. */
+  /* Records the title the conversation is listed by, as a rename in the panel would; otherwise the listed title would be
+     the fake model's canned reply. */
   fs.appendFileSync(transcriptOf(handle, id), JSON.stringify({ type: 'custom-title', customTitle: title, sessionId: id }) + '\n');
 
-  /* Reopened by its id, as a supervisor's --resume opens one, once its first turn is over: the tab opened for a new
-     conversation is the panel's until then, and this is how the window tests open the conversations they deliver to. */
+  /* Once its first turn is over, the conversation is reopened by its id, the way a supervisor's --resume opens one: until
+     then the tab opened for a new conversation is the panel's, and the window tests open the conversations they deliver
+     to this way. */
   await until(() => rows(transcriptOf(handle, id)).some((r) => r.type === 'assistant'), 60000, 500);
   await call(handle, `const t = vscode.window.tabGroups.activeTabGroup.activeTab;
     if (t && t.input && String(t.input.viewType || '').endsWith('claudeVSCodePanel')) await vscode.window.tabGroups.close(t); return true;`);
@@ -277,7 +279,7 @@ async function open(page, handle, title) {
   return `${SOURCE}:${id}`;
 }
 
-/* The work plan plugin's message.py as Claude Code installed it under the shared home, the newest copy. */
+/* The newest copy of the work plan plugin's message.py that Claude Code installed under the shared home. */
 function messageScript(handle) {
   const found = [];
   const walk = (dir, depth) => {
@@ -302,8 +304,8 @@ async function yes(frame) {
   if (asked) await frame.locator('button, [role="button"]').filter({ hasText: /^\s*\d\s*Yes\s*$/ }).first().click({ timeout: 5000 }).catch(() => {});
 }
 
-/* Has the conversation of `frame` run `cmd` through its model, answering the permission prompt, and gives what it
-   printed. */
+/* Asks the model of the conversation in `frame` to run `cmd`, answers the permission prompt, and returns what the
+   command printed. */
 async function run(page, handle, id, frame, cmd) {
   const file = transcriptOf(handle, id), had = rows(file).length;
   await say(page, frame, fakeModel.COMMAND_REQUEST(cmd));
@@ -322,8 +324,8 @@ async function run(page, handle, id, frame, cmd) {
   }
 }
 
-/* message.py's answer by its first words (messaging.describe); Agent Plus's own refusals, such as the limit, are
-   told apart from a receiver's by what they say. */
+/* message.py's answer, mapped to an outcome by its first words (messaging.describe). Agent Plus's own refusals, such
+   as the limit, have wording of their own. */
 const OUTCOMES = [[/^Sent: /, 'submitted'], [/^Not sent yet: /, 'drafted'], [/^Unclear/, 'uncertain'], [/^Not sent: .* is reached on /, 'native'],
   [/^Not sent: .*(?:maxInARow|in a row|found no record|cannot send|does not send|cannot be named|is empty|characters long)/, 'refused'], [/^Not sent: /, 'notReceived']];
 

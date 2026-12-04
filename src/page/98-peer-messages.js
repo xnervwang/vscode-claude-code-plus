@@ -2,8 +2,8 @@
 // Copyright (c) 2026, Xnerv Wang
 // All rights reserved.
 
-// A message another conversation sent with SendMessage, or through Agent Plus, drawn as a message of its own with a label
-// naming its sender.
+// Messages from other conversations, sent with SendMessage or through Agent Plus, each drawn on its own under a label
+// naming the sender.
 // Fragment of the in-page script - see README.md in this folder.
 
   /*
@@ -19,12 +19,11 @@
    * in a reply (93-steward-links.js). If the list has no matching process, the label uses "@<session name>" from
    * the message without a link.
    *
-   * A message another conversation sent through Agent Plus reaches the conversation as typed input, its first line
+   * Through Agent Plus the message comes as typed input whose first line is
    * 'Message from "<title>" (<sourceId>:<sessionId>), not from the user:' (MESSAGE_LINE, src/message-line.js, which
-   * src/webview.js puts in the page). The panel draws it as a message of the user's, through the edit that draws a
-   * supervisor's message with a badge: 97-supervisor-rows.js hands it to msgInfo, draws it without that line and puts
-   * msgHead's label in front. The row gets the same fill, bar and label as a SendMessage, its sender found in the list by
-   * the line's source and session id, with the line's title until the list names it.
+   * src/webview.js puts in the page). 97-supervisor-rows.js hands it to msgInfo, draws it without that line and puts
+   * msgHead's label in front. The row gets the same fill, bar and label as a SendMessage, its sender found in the list by the line's source
+   * and session id, with the line's title until the list names it.
    */
   var PEER_FROM = /^uds:/;
   var PEER_EN = { peerSup: 'Message from supervisor {0} \u00b7 not from you', peer: 'Message from {0}' };
@@ -143,9 +142,8 @@
     /* Claude Code's new look marks the row on the conversation's timeline, 3 pixels from the row's left edge; inside the
        box that mark would sit on the text, and the box's bar takes its place. */
     '[data-cce-peer] > details::before{display:none !important;}',
-    /* A message from Agent Plus is one of the user's message rows: the same fill and bar in place of the blue ones the
-       user's own messages have (EDGE_CSS in src/webview.js), as a supervisor's message gets its purple
-       (97-supervisor-rows.js). */
+    /* On a message from Agent Plus, which is one of the user's message rows, these override the blue fill and bar of
+       EDGE_CSS in src/webview.js, as 97-supervisor-rows.js does with a supervisor's purple. */
     PEER_ROW + '{border-left:3px solid var(--cce-peer-bar, ' + PEER_BAR_GREY + ') !important;padding-left:8px !important;'
       + 'background:rgba(128,128,128,.12) !important;box-shadow:none !important;}',
     'body.vscode-light ' + PEER_ROW + '{background:rgba(0,0,0,.05) !important;}',
@@ -225,8 +223,7 @@
     if (look.color) props['data-cce-peer-color'] = look.color;
     return h('div', props, row.key === null || row.key === undefined ? undefined : row.key);
   };
-  /* The label row msgHead puts in front of the message, built with the panel's element function `h`. It keeps the key
-     and title of the first line, for peerSweep. */
+  /* The label keeps the key and title of the first line, for peerSweep. */
   var msgHead = function(info, h){
     var look = peerLook(msgSender(info.sourceId, info.sessionId, info.title));
     peerStyle(supLangNow());

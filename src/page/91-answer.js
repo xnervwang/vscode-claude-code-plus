@@ -6,8 +6,8 @@
 // message. It is handed straight to the conversation (91-direct-send.js), which queues it like one typed while a turn
 // runs and leaves the input and any draft in it alone. Where that cannot be done, the text goes into the message input
 // and Enter sends it. The host only hands it to the panel showing that conversation. A prefill from Agent Plus's Work
-// plan view goes into the same input and is left there for the user to send, as is a message from another conversation
-// that its user is to review.
+// plan view, and a message from another conversation that its user is to review, go into the same input and are left
+// there for the user to send.
 // Fragment of the in-page script - see README.md in this folder.
 
   var ANSWER_INPUT = '[role="textbox"][aria-label="Message input"]';
@@ -121,7 +121,7 @@
     answerResult(m.id, false, 'ready', m.message === true ? messageReady() : '');
   };
   /*
-   * A message another conversation sent through Agent Plus (the host's `message`). The page says, with its ready, the
+   * A message another conversation sent through Agent Plus (the host's `message`). Its ready report carries the
    * permission mode the panel shows for its conversation, which is the mode Claude Code runs it in; the host then
    * decides whether it is sent or left in the input for the user (onReady in src/conversation-messages.js), and its go
    * says `draft` for the latter. `messages: 1` tells the host this page can leave it there.
@@ -131,9 +131,9 @@
     try { var v = sigValue('permissionMode'); mode = typeof v === 'string' ? v : ''; } catch (e) { mode = ''; }
     return JSON.stringify({ messages: 1, mode: mode });
   };
-  /* The message goes after nothing: a draft of the user's would be sent with it later, so the input has to be empty. It
-     is typed without taking the focus, as an answer is, and kept as the conversation's draft so that it survives Claude
-     Code replacing the input. */
+  /* The input has to be empty: a draft of the user's in front of the message would be sent with it later. The message is
+     typed without taking the focus and kept as the conversation's draft so that it survives Claude Code replacing the
+     input. */
   var draftRefusal = function(m){
     if (showsOther(m)) return { reason: 'not-shown' };
     var box = document.querySelector(ANSWER_INPUT);
@@ -323,8 +323,7 @@
       answersSaidFor = sid;
     } catch (e) { /* the supervisor's text then waits until its wait runs out */ }
   };
-  /* Each sweep: the session the page found can get its id, or another one, only after the page found it, and the page
-     then says so, once for each id. */
+  /* Each sweep: a session can get its id after the page has found it, and the page can find another session. */
   var answersFollow = function(){
     var sid = sigValue('sessionId');
     if (answersOn && typeof sid === 'string' && sid && sid !== answersSaidFor) sayAnswersReady();

@@ -50,13 +50,10 @@ const BG_RUN = 'sleep 40';
 const ASK_TO_BACKGROUND_LONG = 'start the nightly build in the background';
 const BG_LONG_RUN = 'sleep 900';
 const ASK_FOR_HELPER = 'ask a helper in the background';
-/* A command in the background whose description is longer than the agent map has room for, and the CLI shortens. */
+/* The CLI names this task by the start of WORDY_DESCRIPTION only. */
 const ASK_TO_BACKGROUND_WORDY = 'start the log watcher in the background';
 const WORDY_RUN = 'sleep 600';
 const WORDY_DESCRIPTION = 'Wait for the log watcher to write its first progress line, then check that it reached the state the nightly build expects';
-/* A subagent whose one tool call has a long description and which hands its report back: REVIEWER_TASK is its prompt,
-   REVIEW_CALL its call, and REVIEW_REPORT the report it gives with SubagentHandback, or as its last reply when the CLI
-   does not offer that tool. */
 const ASK_FOR_REVIEWER = 'ask a reviewer in the background';
 const REVIEWER_TASK = 'Review how the retry delay is read from config/sync.yml.';
 const REVIEW_CALL = { command: 'sleep 1', description: 'Check how the retry delay is read from config/sync.yml and where the scheduler keeps the value it read' };
@@ -183,7 +180,7 @@ const ECHO_REQUEST = (text) => `Reply with the base64 text ${Buffer.from(String(
    a conversation run a script of the plugin itself and show what it printed. */
 const COMMAND_ASK = /run the base64 command ([A-Za-z0-9+/=]+)/i;
 const COMMAND_REQUEST = (command) => `Please run the base64 command ${Buffer.from(String(command), 'utf8').toString('base64')}.`;
-/* A SendMessage call to another session, address and message base64 as COMMAND_REQUEST's command is
+/* A SendMessage call to another session. The address and the message come base64-encoded, like COMMAND_REQUEST's command
    (test/vscode/peer-harness.js). */
 const PEER_SEND_ASK = /send the base64 message ([A-Za-z0-9+/=]+) to the base64 address ([A-Za-z0-9+/=]+)/i;
 const PEER_SEND_REQUEST = (to, message) => `Please send the base64 message ${Buffer.from(String(message), 'utf8').toString('base64')} `
@@ -233,8 +230,7 @@ const asksForReviewer = (ask) => { const t = lastAsk(ask); return t !== null && 
 const isHelper = (ask) => { const first = (ask.messages || []).find((m) => m && m.role === 'user'); return !!first && JSON.stringify(first.content).includes(HELPER_TASK); };
 const isReviewer = (ask) => { const first = (ask.messages || []).find((m) => m && m.role === 'user'); return !!first && JSON.stringify(first.content).includes(REVIEWER_TASK); };
 const offers = (ask, name) => Array.isArray(ask.tools) && ask.tools.some((t) => t && t.name === name);
-/* The reviewer's next turn, from the tool its last reply called: its call first, then its report (handed back when the
-   CLI offers SubagentHandback, a reply otherwise), then a last reply once the report is in. */
+/* The reviewer's next turn: first REVIEW_CALL, then REVIEW_REPORT, then a last reply once the report is in. */
 function reviewerStep(ask) {
   const last = (ask.messages || []).filter((m) => m && m.role === 'assistant').pop();
   if (!last) return 'call';

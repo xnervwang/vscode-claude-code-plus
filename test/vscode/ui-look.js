@@ -4039,8 +4039,8 @@ const STEPS = [
     undo: async (d) => { await d.page.keyboard.press('Escape'); await d.sleep(400); await closeMap(d); },
   },
   /* Text the map cuts short, in the conversation of map-subagent: a command in the background described at more length
-     than its row has room for, and a second helper whose one tool call is described at length and which hands its report
-     back. The command is stopped from its card once that card has been shown. */
+     than its row has room for, and a second helper that makes one tool call with a long description and then hands its
+     report back. */
   {
     name: 'map-long-task', features: ['agent-map'],
     expect: 'The agent map of "Add a dry-run flag to the cleanup script", the conversation of map-subagent, once it has also put a '
@@ -4063,7 +4063,7 @@ const STEPS = [
     name: 'map-long-task-card', features: ['agent-map'],
     expect: 'That command\'s card, clicked open over the map. Its title is the whole description, "Wait for the log watcher to '
       + 'write its first progress line, then check that it reached the state the nightly build expects", wrapped onto as many '
-      + 'lines as it needs with no ellipsis, and the mark of running work sits beside its first line. Under the title a line says it '
+      + 'lines as it needs with no ellipsis, and the green running mark sits beside its first line. Under the title a line says it '
       + 'is running, "shell" and how long it has run. '
       + (NEW_LOOK ? 'Then one box in a code font holding "$ sleep 600", with no label above it; no second box or "Command" label repeats the command. '
         : 'Then a small grey label "Command" and under it a box in a code font holding "sleep 600". ')
@@ -4092,10 +4092,10 @@ const STEPS = [
   },
   {
     name: 'map-agent-report', features: ['agent-map'],
-    expect: 'The card of a second helper of that conversation, "Review the retry code", which has finished, clicked open over '
+    expect: '"Review the retry code", a second helper of that conversation that has finished, with its card clicked open over '
       + 'the map. Under its facts it shows the report the helper handed back: "Reviewed the retry code." and under it "The delay '
       + 'is read once at start-up from config/sync.yml, and only the scheduler keeps it." No sentence says the report was '
-      + 'delivered as a message and to read it there. Further down, under "Tool calls (1)", one row for the helper\'s Bash call'
+      + 'delivered as a message or tells you to read it there. Further down, under "Tool calls (1)", one row for the helper\'s Bash call'
       + (NEW_LOOK ? ', which the new look wraps: its whole description, "Check how the retry delay is read from config/sync.yml '
         + 'and where the scheduler keeps the value it read", on two lines, with no hover label.'
         : ', its description cut with an ellipsis. The mouse rests on that row, and a hover label holds the whole description: '
@@ -4845,15 +4845,17 @@ const STEPS = [
   {
     /* Last, since the messages it has Agent Plus deliver stay in the conversation and move it up the lists. */
     name: 'agent-plus-messages', features: ['agent-plus-messages', 'peer-messages'],
-    expect: 'The short conversation "Add a dry-run flag to the cleanup script" in a tab, with Focus view off. At the bottom are three '
-      + 'messages from other conversations that came through Agent Plus, each followed by a short reply. Each message is in a box with '
-      + 'a grey fill and a 3 pixel bar down its left edge, in place of the blue fill and bar of your own messages, and starts with a '
-      + 'label above its text: the first "Message from Codex review" with a red bar, "Codex review" a link; the second "Message from '
-      + 'OpenCode docs" with a cyan bar and the name not a link; the third "Message from supervisor Lead", a middle dot and "not from '
-      + 'you", with a purple bar, "Lead" a link. Below each label is the message itself: "The review found one typo in the parser.", '
-      + '"The docs build passed on all three systems." and "Carry on with the parser after that." No message shows a line starting '
-      + '"Message from \"" or ending "not from the user:". The time of each message is on its label row and covers none of the '
-      + 'label.',
+    expect: 'The short conversation "Add a dry-run flag to the cleanup script" in a tab, with Focus view off. At the bottom '
+      + 'are three messages from other conversations that came through Agent Plus, each followed by a short reply. Each '
+      + 'message is in a box with a grey fill and a 3 pixel bar down its left edge, in place of the blue fill and bar '
+      + 'of your own messages. Each label sits above the message text. The first box has a red bar. Its label reads '
+      + '"Message from Codex review", with "Codex review" as a link, and the message reads "The review found one typo '
+      + 'in the parser." The second box has a cyan bar and the label "Message from OpenCode docs". The name is not a '
+      + 'link. The message reads "The docs build passed on all three systems." In the third box, a purple bar runs '
+      + 'beside the label and the message "Carry on with the parser after that." The label reads "Message from '
+      + 'supervisor Lead", followed by a middle dot and "not from you". "Lead" is a link. No message shows a line '
+      + 'starting "Message from \"" or ending "not from the user:". The time of each message is on its label row and '
+      + 'does not cover the label.',
     unchanged: 'The other tabs and the side bar are as before.',
     act: async (d) => {
       const t = d.threads[2], [lead] = d.threads;

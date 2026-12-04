@@ -2,7 +2,7 @@
 // Copyright (c) 2026, Xnerv Wang
 // All rights reserved.
 
-// Text the agent map cuts short, shown whole: a background task's name, a truncated row on hover, a card's title, the
+// Shows in full what the agent map cuts short: a background task's name, a truncated row on hover, a card's title, the
 // command a shell task runs, and the report a subagent handed back.
 // Fragment of the in-page script - see README.md in this folder.
 
@@ -11,10 +11,10 @@
    *
    * The CLI names a shell task by the start of the description it was given, ending in "...", and that shortened name
    * is all the panel is told. The call itself carries the whole description and the command. The panel keeps the id of
-   * that call on the task (toolUseId) when it saw the task start; otherwise the call's result names the task's id.
+   * that call on the task (toolUseId) when it saw the task start; otherwise the task's id is found in the call's result.
    *
-   * A call found is kept for good, since a call's input does not change once the tool runs. A miss is kept only until
-   * the messages change, so a lookup the map's render repeats does not walk the conversation again.
+   * Once found, a call is kept for good, since its input does not change once the tool runs. A miss is kept only until
+   * the messages change, so the map's repeated renders do not walk the conversation again.
    */
   var FULL_TASK_ID = /^[\w-]{1,64}$/;
   var fullFound = {}, fullFoundN = 0, fullMiss = { list: null, n: -1, keys: {} };
@@ -28,7 +28,7 @@
     for (var i = 0; i < c.length; i++) if (c[i] && typeof c[i].text === 'string') out += c[i].text + '\n';
     return out;
   };
-  /* The tool_use content of the call in `msgs` that started `task`, newest first, or null. */
+  /* Finds, newest first, the tool_use content of the call in `msgs` that started `task`; null when there is none. */
   var findTaskCall = function(msgs, task){
     var use = typeof task.toolUseId === 'string' && task.toolUseId ? task.toolUseId : '';
     var id = String(task.taskId || ''), named = !use && FULL_TASK_ID.test(id) ? new RegExp('\\bID: ' + id.replace(/-/g, '\\-') + '\\b') : null;
@@ -60,8 +60,6 @@
 
   var fullFlat = function(s){ return String(s).replace(/\s+/g, ' ').trim(); };
   var FULL_ELLIPSIS = /\s*(?:\.\.\.|…)$/;
-  /* The whole text that `shown` is the start of, from the call's description or else its command; '' when `shown` is
-     not cut short or the call gives nothing longer that starts the same way. */
   var fullTaskText = function(shown, input){
     if (!input || typeof input !== 'object') return '';
     var cut = fullFlat(shown || ''), stem = cut.replace(FULL_ELLIPSIS, '');
@@ -86,9 +84,8 @@
   };
 
   /*
-   * The command a background task runs, in its card in the agent map, between the line saying how it stands and its
-   * output: without output yet, nothing else in the card says what it does. Built with the panel's element function `h`
-   * in the panel's own render; null when the call that started the task gave no command. From 2.1.336 the new look's
+   * The command a background task runs, in its card in the agent map: without output yet, nothing else in the card says
+   * what it does. Built with the panel's element function `h` in the panel's own render. From 2.1.336 the new look's
    * card shows the command itself when it knows it at the card's first render, and this block is then hidden (FULL_CSS).
    */
   window.__cceTaskCommand = function(h, task){
@@ -105,10 +102,8 @@
   };
 
   /*
-   * A subagent's report, in its card. A subagent that hands its report back with SubagentHandback has it delivered as
-   * a message from it; the card, in the old look, says only that it was, and to read it there. That message is among the
-   * conversation's messages, from the agent's task, and carries the report as the agent wrote it. The new look shows the
-   * report itself where it can, and this is not reached then.
+   * A subagent that hands its report back with SubagentHandback sends it to the conversation as a message. Where the new
+   * look shows the report itself, this is not reached.
    */
   var HANDED_LINE = /^This agent's report was delivered to you as a message from "[\w-]{1,100}" \(its [^()\n]{1,80} call\)[^\n]*Read it there; it is not repeated here\.$/;
   var HANDED_FRAME = /^\[Subagent hand-back\]/;
@@ -128,7 +123,6 @@
     for (var i = 0; i < bs.length; i++) { var c = bs[i] && bs[i].content; if (c && c.type === 'text' && typeof c.text === 'string') out.push(c.text); }
     return out.join('\n');
   };
-  /* The report the newest hand-back of task `id` in `msgs` carries, or ''. */
   var handedReportOf = function(msgs, id){
     for (var i = msgs.length - 1; i >= 0; i--) {
       var m = msgs[i], o = m && m.origin;
@@ -138,7 +132,7 @@
     }
     return '';
   };
-  /* `text` with the line saying the report went elsewhere replaced by that report; null to keep the panel's text. */
+  /* Puts the report in place of the line in `text` that says it went elsewhere; null keeps the panel's text. */
   var handedText = function(agent, msgs, text){
     if (!agent || typeof agent.taskId !== 'string' || !Array.isArray(msgs) || typeof text !== 'string') return null;
     var lines = text.split('\n');
@@ -157,13 +151,13 @@
 
   /*
    * A card's title wraps instead of ending in an ellipsis, in both looks (the new look's own rule stops at three lines),
-   * with its dot beside the first line. The command block takes the look of the card's Prompt block.
+   * with its dot beside the first line. The command block looks like the card's Prompt block.
    */
   var FULL_CSS = [
     '[role="dialog"] [class*="cardTitle_"][class*="cardTitle_"]>span:last-child{white-space:normal;overflow:visible;'
       + 'overflow-wrap:anywhere;display:block;-webkit-line-clamp:none;line-clamp:none}',
     '[class*="cardTitle_"]>[data-status-dot]:first-child{align-self:flex-start;margin-top:calc(.5lh - 4px)}',
-    // The back and close buttons stay by the title's first line, as Claude Code keeps them by a tall title.
+    // The back and close buttons stay level with the title's first line, where Claude Code puts them for a tall title.
     '[role="dialog"] [class*="header_"]:has(>h3>[class*="cardTitle_"])>button{align-self:flex-start}',
     '[data-cce-task-cmd]{margin-top:10px}',
     // Claude Code's own command block comes before this one in the same card.
@@ -187,9 +181,9 @@
   };
 
   /*
-   * The whole text of a row cut short, on hover, in the agent map and the cards it opens: a row's title (a subagent, a
-   * background task, the conversation's own row) and a line of a subagent's tool calls. Only a row whose text runs
-   * past its box gets one. One listener on the document reads that when the pointer comes onto a row, so the sweeps do
+   * Shows on hover the whole text of a row that the agent map, or a card it opens, cuts short: a row's title (a
+   * subagent, a background task, the conversation's own row) or a line of a subagent's tool calls. Only a row whose text runs
+   * past its box gets one. One listener on the document checks this when the pointer comes onto a row, so the sweeps do
    * nothing for it. The label is the page's own (05-page-setup.js), since the panel shows no native title.
    */
   var CUT_PLACE = '[data-cce-map-me],[class*="cardTitle_"]';
@@ -200,7 +194,8 @@
     try { clamp = String(getComputedStyle(el).webkitLineClamp || 'none'); } catch (e) {}
     return clamp !== 'none' && clamp !== '' && el.scrollHeight > el.clientHeight;
   };
-  /* The text of the first element in `box`, itself and two levels down, that runs past its box; '' when none does. */
+  /* Finds the first element in `box`, itself or up to two levels down, whose text runs past its box, and gives that
+     text, or '' when none does. */
   var cutTextIn = function(box){
     var els = [box], kids = box.children || [];
     for (var k = 0; k < kids.length && els.length < 24; k++) {

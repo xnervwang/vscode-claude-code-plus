@@ -81,7 +81,7 @@
   // empty conversation; without it the info button and the chimes would have no session until the first message.
   // Every sweep does this, marks on or off, and so does the page's timer below: a tab out of sight gets no animation
   // frames and so no sweeps, and a page that never found its conversation there would never say that it listens for
-  // answers (91-answer.js), which the sends of a supervisor wait for.
+  // answers (91-answer.js), which a supervisor's messages wait for.
   var followSession = function(first){
     var seed = first || document.querySelector(ASSIST) || document.querySelector(SEND);
     var found = seed ? findSession(seed) : null;

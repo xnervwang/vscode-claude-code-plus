@@ -64,7 +64,7 @@
       rows.push(['Project', String(cwd)]);
       rows.push(['Transcripts', '~/.claude/projects/' + bucketName(cwd)]);
     }
-    // From 2.1.336 the panel keeps no size of its own; the patched panel keeps the one of the session list entry.
+    // From 2.1.336 only the patched panel keeps the size ('transcript size for the info box' in src/webview.js).
     var size = sigValue('fileSize');
     if (typeof size !== 'number' && sessionRef) size = sessionRef.cceFileSize;
     if (typeof size === 'number') rows.push(['On disk', bytesFmt(size)]);
