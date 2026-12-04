@@ -831,7 +831,8 @@ const HOOK_TEXT = /^[A-Za-z]+(?::\S+)? hook (?:feedback|additional context|block
 const metaStart = (r) => !!r.isMeta && (typeof r.turnOrigin === 'string' || !!(r.origin && typeof r.origin.kind === 'string'));
 
 /*
- * The text of the message that started the current turn in transcript `file`, or '' when the part read has none.
+ * The text of the message that started the current turn in transcript `file`, without the blocks about the editor
+ * (IDE_BLOCK) that the panel can put before it, or '' when the part read has none.
  */
 function turnStart(file) {
   const lines = file ? sentCheck.tail(file, TAIL_BYTES) : [];
@@ -840,7 +841,7 @@ function turnStart(file) {
     let r;
     try { r = JSON.parse(lines[i]); } catch (_) { continue; }
     if (!r || r.type !== 'user' || r.isSidechain || (r.isMeta && !metaStart(r)) || r.isCompactSummary || isToolResult(r)) continue;
-    const text = textOf(r.message && r.message.content).trim();
+    const text = ownText(r.message && r.message.content).trim();
     if (text && !text.startsWith('[Request interrupted')) return text;
   }
   return '';
