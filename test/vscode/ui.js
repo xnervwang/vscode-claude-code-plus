@@ -9618,7 +9618,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             && x.text.startsWith('Supervisor notice from Claude Code Plus, not a message from the user.') && x.text.includes(`(${t.id}) finished its turn.`)), 120000, 1000);
           check(!!notice && notice.text.includes('supervise_peek') && !notice.text.includes('[[quiet]]'),
             `when the turn that message started ends, the ${agent} supervisor is told through Agent Plus's deliver(), in the words of its tools`,
-            notice || { got: await got(), lowerWindows: rivals(), hostPid });
+            notice || { got: await got(), lowerWindows: rivals(), hostPid, lead: sv.leadOf(t.id),
+              startedBy: require('../../src/relay').turnStarter(sv.transcript(t)),
+              agentPlus: await call('const ap = vscode.extensions.getExtension("xnervwang.agent-plus").exports.agentPlus; return ap.stewardsOf("claude-code", arg);', t.id).catch((e) => String(e)) });
           const peek = await sv.shared('peek', { caller: sup, key: t.id });
           check(!!peek && typeof peek.text === 'string' && /latest reply:\n(?!\(none found\))/.test(peek.text), `the ${agent} supervisor's peek reads the conversation's latest reply`, peek);
           await made(sourceId, sid, 'manage', '', { op: 'take', key: X.id, value: '' });
