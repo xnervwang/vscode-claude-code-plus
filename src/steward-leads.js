@@ -8,9 +8,12 @@
  * only observe. stewards.json keeps one entry per managed conversation under "leads" (src/stewards.js), and every
  * window and the plugin's hooks (steward_table.py) read a lead the same way, through leadOf below:
  *
- *   "leads": { "<key>": { "lead": "<supervisor id>" or "", "term": <int>, "at": <ms>, "why": <one of WHY>,
- *                         "was": "<supervisor id>" or "", "pending": { "to", "at", "by" }, "tell": { "kind", "from", "text", "at" },
+ *   "leads": { "<key>": { "lead": "<supervisor key>" or "", "term": <int>, "at": <ms>, "why": <one of WHY>,
+ *                         "was": "<supervisor key>" or "", "pending": { "to", "at", "by" }, "tell": { "kind", "from", "text", "at" },
  *                         "intro": <one of INTROS>, "handed": true } }
+ *
+ * A supervisor is named by its key (src/steward-keys.js), as the conversations are: a Claude Code session id, or
+ * `<source id>:<session id>` for another agent's conversation.
  *
  * "term" goes up by one at every change of lead. A request carries the term it was written under, and a window refuses
  * it when the term has moved on since (src/relay.js), even if the same supervisor leads again. "pending" is a hand-over
@@ -28,11 +31,10 @@ const KINDS = ['handover', 'intro', 'farewell'];
 /* Why a new lead's first message must say how it got the conversation: the old lead did not hand it over, was gone,
    or there was none; or the user moved the conversation to it from the old lead (src/stewards.js transfer). */
 const INTROS = ['unhanded', 'dead', 'archived', 'dropped', 'none', 'moved'];
-const SESSION = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MAX_TELL = 4000;
 
 const num = (v) => (typeof v === 'number' && isFinite(v) && v > 0 ? v : 0);
-const sup = (v) => (typeof v === 'string' && SESSION.test(v.toLowerCase()) ? v.toLowerCase() : '');
+const sup = (v) => keys.managedId(v);
 
 /* The "leads" of a parsed stewards.json, each entry checked; anything malformed is left out. */
 function leadsOf(d) {
@@ -104,7 +106,7 @@ function rankOf(table, s, key) {
   return num(t.since && t.since[key]) || num(t.allSince) || num(t.newSince) || num(t.at);
 }
 
-/* Which of `list` started managing `key` first; ties go to the lower session id. */
+/* Which of `list` started managing `key` first; ties go to the lower key. */
 function first(table, list, key) {
   return list.slice().sort((a, b) => (rankOf(table, a, key) - rankOf(table, b, key)) || (a < b ? -1 : a > b ? 1 : 0))[0] || '';
 }

@@ -6,12 +6,10 @@
 /*
  * Editor tabs of other agents' conversations. Codex's conversation tabs are a custom editor whose view type ends in
  * chatgpt.conversationEditor; a tab restored before Codex's editor provider registered can come back as a text editor
- * on an openai-codex: URI. Codex Plus checks its own tabs the same way (its src/codex-tabs.js). The Supervisor panel cannot
- * manage a Codex conversation.
+ * on an openai-codex: URI. Codex Plus checks its own tabs the same way (its src/codex-tabs.js).
  *
  * An OpenCode Agent Plus chat tab is a custom editor of view type opencodeAgentPlus.chat (isChatTab in its
- * src/host/agentplus-source.js). A supervisor can manage such a conversation, ticked from a Claude Code one; it cannot be
- * a supervisor itself.
+ * src/host/agentplus-source.js). A supervisor can manage a conversation of either agent, ticked from a Claude Code one.
  */
 const CODEX_VIEW_TYPE = 'chatgpt.conversationEditor';
 const CODEX_SCHEME = 'openai-codex';
@@ -30,7 +28,7 @@ function agentOfTab(vscode, tab) {
   const codex = (custom && viewTypeIs(input.viewType, CODEX_VIEW_TYPE))
     || (vscode.TabInputText && input instanceof vscode.TabInputText && input.uri && input.uri.scheme === CODEX_SCHEME);
   if (!codex) return null;
-  return { agent: 'Codex', title, manageable: false };
+  return { agent: 'Codex', title, manageable: true };
 }
 
 module.exports = { agentOfTab };
