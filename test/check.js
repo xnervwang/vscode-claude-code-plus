@@ -19674,6 +19674,200 @@ let supervisorSends = Promise.resolve();
   } else bad('99-sweep.js does not reach the supervisor rows as expected');
 }
 
+/* ── messages from other conversations ── */
+if (section('a message from another conversation drawn as a message of its own')) {
+  const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
+  try {
+    const read = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', 'page', f), 'utf8');
+    const words = require('../src/supervisor-badge').words();
+    const SUP = 'aca6238e-6640-4377-beec-cf1363596a9d', OTHER = '5e989b1c-6e39-402f-9854-b7f69d606a63', SELF = '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e6f3';
+    const BLUE = '0f75bce8-e7ce-49e1-ac94-9d236edbf331';
+    const origins = {
+      supervisor: { kind: 'peer', from: 'uds:/tmp/cc-socks/81756.sock', verifiedPeerPid: 81756, verifiedPeerProcStart: '7783683', name: 'claude-ca', msg_id: 'm1' },
+      other: { kind: 'peer', from: 'uds:/tmp/cc-socks/4242.sock', verifiedPeerPid: 4242, verifiedPeerProcStart: '99', name: 'Release notes', msg_id: 'm2' },
+      coloured: { kind: 'peer', from: 'uds:/tmp/cc-socks/5151.sock', verifiedPeerPid: 5151, name: 'nightly', msg_id: 'm3' },
+      gone: { kind: 'peer', from: 'uds:/tmp/cc-socks/6161.sock', verifiedPeerPid: 6161, verifiedPeerProcStart: '1', name: 'Release notes', msg_id: 'm4' },
+      notice: { kind: 'peer', from: 'claude-code-plus', verifiedPeerPid: 48650, verifiedPeerProcStart: '102913903' },
+      ended: { kind: 'task-notification' },
+      report: { kind: 'peer', from: 'a2e358ab18bf7548a', senderTaskId: 'a2e358ab18bf7548a', handback: true, name: 'general-purpose' },
+      forUser: { kind: 'human' },
+    };
+    const LIST = [
+      { sourceId: 'claude-code', label: 'Claude Code', sessionId: SELF, title: 'Add a dry-run flag', cwd: '/w', lastActiveAt: 1, supervisors: [SUP] },
+      { sourceId: 'claude-code', label: 'Claude Code', sessionId: SUP, title: 'Lead \u{1F451}', cwd: '/w', lastActiveAt: 1, color: 'green', procs: [[81756, '7783683']] },
+      { sourceId: 'claude-code', label: 'Claude Code', sessionId: OTHER, title: 'Release notes for 1.20', cwd: '/w', lastActiveAt: 1, procs: [[4242, '99']] },
+      { sourceId: 'claude-code', label: 'Claude Code', sessionId: BLUE, title: 'Nightly export', cwd: '/w', lastActiveAt: 1, color: 'blue', procs: [[5151, '']] },
+      { sourceId: 'claude-code', label: 'Claude Code', sessionId: '16579333-2581-4e1c-bc1c-e04cb1262420', title: 'Pid taken over', cwd: '/w', lastActiveAt: 1, procs: [[6161, '2']] },
+    ];
+    /* 95, 97 and 98 in a context of their own, with stand-ins for the live stylesheet, this panel's conversation and the
+       panel's element function. */
+    const page = (opts = {}) => {
+      const style = { attrs: {}, textContent: '', setAttribute(k, v) { this.attrs[k] = v; } };
+      const signal = (v) => { const s = { reads: 0 }; let val = v; Object.defineProperty(s, 'value', { get() { s.reads++; return val; }, set(x) { val = x; } }); return s; };
+      const ctx = { window: { __cceSignal: signal, addEventListener() {} }, navigator: { language: 'en-US' }, console,
+        TITLE_MARKS: new RegExp(webview.TITLE_MARKS, 'gu'), document: { createElement: () => style, head: { appendChild() {} }, addEventListener() {} },
+        readProp: (name) => (name === '--cce-supervisor' ? [opts.choice || 'auto', opts.ui || '', opts.noWords ? undefined : words] : []),
+        sigValue: (n) => (n === 'sessionId' ? SELF : undefined), out: {} };
+      vm.createContext(ctx);
+      vm.runInContext(read('95-conversation-links.js') + '\n' + read('97-supervisor-rows.js') + '\n' + read('98-peer-messages.js')
+        + '\nout.tip = function(h){ return mentionByHref[h] || null; };', ctx);
+      if (opts.list !== false) { ctx.mentionKnown = opts.list || LIST; ctx.mentionRev = 3; }
+      const el = (type, props, key) => ({ type, props, key: key === undefined ? null : key });
+      const find = (n, attr) => (n && n.props ? (attr in n.props ? n : [].concat(n.props.children || []).map((c) => find(c, attr)).find(Boolean)) : null);
+      /* The label as it reads: the generated words before and after the title, for the box's kind, and the title,
+         which is the name's generated content. */
+      const label = (kind, title) => {
+        const part = (p) => { const m = new RegExp(`\\[data-cce-peer="${kind}"\\] > \\[data-cce-peer-head\\] > \\[data-cce-peer-${p}\\]::before\\{content:("(?:[^"\\\\]|\\\\.)*");\\}`).exec(style.textContent); return m ? JSON.parse(m[1]) : null; };
+        return /\[data-cce-peer-name\]::before\{content:attr\(data-cce-peer-title\);\}/.test(style.textContent) ? part('pre') + title + part('post') : null;
+      };
+      const draw = (origin) => {
+        const row = el('details', { 'data-panel-row': 1 }, 'k7');
+        const out = ctx.window.__ccePeerRow(origin, row, el);
+        if (!out) return null;
+        const name = find(out, 'data-cce-peer-name'), href = name.props.href || '';
+        return { kind: out.props['data-cce-peer'], color: out.props['data-cce-peer-color'] || '', key: out.key,
+          label: label(out.props['data-cce-peer'], name.props['data-cce-peer-title']), link: href, panelRow: out.props.children[1] === row,
+          tip: href ? !!ctx.out.tip(href) : false, props: out.props, name: name.props };
+      };
+      return { ctx, style, draw, label, own: (m) => ctx.window.__ccePeerOwnRow(m) };
+    };
+    const p = page({ ui: 'en' });
+    const msg = (origin, extra) => Object.assign({ type: 'user', origin, content: [] }, extra || {});
+    same(Object.keys(origins).map((k) => [k, p.own(msg(origins[k]))]).concat([['sub-agent row', p.own(msg(origins.other, { parentToolUseId: 'toolu_1' }))],
+      ['reply', p.own({ type: 'assistant', origin: origins.other })]]),
+    [['supervisor', true], ['other', true], ['coloured', true], ['gone', true], ['notice', false], ['ended', false], ['report', false], ['forUser', false],
+      ['sub-agent row', false], ['reply', false]],
+    'Focus view leaves out of its folded rows a message a supervisor or another conversation sent with SendMessage; this extension\'s notice, '
+      + 'the end of a background task, a sub-agent\'s report, a supervisor\'s message for the user and a reply stay as Claude Code groups them');
+    const seen = (o) => { const d = p.draw(o); if (!d) return d; delete d.props; delete d.name; return d; };
+    const en = { supervisor: seen(origins.supervisor), other: seen(origins.other), coloured: seen(origins.coloured), gone: seen(origins.gone),
+      notice: seen(origins.notice), report: seen(origins.report), ended: seen(origins.ended) };
+    const href = (id) => `vscode://xnervwang.claude-code-plus/open?session=${id}&source=claude-code`;
+    same(en, {
+      supervisor: { kind: 'supervisor', color: '', key: 'k7', label: 'Message from supervisor Lead · not from you', link: href(SUP), panelRow: true, tip: true },
+      other: { kind: 'session', color: '', key: 'k7', label: 'Message from Release notes for 1.20', link: href(OTHER), panelRow: true, tip: true },
+      coloured: { kind: 'session', color: 'blue', key: 'k7', label: 'Message from Nightly export', link: href(BLUE), panelRow: true, tip: true },
+      gone: { kind: 'session', color: '', key: 'k7', label: 'Message from @Release notes', link: '', panelRow: true, tip: false },
+      notice: null, report: null, ended: null },
+    'the row a supervisor\'s SendMessage gets says it is the supervisor\'s and not the user\'s, with the supervisor\'s purple; another conversation\'s names it, '
+      + 'with its title colour; both link the title to that conversation, without the crown; a process whose start time does not match is not taken for the sender, '
+      + 'which is then named by its session name; the panel\'s own row is kept inside, under its key, and notices, reports and task ends get none');
+    const zh = page({ ui: 'zh-cn' }), tw = page({ ui: 'zh-tw' }), fixed = page({ ui: 'zh-cn', choice: 'en' }), noWords = page({ ui: 'zh-cn', noWords: true });
+    same([zh.draw(origins.supervisor).label, zh.draw(origins.other).label, tw.draw(origins.supervisor).label, tw.draw(origins.gone).label,
+      fixed.draw(origins.supervisor).label, noWords.draw(origins.other).label, zh.style.attrs['data-cce-peer-lang']],
+    ['主管 Lead 发来的消息 · 不是你的话', '来自 Release notes for 1.20 的消息', '主管 Lead 發來的消息 · 不是你的話', '來自 @Release notes 的消息',
+      'Message from supervisor Lead · not from you', 'Message from Release notes for 1.20', 'zh'],
+    'the label is in Chinese with a Chinese display language, in traditional Chinese with a traditional one, in English when the badge setting fixes '
+      + 'English or the stylesheet has no words, as the supervisor badge is');
+    /* Boxes drawn before the list arrives, as DOM stand-ins carrying the attributes the page gave them; the panel does
+       not draw them again, so the sweep changes them once the list is there, and not again while it stays the same. */
+    const early = page({ list: false, ui: 'en' });
+    const none = early.draw(origins.supervisor);
+    const node = (attrs) => ({ attrs: Object.assign({}, attrs), writes: 0, getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; },
+      hasAttribute(k) { return k in this.attrs; }, setAttribute(k, v) { this.writes++; this.attrs[k] = String(v); }, removeAttribute(k) { this.writes++; delete this.attrs[k]; } });
+    const strip = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== 'children'));
+    const boxes = [origins.supervisor, origins.coloured, origins.gone].map((o) => {
+      const d = early.draw(o), name = node(strip(d.name)), box = node(strip(d.props));
+      box.querySelector = () => name;
+      return { box, name };
+    });
+    early.ctx.document.querySelectorAll = (sel) => (sel === '[data-cce-peer]' ? boxes.map((b) => b.box) : []);
+    early.ctx.peerSweep();
+    const writesBefore = boxes.reduce((n, b) => n + b.box.writes + b.name.writes, 0);
+    early.ctx.mentionKnown = LIST; early.ctx.mentionRev = 4;
+    early.ctx.peerSweep();
+    const after = boxes.map((b) => [b.box.attrs['data-cce-peer'], b.box.attrs['data-cce-peer-color'] || '', early.label(b.box.attrs['data-cce-peer'], b.name.attrs['data-cce-peer-title']), b.name.attrs.href || '']);
+    const writesAfter = boxes.reduce((n, b) => n + b.box.writes + b.name.writes, 0);
+    early.ctx.peerSweep();
+    const writesAgain = boxes.reduce((n, b) => n + b.box.writes + b.name.writes, 0);
+    same([none && [none.kind, none.label, none.link], writesBefore, after, writesAfter > writesBefore, writesAgain === writesAfter],
+      [['session', 'Message from @claude-ca', ''], 0,
+        [['supervisor', '', 'Message from supervisor Lead · not from you', href(SUP)], ['session', 'blue', 'Message from Nightly export', href(BLUE)], ['session', '', 'Message from @Release notes', '']],
+        true, true],
+      'before the list of conversations arrives, a message is named by the session name it carries, with no link and no supervisor\'s look; when the list '
+        + 'arrives, the sweep gives the boxes already drawn their senders, from the pid, start time and name each keeps, and leaves them alone while it stays the same');
+    const css = p.style.textContent;
+    same([/\[data-cce-peer\]\{border-left:3px solid var\(--cce-peer-bar, var\(--vscode-descriptionForeground\)\);background:rgba\(128,128,128,\.12\);/.test(css),
+      css.includes('body.vscode-light [data-cce-peer]{background:rgba(0,0,0,.05);}'),
+      css.includes('body.vscode-high-contrast [data-cce-peer],body.vscode-high-contrast-light [data-cce-peer]{background:transparent;}'),
+      css.includes('[data-cce-peer="supervisor"]{--cce-peer-bar:#c084fc;}'),
+      css.includes('body.vscode-light [data-cce-peer="supervisor"],body.vscode-high-contrast-light [data-cce-peer="supervisor"]{--cce-peer-bar:#7c3aed;}'),
+      css.includes('[data-cce-peer-color="blue"]{--cce-peer-bar:var(--vscode-charts-blue, var(--vscode-descriptionForeground));}'),
+      css.includes('[data-cce-peer-color="cyan"]{--cce-peer-bar:var(--vscode-terminal-ansiCyan, var(--vscode-descriptionForeground));}'),
+      /charts-(?:green|red|orange|blue)|#(?:89d185|f14c4c|d18616|3794ff)/i.test(css.replace(/\[data-cce-peer-color="[a-z]+"\]\{[^}]*\}/g, ''))],
+    [true, true, true, true, true, true, true, false],
+    'the row has a 3 pixel bar on a grey fill, lighter on a light theme and none in high contrast; the bar is the supervisor\'s purple, darker on a light theme, '
+      + 'or the sender\'s title colour as Agent Plus\'s session list draws it, or grey; no green, red, orange or blue of the page\'s own');
+    /* The two edits on stand-ins shaped like the panel's, in a build with braces around the case (2.1.333 and later) and
+       one without (through 2.1.332). */
+    const { applyEdits } = require('../src/edits');
+    const fold = webview.EDITS.find((e) => e.name === 'Focus view leaves a message from another conversation unfolded');
+    const drawn = webview.EDITS.find((e) => e.name === 'a message from another conversation drawn with its sender');
+    const group = 'function G(t,n,o){let S=[],y=[];for(let A=n;A<o;A++){let D=t[A],P=D.type==="user"?yu(D)||lh(D):qft(D)||D.type==="assistant"&&aw(D);if(S.push(P),!P)y.push({idx:A,msg:D})}return S}';
+    const runGroup = (src, win) => new Function('window', 'yu', 'lh', 'qft', 'aw', `${src};return G([{type:"user",origin:${JSON.stringify(origins.other)}},{type:"assistant"},{type:"user",origin:{kind:"human"}}],0,3);`)(
+      win, (m) => !!(m.origin && m.origin.kind === 'human'), () => false, () => false, () => false);
+    const g = applyEdits(group, [fold]);
+    const newer = 'case"peerMessage":{if(n.agentSender===void 0&&!nw(n.origin,Ke.message)){if(A0(n.origin,Ke.message)){return g(Lt,{children:[d(tE,{notice:1})]},it)}break}let pt=k?.words??Ke.message.body;'
+      + 'return d(lBe,{warning:Ue&&{id:S,reason:""},message:{...Ke.message,body:pt},originName:n.origin?.kind==="peer"?n.origin.name:void 0,senderLabel:n.agentSender,'
+      + 'onToggle:(Xe)=>t.logEvent("peer_message_row_toggled",{expanded:Xe,kind:Gt(Ke.message.kind)})},it)}case"wrappedNotice":return null';
+    const older = 'case"peerMessage":if(n.agentSender===void 0&&!fE(n.origin,Z.message)){if(mE(n.origin,Z.message)){let V=1;return k(Os,{children:[m(IA,{notice:1})]},O)}break}'
+      + 'return m(QRt,{message:Z.message,originName:n.origin?.kind==="peer"?n.origin.name:void 0,senderLabel:n.agentSender,onToggle:(V)=>t.logEvent("peer_message_row_toggled",{expanded:V,kind:hr(Z.message.kind)})},O);case"wrappedNotice":return null';
+    const runRow = (src, win) => new Function('window', 'n', 'd', 'm', 'g', 'k', 'Ke', 'Z', 'k2', 'it', 'O', 't', 'Gt', 'hr', 'nw', 'fE', 'A0', 'mE', 'Ue', 'S', 'lBe', 'QRt',
+      `switch("peerMessage"){${src.replace(/\bk\?\.words/, 'k2?.words')}}`)(win, { origin: origins.other }, (c, pr, key) => ({ c, pr, key }), (c, pr, key) => ({ c, pr, key }),
+      null, null, { message: { body: 'b', kind: 'cross-session' } }, { message: { body: 'b', kind: 'cross-session' } }, null, 'it', 'O', { logEvent() {} }, (x) => x, (x) => x,
+      () => true, () => true, () => false, () => false, false, 's', 'lBe', 'QRt');
+    const newerOut = applyEdits(newer, [drawn]), olderOut = applyEdits(older, [drawn]);
+    const wrap = { __ccePeerRow: (origin, row, h) => h('div', { from: origin.name, children: [row] }, row.key) };
+    const rowsWith = [newerOut, olderOut].map((r) => r.error || (() => { const a = runRow(r.out, wrap), b = runRow(r.out, {});
+      return [r.chosen[0].index, a.c, a.pr.from, a.key, a.pr.children[0].c === b.c, b.key]; })());
+    const unknown = 'for(let A=n;A<o;A++){let D=t[A],P=isRow(D);if(S.push(P),!P)y.push({idx:A,msg:D})}';
+    const unknownOut = applyEdits(unknown, [fold]), rowUnknown = applyEdits('x.logEvent("peer_message_row_toggled",{})', [drawn]);
+    same([g.error || g.chosen[0].index, g.error ? null : runGroup(g.out, { __ccePeerOwnRow: (mm) => !!(mm.origin && mm.origin.kind === 'peer') }), g.error ? null : runGroup(g.out, {}),
+      rowsWith, unknownOut.error || [unknownOut.chosen[0].index, unknownOut.out === unknown], rowUnknown.error || [rowUnknown.chosen[0].index, rowUnknown.out === 'x.logEvent("peer_message_row_toggled",{})']],
+    [0, [true, false, true], [false, false, true], [[0, 'div', 'Release notes', 'it', true, 'it'], [0, 'div', 'Release notes', 'O', true, 'O']], [1, true], [1, true]],
+    'patched, Focus view gives a message from another conversation a row of its own when the page says so and folds it as before without the page; its row '
+      + 'goes through the page in builds with and without braces around the case, and is drawn as it was without the page; a build whose grouping or row has '
+      + 'another shape is patched with nothing changed there');
+    /* What src/conversation-links.js adds to each Claude Code conversation's entry, and when it sends the list again. */
+    const links = require('../src/conversation-links');
+    const recs = [{ pid: 81756, sessionId: SUP.toUpperCase(), procStart: '7783683' }, { pid: 4242, sessionId: OTHER }, { pid: 'x', sessionId: OTHER }, { pid: 9, sessionId: 'not-an-id' }];
+    const sent = [];
+    let all = [{ sourceId: 'claude-code', label: 'Claude Code', sessionId: SELF, title: 'Self', cwd: '/w', lastActiveAt: 1 },
+      { sourceId: 'claude-code', label: 'Claude Code', sessionId: SUP, title: 'Lead', cwd: '/w', lastActiveAt: 1, color: 'purple' },
+      { sourceId: 'claude-code', label: 'Claude Code', sessionId: OTHER, title: 'Other', cwd: '/w', lastActiveAt: 1, color: 'beige' },
+      { sourceId: 'codex', label: 'Codex', sessionId: SELF, title: 'Codex one', cwd: '/w', lastActiveAt: 1 }];
+    let colors = { [OTHER]: 'cyan', [SUP]: 'red' }, table = { [SELF]: [SUP] };
+    const core = { features: ['allConversations'], allConversations: () => all, onDidChangeAllConversations: () => ({ dispose() {} }) };
+    const c = links.create({ on: () => true, own: async () => [], send: (mm) => sent.push(JSON.parse(JSON.stringify(mm))), open: async () => {}, openOwn: async () => {},
+      extra: () => ({ colors, supervisorsOf: (id) => table[id] || [] }) });
+    c.attach(core);
+    c.processes(recs);
+    c.processes(recs.slice().reverse());
+    const shape = (mm) => mm.list.map((e) => [e.sourceId, e.title, e.color || '', e.supervisors || [], e.procs || []]);
+    const first = sent.map(shape);
+    colors = { [OTHER]: 'yellow', [SUP]: 'red' };
+    c.refresh();
+    table = {};
+    c.refresh();
+    c.refresh();
+    same([first, sent.slice(first.length).map((mm) => mm.list[2].color + '/' + JSON.stringify(mm.list[0].supervisors || [])), sent.map((mm) => mm.rev)],
+      [[[['claude-code', 'Self', '', [SUP], []], ['claude-code', 'Lead', 'purple', [], []], ['claude-code', 'Other', 'cyan', [], []], ['codex', 'Codex one', '', [], []]],
+        [['claude-code', 'Self', '', [SUP], []], ['claude-code', 'Lead', 'purple', [], [[81756, '7783683']]], ['claude-code', 'Other', 'cyan', [], [[4242, '']]], ['codex', 'Codex one', '', [], []]]],
+        ['yellow/["' + SUP + '"]', 'yellow/[]'], [1, 2, 3, 4]],
+      'each Claude Code conversation in the list carries its title colour, Agent Plus\'s first and else this extension\'s, the supervisors that manage it and the '
+        + 'processes running it; the list is sent again when one of them changes, and not for the same records in another order');
+    const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
+    same([/const records = removed\(\) \|\| \(!enabled\(\) && switchedOff\(\)\.includes\('conversationLinks'\)\) \? \[\] : background\.liveRecords\(\);\s*try \{ links\.processes\(records\); \}/.test(ext),
+      /const redrawStewards = \(\) => \{\s*try \{ claude\.stewardsChanged\(\); \} catch \(_\) \{ \/\* next change \*\/ \}\s*try \{ links\.refresh\(\); \}/.test(ext),
+      ext.includes('return { colors: sessionColors.read(colorsFile()), supervisorsOf: (id) => stewards.stewardsOf(table, id) };')],
+    [true, true, true], 'the extension feeds the list the session records it reads every ten seconds, the supervisors table and the title colours, and sends it again when the table changes');
+    const live = /--cce-supervisor:"([A-Za-z0-9+/=]+)"/.exec(webview.liveCss({ supervisor: require('../src/supervisor-badge').live('auto', 'zh-tw') }));
+    const back = live ? JSON.parse(Buffer.from(live[1], 'base64').toString('utf8'))[2] : null;
+    same(back && [back.en.peerSup, back['zh-cn'].peer, back['zh-tw'].peerSup], ['Message from supervisor {0} · not from you', '来自 {0} 的消息', '主管 {0} 發來的消息 · 不是你的話'],
+      'the live stylesheet carries the label\'s words in English and both scripts of Chinese, from src/l10n');
+  } catch (e) { bad(`the checks of a message from another conversation threw: ${(e && e.stack) || e}`); }
+}
+
 /* ── with Agent Plus ──
    test/with-core.js activates Agent Plus from its checkout beside this one, then this extension, in Agent
    Plus's stand-in VS Code. It runs as a child with an empty home folder, since both extensions write under it. Without

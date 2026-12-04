@@ -33,6 +33,8 @@
  *                      (src/waiting-for.js): of a permission request (which also covers a question and a plan to
  *                      review), of auto mode's Continue or Stop dialog and, from 2.1.333, of a message from another
  *                      session held for review. The panel's state report says what it waits for.
+ *   peer messages      Two: Focus view leaves a message another conversation sent out of its folded rows, and the
+ *                      message is drawn with a label naming the sender (src/page/98-peer-messages.js).
  *
  * Then this file appends a script that reads those times back out of React props and marks rows through an attribute,
  * plus the table of contents, the view filter, the context breakdown and the chime. A row whose real time it cannot
@@ -406,6 +408,10 @@ const HELD_LEFT = '(typeof window.__cceHeldAnnounced==="function"&&window.__cceH
 /* Whether conversation `s` ended its last turn with a quiet reply (27-quiet-reply.js). */
 const QUIET_OF = (s) => `(typeof window.__cceQuietEnd==="function"&&window.__cceQuietEnd(${s})===!0)`;
 
+/* Whether message `m` is one another conversation sent, which Focus view leaves out of its folded rows
+   (98-peer-messages.js). Without the page's function it is folded as in Claude Code. */
+const PEER_OWN_ROW = (m) => `(typeof window.__ccePeerOwnRow==="function"&&window.__ccePeerOwnRow(${m})===!0)`;
+
 /* Regex source for a supervisor link; 93-steward-links.js accepts the same form. */
 const STEWARD_HREF = String.raw`/^vscode:\/\/xnervwang\.claude-code-plus\/open\?session=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:&|$)/i`;
 
@@ -749,6 +755,39 @@ const EDITS = [
       {
         note: 'through 2.1.332: there is no such element',
         re: /return [\w$]+\("img",\{src:/g,
+        to: (m) => m,
+      },
+    ],
+  },
+  {
+    name: 'Focus view leaves a message from another conversation unfolded',
+    shapes: [
+      {
+        note: '2.1.328 and later: each message of a turn is either its own row or folded',
+        re: /(for\(let ([\w$]+)=[\w$]+;\2<[\w$]+;\2\+\+\)\{let ([\w$]+)=[\w$]+\[\2\],([\w$]+)=\3\.type==="user"\?)([\w$]+\(\3\)(?:\|\|[\w$]+\(\3\))*)(:[^;]*;if\([\w$]+\.push\(\4\),!\4\)[\w$]+\.push\(\{idx:\2,msg:\3\}\)\})/g,
+        to: (m, head, i, msg, own, user, tail) => `${head}${user}||${PEER_OWN_ROW(msg)}${tail}`,
+      },
+      {
+        note: 'a grouping of another shape: nothing changes, and such a message is folded',
+        re: /if\(([\w$]+)\.push\(([\w$]+)\),!\2\)[\w$]+\.push\(\{idx:[\w$]+,msg:[\w$]+\}\)/g,
+        to: (m) => m,
+      },
+    ],
+  },
+  {
+    /* Claude Code's grey italic "Message from @<name>" row goes through 98-peer-messages.js, which adds the sender's
+       label and bar. Through 2.1.332 the case has no braces. */
+    name: 'a message from another conversation drawn with its sender',
+    shapes: [
+      {
+        note: '2.1.328 and later: the row is one element',
+        re: /return ([\w$]+)\(([\w$]+),(\{(?:(?!return )[^;])*?originName:([\w$]+)\.origin\?\.kind==="peer"(?:(?!return )[^;])*?"peer_message_row_toggled"[^;]*?\}\)\}),([\w$]+)\)(?=\}?;?case"wrappedNotice")/g,
+        to: (m, h, row, props, msg, key) => `return((cceRow)=>(typeof window.__ccePeerRow==="function"&&window.__ccePeerRow(${msg}.origin,cceRow,${h}))||cceRow)`
+          + `(${h}(${row},${props},${key}))`,
+      },
+      {
+        note: 'a row of another shape: drawn as Claude Code draws it',
+        re: /"peer_message_row_toggled"/g,
         to: (m) => m,
       },
     ],

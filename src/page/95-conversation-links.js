@@ -32,16 +32,20 @@
     if (key !== mentionIxKey) { mentionIx = agentPlusKit.mentionIndex(mentionKnown, { sourceId: 'claude-code', sessionId: self }); mentionIxKey = key; }
     return mentionIx;
   };
-  /* The link for range `r`, kept by its address for its hover label; a session id that is not a UUID cannot pass the
-     panel's link check, so it is not linked. */
-  var mentionMake = function(r, text){
-    if (!MENTION_ID.test(r.sessionId) || !MENTION_SOURCE.test(r.sourceId)) return null;
-    var href = mentionHrefOf(r);
+  /* Conversation `r` kept by the address of a link to it, for the link's hover label; the latest 500. */
+  var mentionKeep = function(href, r){
     if (!Object.prototype.hasOwnProperty.call(mentionByHref, href)) {
       mentionHrefs.push(href);
       while (mentionHrefs.length > 500) delete mentionByHref[mentionHrefs.shift()];
     }
     mentionByHref[href] = r;
+  };
+  /* The link for range `r`; a session id that is not a UUID cannot pass the panel's link check, so it is not
+     linked. */
+  var mentionMake = function(r, text){
+    if (!MENTION_ID.test(r.sessionId) || !MENTION_SOURCE.test(r.sourceId)) return null;
+    var href = mentionHrefOf(r);
+    mentionKeep(href, r);
     return { type: 'element', tagName: 'a', properties: { href: href }, children: [{ type: 'text', value: text }] };
   };
   var mentionPlugin = function(){

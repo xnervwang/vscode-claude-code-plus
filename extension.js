@@ -1363,6 +1363,11 @@ function start(context, log, renamed, handing = false) {
     open: (target) => Promise.resolve(vscode.commands.executeCommand('agentPlus.openConversation', target))
       .catch((e) => log.appendLine('conversation links: ' + ((e && e.message) || e))),
     openOwn: openOwnConversation,
+    /* For the label on a message another conversation sent (src/page/98-peer-messages.js). */
+    extra: () => {
+      const table = stewards.read(planDir());
+      return { colors: sessionColors.read(colorsFile()), supervisorsOf: (id) => stewards.stewardsOf(table, id) };
+    },
     log: (m) => log.appendLine(m),
   });
   context.subscriptions.push(links);
@@ -1444,6 +1449,7 @@ function start(context, log, renamed, handing = false) {
      folder is watched. The folder may not exist yet at startup; the ten-second timer below retries the watch. */
   const redrawStewards = () => {
     try { claude.stewardsChanged(); } catch (_) { /* next change */ }
+    try { links.refresh(); } catch (_) { /* next change */ }
     try { if (typeof globalThis.__cceRefreshTabIcons === 'function') globalThis.__cceRefreshTabIcons(); } catch (_) { /* next change */ }
     try { if (typeof globalThis.__cceSendSessionStates === 'function') globalThis.__cceSendSessionStates(); } catch (_) { /* next change */ }
     try { if (typeof globalThis.__cceSessionsChanged === 'function') globalThis.__cceSessionsChanged(); } catch (_) { /* next change */ }
@@ -1681,7 +1687,11 @@ function start(context, log, renamed, handing = false) {
   }
   const readDuplicates = () => {
     try {
-      dupGroups = removed() || !enabled() ? new Map() : duplicates.find({ records: background.liveRecords(), dir: planDir() });
+      /* The panels also match the processes in these records with the process a message from another conversation
+         came from (src/conversation-links.js). */
+      const records = removed() || (!enabled() && switchedOff().includes('conversationLinks')) ? [] : background.liveRecords();
+      try { links.processes(records); } catch (e) { log.appendLine('conversation links: ' + ((e && e.message) || e)); }
+      dupGroups = removed() || !enabled() ? new Map() : duplicates.find({ records, dir: planDir() });
       if (!replaced() && !uninstalling() && !removed()) {
         for (const [id, group] of dupGroups) {
           for (const p of duplicates.autoStops(group)) {
