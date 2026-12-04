@@ -1488,7 +1488,7 @@ function start(context, log, renamed, handing = false) {
     const st = stewards.state(planDir()), table = st.table, of = stewards.stewardsOf(table, key);
     const lead = stewardLeads.leadNow(table, st.leads, key, of);
     return of.sort((a, b) => (b === lead) - (a === lead))
-      .map((s) => Object.assign({ sessionId: s, title: stewardTitleOf(s, table) }, s === lead ? { lead: true } : {}));
+      .map((s) => Object.assign({ key: s, title: stewardTitleOf(s, table) }, s === lead ? { lead: true } : {}));
   };
   /* Their titles change without the table changing, on a rename; the leads are checked here too, as a backstop to the folder watch. */
   let stewardOrder = '';

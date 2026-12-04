@@ -6,8 +6,9 @@
 // Fragment of the in-page script - see README.md in this folder.
 
   /*
-   * The message's first line is 'Sent by the supervisor "<title>" (<session id>) for the user:' (fromLine in
-   * src/stewards.js), which the model reads. The panel draws the message without it through the edit "supervisor
+   * The message's first line is 'Sent by the supervisor "<title>" (<key>) for the user:' (fromLine in src/stewards.js),
+   * which the model reads; the key is the supervisor's session id, or `<source id>:<session id>` for a supervisor that is
+   * another agent's conversation (src/steward-keys.js). The panel draws the message without it through the edit "supervisor
    * messages drawn with a badge" (src/webview.js), which asks this fragment for two things: __cceSupBody gives the
    * block without the line, and __cceSupHead a row to put in front of it, with a badge showing the supervisor's title
    * and a link that opens the supervisor's conversation through Agent Plus (93-steward-links.js takes the click). For
@@ -22,8 +23,10 @@
    * and the Chinese words, which live in src/l10n, into the live stylesheet (--cce-supervisor, src/webview.js); without
    * them the badge is in English.
    */
-  var SUP_FROM = new RegExp('^\\s*Sent by the (?:supervisor|steward) (?:"(.*)" )?\\(([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-'
-    + '[0-9a-fA-F]{12})\\) for the user:[ \\t]*(?:\\r?\\n|$)', 'i');
+  /* The line is read by src/supervisor-line.js, which the page has as SUP_LINE (src/webview.js puts it in); a test that
+     loads this file on its own hands it over with withLine(). */
+  var supLineGiven = null;
+  var supLine = function(){ return typeof SUP_LINE === 'object' && SUP_LINE ? SUP_LINE : supLineGiven; };
   /* The marks the supervisor skill asks for after a sentence of the supervisor's own, in either kind of bracket. The
      escapes spell the Chinese forms of the arrangement and of what the supervisor found. */
   var SUP_MARK = new RegExp('[(\\uff08]\\s*(?:\\u4e3b\\u7ba1(?:\\u7684\\u5b89\\u6392|\\u67e5\\u5230\\u7684)'
@@ -54,14 +57,14 @@
   };
   var supWeak = function(){ return typeof WeakMap === 'function' ? new WeakMap() : null; };
   var supInfos = supWeak(), supBodies = supWeak(), supMarks = supWeak();
-  /* { steward, title, rest } for a block that starts with the line, or null. */
+  /* { steward, sourceId, sessionId, title, rest } for a block that starts with the line, or null. */
   var supInfo = function(block){
     if (!block || typeof block !== 'object') return null;
     var c = block.content;
     if (!c || c.type !== 'text' || typeof c.text !== 'string') return null;
     if (supInfos && supInfos.has(block)) return supInfos.get(block);
-    var m = SUP_FROM.exec(c.text), info = null;
-    if (m) info = { steward: m[2].toLowerCase(), title: m[1] || '', rest: c.text.slice(m[0].length) };
+    var L = supLine(), p = L ? L.senderOf(c.text) : null, info = null;
+    if (p) info = { steward: p.key, sourceId: p.sourceId, sessionId: p.sessionId, title: p.title, rest: L.bodyOf(c.text) };
     else if (typeof msgInfo === 'function') info = msgInfo(c.text);
     if (supInfos) supInfos.set(block, info);
     return info;
@@ -69,8 +72,8 @@
   /* The text of a message without the line, or null when it has none: for the copy the new look keeps in a turn's
      sticky header ("pinned copy of a supervisor message without its line" in src/webview.js). */
   var supText = function(text){
-    var m = typeof text === 'string' ? SUP_FROM.exec(text) : null;
-    if (m) return text.slice(m[0].length);
+    var L = supLine();
+    if (L && typeof text === 'string' && L.senderOf(text)) return L.bodyOf(text);
     var info = typeof msgInfo === 'function' ? msgInfo(text) : null;
     return info ? info.rest : null;
   };
@@ -182,7 +185,8 @@
       if (!info || typeof h !== 'function') return null;
       if (info.message) return typeof msgHead === 'function' ? msgHead(info, h) : null;
       supStyle(supLangNow());
-      var name = info.title || info.steward.slice(0, 8), href = STEWARD_LINK + 'session=' + info.steward + '&source=claude-code';
+      var name = info.title || info.sessionId.slice(0, 8);
+      var href = STEWARD_LINK + 'session=' + encodeURIComponent(info.sessionId) + '&source=' + encodeURIComponent(info.sourceId);
       /* The badge opens the supervisor too, which is the only way to open it while a narrow panel hides the link. */
       return h('div', { 'data-cce-sup-head': info.steward, children: [
         h('a', { 'data-cce-sup-badge': '', role: 'button', href: href, children: [
@@ -289,6 +293,6 @@
   };
 
   if (typeof module === 'object' && module && module.exports) {
-    module.exports = { SUP_FROM: SUP_FROM, supInfo: supInfo, supBody: supBody, supText: supText,
+    module.exports = { withLine: function(L){ supLineGiven = L; return module.exports; }, supInfo: supInfo, supBody: supBody, supText: supText,
       supOwnSpans: supOwnSpans, supTemplate: supTemplate, supWordsCss: supWordsCss };
   }

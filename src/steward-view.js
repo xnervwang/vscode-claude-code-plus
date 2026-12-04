@@ -228,7 +228,7 @@ function gather(records, deps) {
     const plan = deps.readPlan(o.key), qs = planQuestions(plan && plan.nodes), st = states.get(o.key);
     // One in no attention file is stopped with its reply read, or its window writes none.
     const act = st ? st.activity : 'stopped', unseen = !!(st && st.unseen);
-    out.set(o.key, { sessionId: o.key, sourceId: o.sourceId, label: o.label, title: o.title, cwd: o.cwd,
+    out.set(o.key, { sessionId: o.key, sourceId: o.sourceId, label: o.label, title: o.title, cwd: o.cwd, supervises: o.supervises === true,
       state: STATE_OF[act] || (unseen ? 'unread' : 'idle'), dot: activity.dotOf(act, false), unseen, running: true, processes: [],
       lastActiveAt: o.lastActiveAt, doing: doingRows(plan && plan.nodes), doingAt: doingList(plan && plan.nodes), brief: briefStatus(plan), questions: qs.length,
       asks: qs.slice(0, MAX_ASKS).map((q) => String(q.question || '').slice(0, MAX_ASK)),
@@ -422,11 +422,21 @@ function body(model) {
       ${stale ? `<span data-why="${esc(lockWhy)}">` : ''}<button data-act="drop-hidden" ${stale ? 'disabled' : ''}>Untick ${model.hidden === 1 ? 'it' : 'them'}</button>${stale ? '</span>' : ''}</p>` : '';
   /* The two switches keep their own hover text unless the window cannot save them. */
   const sw = (title) => (stale ? `data-why="${esc(lockWhy)}"` : `title="${title}"`);
+  /* Which conversation the list is for: the one in front, or a supervisor chosen here, of any agent (model.choose). */
+  const choose = model.choose;
+  const pick = choose ? `<div class="pick"><label>Supervisor <select data-subject title="The conversation whose list this is">
+      <option value="" ${choose.subject ? '' : 'selected'}>The conversation in front</option>${choose.list.map((c) => `
+      <option value="${esc(c.key)}" ${c.key === choose.subject ? 'selected' : ''}>${esc(c.name)} (${esc(c.agent)})</option>`).join('')}
+    </select></label></div>` : '';
   if (model.other) {
     const name = model.other.title ? `"${esc(model.other.title)}"` : 'The tab in front';
-    return model.other.manageable
-      ? `<p class="empty">${name} is an ${esc(model.other.agent)} conversation, which cannot be a supervisor. To have it managed, bring a Claude Code conversation to the front and tick it there.</p>`
-      : `<p class="empty">${name} is a ${esc(model.other.agent)} conversation, which can neither be a supervisor nor be managed.</p>`;
+    const a = /^[AEIOU]/i.test(model.other.agent) ? 'an' : 'a';
+    const supervises = !!choose && choose.list.some((c) => c.agent === model.other.agent);
+    return pick + (supervises
+      ? `<p class="empty">${name} is ${a} ${esc(model.other.agent)} conversation. To tick conversations for it, choose it under Supervisor above; to have it managed, bring a Claude Code conversation to the front and tick it there.</p>`
+      : model.other.manageable
+        ? `<p class="empty">${name} is ${a} ${esc(model.other.agent)} conversation, which cannot be a supervisor. To have it managed, bring a Claude Code conversation to the front and tick it there.</p>`
+        : `<p class="empty">${name} is ${a} ${esc(model.other.agent)} conversation, which can neither be a supervisor nor be managed.</p>`);
   }
   const named = (e) => `<a href="#" data-open="${esc(e.id)}">${esc(e.name)}</a>`;
   const led = model.ledBy ? `<p class="led">${model.ledBy.lead ? `Led by ${named(model.ledBy.lead)}` : 'No supervisor leads it now'}${
@@ -436,7 +446,7 @@ function body(model) {
   const managedLine = model.ledBy ? `<p class="stale" data-cce-managed="1">This conversation is managed by ${by.map(named).join(', ') || 'another supervisor'}, so it
       cannot be a supervisor and the boxes here are greyed out. To make it one, untick it in the Supervisor panel of ${by.length > 1 ? 'each of them' : 'that supervisor'},
       or ask a supervisor, in its own conversation, to move conversations to it.</p>` : '';
-  return !model.front
+  return pick + (!model.front
     ? '<p class="empty">Open a Claude Code conversation. The conversations ticked here are the ones it manages.</p>'
     : `${led}<div class="head"><span class="who"><span>Managed by </span><b><span class="t">${esc(titleMarks.withoutMarks(model.front.title) || UNTITLED_FRONT)}</span>${
         model.managed || model.every || model.later ? `<span class="crown"> ${titleMarks.CROWN}</span>` : ''}</b><span>: ${model.managed}${
@@ -446,7 +456,7 @@ function body(model) {
          <label class="every" ${sw('Ticks every conversation that starts from now on, except supervisors. Conversations open now keep their ticks.')}>
            <input type="checkbox" data-later="1" ${model.later ? 'checked' : ''} ${stale ? 'disabled' : ''}> New conversations</label>
          <span class="acts" ${stale ? `data-why="${esc(lockWhy)}"` : ''}><button data-act="all" ${model.every || stale ? 'disabled' : ''}>Select all</button><button data-act="none" ${model.every || stale ? 'disabled' : ''}>Clear</button></span></div>${staleLine}${managedLine}${away}
-       ${model.groups.length ? model.groups.map(group).join('') : '<p class="empty">No other conversation is open in a VS Code window.</p>'}`;
+       ${model.groups.length ? model.groups.map(group).join('') : '<p class="empty">No other conversation is open in a VS Code window.</p>'}`);
 }
 
 /*
@@ -459,6 +469,10 @@ function shell(list, nonce) {
 <style nonce="${nonce}">
   body { font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); color: var(--vscode-foreground); padding: 4px 8px; container-type: inline-size; }
   .head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 6px; }
+  .pick { margin-bottom: 6px; }
+  .pick label { display: flex; align-items: center; gap: 6px; opacity: 0.85; }
+  .pick select { flex: 0 1 auto; min-width: 0; max-width: 100%; background: var(--vscode-dropdown-background); color: var(--vscode-dropdown-foreground);
+    border: 1px solid var(--vscode-dropdown-border, transparent); }
   /* One line however narrow the panel: the supervisor's title gives way, its crown and the count stay. */
   .who { display: flex; align-items: baseline; flex: 1 1 14em; min-width: 0; white-space: nowrap; opacity: 0.85; }
   .who > span:first-child, .who .crown { white-space: pre; }
@@ -568,6 +582,9 @@ function shell(list, nonce) {
   });
   mixed();
   vscode.postMessage({ type: 'ready' });
+  document.addEventListener('change', (e) => {
+    if (e.target && e.target.matches && e.target.matches('select[data-subject]')) vscode.postMessage({ type: 'subject', key: e.target.value });
+  });
   document.addEventListener('click', (e) => {
     const t = e.target;
     if (t.matches('input[data-every]')) vscode.postMessage({ type: 'every', on: t.checked });
@@ -613,7 +630,9 @@ function create(vscode, deps) {
     openOther: (target) => vscode.commands.executeCommand('agentPlus.openConversation', target),
     deliver: () => Promise.resolve({ outcome: 'notReceived', reason: 'this window cannot type into a conversation' }) }, deps);
   let view = null, timer = 0, busy = false, last = new Map(), lastFront = '', shown = null;
-  const frontKey = () => { const o = deps.otherFront(); return o ? 'other:' + o.agent + ':' + o.title : deps.activeChat(); };
+  /* The supervisor chosen under Supervisor at the top of the panel (subjectsOf), or '' for the conversation in front. */
+  let subject = '';
+  const frontKey = () => { const o = deps.otherFront(); return subject + '|' + (o ? 'other:' + o.agent + ':' + o.title : deps.activeChat()); };
   const states = new Map();
   const link = stewardCore.link({ changed: () => { pass(); }, log: deps.log });
   const core = () => link.core();
@@ -646,9 +665,32 @@ function create(vscode, deps) {
   const cached = Object.assign({}, deps, { readPlan, others: () => stewardCore.others(core()),
     otherStates: () => (deps.otherStates ? deps.otherStates() : agentStates.read()) });
 
-  /* The Claude Code conversation the panel is for: none while another agent's conversation tab is in front. Agent Plus's
-     work plan view has moved to that conversation, and a tick here would still change the last Claude Code one's list. */
-  const frontNow = () => (deps.otherFront() ? '' : deps.activeChat());
+  /* The conversation the panel is for: the supervisor chosen under Supervisor while it can still be one, otherwise the
+     Claude Code conversation in front, and none while another agent's conversation tab is in front. Agent Plus's work
+     plan view has moved to that conversation, and a tick here would still change the last Claude Code one's list. */
+  const frontNow = () => {
+    if (subject && subjectsOf(last, stewards.read(deps.dir)).some((c) => c.key === subject)) return subject;
+    return deps.otherFront() ? '' : deps.activeChat();
+  };
+  /*
+   * The conversations that can be chosen as the supervisor the panel is for: another agent's whose source lists
+   * 'supervise' (Agent Plus's allConversations() marks them supervises), a Claude Code one open in a window, and every
+   * supervisor in the table; not one another supervisor manages, which cannot be a supervisor (stewards.js setIn).
+   * Supervisors first, then by when each was last active, at most MAX_SUBJECTS. The panel offers the choice only when
+   * another agent's conversation is among them, or one is chosen.
+   */
+  const MAX_SUBJECTS = 50;
+  const subjectsOf = (all, table) => {
+    const wins = windows(), out = [];
+    const agent = (k, c) => (keys.isOther(k) ? (c && c.label) || keys.labelOf(k) : 'Claude Code');
+    for (const c of all.values()) {
+      const k = c.sessionId;
+      if (table[k] || (keys.isOther(k) ? c.supervises === true : wins.some((w) => w.sessions.includes(k)))) out.push({ key: k, name: c.title || k, agent: agent(k, c), at: c.lastActiveAt || 0 });
+    }
+    for (const k of Object.keys(table)) if (!out.some((o) => o.key === k)) out.push({ key: k, name: nameOf(k, all), agent: agent(k, null), at: 0 });
+    return out.filter((o) => table[o.key] || !stewards.stewardsOf(table, o.key).length)
+      .sort((a, b) => (!!table[b.key] - !!table[a.key]) || (b.at - a.at) || (a.key < b.key ? -1 : 1)).slice(0, MAX_SUBJECTS);
+  };
   const model = (all, front, other = null) => {
     const st = leadsNow(), table = st.table;
     const mine = new Set(front && table[front] ? table[front].manages : []);
@@ -671,7 +713,9 @@ function create(vscode, deps) {
     const of = front && !table[front] ? stewards.stewardsOf(table, front) : [], lead = of.length ? leadsMod.leadOf(table, st.leads, front) : '';
     const ledBy = of.length ? { lead: lead ? { id: lead, name: nameOf(lead, all) } : null,
       observers: of.filter((s) => s !== lead).map((s) => ({ id: s, name: nameOf(s, all) })) } : null;
-    return { front: front ? { id: front, title } : null, other, rows, groups, managed: mine.size, hidden: hidden.length, hiddenIds: hidden,
+    const subjects = subjectsOf(all, table);
+    const choose = subject || subjects.some((c) => keys.isOther(c.key)) ? { subject: front && front === subject ? subject : '', list: subjects } : null;
+    return { front: front ? { id: front, title } : null, other, rows, groups, managed: mine.size, hidden: hidden.length, hiddenIds: hidden, choose,
       observed: [...mine].filter((id) => leadsMod.roleOf(table, st.leads, front, id) === 'observer').length, roles: mine.size > 0, ledBy,
       every, later, envelope: envelope.envelope(vscode), stale: !!front && deps.replaced() && !writes() };
   };
@@ -784,7 +828,7 @@ function create(vscode, deps) {
     const table = stewards.read(deps.dir);
     let changed = false;
     for (const [steward, t] of Object.entries(table)) {
-      if (!t.all || !deps.shownHere(steward)) continue;
+      if (!t.all || !actsFor(steward)) continue;
       const open = new Set(everyIds(steward, table));
       const kept = t.manages.filter((id) => {
         const k = steward + ' ' + id;
@@ -802,7 +846,7 @@ function create(vscode, deps) {
     }
     const now_ = stewards.state(deps.dir), former = new Set(now_.former);
     for (const [steward, t] of Object.entries(now_.table)) {
-      if (!t.newSince || t.all || !deps.shownHere(steward)) continue;
+      if (!t.newSince || t.all || !actsFor(steward)) continue;
       const add = newIds(steward, t, table, former);
       if (!add.length) continue;
       const want = t.manages.concat(add), names = Object.assign({}, t.names, titlesOf(add));
@@ -816,8 +860,8 @@ function create(vscode, deps) {
      that a box the user clicked goes back to its state when the click was not saved. */
   const render = (again = false) => {
     if (!view || !view.visible) return;
-    const other = deps.otherFront();
-    const list = body(model(last, other ? '' : deps.activeChat(), other));
+    const front = frontNow(), other = front && front === subject ? null : deps.otherFront();
+    const list = body(model(last, other ? '' : front, other));
     if (shown === null) {
       view.webview.html = shell(list, Math.random().toString(36).slice(2) + Date.now().toString(36));
       shown = list;
@@ -981,7 +1025,7 @@ function create(vscode, deps) {
       return starters.get(id);
     };
     for (const steward of Object.keys(table)) {
-      if (!deps.shownHere(steward)) { pending.delete(steward); continue; }
+      if (!actsFor(steward)) { pending.delete(steward); continue; }
       const manages = table[steward].manages;
       const toldNow = toldOf(steward);
       const more = (id) => last.get(id) && asked.has(id) && last.get(id).questions > asked.get(id) && ownerOf(id) === steward;
@@ -1117,7 +1161,6 @@ function create(vscode, deps) {
     for (const [id, c] of last) asked.set(id, c.questions);
     for (const [steward, list] of pending) {
       if (!table[steward] || now - (sentAt.get(steward) || 0) < NOTICE_GAP_MS) continue;
-      const rec = live().find((r) => r && r.sessionId === steward && typeof r.messagingSocketPath === 'string');
       const t = toldOf(steward), names = Object.assign({}, table[steward].names), details = {}, asks = {};
       const given = watch.loadGiven(deps.dir), giving = [];
       // The other supervisor the question was given to, when that one leads the conversation now.
@@ -1146,7 +1189,7 @@ function create(vscode, deps) {
       // Taken off before the post is awaited: a second pass running meanwhile would otherwise send the same notice.
       pending.delete(steward);
       sentAt.set(steward, now);
-      const sent = rec ? await deps.post(rec.messagingSocketPath, stewards.noticeText(list, names, details)) : false;
+      const sent = await sendNotice(steward, stewards.noticeText(list, names, details, { tools: keys.isOther(steward) }));
       if (sent) {
         Object.assign(t.asked, asks);
         for (const id of Object.keys(t.asked)) if (!table[steward].manages.includes(id)) delete t.asked[id];
@@ -1324,24 +1367,51 @@ function create(vscode, deps) {
   /*
    * Who is alive, for the table's leads (stewards.setLiveness): a supervisor shown in some live window. One that none
    * has shown for DEAD_AFTER_MS, as far as this window has seen, is gone; this window counts that time from when it
-   * started.
+   * started. The window entries list only Claude Code conversations, so a supervisor that is another agent's
+   * conversation counts as alive, and its leads are not reassigned on a guess.
    */
   const missingSince = new Map();
   const leadsSince = Date.now();
   /* CLAUDE_CODE_PLUS_LEAD_DEAD_MS shortens it for the window tests, which cannot wait ten minutes. */
   const DEAD_AFTER_MS = Number(process.env.CLAUDE_CODE_PLUS_LEAD_DEAD_MS) > 0 ? Number(process.env.CLAUDE_CODE_PLUS_LEAD_DEAD_MS) : 10 * 60 * 1000;
   const shownNow = () => new Set(windows().flatMap((w) => w.sessions || []));
-  const aliveNow = (id) => deps.shownHere(id) || shownNow().has(id);
+  /*
+   * Whether a VS Code window shows supervisor `id`, another agent's conversation: Agent Plus says so in the `open` of its
+   * stewardsOf() (docs/protocol.md), asked about a conversation the supervisor manages. Without that, or without such a
+   * conversation, it counts as shown, so that nothing is reassigned on a guess.
+   */
+  const otherOpen = (id) => {
+    const c = core(), t = stewards.read(deps.dir)[id], k = t && t.manages[0], me = keys.parse(id), p = k ? keys.parse(k) : null;
+    if (!p || !me || !c || !Array.isArray(c.features) || !c.features.includes('stewardList') || typeof c.stewardsOf !== 'function') return true;
+    let list = [];
+    try { list = c.stewardsOf(p.sourceId, p.sessionId) || []; } catch (_) { return true; }
+    const e = (Array.isArray(list) ? list : []).find((x) => x && x.sourceId === me.sourceId && x.sessionId === me.sessionId);
+    return e ? e.open === true : true;
+  };
+  const aliveNow = (id) => (keys.isOther(id) ? otherOpen(id) : deps.shownHere(id) || shownNow().has(id));
+  /*
+   * Which window acts for a supervisor that is another agent's conversation, as the window showing a Claude Code
+   * supervisor acts for it: its notices, its switches and its requests (src/relay.js). No window of this extension shows
+   * such a supervisor, so of the windows that write the table, the one with the lowest process id does it; every window
+   * reads that from the same window entries.
+   */
+  const hostsOther = () => writes() && !windowEntries.others(deps.dir, { alive: deps.alive }).some((w) => w && w.installed === true && w.pid < process.pid);
+  /* Whether this window acts for supervisor `id`: it shows a Claude Code one; for another agent's, it hosts such
+     supervisors and Agent Plus says a window shows that one. */
+  const actsFor = (id) => (keys.isOther(id) ? hostsOther() && otherOpen(id) : deps.shownHere(id));
   const goneNow = (id) => {
     if (aliveNow(id)) { missingSince.delete(id); return false; }
     if (!missingSince.has(id)) missingSince.set(id, Date.now());
     return Date.now() - Math.max(missingSince.get(id), leadsSince) >= DEAD_AFTER_MS ? 'dead' : false;
   };
   stewards.setLiveness({ alive: aliveNow, gone: goneNow });
-  /* Posts `text` to supervisor `id`'s inbox, as a notice; false when it has none this window can reach. */
-  const postNotice = async (id, text) => {
+  /* Posts `text` to supervisor `id`'s inbox, as a notice: a Claude Code one's socket, or another agent's through Agent
+     Plus's deliver(). False when it did not take it. */
+  const postNotice = async (id, text) => sendNotice(id, `${stewards.NOTICE_HEAD}, not a message from the user. ${text}`);
+  const sendNotice = async (id, body) => {
+    if (keys.isOther(id)) return (await stewardCore.deliverTo(core(), id, body)).outcome === 'submitted';
     const rec = (deps.records() || []).find((r) => r && r.sessionId === id && typeof r.messagingSocketPath === 'string');
-    return rec ? deps.post(rec.messagingSocketPath, `${stewards.NOTICE_HEAD}, not a message from the user. ${text}`) : false;
+    return rec ? deps.post(rec.messagingSocketPath, body) : false;
   };
   const leadWords = { first: 'it was ticked for you first', opened: 'you opened it', new: 'a switch of yours added it first',
     migrated: 'you managed it first', takeover: 'the user agreed', panel: 'the user chose you in the Supervisor panel',
@@ -1403,7 +1473,7 @@ function create(vscode, deps) {
     if (await noticeTime.warning(vscode, text, { modal: true }, TAKE_OVER) !== TAKE_OVER) return null;
     const r = stewards.takeLead(deps.dir, key, sup, { by: 'panel' });
     if (r.outcome === 'pending' && r.lead) {
-      const sent = await postNotice(r.lead, relay.handOverAsked(key, q(key), q(sup))).catch(() => false);
+      const sent = await postNotice(r.lead, relay.handOverAsked(key, q(key), q(sup), r.lead)).catch(() => false);
       deps.log(`supervisor panel: ${key} is handed over from ${r.lead} to ${sup}; ${sent ? 'told' : 'could not tell'} ${r.lead}`);
       noticeTime.info(vscode, `${q(r.lead)} hands ${q(key)} over first; the lead changes once its note is sent, `
         + `or in ${Math.round(stewards.HAND_OVER_MS / 60000)} minutes.`);
@@ -1422,7 +1492,11 @@ function create(vscode, deps) {
           || conversations.claudeTitle({ sessionId: id, name: '', cwd: '' }, deps.titles({ sessionId: id }), () => deps.readPlan(id));
         return t && t !== id ? t : '';
       };
-      const relayDeps = { shownHere: deps.shownHere, stewards: () => stewards.read(deps.dir),
+      /* The window that hosts the supervisors of other agents takes their requests (src/relay.js), and Agent Plus confirms
+         that they made them. */
+      const relayDeps = { shownHere: deps.shownHere, hostsOther, stewards: () => stewards.read(deps.dir),
+        confirm: stewardCore.confirmable(core()) ? (sourceId, sessionId, kind, text, details) => stewardCore.confirmIn(core(), sourceId, sessionId, kind, text, details) : null,
+        userAtOther: (key) => { const st = cached.otherStates().get(key); return st ? st.lastUserAt || 0 : 0; },
         leadState: () => stewards.state(deps.dir), update: (fn, o) => (writes() ? stewards.update(deps.dir, fn, o) : null),
         alive: aliveNow, gone: goneNow, postNotice: (id, text) => postNotice(id, text),
         shownAnywhere: (id) => shownNow().has(id),
@@ -1482,7 +1556,7 @@ function create(vscode, deps) {
    * just started and not yet written, an entry is forgotten only once it has been unchanged for MISSING_AFTER_MS, its
    * conversation is open in no window and missing from this panel's list, and no project folder has its transcript. A
    * projects folder that cannot be read keeps every entry. Only with deps.projectsDir, the folder Claude Code keeps
-   * transcripts in.
+   * transcripts in, and only for a Claude Code conversation: another agent keeps its transcripts elsewhere.
    */
   const MISSING_AFTER_MS = 3600e3, MISSING_EVERY_MS = 5 * 60e3;
   let missingAt = 0;
@@ -1496,7 +1570,7 @@ function create(vscode, deps) {
     if (typeof deps.projectsDir !== 'function' || now - missingAt < MISSING_EVERY_MS) return;
     missingAt = now;
     const gone = Object.entries(stewards.read(deps.dir))
-      .filter(([id, t]) => now - (t.at || 0) > MISSING_AFTER_MS && !aliveNow(id) && !last.has(id) && !onDisk(id))
+      .filter(([id, t]) => keys.isClaude(id) && now - (t.at || 0) > MISSING_AFTER_MS && !aliveNow(id) && !last.has(id) && !onDisk(id))
       .map(([id]) => id);
     if (!gone.length) return;
     stewards.forget(deps.dir, gone, { now });
@@ -1513,7 +1587,7 @@ function create(vscode, deps) {
     await takeRelays();
     // Listening keeps Agent Plus's list and attention files current (src/steward-core.js), so it is done only while
     // this window needs them.
-    const needed = (view && view.visible) || Object.keys(stewards.read(deps.dir)).some((id) => deps.shownHere(id));
+    const needed = (view && view.visible) || Object.keys(stewards.read(deps.dir)).some((id) => (keys.isOther(id) ? hostsOther() : deps.shownHere(id)));
     link.want(needed);
     if (!needed) return;
     busy = true;
@@ -1568,6 +1642,7 @@ function create(vscode, deps) {
       return;
     }
     if (m && m.type === 'reload') { await deps.reload(); return; }
+    if (m && m.type === 'subject') { subject = typeof m.key === 'string' ? keys.managedId(m.key) : ''; render(true); return; }
     if (!m || !front) return;
     if (!writes()) {
       if (deps.replaced()) { tellStale(); render(true); }
