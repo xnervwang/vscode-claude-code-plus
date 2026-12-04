@@ -9558,13 +9558,12 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
 
     /*
      * Supervisors of any agent (Agent Plus's docs/protocol.md, "Supervisors in any agent"), with stand-in sources
-     * registered as Codex and as OpenCode Agent Plus, each listing 'supervise'. A Codex supervisor and an OpenCode one
-     * each manage a Claude Code conversation, and a Claude Code supervisor manages a Codex conversation. A Codex or OpenCode
-     * supervisor's requests come from Agent Plus's shared Python functions, as its tools would call them; the stand-ins'
+     * registered as Codex and as OpenCode Agent Plus, each listing 'supervise'. A Codex or OpenCode supervisor's
+     * requests come from Agent Plus's shared Python functions, as its tools would call them; the stand-ins'
      * madeRequest() confirms only the calls the step records for them, and deliverAnswer() records what reaches them.
      */
     await step('supervisors of other agents', async () => {
-      /* As lib/supervisors.js takes a conversation: with the folder it was started in. */
+      /* A conversation with the folder it was started in, as lib/supervisors.js expects. */
       const at = (t) => ({ id: t.id, title: t.title, folder: profile.folder });
       const front = at(threads[0]), T1 = at(threads[1]), T2 = at(threads[2]);
       const CXS = '0199b001-0000-7000-8000-00000000c0de', CXM = '0199b001-0000-7000-8000-00000000c0df', CXR = '0199b001-0000-7000-8000-00000000c0e0';
@@ -9574,9 +9573,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       for (const d of [cxDir, ocDir]) fs.mkdirSync(path.join(d, 'windows'), { recursive: true });
       const cxPlan = path.join(cxDir, `${CXM}.json`);
       fs.writeFileSync(cxPlan, JSON.stringify({ nodes: [{ title: 'Port the parser', state: 'doing' }] }));
-      /* The conversations each stand-in shows in this window, in its entry beside its plans under the window's extension
-         host process id, as Codex Plus and OpenCode Agent Plus write theirs: Agent Plus reads them for the `open` of
-         stewardsOf(), and this extension takes a supervisor's requests in the window whose entry lists it. */
+      /* Each stand-in's window entry, named by this window's extension host process id and kept beside its plans, lists
+         the conversations it shows here, as Codex Plus and OpenCode Agent Plus write theirs. Agent Plus reads these
+         entries for the `open` of stewardsOf(), and this extension takes a supervisor's requests in the window whose
+         entry lists it. */
       const hostPid = await call('return process.pid;');
       const showing = () => {
         for (const [d, ids] of [[cxDir, [CXS, CXM, CXR]], [ocDir, [OCS]]]) {
@@ -9689,7 +9689,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         if (process.platform === 'win32') note('on native Windows no Claude Code supervisor is sent a notice, so the one about the Codex conversation is not looked for');
         else {
           const told = await until(() => sv.holds(front, 'Supervisor notice from Claude Code Plus') && sv.holds(front, `(${K.cxm}) finished its turn.`), 120000, 1000);
-          check(!!told, 'when the Codex conversation\'s turn that message started ends, the Claude Code supervisor is told in its own conversation', null);
+          check(!!told, 'when the turn that message started in the Codex conversation ends, the Claude Code supervisor '
+            + 'is told in its own conversation', null);
         }
         const peekCx = await sv.shared('peek', { caller: front.id, key: K.cxm });
         check(!!peekCx && /source: Codex/.test(peekCx.text) && peekCx.text.includes('Added tests for the parser in test/parser.test.js.'),
@@ -9707,11 +9708,11 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     });
 
     /*
-     * test/vscode/peer-harness.js for a supervisor that is another agent's conversation: supervise() makes a stand-in
-     * registered as Codex, listing 'supervise', the lead of a Claude Code conversation, and a Claude Code conversation the
-     * lead of a Codex one, as ticking them in the Supervisor panel would; say() then types into the Claude Code
-     * conversation as the user, and once that turn has ended the Codex supervisor, whose own plan has a row waiting on
-     * that conversation, is told through Agent Plus's deliver() what the user typed there. Without such a row, or a
+     * test/vscode/peer-harness.js for another agent's supervisor. supervise() makes a stand-in registered as Codex,
+     * listing 'supervise', the lead of a Claude Code conversation, and a Claude Code conversation the lead of a Codex
+     * one, as ticking them in the Supervisor panel would. say() then types into the Claude Code conversation as the
+     * user. Once that turn has ended, the Codex supervisor, whose own plan has a row waiting on that conversation, is
+     * told through Agent Plus's deliver() what the user typed there. Without such a row, or a
      * question the conversation put to the user, a lead is not told of a turn the user typed (src/steward-view.js).
      */
     await step('a supervisor of another agent and the user\'s typing in the peer harness', async () => {
@@ -9727,7 +9728,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const hostPid = await call('return process.pid;');
       const showing = () => fs.writeFileSync(path.join(cxDir, 'windows', `${hostPid}.json`), JSON.stringify({ at: Date.now(), name: 'stand-in', sessions: [CXS, CXM] }));
       showing();
-      /* The Codex supervisor's own plan, at the path its source gives, waits on the Claude Code conversation. */
+      /* A row in the Codex supervisor's own plan, at the path Codex Plus gives, waits on the Claude Code
+         conversation. */
       fs.writeFileSync(path.join(cxDir, `${CXS}.json`), JSON.stringify({ nodes: [{ title: `Merge the parser once ${T.id} has run the linter`, state: 'waiting', waitingOn: 'session' }] }));
       const saved = fs.existsSync(sv.file) ? fs.readFileSync(sv.file, 'utf8') : null;
       const reg = await call(`const ap = vscode.extensions.getExtension('xnervwang.agent-plus').exports.agentPlus;
@@ -9760,8 +9762,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         check(!err && t.version === 5 && s[sup] && s[sup].manages.includes(T.id) && s[sup].title === 'Codex lead' && l[T.id] && l[T.id].lead === sup
           && s[front.id] && s[front.id].manages.includes(cxm) && s[front.id].names[cxm] === 'Port the parser' && s[front.id].paths[cxm] === path.join(cxDir, `${CXM}.json`)
           && l[cxm] && l[cxm].lead === front.id,
-        'supervise() makes a Codex conversation the lead of a Claude Code one, and a Claude Code conversation the lead of a Codex one, in a version 5 table '
-          + 'with the titles and the plan file Agent Plus lists, as a tick in the Supervisor panel would', { err, table: t });
+        'supervise() makes a Codex conversation the lead of a Claude Code one and a Claude Code conversation the lead '
+          + 'of a Codex one, writing the version 5 table as a tick in the Supervisor panel would, with the titles and '
+          + 'plan file Agent Plus lists', { err, table: t });
         showing();
         const words = 'Please run the linter on the parser as well.';
         const said = await H.say(page, h, `${H.SOURCE}:${T.id}`, words).catch((e) => ({ error: String(e && e.message || e) }));
@@ -9804,7 +9807,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       fs.mkdirSync(path.join(ocDir, 'windows'), { recursive: true });
       const folderU = fs.realpathSync.native((() => { const d = path.join(path.dirname(profile.folder), 'ws-u'); fs.mkdirSync(d, { recursive: true }); return d; })());
       const saved = fs.existsSync(sv.file) ? fs.readFileSync(sv.file, 'utf8') : null;
-      /* The stand-in, registered in the window that runs it: in window B it lists the supervisor and records its calls. */
+      /* Registers the stand-in in the window that runs this code. In window B it lists the supervisor and records its
+         calls. */
       const STAND_IN = `const ap = vscode.extensions.getExtension('xnervwang.agent-plus').exports.agentPlus;
         const g = globalThis.__cceSupB = { made: [], regs: [], emitters: [] };
         const ch = new vscode.EventEmitter();

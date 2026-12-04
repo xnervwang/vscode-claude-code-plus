@@ -146,8 +146,8 @@ const path = require('path');
       fs.writeFileSync(path.join(d3, st.FILE), later);
       const read6 = st.read(d3), mig6 = st.migrate(d3), set6 = st.setManaged(S(1), [S(3), S(4)], {}, { dir: d3 }), take6 = st.takeLead(d3, S(2), S(1));
       const fg6 = st.forget(d3, [CX(1)]);
-      expect('a table of version 6 is read for what this build understands, a supervisor of another agent among it, and never written: not migrated, ticked, '
-        + 'led or forgotten',
+      expect('a table of version 6 with a supervisor of another agent in it is read for what this build understands, '
+        + 'and never migrated, ticked, led or forgotten',
       same(Object.keys(read6).sort(), [S(1), CX(1)].sort()) && mig6 === false && same(set6[S(1)].manages, [S(3)]) && take6.outcome !== 'lead'
         && fg6.wrote === false && fs.readFileSync(path.join(d3, st.FILE), 'utf8') === later && st.newer(d3) === 6, [read6, set6, take6]);
     }
@@ -287,7 +287,7 @@ const path = require('path');
         relay.turnStarter(ide) === CX(1) && same(ideTurns.map((x) => x.by), ['user', CX(1)]), [relay.turnStarter(ide), ideTurns]);
     }
 
-    /* The relay and a supervisor that is another agent's conversation. Its requests carry caller, via and call, as
+    /* The relay and another agent's supervisor. Its requests carry caller, via and call, as
        Agent Plus's supervising.py writes them, and the window asks Agent Plus's confirmRequest() about them. */
     {
       const d = fresh(), rdir = path.join(d, relay.RELAY_DIR);
@@ -346,8 +346,8 @@ const path = require('path');
       const theirs = [...ids, plain, forged, noCall, unmade];
       const notThere = await relay.take(d, Object.assign({}, base, { shownHere: () => true, hostsOther: () => true, showsOther: () => false, otherShownAnywhere: () => true }));
       await relay.settled();
-      expect('a window that shows the conversations but not the Codex or OpenCode supervisor, which another window shows, takes none of its requests, '
-        + 'even as the window that hosts other agents\' supervisors', !notThere.some((r) => theirs.includes(r.id)), notThere.map((r) => [r.id, r.action, r.outcome]));
+      expect('a window showing the conversations, while another window shows the Codex or OpenCode supervisor, takes '
+        + 'none of the supervisor\'s requests, even as the window that hosts other agents\' supervisors', !notThere.some((r) => theirs.includes(r.id)), notThere.map((r) => [r.id, r.action, r.outcome]));
       const shows = await relay.take(d, Object.assign({}, base, { shownHere: () => true, hostsOther: () => false, showsOther: (k) => k === CX(1) || k === OC(1) }));
       await relay.settled();
       const sBy = Object.fromEntries(shows.map((r) => [r.id, r]));
@@ -473,7 +473,7 @@ const path = require('path');
     {
       const d = fresh();
       st.setManaged(CX(1), [S(2), S(3)], {}, { dir: d, now: Date.now() - 5000 });
-      /* The Codex supervisor's own plan names S(2), as a plan row that waits on it. */
+      /* A row of the Codex supervisor's own plan waits on S(2). */
       fs.writeFileSync(path.join(plans, U(1) + '.json'), JSON.stringify({ nodes: [{ title: `Merge once ${S(2)} has rebased`, state: 'waiting', waitingOn: 'session' }] }));
       let open = true;
       const delivered = [], posted = [];
@@ -545,7 +545,7 @@ const path = require('path');
       st.forget(d, [CX(1)]);
       await pass();
       const m3 = v._model(v._last(), S(1));
-      expect('with no other agent\'s conversation that supervises or is a supervisor, the panel offers no choice and looks as it did before',
+      expect('with only Claude Code conversations to choose from, the panel offers no choice and looks as it did before',
         m3.choose === null && !/data-subject/.test(sv.body(m3)) && m3.front && m3.front.id === S(1), m3.choose);
       v.dispose();
       st.setLiveness(null);

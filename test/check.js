@@ -9754,7 +9754,8 @@ if (section('a supervisor that is another agent\'s conversation, and Codex conve
     const host = require('../src/supervisor-line');
     if (webview.SCRIPT.includes(lineFile) && fromPage && JSON.stringify(lines.map((l) => fromPage.parse(l))) === JSON.stringify(lines.map((l) => host.parse(l)))
         && JSON.stringify(lines.map((l) => (require('../src/stewards').senderOf(l) || {}).steward || '')) === JSON.stringify(lines.map((l) => (host.parse(l) || {}).key || ''))) {
-      ok('the page runs src/supervisor-line.js as it is, and it, the host and src/stewards.js read a supervisor\'s line alike');
+      ok('the page runs src/supervisor-line.js unchanged, and the page, the host and src/stewards.js read a '
+        + 'supervisor\'s line alike');
     } else bad(`the line in the page and the host: ${JSON.stringify({ inPage: webview.SCRIPT.includes(lineFile), page: fromPage && lines.map((l) => fromPage.parse(l)), host: lines.map((l) => host.parse(l)) })}`);
     const keysMod = require('../src/steward-keys');
     const samples = ['aca6238e-6640-4377-beec-cf1363596a9d', 'ACA6238E-6640-4377-BEEC-CF1363596A9D', 'codex:0199a213-81c0-7800-8aa1-bbab2a035a53', 'opencode-plus:ses_AbC_1',

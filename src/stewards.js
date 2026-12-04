@@ -170,9 +170,9 @@ function parse(dir) {
   return readWhole(path.join(dir, FILE));
 }
 
-/* `table` with the version of the file it was read from, which manages() goes by, as a property that is not one of its
-   supervisors. A file without a whole number for its version reads as 0, as hooks/steward_table.py reads it; no file at
-   all is as this build writes it. */
+/* `table` with a `version` property, not one of its supervisors: the version of the file it was read from, which
+   manages() goes by. A file without a whole number for its version reads as 0, as hooks/steward_table.py reads it; no
+   file at all is as this build writes it. */
 const versioned = (table, d) => Object.defineProperty(table, 'version',
   { value: !d ? VERSION : Number.isInteger(d.version) ? d.version : 0, enumerable: false });
 
@@ -543,11 +543,10 @@ function rename(names, { dir = planDir() } = {}) {
  * The line a supervisor's message to a conversation starts with, and the supervisor it names. The managed conversation reads
  * it to know which supervisor the message is from (hooks/steward.py says so each turn), and the relay reads it in that
  * conversation's transcript to find the supervisor that started a turn. Its form is Agent Plus's (docs/protocol.md, "The
- * supervisor's first line"). src/supervisor-line.js, copied from Agent Plus, writes and reads it here and in the page
- * (src/webview.js puts it there); hooks/supervisor_line.py does the same for the plugin's hooks. The
- * parentheses hold the supervisor's key (src/steward-keys.js), and one that says "steward", as earlier builds wrote it,
- * is read too. The title loses every mark (src/title-marks.js) there, whatever the caller passed: a stored title can
- * still carry one that an older build wrote into it.
+ * supervisor's first line"). src/supervisor-line.js, copied from Agent Plus, writes and reads it here and in the page.
+ * The parentheses hold the supervisor's key (src/steward-keys.js), and one that says "steward", as earlier builds wrote
+ * it, is read too. The title loses every mark (src/title-marks.js) there, whatever the caller passed: a stored title
+ * can still carry one that an older build wrote into it.
  */
 const FROM_HEAD = supervisorLine.HEAD;
 const FROM_START = /^\s*Sent by the (?:supervisor|steward) /i;
@@ -637,8 +636,8 @@ function stopLine(procs) {
  * the last notice of that row. A "typed" entry has `said`, the first line of what the user typed in the conversation,
  * and `status` ({ doing, progress, next } from its plan's brief) or `reply`, the first lines of its reply. A "closed"
  * entry has `rows`, the top-level plan rows closed in turns that neither a supervisor nor the user started, as { num,
- * title, state }. `tools` words it for a supervisor that is another agent's conversation, which has the supervise_*
- * tools in place of the scripts.
+ * title, state }. With `tools`, the notice is worded for another agent's supervisor, which has the supervise_* tools
+ * in place of the scripts.
  */
 const clockOf = (ms) => new Date(ms).toISOString().slice(11, 16) + ' UTC';
 /* What an "unwatched" row waits on, as its notice says it. */

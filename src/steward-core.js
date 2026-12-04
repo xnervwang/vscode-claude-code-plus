@@ -118,7 +118,7 @@ function draftIn(core, key, row, text, from) {
 
 /*
  * Asks Agent Plus's confirmRequest() whether supervisor `sessionId` of source `sourceId` made a request (its
- * docs/protocol.md, "Confirming a request"). Anything but a yes from Agent Plus, an error included, gives false.
+ * docs/protocol.md, "Confirming a request"). Anything but a yes from Agent Plus gives false.
  */
 const confirmable = (core) => !!(core && Array.isArray(core.features) && core.features.includes('confirmRequest') && typeof core.confirmRequest === 'function');
 function confirmIn(core, sourceId, sessionId, kind, text, details) {

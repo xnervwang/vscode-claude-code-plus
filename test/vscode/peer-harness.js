@@ -449,9 +449,9 @@ async function setInbound(handle, key, { mode, crossSessionInbound } = {}) {
   }
 }
 
-/* What Agent Plus in the window lists for each of `list` (keys as the supervisors table writes them): its title, and for
-   another agent's conversation the path planPathOf() returns. Read while the harness listens for the list, which Agent
-   Plus keeps current only then, and for up to 15 seconds until every one is listed. */
+/* The title Agent Plus in the window lists for each key of `list`, written as the supervisors table writes keys, and
+   for another agent's conversation the path planPathOf() returns. Read while the harness listens for the list, which
+   Agent Plus keeps current only then, and for up to 15 seconds until every one is listed. */
 async function listedBy(handle, list) {
   return call(handle, `const ext = vscode.extensions.getExtension('xnervwang.agent-plus');
     const ap = ext && (ext.isActive ? ext.exports : await ext.activate()).agentPlus;

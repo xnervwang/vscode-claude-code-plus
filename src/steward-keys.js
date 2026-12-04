@@ -26,7 +26,7 @@ const CLAUDE = 'claude-code';
    src/host/agentplus-source.js); Agent Plus's docs/protocol.md, "Conversation keys and the supervisors' table", has the
    same pattern. */
 const KEY = /^([a-z0-9][a-z0-9-]{0,63}):([A-Za-z0-9][A-Za-z0-9_-]{0,199})$/;
-/* Source ids of Codex Plus and OpenCode Agent Plus, as each registers its source with Agent Plus. */
+/* Source ids of Codex Plus and OpenCode Agent Plus. */
 const OTHER_SOURCES = ['opencode-plus', 'codex'];
 /* Source names for a conversation that Agent Plus lists without a label. */
 const LABELS = { 'opencode-plus': 'OpenCode Agent Plus', codex: 'Codex' };
