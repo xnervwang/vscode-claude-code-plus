@@ -20,11 +20,9 @@
  *   v(e) = e.mode === "bypassPermissions" || QR(e.mode, e.isBypassPermissionsModeAvailable)
  *   QR(e, n) { return e === "plan" && n === !0 && !ge() }
  *
- * So a session bypasses them in bypassPermissions, and in plan when it may switch to bypassPermissions, but not in
- * default, acceptEdits, auto or dontAsk. Its crossSessionInbound setting (accept, hold or refuse, in the user's, the project's or the managed
- * settings) comes before that comparison. Agent Plus's channel types a message in as input, which Claude Code would
- * not hold, so the same rules are applied here: a conversation that bypasses prompts, or whose mode this window cannot
- * read, gets the message in its input box and not sent.
+ * Its crossSessionInbound setting (accept, hold or refuse) comes before that comparison. Agent Plus's channel types a
+ * message in as input, which Claude Code would not hold, so the same rules are applied here: a conversation that
+ * bypasses prompts, or whose mode this window cannot read, gets the message in its input box and not sent.
  */
 const fs = require('fs');
 const path = require('path');
@@ -77,8 +75,7 @@ const sendTo = (to) => new RegExp(`message\\.py["']?\\s+send\\s+--to\\s+(["']?)$
 
 /*
  * Whether the end of a transcript, `lines`, holds the call that made a send request. That call is one of the
- * conversation's own tool calls whose input has a `command` running message.py send --to `to` with `text` in it,
- * written no earlier than CALL_BEFORE_MS before `at` and no later than CALL_AFTER_MS after it.
+ * conversation's own tool calls whose input has a `command` running message.py send --to `to` with `text` in it.
  */
 function callMade(lines, { to, text, at }) {
   if (typeof to !== 'string' || !to.trim() || typeof text !== 'string' || !text || !Number.isFinite(at)) return false;
@@ -147,7 +144,7 @@ function inboundSetting(layers) {
   return refuse || hold || accept || { action: '', layer: '', invalid: false };
 }
 
-/* Reads the settings files: `files` is [{ layer, file }]. A file that is missing or not JSON sets nothing. */
+/* `files` is [{ layer, file }]; a file that is missing or not JSON sets nothing. */
 function readLayers(files) {
   const out = [];
   for (const f of files) {
@@ -173,8 +170,8 @@ function settingsFiles({ claudeDir, managedDir, cwd }) {
 /*
  * Applies `layers` before the message is handed to the panel and returns { action, why, bypassAvailable }.
  * `allowBypass` is claudeCode.allowDangerouslySkipPermissions in this window, true or false, or undefined when it cannot
- * be read; the VS Code extension starts Claude Code able to switch to bypassPermissions only with it, unless a settings
- * file has permissions.disableBypassPermissionsMode set to "disable".
+ * be read; the VS Code extension lets Claude Code switch to bypassPermissions only when it is on, and not even then when
+ * a settings file has permissions.disableBypassPermissionsMode set to "disable".
  */
 function inboundRule(layers, allowBypass) {
   const s = inboundSetting(layers);
@@ -199,7 +196,7 @@ function modeClass(mode, bypassAvailable) {
 
 /*
  * What the panel does once it says it is ready, from `rule` (inboundRule) and `detail`, the page's ready report for a
- * message (src/page/91-answer.js): { go: 'send' } to type it in and send it, { go: 'draft', why } to leave it in the
+ * message (src/page/91-answer.js): { go: 'send' } to send it, { go: 'draft', why } to leave it in the
  * input, or { go: 'none', why } for a page from an earlier build, which never sends that report and cannot be asked to
  * leave the message in the input.
  */

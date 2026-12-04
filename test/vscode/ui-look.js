@@ -4085,10 +4085,10 @@ const STEPS = [
   },
   {
     name: 'map-agent-report', features: ['agent-map'],
-    expect: 'The card of a second helper of that conversation, "Review the retry code", which has finished, clicked open over '
+    expect: '"Review the retry code", a second helper of that conversation that has finished, with its card clicked open over '
       + 'the map. Under its facts it shows the report the helper handed back: "Reviewed the retry code." and under it "The delay '
       + 'is read once at start-up from config/sync.yml, and only the scheduler keeps it." No sentence says the report was '
-      + 'delivered as a message and to read it there. Further down, under "Tool calls (1)", one row for the helper\'s Bash call'
+      + 'delivered as a message or tells you to read it there. Further down, under "Tool calls (1)", one row for the helper\'s Bash call'
       + (NEW_LOOK ? ', which the new look wraps: its whole description, "Check how the retry delay is read from config/sync.yml '
         + 'and where the scheduler keeps the value it read", on two lines, with no hover label.'
         : ', its description cut with an ellipsis. The mouse rests on that row, and a hover label holds the whole description: '
@@ -4848,7 +4848,7 @@ const STEPS = [
       + 'beside the label and the message "Carry on with the parser after that." The label reads "Message from '
       + 'supervisor Lead", followed by a middle dot and "not from you". "Lead" is a link. No message shows a line '
       + 'starting "Message from \"" or ending "not from the user:". The time of each message is on its label row and '
-      + 'covers none of the label.',
+      + 'does not cover the label.',
     unchanged: 'The other tabs and the side bar are as before.',
     act: async (d) => {
       const t = d.threads[2], [lead] = d.threads;

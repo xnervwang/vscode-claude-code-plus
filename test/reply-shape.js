@@ -80,7 +80,8 @@ function drawsStamp(src, name, depth = 2) {
  * gets after its blocks (2.1.331 and later), `nothing` for a bare null, `new look only` for what Claude Code draws after
  * them only in its new look (2.1.333 and later), `limit stop` for the warning sign and the line about a usage limit that
  * the new look draws for a reply stopped by one, the line in place of the blocks (2.1.334 and later), `support lines` for
- * the lines the new look draws after the blocks of a reply the safeguards stopped (2.1.336 and later), `actions` for the
+ * the Details and Request ID lines the new look draws after the blocks when the safeguards stopped the reply (2.1.336 and
+ * later), `actions` for the
  * bar of buttons drawn after them, `unknown` for anything else. Returns { error } when the element cannot be found or read.
  */
 function replyChildren(src) {

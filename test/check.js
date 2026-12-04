@@ -3281,7 +3281,7 @@ if (section('hover labels left behind')) {
 
 /* Text the agent map cuts short (src/page/83-map-text.js): a background task's whole name and its command, from the call
    that started it; a subagent's report, from the message it handed back; and, on hover, the whole text of a row that
-   runs past its box. Then the three edits that hand these to the page, on stand-ins shaped like Claude Code's code. */
+   runs past its box. Then the three edits that hand these to the page, on stand-ins for the code they patch. */
 if (section('the agent map\'s text in full')) {
   const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
   const frag = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '83-map-text.js'), 'utf8');
@@ -3364,7 +3364,6 @@ if (section('the agent map\'s text in full')) {
   [REPORT, 'Note above.\n' + REPORT, REPORT, null, null, null, null],
   'a finished subagent\'s card shows the report it handed back in place of the line that sends you to the message, read from the message\'s report '
     + 'or from its text as the panel reads it; the line stays when no message from that agent carries one, and any other text is left alone');
-  /* The line in the wording of each installed panel that has it. */
   const worded = [];
   for (const dir of extensionsDirs()) {
     let names2 = [];
@@ -13350,7 +13349,7 @@ if (section('the Supervisor panel')) {
             out.postedLast = posted.slice(2);
             out.left = kept();
             /* A panel with no message input yet, as a tab still loading after its window reloaded, is handed the
-               message again until it has one, for at most the wait a resume's message gets. */
+               message again until it has one. */
             const handed = deps.deliver;
             let tries = 0, inputAfter = 3;
             deps.deliver = async (id, text) => { tries++; return tries < inputAfter
@@ -20207,7 +20206,7 @@ if (section('messages between conversations through Agent Plus')) {
     same(harnessTo && JSON.parse(harnessTo[1]), 'uds:/run/cc-socks/1e"1e.sock',
       'the window tests\' peer harness (test/vscode/peer-harness.js) finds the address in that sentence, as the model is to use it');
 
-    /* Whether the sender itself ran message.py send. */
+    /* The check that the sender ran message.py send (madeRequest). */
     const AT = Date.parse('2026-12-04T08:00:00.000Z');
     const call = (cmd, ms) => JSON.stringify({ type: 'assistant', timestamp: new Date(AT + ms).toISOString(),
       message: { role: 'assistant', content: [{ type: 'text', text: 'Sending.' }, { type: 'tool_use', id: 'toolu_1', name: 'Bash', input: { command: cmd } }] } });
@@ -20425,7 +20424,7 @@ if (section('messages between conversations through Agent Plus')) {
       const msg = line.compose({ title: 'Codex review', sourceId: 'codex', sessionId: '0199a1b2-c3d4', text: 'Please rebase.' });
       let n = 0;
       /* One delivery: 'ready' carries the mode the page shows (null for a page that reports none); 'final' is the page's
-         answer to the go, which depends on whether the go told it to leave the text in the input. */
+         answer to the go. */
       const run = async (text, mode, final) => {
         const before = handed.length, p = c.source.deliverAnswer(SID, text, { deliveryId: 'd' + (++n) });
         await null; await null;
@@ -21837,7 +21836,7 @@ const repo = path.join(__dirname, '..');
         ok('a sidebar that shows another conversation 4 s after the open is asked once more; one that shows the conversation is not asked again, and neither is one opened again since, such as for a new conversation');
       } else bad(`the sidebar retry: ${JSON.stringify({ missed, shown, later })}`);
     }
-    /* From 2.1.336 the open first replaces a stand-in page in the sidebar with the chat page. */
+    /* From 2.1.336 Claude Code's open command first replaces a stand-in page in the sidebar with the chat page. */
     const sb336 = sb.replace('try{await', 'try{c.leaveStandIn(),await');
     const s6 = require('../src/edits').applyEdits(sb336, [require('../src/host').EDITS.find((e) => e.name === 'a sidebar open that the new sidebar missed is asked again')]);
     if (s6.error) bad('the sidebar retry edit did not apply to the 2.1.336 shape: ' + s6.error);

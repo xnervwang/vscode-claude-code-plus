@@ -16,8 +16,8 @@
  *                                             workspace folder, shared by every extension
  *   settings(handle)                          the user settings Claude Code needs, known once the model runs
  *   stop(handle)
- *   open(page, handle, title)                 a new conversation in a tab, `title` its first message; its key,
- *                                             claude-code:<session id>
+ *   open(page, handle, title)                 opens a new conversation in a tab with `title` as its first message and
+ *                                             gives its key, claude-code:<session id>
  *   send(page, handle, fromKey, toKey, text)  the model of fromKey runs `message.py list`, then sends the way the list's
  *                                             line for toKey says: message.py send on Agent Plus's channel, or
  *                                             SendMessage to the address given when both are Claude Code conversations.
@@ -31,8 +31,8 @@
  *   supervise(page, handle, supervisorKey, key)  makes supervisorKey, a Claude Code conversation, the lead supervisor of
  *                                             key in this extension's supervisors table (src/stewards.js)
  *
- * opts.out is a folder of the harness's own, where it logs what it did. Agent Plus's runner of these is
- * test/vscode/peers.js on its branch test/three-agents, with test/vscode/peers/README.md.
+ * The harness logs what it did in the folder opts.out. Agent Plus runs these calls from test/vscode/peers.js on its branch
+ * test/three-agents, which test/vscode/peers/README.md describes.
  *
  * The Bash calls the model makes stop for permission, since the window starts conversations in the default mode; the
  * harness answers Yes. The runner reads lastTurnByUser and lastUserAt from Agent Plus's own list.
@@ -131,7 +131,7 @@ function log(handle, line) {
 function settings(handle) {
   return {
     'claudeCode.initialPermissionMode': 'default',
-    /* Without it Claude Code keeps a panel out of bypassPermissions, which setInbound's 'bypass' sets. */
+    /* setInbound's 'bypass' needs it: without it Claude Code keeps a panel out of bypassPermissions. */
     'claudeCode.allowDangerouslySkipPermissions': true,
     'claudeCode.disableLoginPrompt': true, 'claudeCode.hideOnboarding': true,
     'claudeCodePlusTestHelper.control': handle.control,
@@ -173,7 +173,7 @@ async function frameOf(page, handle, id, ms = 30000, visible = false) {
 }
 
 /* Whether frame `f` is on screen: a hidden webview's page still lays itself out and reads as visible from inside, so
-   each iframe that holds it is looked at from the page around it. */
+   the visibility of each iframe that holds it is checked from the page around it. */
 async function onScreen(f) {
   try {
     for (let x = f; x && x.parentFrame(); x = x.parentFrame()) {
@@ -254,8 +254,8 @@ async function open(page, handle, title) {
   if (!id) throw new Error(`no transcript began with "${title}" within 60 s`);
   handle.titles.set(id, title);
   handle.pages.set(id, page);
-  /* The title the conversation is listed by, as a rename in the panel records it; the fake model's own title for it
-     would be its canned reply. */
+  /* Records the title the conversation is listed by, as a rename in the panel would; otherwise the listed title would be
+     the fake model's canned reply. */
   fs.appendFileSync(transcriptOf(handle, id), JSON.stringify({ type: 'custom-title', customTitle: title, sessionId: id }) + '\n');
 
   /* Once its first turn is over, the conversation is reopened by its id, the way a supervisor's --resume opens one: until
@@ -279,7 +279,7 @@ async function open(page, handle, title) {
   return `${SOURCE}:${id}`;
 }
 
-/* The work plan plugin's message.py as Claude Code installed it under the shared home, the newest copy. */
+/* The newest copy of the work plan plugin's message.py that Claude Code installed under the shared home. */
 function messageScript(handle) {
   const found = [];
   const walk = (dir, depth) => {
@@ -325,7 +325,7 @@ async function run(page, handle, id, frame, cmd) {
 }
 
 /* message.py's answer, mapped to an outcome by its first words (messaging.describe). Agent Plus's own refusals, such
-   as the limit, have wording of their own, which sets them apart from a receiver's "Not sent". */
+   as the limit, have wording of their own. */
 const OUTCOMES = [[/^Sent: /, 'submitted'], [/^Not sent yet: /, 'drafted'], [/^Unclear/, 'uncertain'], [/^Not sent: .* is reached on /, 'native'],
   [/^Not sent: .*(?:maxInARow|in a row|found no record|cannot send|does not send|cannot be named|is empty|characters long)/, 'refused'], [/^Not sent: /, 'notReceived']];
 

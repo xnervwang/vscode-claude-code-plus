@@ -21,9 +21,8 @@
    *
    * Through Agent Plus the message comes as typed input whose first line is
    * 'Message from "<title>" (<sourceId>:<sessionId>), not from the user:' (MESSAGE_LINE, src/message-line.js, which
-   * src/webview.js puts in the page). The edit that draws a supervisor's message with a badge draws it as one of the
-   * user's messages: 97-supervisor-rows.js hands it to msgInfo, draws it without that line and puts msgHead's label in
-   * front. The row gets the same fill, bar and label as a SendMessage, its sender found in the list by the line's source
+   * src/webview.js puts in the page). 97-supervisor-rows.js hands it to msgInfo, draws it without that line and puts
+   * msgHead's label in front. The row gets the same fill, bar and label as a SendMessage, its sender found in the list by the line's source
    * and session id, with the line's title until the list names it.
    */
   var PEER_FROM = /^uds:/;
@@ -224,8 +223,7 @@
     if (look.color) props['data-cce-peer-color'] = look.color;
     return h('div', props, row.key === null || row.key === undefined ? undefined : row.key);
   };
-  /* The label row msgHead puts in front of the message, built with the panel's element function `h`. It keeps the key
-     and title of the first line, for peerSweep. */
+  /* The label row msgHead puts in front of the message. It keeps the key and title of the first line, for peerSweep. */
   var msgHead = function(info, h){
     var look = peerLook(msgSender(info.sourceId, info.sessionId, info.title));
     peerStyle(supLangNow());

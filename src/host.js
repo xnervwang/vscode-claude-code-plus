@@ -55,8 +55,8 @@ const HELD_LEFT_ON = '__cceHeldAnnounced';
    pick is written to the settings file. */
 const MODEL_HERE = '(()=>{try{return typeof globalThis.__cceModelHere==="function"&&globalThis.__cceModelHere()===!0}catch(e){return!1}})()';
 
-/* The sidebar branch of Claude Code's open command, with the second ask the edit "a sidebar open that the new sidebar
-   missed is asked again" adds. Whatever the build runs before it focuses the sidebar comes in as `leave`, unchanged. */
+/* The sidebar branch of Claude Code's open command, for the edit "a sidebar open that the new sidebar missed is asked
+   again". Whatever the build runs before it focuses the sidebar comes in as `leave`, unchanged. */
 const askedAgain = (r, pend, c, sid, prompt, leave, api, cmd, err) => `if(${r}.target==="sidebar"){let ${pend}=${c}.activateInSidebar(${sid},${prompt});${c}.cceSidebarAsk=${pend};`
   + `try{${leave}await ${api}.commands.executeCommand(${cmd})}catch(${err}){throw ${c}.clearPendingSidebarActivation(${pend}),${err}}`
   + `if(${sid})setTimeout(()=>{try{if(${c}.cceSidebarAsk===${pend}&&${c}.sidebarComms&&${c}.sidebarChatShows?.()!==${sid})${c}.activateInSidebar(${sid},${prompt})}catch(cceE){}},4000);`

@@ -60,7 +60,7 @@
 
   var fullFlat = function(s){ return String(s).replace(/\s+/g, ' ').trim(); };
   var FULL_ELLIPSIS = /\s*(?:\.\.\.|…)$/;
-  /* The whole text that `shown` is the start of, from the call's description or else its command; '' when `shown` is
+  /* The whole text that begins with `shown`, from the call's description or else its command; '' when `shown` is
      not cut short or the call gives nothing longer that starts the same way. */
   var fullTaskText = function(shown, input){
     if (!input || typeof input !== 'object') return '';
@@ -86,8 +86,8 @@
   };
 
   /*
-   * The command a background task runs, in its card in the agent map, between its status line and its output: without
-   * output yet, nothing else in the card says what it does. Built with the panel's element function `h` in the panel's
+   * The command a background task runs, in its card in the agent map: without output yet, nothing else in the card says
+   * what it does. Built with the panel's element function `h` in the panel's
    * own render; null when the starting call gave no command.
    */
   window.__cceTaskCommand = function(h, task){
@@ -106,8 +106,8 @@
   /*
    * A subagent's report, in its card. A subagent that hands its report back with SubagentHandback has it delivered as
    * a message from it. In the old look the card then says only that the report went out as a message, to be read there.
-   * That message is among the conversation's messages, from the agent's task, and carries the report as the agent wrote
-   * it. The new look shows the report itself where it can, and this is not reached then.
+   * The hand-back message, from the agent's task, is among the conversation's messages and carries the report as the
+   * agent wrote it. Where the new look shows the report itself, this is not reached.
    */
   var HANDED_LINE = /^This agent's report was delivered to you as a message from "[\w-]{1,100}" \(its [^()\n]{1,80} call\)[^\n]*Read it there; it is not repeated here\.$/;
   var HANDED_FRAME = /^\[Subagent hand-back\]/;

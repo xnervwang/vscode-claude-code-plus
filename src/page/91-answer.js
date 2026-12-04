@@ -132,8 +132,8 @@
     return JSON.stringify({ messages: 1, mode: mode });
   };
   /* The input has to be empty: a draft of the user's in front of the message would be sent with it later. The message is
-     typed without taking the focus, as an answer is, and kept as the conversation's draft so that it survives Claude
-     Code replacing the input. */
+     typed without taking the focus and kept as the conversation's draft so that it survives Claude Code replacing the
+     input. */
   var draftRefusal = function(m){
     if (showsOther(m)) return { reason: 'not-shown' };
     var box = document.querySelector(ANSWER_INPUT);

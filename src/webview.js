@@ -464,7 +464,7 @@ const EDITS = [
   {
     /* The size of a conversation's transcript, for the info box (80-session-info.js). Through 2.1.335 the panel keeps
        it on the session as fileSize when it takes a session list entry; from 2.1.336 it keeps no size, though the entry
-       still carries one, so the patched panel keeps it in a field of this extension's. */
+       still carries one, so the patched panel copies that size to the session's cceFileSize. */
     name: 'transcript size for the info box',
     shapes: [
       {
@@ -786,8 +786,7 @@ const EDITS = [
   },
   {
     /* A subagent's card, once it has finished. From 2.1.333 a subagent can hand its report back as a message, and the
-       card's text then only points to that message; the page puts the report the message carries in place of that line
-       (83-map-text.js). Claude Code's new look shows the report itself from 2.1.334, before this is reached. Through
+       card's text then only points to that message (83-map-text.js). Claude Code's new look shows the report itself from 2.1.334, before this is reached. Through
        2.1.332 there is no such message, and the card's text is left as it is. */
     name: 'a subagent\'s handed-back report in its card',
     shapes: [
