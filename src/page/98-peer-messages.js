@@ -2,8 +2,8 @@
 // Copyright (c) 2026, Xnerv Wang
 // All rights reserved.
 
-// A message another conversation sent with SendMessage, or through Agent Plus, drawn as a message of its own with a label
-// naming its sender.
+// Messages from other conversations, sent with SendMessage or through Agent Plus, each drawn on its own under a label
+// naming the sender.
 // Fragment of the in-page script - see README.md in this folder.
 
   /*
@@ -223,7 +223,7 @@
     if (look.color) props['data-cce-peer-color'] = look.color;
     return h('div', props, row.key === null || row.key === undefined ? undefined : row.key);
   };
-  /* The label row msgHead puts in front of the message. It keeps the key and title of the first line, for peerSweep. */
+  /* The label keeps the key and title of the first line, for peerSweep. */
   var msgHead = function(info, h){
     var look = peerLook(msgSender(info.sourceId, info.sessionId, info.title));
     peerStyle(supLangNow());

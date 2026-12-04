@@ -323,8 +323,7 @@
       answersSaidFor = sid;
     } catch (e) { /* the supervisor's text then waits until its wait runs out */ }
   };
-  /* Each sweep: a session can get its id after the page has found it, and the page can find another session; either
-     way the page then says it listens, once for each id. */
+  /* Each sweep: a session can get its id after the page has found it, and the page can find another session. */
   var answersFollow = function(){
     var sid = sigValue('sessionId');
     if (answersOn && typeof sid === 'string' && sid && sid !== answersSaidFor) sayAnswersReady();

@@ -14,7 +14,7 @@
    * that call on the task (toolUseId) when it saw the task start; otherwise the call's result names the task's id.
    *
    * Once found, a call is kept for good, since its input does not change once the tool runs. A miss is kept only until
-   * the messages change, so a lookup the map's render repeats does not walk the conversation again.
+   * the messages change, so the map's repeated renders do not walk the conversation again.
    */
   var FULL_TASK_ID = /^[\w-]{1,64}$/;
   var fullFound = {}, fullFoundN = 0, fullMiss = { list: null, n: -1, keys: {} };
@@ -28,7 +28,7 @@
     for (var i = 0; i < c.length; i++) if (c[i] && typeof c[i].text === 'string') out += c[i].text + '\n';
     return out;
   };
-  /* The tool_use content of the call in `msgs` that started `task`, newest first, or null. */
+  /* Finds, newest first, the tool_use content of the call in `msgs` that started `task`; null when there is none. */
   var findTaskCall = function(msgs, task){
     var use = typeof task.toolUseId === 'string' && task.toolUseId ? task.toolUseId : '';
     var id = String(task.taskId || ''), named = !use && FULL_TASK_ID.test(id) ? new RegExp('\\bID: ' + id.replace(/-/g, '\\-') + '\\b') : null;
@@ -60,8 +60,7 @@
 
   var fullFlat = function(s){ return String(s).replace(/\s+/g, ' ').trim(); };
   var FULL_ELLIPSIS = /\s*(?:\.\.\.|…)$/;
-  /* The whole text that begins with `shown`, from the call's description or else its command; '' when `shown` is
-     not cut short or the call gives nothing longer that starts the same way. */
+  /* The whole text that begins with `shown`, from the call's description or else its command. */
   var fullTaskText = function(shown, input){
     if (!input || typeof input !== 'object') return '';
     var cut = fullFlat(shown || ''), stem = cut.replace(FULL_ELLIPSIS, '');
@@ -104,8 +103,8 @@
   };
 
   /*
-   * A subagent's report, in its card. A subagent that hands its report back with SubagentHandback has it delivered as
-   * a message from it. In the old look the card then says only that the report went out as a message, to be read there.
+   * A subagent that hands its report back with SubagentHandback has it delivered as a message from it. In the old look
+   * the card then says only that the report went out as a message, to be read there.
    * The hand-back message, from the agent's task, is among the conversation's messages and carries the report as the
    * agent wrote it. Where the new look shows the report itself, this is not reached.
    */
@@ -156,7 +155,7 @@
 
   /*
    * A card's title wraps instead of ending in an ellipsis, in both looks (the new look's own rule stops at three lines),
-   * with its dot beside the first line. The command block takes the look of the card's Prompt block.
+   * with its dot beside the first line. The command block looks like the card's Prompt block.
    */
   var FULL_CSS = [
     '[role="dialog"] [class*="cardTitle_"][class*="cardTitle_"]>span:last-child{white-space:normal;overflow:visible;'

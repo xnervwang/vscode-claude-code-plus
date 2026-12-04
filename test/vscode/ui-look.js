@@ -4035,7 +4035,7 @@ const STEPS = [
   },
   /* Text the map cuts short, in the conversation of map-subagent: a command in the background described at more length
      than its row has room for, and a second helper that makes one tool call with a long description and then hands its
-     report back. The undo of map-long-task-card stops the command with the card's Stop button. */
+     report back. */
   {
     name: 'map-long-task', features: ['agent-map'],
     expect: 'The agent map of "Add a dry-run flag to the cleanup script", the conversation of map-subagent, once it has also put a '

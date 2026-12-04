@@ -74,8 +74,7 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const sendTo = (to) => new RegExp(`message\\.py["']?\\s+send\\s+--to\\s+(["']?)${escapeRe(to)}\\1(?=$|[\\s;&|<>)])`);
 
 /*
- * Whether the end of a transcript, `lines`, holds the call that made a send request. That call is one of the
- * conversation's own tool calls whose input has a `command` running message.py send --to `to` with `text` in it.
+ * Whether the end of a transcript, `lines`, holds the call that made a send request.
  */
 function callMade(lines, { to, text, at }) {
   if (typeof to !== 'string' || !to.trim() || typeof text !== 'string' || !text || !Number.isFinite(at)) return false;
@@ -170,8 +169,7 @@ function settingsFiles({ claudeDir, managedDir, cwd }) {
 /*
  * Applies `layers` before the message is handed to the panel and returns { action, why, bypassAvailable }.
  * `allowBypass` is claudeCode.allowDangerouslySkipPermissions in this window, true or false, or undefined when it cannot
- * be read; the VS Code extension lets Claude Code switch to bypassPermissions only when it is on, and not even then when
- * a settings file has permissions.disableBypassPermissionsMode set to "disable".
+ * be read; the VS Code extension lets Claude Code switch to bypassPermissions only when it is on.
  */
 function inboundRule(layers, allowBypass) {
   const s = inboundSetting(layers);
@@ -196,7 +194,7 @@ function modeClass(mode, bypassAvailable) {
 
 /*
  * What the panel does once it says it is ready, from `rule` (inboundRule) and `detail`, the page's ready report for a
- * message (src/page/91-answer.js): { go: 'send' } to send it, { go: 'draft', why } to leave it in the
+ * message (src/page/91-answer.js): { go: 'send' }, { go: 'draft', why } to leave it in the
  * input, or { go: 'none', why } for a page from an earlier build, which never sends that report and cannot be asked to
  * leave the message in the input.
  */

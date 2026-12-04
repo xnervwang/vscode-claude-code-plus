@@ -3377,7 +3377,6 @@ if (section('the agent map\'s text in full')) {
   if (!worded.length) console.log('  skip  no installed panel words a subagent\'s report as delivered elsewhere');
   else same(worded.filter((x) => !x[1]), [], `the ${worded.length} installed panel(s) that say a report was delivered elsewhere word it as the page reads it`);
 
-  /* On hover: the text of the part of a row that runs past its box. */
   const el = (props, kids = []) => { const n = Object.assign({ scrollWidth: 100, clientWidth: 100, scrollHeight: 18, clientHeight: 18, textContent: '', children: kids }, props); for (const k of kids) k.parentElement = n; return n; };
   const cut = el({}, [el({ textContent: '' }), el({ textContent: 'Find record_image references in catalogs and backups', scrollWidth: 410, clientWidth: 220 })]);
   const fits = el({}, [el({ textContent: '' }), el({ textContent: 'Read notes.txt' })]);
@@ -13348,8 +13347,7 @@ if (section('the Supervisor panel')) {
             out.unclear = await retry();
             out.postedLast = posted.slice(2);
             out.left = kept();
-            /* A panel with no message input yet, as a tab still loading after its window reloaded, is handed the
-               message again until it has one. */
+            /* A panel with no message input yet is handed the message again until it has one. */
             const handed = deps.deliver;
             let tries = 0, inputAfter = 3;
             deps.deliver = async (id, text) => { tries++; return tries < inputAfter
@@ -13363,7 +13361,7 @@ if (section('the Supervisor panel')) {
             out.neverLoaded = await ask(12, 'Twelfth note');
             out.neverLoadedFor = now - t4;
             out.keptNeverLoaded = kept();
-            /* Nor is it handed to a page before the page says it listens, since it would be lost there. */
+            /* A page that has not said it listens is not handed the message either, since it would be lost there. */
             const t5 = now;
             let early = 0;
             deps.listens = () => now >= t5 + 3000;
@@ -20297,7 +20295,7 @@ if (section('messages between conversations through Agent Plus')) {
     same([relay.lastUserAt(mine), relay.lastTurnByUser(mine), relay.typedTurn(mine, plans, now) && relay.typedTurn(mine, plans, now).text],
       [T0 + 60000, true, 'Message from Nightly export: rebase on main.'], 'a message the user typed that only begins "Message from" is still the user\'s');
 
-    /* The plugin: the files copied for messages, the hook registered, and the Python that imports them. */
+    /* The plugin has the files copied for messages and registers the hook, and its Python imports those files. */
     const plugin = path.join(__dirname, '..', 'claude-plugin', 'agent-work-plan');
     const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'shared.json'), 'utf8'));
     const listed = (p) => manifest.files.some((f) => f.path === p);
@@ -20322,7 +20320,7 @@ if (section('messages between conversations through Agent Plus')) {
         + 'messaging.py beside them; message.py prints its usage');
 
     /* Between two Claude Code conversations the sender uses SendMessage with the address addressOf gives; the plugin's
-       SendMessage check counts it in the same record of messages in a row as Agent Plus's channel, and refuses it at the limit. */
+       SendMessage check counts it toward the same in-a-row limit as Agent Plus's channel, and refuses it at the limit. */
     const cfg = path.join(dir, 'cfg'), apHome = path.join(dir, 'ap');
     fs.mkdirSync(path.join(cfg, 'sessions'), { recursive: true });
     const live = [{ pid: process.pid, sessionId: A, name: 'Sender', messagingSocketPath: path.join(dir, 's1.sock') },

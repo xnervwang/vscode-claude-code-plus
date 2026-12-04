@@ -2453,7 +2453,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         }
         return null;
       };
-      /* Idle on two readings two seconds apart: a message from the reviewer starts a turn of its own. */
+      /* The conversation counts as idle only on two readings two seconds apart, since a message from the reviewer starts
+         a turn of its own. */
       const settled = async () => status() === 'idle' && (await sleep(2000), status() === 'idle');
       const dialogs = () => conv.evaluate(() => [...document.querySelectorAll('[role="dialog"]')].filter((d) => d.getClientRects().length).length);
       const closeAll = async () => { for (let i = 0; i < 6 && await dialogs(); i++) { await page.keyboard.press('Escape'); await sleep(300); } };
@@ -2467,7 +2468,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         await page.keyboard.press('Enter');
         return before;
       };
-      /* A row of the map holding `needle`: the text of its title, whether that runs past its box, and the name the panel
+      /* A row of the map holding `needle`: its title's text, whether the title runs past its box, and the name the panel
          was given for a background task. */
       const rowOf = (needle) => conv.evaluate((n) => {
         const d = [...document.querySelectorAll('[role="dialog"]')].find((x) => [...x.querySelectorAll('h3')].some((h) => h.textContent.trim() === 'Agent map'));
