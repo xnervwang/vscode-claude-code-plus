@@ -3131,7 +3131,8 @@ const STEPS = [
       + 'with the tokens in context), which starts with a green ring. After it BACKGROUND TASKS 1, the '
       + (NEW_LOOK ? 'command\'s card ("Start the long job", "shell" under it) with a mark of three green dots in a row, the new '
         + 'look\'s mark for a running task, '
-        : 'command\'s card (sleep 40) with a filled dot in the same green as the ring, ')
+        : 'command\'s card ("Start the long job", "shell" and how long it has run under it) with a filled dot in the same green '
+          + 'as the ring, ')
       + 'and a section headed "claude -p SESSIONS" with a '
       + 'count badge 1: a card with a green dot, release-notes-worker, and its process id, start and running time, with a small '
       + 'outlined Stop button right below the card. No card lists a detached command or the shell that started the worker.',
