@@ -5928,8 +5928,11 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const [first, second] = ids;
       const written = await until(() => { const rows = keptRows(); return ids.every((id) => rows.some((r) => r[0] === id)) && rows; }, 15000, 300);
       const before = { first: await shownFor(conv, first), second: await shownFor(conv, second) };
-      check(!!written && /ctx \d+%/.test(before.first || '') && /ctx \d+%/.test(before.second || ''),
-        'the figures of both replies are written to the conversation\'s file once their turns end, and both show them',
+      /* The fake model's turns cost something, so each reply shows a cost: a build that stops handing the page a turn's
+         cost shows none. */
+      const priced = (f) => /ctx \d+%/.test(f || '') && /cost [$][\d.]+/.test(f || '');
+      check(!!written && priced(before.first) && priced(before.second),
+        'the figures of both replies are written to the conversation\'s file once their turns end, and both show them, a cost among them',
         { before, file: written ? written.filter((r) => ids.includes(r[0])) : keptRows() });
       const fileSays = (id) => { const r = (written || []).find((x) => x[0] === id); return r ? label(r) : null; };
       check(fileSays(first) === before.first && fileSays(second) === before.second, 'and the conversation\'s file holds exactly the figures they show',
