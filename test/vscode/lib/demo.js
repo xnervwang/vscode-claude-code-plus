@@ -106,9 +106,9 @@ function seed(pack, manifest, home, folder, user, salt) {
   return { sid: main, threads: others.threads };
 }
 
-/* A scheduled prompt's record of the process that set it, naming the process running this test, which lives through the
-   run: with it the extension counts the prompt as one that will be delivered (src/tasks.js). Claude Code writes the start
-   time from /proc as procStart; elsewhere there is none. */
+/* The createdByPid and createdByProcStart fields of a scheduled prompt, set to this test's own process, which runs to
+   the end. With them the extension counts the prompt as armed (src/tasks.js). Claude Code takes the start time from
+   /proc, so where there is no /proc the record has none. */
 function setByThisProcess() {
   let start;
   try { start = fs.readFileSync('/proc/self/stat', 'utf8').replace(/^.*\) /s, '').split(' ')[19]; } catch (_) { start = undefined; }

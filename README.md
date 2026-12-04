@@ -93,7 +93,7 @@ In the VS Code panel, Agent Plus's Conversations tab lists running Claude Code c
 | [Scheduled prompts](docs/features.md#background-work) | The agent map lists timers the conversation set through Claude Code's scheduled tasks, with the first line of each prompt as its title, its schedule and the time it last fired. Click a timer to see the full prompt. |
 | [Background commands](docs/features.md#background-work) | While a background build, test run or `sleep` timer runs, the footer shows a count such as `1 task`. Click the count to see the list. |
 | [Workers](docs/features.md#background-work) | The agent map shows the `claude -p` workers the conversation started that are still running, with each worker's name, PID, start time and how long it has been running. Clicking Stop below a worker's card in the agent map ends the worker and the commands it runs. |
-| [Agents button dot](docs/features.md#background-work) | A green dot on the Agents button means background work from this conversation is running. The dot turns grey when all that work ends. |
+| [Agents button dot](docs/features.md#background-work) | A green dot on the Agents button means background work from this conversation is running, and an orange one means only a scheduled prompt is waiting to be delivered. The dot turns grey when neither is left. |
 | [Background session notices](docs/features.md#background-work) | The conversation gets a result or error when a `claude --bg` session it started finishes, fails, is stopped or dies. If the session is waiting for an answer, the conversation gets its question. An idle conversation starts a turn when the notice arrives. |
 
 ![The agent map with a detached command and a scheduled prompt](images/shots/agent-map.png)

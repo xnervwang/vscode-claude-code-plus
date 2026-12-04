@@ -2179,8 +2179,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const taskRow = look && look.rows.find((r) => r.text.includes('Start the nightly build'));
         check(!!helperRow && !!taskRow && helperRow.top > sub.top && helperRow.top < tasks.top && taskRow.top > tasks.top && helperRow.left <= look.main.left + 1,
           'Claude Code\'s rows are all there, the helper\'s under SUBAGENTS in line with the conversation\'s row and the command\'s under BACKGROUND TASKS', look && look.rows);
-        check(cardsInForm(look) && look.cards.length === 1 && look.cards[0].title === prompt && look.cards[0].dot === 'idle',
-          'the scheduled prompt is a card in the form of Claude Code\'s: a dot, its title on one line and one line under it', look && look.cards);
+        check(cardsInForm(look) && look.cards.length === 1 && look.cards[0].title === prompt && look.cards[0].dot === 'scheduled',
+          'the scheduled prompt is a card in the form of Claude Code\'s: a dot, orange since the conversation that set it runs, its title on one line and one line under it', look && look.cards);
         check(!!look && look.sideways !== null && look.sideways <= 0, 'nothing in the map runs past its right edge', look && look.sideways);
         /* Claude Code's own rows, for the helper, the conversation and the command, still open their details, and the
            command's Stop still ends it. */
@@ -3597,15 +3597,14 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const dir = path.join(profile.folder, '.claude'), file = path.join(dir, 'scheduled_tasks.json');
       fs.mkdirSync(dir, { recursive: true });
       const prompt = 'Check the nightly build and report what failed.';
-      /* The conversation that set the prompt is running, so the extension counts it as one that will be delivered
-         (src/tasks.js). A prompt shown in a conversation's panel goes grey only once that conversation has stopped, which
-         the unit checks cover. */
+      /* A prompt in a conversation's own panel turns grey only after that conversation stops; the unit checks cover
+         that. */
       fs.writeFileSync(file, JSON.stringify({ tasks: [{ id: 'cafe1234', cron: '*/5 * * * *', prompt, createdAt: Date.now(), recurring: true,
         createdBySessionId: tab0.id, createdInProject: profile.folder }] }, null, 2));
       const button = conv.locator('button, [role="button"]').filter({ hasText: /\b1 timer\b/ }).first();
       const counted = await until(() => button.isVisible().catch(() => false), 60000, 500);
       check(!!counted, 'the Agents button counts the scheduled prompt as 1 timer', await conv.evaluate(() => document.body.innerText.slice(-400)));
-      /* The button's dot as drawn: the state it was given and whether that state has a colour. */
+      /* Reads the button's dot as drawn: its state and its computed colour. */
       const buttonDot = () => button.evaluate((b) => {
         const dot = b.querySelector('[data-status-dot]');
         return { state: b.getAttribute('data-agents-dot'), colour: dot ? getComputedStyle(dot).backgroundColor : '' };
@@ -5964,8 +5963,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const [first, second] = ids;
       const written = await until(() => { const rows = keptRows(); return ids.every((id) => rows.some((r) => r[0] === id)) && rows; }, 15000, 300);
       const before = { first: await shownFor(conv, first), second: await shownFor(conv, second) };
-      /* The fake model's turns cost something, so each reply shows a cost: a build that stops handing the page a turn's
-         cost shows none. */
+      /* The fake model reports a price for every turn, so a reply with no cost means the page was not given it. */
       const priced = (f) => /ctx \d+%/.test(f || '') && /cost [$][\d.]+/.test(f || '');
       check(!!written && priced(before.first) && priced(before.second),
         'the figures of both replies are written to the conversation\'s file once their turns end, and both show them, a cost among them',

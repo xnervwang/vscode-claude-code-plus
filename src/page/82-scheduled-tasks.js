@@ -189,8 +189,8 @@
     '[data-cce-map-dot="waiting"]{background:var(--app-status-pending)}',
     '[data-cce-map-dot="idle"]{background:var(--app-secondary-foreground);opacity:.4}',
     '[data-cce-map-dot="failed"]{background:var(--app-error-foreground)}',
-    /* A scheduled prompt that will be delivered when it comes due: waiting on the clock, in the orange the plan bar uses
-       for a row waiting on something (04-plan-bar.js). */
+    /* An armed prompt, one Claude Code will still deliver (src/tasks.js), waits on the clock, so its dot takes the
+       orange the plan bar gives a row that waits on something (04-plan-bar.js). */
     '[data-cce-map-dot="scheduled"]{background:var(--vscode-charts-orange, #d18616)}',
     '.cce-map-item{max-width:100%}',
     '.cce-map-body{box-sizing:border-box;width:300px;max-width:100%;margin:6px 0 2px;padding-left:14px}',
@@ -267,9 +267,9 @@
     kids.push(h('span', { className: 'cce-map-label', children: [label] }), h('span', { className: 'cce-map-count', children: [String(count)] }));
     return h('div', hinted({ className: 'cce-map-head', 'data-cce-map-head': (cmd ? cmd + ' ' : '') + label, children: kids }, note));
   };
-  /* Builds a card. `o.dot` is one of Claude Code's dot states (running, waiting, idle, failed). A card with a body has
-     an arrow and opens the body below it when clicked. Its hover text ends with its second line, which a narrow side
-     bar cuts short. */
+  /* Builds a card. `o.dot` is one of Claude Code's dot states (running, waiting, idle, failed), or `scheduled` for an
+     armed prompt. A card with a body has an arrow and opens the body below it when clicked. Its hover text ends with its
+     second line, which a narrow side bar cuts short. */
   var mapCard = function(h, o){
     var line = [h('span', { className: 'cce-map-dot', 'data-cce-map-dot': o.dot, children: [] }),
       h('span', { className: 'cce-map-text', children: [o.title] })];
@@ -299,7 +299,7 @@
 
   /* Why a prompt the extension host found will not be delivered (src/tasks.js armedOf). */
   var NOT_ARMED = {
-    ended: 'Not delivered any more: the process that set it has ended, and no session of its project holds the scheduler lock',
+    ended: 'Will not be delivered: the conversation that set it has ended, and no session running in its project can take it over',
   };
   var scheduleRow = function(h, t){
     var prompt = String(t.prompt || '');
@@ -680,9 +680,9 @@
     } catch (e) { return official; }
   };
 
-  /* The button's dot: Claude Code's, which follows its agents alone, turned green while any other background work of
-     this conversation runs, so the dot agrees with what the label counts. Waiting for an answer keeps its own colour.
-     With nothing running, a scheduled prompt that will be delivered turns a grey dot orange, the colour of its card. */
+  /* The button's dot. Claude Code colours it from its agents alone; this turns it green while any other background
+     work of this conversation runs, so the dot agrees with what the label counts. Waiting for an answer keeps its own
+     colour. With nothing running, an armed prompt turns a grey dot orange, the colour of its card. */
   window.__cceAgentsDot = function(official){
     try {
       if (official === 'waiting' || official === 'running') return official;
@@ -691,7 +691,7 @@
     } catch (e) { return official; }
   };
   var WORK_RUNS_TITLE = 'Background work is running · Click to open the agent map';
-  var ARMED_TITLE = 'A scheduled prompt will be delivered when it comes due · Click to open the agent map';
+  var ARMED_TITLE = 'A scheduled prompt is waiting for its time · Click to open the agent map';
   /* `count` is as for runningAgents and `words` as for __cceAgentsLabel. When the label sums some kinds of work as "N
      more", the hover lists every kind first. */
   window.__cceAgentsTitle = function(text, dot, was, count, words){

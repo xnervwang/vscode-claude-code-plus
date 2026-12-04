@@ -416,7 +416,8 @@ function start(context, log, renamed, handing = false) {
 
   const liveNow = perTick(() => background.liveRecords());
   const knownDirs = perTick(() => taskDirs(liveNow()));
-  // The conversations running now, whose own prompts their processes deliver (src/tasks.js).
+  // Session ids of the conversations running now: Claude Code delivers a conversation's own prompts while it runs
+  // (src/tasks.js).
   const liveSessions = perTick(() => new Set(liveNow().map((r) => r && r.sessionId).filter(Boolean)));
 
   /* One setting per switchable addition, named after it. Reading them here rather than in src/webview.js keeps that

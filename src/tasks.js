@@ -41,8 +41,7 @@ function readFile(file) {
 const num = (v) => (typeof v === 'number' && isFinite(v) ? v : null);
 const str = (v) => (typeof v === 'string' ? v : '');
 
-/* The scheduler lock beside a task file: the session process that delivers the project's prompts whose own process
-   has ended. */
+/* Reads the scheduler lock beside a task file. */
 function readLock(file) {
   try {
     const d = JSON.parse(fs.readFileSync(path.join(path.dirname(file), 'scheduled_tasks.lock'), 'utf8'));
@@ -50,22 +49,23 @@ function readLock(file) {
   } catch (_) { return null; }
 }
 
-/* Whether `pid` is still the process a record names: Claude Code writes the start time from /proc as procStart, so a
-   pid given to a new process does not count. */
+/* `pid` is still the process a record names only while its start time matches the record's procStart, which Claude
+   Code takes from /proc; a new process that got the same pid has a later start time. */
 const runs = (pid, start, sys) => Number.isInteger(pid) && pid > 0 && sys.isAlive(pid)
   && sys.sameStart({ pid, procStart: start }, sys.proc);
 
-/* Whether two project directories are the same one; Windows paths differ in case only. */
+/* On Windows, two paths that differ only in case name the same directory. */
 const sameDir = (a, b) => {
   const norm = (d) => { const r = path.resolve(d); return process.platform === 'win32' ? r.toLowerCase() : r; };
   return norm(a) === norm(b);
 };
 
 /*
- * Whether a prompt will still be delivered when it comes due, as Claude Code decides who delivers it: the conversation
- * that created it while it runs, in the process the record names or in another one it was resumed in, and otherwise the
- * session holding the scheduler lock of the project the prompt was set in. One past its lifetime still counts: Claude Code delivers a recurring prompt once more when it next comes
- * due and deletes it after that run. So does one whose conversation is busy when it comes due, which is delivered late.
+ * Whether Claude Code will still deliver a prompt when it comes due: the `armed` field the panel reads. The conversation
+ * that created the prompt delivers it while that conversation runs, in the process the record names or in a later
+ * process that resumed the conversation. Otherwise the session holding the scheduler lock of the prompt's project
+ * delivers it. A recurring prompt past its lifetime still counts: Claude Code delivers it once more and then deletes it.
+ * So does a prompt whose conversation is busy at that moment; it goes out late.
  */
 function armedOf(t, lock, project, sys) {
   if (runs(t.createdByPid, t.createdByProcStart, sys) || sys.sessions.has(str(t.createdBySessionId))) return { armed: true, why: '' };

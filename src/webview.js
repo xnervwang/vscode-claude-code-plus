@@ -182,8 +182,8 @@ const EDGE_CSS = `${USER_SELECTOR}{`
    a browser that cannot read :has() still colours the button. Claude Code's new look gives a running dot its busy
    colour from --app-working-mark, which it sets on the dot itself, so that variable is set here as well. */
 const DOT_COLOURS = `{--app-status-busy:${tabdot.GREEN};--app-working-mark:${tabdot.GREEN};--app-status-pending:${tabdot.RED};}`;
-/* The footer button's dot while its only work is a scheduled prompt that will be delivered (82-scheduled-tasks.js
-   __cceAgentsDot). Claude Code has no class for that state, so its dot would have no colour. */
+/* The footer button's dot when all it waits on is an armed scheduled prompt (82-scheduled-tasks.js __cceAgentsDot).
+   Claude Code has no class for that state, so without this rule the dot would have no colour. */
 const ARMED_DOT_CSS = '[class*="agentsPill_"] [data-status-dot="scheduled"]{background:var(--vscode-charts-orange, #d18616);}';
 const MAP_DOTS_CSS = `[class*="agentsPill_"]${DOT_COLOURS}[role="dialog"]:has([class*="rowMain_"])${DOT_COLOURS}${ARMED_DOT_CSS}`;
 
@@ -652,9 +652,9 @@ const EDITS = [
       `(${gate}||(typeof window.__cceScheduleCount==="function"&&window.__cceScheduleCount()>0))&&${h}(${button},{session:${session},onOpen:${onOpen}})`,
   },
   {
-    /* The cost on each reply's line (75-turn-stats.js) is the panel's usageData.totalCost, which the panel writes from
-       each result. 2.1.335 writes the result's tokens and window there and leaves the cost out, though the result still
-       carries it as total_cost_usd; this puts it back. Through 2.1.334 the panel writes it itself. */
+    /* The cost on each reply's line (75-turn-stats.js) is usageData.totalCost, which the panel writes from each
+       result. 2.1.335 writes the result's tokens and window there and leaves the cost out, though the result still
+       carries it as total_cost_usd; this edit copies it across. Through 2.1.334 the panel writes it itself. */
     name: 'reply cost from the result',
     shapes: [
       {

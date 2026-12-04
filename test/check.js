@@ -769,10 +769,9 @@ function checkEdits(adapter, src, label) {
   if (adapter.name === 'Claude Code panel') { checkReplyShape(src, label); if (!r.error) { checkWaitNotices(r.out, label); checkReplyCost(r.out, label); } }
 }
 
-/* The cost on each reply's line is the panel's usageData.totalCost (75-turn-stats.js). The panel writes usageData from
-   each result, and 2.1.335 stopped writing the cost there; the edit "reply cost from the result" puts it back. A build
-   whose patched panel does not write it from the result shows no cost on any new reply, which nothing else here would
-   notice, so it fails here before the version record can call the build verified. */
+/* 2.1.335 stopped writing the cost to usageData.totalCost, and the edit "reply cost from the result" puts it back.
+   Without that write no new reply shows a cost and no other check notices, so a build whose patched panel does not
+   write it exactly once fails here and is not recorded as verified. */
 function checkReplyCost(out, label) {
   const writes = out.match(/if\(([\w$]+)\.total_cost_usd!==void 0\)\{[^{}]*?this\.usageData\.value=\{totalTokens:[\w$]+\.totalTokens,totalCost:\1\.total_cost_usd,/g) || [];
   if (writes.length === 1) ok(`${label}: each result leaves its cost where the reply line reads it`);
@@ -2937,8 +2936,8 @@ if (section('workers in the agent map, and the dots that follow background work'
     timed.__cceAgentsLabel('0 agents', 0), timed.__cceAgentsDot('idle'), nothing.__cceAgentsDot('idle'), nothing.__cceAgentsDot('failed')],
   ['1 task', 'running', 'running', '1 timer', 'idle', 'idle', 'failed'],
   'a command or a helper in the background turns the dot green; a scheduled prompt that will not be delivered does not');
-  /* A scheduled prompt that will be delivered is waiting on the clock: orange while nothing runs, behind green for work
-     running and Claude Code's colour for an agent waiting for permission. */
+  /* An armed prompt makes the dot orange while nothing runs. Work that runs keeps it green, and an agent waiting for
+     permission keeps Claude Code's colour. */
   {
     const armed = make({ sheet: timerOf(true) }), armedBusy = make({ sheet: timerOf(true), tasks: 1 });
     same([armed.__cceAgentsLabel('0 agents', 0), armed.__cceAgentsDot('idle'), armed.__cceAgentsDot(undefined), armed.__cceAgentsDot('waiting'),
@@ -2946,7 +2945,7 @@ if (section('workers in the agent map, and the dots that follow background work'
       armed.__cceAgentsTitle('None is working · Click to open the agent map', 'scheduled', 'idle', 0),
       armedBusy.__cceAgentsTitle('Click to open the agent map', 'running', 'idle', 0)],
     ['1 timer', 'scheduled', 'scheduled', 'waiting', 'running', 'failed', 'running',
-      'A scheduled prompt will be delivered when it comes due · Click to open the agent map',
+      'A scheduled prompt is waiting for its time · Click to open the agent map',
       'Background work is running · Click to open the agent map'],
     'a scheduled prompt that will be delivered turns the button\'s dot orange while nothing runs, and says so on hover; work running keeps it green and waiting for permission keeps its own colour');
   }
@@ -3118,7 +3117,7 @@ if (section('the agent map: headings, sections and cards')) {
   same([sched.map((f) => [f.dot, f.title, f.meta]), schedHovers],
     [[['scheduled', 'Check the build.', 'every 20 min · last fired 7 min ago'], ['idle', '(the prompt was not recorded)', 'daily at 9:30 · never fired']],
       ['*/20 * * * * · cafe1234',
-        'Not delivered any more: the process that set it has ended, and no session of its project holds the scheduler lock']],
+        'Will not be delivered: the conversation that set it has ended, and no session running in its project can take it over']],
   'a scheduled prompt\'s card: an orange dot while it will be delivered and a grey one, with the reason on hover, once it will not; the first line of the prompt, when it fires and when it last did');
   same([at('worker').dot, at('worker').title, new RegExp(`^pid 7001 · ${started('3 min')}$`).test(at('worker').meta),
     /claude -p session abcdef01-0000-4000-8000-000000000041 · running a command/.test(hover('worker') || '')],
@@ -3846,8 +3845,8 @@ if (section('abandoned work plans')) {
   }
 }
 
-/* Whether a scheduled prompt will still be delivered, which src/tasks.js works out from the task file, its scheduler
-   lock and the process table, as Claude Code decides who delivers it. */
+/* src/tasks.js marks a scheduled prompt armed from the task file, its scheduler lock and the process table, by the
+   rules Claude Code uses to pick who delivers it. */
 if (section('scheduled prompts that will still be delivered')) {
   const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
   const tasks = require('../src/tasks');
