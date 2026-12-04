@@ -3104,7 +3104,7 @@ const STEPS = [
     name: 'live-work-running', only: ['linux'], features: ['agent-map', 'dot-background'],
     expect: 'A close-up of the footer under the message box. The conversation started a claude -p worker and then a command in '
       + 'the background ("sleep 40"); its turn has ended and both still run. The agents button reads "1 task . 1 worker" and the '
-      + (NEW_LOOK ? 'small mark at its start is green and shaped like an asterisk, the new look\'s mark for running work - not a grey dot.'
+      + (NEW_LOOK ? 'small mark at its start is three green dots in a row, the new look\'s mark for running work - not a grey dot.'
         : 'small dot at its start is filled green, not grey.')
       + ' The button is whole and does not overlap the buttons beside it.',
     unchanged: 'The conversation is as before, with two more short exchanges at its end.',
@@ -3129,7 +3129,7 @@ const STEPS = [
     name: 'live-work-map', only: ['linux'], features: ['agent-map', 'dot-background', 'map-stop'],
     expect: 'The agent map, opened from that button. At the top THIS CONVERSATION and the conversation\'s own card (its title, '
       + 'with the tokens in context), which starts with a green ring. After it BACKGROUND TASKS 1, the '
-      + (NEW_LOOK ? 'command\'s card ("Start the long job", "shell" under it) with a green mark shaped like an asterisk, the new '
+      + (NEW_LOOK ? 'command\'s card ("Start the long job", "shell" under it) with a mark of three green dots in a row, the new '
         + 'look\'s mark for a running task, '
         : 'command\'s card (sleep 40) with a filled dot in the same green as the ring, ')
       + 'and a section headed "claude -p SESSIONS" with a '
@@ -3199,7 +3199,7 @@ const STEPS = [
     expect: 'A close-up of the footer under the message box. The conversation started a session with claude --bg and its turn '
       + 'has ended; the session still runs. The agents button reads '
       + (NEW_LOOK ? '"1 agent . 1 bg" (the new look also counts the finished helper of an earlier step, which the map still '
-        + 'lists) and the small mark at its start is green and shaped like an asterisk, the new look\'s mark for running work - '
+        + 'lists) and the small mark at its start is three green dots in a row, the new look\'s mark for running work - '
         + 'not a grey dot.' : '"1 bg" and the small dot at its start is filled and green, not grey.'),
     unchanged: 'The conversation is as before, with one more short exchange at its end.',
     act: async (d) => {
@@ -3815,7 +3815,7 @@ const STEPS = [
     name: 'map-task', features: ['agent-map'],
     expect: 'The same map once the conversation has put a command in the background. Under the conversation\'s card a thin '
       + 'line across the dialog, then the heading BACKGROUND TASKS with a small count badge "1", and under it one card'
-      + (NEW_LOOK ? ', which the new look draws without a box: a green mark shaped like an asterisk (its mark for a running task), '
+      + (NEW_LOOK ? ', which the new look draws without a box: a mark of three green dots in a row (its mark for a running task), '
         + '"Start the nightly build" on one line with how long it has run and an arrow at the right end of that line, and "shell" '
         + 'on a second.' : ' in the same form as the conversation\'s: a filled green dot, "Start the nightly build" on one line, '
         + '"shell" and how long it has run on a second.')
@@ -3923,7 +3923,7 @@ const STEPS = [
     expect: 'The agent map of another conversation, "Add a dry-run flag to the cleanup script", whose only background work '
       + 'is a helper (a sub-agent) still running. THIS CONVERSATION and its card, a thin line, then SUBAGENTS with a count '
       + 'badge "1" and under it one card: '
-      + (NEW_LOOK ? 'a green mark shaped like an asterisk (the new look\'s mark for a running agent), "Look through the notes" with '
+      + (NEW_LOOK ? 'a mark of three green dots in a row (the new look\'s mark for a running agent), "Look through the notes" with '
         + 'how long it has run at the right end of that line, and "Working" under it.' : 'a filled green dot, "Look through the '
         + 'notes" and how long it has run.')
       + ' The helper\'s '
@@ -3947,8 +3947,8 @@ const STEPS = [
       + 'THIS CONVERSATION and its card; then these sections, each with a thin line above it and a count badge: SUBAGENTS 1, BACKGROUND '
       + 'TASKS 1, ' + (LINUX ? 'DETACHED COMMANDS 1, ' : '') + 'SCHEDULED PROMPTS 2, ' + (LINUX ? 'claude -p SESSIONS 1, ' : '')
       + 'claude --bg SESSIONS 2. Every card has '
-      + (NEW_LOOK ? 'a mark at its start (a green ring, hollow in the middle, for this conversation\'s card; green and shaped like an '
-        + 'asterisk for the running helper and the running background task, the new look\'s mark for running work; a dot for the '
+      + (NEW_LOOK ? 'a mark at its start (a green ring, hollow in the middle, for this conversation\'s card; three green dots in a '
+        + 'row for the running helper and the running background task, the new look\'s mark for running work; a dot for the '
         + 'others)' : 'a dot')
       + ', a title on one line and a second, dimmer line; the ' + (LINUX ? 'worker\'s card and the ' : '')
       + 'running claude --bg session\'s card each have a small outlined Stop button right below them, where they are in view. The headings are '
@@ -3972,7 +3972,7 @@ const STEPS = [
     expect: 'A close-up of the footer under the message box of the same conversation, with its agent map closed and its helper '
       + 'still running. The agents button has words, not just an icon, in three parts: Claude Code\'s own count first, "1 agent", then '
       + 'one kind of this extension\'s work with its count (such as "1 detached" or "2 timers"), then the rest added up as "N more". The '
-      + (NEW_LOOK ? 'small mark at its start is green and shaped like an asterisk, the new look\'s mark for running work.'
+      + (NEW_LOOK ? 'small mark at its start is three green dots in a row, the new look\'s mark for running work.'
         : 'small dot at its start is green.')
       + ' The button is whole, its text is not cut off, and it does not overlap the buttons beside it.',
     unchanged: 'The conversation is as before.',
@@ -4018,7 +4018,7 @@ const STEPS = [
   {
     name: 'map-agent-detail', features: ['agent-map'],
     expect: 'The helper\'s card in the map clicked: Claude Code\'s own dialog for that agent is open over the map, with a back '
-      + `arrow, the title "Look through the notes" next to ${NEW_LOOK ? 'a green asterisk, the new look\'s mark for running work' : 'a green dot'}, `
+      + `arrow, the title "Look through the notes" next to ${NEW_LOOK ? 'three green dots in a row, the new look\'s mark for running work' : 'a green dot'}, `
       + 'and what the helper is doing.',
     unchanged: 'The map is closed and opened again behind that dialog.',
     act: async (d) => {
