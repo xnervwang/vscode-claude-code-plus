@@ -9540,10 +9540,13 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       for (const d of [cxDir, ocDir]) fs.mkdirSync(path.join(d, 'windows'), { recursive: true });
       const cxPlan = path.join(cxDir, `${CXM}.json`);
       fs.writeFileSync(cxPlan, JSON.stringify({ nodes: [{ title: 'Port the parser', state: 'doing' }] }));
-      /* The windows each stand-in shows its conversations in, as Agent Plus reads them for the `open` of stewardsOf(). */
+      /* The conversations each stand-in shows in this window, in its entry beside its plans under the window's extension
+         host process id, as Codex Plus and OpenCode Agent Plus write theirs: Agent Plus reads them for the `open` of
+         stewardsOf(), and this extension takes a supervisor's requests in the window whose entry lists it. */
+      const hostPid = await call('return process.pid;');
       const showing = () => {
         for (const [d, ids] of [[cxDir, [CXS, CXM, CXR]], [ocDir, [OCS]]]) {
-          fs.writeFileSync(path.join(d, 'windows', `${process.pid}.json`), JSON.stringify({ at: Date.now(), name: 'stand-in', sessions: ids }));
+          fs.writeFileSync(path.join(d, 'windows', `${hostPid}.json`), JSON.stringify({ at: Date.now(), name: 'stand-in', sessions: ids }));
         }
       };
       showing();
@@ -9593,7 +9596,6 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         /* Of the windows that write the table, the one with the lowest process id sends to other agents' supervisors
            (src/steward-view.js), and only this window has the stand-ins; a window an earlier step closed can take a
            while to go, and process ids do not rise in order on Windows. */
-        const hostPid = await call('return process.pid;');
         const rivals = () => require('../../src/window-entries').others(sv.dataDir, { self: hostPid }).filter((w) => w.installed === true && w.pid < hostPid).map((w) => w.pid);
         const hosts = await until(() => !rivals().length, 150000, 1000);
         if (!hosts) note(`windows ${rivals().join(', ')} still write the table with a lower process id than this one (${hostPid}), so they send to other agents' supervisors`);
@@ -9623,6 +9625,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
               agentPlus: await call('const ap = vscode.extensions.getExtension("xnervwang.agent-plus").exports.agentPlus; return ap.stewardsOf("claude-code", arg);', t.id).catch((e) => String(e)) });
           const peek = await sv.shared('peek', { caller: sup, key: t.id });
           check(!!peek && typeof peek.text === 'string' && /latest reply:\n(?!\(none found\))/.test(peek.text), `the ${agent} supervisor's peek reads the conversation's latest reply`, peek);
+          showing();
           await made(sourceId, sid, 'manage', '', { op: 'take', key: X.id, value: '' });
           const take = await sv.shared('request_manage', { caller: sup, op: 'take', key: X.id });
           const ticked = await until(() => { const d = sv.table(); return d && d.stewards[sup] && d.stewards[sup].manages.includes(X.id); }, 10000, 300);
@@ -9662,7 +9665,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       } finally {
         await call('const g = globalThis.__cceSup; if (g) { for (const r of g.regs) { try { r.dispose(); } catch (_) {} } for (const e of g.emitters) e.dispose(); } delete globalThis.__cceSup; return true;').catch(() => {});
         if (saved !== null) { try { sv.edit((d) => { for (const k of Object.keys(d)) if (k !== 'rev') delete d[k]; Object.assign(d, JSON.parse(saved)); }); } catch (_) { /* left as the step made it */ } }
-        for (const d of [cxDir, ocDir]) { try { fs.unlinkSync(path.join(d, 'windows', `${process.pid}.json`)); } catch (_) { /* gone */ } }
+        for (const d of [cxDir, ocDir]) { try { fs.unlinkSync(path.join(d, 'windows', `${hostPid}.json`)); } catch (_) { /* gone */ } }
       }
     });
 
@@ -9682,8 +9685,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const sup = `codex:${CXS}`, cxm = `codex:${CXM}`;
       const cxDir = path.join(path.dirname(profile.folder), 'harness-codex');
       fs.mkdirSync(path.join(cxDir, 'windows'), { recursive: true });
-      /* The window the stand-in shows its conversations in, as Agent Plus reads it for the `open` of stewardsOf(). */
-      const showing = () => fs.writeFileSync(path.join(cxDir, 'windows', `${process.pid}.json`), JSON.stringify({ at: Date.now(), name: 'stand-in', sessions: [CXS, CXM] }));
+      /* The conversations the stand-in shows in this window, in its entry under the window's extension host process id,
+         as Agent Plus reads it for the `open` of stewardsOf(). */
+      const hostPid = await call('return process.pid;');
+      const showing = () => fs.writeFileSync(path.join(cxDir, 'windows', `${hostPid}.json`), JSON.stringify({ at: Date.now(), name: 'stand-in', sessions: [CXS, CXM] }));
       showing();
       /* The Codex supervisor's own plan, at the path its source gives, waits on the Claude Code conversation. */
       fs.writeFileSync(path.join(cxDir, `${CXS}.json`), JSON.stringify({ nodes: [{ title: `Merge the parser once ${T.id} has run the linter`, state: 'waiting', waitingOn: 'session' }] }));
@@ -9697,7 +9702,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           listConversations: async () => [conv(arg.CXS, 'Codex lead'), conv(arg.CXM, 'Port the parser')],
           planPath: (sid) => arg.dir + arg.sep + sid + '.json', planDir: () => arg.dir, canDeliver: () => true,
           deliverAnswer: async (sid, text) => { g.got.push({ sessionId: sid, text, at: Date.now() }); return { outcome: 'submitted' }; },
-          madeRequest: () => false });
+          madeRequest: (sid, kind, text, details) => (g.made || []).some((m) => m.sessionId === sid && m.kind === kind && m.text === text
+            && Object.keys(m.fields).every((k) => details[k] === m.fields[k])) });
+        g.made = [];
         g.regs.push(r.registration);
         ch.fire();
         return { accepted: r.accepted };`, { dir: cxDir, sep: path.sep, CXS, CXM });
@@ -9729,10 +9736,117 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         check(!!told && told.text.includes('supervise_peek'),
           'then the Codex supervisor, its plan waiting on that conversation, is told through Agent Plus\'s deliver() that the user typed in it, with the user\'s words',
           told || await got());
+        /* lastReceived() reads a message the supervisor passed on for the user as the page draws it. */
+        const passed = 'From the Codex lead: keep the linter warnings as they are.';
+        showing();
+        await call('globalThis.__cceHarnessSup.made.push(arg); return true;', { sessionId: CXS, kind: 'relay', text: passed, fields: { to: T.id, action: 'send', asked: false } });
+        const relayed = await sv.shared('request_relay', { caller: sup, to: T.id, text: passed });
+        const seen = await until(async () => { const r = await H.lastReceived(page, h, `${H.SOURCE}:${T.id}`).catch(() => null); return r && r.kind === 'supervisor' && r.text.includes(passed) ? r : null; }, 60000, 1000);
+        check(!!relayed && relayed.outcome === 'submitted' && !!seen && !seen.text.includes('Sent by the supervisor') && /Codex lead/.test(seen.label)
+          && seen.barColor === 'rgb(192, 132, 252)',
+        'lastReceived() gives a message the Codex supervisor passed on as a supervisor\'s: its text without the first line, the badge with the supervisor\'s title, '
+          + 'and the purple bar', { relayed, seen });
       } finally {
         await call('const g = globalThis.__cceHarnessSup; if (g) { for (const r of g.regs) { try { r.dispose(); } catch (_) {} } for (const e of g.emitters) e.dispose(); } delete globalThis.__cceHarnessSup; return true;').catch(() => {});
         if (saved !== null) { try { sv.edit((d) => { for (const k of Object.keys(d)) if (k !== 'rev') delete d[k]; Object.assign(d, JSON.parse(saved)); }); } catch (_) { /* left as the step made it */ } }
-        try { fs.unlinkSync(path.join(cxDir, 'windows', `${process.pid}.json`)); } catch (_) { /* gone */ }
+        try { fs.unlinkSync(path.join(cxDir, 'windows', `${hostPid}.json`)); } catch (_) { /* gone */ }
+      }
+    });
+    /*
+     * A supervisor of another agent shown in a second window (src/relay.js): its requests are taken in the window where
+     * its own agent's extension shows it, the one whose Agent Plus can confirm them, though this window writes the table
+     * and shows the conversation it manages. A stand-in registered as OpenCode Agent Plus in both windows, as that
+     * extension is in every window, shows the supervisor in window B only and confirms its calls only there; a message
+     * it passes on reaches this window's conversation through Agent Plus, and a change of its list is made.
+     */
+    await step('a supervisor of another agent in a second window', async () => {
+      const T = threads[1], X = threads[2];
+      const OCB = 'ses_SupWindowB01', sup = `opencode-plus:${OCB}`;
+      const ocDir = path.join(path.dirname(profile.folder), 'sup-window-b');
+      fs.mkdirSync(path.join(ocDir, 'windows'), { recursive: true });
+      const folderU = fs.realpathSync.native((() => { const d = path.join(path.dirname(profile.folder), 'ws-u'); fs.mkdirSync(d, { recursive: true }); return d; })());
+      const saved = fs.existsSync(sv.file) ? fs.readFileSync(sv.file, 'utf8') : null;
+      /* The stand-in, registered in the window that runs it: in window B it lists the supervisor and records its calls. */
+      const STAND_IN = `const ap = vscode.extensions.getExtension('xnervwang.agent-plus').exports.agentPlus;
+        const g = globalThis.__cceSupB = { made: [], regs: [], emitters: [] };
+        const ch = new vscode.EventEmitter();
+        g.emitters.push(ch);
+        const r = ap.registerSource({ protocol: 1, id: 'opencode-plus', label: 'OpenCode Agent Plus', features: ['supervise', 'shows'], onDidChangeConversations: ch.event,
+          listConversations: async () => (arg.here ? [{ sessionId: arg.OCB, title: 'Window B lead', cwd: arg.dir, activity: 'stopped', state: 'idle', running: true,
+            lastActiveAt: Date.now(), lastUserAt: Date.now() - 60000 }] : []),
+          planPath: (sid) => arg.dir + arg.sep + sid + '.json', planDir: () => arg.dir, canDeliver: () => arg.here, shows: (sid) => arg.here && sid === arg.OCB,
+          deliverAnswer: async () => ({ outcome: 'submitted' }),
+          madeRequest: (sid, kind, text, details) => arg.here && g.made.some((m) => m.sessionId === sid && m.kind === kind && m.text === text
+            && Object.keys(m.fields).every((k) => details[k] === m.fields[k])) });
+        g.regs.push(r.registration);
+        ch.fire();
+        return { accepted: r.accepted, pid: process.pid };`;
+      const DISPOSE = 'const g = globalThis.__cceSupB; if (g) { for (const r of g.regs) { try { r.dispose(); } catch (_) {} } for (const e of g.emitters) e.dispose(); } delete globalThis.__cceSupB; return true;';
+      const before = Date.now();
+      await call('await vscode.commands.executeCommand("vscode.openFolder", vscode.Uri.file(arg), { forceNewWindow: true }); return true;', folderU);
+      const pageB = await w.pageOf(path.basename(folderU), 90000);
+      const hostB = pageB ? await w.hostUp(before, folderU).catch(() => null) : null;
+      check(!!pageB && !!hostB, 'a second window, B, opens on a folder of its own', { pageB: !!pageB });
+      if (!pageB || !hostB) {
+        if (pageB) await pageB.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+W' : 'Control+Shift+W').catch(() => {});
+        return;
+      }
+      w.pin(profile.folder);
+      const inB = (body, arg) => call(body, arg, 60000, folderU);
+      let pidB = 0;
+      try {
+        for (const t of [T, X]) { await exec('claude-vscode.editor.open', t.id); await sleep(800); }
+        await until(() => inB(`const mine = vscode.extensions.getExtension('xnervwang.claude-code-plus'); return !!(mine && mine.isActive);`), 60000, 1000);
+        const arg = { OCB, dir: ocDir, sep: path.sep };
+        const inA = await call(STAND_IN, Object.assign({ here: false }, arg));
+        const atB = await inB(STAND_IN, Object.assign({ here: true }, arg));
+        pidB = atB && atB.pid;
+        /* What the stand-in shows in each window, in its entries beside its plans: the supervisor in window B only. */
+        const showing = () => {
+          fs.writeFileSync(path.join(ocDir, 'windows', `${pidB}.json`), JSON.stringify({ at: Date.now(), name: 'stand-in B', sessions: [OCB] }));
+          if (inA) fs.writeFileSync(path.join(ocDir, 'windows', `${inA.pid}.json`), JSON.stringify({ at: Date.now(), name: 'stand-in A', sessions: [] }));
+        };
+        showing();
+        check(!!inA && inA.accepted && !!atB && atB.accepted && pidB > 0 && pidB !== inA.pid,
+          'a stand-in with OpenCode Agent Plus\'s id registers in this window and in window B, and shows the supervisor in window B only', { inA, atB });
+        /* This window writes the table: the OpenCode supervisor manages a Claude Code conversation shown here. */
+        const table = { version: 5, stewards: { [sup]: { manages: [T.id], names: {}, at: Date.now() - 1000, title: 'Window B lead' } }, leads: {}, tickets: {} };
+        if (saved) sv.edit((d) => { for (const k of Object.keys(d)) if (k !== 'rev') delete d[k]; Object.assign(d, table); });
+        else { fs.mkdirSync(path.dirname(sv.file), { recursive: true }); fs.writeFileSync(sv.file, JSON.stringify(table)); }
+        const led = await until(() => { const l = sv.leadOf(T.id); return l && l.lead === sup ? l : null; }, 30000, 500);
+        check(!!led, 'this window gives the conversation its lead, the OpenCode supervisor shown in window B', sv.table());
+        if (!led) return;
+        const made = (kind, text, fields) => inB('globalThis.__cceSupB.made.push(arg); return true;', { sessionId: OCB, kind, text, fields });
+        const text = 'From window B: run the migration tests once more.';
+        showing();
+        await made('relay', text, { to: T.id, action: 'send', asked: false });
+        const sent = await sv.shared('request_relay', { caller: sup, to: T.id, text });
+        const first = `Sent by the supervisor "Window B lead" (${sup}) for the user:\n`;
+        const arrived = await until(() => sv.messages({ id: T.id, folder: profile.folder }, text).some((m) => { const c = m.replace(/\r/g, ''); return c.startsWith(first) && c.endsWith(text); }), 60000, 500);
+        check(!!sent && sent.outcome === 'submitted' && !!arrived,
+          'a message from the supervisor shown in window B is taken there and confirmed by its agent, and reaches the conversation shown in this window '
+            + 'through Agent Plus, its first line naming the supervisor', { sent, messages: sv.messages({ id: T.id, folder: profile.folder }, text) });
+        /* What only the user may ask for goes by when the supervisor's agent last saw the user type there, which the
+           attention file of window B's Agent Plus carries once it has listed the conversation. */
+        const attention = path.join(profile.home, '.agent-work-plan', 'attention');
+        const listedB = () => { const out = []; let names = []; try { names = fs.readdirSync(attention); } catch (_) { return out; }
+          for (const n of names) { try { for (const it of JSON.parse(fs.readFileSync(path.join(attention, n), 'utf8')).items || []) if (it.sessionId === OCB) out.push(Object.assign({ file: n }, it)); } catch (_) { /* being replaced */ } }
+          return out; };
+        const seen = await until(() => listedB().some((it) => Number(it.lastUserAt) > 0), 30000, 500);
+        showing();
+        await made('manage', '', { op: 'take', key: X.id, value: '' });
+        const take = await sv.shared('request_manage', { caller: sup, op: 'take', key: X.id });
+        const ticked = await until(() => { const d = sv.table(); return d && d.stewards[sup] && d.stewards[sup].manages.includes(X.id); }, 10000, 300);
+        check(!!take && take.outcome === 'submitted' && !!ticked, 'a change of its list is taken in window B, confirmed there and made',
+          { take, table: sv.table(), attention: { seen: !!seen, items: listedB() } });
+      } finally {
+        await call(DISPOSE).catch(() => {});
+        await inB(DISPOSE).catch(() => {});
+        if (saved !== null) { try { sv.edit((d) => { for (const k of Object.keys(d)) if (k !== 'rev') delete d[k]; Object.assign(d, JSON.parse(saved)); }); } catch (_) { /* left as the step made it */ } }
+        for (const n of fs.readdirSync(path.join(ocDir, 'windows'))) { try { fs.unlinkSync(path.join(ocDir, 'windows', n)); } catch (_) { /* gone */ } }
+        await call('setTimeout(() => vscode.commands.executeCommand("workbench.action.closeWindow"), 200); return true;', undefined, 60000, folderU).catch(() => {});
+        await until(async () => !(await w.pageOf(path.basename(folderU), 1000)), 20000, 500);
+        w.pin(undefined);
       }
     });
 

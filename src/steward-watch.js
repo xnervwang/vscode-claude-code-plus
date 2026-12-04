@@ -187,6 +187,9 @@ function alarmUntil(file) {
  * The first `n` lines of the latest reply in transcript `file` written after `since`, each cut to MAX_SUMMARY
  * characters, or none.
  */
+/* The first `n` lines of `text`, as replyStart() gives them, for a reply another agent wrote beside its plan. */
+const replyLines = (text, n = 2) => String(text || '').split('\n').map((l) => oneLine(l)).filter(Boolean).slice(0, n);
+
 function replyStart(file, since, n = 2) {
   const records = file ? tailRecords(file) : [];
   for (let i = records.length - 1; i >= 0; i--) {
@@ -262,4 +265,4 @@ function saveGiven(dir, given, { now = Date.now(), current = () => null } = {}) 
   try { writeAtomic(path.join(dir, GIVEN_FILE), JSON.stringify(out) + '\n'); } catch (_) { /* given again after a reload */ }
 }
 
-module.exports = { pendingCall, waitingOn, runningWork, howEnded, stoppedBy, alarmUntil, replyStart, load, save, loadGiven, saveGiven, NOTICES_DIR, GIVEN_FILE };
+module.exports = { pendingCall, waitingOn, runningWork, howEnded, stoppedBy, alarmUntil, replyStart, replyLines, load, save, loadGiven, saveGiven, NOTICES_DIR, GIVEN_FILE };

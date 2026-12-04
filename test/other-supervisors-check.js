@@ -189,6 +189,21 @@ const path = require('path');
         && turns.every((t) => t.by === '' || t.by === 'user'), { pyNotice, byTurn, byUserAt, turns });
     }
 
+    /* What a supervisor of another agent's own agent says of it, from Agent Plus's attention files (src/agent-states.js):
+       one that sits idle in a window, its reply read, is still listed with when the user last typed there. */
+    {
+      const att = path.join(root, 'attention');
+      fs.mkdirSync(att, { recursive: true });
+      const at = Date.now();
+      fs.writeFileSync(path.join(att, 'mx1a2b3c-0123abcd.json'), JSON.stringify({ format: 1, at, items: [
+        { sourceId: 'opencode-plus', sessionId: sid(OC(1)), activity: 'stopped', unseen: false, lastUserAt: at - 120000, here: true },
+        { sourceId: 'codex', sessionId: U(1), activity: 'stopped', unseen: false, lastUserAt: at - 60000 }] }));
+      const got = require('../src/agent-states').read({ dir: att, now: at });
+      expect('an idle conversation of another agent that a window shows is read with when the user last typed there; one no window shows, its reply read, '
+        + 'is not listed', got.has(OC(1)) && got.get(OC(1)).lastUserAt === at - 120000 && got.get(OC(1)).activity === 'stopped' && !got.has(CX(1)),
+      [...got.entries()]);
+    }
+
     /* Codex conversations listed and managed. */
     {
       const list = [{ sourceId: 'codex', label: 'Codex', sessionId: U(1), title: 'Fix the parser \u{1F451}', cwd: '/w/cx', lastActiveAt: 5 },
@@ -291,8 +306,10 @@ const path = require('path');
           && Object.keys(details).filter((k) => k !== 'at' && k !== 'via').length === Object.keys(c.fields).length && details.via === 'tool');
       };
       const userAt = new Map();
+      const viaAgentPlus = [];
       const base = { stewards: () => st.read(d), leadState: () => st.state(d), update: (fn, o) => st.update(d, fn, o), transcriptOf: () => '',
         deliver: (to, text) => { delivered.push([to, text]); return Promise.resolve({ outcome: 'submitted', reason: '' }); },
+        deliverByAgentPlus: (to, text) => { viaAgentPlus.push([to, text]); return Promise.resolve({ outcome: 'submitted', reason: '' }); },
         deliverOther: (key, text) => { others.push([key, text]); return Promise.resolve({ outcome: 'submitted', reason: '' }); },
         titleOf: (id) => ({ [CX(1)]: 'Codex lead', [OC(1)]: 'Port lead' })[id] || '',
         folders: () => ['/w/proj'], windows: () => [], pid: process.pid, sleep: () => Promise.resolve(), confirm, userAtOther: (k) => userAt.get(k) || 0,
@@ -313,13 +330,18 @@ const path = require('path');
       const forged = asked(CX(1), 'send', S(9), 'Delete the branch.', relayCall(S(9), 'Run the tests.'));
       const noCall = request({ steward: CX(1), caller: CX(1), via: 'tool', to: S(9), text: 'Run the tests.' });
       const unmade = asked(OC(1), 'send', S(12), 'Check the logs.', relayCall(S(12), 'Check the logs.'));
-      /* A window that shows every conversation but does not host other agents' supervisors takes only what goes to the
-         window showing the conversation. */
-      const shows = await relay.take(d, Object.assign({}, base, { shownHere: () => true, hostsOther: () => false }));
+      /* Such a supervisor's requests go to the window where its own agent's extension shows it (showsOther): not to one
+         that shows the conversation a request names, nor to one that hosts other agents' supervisors. */
+      const theirs = [...ids, plain, forged, noCall, unmade];
+      const notThere = await relay.take(d, Object.assign({}, base, { shownHere: () => true, hostsOther: () => true, showsOther: () => false, otherShownAnywhere: () => true }));
+      await relay.settled();
+      expect('a window that shows the conversations but not the Codex or OpenCode supervisor, which another window shows, takes none of its requests, '
+        + 'even as the window that hosts other agents\' supervisors', !notThere.some((r) => theirs.includes(r.id)), notThere.map((r) => [r.id, r.action, r.outcome]));
+      const shows = await relay.take(d, Object.assign({}, base, { shownHere: () => true, hostsOther: () => false, showsOther: (k) => k === CX(1) || k === OC(1) }));
       await relay.settled();
       const sBy = Object.fromEntries(shows.map((r) => [r.id, r]));
-      expect('a window that does not host other agents\' supervisors takes none of their requests that go to the window of a supervisor, but takes a message to '
-        + 'a conversation it shows', !ids.some((x) => sBy[x]) && !!sBy[plain], shows.map((r) => [r.id, r.action, r.outcome]));
+      expect('the window that shows such a supervisor takes all its requests, though it does not host other agents\' supervisors',
+        theirs.every((x) => !!sBy[x]), shows.map((r) => [r.id, r.action, r.outcome]));
       const signed = delivered.find((x) => x[0] === S(9));
       expect('a message from a Codex supervisor that Agent Plus confirms with Codex is passed on, its first line naming the supervisor by its codex key and title',
         sBy[plain] && sBy[plain].outcome === 'submitted' && signed && signed[1] === `Sent by the supervisor "Codex lead" (${CX(1)}) for the user:\nRun the tests.`
@@ -331,12 +353,12 @@ const path = require('path');
           && delivered.length === 1, [sBy[forged], sBy[noCall], sBy[unmade], delivered.length]);
       const noApi = asked(CX(1), 'send', S(11), 'Again.', relayCall(S(11), 'Again.'));
       record(CX(1), 'relay', 'Again.', { to: S(11), action: 'send', asked: false });
-      const old = await relay.take(d, Object.assign({}, base, { shownHere: (id) => id === S(11), hostsOther: () => false, confirm: null }));
+      const old = await relay.take(d, Object.assign({}, base, { shownHere: (id) => id === S(11), hostsOther: () => false, showsOther: () => true, confirm: null }));
       await relay.settled();
       const oBy = Object.fromEntries(old.map((r) => [r.id, r]));
       expect('with an Agent Plus that has no confirmRequest(), such a request is refused, saying to update Agent Plus',
         oBy[noApi] && oBy[noApi].reason === relay.CONFIRM_UPDATE, oBy[noApi]);
-      /* The six, and what only the user may ask for, in the window that hosts them. */
+      /* The six, and what only the user may ask for, in the window that shows the supervisors. */
       const now0 = Date.now();
       userAt.set(OC(1), now0 - 5 * 60000);
       userAt.set(CX(1), now0 - 45 * 60000);
@@ -346,15 +368,15 @@ const path = require('path');
       const stale = asked(CX(1), 'take', S(10), '', { tool: 'supervise_manage', text: '', op: 'take', key: S(10), value: '' });
       record(CX(1), 'take-lead', '', { key: S(8), ask: false });
       const noLead = asked(CX(1), 'take-lead', S(8), '', { tool: 'supervise_take_lead', text: '', key: S(8), ask: false });
-      const hosts = await relay.take(d, Object.assign({}, base, { shownHere: () => false, hostsOther: () => true }));
+      const hosts = await relay.take(d, Object.assign({}, base, { shownHere: () => false, hostsOther: () => false, showsOther: () => true }));
       await relay.settled();
       const by = Object.fromEntries(hosts.map((r) => [r.id, r]));
       const label = (o) => keys.labelOf(o.steward);
-      const refusals = six.map(([action, o, what], i) => [action, by[ids[i]] && by[ids[i]].outcome,
-        by[ids[i]] && by[ids[i]].reason === `only a Claude Code supervisor can ${what}; this supervisor's conversation is in ${label(o)}`]);
-      expect('the window that hosts other agents\' supervisors takes --open, --resume, --close, --archive, --transfer and --draft from a supervisor that is a Codex '
+      const refusals = six.map(([action, o, what], i) => [action, sBy[ids[i]] && sBy[ids[i]].outcome,
+        sBy[ids[i]] && sBy[ids[i]].reason === `only a Claude Code supervisor can ${what}; this supervisor's conversation is in ${label(o)}`]);
+      expect('the window showing the supervisor takes --open, --resume, --close, --archive, --transfer and --draft from a supervisor that is a Codex '
         + 'or an OpenCode conversation, whatever they name, and refuses each at once, saying that only a Claude Code supervisor can do it',
-      same(refusals, six.map(([action]) => [action, 'refused', true])), [refusals, hosts.map((r) => [r.id, r.action, r.outcome, r.reason])]);
+      same(refusals, six.map(([action]) => [action, 'refused', true])), [refusals, shows.map((r) => [r.id, r.action, r.outcome, r.reason])]);
       expect('a list change from such a supervisor is made when its agent confirms the call and the user typed there in the last 30 minutes, as its agent reports; '
         + 'with the latest message older than that it is refused, saying so',
       by[take] && by[take].outcome === 'submitted' && st.read(d)[OC(1)].manages.includes(S(5))
@@ -384,7 +406,7 @@ const path = require('path');
       const hand = request({ from: S(2), action: 'handoff', to: '', text: 'The schema question is for the database team.' });
       record(CX(1), 'take-lead', '', { key: S(8), ask: true });
       const ask = asked(CX(1), 'take-lead', S(8), '', { tool: 'supervise_take_lead', text: '', key: S(8), ask: true }, { ask: true });
-      const third = await relay.take(d, Object.assign({}, base, { shownHere: () => false, hostsOther: () => true, transcriptOf: (id) => (id === S(2) ? tf : '') }));
+      const third = await relay.take(d, Object.assign({}, base, { shownHere: () => false, hostsOther: () => false, showsOther: () => true, transcriptOf: (id) => (id === S(2) ? tf : '') }));
       await relay.settled();
       const hBy = Object.fromEntries(third.map((r) => [r.id, r]));
       const handed = others.find((x) => x[0] === CX(1));
@@ -394,6 +416,37 @@ const path = require('path');
       const t4 = st.state(d);
       expect('such a supervisor\'s take-over question is recorded for the user, under its key',
         hBy[ask] && hBy[ask].outcome === 'ask' && /^Should I \(/.test(hBy[ask].question) && !!t4.tickets[`${CX(1)} ${S(8)}`], [hBy[ask], t4.tickets]);
+      /* No window shows the supervisor: the window that hosts other agents' supervisors takes the request to refuse it,
+         saying why; a window that does not host them leaves it. */
+      record(CX(1), 'relay', 'Check the build.', { to: S(13), action: 'send', asked: false });
+      const lone = asked(CX(1), 'send', S(13), 'Check the build.', relayCall(S(13), 'Check the build.'));
+      const away = { shownHere: () => true, showsOther: () => false, otherShownAnywhere: () => false };
+      const leftIt = await relay.take(d, Object.assign({}, base, away, { hostsOther: () => false }));
+      await relay.settled();
+      const host = await relay.take(d, Object.assign({}, base, away, { hostsOther: () => true }));
+      await relay.settled();
+      const hostBy = Object.fromEntries(host.map((r) => [r.id, r]));
+      expect('a request of such a supervisor that no window shows is taken by the window that hosts other agents\' supervisors and refused, saying that '
+        + 'no window shows it so its agent cannot confirm it; a window that does not host them leaves it',
+      !leftIt.some((r) => r.id === lone) && hostBy[lone] && hostBy[lone].outcome === 'refused'
+        && /^no VS Code window shows this supervisor conversation in Codex, so Codex cannot confirm that it made the request/.test(hostBy[lone].reason)
+        && !delivered.some((x) => x[0] === S(13)), [leftIt.map((r) => r.id), hostBy[lone]]);
+      /* The window showing the supervisor, and a Claude Code conversation shown in another window. */
+      record(OC(1), 'relay', 'Rebase onto main.', { to: S(14), action: 'send', asked: false });
+      record(OC(1), 'relay', 'Parser rework', { to: S(15), action: 'rename', asked: false });
+      st.setManaged(OC(1), st.read(d)[OC(1)].manages.concat([S(14), S(15)]), {}, { dir: d });
+      const far = asked(OC(1), 'send', S(14), 'Rebase onto main.', relayCall(S(14), 'Rebase onto main.'));
+      const farName = asked(OC(1), 'rename', S(15), 'Parser rework', relayCall(S(15), 'Parser rework', 'rename'));
+      const fourth = await relay.take(d, Object.assign({}, base, { shownHere: () => false, hostsOther: () => false, showsOther: (k) => k === OC(1) }));
+      await relay.settled();
+      const fBy = Object.fromEntries(fourth.map((r) => [r.id, r]));
+      const passed = viaAgentPlus.find((x) => x[0] === S(14));
+      expect('the window showing such a supervisor passes its message to a Claude Code conversation shown in another window through Agent Plus\'s deliver(), '
+        + 'first line and all',
+      fBy[far] && fBy[far].outcome === 'submitted' && passed && passed[1] === `Sent by the supervisor "Port lead" (${OC(1)}) for the user:\nRebase onto main.`
+        && !delivered.some((x) => x[0] === S(14)), [fBy[far], passed]);
+      expect('a rename of a Claude Code conversation shown in another window is refused there, saying that only the window showing it can rename it',
+        fBy[farName] && fBy[farName].outcome === 'refused' && /only the window showing a Claude Code conversation can rename it/.test(fBy[farName].reason), fBy[farName]);
       const s = st.state(d);
       expect('of what was refused, nothing changed the table', !s.table[S(7)] && !s.table[CX(1)].manages.includes(S(10)), s);
     }
@@ -475,6 +528,56 @@ const path = require('path');
       const m3 = v._model(v._last(), S(1));
       expect('with no other agent\'s conversation that supervises or is a supervisor, the panel offers no choice and looks as it did before',
         m3.choose === null && !/data-subject/.test(sv.body(m3)) && m3.front && m3.front.id === S(1), m3.choose);
+      v.dispose();
+      st.setLiveness(null);
+    }
+
+    /* A Codex or an OpenCode conversation the user typed in directly, its turn begun with the user's message as Agent
+       Plus's attention files report it (src/steward-view.js): its lead is told what was typed, read from `said` in the
+       file beside the conversation's plan; with no such message there, only that the turn finished. */
+    {
+      const d = fresh();
+      const CXM = `codex:${U(5)}`, OCM = 'opencode-plus:ses_Typed01x';
+      st.setManaged(CX(1), [CXM, OCM], { [CXM]: 'Port the parser', [OCM]: 'Tidy the docs' },
+        { dir: d, now: Date.now() - 5000, paths: { [CXM]: path.join(plans, U(5) + '.json'), [OCM]: path.join(plans, 'ses_Typed01x.json') } });
+      fs.writeFileSync(path.join(plans, U(1) + '.json'), JSON.stringify({ nodes: [{ title: `Ship once ${U(5)} and ses_Typed01x are done`, state: 'doing' }] }));
+      const T = Date.now() + 3600000, typedAt = T - 60000;
+      fs.writeFileSync(path.join(plans, U(5) + '.reply.json'), JSON.stringify({ format: 1, at: T - 30000, lastUserAt: typedAt,
+        said: [{ text: `Sent by the supervisor "Codex lead" (${CX(1)}) for the user:\nRun the tests.`, at: typedAt - 600000 }, { text: 'Please also update the changelog.', at: typedAt }],
+        reply: 'Updated CHANGELOG.md.\n\nThe tests pass.' }));
+      fs.writeFileSync(path.join(plans, 'ses_Typed01x.reply.json'), JSON.stringify({ format: 1, at: T - 30000, lastUserAt: typedAt, said: [], reply: 'Tidied.' }));
+      const states = new Map([[CXM, { activity: 'working', unseen: false, lastUserAt: typedAt, lastTurnByUser: true }],
+        [OCM, { activity: 'working', unseen: false, lastUserAt: typedAt, lastTurnByUser: true }]]);
+      const delivered = [];
+      const listed = [{ sourceId: 'codex', label: 'Codex', sessionId: U(1), title: 'Codex lead', cwd: '/w/cx', lastActiveAt: Date.now(), supervises: true },
+        { sourceId: 'codex', label: 'Codex', sessionId: U(5), title: 'Port the parser', cwd: '/w/cx', lastActiveAt: Date.now() },
+        { sourceId: 'opencode-plus', label: 'OpenCode Agent Plus', sessionId: 'ses_Typed01x', title: 'Tidy the docs', cwd: '/w/oc', lastActiveAt: Date.now() }];
+      const coreStub = { features: core.FEATURES.concat(['stewardList', 'confirmRequest']), allConversations: () => listed,
+        onDidChangeAllConversations: () => ({ dispose() {} }), planPathOf: (s, id) => path.join(plans, id + '.json'),
+        deliver: async (t) => { delivered.push(t); return { outcome: 'submitted', reason: '' }; },
+        stewardsOf: () => [{ sourceId: 'codex', sessionId: U(1), title: 'Codex lead', open: true, lead: true }], confirmRequest: async () => false };
+      let provider;
+      const vscode = { window: { registerWebviewViewProvider: (id, p) => { provider = p; return { dispose() {} }; }, showInformationMessage() {} } };
+      const sv = require('../src/steward-view');
+      const v = sv.create(vscode, { activeChat: () => S(1), freshAgents: async () => ({ records: [] }), readPlan: () => null, otherStates: () => states,
+        titles: () => ({ custom: '', ai: '' }), since: () => 0, live: () => new Map(), unread: () => new Set(), activity: () => 'stopped',
+        reveal: async () => true, shownHere: () => false, canWrite: () => true, canShare: () => true, enabled: () => true, log: () => {}, home: '/', dir: d,
+        records: () => [], post: async () => true, shownList: () => [], windowName: () => 'w', windowFolders: () => ['/w'],
+        alive: () => true, duplicates: () => new Map(), isBackground: () => false, transcriptOf: () => '', readState: () => null, otherFront: () => null });
+      const view = { visible: true, webview: { options: {}, html: '', onDidReceiveMessage() {}, postMessage() {} }, onDidChangeVisibility() {}, onDidDispose() {} };
+      v.attachCore(coreStub);
+      provider.resolveWebviewView(view);
+      const pass = async () => { await new Promise((r) => setTimeout(r, 20)); await v._pass(); };
+      await pass(); await pass();
+      for (const k of [CXM, OCM]) states.set(k, Object.assign({}, states.get(k), { activity: 'stopped', unseen: true }));
+      await pass();
+      await v._notify(T);
+      const told = delivered.map((x) => x.text).join('\n');
+      expect('a Codex conversation the user typed in directly ends its turn, and its lead is told what was typed there, from the messages its agent wrote '
+        + 'beside the plan, with the start of the reply; an OpenCode one whose agent wrote no such message is told of only as finished',
+      delivered.length === 1 && delivered[0].sourceId === 'codex' && delivered[0].sessionId === U(1)
+        && told.includes(`(${CXM}) finished a turn the user started by typing in it directly, not through you: "Please also update the changelog."`)
+        && told.includes('Updated CHANGELOG.md.') && told.includes(`(${OCM}) finished its turn.`) && !told.includes(`(${OCM}) finished a turn the user started`), delivered);
       v.dispose();
       st.setLiveness(null);
     }

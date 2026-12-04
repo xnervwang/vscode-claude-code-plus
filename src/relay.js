@@ -70,9 +70,11 @@
  * sent, and the user reads, changes and sends it from the Answer view. Only the lead may ask, and the window that shows
  * the supervisor takes the request, whatever conversation it names, and reports the outcome Agent Plus returns.
  *
- * A supervisor may be another agent's conversation, named by its key in `steward` (src/steward-keys.js). No window of
- * this extension shows it, so the requests that go to the window showing the supervisor go to a window that writes the
- * table (deps.hostsOther) instead; the first to claim one carries it out. Such a supervisor cannot ask for `open`,
+ * A supervisor may be another agent's conversation, named by its key in `steward` (src/steward-keys.js). All of its
+ * requests go to the window where its own agent's extension shows it (deps.showsOther), since only there can Agent Plus
+ * ask that agent about them; that window passes a message on to a Claude Code conversation shown in another window
+ * through Agent Plus's deliver(). While no window shows it, the window that hosts such supervisors (deps.hostsOther)
+ * takes its requests and refuses them, saying why. Such a supervisor cannot ask for `open`,
  * `resume`, `close`, `archive`, `transfer` or `draft` (CLAUDE_ONLY): they open or close conversations, or need the
  * supervisor's Claude Code project folder or transcript, and a window refuses them at once, saying that only a Claude
  * Code supervisor can. For its other requests the window has no transcript to find the call in: the request carries the
@@ -425,8 +427,10 @@ function waitingBehind(dir, names, req, id, now) {
 /*
  * Carries out the requests in `planDir` for conversations this window shows, the `open` requests for its first folder,
  * the `resume` requests for a conversation that Claude Code in this window can open (opensHere), and the `handoff`
- * requests to a supervisor it shows. deps: shownHere(id), hostsOther() -> whether this window takes the requests of a
- * supervisor that is another agent's conversation, folders() -> this window's folders, first first, stewards() ->
+ * requests to a supervisor it shows. deps: shownHere(id), showsOther(key) and otherShownAnywhere(key) -> whether this
+ * window, or any, shows a supervisor that is another agent's conversation, hostsOther() -> whether this window takes the
+ * requests of such a supervisor that no window shows, deliverByAgentPlus(id, text) -> Promise<{ outcome, reason }> for
+ * a Claude Code conversation in another window, folders() -> this window's folders, first first, stewards() ->
  * the supervisors table (src/stewards.js), transcriptOf(id), deliver(id, text), rename(id, title), close(id, confirmed),
  * open(folder, text) and resume(id, text) -> Promise<{ outcome, reason, sessionId, opened }> (open's sessionId is the
  * new conversation's, when known), manage(steward, id) to tick a conversation for the supervisor, which returns false when
@@ -693,13 +697,25 @@ function opensHere(id, folders, find) {
 const caseOf = process.platform === 'win32' || process.platform === 'darwin' ? (s) => s.toLowerCase() : (s) => s;
 const firstFolderIs = (folders, folder) => !!(folders || [])[0] && caseOf(realPath(folders[0])) === caseOf(realPath(folder));
 
-/* Whether this window takes the requests that go to the window showing supervisor `s` (see the top of this file). */
-const showsSupervisor = (s, deps) => (keys.isOther(s) ? !!deps.hostsOther && deps.hostsOther() === true : deps.shownHere(s));
+/* Whether this window takes the requests that go to the window showing supervisor `s` (see the top of this file).
+   Another agent's supervisor is shown where its own extension lists it, the one window whose Agent Plus can confirm
+   its requests with that agent (deps.showsOther). While no window shows it, the window that hosts other agents'
+   supervisors takes its requests, to refuse them with the reason (unshown). */
+const showsSupervisor = (s, deps) => {
+  if (!keys.isOther(s)) return deps.shownHere(s);
+  const hosts = !!deps.hostsOther && deps.hostsOther() === true;
+  if (typeof deps.showsOther !== 'function') return hosts;
+  return deps.showsOther(s) === true || (hosts && !(deps.otherShownAnywhere && deps.otherShownAnywhere(s)));
+};
+/* Why a request of another agent's supervisor that no VS Code window shows is refused. */
+const unshown = (asker) => `no VS Code window shows this supervisor conversation in ${keys.labelOf(asker)}, so ${keys.labelOf(asker)} cannot confirm `
+  + 'that it made the request; the user opens it in a VS Code window with Agent Plus and Claude Code Plus, and then the tool can be called again';
 
 /* Whether this window is the one to carry out a request for `action` to `to`. */
 function takesHere(action, to, deps, req) {
   const asker = askerOf(req);
-  if (keys.isOther(asker) && CLAUDE_ONLY[action]) return showsSupervisor(asker, deps);
+  /* Every request of another agent's supervisor goes to the window showing it, which can confirm it. */
+  if (keys.isOther(asker)) return showsSupervisor(asker, deps);
   if (action === 'open') return path.isAbsolute(to) && !!deps.folders && firstFolderIs(deps.folders(), to);
   if (action === 'handoff') {
     const lead = leadNow(deps, String(req.from || '').toLowerCase());
@@ -1393,6 +1409,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
   if (other && CLAUDE_ONLY[action]) {
     return { outcome: 'refused', reason: `only a Claude Code supervisor can ${CLAUDE_ONLY[action]} (${FLAGS[action]}); this supervisor's conversation is in ${keys.labelOf(asker)}` };
   }
+  if (other && typeof deps.showsOther === 'function' && deps.showsOther(asker) !== true) return { outcome: 'refused', reason: unshown(asker) };
   const table = deps.stewards() || {}, t = table[asker];
   const theirs = handoff ? stewardTable.stewardsOf(table, asker) : [];
   const listing = LIST.includes(action), archiving = action === 'archive', transferring = action === 'transfer';
@@ -1566,9 +1583,13 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
     /* A draft is worded as the user's own answer, so it carries no line naming the supervisor. */
     r = action === 'draft' ? (deps.draft ? await deps.draft(to, row, text, title) : missing)
       : action === 'send' && keys.isOther(to) ? (deps.deliverOther ? await deps.deliverOther(to, signed) : missing)
+      /* Another agent's supervisor is shown here, and the conversation may be in another window. */
+      : action === 'send' && other && !deps.shownHere(to) ? (deps.deliverByAgentPlus ? await deps.deliverByAgentPlus(to, signed) : missing)
       : action === 'send' ? await sendLoaded()
       : action === 'hand-over' ? await handOver(asker, to, signed, entry.pending.to, deps)
       : action === 'rename' && keys.isOther(to) ? (deps.renameOther ? await deps.renameOther(to, text, renameHow) : missing)
+      : action === 'rename' && other && !deps.shownHere(to) ? { outcome: 'refused', reason: `${titled(deps, to)} is not shown in the VS Code window that `
+        + 'shows this supervisor conversation, and only the window showing a Claude Code conversation can rename it' }
       : action === 'rename' ? (deps.rename ? await deps.rename(to, text, renameHow) : missing)
         : action === 'close' ? (deps.close ? await deps.close(to, confirmed) : missing)
           : action === 'resume' ? (deps.resume ? await deps.resume(to, signed) : missing)
@@ -1658,6 +1679,8 @@ async function handOver(from, key, signed, to, deps) {
   const other = keys.isOther(key);
   if (other) r = deps.deliverOther ? await deps.deliverOther(key, signed) : r;
   else if (deps.shownHere(key)) r = await deps.deliver(key, signed);
+  /* Another agent's supervisor hands it over from its own window; the conversation may be shown in another. */
+  else if (keys.isOther(from) && deps.deliverByAgentPlus && deps.shownAnywhere && deps.shownAnywhere(key)) r = await deps.deliverByAgentPlus(key, signed);
   const told = r && r.outcome === 'submitted';
   if (!deps.update) return r;
   let made = false;
