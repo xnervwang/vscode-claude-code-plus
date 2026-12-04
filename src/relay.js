@@ -1434,10 +1434,24 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
     const signed = text && (action === 'send' || action === 'resume' || action === 'open' || action === 'hand-over') ? stewardTable.withFrom(asker, title, body) : text;
     begin();
     if (opening) resuming.add(to);
+    /* A panel still loading, as a tab just after its window reloaded, may not listen for the message yet, and a message
+       handed over then is lost; once it listens, it may still have no message input. So the message waits until the
+       page says it listens, as a resume's does, and is handed over again while the panel has no input, nothing having
+       been typed; both for no longer than a resume's message waits. */
+    const sendLoaded = async () => {
+      const at = () => (deps.now ? deps.now() : Date.now());
+      const by = at() + RESUME_SEND_MS;
+      while (typeof deps.listens === 'function' && !deps.listens(to) && at() < by) await sleep(RESUME_ASK_MS);
+      for (;;) {
+        const got = await deps.deliver(to, signed);
+        if (!got || got.outcome !== 'notReceived' || got.noInput !== true || at() >= by) return got;
+        await sleep(RESUME_RETRY_MS);
+      }
+    };
     /* A draft is worded as the user's own answer, so it carries no line naming the supervisor. */
     r = action === 'draft' ? (deps.draft ? await deps.draft(to, row, text, title) : missing)
       : action === 'send' && keys.isOther(to) ? (deps.deliverOther ? await deps.deliverOther(to, signed) : missing)
-      : action === 'send' ? await deps.deliver(to, signed)
+      : action === 'send' ? await sendLoaded()
       : action === 'hand-over' ? await handOver(asker, to, signed, entry.pending.to, deps)
       : action === 'rename' && keys.isOther(to) ? (deps.renameOther ? await deps.renameOther(to, text, renameHow) : missing)
       : action === 'rename' ? (deps.rename ? await deps.rename(to, text, renameHow) : missing)

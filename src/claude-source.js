@@ -118,6 +118,8 @@ const DIRECT_FAILED = 'the panel handed it to the conversation, but sending it f
  */
 function outcomeOf(sent, reason, detail) {
   if (sent === true) return { outcome: 'submitted' };
+  // `noInput`: the panel has the conversation but no message input yet, as while it loads; src/relay.js tries it again.
+  if (reason === 'no-input') return { outcome: 'notReceived', reason: NOT_RECEIVED[reason], noInput: true };
   if (Object.prototype.hasOwnProperty.call(NOT_RECEIVED, reason)) return { outcome: 'notReceived', reason: NOT_RECEIVED[reason] };
   if (reason === 'direct-error') return { outcome: 'uncertain', reason: detail ? `${DIRECT_FAILED} (${String(detail).slice(0, 200)})` : DIRECT_FAILED };
   return { outcome: 'uncertain', reason: reason ? `the panel reported "${reason}"` : 'the panel gave no reason' };

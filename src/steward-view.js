@@ -1426,7 +1426,7 @@ function create(vscode, deps) {
         leadState: () => stewards.state(deps.dir), update: (fn, o) => (writes() ? stewards.update(deps.dir, fn, o) : null),
         alive: aliveNow, gone: goneNow, postNotice: (id, text) => postNotice(id, text),
         shownAnywhere: (id) => shownNow().has(id),
-        transcriptOf: deps.transcriptOf, deliver: deps.deliver, rename: deps.rename, titleRecordOf: deps.titleRecordOf, close: deps.close, open: deps.open,
+        transcriptOf: deps.transcriptOf, deliver: deps.deliver, listens: deps.listens, rename: deps.rename, titleRecordOf: deps.titleRecordOf, close: deps.close, open: deps.open,
         resume: deps.resume, folders: deps.windowFolders, windows: () => windows(), agents: deps.agentsFresh || deps.freshAgents,
         makeTemporary: deps.makeTemporary,
         records: deps.records, post: deps.post, titleOf, deliverOther: (key, text) => stewardCore.deliverTo(core(), key, text),

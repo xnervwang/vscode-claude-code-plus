@@ -1326,6 +1326,7 @@ function start(context, log, renamed, handing = false) {
     changed: () => redrawStewards(),
     focusWindow: () => focusThisWindow(),
     deliver: (sessionId, text, opts) => claude.source.deliverAnswer(sessionId, text, Object.assign({}, opts)),
+    listens: (sessionId) => answersReady.has(sessionId),
     pageAt: () => pageAt, windowless, duplicates: () => dupGroups, rereadDuplicates: () => readDuplicates(), stopDuplicate, otherFront: () => otherFront,
     rename: (sessionId, title, how = {}) => {
       renamedByOthers.add(sessionId);

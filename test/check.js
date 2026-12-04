@@ -13350,6 +13350,35 @@ if (section('the Supervisor panel')) {
             out.unclear = await retry();
             out.postedLast = posted.slice(2);
             out.left = kept();
+            /* A panel with no message input yet, as a tab still loading after its window reloaded, is handed the
+               message again until it has one, and for no longer than a resume's message waits. */
+            const handed = deps.deliver;
+            let tries = 0, inputAfter = 3;
+            deps.deliver = async (id, text) => { tries++; return tries < inputAfter
+              ? { outcome: 'notReceived', reason: 'the panel has no message input', noInput: true } : { outcome: 'submitted' }; };
+            deps.sleep = async (ms) => { now += ms; };
+            now += 61000; heard = now;
+            out.loaded = await ask(11, 'Eleventh note');
+            out.loadedTries = tries;
+            tries = 0; inputAfter = Infinity;
+            const t4 = now;
+            out.neverLoaded = await ask(12, 'Twelfth note');
+            out.neverLoadedFor = now - t4;
+            out.keptNeverLoaded = kept();
+            /* Nor is it handed to a page before the page says it listens, since it would be lost there. */
+            const t5 = now;
+            let early = 0;
+            deps.listens = () => now >= t5 + 3000;
+            deps.deliver = async () => { if (now < t5 + 3000) early++; return { outcome: 'submitted' }; };
+            out.listened = await ask(13, 'Thirteenth note');
+            out.handedEarly = early;
+            out.listenedAfter = now - t5;
+            deps.listens = () => false;
+            const t6 = now;
+            out.deaf = await ask(14, 'Fourteenth note');
+            out.deafFor = now - t6;
+            delete deps.listens;
+            deps.deliver = handed; deps.sleep = async () => {};
             process.stdout.write(JSON.stringify(out));
           })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack })));`], { encoding: 'utf8', timeout: 60000 }));
         const q = queued, QS = (n) => 'abcdabcd-0000-4000-8000-00000000000' + n, QR = (n) => 'cdcdcdcd-0000-4000-8000-0000000000' + String(n).padStart(2, '0');
@@ -13387,6 +13416,15 @@ if (section('the Supervisor panel')) {
           ok('a kept message is not sent once its supervisor no longer manages the conversation, nor when a window went away while trying it and the conversation already has it; '
             + 'when the outcome of a try is unclear, the message is given up with a notice saying it may have arrived');
         } else bad(`kept messages that are not sent: ${JSON.stringify([q.unmanaged, q.already, q.alreadyDelivered, q.keptNinth, q.unclear, last, q.left])}`);
+        if (!q.error && q.loaded && q.loaded.outcome === 'submitted' && q.loadedTries === 3
+            && q.neverLoaded && q.neverLoaded.outcome === 'notReceived' && q.neverLoaded.reason === 'the panel has no message input'
+            && q.neverLoadedFor >= 20000 && q.neverLoadedFor <= 22000 && eqj(q.keptNeverLoaded, [])) {
+          ok('a message to a panel with no message input yet, as a tab still loading after a reload, is handed to it again until it has one, and reported not sent after 20 seconds without one');
+        } else bad(`a message to a panel without a message input: ${JSON.stringify([q.loaded, q.loadedTries, q.neverLoaded, q.neverLoadedFor, q.keptNeverLoaded])}`);
+        if (!q.error && q.listened && q.listened.outcome === 'submitted' && q.handedEarly === 0 && q.listenedAfter >= 3000 && q.listenedAfter < 4000
+            && q.deaf && q.deaf.outcome === 'submitted' && q.deafFor >= 20000 && q.deafFor <= 21000) {
+          ok('a message waits until the page showing the conversation says it listens, and is handed over anyway after 20 seconds, as to a page that runs an earlier script');
+        } else bad(`a message to a page that does not listen yet: ${JSON.stringify([q.listened, q.handedEarly, q.listenedAfter, q.deaf, q.deafFor])}`);
       }
 
       /* A row waiting on something outside the conversation, with nothing of the conversation's watching for it: its
