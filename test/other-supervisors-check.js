@@ -252,6 +252,13 @@ const path = require('path');
       const turns = relay.turnsSince(file, t - 1, tdir, t + 5000);
       expect('the turn a supervisor that is another agent\'s conversation started is its own: its key starts it, and it is not one the user typed there',
         relay.turnStarter(file) === CX(1) && relay.typedTurn(file, tdir, t + 5000) === null && same(turns.map((x) => x.by), ['user', OC(1), CX(1)]), turns);
+      /* Claude Code's panel can put a block about the editor before a message it sends. */
+      const ide = path.join(tdir, S(6) + '.jsonl');
+      fs.writeFileSync(ide, [row(t, 'Fix the build.'), reply(t + 1000), row(t + 2000, [{ type: 'text', text: '<ide_opened_file>The user opened the file C:\\w\\notes.txt in the IDE. This may or may not be related to the current task.</ide_opened_file>' },
+        { type: 'text', text: st.withFrom(CX(1), 'Codex lead', 'Port the reader.') }])].join('\n') + '\n');
+      const ideTurns = relay.turnsSince(ide, t - 1, tdir, t + 3000);
+      expect('a turn such a supervisor started is its own also when the panel put a block about the open file before the message',
+        relay.turnStarter(ide) === CX(1) && same(ideTurns.map((x) => x.by), ['user', CX(1)]), [relay.turnStarter(ide), ideTurns]);
     }
 
     /* The relay and a supervisor that is another agent's conversation. Its requests carry caller, via and call, as
