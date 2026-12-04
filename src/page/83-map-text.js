@@ -88,7 +88,8 @@
   /*
    * The command a background task runs, in its card in the agent map, between the line saying how it stands and its
    * output: without output yet, nothing else in the card says what it does. Built with the panel's element function `h`
-   * in the panel's own render; null when the call that started the task gave no command.
+   * in the panel's own render; null when the call that started the task gave no command. From 2.1.336 the new look's
+   * card shows the command itself when it knows it at the card's first render, and this block is then hidden (FULL_CSS).
    */
   window.__cceTaskCommand = function(h, task){
     try {
@@ -165,6 +166,8 @@
     // The back and close buttons stay by the title's first line, as Claude Code keeps them by a tall title.
     '[role="dialog"] [class*="header_"]:has(>h3>[class*="cardTitle_"])>button{align-self:flex-start}',
     '[data-cce-task-cmd]{margin-top:10px}',
+    // Claude Code's own command block comes before this one in the same card.
+    '[data-task-command]~[data-cce-task-cmd]{display:none}',
     '[data-cce-task-cmd-label]{color:var(--app-secondary-foreground, var(--vscode-descriptionForeground));font-size:.85em}',
     '[data-cce-task-cmd-text]{white-space:pre-wrap;word-break:break-word;margin:4px 0 0;padding:8px;max-height:160px;overflow-y:auto;'
       + 'font-family:var(--app-monospace-font-family, var(--vscode-editor-font-family, monospace));font-size:.85em;'

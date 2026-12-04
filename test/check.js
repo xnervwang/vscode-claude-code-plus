@@ -3305,7 +3305,8 @@ if (section('the agent map\'s text in full')) {
     showLabel: (el, text) => { env.labels.push({ el, text }); },
     hideLabel: () => { env.labels.pop(); },
     labelShownAt: () => {},
-    document: { head: null, documentElement: { appendChild: () => {} }, createElement: () => ({ setAttribute: () => {} }), on: {},
+    styles: [],
+    document: { head: null, documentElement: { appendChild: (el) => { env.styles.push(el); } }, createElement: () => ({ setAttribute: () => {} }), on: {},
       addEventListener: (type, fn) => { env.document.on[type] = fn; } },
   };
   try {
@@ -3346,6 +3347,8 @@ if (section('the agent map\'s text in full')) {
     w.__cceTaskCommand('not a function', task)],
   ['div', ['Command', CMD], true, null, null, null],
   'a task\'s card gets the command its call ran, as written, under a label; nothing when no call is found');
+  same(env.styles.some((el) => /\[data-task-command\]~\[data-cce-task-cmd\]\{display:none\}/.test(String(el.textContent || ''))), true,
+    'the block is hidden in a card where Claude Code shows the command itself before it, as the new look does from 2.1.336');
 
   const SENTENCE = 'This agent\'s report was delivered to you as a message from "a03755bc70ac94a4b" (its SubagentHandback call). Read it there; it is not repeated here.';
   const REPORT = 'Reviewed it.\n\n**Checked:**\n- the order';

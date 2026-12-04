@@ -2487,8 +2487,13 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         if (!d) return null;
         const span = d.querySelector('[class*="cardTitle_"] > span:last-child'), cmd = d.querySelector('[data-cce-task-cmd-text]');
         const size = parseFloat(getComputedStyle(span).fontSize) || 13;
+        /* The command blocks on screen: this extension's, and from 2.1.336 the new look's own, whose sign is left out. */
+        const blocks = [...d.querySelectorAll('[data-cce-task-cmd], [data-task-command]')].filter((b) => b.getClientRects().length)
+          .map((b) => (b.matches('[data-task-command]')
+            ? { own: false, text: [...b.childNodes].filter((n) => !(n.nodeType === 1 && n.getAttribute('aria-hidden'))).map((n) => n.textContent).join('') }
+            : { own: true, text: (b.querySelector('[data-cce-task-cmd-text]') || {}).textContent || '' }));
         return { title: span.textContent.trim(), wraps: span.getBoundingClientRect().height > size * 1.8, cut: span.scrollWidth > span.clientWidth,
-          command: cmd ? cmd.textContent : null, text: d.innerText.slice(0, 3000),
+          command: cmd ? cmd.textContent : null, blocks, text: d.innerText.slice(0, 3000),
           calls: [...d.querySelectorAll('li[class*="toolCall_"]')].map((li) => ({ text: li.textContent.trim(), cut: [...li.querySelectorAll('*')].some((e) => e.scrollWidth > e.clientWidth) })) };
       });
       const openMapNow = async () => { await closeAll(); await conv.locator('button[data-agents-dot]').first().click({ timeout: 5000 }); };
@@ -2524,8 +2529,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const taskCard = await until(async () => { const c = await cardNow(); return c && c.command !== null && c; }, 8000, 300);
       check(!!taskCard && taskCard.title === WORDY_DESCRIPTION && taskCard.wraps && !taskCard.cut,
         'the command\'s card has its whole description as its title, on more than one line', taskCard || await cardNow());
-      check(!!taskCard && taskCard.command === WORDY_RUN && taskCard.text.indexOf('Command') >= 0 && taskCard.text.indexOf('Command') < taskCard.text.indexOf(WORDY_RUN),
-        'and the command it runs, under a label', taskCard);
+      const shownCmd = taskCard && taskCard.blocks.length === 1 ? taskCard.blocks[0] : null;
+      check(!!shownCmd && shownCmd.text === WORDY_RUN
+        && (!shownCmd.own || (taskCard.text.indexOf('Command') >= 0 && taskCard.text.indexOf('Command') < taskCard.text.indexOf(WORDY_RUN))),
+        'and the command it runs, once: under a label, or in the new look\'s own block where Claude Code shows one', taskCard);
       await shot('agent-map-task-card');
       await conv.locator('[role="dialog"] button').filter({ hasText: /^Stop$/ }).first().click({ timeout: 5000 }).catch(() => {});
       const stopped = await until(async () => { const f = await footer(); return f && !/\btasks?\b/.test(f.label) && f; }, 30000, 500);

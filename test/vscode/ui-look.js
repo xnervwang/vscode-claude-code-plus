@@ -4064,8 +4064,10 @@ const STEPS = [
     expect: 'That command\'s card, clicked open over the map. Its title is the whole description, "Wait for the log watcher to '
       + 'write its first progress line, then check that it reached the state the nightly build expects", wrapped onto as many '
       + 'lines as it needs with no ellipsis, and the mark of running work sits beside its first line. Under the title a line says it '
-      + 'is running, "shell" and how long it has run. Then a small grey label "Command" and under it a box in a code font '
-      + 'holding "sleep 600"; then the Output section, saying there is no output yet, and a Stop button.',
+      + 'is running, "shell" and how long it has run. '
+      + (NEW_LOOK ? 'Then one box in a code font holding "$ sleep 600", with no label above it; no second box or "Command" label repeats the command. '
+        : 'Then a small grey label "Command" and under it a box in a code font holding "sleep 600". ')
+      + 'Then the Output section, saying there is no output yet, and a Stop button.',
     unchanged: 'The map is closed and opened again behind the card.',
     act: async (d) => {
       const frame = await thread(d, d.threads[2]);
