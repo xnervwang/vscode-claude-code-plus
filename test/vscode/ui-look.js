@@ -801,7 +801,7 @@ function addSchedules(d, sid) {
   const times = mapScheduleTimes(now);
   held.tasks = (held.tasks || []).filter((t) => !MAP_SCHEDULES.some((m) => m.id === t.id)).concat(MAP_SCHEDULES.map((m, i) => ({ id: m.id,
     cron: times[i].cron, prompt: m.prompt, createdAt: now - 3600000, ...times[i], recurring: true,
-    createdBySessionId: sid, createdInProject: d.profile.folder })));
+    createdBySessionId: sid, createdInProject: d.profile.folder, ...require('./lib/demo').setByThisProcess() })));
   fs.writeFileSync(file, JSON.stringify(held, null, 2));
 }
 function removeSchedules(d) {
@@ -1177,7 +1177,8 @@ const STEPS = [
         : 'a grey dot, since nothing runs yet and the scheduled prompt is not due.')
       + ' Then, each after a thin line and each headed in capitals with a count badge: '
       + (LINUX ? 'DETACHED COMMANDS 1, a card with a green dot titled "sleep 1800" and its process id, start time and running time under it; ' : '')
-      + 'SCHEDULED PROMPTS 1, a card with a grey dot, the start of its prompt ("Every Monday morning, ...") and "0 9 * * 1 . never fired" '
+      + 'SCHEDULED PROMPTS 1, a card with an orange dot (the prompt will be delivered when it is due), the start of its prompt '
+      + '("Every Monday morning, ...") and "0 9 * * 1 . never fired" '
       + 'under it. No "0 agents" line anywhere. Cards are readable and inside the box.',
     unchanged: 'The conversation behind the map is as before; the information box is closed.',
     act: async (d) => {
@@ -1324,7 +1325,8 @@ const STEPS = [
     name: 'off-detached', features: ['agent-map'], ...off('claudeCodePlus.show.detachedCommands'),
     expect: 'The chart is drawn again in the reply. The footer\'s button for background work '
       + (LINUX ? 'no longer counts the detached command: it says only "1 timer"' : 'says "1 timer", as before')
-      + ' (or is gone if nothing else is counted), and its dot is grey, since a scheduled prompt alone does not turn it green.',
+      + ' (or is gone if nothing else is counted), and its dot is orange: nothing runs, and the scheduled prompt will be delivered '
+      + 'when it is due.',
     unchanged: 'The conversation above the message box has the same messages and rows as before, scrolled further down to bring '
       + 'the chart into view.',
     area: async (d) => { await demoAt(d, '', { focus: true }); await toImage(d); return d.editor(); },
@@ -3850,8 +3852,8 @@ const STEPS = [
   {
     name: 'map-scheduled', features: ['agent-map'],
     expect: 'The same map once the conversation has two scheduled prompts: a section headed SCHEDULED PROMPTS, count badge '
-      + '"2", after DETACHED COMMANDS where there is one. Each card has a grey dot (nothing runs before its '
-      + 'prompt is due), the start of its prompt as its title, cut with an ellipsis, and a second line saying when it fires and when '
+      + '"2", after DETACHED COMMANDS where there is one. Each card has an orange dot (the prompt will be delivered when it is '
+      + 'due), the start of its prompt as its title, cut with an ellipsis, and a second line saying when it fires and when '
       + 'it last fired: "every 20 min . last fired 7 min ago" and "daily at H:30 . never fired", where H is an hour of the day. Behind the map, the footer\'s '
       + 'background work button still has its text, not only an icon and a dot: with this many kinds it names the first two and '
       + 'adds up the rest, as in "1 detached . 2 timers . 3 more" (with middle dots).',

@@ -102,8 +102,17 @@ function seed(pack, manifest, home, folder, user, salt) {
   fs.mkdirSync(path.join(folder, '.claude'), { recursive: true });
   fs.writeFileSync(path.join(folder, '.claude', 'scheduled_tasks.json'), JSON.stringify({ tasks: [{ id: 'b0d9e7c1', cron: '0 9 * * 1',
     prompt: 'Every Monday morning, import last week\'s bank statement and report anything over budget.', createdAt: Date.now() - 3600000,
-    recurring: true, createdBySessionId: main, createdInProject: folder }] }, null, 2));
+    recurring: true, createdBySessionId: main, createdInProject: folder, ...setByThisProcess() }] }, null, 2));
   return { sid: main, threads: others.threads };
+}
+
+/* A scheduled prompt's record of the process that set it, naming the process running this test, which lives through the
+   run: with it the extension counts the prompt as one that will be delivered (src/tasks.js). Claude Code writes the start
+   time from /proc as procStart; elsewhere there is none. */
+function setByThisProcess() {
+  let start;
+  try { start = fs.readFileSync('/proc/self/stat', 'utf8').replace(/^.*\) /s, '').split(' ')[19]; } catch (_) { start = undefined; }
+  return start ? { createdByPid: process.pid, createdByProcStart: start } : { createdByPid: process.pid };
 }
 
 /* Stops the processes started with `home` as their HOME, and waits for them to go. A window stopped before it could close
@@ -318,4 +327,4 @@ async function open({ pack, vsix, core, cache, root, salt, settings, prepare }) 
   }
 }
 
-module.exports = { open, options, log, sleep, until, SCALE };
+module.exports = { open, options, log, sleep, until, SCALE, setByThisProcess };

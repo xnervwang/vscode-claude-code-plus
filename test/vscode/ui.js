@@ -3597,12 +3597,26 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const dir = path.join(profile.folder, '.claude'), file = path.join(dir, 'scheduled_tasks.json');
       fs.mkdirSync(dir, { recursive: true });
       const prompt = 'Check the nightly build and report what failed.';
-      fs.writeFileSync(file, JSON.stringify({ tasks: [{ id: 'cafe1234', cron: '*/5 * * * *', prompt, createdAt: Date.now(), recurring: true,
-        createdBySessionId: tab0.id, createdInProject: profile.folder }] }, null, 2));
+      /* The prompt names the process running this test as the one that set it, so the extension counts it as one that
+         will be delivered (src/tasks.js); set 31 days ago, it is past Claude Code's lifetime for a recurring prompt. Where
+         there is /proc, Claude Code also writes the process's start time. */
+      let start;
+      try { start = fs.readFileSync('/proc/self/stat', 'utf8').replace(/^.*\) /s, '').split(' ')[19]; } catch (_) { start = undefined; }
+      const write = (createdAt) => fs.writeFileSync(file, JSON.stringify({ tasks: [{ id: 'cafe1234', cron: '*/5 * * * *', prompt, createdAt, recurring: true,
+        createdBySessionId: tab0.id, createdInProject: profile.folder, createdByPid: process.pid, ...(start ? { createdByProcStart: start } : {}) }] }, null, 2));
+      write(Date.now());
       const button = conv.locator('button, [role="button"]').filter({ hasText: /\b1 timer\b/ }).first();
       const counted = await until(() => button.isVisible().catch(() => false), 60000, 500);
       check(!!counted, 'the Agents button counts the scheduled prompt as 1 timer', await conv.evaluate(() => document.body.innerText.slice(-400)));
+      /* The button's dot as drawn: the state it was given and whether that state has a colour. */
+      const buttonDot = () => button.evaluate((b) => {
+        const dot = b.querySelector('[data-status-dot]');
+        return { state: b.getAttribute('data-agents-dot'), colour: dot ? getComputedStyle(dot).backgroundColor : '' };
+      }).catch(() => null);
+      const coloured = (d) => !!d && !!d.colour && d.colour !== 'rgba(0, 0, 0, 0)' && d.colour !== 'transparent';
       if (counted) {
+        const orange = await until(async () => { const d = await buttonDot(); return d && d.state === 'scheduled' && coloured(d) && d; }, 20000, 500);
+        check(!!orange, 'with nothing running, the Agents button\'s dot turns orange for a scheduled prompt that will be delivered', orange || await buttonDot());
         await button.click({ timeout: 5000 });
         /* The prompt sits in a folded row, which innerText leaves out. */
         const listed = await until(async () => {
@@ -3610,9 +3624,16 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           const folded = await conv.evaluate((text) => [...document.querySelectorAll('details pre')].some((p) => p.textContent.includes(text)), prompt);
           return sec && sec.head.count === '1' && sec.cards.length === 1 && sec.cards[0].title === prompt && sec.cards[0].meta === 'every 5 min · never fired' && folded && sec;
         }, 10000, 500);
-        check(!!listed && cardsInForm({ cards: listed.cards }) && listed.cards[0].dot === 'idle',
-          'the agent map lists it under SCHEDULED PROMPTS 1, a card with a grey dot, titled by its prompt and saying when it fires, with the whole prompt in the folded card', listed || await mapLook());
+        check(!!listed && cardsInForm({ cards: listed.cards }) && listed.cards[0].dot === 'scheduled',
+          'the agent map lists it under SCHEDULED PROMPTS 1, a card with an orange dot, titled by its prompt and saying when it fires, with the whole prompt in the folded card', listed || await mapLook());
         await shot('agent-map-scheduled');
+        await page.keyboard.press('Escape');
+        write(Date.now() - 31 * 24 * 60 * 60 * 1000);
+        const grey = await until(async () => { const d = await buttonDot(); return d && d.state === 'idle' && d; }, 60000, 500);
+        check(!!grey, 'once the prompt is past its lifetime, the dot goes back to grey', grey || await buttonDot());
+        await button.click({ timeout: 5000 });
+        const old = await until(async () => { const sec = mapSection(await mapLook(), 'Scheduled prompts'); return sec && sec.cards.length === 1 && sec.cards[0].dot === 'idle' && sec; }, 10000, 500);
+        check(!!old, 'and so does its card in the agent map', old || await mapLook());
         await page.keyboard.press('Escape');
       }
       fs.rmSync(file, { force: true });
