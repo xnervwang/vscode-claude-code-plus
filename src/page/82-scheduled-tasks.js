@@ -562,6 +562,7 @@
       if (typeof h !== 'function') return null;
       mapRenders();
       putMapStyle();
+      if (typeof putFullStyle === 'function') putFullStyle();
       queueHeads();
       var parts = [mapMe(h)];
       var det = myDetached();

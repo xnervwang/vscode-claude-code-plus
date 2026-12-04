@@ -3236,6 +3236,171 @@ if (section('hover labels left behind')) {
     [true, true], 'the page\'s timer and each sweep look at the label, so it goes without waiting for the page to change');
 }
 
+/* Text the agent map cuts short (src/page/83-map-text.js): a background task's whole name and its command, from the call
+   that started it; a subagent's report, from the message it handed back; and, on hover, the whole text of a row that
+   runs past its box. Then the three edits that hand these to the page, on stand-ins shaped like Claude Code's code. */
+if (section('the agent map\'s text in full')) {
+  const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
+  const frag = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '83-map-text.js'), 'utf8');
+  const FULL = 'Wait briefly, then check the watcher\'s first progress line and state';
+  const SHORT = 'Wait briefly, then check the watcher\'s first ...';
+  const CMD = 'sleep 5\ntail -1 "$HOME/watch.log"';
+  const call = (id, input, result) => ({ content: { type: 'tool_use', id, name: 'Bash', input }, toolResult: { value: result === undefined ? undefined : { content: result } } });
+  const said = (text) => ({ type: 'assistant', content: [{ content: { type: 'text', text } }] });
+  let walks = 0;
+  /* A message whose blocks count the times they are read, so the checks can tell a lookup that walked the messages. */
+  const counted = (m) => {
+    const c = Object.assign({}, m), blocks = c.content;
+    delete c.content;
+    return Object.defineProperty(c, 'content', { enumerable: true, get() { walks++; return blocks; } });
+  };
+  const env = {
+    window: {}, out: {}, on: true, sessionRef: null, labels: [],
+    isOn: () => env.on,
+    getComputedStyle: (el) => ({ webkitLineClamp: el.clamp || 'none' }),
+    tips: { current: () => env.labels[env.labels.length - 1] || null },
+    showLabel: (el, text) => { env.labels.push({ el, text }); },
+    hideLabel: () => { env.labels.pop(); },
+    labelShownAt: () => {},
+    document: { head: null, documentElement: { appendChild: () => {} }, createElement: () => ({ setAttribute: () => {} }), on: {},
+      addEventListener: (type, fn) => { env.document.on[type] = fn; } },
+  };
+  try {
+    new vm.Script(`(function(){${frag}\n;out.cutTextIn = cutTextIn; out.listen = listenForCuts;})()`, { filename: '83-map-text.js' }).runInNewContext(env);
+  } catch (e) { bad('the fragment threw while defining itself: ' + e.message); }
+  const w = env.window, o = env.out;
+  const msgs = [said('Starting it.'), counted({ type: 'assistant', content: [call('toolu_1', { command: CMD, description: FULL, run_in_background: true },
+    'Command running in background with ID: besn3f6dx. Output is being written to: /tmp/x.output')] }),
+  { type: 'assistant', content: [call('toolu_2', { command: 'npm run build -- --watch --verbose', run_in_background: true },
+    'Command running in background with ID: b2nd0task.')] }];
+  env.sessionRef = { messages: { value: msgs } };
+  const task = { taskId: 'besn3f6dx', toolUseId: 'toolu_1', taskType: 'local_bash', description: SHORT };
+  const names = [w.__cceTaskName(task), w.__cceTaskName({ taskId: 'besn3f6dx', taskType: 'local_bash', description: SHORT }),
+    w.__cceTaskName({ taskId: 'b2nd0task', taskType: 'local_bash', description: 'npm run build -- --wat...' }),
+    w.__cceTaskName({ taskId: 'nosuch999', taskType: 'local_bash', description: SHORT }),
+    w.__cceTaskName({ taskId: 'besn3f6dx', toolUseId: 'toolu_1', taskType: 'local_bash', description: FULL }),
+    w.__cceTaskName({ taskId: 'besn3f6dx', toolUseId: 'toolu_1', taskType: 'local_bash', description: 'Watch the logs' }),
+    w.__cceTaskName({ taskId: 'besn3f6dx', toolUseId: 'toolu_1', taskType: 'local_bash' })];
+  same(names, [FULL, FULL, 'npm run build -- --watch --verbose', '', '', '', FULL],
+    'a task\'s name is the whole description of the call that started it, found by the call\'s id or, without one, by the task id its result names; '
+    + 'a shortened command when the call gave no description; kept as the panel has it when it is already whole, says something else, or no call is found');
+  env.on = false;
+  same([w.__cceTaskName(task), w.__cceTaskCommand((t, p) => ({ t, p }), task)], ['', null], 'switched off, the page gives the panel nothing');
+  env.on = true;
+  walks = 0;
+  for (let i = 0; i < 5; i++) { w.__cceTaskName({ taskId: 'nosuch999', taskType: 'local_bash', description: SHORT }); w.__cceTaskName(task); }
+  const idle = walks;
+  msgs.push(said('Still going.'));
+  w.__cceTaskName({ taskId: 'nosuch999', taskType: 'local_bash', description: SHORT });
+  same([idle, walks > idle], [0, true], 'a call found is kept and a miss is not looked for again until a message arrives, so the map\'s renders do not walk the conversation');
+
+  const made = [];
+  const h = (type, props) => { const n = { type, props }; made.push(n); return n; };
+  const block = w.__cceTaskCommand(h, task);
+  const texts = (n) => (n && n.props && Array.isArray(n.props.children) ? n.props.children.map((c) => (typeof c === 'string' ? c : texts(c))).flat() : []);
+  same([block && block.type, texts(block), made.every((n) => !('children' in n.props) || Array.isArray(n.props.children)),
+    w.__cceTaskCommand(h, { taskId: 'nosuch999', taskType: 'local_bash' }), w.__cceTaskCommand(h, { taskId: 'x', toolUseId: 'toolu_9', taskType: 'local_bash' }),
+    w.__cceTaskCommand('not a function', task)],
+  ['div', ['Command', CMD], true, null, null, null],
+  'a task\'s card gets the command its call ran, as written, under a label; nothing when no call is found');
+
+  const SENTENCE = 'This agent\'s report was delivered to you as a message from "a03755bc70ac94a4b" (its SubagentHandback call). Read it there; it is not repeated here.';
+  const REPORT = 'Reviewed it.\n\n**Checked:**\n- the order';
+  const FRAME = '[Subagent hand-back] The text below is the final report of a subagent this session delegated to. The report follows:';
+  const handback = (origin) => ({ type: 'user', origin: Object.assign({ kind: 'peer', from: 'a03755bc70ac94a4b', senderTaskId: 'a03755bc70ac94a4b', handback: true }, origin),
+    content: [{ content: { type: 'text', text: origin.text || '' } }] });
+  const agent = { taskId: 'a03755bc70ac94a4b', status: 'finished' };
+  const framed = [FRAME].concat(REPORT.split('\n').map((l) => '  ' + l)).join('\n');
+  same([w.__cceHanded(agent, [said('x'), handback({ handbackReportText: REPORT })], SENTENCE),
+    w.__cceHanded(agent, [handback({ body: framed })], 'Note above.\n' + SENTENCE),
+    w.__cceHanded(agent, [handback({ text: framed })], SENTENCE),
+    w.__cceHanded(agent, [handback({ handbackReportText: REPORT, senderTaskId: 'someoneelse' })], SENTENCE),
+    w.__cceHanded(agent, [handback({ text: FRAME + '\nnot indented' })], SENTENCE),
+    w.__cceHanded(agent, [handback({ handbackReportText: REPORT })], 'The agent\'s own last words.'),
+    w.__cceHanded({}, [handback({ handbackReportText: REPORT })], SENTENCE)],
+  [REPORT, 'Note above.\n' + REPORT, REPORT, null, null, null, null],
+  'a finished subagent\'s card shows the report it handed back in place of the line that sends you to the message, read from the message\'s report '
+    + 'or from its text as the panel reads it; the line stays when no message from that agent carries one, and any other text is left alone');
+  /* The line, as the panels that have it word it. */
+  const worded = [];
+  for (const dir of extensionsDirs()) {
+    let names2 = [];
+    try { names2 = fs.readdirSync(dir).filter((n) => /^anthropic\.claude-code-\d/.test(n)); } catch (_) { continue; }
+    for (const n of names2) {
+      const p = pristine(path.join(dir, n, 'webview', 'index.js'), webview);
+      if (p && p.src && p.src.includes('it is not repeated here')) worded.push([n, p.src.includes('This agent\'s report was delivered to you as a message from "[\\w-]{1,100}" \\(its ${')
+        && p.src.includes(' call\\)') && p.src.includes('\\. Read it there; it is not repeated here\\.$`')]);
+    }
+  }
+  if (!worded.length) console.log('  skip  no installed panel words a subagent\'s report as delivered elsewhere');
+  else same(worded.filter((x) => !x[1]), [], `the ${worded.length} installed panel(s) that say a report was delivered elsewhere word it as the page reads it`);
+
+  /* On hover: the text of the part of a row that runs past its box. */
+  const el = (props, kids = []) => { const n = Object.assign({ scrollWidth: 100, clientWidth: 100, scrollHeight: 18, clientHeight: 18, textContent: '', children: kids }, props); for (const k of kids) k.parentElement = n; return n; };
+  const cut = el({}, [el({ textContent: '' }), el({ textContent: 'Find record_image references in catalogs and backups', scrollWidth: 410, clientWidth: 220 })]);
+  const fits = el({}, [el({ textContent: '' }), el({ textContent: 'Read notes.txt' })]);
+  const clamped = el({ textContent: 'A title on more than three lines', scrollWidth: 300, clientWidth: 300, scrollHeight: 90, clientHeight: 54, clamp: '3' });
+  const tall = el({ textContent: 'A title that wraps', scrollHeight: 54, clientHeight: 36 });
+  same([o.cutTextIn(cut), o.cutTextIn(fits), o.cutTextIn(clamped), o.cutTextIn(tall)],
+    ['Find record_image references in catalogs and backups', '', 'A title on more than three lines', ''],
+    'a row whose text runs past its box gives that text, one that fits gives none, and a clamped title counts by its height');
+  /* The listener, on a stand-in of the card's list of tool calls. */
+  const dialogOf = (kids) => { const d = el({}, kids); d.querySelector = (sel) => (sel.includes('cardTitle_') ? {} : null); d.contains = () => true; return d; };
+  const li = (text, over) => { const row = el({}, [el({ textContent: '' }), el({ textContent: text, scrollWidth: over ? 400 : 100, clientWidth: 100 })]); row.nodeType = 1; return row; };
+  const longRow = li('Check how cstring attributes are stored and fetched from a heap tuple', true), shortRow = li('Read the file', false);
+  const dialog = dialogOf([longRow, shortRow]);
+  for (const row of [longRow, shortRow]) {
+    row.contains = (x) => x === row || row.children.includes(x);
+    row.closest = (sel) => (sel === '[role="dialog"]' ? dialog : sel === 'li[class*="toolCall_"]' ? row : null);
+  }
+  env.labels = [];
+  o.listen();
+  const over = env.document.on.pointerover, outOf = env.document.on.pointerout;
+  over({ target: longRow });
+  const shownLong = env.labels.map((l) => l.text);
+  over({ target: longRow });
+  const once = env.labels.length;
+  outOf({ target: longRow, relatedTarget: shortRow });
+  const leftLong = env.labels.length;
+  over({ target: shortRow });
+  same([shownLong, once, leftLong, env.labels.length], [['Check how cstring attributes are stored and fetched from a heap tuple'], 1, 0, 0],
+    'hovering a tool call cut short shows its whole text once, leaving it takes the label down, and one that fits shows none');
+
+  /* The edits, on stand-ins. */
+  const { applyEdits } = require('../src/edits');
+  const pick = (name) => webview.EDITS.filter((e) => e.name === name);
+  const run = (code, call, win, extra) => vm.runInNewContext(`${code};${call}`, Object.assign({ window: win }, extra || {}));
+  const name = applyEdits('function B9(e){return e.description||wI(e.taskType)}', pick('background task names in full'));
+  const names3 = name.out ? [run(name.out, 'B9({description:"Wait ...",taskType:"local_bash"})', { __cceTaskName: () => FULL }, { wI: () => 'shell' }),
+    run(name.out, 'B9({description:"Wait ...",taskType:"local_bash"})', { __cceTaskName: () => '' }, { wI: () => 'shell' }),
+    run(name.out, 'B9({taskType:"local_bash"})', {}, { wI: () => 'shell' })] : null;
+  same([name.error || null, names3], [null, [FULL, 'Wait ...', 'shell']], 'a task\'s name is the page\'s when it gives one, and Claude Code\'s otherwise');
+  const card = applyEdits('function tUt({session:e,task:i,showOutput:o}){return g("div",{children:[d("div",{className:"meta"}),o&&i.taskType==="local_bash"&&d(pD,{session:e,taskId:i.taskId,running:!0}),null]})}',
+    pick('background task command in its card'));
+  const kids = (win) => run(card.out, 'tUt({session:{},task:{taskId:"t1",taskType:"local_bash"},showOutput:!0})', win,
+    { g: (type, p) => p.children.map((c) => (c && c.type) || c), d: (type, p) => ({ type, p }), pD: 'output' });
+  same([card.error || null, card.out && kids({ __cceTaskCommand: (hh, t) => hh('pre', { children: [t.taskId] }) }), card.out && kids({})],
+    [null, ['div', 'pre', 'output', null], ['div', null, 'output', null]], 'a task\'s card has the page\'s command block between its state and its output, and nothing there without the page');
+  const handedIn = (code) => applyEdits(code, pick('a subagent\'s handed-back report in its card'));
+  const NEW = 'B=fe(()=>y==="finished"?W?.report??k3(o,S,fye(o,S,_),L?.toolResult.value):void 0,[y,_,o,S,L,W])';
+  const MID = 'O=ge(()=>y==="finished"?Efe(o,S,_fe(o,S,_),I?.toolResult.value):void 0,[y,_,o,S,I])';
+  const OLD = 'R=ge(()=>y==="finished"?B$e(i,_,Pfe(w),S?.toolResult.value):void 0,[y,i,_,S])';
+  const a = handedIn(NEW), b = handedIn(MID), c = handedIn(OLD);
+  const result = (code, value, win, W) => run(`let fe=(f)=>f(),ge=fe,y="finished",o={taskId:"a1"},S=["m"],_=[],L={toolResult:{value:"r"}},I=L,W=${W || 'void 0'},`
+    + `k3=(a,m)=>${JSON.stringify(value)},Efe=k3,fye=()=>0,_fe=fye;let ${code.replace(/^([\w$]+)=/, 'cceOut=')}`, 'cceOut', win);
+  const swap = { __cceHanded: (ag, m, text) => (text === SENTENCE && ag.taskId === 'a1' && m[0] === 'm' ? REPORT : null) };
+  same([a.error || null, b.error || null, c.error || null, c.out === OLD, c.chosen && c.chosen[0].index, a.chosen && a.chosen[0].index, b.chosen && b.chosen[0].index],
+    [null, null, null, true, 1, 0, 0], 'the report edit has a shape for 2.1.333 and later, and leaves a card of 2.1.332 or before as it is');
+  same(a.out && b.out ? [result(a.out, SENTENCE, swap), result(a.out, 'Done.', swap), result(a.out, SENTENCE, {}), result(b.out, SENTENCE, swap),
+    result(a.out, SENTENCE, swap, '{report:"from the new look"}')] : null,
+  [REPORT, 'Done.', SENTENCE, REPORT, 'from the new look'],
+  'a finished subagent\'s card takes the page\'s text when it gives one and keeps its own otherwise, and the new look\'s own report comes first');
+  const sweepSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '99-sweep.js'), 'utf8');
+  const mapSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '82-scheduled-tasks.js'), 'utf8');
+  same([/try \{ listenForCuts\(\); \} catch \(e\) \{\}/.test(sweepSrc.slice(sweepSrc.indexOf('var boot = function'))), /putFullStyle\(\)/.test(mapSrc)],
+    [true, true], 'the hover listener goes in once the panel is idle, and the cards\' stylesheet with the map\'s first render');
+}
+
 /* Images in replies, the page side: a data: image drawn at once, a local file asked of the host and drawn from its
    answer, a web address left a link, and with the option off, each one as its text. */
 if (section('images in replies, the page')) {
