@@ -1223,6 +1223,9 @@ const titled = (deps, id) => { const t = (deps.titleOf && deps.titleOf(id)) || '
    another agent with that agent's supervise_* tool (Agent Plus's docs/protocol.md, "Supervisor tools"). */
 const toolUser = (who) => keys.isOther(who);
 const askHow = (who, key) => (toolUser(who) ? `call supervise_take_lead with key ${key} and ask true` : `run ${SCRIPT} --take-lead ${key} --ask`);
+/* The tool's ask true already hands back the question for the user, so that form has no "and ask the user", as in
+   Agent Plus's supervising.not_lead(). */
+const askUser = (who, key) => (toolUser(who) ? askHow(who, key) : `${askHow(who, key)} and ask the user`);
 const takeHow = (who, key) => (toolUser(who) ? `call supervise_manage with op take and key ${key}` : `run ${SCRIPT} --take ${key}`);
 const askAgain = (key, who = '') => (toolUser(who) ? `Ask the user again: call supervise_take_lead with key ${key} and ask true.`
   : `Ask the user again with ${SCRIPT} --take-lead ${key} --ask.`);
@@ -1251,9 +1254,9 @@ function notLead(st, asker, key, req, deps) {
   if (!leads.candidates(st.table, key).includes(asker)) {
     return `${name} is not on your list${lead ? `, and ${titled(deps, lead)} leads it` : ''}. ${takeFirst(key, asker)}`;
   }
-  if (!lead) return `${name} has no lead supervisor now; ${askHow(asker, key)} and ask the user.`;
+  if (!lead) return `${name} has no lead supervisor now; ${askUser(asker, key)}.`;
   if (lead !== asker) {
-    return `${name} is led by ${titled(deps, lead)}; you observe it. To act on it, ${askHow(asker, key)} and ask the user.`;
+    return `${name} is led by ${titled(deps, lead)}; you observe it. To act on it, ${askUser(asker, key)}.`;
   }
   if (typeof req.term === 'number' && e && req.term !== e.term) {
     return `The lead of ${name} changed after you wrote this request; it is ${titled(deps, lead)} now.`;

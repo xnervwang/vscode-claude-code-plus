@@ -592,11 +592,10 @@ conversation's own plan is where its work is recorded, and a copy in yours would
 
 ## Conversations of other agents
 
-Codex Plus and OpenCode Agent Plus are two other VS Code extensions whose conversations you can manage. Codex Plus is
-for Codex conversations. All three extensions use the Agent Plus extension, which passes your messages to Codex Plus and
-OpenCode Agent Plus.
+Codex Plus, for Codex conversations, and OpenCode Agent Plus are two other VS Code extensions whose conversations you
+can manage.
 
-A Codex conversation's key is `codex:` followed by its thread id. An OpenCode Agent Plus conversation's key is
+A Codex conversation's key is `codex:` followed by its thread id, and an OpenCode Agent Plus conversation's is
 `opencode-plus:` followed by its session id. In the list you get at the start of each turn, the key takes the place of
 the session id and is followed by the extension's name:
 
@@ -842,9 +841,10 @@ you can. When the last one closes, delete the 15-to-30-minute alarm with `CronDe
 
 When the user says they are leaving or going to sleep, create a recurring alarm for every 5 minutes with `CronCreate`,
 and set `durable` to `true` so the alarm survives a window restart. Each time it fires, check the conversations you lead
-and any rows waiting on `build` or `other`. Keep this alarm until the user tells you to stop, then delete it. If any
-rows waiting on `build` or `other` are still open then and you cannot check them with a command, create the
-15-to-30-minute alarm again.
+and any rows waiting on `build` or `other`. Delete this alarm when the user tells you to stop. If any of those rows are
+still open then and you cannot check them with a command, create the 15-to-30-minute alarm again. Claude Code deletes a
+recurring alarm after a number of days, and the prompt of its last run says so; if the user is still away, replace it
+with a new 5-minute alarm.
 
 Keep one alarm at a time. Before you create one with `CronCreate`, check `CronList`. If the 15-to-30-minute alarm is
 running when the user leaves, delete it with `CronDelete` before you create the 5-minute alarm. In each alarm's prompt,

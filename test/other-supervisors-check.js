@@ -398,7 +398,7 @@ const path = require('path');
       try { told = JSON.parse(py.stdout); } catch (_) { told = py.stdout + py.stderr; }
       expect('a conversation with no lead is refused to such a supervisor with "has no lead supervisor now" and its tool, and Agent Plus\'s describe() hands that '
         + 'reason to the tool word for word',
-      why === `${S(3)} has no lead supervisor now; call supervise_take_lead with key ${S(3)} and ask true and ask the user.` && typeof told === 'string' && told.includes(why), [why, told]);
+      why === `${S(3)} has no lead supervisor now; call supervise_take_lead with key ${S(3)} and ask true.` && typeof told === 'string' && told.includes(why), [why, told]);
       /* A handoff from a conversation such a supervisor leads, and a take-over question it asks. */
       const tf = path.join(root, S(2) + '.jsonl');
       fs.writeFileSync(tf, JSON.stringify({ type: 'assistant', timestamp: new Date().toISOString(), message: { role: 'assistant', content: [{ type: 'tool_use',
