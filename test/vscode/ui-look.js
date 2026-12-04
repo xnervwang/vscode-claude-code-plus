@@ -2811,7 +2811,7 @@ const STEPS = [
     name: 'wait-notice-tool', features: ['wait-notices'],
     expect: 'At the bottom right, one notification from Agent Plus with an Open and a Dismiss button. '
       + 'It reads: "Deploy the staging stack" is waiting for you to approve Bash. The conversation is in another window. '
-      + 'No notification from Claude Code saying it is requesting permission. ' + NOTICE_SOURCE,
+      + 'No notification from Claude Code asking for permission to use Bash (it reads "Claude wants to use Bash", or "Claude is requesting permission to use Bash" before 2.1.336). ' + NOTICE_SOURCE,
     unchanged: 'The editor and the side bar are as before.',
     ...waitNotice(LOOK_ID(1), 'Deploy the staging stack', { kind: 'permission', tool: 'Bash' }, '"Deploy the staging stack" is waiting for you to approve Bash.'),
   },

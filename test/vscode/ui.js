@@ -481,9 +481,11 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
   /* Claude Code's own notices of a wait, which its panel shows in the conversation's window while the panel is not on
      screen, with a View button (src/waiting-for.js). */
   /* Strips the conversation's name from the front of a notice's text: Claude Code writes it as `In "<title>": ` while the
-     panel is off screen, and from 2.1.332 while it is on screen too. */
-  const ccText = (t) => String(t || '').replace(/^In (?:".*?"|another conversation): /, '');
-  const CC_WAIT = (n) => /^(Claude is requesting permission to |Claude is asking you a question|Claude has finished a plan|Auto mode is waiting for you)/.test(ccText(n.text));
+     panel is off screen, and from 2.1.332 while it is on screen too; with no title it writes `In another session: `. */
+  const ccText = (t) => String(t || '').replace(/^In (?:".*?"|another (?:conversation|session)): /, '');
+  /* From 2.1.336 a permission notice reads `Claude wants to use <tool>` and a finished plan `Claude’s plan is ready for
+     review.`; through 2.1.335 they read `Claude is requesting permission to use <tool>` and `Claude has finished a plan`. */
+  const CC_WAIT = (n) => /^(Claude is requesting permission to |Claude wants to |Claude is asking you a question|Claude has finished a plan|Claude[’']s plan is ready for review|Auto mode is waiting for you)/.test(ccText(n.text));
   /* Claude Code's own notices of waits in the window of `p`: its toasts, or else its notification list. */
   const ccWaitNotices = async (p = page, folder) => {
     const shown = (await notificationItems(p, '.notifications-toasts')).filter(CC_WAIT);
@@ -8376,7 +8378,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const setNotify = (k, v) => call(`await vscode.workspace.getConfiguration('agentPlus').update(arg[0], arg[1] === null ? undefined : arg[1],
         vscode.ConfigurationTarget.Global); return true;`, [`notifications.${k}`, v]);
       const ASK_TEXT = /Allow this bash command\?/;
-      const BASH_NOTICE = 'Claude is requesting permission to use Bash';
+      const BASH_NOTICE = /^Claude (?:is requesting permission to|wants to) use Bash/;
       /* Right after a tab is opened, its page can lose the focus for a tenth of a second while Claude Code focuses its
          input, and the keys typed then are gone. */
       const say = async (frame, p, text) => {
@@ -8441,7 +8443,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             'a permission prompt in a tab hidden behind another editor, in the window with the focus, gives no notice from Agent Plus or Claude Code; its dot is red, and Agent Plus counts it',
             { asked: one.asked, red: one.red, count: counted || await needCount(), agentPlus: none, claudeCode: cc });
         } else {
-          const cc = await until(async () => (await ccWaitNotices()).find((n) => ccText(n.text).startsWith(BASH_NOTICE)), 20000, 300);
+          const cc = await until(async () => (await ccWaitNotices()).find((n) => BASH_NOTICE.test(ccText(n.text))), 20000, 300);
           check(!!one.red && !!cc, 'with an Agent Plus that does not name what a conversation waits for, Claude Code\'s own notice of a permission prompt in a tab behind another editor stays',
             { red: one.red, claudeCode: await ccWaitNotices() });
         }
@@ -8458,7 +8460,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         try {
           const back = await until(async () => (await waitsLeft(cv)) === false, 20000, 300);
           const two = await askBehind();
-          const cc = two.red ? await until(async () => (await ccWaitNotices()).find((n) => ccText(n.text).startsWith(BASH_NOTICE)), 20000, 300) : null;
+          const cc = two.red ? await until(async () => (await ccWaitNotices()).find((n) => BASH_NOTICE.test(ccText(n.text))), 20000, 300) : null;
           const none = await needNotices();
           check(back && !!cc && !none.some(about(tab0)), 'with agentPlus.notifications.waiting off, Claude Code\'s own notice of the permission prompt comes back, and Agent Plus shows none',
             { page: await waitsLeft(cv), claudeCode: cc || await ccWaitNotices(), agentPlus: none });
