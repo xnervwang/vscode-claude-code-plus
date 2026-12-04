@@ -52,7 +52,7 @@ function addressOf(records, sessionId) {
   return socket.length <= MAX_ADDRESS ? socket : '';
 }
 
-/* The sentence Agent Plus passes on unchanged to a Claude Code conversation that sends to `address`. */
+/* Agent Plus passes this sentence on unchanged to a Claude Code conversation that sends to `address`. */
 function instructionFor(channelId, address) {
   if (channelId !== CHANNEL || typeof address !== 'string' || !address) return '';
   return `Use SendMessage with \`to\` set to ${JSON.stringify(address)}; if only one conversation bypasses permission prompts, Claude Code holds the message `

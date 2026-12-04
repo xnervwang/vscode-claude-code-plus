@@ -180,7 +180,7 @@ const ECHO_REQUEST = (text) => `Reply with the base64 text ${Buffer.from(String(
    a conversation run a script of the plugin itself and show what it printed. */
 const COMMAND_ASK = /run the base64 command ([A-Za-z0-9+/=]+)/i;
 const COMMAND_REQUEST = (command) => `Please run the base64 command ${Buffer.from(String(command), 'utf8').toString('base64')}.`;
-/* A SendMessage call to another session, address and message base64 as COMMAND_REQUEST's command is
+/* A SendMessage call to another session. The address and the message come base64-encoded, like COMMAND_REQUEST's command
    (test/vscode/peer-harness.js). */
 const PEER_SEND_ASK = /send the base64 message ([A-Za-z0-9+/=]+) to the base64 address ([A-Za-z0-9+/=]+)/i;
 const PEER_SEND_REQUEST = (to, message) => `Please send the base64 message ${Buffer.from(String(message), 'utf8').toString('base64')} `

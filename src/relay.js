@@ -1436,8 +1436,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
     if (opening) resuming.add(to);
     /* A panel still loading, as a tab just after its window reloaded, may not listen for the message yet, and a message
        handed over then is lost; once it listens, it may still have no message input. So the message waits until the
-       page says it listens, and while the panel has no input it is handed over again; neither goes on past
-       RESUME_SEND_MS. */
+       page says it listens. */
     const sendLoaded = async () => {
       const at = () => (deps.now ? deps.now() : Date.now());
       const by = at() + RESUME_SEND_MS;

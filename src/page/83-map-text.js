@@ -60,7 +60,6 @@
 
   var fullFlat = function(s){ return String(s).replace(/\s+/g, ' ').trim(); };
   var FULL_ELLIPSIS = /\s*(?:\.\.\.|…)$/;
-  /* The whole text that begins with `shown`, from the call's description or else its command. */
   var fullTaskText = function(shown, input){
     if (!input || typeof input !== 'object') return '';
     var cut = fullFlat(shown || ''), stem = cut.replace(FULL_ELLIPSIS, '');
@@ -104,9 +103,8 @@
 
   /*
    * A subagent that hands its report back with SubagentHandback sends it to the conversation as a message. In the old
-   * look the card then says only that the report went out as a message, to be read there. The hand-back message, from
-   * the agent's task, is among the conversation's messages and carries the report as the agent wrote it. Where the new
-   * look shows the report itself, this is not reached.
+   * look the card then says only that the report went out as a message, to be read there. Where the new look shows the
+   * report itself, this is not reached.
    */
   var HANDED_LINE = /^This agent's report was delivered to you as a message from "[\w-]{1,100}" \(its [^()\n]{1,80} call\)[^\n]*Read it there; it is not repeated here\.$/;
   var HANDED_FRAME = /^\[Subagent hand-back\]/;
@@ -185,7 +183,7 @@
   /*
    * Shows on hover the whole text of a row that the agent map, or a card it opens, cuts short: a row's title (a
    * subagent, a background task, the conversation's own row) or a line of a subagent's tool calls. Only a row whose text runs
-   * past its box gets one. One listener on the document reads that when the pointer comes onto a row, so the sweeps do
+   * past its box gets one. One listener on the document checks this when the pointer comes onto a row, so the sweeps do
    * nothing for it. The label is the page's own (05-page-setup.js), since the panel shows no native title.
    */
   var CUT_PLACE = '[data-cce-map-me],[class*="cardTitle_"]';

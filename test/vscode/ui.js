@@ -2468,7 +2468,6 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         await page.keyboard.press('Enter');
         return before;
       };
-      /* The row of the map that holds `needle`. */
       const rowOf = (needle) => conv.evaluate((n) => {
         const d = [...document.querySelectorAll('[role="dialog"]')].find((x) => [...x.querySelectorAll('h3')].some((h) => h.textContent.trim() === 'Agent map'));
         const row = d && [...d.querySelectorAll('button')].find((b) => b.querySelector(':scope > [class*="rowTitle_"]') && b.textContent.includes(n));

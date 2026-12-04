@@ -771,7 +771,7 @@ const EDITS = [
   {
     /* A background task's name, in its row of the agent map and as the title of its card. The CLI names a shell task by
        the start of its description, ending in "..."; the page gives the whole description from the call that started
-       the task (83-map-text.js), and without the page, or with nothing longer to give, the name is Claude Code's. */
+       the task (83-map-text.js), and without the page, or when it has nothing longer, the panel keeps Claude Code's name. */
     name: 'background task names in full',
     re: /function ([\w$]+)\(([\w$]+)\)\{return \2\.description\|\|([\w$]+)\(\2\.taskType\)\}/g,
     to: (m, fn, task, kind) => `function ${fn}(${task}){return(typeof window.__cceTaskName==="function"&&window.__cceTaskName(${task}))`
