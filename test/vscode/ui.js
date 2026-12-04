@@ -5965,12 +5965,16 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         { sourceId: 'claude-code', label: 'Claude Code', sessionId: lead.id, title: 'Lead', cwd: '', lastActiveAt: 1, procs: [[P[0].pid, P[0].start]] },
         { sourceId: 'claude-code', label: 'Claude Code', sessionId: notes.id, title: 'Release notes', cwd: '', lastActiveAt: 1, color: 'blue', procs: [[P[1].pid, P[1].start]] },
       ];
-      await conv.evaluate((l) => window.postMessage({ type: 'from-extension', message: { type: 'cce_conversations', rev: 987654, list: l } }, '*'), list);
+      /* The host can send its own list after this one, and the page then takes that instead, so this list is posted
+         again until the page draws it. */
+      const post = () => conv.evaluate((l) => window.postMessage({ type: 'from-extension', message: { type: 'cce_conversations', rev: 987654, list: l } }, '*'), list).catch(() => {});
       const light = await conv.evaluate(() => document.body.classList.contains('vscode-light'));
       const purple = '3px ' + (light ? 'rgb(124, 58, 237)' : 'rgb(192, 132, 252)'), blue = '3px ' + await colourOf('var(--vscode-charts-blue)');
       const found = await until(async () => {
         const r = (await rows() || []).filter((x) => x.row === 'message');
-        return r.length === 3 && r[0].kind === 'supervisor' && r[1].colour === 'blue' ? r : null;
+        if (r.length === 3 && r[0].kind === 'supervisor' && r[1].colour === 'blue') return r;
+        await post();
+        return null;
       }, 15000, 300);
       check(!!found && found[0].label === 'Message from supervisor Lead · not from you' && found[0].bar === purple && found[0].link
         && found[1].label === 'Message from Release notes' && found[1].bar === blue && found[1].link
