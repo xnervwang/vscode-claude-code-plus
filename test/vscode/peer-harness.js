@@ -327,6 +327,10 @@ async function run(page, handle, id, frame, cmd) {
 const OUTCOMES = [[/^Sent: /, 'submitted'], [/^Not sent yet: /, 'drafted'], [/^Unclear/, 'uncertain'], [/^Not sent: .* is reached on /, 'native'],
   [/^Not sent: .*(?:maxInARow|in a row|found no record|cannot send|does not send|cannot be named|is empty|characters long)/, 'refused'], [/^Not sent: /, 'notReceived']];
 
+/* The address in the sentence src/conversation-messages.js instructionFor() gives a Claude Code sender, with `to` as
+   code or as a plain word. */
+const NATIVE_SEND = /SendMessage with `?to`? set to ("(?:[^"\\]|\\.)*")/;
+
 async function send(page, handle, fromKey, toKey, text) {
   const id = idOf(fromKey);
   if (!id) throw new Error(`${fromKey} is not a Claude Code conversation`);
@@ -337,7 +341,7 @@ async function send(page, handle, fromKey, toKey, text) {
   const listed = await run(page, handle, id, frame, `${python()} ${quote(script)} list`);
   const entry = listed.split('\n').find((l) => l.includes(`(${toKey})`));
   if (!entry) return { outcome: 'notListed', via: '', reason: listed.slice(0, 400) };
-  const native = /SendMessage with to set to ("(?:[^"\\]|\\.)*")/.exec(entry);
+  const native = NATIVE_SEND.exec(entry);
   if (native) {
     const to = JSON.parse(native[1]), file = transcriptOf(handle, id), had = rows(file).length;
     await say(page, frame, fakeModel.PEER_SEND_REQUEST(to, text));
@@ -431,4 +435,4 @@ async function supervise(page, handle, supervisorKey, key) {
   if (!r || (r.outcome !== 'taken' && r.outcome !== 'lead' && r.lead !== sup.toLowerCase())) throw new Error(`could not make ${supervisorKey} lead ${key}: ${JSON.stringify(r)}`);
 }
 
-module.exports = { extensions, start, settings, stop, attach, supervise, open, send, lastReceived, draft, setInbound, SOURCE, CHANNEL };
+module.exports = { extensions, start, settings, stop, attach, supervise, open, send, lastReceived, draft, setInbound, SOURCE, CHANNEL, NATIVE_SEND };

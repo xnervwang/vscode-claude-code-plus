@@ -20203,6 +20203,9 @@ if (section('messages between conversations through Agent Plus')) {
     [true, true, true, true, 1, '', ''],
     'the sentence for a Claude Code sender names SendMessage and the address, and says that a message between one conversation that bypasses '
       + 'permission prompts and one that does not waits for approval and is not lost; it is one sentence, and none is given for another channel');
+    const harnessTo = require('./vscode/peer-harness').NATIVE_SEND.exec(cm.instructionFor(cm.CHANNEL, 'uds:/run/cc-socks/1e"1e.sock'));
+    same(harnessTo && JSON.parse(harnessTo[1]), 'uds:/run/cc-socks/1e"1e.sock',
+      'the window tests\' peer harness (test/vscode/peer-harness.js) finds the address in that sentence, as the model is to use it');
 
     /* Whether the sender itself ran message.py send. */
     const AT = Date.parse('2026-12-04T08:00:00.000Z');
