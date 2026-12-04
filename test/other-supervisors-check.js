@@ -532,6 +532,73 @@ const path = require('path');
       st.setLiveness(null);
     }
 
+    /* A turn a supervisor's message began that ends before any pass sees it working (src/steward-view.js quickTurns):
+       its supervisor is told it finished, once; the turn already in the transcript at the first look is not news, and
+       a turn a pass saw working is told of once as before. */
+    {
+      const d = fresh(), file = path.join(d, 'S2.jsonl');
+      st.setManaged(CX(1), [S(2)], {}, { dir: d, now: Date.now() - 5000 });
+      /* A plan with no row naming the conversation, so that only the turns the supervisor began are news to it. */
+      fs.writeFileSync(path.join(plans, U(1) + '.json'), JSON.stringify({ nodes: [] }));
+      const row = (type, text, at) => JSON.stringify(type === 'user'
+        ? { type, message: { role: 'user', content: text }, timestamp: new Date(at).toISOString() }
+        : { type, message: { role: 'assistant', content: [{ type: 'text', text }], stop_reason: 'end_turn' }, timestamp: new Date(at).toISOString() }) + '\n';
+      const sent = (text) => `Sent by the supervisor "Codex lead" (${CX(1)}) for the user:\n${text}`;
+      const turn = (text, at) => fs.appendFileSync(file, row('user', text, at) + row('assistant', 'Done.', at + 500));
+      turn('Look at the failing test.', Date.now() - 600000);
+      const delivered = [];
+      const listed = [{ sourceId: 'codex', label: 'Codex', sessionId: U(1), title: 'Codex lead', cwd: '/w/cx', lastActiveAt: Date.now(), supervises: true }];
+      const coreStub = { features: core.FEATURES.concat(['stewardList', 'confirmRequest']), allConversations: () => listed,
+        onDidChangeAllConversations: () => ({ dispose() {} }), planPathOf: (s, id) => path.join(plans, id + '.json'),
+        deliver: async (t) => { delivered.push(t); return { outcome: 'submitted', reason: '' }; },
+        stewardsOf: () => [{ sourceId: 'codex', sessionId: U(1), title: 'Codex lead', open: true, lead: true }], confirmRequest: async () => false };
+      const act = { [S(2)]: 'stopped' };
+      const rec = (id) => ({ sessionId: id, kind: 'interactive', cwd: '/w', name: `Task ${id.slice(-2)}`, status: 'idle' });
+      let provider;
+      const vscode = { window: { registerWebviewViewProvider: (id, p) => { provider = p; return { dispose() {} }; }, showInformationMessage() {} } };
+      const sv = require('../src/steward-view');
+      const v = sv.create(vscode, { activeChat: () => S(1), freshAgents: async () => ({ records: [S(1), S(2)].map(rec) }), readPlan: () => null,
+        titles: () => ({ custom: '', ai: '' }), since: () => 0, live: () => new Map(), unread: () => new Set(), activity: (id) => act[id] || 'stopped',
+        reveal: async () => true, shownHere: (id) => id === S(1), canWrite: () => true, canShare: () => true, enabled: () => true, log: () => {}, home: '/', dir: d,
+        records: () => [], post: async () => true, shownList: () => [S(1), S(2)], windowName: () => 'w', windowFolders: () => ['/w'],
+        alive: () => true, duplicates: () => new Map(), isBackground: () => false, transcriptOf: (id) => (id === S(2) ? file : ''), readState: () => null, otherFront: () => null });
+      const view = { visible: true, webview: { options: {}, html: '', onDidReceiveMessage() {}, postMessage() {} }, onDidChangeVisibility() {}, onDidDispose() {} };
+      v.attachCore(coreStub);
+      provider.resolveWebviewView(view);
+      const pass = async () => { await new Promise((r) => setTimeout(r, 20)); await v._pass(); };
+      const T = Date.now() + 3600000;
+      await pass(); await pass();
+      await v._notify(T);
+      expect('the turn a conversation\'s transcript already holds when the window first looks at it is not reported', delivered.length === 0, delivered);
+      turn(sent('Run the tests once more.'), Date.now());
+      await pass();
+      const early = delivered.length;
+      await v._notify(T + 61000);
+      const told = delivered.slice(early);
+      expect('a turn a supervisor\'s message began and that ended between two passes, never seen working, is reported to that supervisor as finished once it has '
+        + 'stayed stopped, though no pass saw it work',
+      early === 0 && told.length === 1 && told[0].sessionId === U(1) && told[0].text.includes(`(${S(2)}) finished its turn.`), { early, told });
+      await pass();
+      await v._notify(T + 122000);
+      expect('that turn is reported once', delivered.length === 1, delivered.slice(1));
+      act[S(2)] = 'working';
+      turn(sent('Now fix the flaky one.'), Date.now());
+      await pass();
+      act[S(2)] = 'stopped';
+      await pass();
+      await v._notify(T + 183000);
+      await pass();
+      await v._notify(T + 244000);
+      expect('a turn a pass saw working is reported once when it ends, as before',
+        delivered.length === 2 && delivered[1].text.includes(`(${S(2)}) finished its turn.`), delivered.slice(1));
+      turn('Thanks, that is all.', Date.now());
+      await pass();
+      await v._notify(T + 305000);
+      expect('a turn the supervisor did not begin, ended between two passes, does not go to it as a finished turn', delivered.length === 2, delivered.slice(2));
+      v.dispose();
+      st.setLiveness(null);
+    }
+
     /* A Codex or an OpenCode conversation the user typed in directly, its turn begun with the user's message as Agent
        Plus's attention files report it (src/steward-view.js): its lead is told what was typed, read from `said` in the
        file beside the conversation's plan; with no such message there, only that the turn finished. */

@@ -962,6 +962,33 @@ function create(vscode, deps) {
   const STOPPED = new Set(['idle', 'unread']);
   /* The states of a conversation whose turn has ended, including one with background work still running. */
   const CLOSE_CHECKED = new Set(['idle', 'unread', 'background']);
+  /*
+   * The Claude Code conversations among `ids` whose transcript holds a turn begun after the last one accounted for, that
+   * no pass saw working and that has been stopped for activity.STABLE_MS: a turn that began and ended between two passes,
+   * as a short reply to a supervisor's message can, has no working state for stewards.changes() to see end. The first
+   * look at a conversation accounts for the turn it holds. A turn a pass saw working is accounted for there, and
+   * stewards.changes() reports its end.
+   */
+  const begun = new Map();
+  const quickTurns = (ids, after, now) => {
+    const out = new Set();
+    for (const id of ids) {
+      if (!keys.isClaude(id) || !last.has(id)) continue;
+      const file = deps.transcriptOf(id);
+      let stat;
+      try { stat = file ? fs.statSync(file) : null; } catch (_) { stat = null; }
+      if (!stat) continue;
+      const was = begun.get(id), mark = stat.size + ':' + stat.mtimeMs;
+      if (was && was.mark === mark) continue;
+      const b = relay.turnBegan(file), at = b ? b.at : 0;
+      if (!was || at <= was.at || BUSY.has(after.get(id)) || BUSY.has(states.get(id))) { begun.set(id, { mark, at: Math.max(at, was ? was.at : 0) }); continue; }
+      if (!STOPPED.has(after.get(id)) || now - stat.mtimeMs < activity.STABLE_MS) continue;
+      begun.set(id, { mark, at });
+      out.add(id);
+    }
+    for (const id of begun.keys()) if (!ids.has(id)) begun.delete(id);
+    return out;
+  };
   const stallOf = (id, after, t, now) => {
     const c = last.get(id);
     if (!c || !c.running || !STOPPED.has(c.state) || !STOPPED.has(after.get(id)) || c.questions || !(c.doingAt || []).length) return null;
@@ -1037,6 +1064,7 @@ function create(vscode, deps) {
   const notify = async (now = Date.now()) => {
     const st = stewards.state(deps.dir), table = st.table;
     const after = settled(now);
+    const quick = quickTurns(new Set(Object.values(table).flatMap((t) => t.manages)), after, now);
     let records = null;
     const live = () => records || (records = deps.records());
     const starters = new Map();
@@ -1068,6 +1096,7 @@ function create(vscode, deps) {
       };
       const waited = waitedOn(readPlan(steward), manages, table[steward].names);
       const changed = stewards.changes(states, after, manages);
+      for (const id of manages) if (quick.has(id) && !changed.some((c) => c.id === id)) changed.push({ id, what: 'done' });
       let list = changed
         .filter((c) => (c.what === 'waiting' && ownerOf(c.id) === steward) || more(c.id) || untold(c.id) || waited.has(c.id)
           || (c.what === 'done' && starterOf(c.id) === steward));
