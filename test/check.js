@@ -788,11 +788,12 @@ function checkReplyCost(out, label) {
    such notice would show it beside Agent Plus's. From 2.1.331 one function shows that notice for each wait it is given,
    so each call to it counts as one notice; from 2.1.332 it puts the conversation's title in front of the text. From
    2.1.333 it also tells of a message from another session that the panel holds for review; Agent Plus has no name
-   for that wait, so Claude Code's own notice of it is kept. */
+   for that wait, so Claude Code's own notice of it is kept. From 2.1.337 the function makes one call with the View
+   button whether or not the panel's place is shown. */
 function checkWaitNotices(out, label) {
-  let shown = out.split('"info",["View"],!0)').length - 1;
+  let shown = out.split('"info",["View"],').length - 1;
   const left = out.split('(' + webview.WAITS_LEFT + '?void 0:').length - 1;
-  const shows = /async function ([\w$]+)\([\w$]+,([\w$]+),[\w$]+\)\{[\s\S]{0,600}?\.showNotification\((?:\2|[\w$]+\([\w$]+\)),"info",\["View"\],!0\)/.exec(out);
+  const shows = /async function ([\w$]+)\([\w$]+,([\w$]+),[\w$]+\)\{[\s\S]{0,700}?\.showNotification\([^;]{0,200}?"info",\["View"\],/.exec(out);
   if (shows) {
     // Counted in the panel's own code only: the script appended after the marker may use the same short name.
     const own = out.slice(0, out.indexOf(webview.MARK)), name = shows[1].replace(/\$/g, '\\$');

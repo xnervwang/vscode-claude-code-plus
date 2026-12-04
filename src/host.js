@@ -28,7 +28,7 @@ const { applyEdits, shapesOf } = require('./edits');
 const { writeAtomic } = require('./files');
 const { patchTarget } = require('./patch-target');
 
-const VERSION = 23;
+const VERSION = 24;
 const ANY_MARK = '/* CLAUDE-CODE-EXTRAS-HOST v';
 const BACKUP_SUFFIX = '.claude-code-extras-host.bak';
 const TMP_SUFFIX = '.claude-code-extras-host.tmp';
@@ -202,11 +202,18 @@ const EDITS = [
    *
    * From 2.1.336 each message is timed as it arrives, ahead of the queue, and a message for the CLI carries how long the
    * host was held up; the timer that measures it runs while messages keep coming. This extension's messages stop ahead
-   * of the timing, so the page's own traffic does not keep that timer running.
+   * of the timing, so the page's own traffic does not keep that timer running. From 2.1.337 an interrupt or a closed
+   * channel is looked at between the timing and the queue.
    */
   {
     name: 'panel messages of this extension stop before the switch',
     shapes: [
+      {
+        note: '2.1.337 and later: the message is timed, then looked at, then queued',
+        re: /async fromClient\(([\w$]+)\)\{if\(([\w$]+)\(\1\),/g,
+        to: (m, msg) => `async fromClient(${msg}){if(${msg}&&typeof ${msg}.type==="string"&&${msg}.type.startsWith("cce_"))return;`
+          + m.slice(`async fromClient(${msg}){`.length),
+      },
       {
         note: '2.1.336 and later: each message is timed before it is queued',
         re: /async fromClient\(([\w$]+)\)\{([\w$]+)\(\1\),this\.fromClientStream\.enqueue\(\1\)\}/g,
