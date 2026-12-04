@@ -180,7 +180,10 @@ const EDGE_CSS = `${USER_SELECTOR}{`
    a browser that cannot read :has() still colours the button. Claude Code's new look gives a running dot its busy
    colour from --app-working-mark, which it sets on the dot itself, so that variable is set here as well. */
 const DOT_COLOURS = `{--app-status-busy:${tabdot.GREEN};--app-working-mark:${tabdot.GREEN};--app-status-pending:${tabdot.RED};}`;
-const MAP_DOTS_CSS = `[class*="agentsPill_"]${DOT_COLOURS}[role="dialog"]:has([class*="rowMain_"])${DOT_COLOURS}`;
+/* The footer button's dot while its only work is a scheduled prompt that will be delivered (82-scheduled-tasks.js
+   __cceAgentsDot). Claude Code has no class for that state, so its dot would have no colour. */
+const ARMED_DOT_CSS = '[class*="agentsPill_"] [data-status-dot="scheduled"]{background:var(--vscode-charts-orange, #d18616);}';
+const MAP_DOTS_CSS = `[class*="agentsPill_"]${DOT_COLOURS}[role="dialog"]:has([class*="rowMain_"])${DOT_COLOURS}${ARMED_DOT_CSS}`;
 
 /** A CSS colour the user typed, or '' when it is not a plain colour - nothing else may reach the stylesheet. */
 function safeColor(value) {

@@ -717,7 +717,7 @@ async function workingNow(opts = {}) {
 }
 
 module.exports = {
-  scan, collect, readState, readLink, busyJobs, liveRecords, working, workingNow, jobsNow, workersNow, foreignNow, workerRows, jobRows, hookWork,
+  alive, sameStart, scan, collect, readState, readLink, busyJobs, liveRecords, working, workingNow, jobsNow, workersNow, foreignNow, workerRows, jobRows, hookWork,
   isWorker, settle, checkedIn, SUFFIX, TASKS_SUFFIX, LINK_FILE, MAX_SESSIONS, MAX_PER_SESSION, MAX_ENTRIES, PERSIST_EVERY, SNAPSHOT_FILE, SHARE_MS,
   MAX_WORKER_ROWS,
 };

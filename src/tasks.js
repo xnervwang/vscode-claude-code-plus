@@ -19,6 +19,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { alive, sameStart } = require('./background');
 
 /** More than any real session has. The cap exists so a stylesheet cannot grow without bound. */
 const MAX_TASKS = 20;
@@ -40,6 +41,39 @@ function readFile(file) {
 const num = (v) => (typeof v === 'number' && isFinite(v) ? v : null);
 const str = (v) => (typeof v === 'string' ? v : '');
 
+/* Claude Code's lifetime of a recurring prompt when the task does not carry its own maxAgeMs (recurringMaxAgeMs). */
+const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+
+/* The scheduler lock beside a task file: the session process that delivers the project's prompts whose own process
+   has ended. */
+function readLock(file) {
+  try {
+    const d = JSON.parse(fs.readFileSync(path.join(path.dirname(file), 'scheduled_tasks.lock'), 'utf8'));
+    return d && Number.isInteger(d.pid) ? d : null;
+  } catch (_) { return null; }
+}
+
+/* Whether `pid` is still the process a record names: Claude Code writes the start time from /proc as procStart, so a
+   pid given to a new process does not count. */
+const runs = (pid, start, sys) => Number.isInteger(pid) && pid > 0 && sys.isAlive(pid)
+  && sys.sameStart({ pid, procStart: start }, sys.proc);
+
+/*
+ * Whether a prompt will still be delivered when it comes due, as Claude Code decides who delivers it: the process that
+ * created it while that process runs, and otherwise the session holding the project's scheduler lock. A recurring
+ * prompt past its lifetime is not counted, nor one whose creator has ended with no live holder of the lock. A
+ * conversation that is busy when a prompt comes due delivers it late, so that one still counts.
+ */
+function armedOf(t, lock, now, sys) {
+  const created = num(t.createdAt), maxAge = num(t.maxAgeMs) === null ? MAX_AGE_MS : t.maxAgeMs;
+  if (t.recurring !== false && t.permanent !== true && maxAge > 0 && created !== null && now - created >= maxAge) {
+    return { armed: false, why: 'expired' };
+  }
+  if (runs(t.createdByPid, t.createdByProcStart, sys)) return { armed: true, why: '' };
+  if (lock && runs(lock.pid, lock.procStart, sys)) return { armed: true, why: '' };
+  return { armed: false, why: 'ended' };
+}
+
 /**
  * Every task found under the given directories, trimmed to the fields the panel shows.
  *
@@ -53,17 +87,21 @@ const str = (v) => (typeof v === 'string' ? v : '');
  * early stop at the cap into reading every directory on every pass, which is real file work on a path that runs on a
  * timer.
  */
-function readTasks(dirs) {
+function readTasks(dirs, { now = Date.now(), isAlive = alive, proc = '/proc' } = {}) {
   const out = [];
   const seen = new Set();
+  const sys = { isAlive, sameStart, proc };
   for (const dir of (dirs || []).slice().sort()) {
     if (!dir) continue;
     for (const file of candidates(dir)) {
-      for (const t of readFile(file)) {
+      const tasks = readFile(file);
+      const lock = tasks.length ? readLock(file) : null;
+      for (const t of tasks) {
         const key = str(t.id) + '\u0000' + str(t.createdBySessionId);
         if (seen.has(key)) continue;
         seen.add(key);
         out.push({
+          ...armedOf(t, lock, now, sys),
           id: str(t.id),
           cron: str(t.cron),
           recurring: t.recurring !== false,
@@ -102,4 +140,4 @@ function taskDirs(records, { isDir = isDirectory, max = MAX_DIRS } = {}) {
   return [...seen].sort().filter((d) => isDir(d)).slice(0, max);
 }
 
-module.exports = { readTasks, taskDirs, MAX_TASKS, MAX_PROMPT, MAX_DIRS };
+module.exports = { readTasks, taskDirs, MAX_TASKS, MAX_PROMPT, MAX_DIRS, MAX_AGE_MS };

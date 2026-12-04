@@ -189,6 +189,9 @@
     '[data-cce-map-dot="waiting"]{background:var(--app-status-pending)}',
     '[data-cce-map-dot="idle"]{background:var(--app-secondary-foreground);opacity:.4}',
     '[data-cce-map-dot="failed"]{background:var(--app-error-foreground)}',
+    /* A scheduled prompt that will be delivered when it comes due: waiting on the clock, in the orange the plan bar uses
+       for a row waiting on something (04-plan-bar.js). */
+    '[data-cce-map-dot="scheduled"]{background:var(--vscode-charts-orange, #d18616)}',
     '.cce-map-item{max-width:100%}',
     '.cce-map-body{box-sizing:border-box;width:300px;max-width:100%;margin:6px 0 2px;padding-left:14px}',
     // A card with buttons below it, laid out like the Stop and Remove of Codex Plus's map.
@@ -294,11 +297,18 @@
   };
   var DIM = 'var(--app-secondary-foreground, var(--vscode-descriptionForeground, #9aa))';
 
+  /* Why a prompt the extension host found will not be delivered (src/tasks.js armedOf). */
+  var NOT_ARMED = {
+    expired: 'Not delivered any more: it is past its lifetime',
+    ended: 'Not delivered any more: the process that set it has ended, and no session of its project holds the scheduler lock',
+  };
   var scheduleRow = function(h, t){
     var prompt = String(t.prompt || '');
     var fired = typeof t.lastFiredAt === 'number' && isFinite(t.lastFiredAt) ? 'last fired ' + agoText(t.lastFiredAt) : 'never fired';
-    return mapCard(h, { kind: 'schedule', dot: 'idle', title: firstLineOf(prompt) || '(the prompt was not recorded)',
-      meta: cronText(t.cron) + ' · ' + fired, note: [String(t.cron || '').trim(), t.id || ''].filter(Boolean).join(' · '),
+    var note = [String(t.cron || '').trim(), t.id || ''].filter(Boolean).join(' · ');
+    if (!t.armed) note = (NOT_ARMED[t.why] || NOT_ARMED.ended) + '\n' + note;
+    return mapCard(h, { kind: 'schedule', dot: t.armed ? 'scheduled' : 'idle', title: firstLineOf(prompt) || '(the prompt was not recorded)',
+      meta: cronText(t.cron) + ' · ' + fired, note: note,
       body: [h('pre', { style: BODY_PRE, children: [prompt || '(the prompt was not recorded)'] })] });
   };
   var IDLE_NOTE = 'The interval is a floor on the wait, not a timetable: the prompt is delivered at the first idle '
@@ -568,7 +578,7 @@
   };
 
   // The footer asks for these on every one of its renders, so the answer is held briefly rather than recomputed each time.
-  var bgCountsAt = 0, bgCounts = { detached: 0, timers: 0, bg: 0, live: 0, waiting: 0, tasks: 0, workers: 0, counted: 0, helpers: 0 };
+  var bgCountsAt = 0, bgCounts = { detached: 0, timers: 0, armed: 0, bg: 0, live: 0, waiting: 0, tasks: 0, workers: 0, counted: 0, helpers: 0 };
   /* The commands running in the background - a build, a test run, a `sleep` used as a timer. The official agent map
      already lists them under its own heading, but its button appears only once the conversation has started an agent,
      so a conversation whose only background work is a command had no way to the list short of typing /tasks. The
@@ -581,6 +591,11 @@
   var runningHelpers = function(){
     var s = sigValue('backgroundTaskIds');
     return s && typeof s.size === 'number' ? s.size : 0;
+  };
+  var armedIn = function(list){
+    var n = 0;
+    for (var i = 0; i < list.length; i++) if (list[i].armed) n++;
+    return n;
   };
   var ourCounts = function(){
     mapRenders();
@@ -599,8 +614,9 @@
        a task or as the turn itself; the label names it only once that call is over. */
     var ws = myWorkers(), counted = 0;
     for (var k = 0; k < ws.length; k++) if (!ws[k].inside) counted++;
-    bgCounts = { detached: myDetached().length, timers: mySchedules().length, bg: bgs.length, live: live, waiting: waiting,
-      tasks: tasks, workers: ws.length, counted: counted, helpers: helpers };
+    var sched = mySchedules();
+    bgCounts = { detached: myDetached().length, timers: sched.length, armed: armedIn(sched), bg: bgs.length, live: live,
+      waiting: waiting, tasks: tasks, workers: ws.length, counted: counted, helpers: helpers };
     return bgCounts;
   };
   /* Background work of this conversation running now. A scheduled prompt runs nothing until it comes due, and a
@@ -666,19 +682,22 @@
   };
 
   /* The button's dot: Claude Code's, which follows its agents alone, turned green while any other background work of
-     this conversation runs, so the dot agrees with what the label counts. Waiting for an answer keeps its own colour. */
+     this conversation runs, so the dot agrees with what the label counts. Waiting for an answer keeps its own colour.
+     With nothing running, a scheduled prompt that will be delivered turns a grey dot orange, the colour of its card. */
   window.__cceAgentsDot = function(official){
     try {
       if (official === 'waiting' || official === 'running') return official;
-      return workRuns() ? 'running' : official;
+      if (workRuns()) return 'running';
+      return (!official || official === 'idle') && ourCounts().armed > 0 ? 'scheduled' : official;
     } catch (e) { return official; }
   };
   var WORK_RUNS_TITLE = 'Background work is running · Click to open the agent map';
+  var ARMED_TITLE = 'A scheduled prompt will be delivered when it comes due · Click to open the agent map';
   /* `count` is as for runningAgents and `words` as for __cceAgentsLabel. When the label sums some kinds of work as "N
      more", the hover lists every kind first. */
   window.__cceAgentsTitle = function(text, dot, was, count, words){
     try {
-      var said = dot === 'running' && was !== 'running' ? WORK_RUNS_TITLE : text;
+      var said = dot === 'scheduled' ? ARMED_TITLE : dot === 'running' && was !== 'running' ? WORK_RUNS_TITLE : text;
       var lead = leads(count, words), parts = ourParts(count, words, was);
       if (!shortened(parts, lead)) return said;
       var texts = [];

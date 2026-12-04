@@ -2919,12 +2919,27 @@ if (section('workers in the agent map, and the dots that follow background work'
 
   /* What the footer of the conversation in the screenshot had: one command put in the background and nothing else. */
   const empty = webview.liveCss({ enabled: true });
-  const timer = webview.liveCss({ enabled: true, tasks: [{ id: 'cafe1234', cron: '*/5 * * * *', recurring: true, session: SID, project: '/p', prompt: 'check' }] });
+  const timerOf = (armed) => webview.liveCss({ enabled: true,
+    tasks: [{ id: 'cafe1234', cron: '*/5 * * * *', recurring: true, session: SID, project: '/p', prompt: 'check', armed, why: armed ? '' : 'ended' }] });
+  const timer = timerOf(false);
   const one = make({ sheet: empty, tasks: 1 }), helping = make({ sheet: empty, helpers: 1 }), timed = make({ sheet: timer }), nothing = make({ sheet: empty });
   same([one.__cceAgentsLabel('0 agents', 0), one.__cceAgentsDot('idle'), helping.__cceAgentsDot('idle'),
     timed.__cceAgentsLabel('0 agents', 0), timed.__cceAgentsDot('idle'), nothing.__cceAgentsDot('idle'), nothing.__cceAgentsDot('failed')],
   ['1 task', 'running', 'running', '1 timer', 'idle', 'idle', 'failed'],
-  'a command or a helper in the background turns the dot green; a scheduled prompt, which runs nothing until it is due, does not');
+  'a command or a helper in the background turns the dot green; a scheduled prompt that will not be delivered does not');
+  /* A scheduled prompt that will be delivered is waiting on the clock: orange while nothing runs, behind green for work
+     running and Claude Code's colour for an agent waiting for permission. */
+  {
+    const armed = make({ sheet: timerOf(true) }), armedBusy = make({ sheet: timerOf(true), tasks: 1 });
+    same([armed.__cceAgentsLabel('0 agents', 0), armed.__cceAgentsDot('idle'), armed.__cceAgentsDot(undefined), armed.__cceAgentsDot('waiting'),
+      armed.__cceAgentsDot('running'), armed.__cceAgentsDot('failed'), armedBusy.__cceAgentsDot('idle'),
+      armed.__cceAgentsTitle('None is working · Click to open the agent map', 'scheduled', 'idle', 0),
+      armedBusy.__cceAgentsTitle('Click to open the agent map', 'running', 'idle', 0)],
+    ['1 timer', 'scheduled', 'scheduled', 'waiting', 'running', 'failed', 'running',
+      'A scheduled prompt will be delivered when it comes due · Click to open the agent map',
+      'Background work is running · Click to open the agent map'],
+    'a scheduled prompt that will be delivered turns the button\'s dot orange while nothing runs, and says so on hover; work running keeps it green and waiting for permission keeps its own colour');
+  }
   same([one.__cceAgentsLabel('1 task', 2, { label: '1 task', tooltip: 'A background task is running · Click to open the agent map' }),
     one.__cceAgentsLabel('1 task', 0, { label: '1 task' }), one.__cceAgentsLabel('2 agents', 2, { label: '2 agents' })],
   ['1 task', '1 task', '2 agents · 1 task'],
@@ -3013,7 +3028,8 @@ if (section('the agent map: headings, sections and cards')) {
   const prop = (css, name) => (css.match(new RegExp(`${name}:"([A-Za-z0-9+/=]+)"`)) || [])[1] || '';
   const sheet = webview.liveCss({ enabled: true, detached: jobs,
     tasks: [{ id: 'cafe1234', cron: '*/20 * * * *', recurring: true, session: SID, project: '/p', prompt: 'Check the build.\nThen report.',
-      lastFiredAt: Date.now() - 7 * 60000 }, { id: 'cafe5678', cron: '30 9 * * *', recurring: true, session: SID, project: '/p', prompt: '' }],
+      lastFiredAt: Date.now() - 7 * 60000, armed: true, why: '' },
+    { id: 'cafe5678', cron: '30 9 * * *', recurring: true, session: SID, project: '/p', prompt: '', armed: false, why: 'ended' }],
     workers: [{ session: SID, id: 'abcdef01-0000-4000-8000-000000000041', pid: 7001, name: 'notes-worker', status: 'shell', startedAt: Date.now() - 3 * 60000 }],
     background: [{ session: SID, id: '1a2b3c4d', name: 'nightly', state: 'working', startedAt: Date.now() - 60000, tokens: 12000, detail: 'reading' },
       { session: SID, id: '5e6f7a8b', name: 'weekly', state: 'done', endedAt: Date.now() - 120000, result: 'all done' },
@@ -3088,9 +3104,12 @@ if (section('the agent map: headings, sections and cards')) {
   ['running', 'perl -e \u2026 cache-relay:demo:', true, true],
   'a detached command\'s card: a green dot, the host\'s title, its pid, start and running time, and the whole command line on hover');
   const sched = cards.filter((c) => c.props['data-cce-map-card'] === 'schedule').map((c) => form[cards.indexOf(c)]);
-  same(sched.map((f) => [f.dot, f.title, f.meta]), [['idle', 'Check the build.', 'every 20 min · last fired 7 min ago'],
-    ['idle', '(the prompt was not recorded)', 'daily at 9:30 · never fired']],
-  'a scheduled prompt\'s card: a grey dot, the first line of the prompt, when it fires and when it last did');
+  const schedHovers = cards.filter((c) => c.props['data-cce-map-card'] === 'schedule').map((c) => String(c.props['aria-label'] || '').split('\n')[0]);
+  same([sched.map((f) => [f.dot, f.title, f.meta]), schedHovers],
+    [[['scheduled', 'Check the build.', 'every 20 min · last fired 7 min ago'], ['idle', '(the prompt was not recorded)', 'daily at 9:30 · never fired']],
+      ['*/20 * * * * · cafe1234',
+        'Not delivered any more: the process that set it has ended, and no session of its project holds the scheduler lock']],
+  'a scheduled prompt\'s card: an orange dot while it will be delivered and a grey one, with the reason on hover, once it will not; the first line of the prompt, when it fires and when it last did');
   same([at('worker').dot, at('worker').title, new RegExp(`^pid 7001 · ${started('3 min')}$`).test(at('worker').meta),
     /claude -p session abcdef01-0000-4000-8000-000000000041 · running a command/.test(hover('worker') || '')],
   ['running', 'notes-worker', true, true], 'a worker\'s card: its name, pid, start and running time, with its session id and state on hover');
@@ -3815,6 +3834,49 @@ if (section('abandoned work plans')) {
     else bad(`${what}: got ${JSON.stringify(r)} leaving ${JSON.stringify(left(t.dir))}`);
     fs.rmSync(t.root, { recursive: true, force: true });
   }
+}
+
+/* Whether a scheduled prompt will still be delivered, which src/tasks.js works out from the task file, its scheduler
+   lock and the process table, as Claude Code decides who delivers it. */
+if (section('scheduled prompts that will still be delivered')) {
+  const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
+  const tasks = require('../src/tasks');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-armed-'));
+  const proc = path.join(root, 'proc');
+  const running = new Map([[101, '5000'], [102, '6000'], [103, '7000']]);
+  for (const [pid, start] of running) {
+    fs.mkdirSync(path.join(proc, String(pid)), { recursive: true });
+    const rest = ['S'].concat(Array.from({ length: 18 }, () => '0'), [start], ['0', '0']);
+    fs.writeFileSync(path.join(proc, String(pid), 'stat'), `${pid} (claude) ${rest.join(' ')}\n`);
+  }
+  const isAlive = (pid) => running.has(pid);
+  const now = Date.parse('2026-12-04T03:00:00Z'), DAY = 24 * 60 * 60 * 1000;
+  const dir = (name, list, lock) => {
+    const d = path.join(root, name);
+    fs.mkdirSync(path.join(d, '.claude'), { recursive: true });
+    fs.writeFileSync(path.join(d, '.claude', 'scheduled_tasks.json'), JSON.stringify({ tasks: list }));
+    if (lock) fs.writeFileSync(path.join(d, '.claude', 'scheduled_tasks.lock'), JSON.stringify(lock));
+    return d;
+  };
+  const task = (id, more) => Object.assign({ id, cron: '*/5 * * * *', recurring: true, createdAt: now - DAY, createdBySessionId: 's-' + id }, more);
+  const own = dir('own', [
+    task('alive', { createdByPid: 101, createdByProcStart: '5000' }),
+    task('reused', { createdByPid: 102, createdByProcStart: '9999' }),
+    task('gone', { createdByPid: 104, createdByProcStart: '1' }),
+    task('old', { createdByPid: 101, createdByProcStart: '5000', createdAt: now - tasks.MAX_AGE_MS }),
+    task('short', { createdByPid: 101, createdByProcStart: '5000', createdAt: now - 2 * DAY, maxAgeMs: DAY }),
+    task('ageless', { createdByPid: 101, createdByProcStart: '5000', createdAt: now - 90 * DAY, maxAgeMs: 0 }),
+    task('permanent', { createdByPid: 101, createdByProcStart: '5000', createdAt: now - 90 * DAY, permanent: true }),
+    task('once', { createdByPid: 101, createdByProcStart: '5000', createdAt: now - 90 * DAY, recurring: false }),
+  ]);
+  const held = dir('held', [task('adopted', { createdByPid: 104 }), task('nopid')], { sessionId: 's-x', pid: 103, procStart: '7000', acquiredAt: now });
+  const stale = dir('stale', [task('orphan', { createdByPid: 104 })], { sessionId: 's-y', pid: 102, procStart: '1234', acquiredAt: now });
+  const got = tasks.readTasks([own, held, stale], { now, isAlive, proc }).map((t) => t.id + ' ' + (t.armed ? 'armed' : t.why)).sort();
+  same(got, ['adopted armed', 'ageless armed', 'alive armed', 'gone ended', 'nopid armed', 'old expired', 'once armed', 'orphan ended',
+    'permanent armed', 'reused ended', 'short expired'],
+  'a prompt will be delivered while the process that set it runs, or else while a live process holds its project\'s scheduler lock; '
+    + 'not once that process has ended or its pid belongs to another process with no live holder of the lock, nor once a recurring prompt is past its lifetime (30 days unless it says otherwise, none at 0, none when permanent)');
+  fs.rmSync(root, { recursive: true, force: true });
 }
 
 /* ── 9. one live stylesheet, several windows ──
