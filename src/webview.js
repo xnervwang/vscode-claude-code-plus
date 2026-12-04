@@ -138,6 +138,11 @@ const USER_SELECTOR = '[class*="userMessage_"]';
  * and actions button on a message marked data-starts="right", and display:none on every other. So on a message of the
  * user's the stamp's rule wins with !important and undoes the float; the panel keeps the line's end clear with the
  * span's max-width all the same.
+ *
+ * From 2.1.336 the new look puts a helper's "Open transcript" link at the top left of its line under the call when the
+ * column is wide, over the room it keeps at the start of the line's text. The stamp of that line is on a line of its
+ * own above the text, and the link then covered it; on a line with a stamp the link's placement variables are unset,
+ * so it goes back to the top right, the panel's placement in a narrow column and before 2.1.336.
  */
 const STAMP_CSS = `[${ATTR}]::before{content:attr(${ATTR});display:inline-block;margin-inline-end:.7em;`
   + 'unicode-bidi:isolate;vertical-align:baseline;font-family:var(--vscode-editor-font-family,monospace);'
@@ -145,7 +150,8 @@ const STAMP_CSS = `[${ATTR}]::before{content:attr(${ATTR});display:inline-block;
   + 'overflow-wrap:anywhere;}'
   + `body.vscode-high-contrast [${ATTR}]::before,body.vscode-high-contrast-light [${ATTR}]::before{opacity:1;}`
   + `${USER_SELECTOR} [${ATTR}]::before{content:attr(${ATTR}) !important;display:inline-block !important;float:none !important;`
-  + 'min-width:0 !important;height:auto !important;margin-inline-start:0 !important;margin-inline-end:.7em !important;}';
+  + 'min-width:0 !important;height:auto !important;margin-inline-start:0 !important;margin-inline-end:.7em !important;}'
+  + `body [data-testid="background-agent-line"][data-link][${ATTR}]{--link-side:initial;--link-gap:initial;--link-place:initial;}`;
 
 /*
  * A bar down the left edge of what you said - carried by the injected script rather than by the live stylesheet.
@@ -425,6 +431,15 @@ const FOLD_PX = '(typeof window.__cceFoldPx==="function"?window.__cceFoldPx():60
 /* Whether that height is the page's own (05-page-setup.js); in Claude Code's new look the decision whether to fold
    then goes by it too. */
 const FOLD_OWN = '(typeof window.__cceFoldOwn==="function"&&window.__cceFoldOwn()===!0)';
+/* The start of the agent button's component with its dot, label and hover text given to the page (the edit "agent
+   button label and dot"); `first` is a declaration the build makes ahead of the label, kept as it is. */
+const agentsButton = (fn, count, dot, onOpen, rest, first, label, made, title, said, next) => {
+  const words = (/(?:^|,)words:([\w$]+)/.exec(rest) || [])[1] || 'void 0';
+  return `function ${fn}({count:${count},dot:${dot},onOpen:${onOpen}${rest}}){let cceDotWas=${dot};`
+    + `${dot}=(typeof window.__cceAgentsDot==="function"?window.__cceAgentsDot(${dot}):${dot});`
+    + `let ${first}${label}=(typeof window.__cceAgentsLabel==="function"?window.__cceAgentsLabel((${made}),${count},${words},cceDotWas):(${made})),`
+    + `${title}=(typeof window.__cceAgentsTitle==="function"?window.__cceAgentsTitle((${said}),${dot},cceDotWas,${count},${words}):(${said}))${next}`;
+};
 const EDITS = [
   {
     /* A rename typed in the session list's box is shown at once, before the title is stored, and the stored one
@@ -705,16 +720,27 @@ const EDITS = [
        label and the hover text are each one expression, which depends on `words` and on Claude Code's new look; the
        whole expression is what the page amends. In the new look `words` are a label of Claude Code's own counting the
        commands in the background, so the page gets them too, and does not count those commands again; and while no
-       agent runs, `count` is every agent of the map, so the page also gets the button's dot as Claude Code drew it. */
+       agent runs, `count` is every agent of the map, so the page also gets the button's dot as Claude Code drew it.
+       From 2.1.336 a declaration of whether the new look shows the button idle comes first, and the label and the hover
+       text follow it; the hover text can hold a comma in a template, so it ends where the count of agents that failed
+       earlier begins. It is worked out from the dot the page gave, so the button the page marks as running is not
+       labelled idle. The older shape does not take a first declaration of that kind, so that the label is never read
+       from it. */
     name: 'agent button label and dot',
-    re: /function ([\w$]+)\(\{count:([\w$]+),dot:([\w$]+),onOpen:([\w$]+)((?:,[\w$]+:[\w$]+(?:=[\w$.!"]+)?)*)\}\)\{let ([\w$]+)=([^,;]+),([\w$]+)=([^,;]+)([,;])/g,
-    to: (m, fn, count, dot, onOpen, rest, label, made, title, said, next) => {
-      const words = (/(?:^|,)words:([\w$]+)/.exec(rest) || [])[1] || 'void 0';
-      return `function ${fn}({count:${count},dot:${dot},onOpen:${onOpen}${rest}}){let cceDotWas=${dot};`
-        + `${dot}=(typeof window.__cceAgentsDot==="function"?window.__cceAgentsDot(${dot}):${dot});`
-        + `let ${label}=(typeof window.__cceAgentsLabel==="function"?window.__cceAgentsLabel((${made}),${count},${words},cceDotWas):(${made})),`
-        + `${title}=(typeof window.__cceAgentsTitle==="function"?window.__cceAgentsTitle((${said}),${dot},cceDotWas,${count},${words}):(${said}))${next}`;
-    },
+    shapes: [
+      {
+        note: '2.1.336 and later: whether the new look shows the button idle is declared first',
+        re: /function ([\w$]+)\(\{count:([\w$]+),dot:([\w$]+),onOpen:([\w$]+)((?:,[\w$]+:[\w$]+(?:=[\w$.!"]+)?)*)\}\)\{let ([\w$]+=[\w$]+\(\)&&\3==="idle"),([\w$]+)=([^,;]+),([\w$]+)=([^;]+?)(,[\w$]+=[\w$]+>0\?)/g,
+        to: (m, fn, count, dot, onOpen, rest, idle, label, made, title, said, next) =>
+          agentsButton(fn, count, dot, onOpen, rest, idle + ',', label, made, title, said, next),
+      },
+      {
+        note: 'through 2.1.335: the label is declared first',
+        re: /function ([\w$]+)\(\{count:([\w$]+),dot:([\w$]+),onOpen:([\w$]+)((?:,[\w$]+:[\w$]+(?:=[\w$.!"]+)?)*)\}\)\{let ([\w$]+)=(?![\w$]+\(\)&&\3==="idle")([^,;]+),([\w$]+)=([^,;]+)([,;])/g,
+        to: (m, fn, count, dot, onOpen, rest, label, made, title, said, next) =>
+          agentsButton(fn, count, dot, onOpen, rest, '', label, made, title, said, next),
+      },
+    ],
   },
   {
     /* The conversation's own row in the agent map has a green dot only while a turn runs. The page draws it as the

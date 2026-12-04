@@ -211,16 +211,16 @@
   };
 
   /* Claude Code's two headings, recognized by their text. A heading with any other text is left as Claude Code draws
-     it. */
+     it. From 2.1.336 the new look leaves out the second half, which tells to click a row; the hover then says nothing. */
   var CC_HEADS = [
-    { re: /^(\d+) agents? · (click an agent for details)$/, label: 'Subagents' },
-    { re: /^(\d+) background tasks? · (click a task for details)$/, label: 'Background tasks' },
+    { re: /^(\d+) agents?(?: · (click an agent for details))?$/, label: 'Subagents' },
+    { re: /^(\d+) background tasks?(?: · (click a task for details))?$/, label: 'Background tasks' },
   ];
   var ccHead = function(text){
     var t = String(text || '').replace(/\s+/g, ' ').trim();
     for (var i = 0; i < CC_HEADS.length; i++) {
       var m = CC_HEADS[i].re.exec(t);
-      if (m) return { label: CC_HEADS[i].label, count: m[1], hint: m[2].charAt(0).toUpperCase() + m[2].slice(1) + '.' };
+      if (m) return { label: CC_HEADS[i].label, count: m[1], hint: m[2] ? m[2].charAt(0).toUpperCase() + m[2].slice(1) + '.' : '' };
     }
     return null;
   };
@@ -240,7 +240,7 @@
         }
         setAttr(el, 'data-cce-map-cc', got.label);
         setAttr(el, 'data-cce-map-count', got.count);
-        if (typeof setLabel === 'function') setLabel(el, got.hint);
+        if (got.hint && typeof setLabel === 'function') setLabel(el, got.hint);
       }
     } catch (e) {}
   };

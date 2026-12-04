@@ -2562,6 +2562,12 @@ if (section('background sessions')) {
     if (dflt.includes(HIDE) && !noTimes.includes(HIDE) && !allOff.includes(HIDE)) {
       ok('Claude Code\'s own message times are hidden while ours are on, and come back when ours or the whole extension is off');
     } else bad(`the rule hiding Claude Code's times: on ${dflt.includes(HIDE)}, times off ${noTimes.includes(HIDE)}, all off ${allOff.includes(HIDE)}`);
+    /* From 2.1.336 the new look puts a helper's transcript link at the top left of its line in a wide column, where the
+       stamp of that line is drawn. */
+    const LINK = 'body [data-testid="background-agent-line"][data-link][data-cce-ts]{--link-side:initial;--link-gap:initial;--link-place:initial;}';
+    if (dflt.includes(LINK) && !allOff.includes(LINK)) {
+      ok('on a helper\'s line under its call that carries a stamp, the transcript link keeps its place at the top right, clear of the stamp');
+    } else bad('the rule that keeps a helper\'s transcript link clear of the stamp is not in the live stylesheet as expected');
   }
   const css = webview.liveCss({ enabled: true, background: list });
   const off = webview.liveCss({ enabled: true, background: list, off: ['backgroundSessions'] });
@@ -3013,6 +3019,23 @@ if (section('workers in the agent map, and the dots that follow background work'
   { dot: 'idle', title: 'T', label: '1 task' }, { dot: 'idle', title: 'says idle', label: '2 agents' },
   JSON.stringify(['3 agents', 3, null, 'idle'])],
   'from 2.1.333 the page is given the new look\'s words and the dot Claude Code drew, with Claude Code\'s own finished label and hover; without the page they are Claude Code\'s');
+  /* From 2.1.336 whether the new look shows the button idle is declared first, and the hover text holds a comma inside
+     a template. */
+  const src336 = 'function szn({count:e,dot:t,onOpen:n,failed:o=0,failedEarlier:r=0,words:a}){let i=w()&&t==="idle",s=a?a.label:i?"Agents":OAe(e),'
+    + 'l=a?a.tooltip:i?`${e>1?`${OAe(e)}, none working`:"No agents are working"} · ${azn(t)}`:azn(t),c=r>0?`${r} failed earlier · ${l}`:l;'
+    + 'return{dot:t,title:c,label:s,idle:i}}';
+  const button336 = applyEdits(src336, pick('agent button label and dot'));
+  const older = pick('agent button label and dot').map((e) => ({ name: e.name, ...(e.shapes || [e])[(e.shapes || [e]).length - 1] }));
+  const run336 = (call, win) => vm.runInNewContext(`${button336.out};${call}`, { window: win, w: () => true, OAe: (n) => `${n} agents`, azn: (d) => `says ${d}` });
+  same([button336.error || null, applyEdits(src336, older).error ? 'refused' : 'taken',
+    button336.out && run336('szn({count:2,dot:"idle",onOpen:null})', record),
+    button336.out && run336('szn({count:2,dot:"idle",onOpen:null,failedEarlier:1})', {}),
+    button336.out && run336('szn({count:1,dot:"running",onOpen:null})', {})],
+  [null, 'refused', { dot: 'running', title: JSON.stringify(['says running', 'running', 'idle', 2, null]),
+    label: JSON.stringify(['2 agents', 2, null, 'idle']), idle: false },
+  { dot: 'idle', title: '1 failed earlier · 2 agents, none working · says idle', label: 'Agents', idle: true },
+  { dot: 'running', title: 'says running', label: '1 agents', idle: false }],
+  'from 2.1.336 the page is given the label and the hover text that follow the idle test, which is made from the dot the page gave; without the page they are Claude Code\'s, and the older shape does not take the idle test for the label');
 }
 
 /* The agent map's look, the page side: a heading over the conversation's own row, a section per kind of work with a
@@ -3066,7 +3089,8 @@ if (section('the agent map: headings, sections and cards')) {
   const heads = [node('2 agents · click an agent for details'), node('1 background task · click a task for details'),
     node('0 agents · click an agent for details'), node('Two helpers are running'),
     node('Helpers: 3', { 'data-cce-map-cc': 'Subagents', 'data-cce-map-count': '3' }),
-    node('Agents and tasks show here while they run.'), node('Two helpers are running', { 'data-cce-map-empty': '1' })];
+    node('Agents and tasks show here while they run.'), node('Two helpers are running', { 'data-cce-map-empty': '1' }),
+    node('1 agent'), node('3 background tasks')];
   const styles = [];
   /* The page reads Claude Code's headings in a microtask after the render; here that task is run by hand. */
   const queued = [];
@@ -3154,11 +3178,11 @@ if (section('the agent map: headings, sections and cards')) {
     while (queued.length) queued.shift()();
     same(heads.map((e) => [e.attrs['data-cce-map-cc'] || null, e.attrs['data-cce-map-count'] || null, e.attrs['aria-label'] || null]),
       [['Subagents', '2', 'Click an agent for details.'], ['Background tasks', '1', 'Click a task for details.'], ['Subagents', '0', 'Click an agent for details.'],
-        [null, null, null], [null, null, null], [null, null, null], [null, null, null]],
-      'Claude Code\'s headings get a label and a count from their own words, the hint as hover text; worded otherwise they are left as they are');
+        [null, null, null], [null, null, null], [null, null, null], [null, null, null], ['Subagents', '1', null], ['Background tasks', '3', null]],
+      'Claude Code\'s headings get a label and a count from their own words, the hint as hover text, and without the hint as the new look draws them from 2.1.336; worded otherwise they are left as they are');
     const css = styles.map((e) => e.textContent || '').join('\n');
     same([heads.map((e) => e.attrs['data-cce-map-empty'] || null), /\[data-cce-map-empty\]\{display:none !important\}/.test(css)],
-      [[null, null, null, null, null, '1', null], true],
+      [[null, null, null, null, null, '1', null, null, null], true],
       'the new look\'s sentence for a map with no agents and no tasks is marked and hidden, as the old look\'s "0 agents" is, and a mark is taken off once the text changes');
     same([putOnce, /\[data-cce-map-cc\]\[data-cce-map-count="0"\][^{]*\{display:none/.test(css), /display:contents/.test(css),
       /:has\(>\[class\*="tree_"\]>\[class\*="node_"\]>\[class\*="rowMain_"\]\)/.test(css), /\.cce-map-head[^{]*\{[^}]*border-top:1px solid/.test(css)],
