@@ -12,8 +12,7 @@
  *                         "was": "<supervisor key>" or "", "pending": { "to", "at", "by" }, "tell": { "kind", "from", "text", "at" },
  *                         "intro": <one of INTROS>, "handed": true } }
  *
- * A supervisor is named by its key (src/steward-keys.js), as the conversations are: a Claude Code session id, or
- * `<source id>:<session id>` for another agent's conversation.
+ * Supervisors are named by their keys too (src/steward-keys.js).
  *
  * "term" goes up by one at every change of lead. A request carries the term it was written under, and a window refuses
  * it when the term has moved on since (src/relay.js), even if the same supervisor leads again. "pending" is a hand-over

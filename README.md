@@ -34,7 +34,7 @@ In the VS Code panel, Agent Plus's Conversations tab lists running Claude Code c
 
 | Feature | What it does |
 | --- | --- |
-| [Timestamps](docs/features.md#in-a-conversation) | Every message and reply block shows its transcript time, and tool calls show `start→result`. Claude Code's own message times are hidden while transcript times are on. |
+| [Timestamps](docs/features.md#in-a-conversation) | Transcript times appear on your messages, reply blocks, messages a supervisor sends for you, and messages from other conversations through Agent Plus. Tool calls show `start→result`. Messages from other conversations sent with Claude Code's SendMessage tool have no time. Claude Code's own message times are hidden while transcript times are on. |
 | [Your time zone for Claude](docs/features.md#in-a-conversation) | If Claude runs on a machine in another time zone, as with Remote SSH, the extension tells Claude to use your time zone for times in its replies. |
 | [Images in replies](docs/features.md#in-a-conversation) | Replies show `data:` images inline, along with images Claude gives by absolute path or `file://` address; an image at a web address stays a link. Click a scaled-down image to enlarge it as far as the panel allows. |
 | [Links to other conversations](docs/features.md#in-a-conversation) | A reply links the name or session ID of any other conversation Agent Plus lists, including a Codex conversation. Hover to see its agent and when it was last active, or click to open it in the VS Code window that shows it. |

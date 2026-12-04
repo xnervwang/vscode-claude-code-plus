@@ -26,7 +26,7 @@ const CLAUDE = 'claude-code';
    src/host/agentplus-source.js); Agent Plus's docs/protocol.md, "Conversation keys and the supervisors' table", has the
    same pattern. */
 const KEY = /^([a-z0-9][a-z0-9-]{0,63}):([A-Za-z0-9][A-Za-z0-9_-]{0,199})$/;
-/* The source ids Codex Plus and OpenCode Agent Plus register with (`id` of their source). */
+/* Source ids of Codex Plus and OpenCode Agent Plus, as each registers its source with Agent Plus. */
 const OTHER_SOURCES = ['opencode-plus', 'codex'];
 /* Source names for a conversation that Agent Plus lists without a label. */
 const LABELS = { 'opencode-plus': 'OpenCode Agent Plus', codex: 'Codex' };
@@ -65,9 +65,9 @@ function planFileOk(key, file) {
 
 const labelOf = (key) => { const p = parse(key); return p ? LABELS[p.sourceId] || p.sourceId : ''; };
 
-/* The name a file kept for conversation `key` has: its session id for a Claude Code conversation, `<source id>__<session
-   id>` for another agent's; '' for a key that is not well formed. hooks/steward_table.py file_name, copied from Agent
-   Plus, names them the same way. */
+/* File name for what is kept about conversation `key`: its session id for a Claude Code conversation, `<source
+   id>__<session id>` for another agent's, '' for a key that is not well formed. hooks/steward_table.py file_name,
+   copied from Agent Plus, names them the same way. */
 function fileNameOf(key) {
   const k = managedId(key);
   if (!k || isClaude(k)) return k;

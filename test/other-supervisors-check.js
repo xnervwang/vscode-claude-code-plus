@@ -3,10 +3,8 @@
 // All rights reserved.
 
 'use strict';
-/* Supervisors that are another agent's conversation, and Codex conversations as managed ones: the supervisors table at
-   version 5, keys made into file names, the line before a supervisor's message, and what the relay does with such a
-   supervisor's requests. Run by test/check.js in a process of its own, since the relay waits: prints one JSON array of
-   [what, passed, detail]. */
+/* Checks of supervisors that are another agent's conversation, and of Codex conversations as managed ones. Run by
+   test/check.js in a process of its own, since the relay waits: prints one JSON array of [what, passed, detail]. */
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -36,8 +34,9 @@ const path = require('path');
         .map((k) => keys.fileNameOf(k));
       const made = [S(1), CX(1), CX(2), OC(1), OC(2), 'opencode-plus:ses_AbC1xyz'].map((k) => keys.fileNameOf(k));
       const back = made.map((n) => { const i = n.indexOf('__'); return i < 0 ? n : n.slice(0, i) + ':' + n.slice(i + 2); });
-      expect('a key becomes a file name with its colon made two underscores: a Claude Code conversation is its session id in lower case, another agent\'s '
-        + 'conversation keeps its case, and a key that is not well formed has none',
+      expect('a key becomes a file name with two underscores in place of its colon: a Claude Code conversation is its '
+        + 'session id in lower case, another agent\'s conversation keeps its letter case, and a key that is not well '
+        + 'formed has none',
       same(names, [S(1), S(1), `codex__${U(1)}`, 'opencode-plus__ses_AbC1xYz', S(2), S(2), '', '', '', '', '']), names);
       expect('no two keys get the same file name, none has a colon, and cutting one at its first two underscores gives back the key',
         new Set(made).size === made.length && made.every((n) => !n.includes(':'))
@@ -55,8 +54,8 @@ const path = require('path');
       st.setManaged(S(1), [S(2), CX(2)], {}, { dir: d, now: 20 });
       st.setManaged(OC(2), [S(3)], {}, { dir: d, now: 30 });
       const f = fileOf(d), t = st.read(d), s0 = st.state(d);
-      expect('the table is written as version 5 with a supervisor that is a Codex or an OpenCode conversation under its key, the OpenCode one in its own case, '
-        + 'each leading what it ticked first; a supervisor does not manage itself',
+      expect('the table is written as version 5 with a Codex and an OpenCode supervisor under their keys, the OpenCode '
+        + 'one with its letter case kept, each leading what it ticked first; a supervisor does not manage itself',
       f.version === 5 && st.VERSION === 5 && same(Object.keys(f.stewards).sort(), [S(1), CX(1), OC(2)].sort())
         && same(f.stewards[CX(1)].manages, [S(2), OC(1)]) && f.stewards[CX(1)].title === 'Codex lead' && same(f.stewards[CX(1)].paths, { [OC(1)]: planOf(OC(1)) })
         && same(t[OC(2)].manages, [S(3)]) && f.leads[S(2)].lead === CX(1) && f.leads[OC(1)].lead === CX(1) && f.leads[CX(2)].lead === S(1)
@@ -68,16 +67,18 @@ const path = require('path');
       const s1 = st.state(d);
       const p2 = st.update(d, () => {}, { now: 50 + st.HAND_OVER_MS + 1 });
       const s2 = st.state(d);
-      expect('a take-over from a lead that is another agent\'s conversation waits for its hand-over, which is kept under its key, and is made without it after the time allowed',
+      expect('a take-over from a lead in another agent waits for that lead\'s hand-over, which is kept under its key, '
+        + 'and goes ahead without it once the time allowed has passed',
         p1.outcome === 'pending' && p1.lead === CX(1) && s1.leads[S(2)].pending && s1.leads[S(2)].pending.to === S(1) && s1.leads[S(2)].lead === CX(1)
           && p2.wrote && s2.leads[S(2)].lead === S(1) && s2.leads[S(2)].was === CX(1) && s2.leads[S(2)].intro === 'unhanded', [p1, s1.leads[S(2)], s2.leads[S(2)]]);
       const p3 = st.takeLead(d, S(2), CX(1), { by: 'panel', now: 60 });
       const s3 = st.state(d);
-      expect('a hand-over to a supervisor that is another agent\'s conversation is kept under its key',
+      expect('a hand-over to another agent\'s supervisor is kept under its key',
         p3.outcome === 'pending' && s3.leads[S(2)].pending && s3.leads[S(2)].pending.to === CX(1), [p3, s3.leads[S(2)]]);
       st.update(d, ({ tickets }) => { tickets[`${OC(2)} ${S(3)}`] = { at: Date.now(), term: 1 }; tickets[`Codex:x ${S(3)}`] = { at: Date.now(), term: 1 }; });
       const s4 = st.state(d);
-      expect('a take-over question asked by a supervisor that is another agent\'s conversation is kept under its key in its own case; one under a key with a source in capitals is dropped',
+      expect('a take-over question asked by another agent\'s supervisor is kept under its key, letter case kept; one '
+        + 'under a key with a source in capitals is dropped',
         same(Object.keys(s4.tickets), [`${OC(2)} ${S(3)}`]), s4.tickets);
       const moved = st.transfer(d, S(1), OC(3), [CX(2)], { now: 70 });
       const s5 = st.state(d);
@@ -86,11 +87,12 @@ const path = require('path');
           && s5.leads[CX(2)].lead === OC(3) && s5.leads[CX(2)].why === 'handover' && !s5.table[S(1)].manages.includes(CX(2)), [moved, s5.table[OC(3)], s5.leads[CX(2)]]);
       const renamed = st.rename({ [CX(1)]: 'Codex lead, renamed', [OC(1)]: 'Port' }, { dir: d });
       const t6 = st.read(d);
-      expect('a supervisor that is another agent\'s conversation keeps its title and those of its conversations up to date',
+      expect('another agent\'s supervisor keeps its title and those of its conversations up to date',
         renamed && t6[CX(1)].title === 'Codex lead, renamed' && t6[CX(1)].names[OC(1)] === 'Port', t6[CX(1)]);
       st.forget(d, [CX(1)], { now: 80 });
       const s7 = st.state(d);
-      expect('a supervisor that is another agent\'s conversation is forgotten like any other: its entry goes and its conversations get another lead',
+      expect('another agent\'s supervisor is forgotten like any other: its entry goes and its conversations get another '
+        + 'lead',
         !s7.table[CX(1)] && s7.leads[S(2)].lead === S(1) && !s7.leads[OC(1)] && s7.former.includes(CX(1)), [s7.table, s7.leads]);
     }
 
@@ -116,8 +118,9 @@ const path = require('path');
       const s = st.state(d);
       v.dispose();
       st.setLiveness(null);
-      expect('a supervisor that is another agent\'s conversation, which no window of this extension shows, is not taken for gone and keeps its lead; a Claude Code '
-        + 'lead that no window shows is gone, and the lead passes to such a supervisor that observes',
+      expect('another agent\'s supervisor, which no window of this extension shows, is not treated as gone and keeps '
+        + 'its lead; a Claude Code lead that no window shows is gone, and the lead passes to another agent\'s '
+        + 'supervisor that observes',
       s.leads[S(2)].lead === CX(1) && s.leads[S(4)].lead === CX(2) && s.leads[S(4)].why === 'dead' && s.leads[S(4)].was === S(3), s.leads);
     }
 
@@ -127,7 +130,8 @@ const path = require('path');
       fs.writeFileSync(path.join(d, st.FILE), JSON.stringify({ version: 4, rev: 3, stewards: { [S(1)]: { manages: [S(2), CX(1)], names: {}, at: 1 },
         'Codex:bad': { manages: [S(3)], names: {}, at: 2 } }, leads: { [S(2)]: { lead: S(1), term: 1, at: 1, why: 'first', was: '' } } }));
       const wrote = st.migrate(d), f = fileOf(d);
-      expect('a version 4 table is written once as version 5, its supervisors and leads kept, a lead given to a conversation without one, and a malformed key dropped',
+      expect('a version 4 table is written once as version 5: supervisors and leads stay, a conversation without a lead '
+        + 'gets one, and a malformed key is dropped',
         wrote === true && f.version === 5 && f.rev === 4 && same(Object.keys(f.stewards), [S(1)]) && same(f.stewards[S(1)].manages, [S(2), CX(1)])
           && f.leads[S(2)].lead === S(1) && f.leads[S(2)].term === 1 && f.leads[CX(1)].lead === S(1) && st.migrate(d) === false, f);
       const d2 = fresh();
@@ -174,7 +178,8 @@ const path = require('path');
         `Another Claude session sent a message while you were working:\n<cross-session-message from="x">Handoff from "Parser fix": rebase</cross-session-message>`,
         'Please hand this off: Handoff from a friend', 'Supervisor notice from Claude Code Plus, not a message from the user.\nDone.', 'Run the tests again.'];
       const pyNotice = py('import plan_common as c\nprint(json.dumps([c.steward_notice(x) for x in json.loads(sys.argv[2])]))', [JSON.stringify(texts)]);
-      /* Each as the first message of a turn in a transcript, the one inside another session's message as Claude Code records that. */
+      /* A transcript in which each text starts a turn; the third comes inside another session's message, with the origin
+         Claude Code gives such a message. */
       const tf = path.join(root, 'handoff-turns.jsonl'), t0 = Date.now() - 60000;
       const rows = texts.map((content, i) => JSON.stringify({ type: 'user', origin: i === 2 ? { kind: 'peer', from: 'x' } : { kind: 'human' },
         timestamp: new Date(t0 + i * 1000).toISOString(), message: { role: 'user', content } }));
@@ -182,15 +187,16 @@ const path = require('path');
       const turns = relay.turnsSince(tf, 0, fresh(), Date.now());
       const activity = require('../src/activity');
       const byTurn = turns.map((t) => t.by !== 'user'), byUserAt = rows.map((l) => activity.userAt(l) === 0);
-      expect('a turn a hand-off begins is not the user\'s, here as in Agent Plus\'s steward_notice(): this extension\'s hand-off, one from another agent, '
-        + 'and one inside another session\'s message count, a sentence that only quotes the words does not; so read the relay, for who began a turn, and '
-        + 'the time of the user\'s latest message',
+      expect('a turn a hand-off begins is not the user\'s, as in Agent Plus\'s steward_notice(): this extension\'s '
+        + 'hand-off, one from another agent and one inside another session\'s message count as hand-offs, and a '
+        + 'sentence that only quotes the words does not; who began a turn (src/relay.js) and the time of the user\'s '
+        + 'latest message (src/activity.js) follow the same rule',
       same(pyNotice, [true, true, true, false, true, false]) && same(byTurn, pyNotice) && same(byUserAt, pyNotice)
         && turns.every((t) => t.by === '' || t.by === 'user'), { pyNotice, byTurn, byUserAt, turns });
     }
 
-    /* What a supervisor of another agent's own agent says of it, from Agent Plus's attention files (src/agent-states.js):
-       one that sits idle in a window, its reply read, is still listed with when the user last typed there. */
+    /* What Agent Plus's attention files say of a supervisor of another agent (src/agent-states.js): one that sits idle in
+       a window, its reply read, is still listed with when the user last typed there. */
     {
       const att = path.join(root, 'attention');
       fs.mkdirSync(att, { recursive: true });
@@ -199,8 +205,8 @@ const path = require('path');
         { sourceId: 'opencode-plus', sessionId: sid(OC(1)), activity: 'stopped', unseen: false, lastUserAt: at - 120000, here: true },
         { sourceId: 'codex', sessionId: U(1), activity: 'stopped', unseen: false, lastUserAt: at - 60000 }] }));
       const got = require('../src/agent-states').read({ dir: att, now: at });
-      expect('an idle conversation of another agent that a window shows is read with when the user last typed there; one no window shows, its reply read, '
-        + 'is not listed', got.has(OC(1)) && got.get(OC(1)).lastUserAt === at - 120000 && got.get(OC(1)).activity === 'stopped' && !got.has(CX(1)),
+      expect('an idle conversation of another agent that a window shows is read with the time the user last typed '
+        + 'there; one that no window shows and whose reply has been read is not listed', got.has(OC(1)) && got.get(OC(1)).lastUserAt === at - 120000 && got.get(OC(1)).activity === 'stopped' && !got.has(CX(1)),
       [...got.entries()]);
     }
 
@@ -229,12 +235,13 @@ const path = require('path');
       watch.save(d, 'Codex:bad', state);
       const names = fs.readdirSync(path.join(d, watch.NOTICES_DIR)).sort();
       const loaded = [CX(1), OC(1), S(1), 'Codex:bad', 'opencode-plus:ses_abc1xyz'].map((k) => watch.load(d, k).stoppedAt);
-      expect('what a supervisor has been told is kept in a file named after its key, colon made two underscores, read back under the same key; a malformed key keeps none',
+      expect('what a supervisor has been told is kept in a file named after its key, with two underscores in place of '
+        + 'the colon, and read back under the same key; a malformed key keeps none',
         same(names, [`${S(1)}.json`, `codex__${U(1)}.json`, 'opencode-plus__ses_AbC1xYz.json'].sort()) && same(loaded, [7, 8, 9, 0, 0]), [names, loaded]);
       fs.writeFileSync(path.join(d, watch.GIVEN_FILE), JSON.stringify({ [S(2)]: { '1\nWhich one?': { steward: OC(1), at: 5 }, 'wait\nx': { steward: 'Codex:bad', at: 5 },
         '2\nWhy?': { steward: S(1).toUpperCase(), at: 6 } } }));
       const given = watch.loadGiven(d);
-      expect('the record of which supervisor was given a question keeps a supervisor that is another agent\'s conversation, in its own case',
+      expect('the record of which supervisor was given a question keeps another agent\'s supervisor, letter case kept',
         same(given, { [S(2)]: { '1\nWhich one?': { steward: OC(1), at: 5 }, '2\nWhy?': { steward: S(1), at: 6 } } }), given);
     }
 
@@ -245,13 +252,15 @@ const path = require('path');
       const odd = [`Sent by the supervisor "x" (CODEX:${U(1)}) for the user:`, `Sent by the supervisor "x" (claude-code:${S(1).toUpperCase()}) for the user:`,
         `SENT BY THE STEWARD "x" (codex:${U(1).toUpperCase()}) FOR THE USER:`, 'Sent by the supervisor "x" (codex:) for the user:',
         `Sent by the supervisor "x" (codex:${U(1)} for the user:`].map((l) => st.senderOf(l));
-      expect('the line names a supervisor that is another agent\'s conversation by its key, read back in its own case; a key with a source in capitals names none, '
-        + 'claude-code:<id> names the Claude Code conversation, and the words and a Codex thread id may be in any case',
+      expect('the line names another agent\'s supervisor by its key, read back with its letter case kept; a key with a '
+        + 'source in capitals names none, claude-code:<id> names the Claude Code conversation, and the words and a '
+        + 'Codex thread id may be in any case',
       same(lines, [`Sent by the supervisor "Codex lead" (${CX(1)}) for the user:`, `Sent by the supervisor (${OC(1)}) for the user:`,
         `Sent by the supervisor "Claude lead" (${S(1)}) for the user:`])
         && same(senders, [{ steward: CX(1), title: 'Codex lead' }, { steward: OC(1), title: '' }, { steward: S(1), title: 'Claude lead' }])
         && same(odd, [null, { steward: S(1), title: 'x' }, { steward: `codex:${U(1).toUpperCase()}`, title: 'x' }, null, null]), [lines, senders, odd]);
-      expect('a message from such a supervisor is listed by the words after its line, and a conversation it started is named after them',
+      expect('a message from another agent\'s supervisor is listed by the words after its line, and a conversation it '
+        + 'started is named after them',
         st.withoutFrom(st.withFrom(OC(1), 'Lead', 'Port the reader.')) === 'Port the reader.' && st.withoutFrom(st.fromLine(CX(1), 'Lead')) === ''
           && st.titleOfWords(st.withFrom(CX(1), 'Lead', 'Port the reader.\nThen stop.')) === 'Port the reader.', null);
       const tdir = path.join(root, 'turns');
@@ -265,14 +274,16 @@ const path = require('path');
       fs.writeFileSync(file, [row(t, 'Fix the build.'), reply(t + 1000), row(t + 2000, st.withFrom(OC(1), 'Lead', 'Run the tests.')), reply(t + 3000),
         row(t + 4000, st.withFrom(CX(1), 'Codex lead', 'Port the reader.'))].join('\n') + '\n');
       const turns = relay.turnsSince(file, t - 1, tdir, t + 5000);
-      expect('the turn a supervisor that is another agent\'s conversation started is its own: its key starts it, and it is not one the user typed there',
+      expect('a turn started by another agent\'s supervisor belongs to that supervisor: its key is the turn\'s starter, '
+        + 'and the turn is not one the user typed there',
         relay.turnStarter(file) === CX(1) && relay.typedTurn(file, tdir, t + 5000) === null && same(turns.map((x) => x.by), ['user', OC(1), CX(1)]), turns);
       /* Claude Code's panel can put a block about the editor before a message it sends. */
       const ide = path.join(tdir, S(6) + '.jsonl');
       fs.writeFileSync(ide, [row(t, 'Fix the build.'), reply(t + 1000), row(t + 2000, [{ type: 'text', text: '<ide_opened_file>The user opened the file C:\\w\\notes.txt in the IDE. This may or may not be related to the current task.</ide_opened_file>' },
         { type: 'text', text: st.withFrom(CX(1), 'Codex lead', 'Port the reader.') }])].join('\n') + '\n');
       const ideTurns = relay.turnsSince(ide, t - 1, tdir, t + 3000);
-      expect('a turn such a supervisor started is its own also when the panel put a block about the open file before the message',
+      expect('a turn started by another agent\'s supervisor still belongs to it when the panel put a block about the '
+        + 'open file before the message',
         relay.turnStarter(ide) === CX(1) && same(ideTurns.map((x) => x.by), ['user', CX(1)]), [relay.turnStarter(ide), ideTurns]);
     }
 
@@ -296,7 +307,7 @@ const path = require('path');
       const asked = (caller, action, to, text, call, more) => request(Object.assign({ steward: caller, caller, via: 'tool', action, to, text, call }, more || {}));
       const relayCall = (to, text, action = 'send', isAsked = false) => ({ tool: 'supervise_relay', text, to, action, asked: isAsked });
       const delivered = [], others = [], confirms = [];
-      /* The calls each supervisor's agent recorded, as its madeRequest() would find them. */
+      /* The calls each supervisor's agent recorded, which its madeRequest() looks up. */
       const made = new Map();
       const record = (caller, kind, text, fields) => made.set(caller, (made.get(caller) || []).concat([{ kind, text, fields }]));
       const confirm = async (sourceId, sessionId, kind, text, details) => {
@@ -330,8 +341,8 @@ const path = require('path');
       const forged = asked(CX(1), 'send', S(9), 'Delete the branch.', relayCall(S(9), 'Run the tests.'));
       const noCall = request({ steward: CX(1), caller: CX(1), via: 'tool', to: S(9), text: 'Run the tests.' });
       const unmade = asked(OC(1), 'send', S(12), 'Check the logs.', relayCall(S(12), 'Check the logs.'));
-      /* Such a supervisor's requests go to the window where its own agent's extension shows it (showsOther): not to one
-         that shows the conversation a request names, nor to one that hosts other agents' supervisors. */
+      /* Such a supervisor's requests go to the window in which its agent's extension shows it (showsOther), not to the
+         window showing the conversation a request names, and not to the one hosting other agents' supervisors. */
       const theirs = [...ids, plain, forged, noCall, unmade];
       const notThere = await relay.take(d, Object.assign({}, base, { shownHere: () => true, hostsOther: () => true, showsOther: () => false, otherShownAnywhere: () => true }));
       await relay.settled();
@@ -340,14 +351,16 @@ const path = require('path');
       const shows = await relay.take(d, Object.assign({}, base, { shownHere: () => true, hostsOther: () => false, showsOther: (k) => k === CX(1) || k === OC(1) }));
       await relay.settled();
       const sBy = Object.fromEntries(shows.map((r) => [r.id, r]));
-      expect('the window that shows such a supervisor takes all its requests, though it does not host other agents\' supervisors',
+      expect('the window that shows another agent\'s supervisor takes all its requests, though it does not host other '
+        + 'agents\' supervisors',
         theirs.every((x) => !!sBy[x]), shows.map((r) => [r.id, r.action, r.outcome]));
       const signed = delivered.find((x) => x[0] === S(9));
       expect('a message from a Codex supervisor that Agent Plus confirms with Codex is passed on, its first line naming the supervisor by its codex key and title',
         sBy[plain] && sBy[plain].outcome === 'submitted' && signed && signed[1] === `Sent by the supervisor "Codex lead" (${CX(1)}) for the user:\nRun the tests.`
           && confirms.some((c) => c[0] === 'codex' && c[1] === U(1) && c[2] === 'relay' && c[3] === 'Run the tests.' && c[4].to === S(9) && c[4].action === 'send'
             && c[4].asked === false && c[4].via === 'tool' && typeof c[4].at === 'number' && !('tool' in c[4]) && !('text' in c[4])), [sBy[plain], signed, confirms[0]]);
-      expect('one whose text differs from the call it carries, one without its call, and one its own agent does not confirm are refused, and nothing is typed for them',
+      expect('requests are refused, and nothing is typed for them, when their text differs from the call they carry, '
+        + 'when they carry no call, or when the supervisor\'s agent does not confirm them',
         sBy[forged] && /does not ask for what the request says/.test(sBy[forged].reason) && sBy[noCall] && /does not carry its caller and the call/.test(sBy[noCall].reason)
           && sBy[unmade] && sBy[unmade].outcome === 'refused' && /OpenCode Agent Plus does not confirm that this supervisor conversation itself called supervise_relay/.test(sBy[unmade].reason)
           && delivered.length === 1, [sBy[forged], sBy[noCall], sBy[unmade], delivered.length]);
@@ -356,7 +369,8 @@ const path = require('path');
       const old = await relay.take(d, Object.assign({}, base, { shownHere: (id) => id === S(11), hostsOther: () => false, showsOther: () => true, confirm: null }));
       await relay.settled();
       const oBy = Object.fromEntries(old.map((r) => [r.id, r]));
-      expect('with an Agent Plus that has no confirmRequest(), such a request is refused, saying to update Agent Plus',
+      expect('with an Agent Plus that has no confirmRequest(), a request from another agent\'s supervisor is refused, '
+        + 'saying to update Agent Plus',
         oBy[noApi] && oBy[noApi].reason === relay.CONFIRM_UPDATE, oBy[noApi]);
       /* The six, and what only the user may ask for, in the window that shows the supervisors. */
       const now0 = Date.now();
@@ -377,13 +391,14 @@ const path = require('path');
       expect('the window showing the supervisor takes --open, --resume, --close, --archive, --transfer and --draft from a supervisor that is a Codex '
         + 'or an OpenCode conversation, whatever they name, and refuses each at once, saying that only a Claude Code supervisor can do it',
       same(refusals, six.map(([action]) => [action, 'refused', true])), [refusals, shows.map((r) => [r.id, r.action, r.outcome, r.reason])]);
-      expect('a list change from such a supervisor is made when its agent confirms the call and the user typed there in the last 30 minutes, as its agent reports; '
-        + 'with the latest message older than that it is refused, saying so',
+      expect('a list change from another agent\'s supervisor is made when its agent confirms the call and reports that '
+        + 'the user typed there in the last 30 minutes; with an older latest message it is refused, saying so',
       by[take] && by[take].outcome === 'submitted' && st.read(d)[OC(1)].manages.includes(S(5))
         && by[stale] && by[stale].outcome === 'refused' && /more than 30 minutes older than the request/.test(by[stale].reason) && !st.read(d)[CX(1)].manages.includes(S(10)),
       [by[take], by[stale]]);
       const sNow = st.state(d);
-      expect('a take-over that such a supervisor asks for of a conversation another one leads is told to ask the user with its own tool, not with a script',
+      expect('when another agent\'s supervisor asks to take over a conversation another supervisor leads, it is told to '
+        + 'ask the user with its own tool, not with a script',
         by[noLead] && by[noLead].outcome === 'refused' && /there is no take-over question of yours/.test(by[noLead].reason)
           && by[noLead].reason.includes(`Ask the user again: call supervise_take_lead with key ${S(8)} and ask true.`) && !by[noLead].reason.includes('steward-relay.py')
           && sl.leadOf(sNow.table, sNow.leads, S(8)) === S(1), by[noLead]);
@@ -396,8 +411,8 @@ const path = require('path');
       { input: JSON.stringify({ outcome: 'refused', reason: why, local: { kind: 'relay', action: 'send', via: 'tool', caller: CX(1), key: S(3), name: '', notes: [] } }), encoding: 'utf8' });
       let told = '';
       try { told = JSON.parse(py.stdout); } catch (_) { told = py.stdout + py.stderr; }
-      expect('a conversation with no lead is refused to such a supervisor with "has no lead supervisor now" and its tool, and Agent Plus\'s describe() hands that '
-        + 'reason to the tool word for word',
+      expect('a conversation with no lead is refused to another agent\'s supervisor with "has no lead supervisor now" '
+        + 'and its tool, and Agent Plus\'s describe() hands that reason to the tool word for word',
       why === `${S(3)} has no lead supervisor now; call supervise_take_lead with key ${S(3)} and ask true.` && typeof told === 'string' && told.includes(why), [why, told]);
       /* A handoff from a conversation such a supervisor leads, and a take-over question it asks. */
       const tf = path.join(root, S(2) + '.jsonl');
@@ -410,13 +425,14 @@ const path = require('path');
       await relay.settled();
       const hBy = Object.fromEntries(third.map((r) => [r.id, r]));
       const handed = others.find((x) => x[0] === CX(1));
-      expect('a handoff from a conversation such a supervisor leads reaches it through Agent Plus\'s deliver(), as a handoff, not as the user\'s words',
+      expect('a handoff from a conversation that another agent\'s supervisor leads reaches it through Agent Plus\'s '
+        + 'deliver(), as a handoff, not as the user\'s words',
         hBy[hand] && hBy[hand].outcome === 'submitted' && hBy[hand].steward === CX(1) && handed && handed[1].startsWith(`Handoff from a conversation you lead (${S(2)})`)
           && handed[1].endsWith('The schema question is for the database team.'), [hBy[hand], handed]);
       const t4 = st.state(d);
-      expect('such a supervisor\'s take-over question is recorded for the user, under its key',
+      expect('the take-over question of another agent\'s supervisor is recorded for the user, under its key',
         hBy[ask] && hBy[ask].outcome === 'ask' && /^Should I \(/.test(hBy[ask].question) && !!t4.tickets[`${CX(1)} ${S(8)}`], [hBy[ask], t4.tickets]);
-      /* No window shows the supervisor: the window that hosts other agents' supervisors takes the request to refuse it,
+      /* No window shows the supervisor: the window that hosts other agents' supervisors takes the request and refuses it,
          saying why; a window that does not host them leaves it. */
       record(CX(1), 'relay', 'Check the build.', { to: S(13), action: 'send', asked: false });
       const lone = asked(CX(1), 'send', S(13), 'Check the build.', relayCall(S(13), 'Check the build.'));
@@ -426,12 +442,13 @@ const path = require('path');
       const host = await relay.take(d, Object.assign({}, base, away, { hostsOther: () => true }));
       await relay.settled();
       const hostBy = Object.fromEntries(host.map((r) => [r.id, r]));
-      expect('a request of such a supervisor that no window shows is taken by the window that hosts other agents\' supervisors and refused, saying that '
-        + 'no window shows it so its agent cannot confirm it; a window that does not host them leaves it',
+      expect('a request of another agent\'s supervisor that no window shows is taken by the window that hosts such '
+        + 'supervisors and refused, saying that no window shows the supervisor so its agent cannot confirm the request; '
+        + 'a window that does not host them leaves it',
       !leftIt.some((r) => r.id === lone) && hostBy[lone] && hostBy[lone].outcome === 'refused'
         && /^no VS Code window shows this supervisor conversation in Codex, so Codex cannot confirm that it made the request/.test(hostBy[lone].reason)
         && !delivered.some((x) => x[0] === S(13)), [leftIt.map((r) => r.id), hostBy[lone]]);
-      /* The window showing the supervisor, and a Claude Code conversation shown in another window. */
+      /* This window shows the supervisor; the Claude Code conversation is shown in another. */
       record(OC(1), 'relay', 'Rebase onto main.', { to: S(14), action: 'send', asked: false });
       record(OC(1), 'relay', 'Parser rework', { to: S(15), action: 'rename', asked: false });
       st.setManaged(OC(1), st.read(d)[OC(1)].manages.concat([S(14), S(15)]), {}, { dir: d });
@@ -441,14 +458,14 @@ const path = require('path');
       await relay.settled();
       const fBy = Object.fromEntries(fourth.map((r) => [r.id, r]));
       const passed = viaAgentPlus.find((x) => x[0] === S(14));
-      expect('the window showing such a supervisor passes its message to a Claude Code conversation shown in another window through Agent Plus\'s deliver(), '
-        + 'first line and all',
+      expect('the window showing another agent\'s supervisor passes its message to a Claude Code conversation shown in '
+        + 'another window through Agent Plus\'s deliver(), first line and all',
       fBy[far] && fBy[far].outcome === 'submitted' && passed && passed[1] === `Sent by the supervisor "Port lead" (${OC(1)}) for the user:\nRebase onto main.`
         && !delivered.some((x) => x[0] === S(14)), [fBy[far], passed]);
       expect('a rename of a Claude Code conversation shown in another window is refused there, saying that only the window showing it can rename it',
         fBy[farName] && fBy[farName].outcome === 'refused' && /only the window showing a Claude Code conversation can rename it/.test(fBy[farName].reason), fBy[farName]);
       const s = st.state(d);
-      expect('of what was refused, nothing changed the table', !s.table[S(7)] && !s.table[CX(1)].manages.includes(S(10)), s);
+      expect('none of the refused requests changed the table', !s.table[S(7)] && !s.table[CX(1)].manages.includes(S(10)), s);
     }
     /* The Supervisor panel and a supervisor that is another agent's conversation (src/steward-view.js): its notices go
        through Agent Plus's deliver() from the one window that hosts such supervisors, only while Agent Plus says a
@@ -487,8 +504,9 @@ const path = require('path');
       await pass();
       await v._notify(T);
       const first = delivered.slice();
-      expect('a conversation that a Codex supervisor\'s own plan names ends its turn, and the supervisor is told through Agent Plus\'s deliver(), with the words of its '
-        + 'tools; the conversation its plan does not name is not in the notice, and nothing goes to a Claude Code inbox',
+      expect('a conversation that a Codex supervisor\'s own plan names ends its turn, and the supervisor is told '
+        + 'through Agent Plus\'s deliver(), in the words of its tools; the notice leaves out the conversation the plan '
+        + 'does not name, and nothing goes to a Claude Code inbox',
       first.length === 1 && first[0].sourceId === 'codex' && first[0].sessionId === U(1) && first[0].text.startsWith('Supervisor notice from Claude Code Plus, not a message from the user.')
         && first[0].text.includes(`(${S(2)}) finished its turn.`) && !first[0].text.includes(S(3)) && first[0].text.includes('Read one with supervise_peek only if you need its latest reply')
         && first[0].text.endsWith('reply with a single dash.') && !first[0].text.includes('[[quiet]]') && posted.length === 0, [first, posted]);
@@ -508,7 +526,8 @@ const path = require('path');
       await pass();
       await v._notify(T + 122000);
       fs.unlinkSync(path.join(d, 'windows', '1.json'));
-      expect('a window running the installed build with a lower process id hosts such supervisors, and this one sends nothing', delivered.length === 1, delivered.slice(1));
+      expect('a window running the installed build with a lower process id hosts other agents\' supervisors, and this '
+        + 'one sends nothing', delivered.length === 1, delivered.slice(1));
       /* The choice of supervisor at the top of the panel. */
       const m1 = v._model(v._last(), S(1)), page1 = sv.body(m1);
       expect('the panel offers Supervisor: the conversation in front, the Codex supervisor, and the Claude Code conversations open in a window, but not one another '
@@ -519,7 +538,7 @@ const path = require('path');
       await v._onMessage({ type: 'subject', key: CX(1) });
       await v._onMessage({ type: 'toggle', id: S(4), on: true });
       const t2 = st.read(d);
-      expect('chosen there, the Codex supervisor is the one whose list the ticks change',
+      expect('once the Codex supervisor is chosen there, the ticks change its list',
         same(t2[CX(1)].manages, [S(2), S(3), S(4)]) && !t2[S(1)], t2);
       await v._onMessage({ type: 'subject', key: '' });
       supervising = false;
@@ -532,9 +551,9 @@ const path = require('path');
       st.setLiveness(null);
     }
 
-    /* A turn a supervisor's message began that ends before any pass sees it working (src/steward-view.js quickTurns):
-       its supervisor is told it finished, once; the turn already in the transcript at the first look is not news, and
-       a turn a pass saw working is told of once as before. */
+    /* A turn begun by a supervisor's message that ends between two passes, so that no pass sees it working
+       (src/steward-view.js quickTurns): its supervisor is told once that it finished. The turn already in the transcript
+       at the first look is not reported, and a turn a pass saw working is reported once, as before. */
     {
       const d = fresh(), file = path.join(d, 'S2.jsonl');
       st.setManaged(CX(1), [S(2)], {}, { dir: d, now: Date.now() - 5000 });
@@ -575,8 +594,8 @@ const path = require('path');
       const early = delivered.length;
       await v._notify(T + 61000);
       const told = delivered.slice(early);
-      expect('a turn a supervisor\'s message began and that ended between two passes, never seen working, is reported to that supervisor as finished once it has '
-        + 'stayed stopped, though no pass saw it work',
+      expect('a turn begun by a supervisor\'s message that ended between two passes, never seen working, is reported to '
+        + 'that supervisor as finished once it has stayed stopped',
       early === 0 && told.length === 1 && told[0].sessionId === U(1) && told[0].text.includes(`(${S(2)}) finished its turn.`), { early, told });
       await pass();
       await v._notify(T + 122000);
@@ -640,8 +659,9 @@ const path = require('path');
       await pass();
       await v._notify(T);
       const told = delivered.map((x) => x.text).join('\n');
-      expect('a Codex conversation the user typed in directly ends its turn, and its lead is told what was typed there, from the messages its agent wrote '
-        + 'beside the plan, with the start of the reply; an OpenCode one whose agent wrote no such message is told of only as finished',
+      expect('a Codex conversation the user typed in directly ends its turn, and its lead is told what was typed there, '
+        + 'from the messages its agent wrote beside the plan, with the start of the reply; the lead of an OpenCode one '
+        + 'whose agent wrote no such message is told only that it finished',
       delivered.length === 1 && delivered[0].sourceId === 'codex' && delivered[0].sessionId === U(1)
         && told.includes(`(${CXM}) finished a turn the user started by typing in it directly, not through you: "Please also update the changelog."`)
         && told.includes('Updated CHANGELOG.md.') && told.includes(`(${OCM}) finished its turn.`) && !told.includes(`(${OCM}) finished a turn the user started`), delivered);

@@ -28,13 +28,13 @@
  *
  * A key is a Claude Code session id, or `<source id>:<session id>` for another agent's conversation
  * (src/steward-keys.js), for a supervisor as for a conversation it manages, and in "leads" and "tickets" too. "paths"
- * gives the plan file of each managed conversation of another agent, as its source gave it when the conversation was
- * ticked: the plugin's hooks cannot ask Agent Plus, and the file's name is the source's own. Version 1 had only session
+ * holds the plan file of each managed conversation of another agent, as its source named it when the conversation was
+ * ticked: the plugin's hooks cannot ask Agent Plus, and only the source knows that name. Version 1 had only session
  * ids and no "paths", version 2 allowed one supervisor per conversation, version 3 had no leads, and version 4 allowed
  * only Claude Code conversations as supervisors; such a table is read unchanged and is written as version 5 at its next
  * change, with a lead for each managed conversation. This build reads what it understands of a table of a later version
- * and never writes one, so that it does not drop what the later build added. A build of version 4 reads a version 5
- * table in the same way: it leaves out the supervisors that are another agent's conversations, and writes nothing.
+ * and never writes one, so that it does not drop what the later build added. A build of version 4 reading a version 5
+ * table therefore skips the supervisors that are another agent's conversations.
  *
  * "since" records when the supervisor started managing each conversation, and "allSince" when it turned "All, including
  * new ones" on: when a conversation has no lead, the supervisor that started managing it first leads it.
@@ -326,11 +326,10 @@ function takeLead(dir, key, sup, { by = 'panel', now = Date.now() } = {}) {
 }
 
 /*
- * Moves the conversations `list` from supervisor `from` to conversation `to`, as the user asked in `from` (src/relay.js
- * checks that, and takes such a request only between Claude Code conversations): they go on `to`'s list, ticked, and
- * `to` leads each of them; they leave `from`'s
- * list, and with "all" or "New conversations" on there they go into "allSkip" or "newSkip", so that the switch does not
- * add them again. `to` becomes a supervisor if it is not one, which takes it off every list it was on (settle). `names`
+ * Moves the conversations in `list` from supervisor `from` to conversation `to`, which the user asked for in `from`
+ * (src/relay.js checks that, and takes such a request only between Claude Code conversations): they go on `to`'s list,
+ * ticked, and `to` leads each of them; they leave `from`'s list, and with "all" or "New conversations" on there they go
+ * into "allSkip" or "newSkip", so that the switch does not add them again. `to` becomes a supervisor if it is not one, which takes it off every list it was on (settle). `names`
  * and `paths` give titles and plan files for `to`'s list, and `title` is `to`'s own title. Only conversations `from`
  * manages and leads, or that have no lead, are moved; each result is { key, outcome: 'moved' | 'refused', reason }, and
  * `label(id)` names a supervisor in a reason.
@@ -418,10 +417,10 @@ function migrate(dir = planDir()) {
   return update(dir).wrote;
 }
 
-/* The sources whose conversations no build before version 5 of the table knew of. */
+/* Sources unknown to the builds that wrote tables older than version 5. */
 const NEW_IN_5 = ['codex'];
 /* Whether supervisor `steward` manages `id` in `table`: on its list, or by "all". A table read from a file older than
-   version 5 (versioned) comes from a build that knew no Codex conversations, so its "all" leaves them out, as
+   version 5 (versioned) was written by such a build, so its "all" leaves out their conversations, as
    hooks/steward_table.py manages() reads it. */
 function manages(table, steward, id) {
   const t = table[steward];
@@ -544,8 +543,8 @@ function rename(names, { dir = planDir() } = {}) {
  * The line a supervisor's message to a conversation starts with, and the supervisor it names. The managed conversation reads
  * it to know which supervisor the message is from (hooks/steward.py says so each turn), and the relay reads it in that
  * conversation's transcript to find the supervisor that started a turn. Its form is Agent Plus's (docs/protocol.md, "The
- * supervisor's first line"), and src/supervisor-line.js, copied from Agent Plus, writes and reads it, as
- * hooks/supervisor_line.py does for the plugin's hooks and the page does in a panel (src/webview.js puts it there). The
+ * supervisor's first line"). src/supervisor-line.js, copied from Agent Plus, writes and reads it here and in the page
+ * (src/webview.js puts it there); hooks/supervisor_line.py does the same for the plugin's hooks. The
  * parentheses hold the supervisor's key (src/steward-keys.js), and one that says "steward", as earlier builds wrote it,
  * is read too. The title loses every mark (src/title-marks.js) there, whatever the caller passed: a stored title can
  * still carry one that an older build wrote into it.
@@ -561,7 +560,7 @@ function senderOf(text) {
 const withFrom = (steward, title, text) => fromLine(steward, title) + '\n' + text;
 /* `text` after the line a supervisor's message starts with, or `text` itself when it does not start with one; '' when it
    is that line alone or is cut short inside it. Claude Code titles a conversation with its first message until it has
-   a better title, which for one a supervisor started is that line, with the words after it on the same line. */
+   a better title, so one a supervisor started is titled with that line and the words after it on the same line. */
 const TAIL = ')' + supervisorLine.TAIL;
 function withoutFrom(text) {
   const s = String(text || '');

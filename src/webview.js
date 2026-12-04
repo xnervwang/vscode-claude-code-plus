@@ -391,8 +391,8 @@ function configBlock() {
   ].join('\n');
 }
 
-/* Modules the page runs as the host does, each put in whole as the binding named here: a file that requires nothing and
-   ends by setting module.exports. src/supervisor-line.js reads the line a supervisor's message starts with
+/* Modules the page runs exactly as the host does. Each file goes in whole, its module.exports bound to the name given
+   here, so it must require nothing. src/supervisor-line.js reads the line a supervisor's message starts with
    (97-supervisor-rows.js). */
 const PAGE_MODULES = [['SUP_LINE', 'supervisor-line.js']];
 const moduleBlock = () => PAGE_MODULES.map(([name, file]) => `  var ${name} = (function(){ var module = { exports: {} };\n`
