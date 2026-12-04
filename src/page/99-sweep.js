@@ -91,6 +91,7 @@
     try { wireStewardLinks(); wireConversationLinks(); mentionsFollow(); askConversations(); } catch (e) {}
     try { wirePlanBar(); ensurePlanBar(); } catch (e) {}
     try { modelFollow(); } catch (e) {}
+    try { peerSweep(); } catch (e) {}
     try { labelFollow(); } catch (e) {}
     marksFollowSwitches();
     try { supSweep(bubbles); } catch (e) {}
@@ -501,9 +502,9 @@
       if (row.getAttribute('data-cce-quiet') !== '1') { row.setAttribute('data-cce-quiet', '1'); row.style.display = 'none'; }
     } else if (row.getAttribute('data-cce-quiet') === '1') { row.removeAttribute('data-cce-quiet'); row.style.display = ''; }
   };
-  /* A message from another conversation, or a notice, is not shown as a prompt: Claude Code folds it, with whatever was
-     done in answer, into a row that reads "1 hidden step" or "2 tool calls". When the answer is only a quiet reply,
-     that row is hidden too. A fold that starts with an assistant message belongs to a turn the user began, and stays. */
+  /* A notice and its reply share a fold such as "1 hidden step" or "2 tool calls". Hide that fold for a quiet reply.
+     A fold starting with an assistant message follows a user prompt, or a peer message, which 98-peer-messages.js
+     gives a row of its own. */
   var FOLD_ROW = '[data-testid="focus-fold-row"]';
   /* Marks a reply that holds only thinking, which Claude Code draws as a dot even when the thinking has no text. */
   var SILENT_ATTR = 'data-cce-silent';
@@ -652,7 +653,7 @@
     // any further mutation, which would leave the last sweep observing a still-busy state.
     setInterval(function(){
       var t0 = clock();
-      try { watchIdle(); } catch (e) {} try { fillWindow(); } catch (e) {} try { markCtxLow(); } catch (e) {} try { ensureMute(); } catch (e) {} try { ensureInfo(); } catch (e) {} try { ensureFocusControl(); } catch (e) {} try { paintToolClock(); } catch (e) {} try { orderControls(); } catch (e) {} try { ensurePlanBar(); } catch (e) {} try { effortsWanted(); } catch (e) {} try { modelFollow(); } catch (e) {} try { labelFollow(); } catch (e) {}
+      try { watchIdle(); } catch (e) {} try { fillWindow(); } catch (e) {} try { markCtxLow(); } catch (e) {} try { ensureMute(); } catch (e) {} try { ensureInfo(); } catch (e) {} try { ensureFocusControl(); } catch (e) {} try { paintToolClock(); } catch (e) {} try { orderControls(); } catch (e) {} try { ensurePlanBar(); } catch (e) {} try { effortsWanted(); } catch (e) {} try { modelFollow(); } catch (e) {} try { labelFollow(); } catch (e) {} try { peerSweep(); } catch (e) {}
       ticks++; tickMs += clock() - t0;
     }, 700);
     run();

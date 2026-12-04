@@ -292,6 +292,27 @@ function ownPage(q) {
     && (!q.box || !!document.querySelector('[contenteditable][role="textbox"]'));
 }
 const ownPageOf = (t, box = false) => ({ n: t.turns.length, ask: t.turns[0][0], box });
+/*
+ * A list in the form src/conversation-links.js gives conversations whose processes run, so that the page finds two of
+ * the senders in lib/fake-home.js: Lead as a supervisor of this conversation, Release notes with a blue title colour.
+ * Build bot is left out and keeps its session name. Opening the conversation starts a process, after which the host
+ * sends its own list, so the test's list is posted until the supervisor's label appears.
+ */
+async function peerSenders(d, frame) {
+  const t = d.threads[2], [lead, notes] = d.threads, P = require('./lib/fake-home').PEER_SENDERS;
+  const list = [
+    { sourceId: 'claude-code', label: 'Claude Code', sessionId: t.id, title: t.title, cwd: '', lastActiveAt: 1, supervisors: [lead.id] },
+    { sourceId: 'claude-code', label: 'Claude Code', sessionId: lead.id, title: 'Lead', cwd: '', lastActiveAt: 1, procs: [[P[0].pid, P[0].start]] },
+    { sourceId: 'claude-code', label: 'Claude Code', sessionId: notes.id, title: 'Release notes', cwd: '', lastActiveAt: 1, color: 'blue', procs: [[P[1].pid, P[1].start]] },
+  ];
+  const named = () => frame.evaluate((l) => {
+    const drawn = !!document.querySelector('[data-cce-peer="supervisor"]') && !!document.querySelector('[data-cce-peer-color="blue"]');
+    if (!drawn) window.postMessage({ type: 'from-extension', message: { type: 'cce_conversations', rev: 987654, list: l } }, '*');
+    return drawn;
+  }, list).catch(() => false);
+  if (!await d.until(named, 15000, 400)) throw new Error('the messages from other conversations were not drawn with their senders in 15 s');
+  await d.sleep(300);
+}
 /* A fake conversation of lib/fake-home.js in a tab of its own, and its page. */
 async function thread(d, t) {
   await d.exec('claude-vscode.editor.open', t.id);
@@ -1226,25 +1247,56 @@ const STEPS = [
     undo: (d) => d.sideTo(460),
   },
   {
-    name: 'quiet-peer-shown', features: ['quiet-replies'],
+    name: 'quiet-peer-shown', features: ['quiet-replies', 'peer-messages'],
     expect: 'A short conversation in a second tab, with Focus view off. After your message "Add a dry-run flag to the cleanup '
-      + 'script." and its reply come two messages from another conversation, each shown as '
-      + (NEW_LOOK ? 'a row "Message from @Release-notes: ..." with a small arrow at its end, and a short mark on the timeline at '
-        + 'its left that a reply does not get, followed by its Bash row. The new look draws no row for thinking that has '
-        + 'no text.'
-        : 'an italic row "Message from @Release-notes: ...". The first is followed by a Thinking row, its Bash row and a '
-        + 'second Thinking row; the second by its Bash row alone, since that turn had no thinking.')
-      + ' The lone dash each of them got as its reply is not shown anywhere, and no row holds only a dot.',
+      + 'script." and its reply come three messages from other conversations, each in a box of its own with a grey fill and a '
+      + 'bar down its left edge, under a label: the first "Message from supervisor Lead", a middle dot and "not from you", with a '
+      + 'purple bar; '
+      + 'the second "Message from Release notes", with a blue bar; the third "Message from @Build bot", with a grey bar. In the '
+      + 'first two labels the name is a link. Inside each box is Claude Code\'s own row with the start of the message ("Check '
+      + 'the cleanup script\'s dry run...", "The release notes are drafted...", "The nightly build passed.") and a small arrow '
+      + 'at its end, without the words "Message from", and nothing covers the first letters of that text. '
+      + (NEW_LOOK ? 'Each message is followed by its Bash row. The new look draws no row for thinking that has no text.'
+        : 'The first is followed by a Thinking row, its Bash row and a second Thinking row; the second and third by their Bash row '
+          + 'alone.')
+      + ' Below the third comes one more Bash row, the answer to a notice from Claude Code Plus, for which Claude Code draws no '
+      + 'row of its own; the message box may cover it. The lone dash each of them got as its reply is not shown anywhere, and '
+      + 'no row holds only a dot. The conversation is scrolled so that the first box is just below the copy of your message '
+      + 'that stays at the top.',
     unchanged: 'The side bar is back to its earlier width; the first tab is still there.',
-    act: async (d) => { const frame = await thread(d, d.threads[2]); await focusIn(d, frame, false); await d.away(); return d.editor(); },
+    act: async (d) => {
+      const frame = await thread(d, d.threads[2]);
+      await focusIn(d, frame, false);
+      await peerSenders(d, frame);
+      /* The copy of your message that stays at the top while the conversation scrolls would cover the first box. */
+      await frame.evaluate(() => {
+        const s = document.querySelector('[data-cce-peer]');
+        if (!s) return;
+        s.scrollIntoView({ block: 'start' });
+        let p = s.parentElement;
+        while (p && p.scrollHeight <= p.clientHeight + 1) p = p.parentElement;
+        if (p) p.scrollTop -= 90;
+      }).catch(() => {});
+      await d.away();
+      return d.editor();
+    },
   },
   {
-    name: 'quiet-peer', features: ['quiet-replies', 'focus-view'],
+    name: 'quiet-peer', features: ['quiet-replies', 'focus-view', 'peer-messages'],
     expect: 'The same short conversation with Focus view on: your message "Add a dry-run flag to the cleanup script." and its '
-      + 'reply, and below that reply nothing more from the conversation: no fold row for the messages from another '
-      + 'conversation, no row holding only a dot, no lone dash, no blank gap before the message box.',
+      + 'reply, then the three messages from other conversations, each still in its box with its label and bar as in '
+      + 'quiet-peer-shown.jpg (purple for supervisor Lead, blue for Release notes, grey for @Build bot), each followed by one '
+      + 'folded row such as "1 tool call" for what was done in answer to it. The notice from Claude Code Plus is not on screen '
+      + 'at all: no fold row for it, no row holding only a dot, no lone dash, no blank gap before the message box.',
     unchanged: 'The tab bar and the side bar are as before.',
-    act: async (d) => { const frame = await thread(d, d.threads[2]); await focusIn(d, frame, true); await d.sleep(800); await d.away(); return d.editor(); },
+    act: async (d) => {
+      const frame = await thread(d, d.threads[2]);
+      await focusIn(d, frame, true);
+      await d.sleep(800);
+      await peerSenders(d, frame);
+      await d.away();
+      return d.editor();
+    },
     undo: async (d) => { const frame = await thread(d, d.threads[2]); await focusIn(d, frame, false); await closeTab(d, d.threads[2]); },
   },
 

@@ -5575,7 +5575,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       await exec('workbench.action.closePanel');
     });
 
-    /* In Focus view Claude Code folds a message from another conversation into a row of its own ("1 hidden step"). */
+    /* In Focus view each message from another conversation has its own row, with a label and a bar, above the fold of
+       its reply. */
     await step('a quiet reply to another conversation', async () => {
       const t = threads.find((x) => x.quietPeer);
       await exec('claude-vscode.editor.open', t.id);
@@ -5587,33 +5588,68 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       // keeps VS Code from hiding it.
       await exec('notifications.clearAll');
       if (!wasOn) await focus.click();
-      const folds = () => conv.evaluate(() => [...document.querySelectorAll('[data-testid="focus-fold-row"]')]
-        .map((r) => ({ label: r.textContent.trim(), shown: getComputedStyle(r).display !== 'none' })));
-      /* Everything after the first fold row is the answer to the peer messages, which ends in a dash, so none of it
-         may be on screen. */
-      const after = () => conv.evaluate(() => {
-        const fold = document.querySelector('[data-testid="focus-fold-row"]');
-        if (!fold) return null;
+      /* innerText omits the generated label words. Include them when collecting peer labels and fold rows in display
+         order from the first peer message. */
+      const rows = () => conv.evaluate(() => {
+        const first = document.querySelector('[data-cce-peer]');
+        if (!first) return null;
+        let at = first;
+        while (at.parentElement && !at.parentElement.querySelector(':scope > [data-testid="focus-fold-row"]')) at = at.parentElement;
+        const said = (el) => { const c = el ? getComputedStyle(el, '::before').content : ''; return /^".*"$/.test(c) ? JSON.parse(c) : ''; };
         const out = [];
-        for (let e = fold; e; e = e.nextElementSibling) {
-          const box = e.getBoundingClientRect();
-          out.push({ testid: e.getAttribute('data-testid') || '', cls: String(e.className || '').split(' ')[0].replace(/_[a-z0-9]+$/i, ''),
-            shown: getComputedStyle(e).display !== 'none' && box.height > 0, height: Math.round(box.height),
-            text: (e.innerText || '').trim().slice(0, 40) });
+        for (let e = at; e; e = e.nextElementSibling) {
+          const s = getComputedStyle(e), shown = s.display !== 'none' && e.getBoundingClientRect().height > 0;
+          const peer = e.matches('[data-cce-peer]') ? e : e.querySelector('[data-cce-peer]');
+          if (peer) {
+            const head = peer.querySelector('[data-cce-peer-head]'), name = peer.querySelector('[data-cce-peer-name]'), ps = getComputedStyle(peer);
+            out.push({ row: 'message', shown, kind: peer.getAttribute('data-cce-peer'), colour: peer.getAttribute('data-cce-peer-color') || '',
+              label: said(head && head.querySelector('[data-cce-peer-pre]')) + said(name) + said(head && head.querySelector('[data-cce-peer-post]')),
+              link: !!(name && name.hasAttribute('href')), bar: ps.borderLeftWidth + ' ' + ps.borderLeftColor });
+          } else if (e.matches('[data-testid="focus-fold-row"]')) out.push({ row: 'fold', shown });
         }
         return out;
       });
-      const seen = await until(async () => { const f = await after(); return f && f.length && f.every((x) => !x.shown) ? f : null; }, 15000, 300);
+      const colourOf = (v) => conv.evaluate((value) => { const p = document.createElement('span'); p.style.color = value; document.body.appendChild(p);
+        const c = getComputedStyle(p).color; p.remove(); return c; }, v);
+      const grey = '3px ' + await colourOf('var(--vscode-descriptionForeground)');
+      const shape = (r) => (r || []).slice(0, 7).map((x) => (x.row === 'fold' ? `fold ${x.shown ? 'shown' : 'hidden'}` : `${x.kind} ${x.shown ? 'shown' : 'hidden'}: ${x.label}`));
+      const want = ['session shown: Message from @Lead', 'fold shown', 'session shown: Message from @Release notes', 'fold shown',
+        'session shown: Message from @Build bot', 'fold shown', 'fold hidden'];
+      const seen = await until(async () => { const r = await rows(); return r && JSON.stringify(shape(r)) === JSON.stringify(want) ? r : null; }, 20000, 300);
+      const visible = await conv.evaluate(() => (document.body.innerText || ''));
       // innerText of an element that is not drawn is all its text, so only replies on screen are read.
       const replies = await conv.evaluate(() => [...document.querySelectorAll('[data-testid="assistant-message"]')]
         .filter((m) => m.getClientRects().length).map((m) => (m.innerText || '').trim()).filter(Boolean));
-      check(!!seen && replies.indexOf('-') === -1,
-        'a peer message answered with a dash after thinking with no text and a tool call: nothing of it is left on screen, fold row and dots included',
-        { after: seen || await after(), folds: await folds(), replies });
+      check(!!seen && seen.filter((x) => x.row === 'message').every((x) => x.bar === grey && !x.link) && replies.indexOf('-') === -1
+        && !visible.includes('Supervisor notice from Claude Code Plus'),
+        'with Focus view on, each message another conversation sent is a row of its own with a label naming it by its session name and a grey 3 pixel bar, '
+          + 'followed by the fold of its tool call; the notice from Claude Code Plus answered with a dash stays folded and its fold is hidden, and no dash is shown',
+        { rows: seen ? shape(seen) : shape(await rows()), bars: (seen || []).map((x) => x.bar), grey, replies, notice: visible.includes('Supervisor notice from Claude Code Plus') });
+      const [lead, notes] = threads.filter((x) => !x.quietPeer);
+      const P = require('./lib/fake-home').PEER_SENDERS;
+      const list = [
+        { sourceId: 'claude-code', label: 'Claude Code', sessionId: t.id, title: t.title, cwd: '', lastActiveAt: 1, supervisors: [lead.id] },
+        { sourceId: 'claude-code', label: 'Claude Code', sessionId: lead.id, title: 'Lead', cwd: '', lastActiveAt: 1, procs: [[P[0].pid, P[0].start]] },
+        { sourceId: 'claude-code', label: 'Claude Code', sessionId: notes.id, title: 'Release notes', cwd: '', lastActiveAt: 1, color: 'blue', procs: [[P[1].pid, P[1].start]] },
+      ];
+      await conv.evaluate((l) => window.postMessage({ type: 'from-extension', message: { type: 'cce_conversations', rev: 987654, list: l } }, '*'), list);
+      const light = await conv.evaluate(() => document.body.classList.contains('vscode-light'));
+      const purple = '3px ' + (light ? 'rgb(124, 58, 237)' : 'rgb(192, 132, 252)'), blue = '3px ' + await colourOf('var(--vscode-charts-blue)');
+      const found = await until(async () => {
+        const r = (await rows() || []).filter((x) => x.row === 'message');
+        return r.length === 3 && r[0].kind === 'supervisor' && r[1].colour === 'blue' ? r : null;
+      }, 15000, 300);
+      check(!!found && found[0].label === 'Message from supervisor Lead · not from you' && found[0].bar === purple && found[0].link
+        && found[1].label === 'Message from Release notes' && found[1].bar === blue && found[1].link
+        && found[2].label === 'Message from @Build bot' && found[2].bar === grey && !found[2].link,
+        'once the list names the senders, the messages are drawn again: the supervisor\'s says it is the supervisor\'s and not the user\'s with a purple bar, '
+          + 'the other conversation\'s names it with a link and a bar in its title colour, and a sender not in the list keeps its session name and grey bar',
+        { found: found || (await rows() || []).filter((x) => x.row === 'message'), purple, blue, grey });
+      await call('if (typeof globalThis.__cceConversationsAskHook === "function") globalThis.__cceConversationsAskHook(); return true;').catch(() => {});
       /* The page judges that turn itself (src/page/27-quiet-reply.js) from the panel's list of messages, in which a
          tool's result is a message of its own; src/quiet-reply.js judges the transcript the same way. Earlier
-         steps can add turns to this conversation, so the list is cut after the dash that ends the peer turn and judged
-         as if that turn were the last. */
+         steps can add turns to this conversation, so the list is cut after the dash that ends the last turn of the
+         demo and judged as if that turn were the last. */
       const judged = await conv.evaluate(() => {
         const send = document.querySelector('button[type="submit"][data-permission-mode]');
         const k = send && Object.keys(send).find((x) => x.startsWith('__reactFiber$'));
