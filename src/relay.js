@@ -76,12 +76,12 @@
  * through Agent Plus's deliver(). While no window shows it, the window that hosts such supervisors (deps.hostsOther)
  * takes its requests and refuses them, saying why. Such a supervisor cannot ask for `open`, `resume`, `close`,
  * `archive`, `transfer` or `draft` (CLAUDE_ONLY): they open or close conversations, or need the supervisor's Claude
- * Code project folder or transcript, and a window refuses them at once, saying that only a Claude Code supervisor can.
- * For its other requests the window has no transcript to find the call in: the request carries the call (`caller`,
- * `via` and `call`, as Agent Plus's supervising.py writes them), and Agent Plus's confirmRequest() asks the
- * supervisor's own agent whether its conversation made it (confirmOther). For what only the user may ask for, the
- * window goes by when that agent last saw the user type there (userSaidOther). Notices and handoffs reach such a
- * supervisor through Agent Plus's deliver() (postHandoff).
+ * Code project folder or transcript, and a window refuses them at once. For its other requests the window has no
+ * transcript to find the call in: the request carries the call (`caller`, `via` and `call`, as Agent Plus's
+ * supervising.py writes them), and Agent Plus's confirmRequest() asks the supervisor's own agent whether its
+ * conversation made it (confirmOther). For what only the user may ask for, the window goes by when that agent last saw
+ * the user type there (userSaidOther). Notices and handoffs reach such a supervisor through Agent Plus's deliver()
+ * (postHandoff).
  *
  * A conversation a supervisor opened with `open` or `resume` is then ticked for it in stewards.json, as the user would
  * tick it in the Supervisor panel, and the supervisor leads it unless another one already does. The window that opened
@@ -146,7 +146,7 @@ const USER_ONLY = [...LIST, 'archive', 'transfer'];
 const CLAUDE_ONLY = { open: 'open a new conversation', resume: 'resume a stored conversation', close: 'close a conversation\'s tab',
   archive: 'archive conversations', transfer: 'move conversations to another supervisor', draft: 'suggest an answer as a draft' };
 const CONFIRM_UPDATE = 'the Agent Plus in this window cannot check that another agent\'s conversation made this request; update it';
-/* The supervisor a request is from, by its key. */
+/* The key of the supervisor that sent a request. */
 const askerOf = (req) => keys.managedId(req.steward) || String(req.steward || '').toLowerCase();
 /* Agent Plus archives at most this many in one call (src/steward-core.js). */
 const ARCHIVE_MAX = 50;

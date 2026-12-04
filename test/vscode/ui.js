@@ -9723,13 +9723,11 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const sup = `codex:${CXS}`, cxm = `codex:${CXM}`;
       const cxDir = path.join(path.dirname(profile.folder), 'harness-codex');
       fs.mkdirSync(path.join(cxDir, 'windows'), { recursive: true });
-      /* The stand-in's window entry for this window, named by the extension host process id, lists the conversations it
-         shows here; Agent Plus reads it for the `open` of stewardsOf(). */
+      /* The stand-in's window entry, named by the extension host process id, lists the conversations it shows here;
+         Agent Plus reads it for the `open` of stewardsOf(). */
       const hostPid = await call('return process.pid;');
       const showing = () => fs.writeFileSync(path.join(cxDir, 'windows', `${hostPid}.json`), JSON.stringify({ at: Date.now(), name: 'stand-in', sessions: [CXS, CXM] }));
       showing();
-      /* A row in the Codex supervisor's own plan, at the path Codex Plus gives, waits on the Claude Code
-         conversation. */
       fs.writeFileSync(path.join(cxDir, `${CXS}.json`), JSON.stringify({ nodes: [{ title: `Merge the parser once ${T.id} has run the linter`, state: 'waiting', waitingOn: 'session' }] }));
       const saved = fs.existsSync(sv.file) ? fs.readFileSync(sv.file, 'utf8') : null;
       const reg = await call(`const ap = vscode.extensions.getExtension('xnervwang.agent-plus').exports.agentPlus;
@@ -9796,9 +9794,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
      * A supervisor of another agent shown in a second window (src/relay.js): its requests are taken in the window where
      * its agent's extension shows it, since only Agent Plus there can confirm them, though this window writes the table
      * and shows the conversation it manages. A stand-in registered as OpenCode Agent Plus in both windows, as that
-     * extension is in every window, shows the supervisor in window B only and confirms its calls only there. The step
-     * checks that a message it passes on reaches this window's conversation through Agent Plus and that a change it asks
-     * for is made to its list.
+     * extension is in every window, shows the supervisor and confirms its calls in window B only. The step checks that
+     * a message it passes on reaches this window's conversation through Agent Plus and that a change it asks for is
+     * made to its list.
      */
     await step('a supervisor of another agent in a second window', async () => {
       const T = threads[1], X = threads[2];
@@ -9851,7 +9849,6 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         showing();
         check(!!inA && inA.accepted && !!atB && atB.accepted && pidB > 0 && pidB !== inA.pid,
           'a stand-in with OpenCode Agent Plus\'s id registers in this window and in window B, and shows the supervisor in window B only', { inA, atB });
-        /* This window writes the table: the OpenCode supervisor manages a Claude Code conversation shown here. */
         const table = { version: 5, stewards: { [sup]: { manages: [T.id], names: {}, at: Date.now() - 1000, title: 'Window B lead' } }, leads: {}, tickets: {} };
         if (saved) sv.edit((d) => { for (const k of Object.keys(d)) if (k !== 'rev') delete d[k]; Object.assign(d, table); });
         else { fs.mkdirSync(path.dirname(sv.file), { recursive: true }); fs.writeFileSync(sv.file, JSON.stringify(table)); }
