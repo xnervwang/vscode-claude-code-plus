@@ -203,7 +203,24 @@ async function say(page, frame, text) {
   await page.keyboard.press('Enter');
 }
 
+/* This extension patches Claude Code's host code, which runs from the next start of the extension host; until then the
+   panels it drives cannot be handed messages. Once, before the first conversation, the window reloads when the patch
+   is not live yet, as ui.js's step "the reload" does. */
+async function patched(page, handle) {
+  if (handle.patched) return;
+  const live = () => call(handle, 'return typeof globalThis.__cceAnswer === "function" && typeof globalThis.__cceToPanel === "function";', undefined, 10000).catch(() => false);
+  if (!await until(live, 30000, 1000)) {
+    log(handle, 'the patch of Claude Code\'s host is not live; reloading the window');
+    await call(handle, 'setTimeout(() => vscode.commands.executeCommand("workbench.action.reloadWindow"), 200); return true;').catch(() => {});
+    await sleep(3000);
+    await page.waitForSelector('.monaco-workbench', { timeout: 90000 }).catch(() => {});
+    if (!await until(live, 120000, 2000)) throw new Error('the patch of Claude Code\'s host was not live after a reload');
+  }
+  handle.patched = true;
+}
+
 async function open(page, handle, title) {
+  await patched(page, handle);
   const before = new Set((() => { try { return fs.readdirSync(projectDir(handle)); } catch (_) { return []; } })());
   /* A Claude Code view in the hidden side bar can be empty too, so only a page that comes with the new tab counts. */
   const framesBefore = new Set(page.frames());
@@ -248,6 +265,14 @@ async function open(page, handle, title) {
   await sleep(1000);
   await call(handle, 'await vscode.commands.executeCommand("claude-vscode.editor.open", arg); return true;', id);
   if (!await frameOf(page, handle, id, 60000, true)) log(handle, `${id} did not come back on screen after reopening`);
+  /* Agent Plus lists it, with the time of the message just typed, before the conversation is handed on. */
+  const listed = await until(() => {
+    const dir = path.join(handle.home, '.agent-work-plan', 'attention');
+    let names = [];
+    try { names = fs.readdirSync(dir).filter((n) => n.endsWith('.json')); } catch (_) { return false; }
+    return names.some((n) => { try { return (JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8')).items || []).some((x) => x.sessionId === id && Number(x.lastUserAt) > 0); } catch (_) { return false; } });
+  }, 60000, 500);
+  if (!listed) log(handle, `Agent Plus did not list ${id} with the time of its first message within 60 s`);
   log(handle, `open ${title}: ${SOURCE}:${id}`);
   return `${SOURCE}:${id}`;
 }
@@ -397,6 +422,8 @@ async function supervise(page, handle, supervisorKey, key) {
   const stewards = require('../../src/stewards');
   const keys = require('../../src/steward-keys');
   const dir = path.join(handle.home, '.claude', 'plugins', 'data', require('../../src/plugin-install').DATA_DIR);
+  const managed = keys.managedId(key);
+  if (!managed || (!keys.isClaude(managed) && !keys.allowed(managed))) throw new Error(`this extension's supervisors manage Claude Code and OpenCode conversations only, so not ${key}`);
   fs.mkdirSync(dir, { recursive: true });
   stewards.setManaged(sup.toLowerCase(), [key], {}, { dir });
   const r = stewards.takeLead(dir, keys.managedId(key), sup.toLowerCase());
