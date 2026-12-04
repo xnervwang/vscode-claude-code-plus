@@ -13,8 +13,10 @@
  * notifications are on or something listens. So the supervisor subscribes, while link().want(true) says it has a use for
  * them, and a change only redraws the panel.
  */
+const path = require('path');
 const keys = require('./steward-keys');
 const titleMarks = require('./title-marks');
+const windowEntries = require('./window-entries');
 
 const FEATURES = ['allConversations', 'deliver', 'planPathOf'];
 const UPDATE = 'the Agent Plus in this window cannot pass messages to other agents\' conversations; update it';
@@ -50,9 +52,23 @@ function planPathOf(core, key) {
   return keys.planFileOk(key, file) ? file : '';
 }
 
-/* Resolves to { outcome, reason } and never rejects. */
+/*
+ * Where another agent's conversation `key` is shown, from the window entries its source writes beside its plans
+ * (<plan dir>/windows/<pid>.json), as Agent Plus reads them for the `open` of stewardsOf(): `here` when the entry of
+ * this window's extension host lists it, `anywhere` when a live window's does. Both are false when its source is not
+ * registered in this window, which then cannot tell.
+ */
+function shownBy(core, key, { pid = process.pid, now = Date.now() } = {}) {
+  const file = planPathOf(core, key), p = file ? keys.parse(key) : null;
+  if (!p) return { here: false, anywhere: false };
+  const list = windowEntries.others(path.dirname(file), { self: -1, now }).filter((w) => w.drawn && w.sessions.includes(p.sessionId));
+  return { here: list.some((w) => w.pid === pid), anywhere: list.length > 0 };
+}
+
+/* Sends `text` to conversation `key`, another agent's or a Claude Code one, through Agent Plus, which hands it to
+   whichever window can type into it. Resolves to { outcome, reason } and never rejects. */
 function deliverTo(core, key, text) {
-  const p = keys.isOther(key) ? keys.parse(key) : null;
+  const p = keys.isOther(key) || keys.isClaude(key) ? keys.parse(key) : null;
   if (!p) return Promise.resolve({ outcome: 'notReceived', reason: 'the key names no other agent\'s conversation' });
   if (!(core && Array.isArray(core.features) && core.features.includes('deliver') && typeof core.deliver === 'function')) {
     return Promise.resolve({ outcome: 'notReceived', reason: UPDATE });
@@ -152,4 +168,4 @@ function archiveIn(core, ids) {
     }), (e) => each('refused', String((e && e.message) || e).slice(0, 200)));
 }
 
-module.exports = { confirmIn, confirmable, renameIn, RENAME_UPDATE, ready, others, planPathOf, deliverTo, draftIn, archiveIn, link, FEATURES, UPDATE, ARCHIVE_MAX, ARCHIVE_UPDATE, DRAFT_UPDATE };
+module.exports = { confirmIn, confirmable, renameIn, RENAME_UPDATE, ready, others, planPathOf, shownBy, deliverTo, draftIn, archiveIn, link, FEATURES, UPDATE, ARCHIVE_MAX, ARCHIVE_UPDATE, DRAFT_UPDATE };

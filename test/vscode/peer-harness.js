@@ -22,22 +22,28 @@
  *                                             line for toKey says: message.py send on Agent Plus's channel, or
  *                                             SendMessage to the address given when both are Claude Code conversations.
  *                                             { outcome, via }, `via` 'generic' or the native channel's id
- *   lastReceived(page, handle, key)           the last message from another conversation drawn in key's panel:
- *                                             { text, kind, label, barColor }, `kind` 'peer' or 'supervisor'
+ *   lastReceived(page, handle, key)           the last message from another conversation drawn in key's panel,
+ *                                             a supervisor's message passed on for the user among them:
+ *                                             { text, kind, label, barColor }, `kind` 'peer' or 'supervisor'; for a
+ *                                             supervisor's message, `text` leaves out its first line and `label` is the
+ *                                             badge as drawn, with the supervisor's title
  *   draft(page, handle, key)                  the text in key's message input
  *   setInbound(handle, key, { mode, crossSessionInbound })  `mode` 'bypass' or 'default', the permission mode key's
  *                                             panel runs in; crossSessionInbound ('accept', 'hold' or 'refuse', null to
  *                                             remove) in Claude Code's user settings under the shared home
  *   supervise(page, handle, supervisorKey, key)  makes supervisorKey the lead supervisor of key in this extension's
  *                                             supervisors table (src/stewards.js, version 5), as ticking key in the
- *                                             Supervisor panel turned to supervisorKey does. Either key may be a Claude
+ *                                             Supervisor panel turned to supervisorKey does, and returns once Agent
+ *                                             Plus's stewardsOf() names it the lead (at most 15 s). Either key may be a Claude
  *                                             Code (claude-code:<session id>), Codex (codex:<thread id>) or OpenCode
  *                                             (opencode-plus:<session id>) conversation; the table gets the titles Agent
  *                                             Plus lists and, for another agent's conversation, the plan file its
  *                                             source gives
  *   say(page, handle, key, text)              optional: types text into key's message input as the user does, sends it,
- *                                             and returns once the turn it began has ended: { reply }, the last text the
- *                                             model wrote in it. key is a Claude Code conversation
+ *                                             and returns once the turn it began has ended and Agent Plus's attention
+ *                                             files carry the time of that message (at most 150 s): { reply }, the last
+ *                                             text the model wrote in it. key is a Claude Code conversation
+ *   supervisesAnyAgent                        true: supervise() takes a supervisor of any agent
  *
  * The harness logs what it did in the folder opts.out. Agent Plus runs these calls from test/vscode/peers.js on its branch
  * test/three-agents, which test/vscode/peers/README.md describes.
@@ -379,9 +385,22 @@ async function lastReceived(page, handle, key) {
   if (!frame) throw new Error(`the page of ${key} was not found`);
   return frame.evaluate(() => {
     const said = (el) => { const c = el ? getComputedStyle(el, '::before').content : ''; return /^".*"$/.test(c) ? JSON.parse(c) : ''; };
-    const all = [...document.querySelectorAll('[data-cce-peer-line], [data-cce-peer]')];
+    /* Generated content made of quoted strings and attr(), as the supervisor's badge has it (src/page/97-supervisor-rows.js). */
+    const drawn = (el) => {
+      const c = el ? getComputedStyle(el, '::before').content : '';
+      let out = '';
+      for (const m of c.matchAll(/"((?:[^"\\]|\\.)*)"|attr\(([\w-]+)\)/g)) out += m[1] !== undefined ? JSON.parse('"' + m[1] + '"') : el.getAttribute(m[2]) || '';
+      return out;
+    };
+    const all = [...document.querySelectorAll('[data-cce-peer-line], [data-cce-peer], [class*="userMessage_"] > [data-cce-sup-head]')];
     const last = all[all.length - 1];
     if (!last) return null;
+    if (last.matches('[data-cce-sup-head]')) {
+      const row = last.parentElement, head = (last.innerText || '').trim(), whole = (row.innerText || '').trim();
+      const badge = [...last.querySelectorAll('[data-cce-sup-full], [data-cce-sup-short]')].find((e) => getComputedStyle(e).display !== 'none');
+      return { text: head && whole.startsWith(head) ? whole.slice(head.length).trim() : whole, kind: 'supervisor', label: drawn(badge),
+        barColor: getComputedStyle(row).borderLeftColor };
+    }
     const head = last.matches('[data-cce-peer-line]') ? last : last.querySelector('[data-cce-peer-head]');
     const row = last.matches('[data-cce-peer-line]') ? last.parentElement : last;
     const name = head && head.querySelector('[data-cce-peer-name]');
@@ -477,6 +496,21 @@ async function supervise(page, handle, supervisorKey, key) {
   const r = stewards.takeLead(dir, managed, sup);
   log(handle, `supervise ${supervisorKey} over ${key}: ${JSON.stringify(r)}`);
   if (!r || (r.outcome !== 'taken' && r.outcome !== 'lead' && r.lead !== sup)) throw new Error(`could not make ${supervisorKey} lead ${key}: ${JSON.stringify(r)}`);
+  /* The window reads the table again at its next pass; Agent Plus's stewardsOf() names the new lead from then on. */
+  const m = keys.parse(managed), l = keys.parse(sup);
+  const named = await until(() => call(handle, `const ap = vscode.extensions.getExtension('xnervwang.agent-plus').exports.agentPlus;
+    return (ap.stewardsOf(arg.m.sourceId, arg.m.sessionId) || []).some((e) => e.lead === true && e.sourceId === arg.l.sourceId
+      && (arg.l.sourceId === 'claude-code' ? e.sessionId.toLowerCase() === arg.l.sessionId : e.sessionId === arg.l.sessionId));`, { m, l }, 10000).catch(() => false), 15000, 500);
+  if (!named) log(handle, `Agent Plus did not name ${supervisorKey} the lead of ${key} within 15 s`);
+}
+
+/* The items for Claude Code conversation `id` in the attention files of Agent Plus's windows under the shared home. */
+function attentionOf(handle, id) {
+  const dir = path.join(handle.home, '.agent-work-plan', 'attention'), out = [];
+  let names = [];
+  try { names = fs.readdirSync(dir).filter((n) => n.endsWith('.json')); } catch (_) { return out; }
+  for (const n of names) { try { for (const it of JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8')).items || []) if (it.sourceId === SOURCE && it.sessionId === id) out.push(it); } catch (_) { /* being replaced */ } }
+  return out;
 }
 
 async function say(page, handle, key, text) {
@@ -484,11 +518,11 @@ async function say(page, handle, key, text) {
   if (!id) throw new Error(`${key} is not a Claude Code conversation`);
   const frame = await front(page, handle, id);
   if (!frame) throw new Error(`the page of ${key} was not found`);
-  const file = transcriptOf(handle, id), had = rows(file).length;
+  const file = transcriptOf(handle, id), had = rows(file).length, typedAt = Date.now();
   await typeIn(page, frame, text);
   /* The turn has ended once a reply after the message stopped with end_turn and nothing more was written for two
      seconds, which a Stop hook that keeps the turn going would have. */
-  const end = Date.now() + 120000;
+  const end = Date.now() + 150000;
   let seen = -1, still = 0;
   for (;;) {
     const after = rows(file).slice(had);
@@ -498,14 +532,17 @@ async function say(page, handle, key, text) {
     if (last && last.message.stop_reason === 'end_turn') {
       if (after.length === seen && Date.now() - still >= 2000) {
         const reply = textOf(last.message.content);
-        log(handle, `say ${key}: ${text.slice(0, 120)} -> ${reply.slice(0, 120)}`);
+        /* Agent Plus counts the turn as the user's once a window's attention file says so. */
+        const counted = await until(() => attentionOf(handle, id).some((it) => Number(it.lastUserAt) >= typedAt - 1000 && it.lastTurnByUser !== false),
+          Math.max(0, end - Date.now()), 500);
+        log(handle, `say ${key}: ${text.slice(0, 120)} -> ${reply.slice(0, 120)}${counted ? '' : '; no attention file carries the time of the message'}`);
         return { reply };
       }
       if (after.length !== seen) { seen = after.length; still = Date.now(); }
     } else { seen = -1; await yes(frame); }
-    if (Date.now() > end) throw new Error(`the turn "${text.slice(0, 80)}" began in ${key} did not end within 120 s`);
+    if (Date.now() > end) throw new Error(`the turn "${text.slice(0, 80)}" began in ${key} did not end within 150 s`);
     await sleep(500);
   }
 }
 
-module.exports = { extensions, start, settings, stop, attach, supervise, say, open, send, lastReceived, draft, setInbound, SOURCE, CHANNEL, NATIVE_SEND };
+module.exports = { extensions, start, settings, stop, attach, supervise, say, open, send, lastReceived, draft, setInbound, supervisesAnyAgent: true, SOURCE, CHANNEL, NATIVE_SEND };
