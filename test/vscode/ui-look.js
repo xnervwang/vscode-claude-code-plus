@@ -4032,6 +4032,86 @@ const STEPS = [
     },
     undo: async (d) => { await d.page.keyboard.press('Escape'); await d.sleep(400); await closeMap(d); },
   },
+  /* Text the map cuts short, in the conversation of map-subagent: a command in the background described at more length
+     than its row has room for, and a second helper whose one tool call is described at length and which hands its report
+     back. The command is stopped from its card once that card has been shown. */
+  {
+    name: 'map-long-task', features: ['agent-map'],
+    expect: 'The agent map of "Add a dry-run flag to the cleanup script", the conversation of map-subagent, once it has also put a '
+      + 'command in the background whose description is longer than its card. Under BACKGROUND TASKS 1 that card\'s title begins '
+      + '"Wait for the log watcher" and is cut with an ellipsis at the card\'s edge. The mouse rests on the card, and a hover '
+      + 'label over or under it holds the whole description, "Wait for the log watcher to write its first progress line, then '
+      + 'check that it reached the state the nightly build expects", wrapped onto a few lines and wholly inside the panel. '
+      + 'The helper "Look through the notes" is still under SUBAGENTS.',
+    unchanged: 'The conversation behind the map has one more exchange at its end.',
+    act: async (d) => {
+      const frame = await thread(d, d.threads[2]);
+      await runAsked(d, frame, `Please ${fakeModel.ASK_TO_BACKGROUND_WORDY}.`, fakeModel.WORDY_RUN);
+      await openMap(d, frame, 'Wait for the log watcher');
+      await hoverLabel(d, frame, '[role="dialog"] button:has-text("Wait for the log watcher")');
+      return d.editor();
+    },
+    undo: async (d) => { await rest(d, await thread(d, d.threads[2])); await closeMap(d); },
+  },
+  {
+    name: 'map-long-task-card', features: ['agent-map'],
+    expect: 'That command\'s card, clicked open over the map. Its title is the whole description, "Wait for the log watcher to '
+      + 'write its first progress line, then check that it reached the state the nightly build expects", wrapped onto two or '
+      + 'three lines with no ellipsis, and the mark of running work sits beside its first line. Under the title a line says it '
+      + 'is running, "shell" and how long it has run. Then a small grey label "Command" and under it a box in a code font '
+      + 'holding "sleep 600"; then the Output section, saying there is no output yet, and a Stop button.',
+    unchanged: 'The map is closed and opened again behind the card.',
+    act: async (d) => {
+      const frame = await thread(d, d.threads[2]);
+      await openMap(d, frame, 'Wait for the log watcher');
+      await frame.locator('[role="dialog"] button').filter({ hasText: 'Wait for the log watcher' }).first().click({ timeout: 5000 });
+      if (!await d.until(() => frame.evaluate(() => !!document.querySelector('[role="dialog"] [data-cce-task-cmd-text]')), 8000, 200)) {
+        throw new Error('the command\'s card shows no command');
+      }
+      await d.sleep(1000);
+      await rest(d, frame);
+      await d.away();
+      return d.editor();
+    },
+    undo: async (d) => {
+      const frame = await thread(d, d.threads[2]);
+      await frame.locator('[role="dialog"] button').filter({ hasText: /^Stop$/ }).first().click({ timeout: 5000 }).catch(() => {});
+      await d.sleep(1500);
+      await d.page.keyboard.press('Escape');
+      await d.sleep(400);
+      await closeMap(d);
+    },
+  },
+  {
+    name: 'map-agent-report', features: ['agent-map'],
+    expect: 'The card of a second helper of that conversation, "Review the retry code", which has finished, clicked open over '
+      + 'the map. Under its facts it shows the report the helper handed back: "Reviewed the retry code." and under it "The delay '
+      + 'is read once at start-up from config/sync.yml, and only the scheduler keeps it." No sentence says the report was '
+      + 'delivered as a message and to read it there. Further down, under "Tool calls (1)", one row for the helper\'s Bash call, '
+      + 'its description cut with an ellipsis. The mouse rests on that row, and a hover label holds the whole description: '
+      + '"Check how the retry delay is read from config/sync.yml and where the scheduler keeps the value it read".',
+    unchanged: 'The command of map-long-task is no longer listed in the map behind the card: it was stopped from its card.',
+    act: async (d) => {
+      const frame = await thread(d, d.threads[2]);
+      const before = d.model.seen.length;
+      await send(d, frame, `Please ${fakeModel.ASK_FOR_REVIEWER}.`);
+      const done = () => d.model.seen.slice(before).some((x) => x.review === 'end' || x.review === 'report');
+      const reported = await d.until(async () => {
+        if (await permissionAsked(frame)) await permissionButton(frame, 'Yes').click({ timeout: 5000 }).catch(() => {});
+        return done();
+      }, 90000, 500);
+      if (!reported) throw new Error('the reviewer did not give its report within 90 s');
+      await d.sleep(4000);
+      await openMap(d, frame, 'Review the retry code');
+      await frame.locator('[role="dialog"] button').filter({ hasText: 'Review the retry code' }).first().click({ timeout: 5000 });
+      if (!await d.until(() => frame.evaluate((t) => [...document.querySelectorAll('[role="dialog"]')].some((x) => x.innerText.includes(t)),
+        fakeModel.REVIEW_REPORT.split('\n').pop()), 10000, 300)) throw new Error('the reviewer\'s card does not show its report');
+      await d.sleep(800);
+      await hoverLabel(d, frame, `[role="dialog"] li[class*="toolCall_"]:has-text("${fakeModel.REVIEW_CALL.description.slice(0, 30)}")`);
+      return d.editor();
+    },
+    undo: async (d) => { await rest(d, await thread(d, d.threads[2])); await d.page.keyboard.press('Escape'); await d.sleep(400); await closeMap(d); },
+  },
   {
     name: 'map-busy-light', features: ['agent-map', 'light-theme'],
     expect: 'The map of the map-busy step in the light theme: the same headings, count badges, dividers and cards.',

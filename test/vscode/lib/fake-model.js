@@ -16,7 +16,11 @@
  * Bash call of DETACH_RUN, which leaves a program running in a session of its own, outside Claude Code's account of its
  * background work; ASK_TO_DETACH_SHORT the same with DETACH_SHORT_RUN, which ends sooner. ASK_FOR_HELPER gets an Agent
  * call run in the background, whose prompt is HELPER_TASK; the helper's own turns are held until releaseHelper(), so it
- * keeps running for as long as a test needs. ASK_FOR_WORKER gets a Bash call of WORKER_RUN, which starts
+ * keeps running for as long as a test needs. ASK_TO_BACKGROUND_WORDY gets a Bash call of WORDY_RUN in the background
+ * whose description, WORDY_DESCRIPTION, is longer than the agent map has room for. ASK_FOR_REVIEWER gets an Agent call
+ * run in the background, whose prompt is REVIEWER_TASK; the reviewer makes REVIEW_CALL, then hands REVIEW_REPORT back
+ * with SubagentHandback, or replies with it where the CLI does not offer that tool. ASK_FOR_WORKER gets a Bash call of
+ * WORKER_RUN, which starts
  * $HOME/fake-bin/claude as a `claude -p` worker under a detached shell; the test writes that script (WORKER_SCRIPT).
  * ASK_FOR_BG_SESSION gets a Bash call of BG_SESSION_RUN, which starts a `claude --bg` session with the stand-in at
  * $HOME/fake-bg/claude (BG_SESSION_SCRIPT). ASK_FOR_BG_OUTPUT gets a Bash call of BG_OUTPUT_RUN with
@@ -45,6 +49,17 @@ const BG_RUN = 'sleep 40';
 const ASK_TO_BACKGROUND_LONG = 'start the nightly build in the background';
 const BG_LONG_RUN = 'sleep 900';
 const ASK_FOR_HELPER = 'ask a helper in the background';
+/* A command in the background whose description is longer than the agent map has room for, and the CLI shortens. */
+const ASK_TO_BACKGROUND_WORDY = 'start the log watcher in the background';
+const WORDY_RUN = 'sleep 600';
+const WORDY_DESCRIPTION = 'Wait for the log watcher to write its first progress line, then check that it reached the state the nightly build expects';
+/* A subagent whose one tool call has a long description and which hands its report back: REVIEWER_TASK is its prompt,
+   REVIEW_CALL its call, and REVIEW_REPORT the report it gives with SubagentHandback, or as its last reply when the CLI
+   does not offer that tool. */
+const ASK_FOR_REVIEWER = 'ask a reviewer in the background';
+const REVIEWER_TASK = 'Review how the retry delay is read from config/sync.yml.';
+const REVIEW_CALL = { command: 'sleep 1', description: 'Check how the retry delay is read from config/sync.yml and where the scheduler keeps the value it read' };
+const REVIEW_REPORT = 'Reviewed the retry code.\n\nThe delay is read once at start-up from config/sync.yml, and only the scheduler keeps it.';
 const ASK_TO_DETACH = 'start the long job detached';
 const DETACH_RUN = 'setsid nohup sleep 45 > /dev/null 2>&1 &';
 const ASK_TO_DETACH_SHORT = 'start the short job detached';
@@ -206,8 +221,21 @@ const asksForBgSession = (ask) => { const t = lastAsk(ask); return t !== null &&
 const asksForBgOutput = (ask) => { const t = lastAsk(ask); return t !== null && t.toLowerCase().includes(ASK_FOR_BG_OUTPUT); };
 const asksForChoice = (ask) => { const t = lastAsk(ask); return t !== null && t.toLowerCase().includes(ASK_FOR_CHOICE); };
 const asksToPause = (ask) => { const t = lastAsk(ask); return t !== null && t.toLowerCase().includes(ASK_TO_PAUSE); };
+const asksToBackgroundWordy = (ask) => { const t = lastAsk(ask); return t !== null && t.toLowerCase().includes(ASK_TO_BACKGROUND_WORDY); };
+const asksForReviewer = (ask) => { const t = lastAsk(ask); return t !== null && t.toLowerCase().includes(ASK_FOR_REVIEWER); };
 /* The helper's own conversation opens with its prompt; the one that started it does not. */
 const isHelper = (ask) => { const first = (ask.messages || []).find((m) => m && m.role === 'user'); return !!first && JSON.stringify(first.content).includes(HELPER_TASK); };
+const isReviewer = (ask) => { const first = (ask.messages || []).find((m) => m && m.role === 'user'); return !!first && JSON.stringify(first.content).includes(REVIEWER_TASK); };
+const offers = (ask, name) => Array.isArray(ask.tools) && ask.tools.some((t) => t && t.name === name);
+/* The reviewer's next turn, from the tool its last reply called: its call first, then its report (handed back when the
+   CLI offers SubagentHandback, a reply otherwise), then a last reply once the report is in. */
+function reviewerStep(ask) {
+  const last = (ask.messages || []).filter((m) => m && m.role === 'assistant').pop();
+  if (!last) return 'call';
+  const used = Array.isArray(last.content) ? last.content.filter((b) => b && b.type === 'tool_use').map((b) => b.name) : [];
+  if (used.includes('Bash')) return offers(ask, 'SubagentHandback') ? 'handback' : 'report';
+  return 'end';
+}
 const linkAsked = (ask) => { const m = LINK_ASK.exec(lastAsk(ask) || ''); return m ? m[1].toLowerCase() : null; };
 const nameAsked = (ask) => { const m = NAME_ASK.exec(typedText(ask)); return m ? NAMED_REPLY(m[1].toLowerCase(), m[2]) : null; };
 const echoAsked = (ask) => { const m = ECHO_ASK.exec(typedText(ask)); return m ? Buffer.from(m[1], 'base64').toString('utf8') : null; };
@@ -279,13 +307,17 @@ async function start({ reply: plain = 'Done. The retry delay is set in config/sy
       const worker = asksForWorker(ask), bgSession = asksForBgSession(ask), bgOutput = asksForBgOutput(ask);
       const choice = asksForChoice(ask), pause = asksToPause(ask);
       const command = commandAsked(ask);
-      const tool = !!command || background || backgroundLong || helper || detach || detachShort || worker || bgSession || bgOutput || choice || pause || asksToRun(ask);
+      const wordy = asksToBackgroundWordy(ask), reviewer = asksForReviewer(ask);
+      const review = !reviewer && isReviewer(ask) ? reviewerStep(ask) : '';
+      const tool = !!command || background || backgroundLong || helper || detach || detachShort || worker || bgSession || bgOutput || choice || pause || asksToRun(ask)
+        || wordy || reviewer || review === 'call' || review === 'handback';
       const linked = linkAsked(ask), picture = imageAsked(ask), named = nameAsked(ask) || echoAsked(ask);
       const printed = commandPrinted(ask);
-      const reply = named || (linked ? `It is [${LINK_TEXT}](vscode://xnervwang.claude-code-plus/open?session=${linked}).`
-        : picture ? `Here it is:\n\n![${IMAGE_ALT}](${picture})\n\nAnd the one on the web:\n\n![a web picture](${IMAGE_WEB})`
-          : printed !== null ? `It printed:\n\n${printed}` : plain);
-      const entry = { method: req.method, url: req.url, bytes: body.length, stream: !!ask.stream, model: ask.model || '', tool, helping, choice,
+      const reply = review === 'report' ? REVIEW_REPORT : review === 'end' ? 'Handed back.'
+        : named || (linked ? `It is [${LINK_TEXT}](vscode://xnervwang.claude-code-plus/open?session=${linked}).`
+          : picture ? `Here it is:\n\n![${IMAGE_ALT}](${picture})\n\nAnd the one on the web:\n\n![a web picture](${IMAGE_WEB})`
+            : printed !== null ? `It printed:\n\n${printed}` : plain);
+      const entry = { method: req.method, url: req.url, bytes: body.length, stream: !!ask.stream, model: ask.model || '', tool, helping, review, choice,
         parts: lastParts(ask).map((p) => (p && p.type) || typeof p), result: resultText(ask), ask: (lastAsk(ask) || '').slice(0, 400),
         typed: typedText(ask).slice(0, 400),
         picture, imagesNote: imagesNote(ask), context: contextOf(ask) };
@@ -307,6 +339,10 @@ async function start({ reply: plain = 'Done. The retry delay is set in config/sy
       const usage = { input_tokens: 1200, cache_creation_input_tokens: 0, cache_read_input_tokens: 40000, output_tokens: 40 };
       const input = command ? { command, description: COMMAND_DESCRIPTION }
         : helper ? { description: 'Look through the notes', prompt: HELPER_TASK, subagent_type: 'general-purpose', run_in_background: true }
+        : reviewer ? { description: 'Review the retry code', prompt: REVIEWER_TASK, subagent_type: 'general-purpose', run_in_background: true }
+        : review === 'call' ? REVIEW_CALL
+        : review === 'handback' ? { message: REVIEW_REPORT, kind: 'report' }
+        : wordy ? { command: WORDY_RUN, description: WORDY_DESCRIPTION, run_in_background: true }
         : background ? { command: BG_RUN, description: 'Start the long job', run_in_background: true }
         : backgroundLong ? { command: BG_LONG_RUN, description: 'Start the nightly build', run_in_background: true }
           : detach ? { command: DETACH_RUN, description: 'Start the long job detached' }
@@ -319,7 +355,8 @@ async function start({ reply: plain = 'Done. The retry delay is set in config/sy
             options: CHOICE.options.map((label) => ({ label, description: `The ${label.toLowerCase()} config` })) }] }
           : pause ? { command: PAUSE_RUN, description: 'Pause for two seconds' }
           : { command: RUN, description: 'Run the test suite' };
-      const block = tool ? { type: 'tool_use', id: `toolu_fake_${n}`, name: helper ? 'Agent' : choice ? 'AskUserQuestion' : 'Bash', input } : { type: 'text', text: reply };
+      const block = tool ? { type: 'tool_use', id: `toolu_fake_${n}`, name: helper || reviewer ? 'Agent' : choice ? 'AskUserQuestion' : review === 'handback' ? 'SubagentHandback' : 'Bash', input }
+        : { type: 'text', text: reply };
       const stop = tool ? 'tool_use' : 'end_turn';
       if (!ask.stream) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -357,4 +394,5 @@ async function start({ reply: plain = 'Done. The retry delay is set in config/sy
 module.exports = { start, COMMAND_REQUEST, ASK_TO_RUN, RUN, ASK_TO_BACKGROUND, BG_RUN, ASK_TO_BACKGROUND_LONG, BG_LONG_RUN, ASK_FOR_HELPER, HELPER_TASK, ASK_TO_DETACH, DETACH_RUN, ASK_TO_DETACH_SHORT,
   DETACH_SHORT_RUN, LINK_TEXT, NAMED_REPLY, ECHO_REQUEST,
   IMAGE_ALT, IMAGE_WEB, ASK_FOR_WORKER, WORKER_RUN, WORKER_NAME, WORKER_SCRIPT, ASK_FOR_BG_SESSION, BG_SESSION_RUN, BG_SESSION_NAME,
-  BG_SESSION_SCRIPT, ASK_FOR_BG_OUTPUT, BG_OUTPUT_RUN, ASK_FOR_CHOICE, CHOICE, ASK_TO_PAUSE, PAUSE_RUN };
+  BG_SESSION_SCRIPT, ASK_FOR_BG_OUTPUT, BG_OUTPUT_RUN, ASK_FOR_CHOICE, CHOICE, ASK_TO_PAUSE, PAUSE_RUN,
+  ASK_TO_BACKGROUND_WORDY, WORDY_RUN, WORDY_DESCRIPTION, ASK_FOR_REVIEWER, REVIEWER_TASK, REVIEW_CALL, REVIEW_REPORT };

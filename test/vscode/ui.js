@@ -167,6 +167,7 @@ const { ASK_TO_RUN, RUN, ASK_TO_BACKGROUND, BG_RUN, ASK_TO_BACKGROUND_LONG, BG_L
   ASK_FOR_WORKER, WORKER_NAME, WORKER_SCRIPT, ASK_FOR_CHOICE, CHOICE } = require('./lib/fake-model');
 const { ASK_FOR_BG_SESSION, BG_SESSION_NAME, BG_SESSION_SCRIPT, ASK_FOR_BG_OUTPUT } = require('./lib/fake-model');
 const { ECHO_REQUEST, ASK_TO_PAUSE, PAUSE_RUN } = require('./lib/fake-model');
+const { ASK_TO_BACKGROUND_WORDY, WORDY_RUN, WORDY_DESCRIPTION, ASK_FOR_REVIEWER, REVIEW_CALL, REVIEW_REPORT } = require('./lib/fake-model');
 /* An 8x8 red PNG. */
 const SQUARE_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR42mO4YGCAFTEMLQkA2ntMAZZ5tYQAAAAASUVORK5CYII=';
 /* An 8x8 blue PNG. */
@@ -2225,6 +2226,127 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           && (!/\b[1-9]\d* agents?\b/.test(f.label) || /\bNone is working\b/.test(f.label))) && { f, d };
       }, 120000, 1000);
       check(!!cleared, 'once the helper has finished and the conversation has answered, nothing is counted any more', { footer: await footer(), dots: await dotsOn(t.label), status: status() });
+    });
+
+    /* Text the map cuts short (src/page/83-map-text.js): a command in the background whose description is longer than
+       its row, and a subagent whose one tool call is described at length and which hands its report back. A row cut
+       short shows its whole text on hover and a row that fits shows none; a card's title wraps whole; a shell task's
+       card shows its command; the finished subagent's card shows its report. */
+    await step('the agent map\'s text in full', async () => {
+      if (!conv) throw new Error('the conversation did not open');
+      const sessions = path.join(profile.home, '.claude', 'sessions');
+      const status = () => {
+        let names = [];
+        try { names = fs.readdirSync(sessions).filter((n) => n.endsWith('.json')); } catch (_) { return null; }
+        for (const n of names) {
+          try { const d = JSON.parse(fs.readFileSync(path.join(sessions, n), 'utf8')); if (d.sessionId === tab0.id && d.kind !== 'bg') return d.status || null; } catch (_) { /* being written */ }
+        }
+        return null;
+      };
+      /* Idle on two readings two seconds apart: a message from the reviewer starts a turn of its own. */
+      const settled = async () => status() === 'idle' && (await sleep(2000), status() === 'idle');
+      const dialogs = () => conv.evaluate(() => [...document.querySelectorAll('[role="dialog"]')].filter((d) => d.getClientRects().length).length);
+      const closeAll = async () => { for (let i = 0; i < 6 && await dialogs(); i++) { await page.keyboard.press('Escape'); await sleep(300); } };
+      const tipNow = () => conv.evaluate(() => { const b = document.querySelector('[data-cce-label]'); return b ? b.textContent : ''; }).catch(() => '');
+      const asked = (cmd) => conv.evaluate((c) => /Allow this bash command\?/.test(document.body.innerText) && document.body.innerText.includes(c), cmd).catch(() => false);
+      const allow = () => conv.locator('button, [role="button"]').filter({ hasText: /^\s*1\s*Yes\s*$/ }).first().click({ timeout: 5000 }).catch(() => {});
+      const say = async (text) => {
+        const before = model.seen.length;
+        await conv.locator('[contenteditable][role="textbox"]').first().click();
+        await page.keyboard.type(`Please ${text}.`);
+        await page.keyboard.press('Enter');
+        return before;
+      };
+      /* A row of the map holding `needle`: the text of its title, whether that runs past its box, and the name the panel
+         was given for a background task. */
+      const rowOf = (needle) => conv.evaluate((n) => {
+        const d = [...document.querySelectorAll('[role="dialog"]')].find((x) => [...x.querySelectorAll('h3')].some((h) => h.textContent.trim() === 'Agent map'));
+        const row = d && [...d.querySelectorAll('button')].find((b) => b.querySelector(':scope > [class*="rowTitle_"]') && b.textContent.includes(n));
+        if (!row) return null;
+        const title = row.querySelector(':scope > [class*="rowTitle_"]'), k = Object.keys(row).find((x) => x.startsWith('__reactFiber$'));
+        let given = null;
+        for (let f = k ? row[k] : null, i = 0; f && i < 8 && given === null; f = f.return, i++) if (f.memoizedProps && f.memoizedProps.task) given = String(f.memoizedProps.task.description || '');
+        return { text: title.textContent.trim(), cut: [...title.children].some((c) => c.scrollWidth > c.clientWidth), given };
+      }, needle);
+      /* The card open over the map: its title, whether that wraps or runs past its box, the command block, its text and
+         its tool calls. */
+      const cardNow = () => conv.evaluate(() => {
+        const d = [...document.querySelectorAll('[role="dialog"]')].filter((x) => x.getClientRects().length && x.querySelector('[class*="cardTitle_"]')).pop();
+        if (!d) return null;
+        const span = d.querySelector('[class*="cardTitle_"] > span:last-child'), cmd = d.querySelector('[data-cce-task-cmd-text]');
+        const size = parseFloat(getComputedStyle(span).fontSize) || 13;
+        return { title: span.textContent.trim(), wraps: span.getBoundingClientRect().height > size * 1.8, cut: span.scrollWidth > span.clientWidth,
+          command: cmd ? cmd.textContent : null, text: d.innerText.slice(0, 3000),
+          calls: [...d.querySelectorAll('li[class*="toolCall_"]')].map((li) => ({ text: li.textContent.trim(), cut: [...li.querySelectorAll('*')].some((e) => e.scrollWidth > e.clientWidth) })) };
+      });
+      const openMapNow = async () => { await closeAll(); await conv.locator('button[data-agents-dot]').first().click({ timeout: 5000 }); };
+
+      let before = await say(ASK_TO_BACKGROUND_WORDY);
+      check(!!await until(() => model.seen.slice(before).some((x) => x.tool), 30000, 300), 'the fake model answers with a command in the background', model.seen.slice(before));
+      if (await until(() => asked(WORDY_RUN), 8000, 500)) await allow();
+      check(!!await until(settled, 60000, 500), 'the turn that put it in the background ends', { status: status() });
+      /* Claude Code runs a command it takes for read-only, such as sleep, without asking; if it asks, the call is let
+         through. */
+      before = await say(ASK_FOR_REVIEWER);
+      const turns = () => model.seen.slice(before).map((x) => x.review).filter(Boolean);
+      const reported = await until(async () => { if (await asked(REVIEW_CALL.command)) await allow(); const s = turns(); return (s.includes('end') || s.includes('report')) && s; }, 90000, 500);
+      check(!!reported, 'the reviewer makes its call, then gives its report', turns());
+      if (!turns().includes('handback')) note('the CLI did not offer SubagentHandback to the reviewer, so it replied with its report and the card shows it as Claude Code does');
+      check(!!await until(settled, 90000, 500), 'the conversation is idle once the report is in', { status: status() });
+
+      await openMapNow();
+      const taskRow = await until(() => rowOf(WORDY_DESCRIPTION.slice(0, 24)), 15000, 500);
+      check(!!taskRow && taskRow.text === WORDY_DESCRIPTION && taskRow.cut, 'the command\'s row holds its whole description, cut short on screen by the row\'s width', taskRow);
+      if (taskRow && taskRow.given !== null) note(taskRow.given === WORDY_DESCRIPTION ? 'the CLI named the task by its whole description' : `the CLI named the task "${taskRow.given}"`);
+      await conv.locator('[role="dialog"] button').filter({ hasText: WORDY_DESCRIPTION.slice(0, 24) }).first().hover({ timeout: 5000 });
+      const rowTip = await until(async () => { const x = await tipNow(); return x === WORDY_DESCRIPTION && x; }, 4000, 200);
+      check(!!rowTip, 'hovering the row shows its whole description', { tip: await tipNow() });
+      await shot('agent-map-full-row');
+      const fitRow = await rowOf('Review the retry code');
+      await conv.locator('[role="dialog"] button').filter({ hasText: 'Review the retry code' }).first().hover({ timeout: 5000 });
+      await sleep(800);
+      const fitTip = await tipNow();
+      check(!!fitRow && !fitRow.cut && fitTip === '', 'hovering a row that fits shows nothing', { fitRow, fitTip });
+
+      await conv.locator('[role="dialog"] button').filter({ hasText: WORDY_DESCRIPTION.slice(0, 24) }).first().click({ timeout: 5000 });
+      const taskCard = await until(async () => { const c = await cardNow(); return c && c.command !== null && c; }, 8000, 300);
+      check(!!taskCard && taskCard.title === WORDY_DESCRIPTION && taskCard.wraps && !taskCard.cut,
+        'the command\'s card has its whole description as its title, on more than one line', taskCard || await cardNow());
+      check(!!taskCard && taskCard.command === WORDY_RUN && taskCard.text.indexOf('Command') >= 0 && taskCard.text.indexOf('Command') < taskCard.text.indexOf(WORDY_RUN),
+        'and the command it runs, under a label', taskCard);
+      await shot('agent-map-task-card');
+      await conv.locator('[role="dialog"] button').filter({ hasText: /^Stop$/ }).first().click({ timeout: 5000 }).catch(() => {});
+      const stopped = await until(async () => { const f = await footer(); return f && !/\btasks?\b/.test(f.label) && f; }, 30000, 500);
+      check(!!stopped, 'and its Stop ends it: the agents button no longer counts it', await footer());
+
+      await openMapNow();
+      if (await until(() => rowOf('Review the retry code'), 10000, 300)) {
+        await conv.locator('[role="dialog"] button').filter({ hasText: 'Review the retry code' }).first().click({ timeout: 5000 });
+      }
+      const last = REVIEW_REPORT.split('\n').pop();
+      const agentCard = await until(async () => { const c = await cardNow(); return c && c.calls.length && c.text.includes(last) && c; }, 10000, 300);
+      check(!!agentCard && !/Read it there/.test(agentCard.text), 'the finished reviewer\'s card shows the report it handed back', agentCard || await cardNow());
+      const callRow = agentCard && agentCard.calls.find((c) => c.text.includes(REVIEW_CALL.description));
+      check(!!callRow, 'its tool call is listed with its whole description', agentCard && agentCard.calls);
+      await conv.locator('[role="dialog"] li[class*="toolCall_"]').filter({ hasText: REVIEW_CALL.description.slice(0, 24) }).first().hover({ timeout: 5000 }).catch(() => {});
+      /* The old look cuts the line short; the new look wraps it, and a line that is not cut gets no label. */
+      if (callRow && callRow.cut) {
+        const callTip = await until(async () => { const x = await tipNow(); return x.includes(REVIEW_CALL.description) && x; }, 4000, 200);
+        check(!!callTip, 'cut short on screen, the call shows its whole description on hover', { tip: await tipNow() });
+      } else {
+        await sleep(800);
+        const none = await tipNow();
+        check(none === '', 'shown whole on screen, the call has no hover label', { tip: none });
+      }
+      await shot('agent-map-agent-card');
+      await closeAll();
+      /* Claude Code's new look counts every agent the map holds, finished ones too, and shows none as running. */
+      const cleared = await until(async () => {
+        const f = await footer();
+        return status() === 'idle' && (!f || !/\b[1-9]\d* (task|timer)s?\b/.test(f.label)
+          && (!/\b[1-9]\d* agents?\b/.test(f.label) || /\bNone is working\b/.test(f.label))) && { f };
+      }, 120000, 1000);
+      check(!!cleared, 'once the command is stopped and the reviewer has finished, nothing is counted any more', { footer: await footer(), status: status() });
     });
 
     await step('work left running after a turn', async () => {

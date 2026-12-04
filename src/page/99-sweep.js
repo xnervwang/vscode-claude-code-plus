@@ -621,6 +621,7 @@
     try { listenForAnswers(); } catch (e) {}
     try { listenForFocus(); } catch (e) {}
     try { listenForWaitNotices(); } catch (e) {}
+    try { listenForCuts(); } catch (e) {}
     var ticks = 0, tickMs = 0;
     /*
      * A heartbeat to the extension host; src/duplicates.js treats a host without one as having lost its window.

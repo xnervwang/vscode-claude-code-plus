@@ -700,6 +700,42 @@ const EDITS = [
       `${head}${jsx}(${dot},(typeof window.__cceMainDot==="function"?window.__cceMainDot(${busy},${session}):{state:${busy}?"running":"idle"}))`,
   },
   {
+    /* A background task's name, in its row of the agent map and as the title of its card. The CLI names a shell task by
+       the start of its description, ending in "..."; the page gives the whole description from the call that started
+       the task (83-map-text.js), and without the page, or with nothing longer to give, the name is Claude Code's. */
+    name: 'background task names in full',
+    re: /function ([\w$]+)\(([\w$]+)\)\{return \2\.description\|\|([\w$]+)\(\2\.taskType\)\}/g,
+    to: (m, fn, task, kind) => `function ${fn}(${task}){return(typeof window.__cceTaskName==="function"&&window.__cceTaskName(${task}))`
+      + `||${task}.description||${kind}(${task}.taskType)}`,
+  },
+  {
+    /* A background task's card, between the line saying how it stands and its output: the command the task runs, which
+       the page builds with the panel's element function from the call that started it (83-map-text.js), or null. */
+    name: 'background task command in its card',
+    re: /,([\w$]+)&&([\w$]+)\.taskType==="local_bash"&&([\w$]+)\(([\w$]+),\{session:([\w$]+),taskId:\2\.taskId,/g,
+    to: (m, shown, task, h) => `,(typeof window.__cceTaskCommand==="function"?window.__cceTaskCommand(${h},${task}):null)${m}`,
+  },
+  {
+    /* A subagent's card, once it has finished. From 2.1.333 a subagent can hand its report back as a message, and the
+       card's text then says so and to read it there; the page replaces that line with the report the message carries
+       (83-map-text.js). Claude Code's new look shows the report itself from 2.1.334, before this is reached. Through
+       2.1.332 there is no such message, and the card's text is left as it is. */
+    name: 'a subagent\'s handed-back report in its card',
+    shapes: [
+      {
+        note: '2.1.333 and later: the card may say the report was delivered as a message',
+        re: /(==="finished"\?(?:[\w$]+\?\.report\?\?)?)([\w$]+)\(([\w$]+),([\w$]+),[\w$]+\(\3,\4,[\w$]+\),[\w$]+\?\.toolResult\.value\)(?=:void 0,\[)/g,
+        to: (m, head, fn, agent, msgs) => `${head}((cceR)=>(typeof window.__cceHanded==="function"&&window.__cceHanded(${agent},${msgs},cceR))||cceR)`
+          + `(${m.slice(head.length)})`,
+      },
+      {
+        note: 'through 2.1.332: there is no such message',
+        re: /==="finished"\?[\w$]+\([\w$]+,[\w$]+,[\w$]+\([\w$]+\),[\w$]+\?\.toolResult\.value\):void 0/g,
+        to: (m) => m,
+      },
+    ],
+  },
+  {
     /* The model pill relabels itself after the first reply whenever the model that answered differs from the one picked,
        so that a real fallback is visible. The comparison strips the 1M marker from both sides but not the provider's
        prefix, and on Bedrock the two never agree on that: the pick is `global.anthropic.claude-opus-5-5[1m]` and the reply
