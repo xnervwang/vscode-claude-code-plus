@@ -673,9 +673,9 @@ function create(vscode, deps) {
     return deps.otherFront() ? '' : deps.activeChat();
   };
   /*
-   * The conversations that can be chosen as the supervisor the panel is for: another agent's whose source lists
-   * 'supervise' (Agent Plus's allConversations() marks them supervises), a Claude Code one open in a window, and every
-   * supervisor in the table; not one another supervisor manages, which cannot be a supervisor (stewards.js setIn).
+   * What Supervisor at the top of the panel offers: another agent's conversations whose source lists 'supervise' (Agent
+   * Plus's allConversations() marks them supervises), Claude Code conversations open in a window, and every supervisor
+   * in the table. A conversation another supervisor manages is left out, since it cannot be one (stewards.js setIn).
    * Supervisors first, then by when each was last active, at most MAX_SUBJECTS. The panel offers the choice only when
    * another agent's conversation is among them, or one is chosen.
    */
@@ -924,8 +924,9 @@ function create(vscode, deps) {
   /*
    * The message the user typed in another agent's conversation `id` to begin its last turn, as { at, text, reply }, or
    * null. Agent Plus's attention files say when the user last typed there and whether the last turn began with it
-   * (lastTurnByUser); the words are the latest of the messages its agent wrote beside the plan once the turn ended
-   * (`said` in <session id>.reply.json) that is the user's own, and `reply` the first lines of the reply written there.
+   * (lastTurnByUser). Once the turn has ended, its agent writes the messages and the reply beside the plan (`said` and
+   * `reply` in <session id>.reply.json): `text` is the latest of those messages that the user typed, and `reply` the
+   * reply's first lines.
    */
   const otherTyped = (id) => {
     const st = cached.otherStates().get(id);
@@ -966,8 +967,8 @@ function create(vscode, deps) {
    * The Claude Code conversations among `ids` whose transcript holds a turn begun after the last one accounted for, that
    * no pass saw working and that has been stopped for activity.STABLE_MS: a turn that began and ended between two passes,
    * as a short reply to a supervisor's message can, has no working state for stewards.changes() to see end. The first
-   * look at a conversation accounts for the turn it holds. A turn a pass saw working is accounted for there, and
-   * stewards.changes() reports its end.
+   * look at a conversation accounts for the turn it holds. When a pass does see the turn working, stewards.changes()
+   * reports its end and this leaves it alone.
    */
   const begun = new Map();
   const quickTurns = (ids, after, now) => {
@@ -1436,7 +1437,7 @@ function create(vscode, deps) {
    * Who is alive, for the table's leads (stewards.setLiveness): a supervisor shown in some live window. One that none
    * has shown for DEAD_AFTER_MS, as far as this window has seen, is gone; this window counts that time from when it
    * started. The window entries list only Claude Code conversations, so a supervisor that is another agent's
-   * conversation counts as alive, and its leads are not reassigned on a guess.
+   * conversation counts as alive and keeps its leads.
    */
   const missingSince = new Map();
   const leadsSince = Date.now();
@@ -1474,7 +1475,7 @@ function create(vscode, deps) {
   };
   stewards.setLiveness({ alive: aliveNow, gone: goneNow });
   /* Posts `text` to supervisor `id`'s inbox, as a notice: a Claude Code one's socket, or another agent's through Agent
-     Plus's deliver(). False when it did not take it. */
+     Plus's deliver(). Resolves to false when the inbox or Agent Plus did not take the notice. */
   const postNotice = async (id, text) => sendNotice(id, `${stewards.NOTICE_HEAD}, not a message from the user. ${text}`);
   const sendNotice = async (id, body) => {
     if (keys.isOther(id)) return (await stewardCore.deliverTo(core(), id, body)).outcome === 'submitted';
@@ -1554,8 +1555,8 @@ function create(vscode, deps) {
     if (relaying || !deps.canShare()) return;
     relaying = true;
     try {
-      /* A conversation the list has not caught up with, such as one just opened, is named as the one in front is; another
-         agent's supervisor, which a window that has just opened may not list yet, by the title the table keeps for it. */
+      /* A conversation missing from the list, such as one just opened, gets the same name the one in front would; another
+         agent's supervisor that a newly opened window does not list yet gets the title the table keeps for it. */
       const titleOf = (id) => {
         const kept = keys.isOther(id) ? ((stewards.read(deps.dir)[id] || {}).title || '') : '';
         const t = (last.get(id) && last.get(id).title) || kept

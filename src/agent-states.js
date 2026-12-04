@@ -9,9 +9,9 @@
  * readAll in its src/attention.js checks it). hooks/agent_states.py reads them the same way.
  *
  * A window lists its sources' running conversations there, leaving out stopped ones whose reply has been read unless it
- * shows them (`here`), so a conversation that no file lists is not waiting: it is stopped, or no window has it open. One
- * that is shown is kept although it is stopped, as Agent Plus's src/attention.js keeps it: its lastUserAt is what a
- * supervisor of another agent that sits idle in a window is judged by. A window writes only while
+ * shows them (`here`), so a conversation that no file lists is not waiting: it is stopped, or no window has it open. A
+ * shown one stays listed while stopped, as in Agent Plus's src/attention.js, because an idle supervisor of another agent
+ * is judged by its lastUserAt. A window writes only while
  * its notifications are on or something listens to onDidChangeAllConversations, which src/steward-core.js does.
  */
 const fs = require('fs');
@@ -46,7 +46,7 @@ const timeOf = (v) => { const t = typeof v === 'number' ? v : typeof v === 'stri
     other than Claude Code. lastUserAt is when the user last typed there, leaving out messages from other conversations
     and notices, as its source reports it; 0 when none does. lastTurnByUser is false when its source says the last turn
     did not start with the user's message: windows write it only then, and where two disagree the report with the later
-    lastActiveAt is taken, false when they are as late (Agent Plus's docs/protocol.md, "Notifications"). */
+    lastActiveAt wins, and false wins a tie (Agent Plus's docs/protocol.md, "Notifications"). */
 function read({ dir = path.join(sharedHome(), ATTENTION_DIR), now = Date.now() } = {}) {
   const out = new Map();
   let names = [];

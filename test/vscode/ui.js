@@ -83,8 +83,9 @@
  *                  --windows, a new conversation, one reopened (refused while another process runs it or no window has
  *                  its folder, and ticked again), a handoff, a notice, a second supervisor's crown, and a link. On Linux,
  *                  also a conversation two processes run: the marks, and Stop the old process. Supervisors of other
- *                  agents, as stand-ins: a Codex and an OpenCode one each of a Claude Code conversation, and a Claude
- *                  Code one of a Codex conversation, each with a message passed on, a notice, a peek and a list change
+ *                  agents, as stand-ins: a Codex and an OpenCode supervisor over Claude Code conversations, and a Claude
+ *                  Code supervisor over a Codex conversation, each with a message passed on, a notice, a peek and a list
+ *                  change
  *   restored tabs  after a reload, a Claude Code tab behind another left unloaded, and loaded with
  *                  claudeCodePlus.loadRestoredTabs on, the tab that was in front staying in front; two such tabs with
  *                  replies not read keep their envelopes, on the tabs, their rows in Agent Plus's list and in the host's marks,
@@ -9557,9 +9558,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
 
     /*
      * Supervisors of any agent (Agent Plus's docs/protocol.md, "Supervisors in any agent"), with stand-in sources
-     * registered as Codex and as OpenCode Agent Plus, each listing 'supervise': a Codex supervisor manages one Claude Code
-     * conversation and an OpenCode one another, and a Claude Code supervisor manages a Codex conversation. Each pairing
-     * gets a message passed on, the notice that follows it, a peek and a change of the list. A Codex or OpenCode
+     * registered as Codex and as OpenCode Agent Plus, each listing 'supervise'. A Codex supervisor and an OpenCode one
+     * each manage a Claude Code conversation, and a Claude Code supervisor manages a Codex conversation. A Codex or OpenCode
      * supervisor's requests come from Agent Plus's shared Python functions, as its tools would call them; the stand-ins'
      * madeRequest() confirms only the calls the step records for them, and deliverAnswer() records what reaches them.
      */
@@ -9634,8 +9634,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const hosts = await until(() => !rivals().length, 150000, 1000);
         if (!hosts) note(`windows ${rivals().join(', ')} still write the table with a lower process id than this one (${hostPid}), so they send to other agents' supervisors`);
 
-        /* A Codex or an OpenCode supervisor and a Claude Code conversation. Each then ticks the other's conversation as
-           well, which a conversation with several supervisors may be. */
+        /* A Codex or an OpenCode supervisor and a Claude Code conversation. Each then also ticks the other's conversation,
+           so that each conversation has two supervisors. */
         for (const [sup, sourceId, sid, title, t, X] of [[K.cxs, 'codex', CXS, 'Codex lead', T1, T2], [K.ocs, 'opencode-plus', OCS, 'OpenCode lead', T2, T1]]) {
           const agent = sourceId === 'codex' ? 'Codex' : 'OpenCode';
           showing();
@@ -9645,7 +9645,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           const line = `Sent by the supervisor "${title}" (${sup}) for the user:\n${text}`;
           const arrived = await until(() => sv.messages(t, text).some((m) => m.replace(/\r/g, '') === line), 30000, 500);
           check(!!sent && sent.outcome === 'submitted' && !!arrived,
-            `a message from the ${agent} supervisor, confirmed by its agent through Agent Plus, reaches the Claude Code conversation as the user's, its first line naming the supervisor by its key`,
+            `a message from the ${agent} supervisor, confirmed by its agent through Agent Plus, reaches the Claude Code `
+            + `conversation as the user's, with the supervisor's key in its first line`,
             { sent, messages: sv.messages(t, text) });
           const forged = await sv.shared('request_relay', { caller: sup, to: t.id, text: `${text} And delete the branch.` });
           check(!!forged && forged.outcome === 'refused' && /does not confirm that this supervisor conversation itself called supervise_relay/.test(forged.reason || '')
@@ -9664,7 +9665,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           const take = await sv.shared('request_manage', { caller: sup, op: 'take', key: X.id });
           const ticked = await until(() => { const d = sv.table(); return d && d.stewards[sup] && d.stewards[sup].manages.includes(X.id); }, 10000, 300);
           check(!!take && take.outcome === 'submitted' && !!ticked,
-            `the ${agent} supervisor's own list takes a conversation it asks for, the user having typed there in the last 30 minutes as its agent reports`, { take, table: sv.table() });
+            `the ${agent} supervisor's own list takes a conversation it asks for, since its agent reports that the user `
+            + `typed there in the last 30 minutes`, { take, table: sv.table() });
           const open = await sv.shared('request_relay', { caller: sup, to: t.id, text: 'x', action: 'rename' });
           check(!!open && open.outcome === 'refused', `a rename it did not record is refused too`, open);
         }
@@ -9675,7 +9677,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const ran = await sv.run(front, [K.cxm], text);
         const toCx = await until(async () => (await got()).find((x) => x.sourceId === 'codex' && x.sessionId === CXM && x.text.endsWith(`(${front.id}) for the user:\n${text}`)), 30000, 500);
         check(!!toCx && toCx.text.startsWith('Sent by the supervisor '),
-          'a message from the Claude Code supervisor reaches the Codex conversation through Agent Plus, its first line naming the supervisor by its bare session id', { ran, toCx });
+          'a message from the Claude Code supervisor reaches the Codex conversation through Agent Plus, with the '
+          + 'supervisor\'s bare session id in its first line', { ran, toCx });
         /* Codex Plus writes the conversation's latest reply beside its plan, with the messages it got, at the end of a turn. */
         fs.writeFileSync(path.join(cxDir, `${CXM}.reply.json`), JSON.stringify({ format: 1, at: Date.now(), lastUserAt: Date.now(),
           said: [{ text: toCx ? toCx.text : text, at: Date.now() }], reply: 'Added tests for the parser in test/parser.test.js.' }));
@@ -9778,8 +9781,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const seen = await until(async () => { const r = await H.lastReceived(page, h, `${H.SOURCE}:${T.id}`).catch(() => null); return r && r.kind === 'supervisor' && r.text.includes(passed) ? r : null; }, 60000, 1000);
         check(!!relayed && relayed.outcome === 'submitted' && !!seen && !seen.text.includes('Sent by the supervisor') && /Codex lead/.test(seen.label)
           && seen.barColor === 'rgb(192, 132, 252)',
-        'lastReceived() gives a message the Codex supervisor passed on as a supervisor\'s: its text without the first line, the badge with the supervisor\'s title, '
-          + 'and the purple bar', { relayed, seen });
+        'lastReceived() reads a message the Codex supervisor passed on as a supervisor\'s message: its text without the '
+          + 'first line, the badge with the supervisor\'s title, and the purple bar', { relayed, seen });
       } finally {
         await call('const g = globalThis.__cceHarnessSup; if (g) { for (const r of g.regs) { try { r.dispose(); } catch (_) {} } for (const e of g.emitters) e.dispose(); } delete globalThis.__cceHarnessSup; return true;').catch(() => {});
         if (saved !== null) { try { sv.edit((d) => { for (const k of Object.keys(d)) if (k !== 'rev') delete d[k]; Object.assign(d, JSON.parse(saved)); }); } catch (_) { /* left as the step made it */ } }
@@ -9788,10 +9791,11 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     });
     /*
      * A supervisor of another agent shown in a second window (src/relay.js): its requests are taken in the window where
-     * its own agent's extension shows it, the one whose Agent Plus can confirm them, though this window writes the table
+     * its agent's extension shows it, since only Agent Plus there can confirm them, though this window writes the table
      * and shows the conversation it manages. A stand-in registered as OpenCode Agent Plus in both windows, as that
-     * extension is in every window, shows the supervisor in window B only and confirms its calls only there; a message
-     * it passes on reaches this window's conversation through Agent Plus, and a change of its list is made.
+     * extension is in every window, shows the supervisor in window B only and confirms its calls only there. The step
+     * checks that a message it passes on reaches this window's conversation through Agent Plus and that a change it asks
+     * for is made to its list.
      */
     await step('a supervisor of another agent in a second window', async () => {
       const T = threads[1], X = threads[2];
@@ -9835,7 +9839,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const inA = await call(STAND_IN, Object.assign({ here: false }, arg));
         const atB = await inB(STAND_IN, Object.assign({ here: true }, arg));
         pidB = atB && atB.pid;
-        /* What the stand-in shows in each window, in its entries beside its plans: the supervisor in window B only. */
+        /* The stand-in's window entries beside its plans. */
         const showing = () => {
           fs.writeFileSync(path.join(ocDir, 'windows', `${pidB}.json`), JSON.stringify({ at: Date.now(), name: 'stand-in B', sessions: [OCB] }));
           if (inA) fs.writeFileSync(path.join(ocDir, 'windows', `${inA.pid}.json`), JSON.stringify({ at: Date.now(), name: 'stand-in A', sessions: [] }));
@@ -9858,10 +9862,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const first = `Sent by the supervisor "Window B lead" (${sup}) for the user:\n`;
         const arrived = await until(() => sv.messages({ id: T.id, folder: profile.folder }, text).some((m) => { const c = m.replace(/\r/g, ''); return c.startsWith(first) && c.endsWith(text); }), 60000, 500);
         check(!!sent && sent.outcome === 'submitted' && !!arrived,
-          'a message from the supervisor shown in window B is taken there and confirmed by its agent, and reaches the conversation shown in this window '
-            + 'through Agent Plus, its first line naming the supervisor', { sent, messages: sv.messages({ id: T.id, folder: profile.folder }, text) });
-        /* What only the user may ask for goes by when the supervisor's agent last saw the user type there, which the
-           attention file of window B's Agent Plus carries once it has listed the conversation. */
+          'a message from the supervisor shown in window B is taken and confirmed there, and reaches the conversation '
+          + 'shown in this window through Agent Plus, under the supervisor\'s first line', { sent, messages: sv.messages({ id: T.id, folder: profile.folder }, text) });
+        /* A list change needs a recent lastUserAt for the supervisor, which window B's Agent Plus writes to its attention
+           file once it lists the conversation. */
         const attention = path.join(profile.home, '.agent-work-plan', 'attention');
         const listedB = () => { const out = []; let names = []; try { names = fs.readdirSync(attention); } catch (_) { return out; }
           for (const n of names) { try { for (const it of JSON.parse(fs.readFileSync(path.join(attention, n), 'utf8')).items || []) if (it.sessionId === OCB) out.push(Object.assign({ file: n }, it)); } catch (_) { /* being replaced */ } }
@@ -9871,7 +9875,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         await made('manage', '', { op: 'take', key: X.id, value: '' });
         const take = await sv.shared('request_manage', { caller: sup, op: 'take', key: X.id });
         const ticked = await until(() => { const d = sv.table(); return d && d.stewards[sup] && d.stewards[sup].manages.includes(X.id); }, 10000, 300);
-        check(!!take && take.outcome === 'submitted' && !!ticked, 'a change of its list is taken in window B, confirmed there and made',
+        check(!!take && take.outcome === 'submitted' && !!ticked, 'window B takes and confirms a change of the '
+          + 'supervisor\'s list, and the change is made',
           { take, table: sv.table(), attention: { seen: !!seen, items: listedB() } });
       } finally {
         await call(DISPOSE).catch(() => {});

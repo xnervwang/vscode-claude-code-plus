@@ -23,7 +23,7 @@
  *                                             SendMessage to the address given when both are Claude Code conversations.
  *                                             { outcome, via }, `via` 'generic' or the native channel's id
  *   lastReceived(page, handle, key)           the last message from another conversation drawn in key's panel,
- *                                             a supervisor's message passed on for the user among them:
+ *                                             which may be one a supervisor passed on for the user:
  *                                             { text, kind, label, barColor }, `kind` 'peer' or 'supervisor'; for a
  *                                             supervisor's message, `text` leaves out its first line and `label` is the
  *                                             badge as drawn, with the supervisor's title
@@ -450,7 +450,7 @@ async function setInbound(handle, key, { mode, crossSessionInbound } = {}) {
 }
 
 /* What Agent Plus in the window lists for each of `list` (keys as the supervisors table writes them): its title, and for
-   another agent's conversation the plan file its source gives. Read while the harness listens for the list, which Agent
+   another agent's conversation the path planPathOf() returns. Read while the harness listens for the list, which Agent
    Plus keeps current only then, and for up to 15 seconds until every one is listed. */
 async function listedBy(handle, list) {
   return call(handle, `const ext = vscode.extensions.getExtension('xnervwang.agent-plus');
@@ -521,7 +521,7 @@ async function say(page, handle, key, text) {
   const file = transcriptOf(handle, id), had = rows(file).length, typedAt = Date.now();
   await typeIn(page, frame, text);
   /* The turn has ended once a reply after the message stopped with end_turn and nothing more was written for two
-     seconds, which a Stop hook that keeps the turn going would have. */
+     seconds: a Stop hook that kept the turn going would have written more by then. */
   const end = Date.now() + 150000;
   let seen = -1, still = 0;
   for (;;) {

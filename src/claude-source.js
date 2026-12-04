@@ -528,10 +528,10 @@ function createClaudeSource(deps) {
     onDidChangePlanNotice: noticeChanged.event,
     onDidChangeStewards: stewardsChanged.event,
 
-    /* Agent Plus asks these to tell another agent's conversation which supervisor leads it, and to hand that supervisor
-       the conversation's messages: the conversation's supervisors, the lead first with `lead: true` (which a core with
-       'stewardLead' keeps), and the lead alone, or null when it has none. A supervisor that is another agent's
-       conversation is named by that agent's source id and its own session id. */
+    /* Agent Plus asks these when it tells another agent's conversation which supervisor leads it and when it hands that
+       supervisor the conversation's messages. stewardsOf() gives every supervisor, the lead first with `lead: true` (a
+       core with 'stewardLead' keeps that field); stewardOf() gives the lead alone, or null. A supervisor that is another
+       agent's conversation is named by that agent's source id and its own session id. */
     stewardsOf(sourceId, sessionId) {
       if (!enabled() || typeof deps.stewardsOf !== 'function') return [];
       let list = [];

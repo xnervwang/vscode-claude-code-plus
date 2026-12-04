@@ -142,7 +142,7 @@ const ACTIONS = ['send', ...Object.keys(FLAGS)];
 const LIST = ['take', 'drop', 'all', 'new'];
 /* Actions only the user asks for, typing in the supervisor conversation; the supervisor's window carries them out. */
 const USER_ONLY = [...LIST, 'archive', 'transfer'];
-/* Actions only a Claude Code supervisor may ask for, with what each does as a refusal names it. */
+/* Actions only a Claude Code supervisor may ask for, each with the words a refusal uses for it. */
 const CLAUDE_ONLY = { open: 'open a new conversation', resume: 'resume a stored conversation', close: 'close a conversation\'s tab',
   archive: 'archive conversations', transfer: 'move conversations to another supervisor', draft: 'suggest an answer as a draft' };
 const CONFIRM_UPDATE = 'the Agent Plus in this window cannot check that another agent\'s conversation made this request; update it';
@@ -697,10 +697,8 @@ function opensHere(id, folders, find) {
 const caseOf = process.platform === 'win32' || process.platform === 'darwin' ? (s) => s.toLowerCase() : (s) => s;
 const firstFolderIs = (folders, folder) => !!(folders || [])[0] && caseOf(realPath(folders[0])) === caseOf(realPath(folder));
 
-/* Whether this window takes the requests that go to the window showing supervisor `s` (see the top of this file).
-   Another agent's supervisor is shown where its own extension lists it, the one window whose Agent Plus can confirm
-   its requests with that agent (deps.showsOther). While no window shows it, the window that hosts other agents'
-   supervisors takes its requests, to refuse them with the reason (unshown). */
+/* Whether this window takes the requests that go to the window showing supervisor `s`; for another agent's
+   supervisor, see the top of this file. */
 const showsSupervisor = (s, deps) => {
   if (!keys.isOther(s)) return deps.shownHere(s);
   const hosts = !!deps.hostsOther && deps.hostsOther() === true;
@@ -714,7 +712,6 @@ const unshown = (asker) => `no VS Code window shows this supervisor conversation
 /* Whether this window is the one to carry out a request for `action` to `to`. */
 function takesHere(action, to, deps, req) {
   const asker = askerOf(req);
-  /* Every request of another agent's supervisor goes to the window showing it, which can confirm it. */
   if (keys.isOther(asker)) return showsSupervisor(asker, deps);
   if (action === 'open') return path.isAbsolute(to) && !!deps.folders && firstFolderIs(deps.folders(), to);
   if (action === 'handoff') {
@@ -1329,8 +1326,8 @@ function takeLead(req, asker, key, file, call, dir, deps, now, said = null) {
   return out;
 }
 
-/* The notice that asks lead `lead` to hand conversation `key` over to the supervisor the user agreed to, both named as
-   they are to be shown. The Supervisor panel's take-over button sends the same one. */
+/* The notice to lead `lead` asking it to hand conversation `key` over to the supervisor the user agreed to, both named
+   as they are to be shown. The Supervisor panel's take-over button sends the same one. */
 const handOverAsked = (key, conversation, to, lead = '') => `The user agreed to hand ${conversation} over to ${to}. `
   + (toolUser(lead) ? `Call supervise_hand_over with key ${key} and, in text, a short note for it` : `Run ${SCRIPT} --hand-over ${key} with a short note for it in a here-document`)
   + `: what you had asked it to do, and that ${to} takes over.`;
@@ -1350,8 +1347,8 @@ const introWhy = (why) => (why === 'unhanded' ? 'did not hand you over' : why ==
 const KIND_OF = { send: 'relay', rename: 'relay', take: 'manage', drop: 'manage', all: 'manage', new: 'manage', 'take-lead': 'take-lead', 'hand-over': 'hand-over' };
 const TOOL_OF = { relay: 'supervise_relay', manage: 'supervise_manage', 'take-lead': 'supervise_take_lead', 'hand-over': 'supervise_hand_over' };
 const trimmed = (v) => (typeof v === 'string' ? v.trim() : '');
-/* Whether the call a request carries (`c`, its parameters as the tool got them) asks for what the request itself says:
-   the window acts on the request, and Agent Plus confirms the call. */
+/* Whether the call `c` that a request carries, with the parameters as the tool got them, asks for what the request
+   says. The window acts on the request and Agent Plus confirms the call, so the two must agree. */
 function callMatches(req, action, to, c) {
   const kind = KIND_OF[action];
   if (kind === 'relay') {
@@ -1363,8 +1360,8 @@ function callMatches(req, action, to, c) {
   return keys.managedId(trimmed(c.key)) === to && trimmed(c.text) === trimmed(req.text);
 }
 /*
- * Whether supervisor `asker`, another agent's conversation, made request `req`: this window cannot read that agent's
- * record, so it asks Agent Plus's confirmRequest() (deps.confirm), which asks the agent's own source. The request carries
+ * Whether supervisor `asker`, another agent's conversation, made request `req`. This window cannot read that agent's
+ * record, so it goes through Agent Plus's confirmRequest() (deps.confirm) to the agent's own source. The request carries
  * the call it came from (`call`, written by Agent Plus's shared supervising.py), whose `text` and other parameters, with
  * the request's `at` and `via`, are what the source compares with its record. Returns { call: { id, at } }, the id
  * standing for that call in SENT_FILE, or { why }.
@@ -1390,8 +1387,8 @@ async function confirmOther(req, action, to, asker, deps) {
   return { call: { id: `request ${details.at} ${stewardTable.textHash(JSON.stringify(c))}`, at: details.at } };
 }
 /*
- * The user's latest message in supervisor `asker`, another agent's conversation, as { at, text, why } like saidBefore's:
- * `why` is '' when the user typed there no more than SAID_MS before time `at`. This window has no transcript of it to read
+ * The user's latest message in `asker`, a supervisor of another agent, as { at, text, why } like saidBefore's: `why` is
+ * '' when the user typed there no more than SAID_MS before time `at`. This window has no transcript of it to read
  * the user's words from, so it goes by the time its agent reports, lastUserAt in Agent Plus's attention files
  * (deps.userAtOther), which leaves out messages from other conversations and notices. The time is all there is, so a
  * message the user typed for something else within that time counts too.
@@ -1685,7 +1682,7 @@ async function handOver(from, key, signed, to, deps) {
   const other = keys.isOther(key);
   if (other) r = deps.deliverOther ? await deps.deliverOther(key, signed) : r;
   else if (deps.shownHere(key)) r = await deps.deliver(key, signed);
-  /* Another agent's supervisor hands it over from its own window; the conversation may be shown in another. */
+  /* The handoff comes from another agent's supervisor, and Agent Plus delivers it wherever the conversation is open. */
   else if (keys.isOther(from) && deps.deliverByAgentPlus && deps.shownAnywhere && deps.shownAnywhere(key)) r = await deps.deliverByAgentPlus(key, signed);
   const told = r && r.outcome === 'submitted';
   if (!deps.update) return r;

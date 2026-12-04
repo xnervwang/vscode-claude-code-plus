@@ -23,8 +23,8 @@
    * and the Chinese words, which live in src/l10n, into the live stylesheet (--cce-supervisor, src/webview.js); without
    * them the badge is in English.
    */
-  /* The line is read by src/supervisor-line.js, which the page has as SUP_LINE (src/webview.js puts it in); a test that
-     loads this file on its own hands it over with withLine(). */
+  /* SUP_LINE is src/supervisor-line.js, which src/webview.js puts in the page; a test that loads this file on its own
+     passes it with withLine(). */
   var supLineGiven = null;
   var supLine = function(){ return typeof SUP_LINE === 'object' && SUP_LINE ? SUP_LINE : supLineGiven; };
   /* The marks the supervisor skill asks for after a sentence of the supervisor's own, in either kind of bracket. The

@@ -9701,8 +9701,8 @@ if (section('a supervisor that is another agent\'s conversation, and Codex conve
       [CL, 'claude-code', CL, 'Lead', 'Run the tests.'], [CL, 'claude-code', CL, '', 'Run the tests.'], null, null])
         && [CX, OC, CL].every((k) => JSON.stringify(st.senderOf(line(k, 'T'))) === JSON.stringify({ steward: k, title: 'T' }))
         && rows.supText(line(OC, '') + '\nRun it.') === 'Run it.' && rows.supText(line('CODEX:x', '') + '\nRun it.') === null) {
-      ok('the page reads a supervisor\'s line that names another agent\'s conversation by its key, in its own case, as src/stewards.js reads it; '
-        + 'a source in capitals names none');
+      ok('the page reads a supervisor\'s line that names another agent\'s conversation by its key, letter case kept, as '
+        + 'src/stewards.js reads it; a source in capitals names none');
     } else bad(`the page's reading of a supervisor's key: ${JSON.stringify(keyed)}`);
     const style = { setAttribute() {}, textContent: '' };
     const ctx = { window: {}, navigator: { language: 'en-US' }, STEWARD_LINK: 'vscode://xnervwang.claude-code-plus/open?', document: { createElement: () => style, head: { appendChild() {} } },
@@ -9720,8 +9720,8 @@ if (section('a supervisor that is another agent\'s conversation, and Codex conve
     if (JSON.stringify(heads) === JSON.stringify([[CX, `${L}session=${CX.slice(6)}&source=codex`, `${L}session=${CX.slice(6)}&source=codex`, '0199a213'],
       [OC, `${L}session=ses_AbC1xYz&source=opencode-plus`, `${L}session=ses_AbC1xYz&source=opencode-plus`, 'Port lead'],
       [CL, `${L}session=${CL}&source=claude-code`, `${L}session=${CL}&source=claude-code`, 'aca6238e']])) {
-      ok('the badge on such a supervisor\'s message links to its conversation through its own agent, the session id as that agent has it, and shows the start of '
-        + 'that id when it has no title');
+      ok('the badge on a message from another agent\'s supervisor links to its conversation through that agent, with '
+        + 'the session id as that agent writes it, and shows the start of that id when it has no title');
     } else bad(`the badge of another agent's supervisor: ${JSON.stringify(heads)}`);
     const sent = [], listeners = [];
     const env = { out: {}, hideLabel: () => {}, document: { addEventListener: (t, f, c) => listeners.push([t, f, c]) }, acquireVsCodeApi: () => ({ postMessage: (m) => sent.push(m) }) };
@@ -9737,8 +9737,8 @@ if (section('a supervisor that is another agent\'s conversation, and Codex conve
     if (JSON.stringify(taken) === '[true,true,true,false,false,false]' && JSON.stringify(sent) === JSON.stringify([
       { type: 'cce_open_conversation', sourceId: 'codex', sessionId: CX.slice(6) }, { type: 'cce_open_conversation', sourceId: 'opencode-plus', sessionId: 'ses_AbC1xYz' },
       { type: 'cce_open_conversation', sourceId: 'claude-code', sessionId: CL }])) {
-      ok('clicking that badge opens the supervisor\'s conversation through its agent with the session id in its own case; a link with no agent, or Claude Code\'s, '
-        + 'still needs a Claude Code session id');
+      ok('clicking that badge opens the supervisor\'s conversation through its agent, with the session id\'s letter '
+        + 'case kept; a link with no agent, or Claude Code\'s, still needs a Claude Code session id');
     } else bad(`clicking the badge of another agent's supervisor: ${JSON.stringify({ taken, sent })}`);
   } catch (e) { bad(`the page checks of another agent's supervisor threw: ${(e && e.stack) || e}`); }
   /* One rule each, shared with Agent Plus: the line through src/supervisor-line.js, in the host and in the page, and file
@@ -12633,8 +12633,8 @@ if (section('the Supervisor panel')) {
       ];
       if (JSON.stringify(got) === JSON.stringify([{ agent: 'Codex', title: 'Fix the parser', manageable: true }, { agent: 'Codex', title: 'Restored', manageable: true },
         { agent: 'OpenCode Agent Plus', title: 'Port the parser', manageable: true }, { agent: 'OpenCode Agent Plus', title: 'Tidy', manageable: true }, null, null, null])) {
-        ok('a Codex conversation tab, also one restored as a text editor, and an OpenCode Agent Plus chat tab are other agents\' tabs a supervisor can manage; '
-          + 'a Claude Code panel, a file and no tab are neither');
+        ok('a Codex conversation tab, also one restored as a text editor, and an OpenCode Agent Plus chat tab are other '
+          + 'agents\' tabs a supervisor can manage; a Claude Code panel, a file and no tab at all are not');
       } else bad(`other agents' tabs: ${JSON.stringify(got)}`);
 
       const sv = require('../src/steward-view');
@@ -14760,8 +14760,9 @@ if (section('the Supervisor panel')) {
       if (same(r1[S(1)].manages, [O(1)]) && same(r1[S(3)].manages, [O(1), O(2)]) && same(r2[S(6)].manages, [O(3)]) && same(r2[S(5)].manages, [O(3)])
           && r2[S(5)].all === true && !r3[O(4)] && r4[S(6)].all === true && r4[S(5)].all === true && same(st.stewardsOf(r4, O(3)).sort(), [S(5), S(6)].sort())
           && same(st.stewardsOf(r4, 'codex-plus:abc'), [])) {
-        ok('another agent\'s conversation can have several supervisors: two supervisors tick it, and two can have All on; one that a supervisor manages, by All too, '
-          + 'cannot be made a supervisor, and a source no supervisor can manage has none');
+        ok('another agent\'s conversation can have several supervisors: two supervisors tick it, and two can have All '
+          + 'on; one that a supervisor manages, by a tick or by All, cannot be made a supervisor, and a source no '
+          + 'supervisor can manage has none');
       } else bad(`the rules with other agents' conversations: ${JSON.stringify([r1, r2, r3, r4])}`);
       const d3 = vd('v1');
       fs.writeFileSync(path.join(d3, st.FILE), JSON.stringify({ version: 1, stewards: { [S(1)]: { manages: [S(2), S(3)], names: { [S(2)]: 'Two' }, at: 3 } } }));
@@ -14823,7 +14824,8 @@ if (section('the Supervisor panel')) {
       } else bad(`the hooks read ${(py2.stdout || py2.stderr || '').slice(0, 600)} where the extension read ${canon2(settledJs).slice(0, 600)}`);
       const jsOther = st.settle(st.entriesOf(otherLead));
       if (same(Object.keys(jsOther).sort(), [S(1), O(5)].sort()) && same(jsOther[O(5)].manages, [S(6), O(6)]) && same(jsOther[S(1)].manages, [S(2)])) {
-        ok('the extension reads a supervisor that is another agent\'s conversation, in its own case, which leaves every list it was on; a key with a source in capitals is dropped');
+        ok('the extension reads another agent\'s supervisor, letter case kept, and that supervisor leaves every list it '
+          + 'was on; a key with a source in capitals is dropped');
       } else bad(`a supervisor of another agent read ${JSON.stringify(jsOther)}`);
       if (pyOther && canon2({ otherLead: pyOther }) === canon2({ otherLead: jsOther })) ok('and the plugin\'s hooks read it the same');
       else bad(`the hooks read a supervisor of another agent as ${JSON.stringify(pyOther)} where the extension read ${JSON.stringify(jsOther)}`);
@@ -15187,9 +15189,10 @@ if (section('the Supervisor panel')) {
           && !/type="checkbox"/.test(fromTab) && codexTab.includes('The tab in front is a Codex conversation, which cannot be a supervisor. To have it managed,')
           && unmanaged.includes('The tab in front is an Example Agent conversation, which can neither be a supervisor nor be managed.')
           && empty.includes('No other conversation is open in a VS Code window.')) {
-        ok('with an OpenCode Agent Plus or a Codex tab in front the panel says such a conversation cannot be a supervisor and is ticked from a Claude Code one, with "a" or "an" as '
-          + 'the agent\'s name needs; one of an agent that cannot be managed can be neither; '
-          + 'with nothing to list it says no other conversation is open');
+        ok('with an OpenCode Agent Plus or a Codex tab in front the panel says such a conversation cannot be a '
+          + 'supervisor and is ticked from a Claude Code one, with "a" or "an" as the agent\'s name needs; a '
+          + 'conversation of an agent that cannot be managed can neither supervise nor be managed; with nothing to list '
+          + 'it says no other conversation is open');
       } else bad(`the panel's words: ${JSON.stringify([fromTab, codexTab, unmanaged, empty.slice(-200)])}`);
     }
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
@@ -16879,10 +16882,12 @@ if (section('Claude Code\'s own source')) {
       if (JSON.stringify(o.stewards) === JSON.stringify(['["shows","stewards","stewardList","supervise"]',
         [Object.assign({}, B, { title: '', lead: true }), Object.assign({}, A, { title: 'Docs supervisor' }), Object.assign({}, CX, { title: 'Codex lead' }), Object.assign({}, OL, { title: 'ses_Lead1' })], B,
         [], null, [], null, [], null, [Object.assign({}, OL, { title: 'Port lead', lead: true }), Object.assign({}, A, { title: '' })], OL, '["shows"]', [], null, 2])) {
-        ok('with a table to read, the source offers supervisors, stewardList and supervise: stewardsOf gives every supervisor with its title, a Claude Code one by its session id '
-          + 'in lower case and one of another agent by that agent\'s source id and its own session id, its lead first and marked, leaving out a malformed or repeated one, '
-          + 'and gives an empty list when there is no supervisor, the answer is not a list or the request fails; stewardOf gives the lead, of any agent, or null. '
-          + 'With the work plan off the source offers none of them, and onDidChangeStewards fires on each change');
+        ok('with a table to read, the source offers supervisors, stewardList and supervise. stewardsOf gives every '
+          + 'supervisor with its title, the lead first and marked: a Claude Code one by its session id in lower case, '
+          + 'one of another agent by that agent\'s source id and its own session id. It leaves out a malformed or '
+          + 'repeated one, and gives an empty list when there is no supervisor, the answer is not a list or the request '
+          + 'fails. stewardOf gives the lead, whatever its agent, or null. With the work plan off the source offers '
+          + 'none of them, and onDidChangeStewards fires on each change');
       } else bad(`stewardsOf on the source: ${JSON.stringify(o.stewards)}`);
     }
     {

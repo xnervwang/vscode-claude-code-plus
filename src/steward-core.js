@@ -53,10 +53,10 @@ function planPathOf(core, key) {
 }
 
 /*
- * Where another agent's conversation `key` is shown, from the window entries its source writes beside its plans
- * (<plan dir>/windows/<pid>.json), as Agent Plus reads them for the `open` of stewardsOf(): `here` when the entry of
- * this window's extension host lists it, `anywhere` when a live window's does. Both are false when its source is not
- * registered in this window, which then cannot tell.
+ * Whether another agent's conversation `key` is shown in this window (`here`) and in any live window (`anywhere`). Its
+ * source writes an entry for each window beside its plans (<plan dir>/windows/<pid>.json), and Agent Plus reads the same
+ * entries for the `open` of stewardsOf(). Both are false when its source is not registered in this window, which then
+ * cannot tell.
  */
 function shownBy(core, key, { pid = process.pid, now = Date.now() } = {}) {
   const file = planPathOf(core, key), p = file ? keys.parse(key) : null;
@@ -117,8 +117,8 @@ function draftIn(core, key, row, text, from) {
 }
 
 /*
- * Asks Agent Plus's confirmRequest() whether conversation `sessionId` of source `sourceId`, a supervisor, made a request
- * (its docs/protocol.md, "Confirming a request"). Resolves to true only when Agent Plus says so; never rejects.
+ * Asks Agent Plus's confirmRequest() whether supervisor `sessionId` of source `sourceId` made a request (its
+ * docs/protocol.md, "Confirming a request"). Anything but a yes from Agent Plus, an error included, gives false.
  */
 const confirmable = (core) => !!(core && Array.isArray(core.features) && core.features.includes('confirmRequest') && typeof core.confirmRequest === 'function');
 function confirmIn(core, sourceId, sessionId, kind, text, details) {
