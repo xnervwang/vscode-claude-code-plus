@@ -100,7 +100,7 @@ In the VS Code panel, Agent Plus's Conversations tab lists running Claude Code c
 
 ### Supervisor
 
-Tick other Claude Code conversations or OpenCode Agent Plus conversations in the Supervisor panel to make the current Claude Code conversation their supervisor; it gets notified when one needs you or stops and relays that conversation's questions word for word.
+Tick other Claude Code, Codex or OpenCode Agent Plus conversations in the Supervisor panel to make the current Claude Code conversation their supervisor; it gets notified when one needs you or stops and relays that conversation's questions word for word.
 
 Start a message to the supervisor with `@` and a conversation's name, or ask it to message that conversation. Claude Code Plus sends the message the supervisor writes to the conversation. There, the message has a badge with the supervisor's name and a link to the supervisor's conversation. For an OpenCode Agent Plus conversation, Claude Code Plus passes the message to Agent Plus, which sends it to the conversation.
 

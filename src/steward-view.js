@@ -424,9 +424,10 @@ function body(model) {
   const sw = (title) => (stale ? `data-why="${esc(lockWhy)}"` : `title="${title}"`);
   if (model.other) {
     const name = model.other.title ? `"${esc(model.other.title)}"` : 'The tab in front';
+    const a = /^[AEIOU]/i.test(model.other.agent) ? 'an' : 'a';
     return model.other.manageable
-      ? `<p class="empty">${name} is an ${esc(model.other.agent)} conversation, which cannot be a supervisor. To have it managed, bring a Claude Code conversation to the front and tick it there.</p>`
-      : `<p class="empty">${name} is a ${esc(model.other.agent)} conversation, which can neither be a supervisor nor be managed.</p>`;
+      ? `<p class="empty">${name} is ${a} ${esc(model.other.agent)} conversation, which cannot be a supervisor. To have it managed, bring a Claude Code conversation to the front and tick it there.</p>`
+      : `<p class="empty">${name} is ${a} ${esc(model.other.agent)} conversation, which can neither be a supervisor nor be managed.</p>`;
   }
   const named = (e) => `<a href="#" data-open="${esc(e.id)}">${esc(e.name)}</a>`;
   const led = model.ledBy ? `<p class="led">${model.ledBy.lead ? `Led by ${named(model.ledBy.lead)}` : 'No supervisor leads it now'}${
@@ -1324,14 +1325,15 @@ function create(vscode, deps) {
   /*
    * Who is alive, for the table's leads (stewards.setLiveness): a supervisor shown in some live window. One that none
    * has shown for DEAD_AFTER_MS, as far as this window has seen, is gone; this window counts that time from when it
-   * started.
+   * started. The window entries list only Claude Code conversations, so a supervisor that is another agent's
+   * conversation counts as alive, and its leads are not reassigned on a guess.
    */
   const missingSince = new Map();
   const leadsSince = Date.now();
   /* CLAUDE_CODE_PLUS_LEAD_DEAD_MS shortens it for the window tests, which cannot wait ten minutes. */
   const DEAD_AFTER_MS = Number(process.env.CLAUDE_CODE_PLUS_LEAD_DEAD_MS) > 0 ? Number(process.env.CLAUDE_CODE_PLUS_LEAD_DEAD_MS) : 10 * 60 * 1000;
   const shownNow = () => new Set(windows().flatMap((w) => w.sessions || []));
-  const aliveNow = (id) => deps.shownHere(id) || shownNow().has(id);
+  const aliveNow = (id) => keys.isOther(id) || deps.shownHere(id) || shownNow().has(id);
   const goneNow = (id) => {
     if (aliveNow(id)) { missingSince.delete(id); return false; }
     if (!missingSince.has(id)) missingSince.set(id, Date.now());
@@ -1422,7 +1424,9 @@ function create(vscode, deps) {
           || conversations.claudeTitle({ sessionId: id, name: '', cwd: '' }, deps.titles({ sessionId: id }), () => deps.readPlan(id));
         return t && t !== id ? t : '';
       };
-      const relayDeps = { shownHere: deps.shownHere, stewards: () => stewards.read(deps.dir),
+      /* A window that writes the table takes the requests of a supervisor that is another agent's conversation, which no
+         window of this extension shows (src/relay.js). */
+      const relayDeps = { shownHere: deps.shownHere, hostsOther: () => writes(), stewards: () => stewards.read(deps.dir),
         leadState: () => stewards.state(deps.dir), update: (fn, o) => (writes() ? stewards.update(deps.dir, fn, o) : null),
         alive: aliveNow, gone: goneNow, postNotice: (id, text) => postNotice(id, text),
         shownAnywhere: (id) => shownNow().has(id),
@@ -1482,7 +1486,7 @@ function create(vscode, deps) {
    * just started and not yet written, an entry is forgotten only once it has been unchanged for MISSING_AFTER_MS, its
    * conversation is open in no window and missing from this panel's list, and no project folder has its transcript. A
    * projects folder that cannot be read keeps every entry. Only with deps.projectsDir, the folder Claude Code keeps
-   * transcripts in.
+   * transcripts in, and only for a Claude Code conversation: another agent keeps its transcripts elsewhere.
    */
   const MISSING_AFTER_MS = 3600e3, MISSING_EVERY_MS = 5 * 60e3;
   let missingAt = 0;
@@ -1496,7 +1500,7 @@ function create(vscode, deps) {
     if (typeof deps.projectsDir !== 'function' || now - missingAt < MISSING_EVERY_MS) return;
     missingAt = now;
     const gone = Object.entries(stewards.read(deps.dir))
-      .filter(([id, t]) => now - (t.at || 0) > MISSING_AFTER_MS && !aliveNow(id) && !last.has(id) && !onDisk(id))
+      .filter(([id, t]) => keys.isClaude(id) && now - (t.at || 0) > MISSING_AFTER_MS && !aliveNow(id) && !last.has(id) && !onDisk(id))
       .map(([id]) => id);
     if (!gone.length) return;
     stewards.forget(deps.dir, gone, { now });

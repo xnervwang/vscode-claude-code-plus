@@ -6,14 +6,16 @@
 /*
  * Extra lines for a supervisor's notices (src/steward-view.js): the tool call that keeps a conversation waiting for the
  * user, and the background sessions and `claude -p` workers it started that ended without finishing. Also, per
- * supervisor, what it has been told, in NOTICES_DIR of the plan directory, so that a reload does not repeat it. One file
+ * supervisor, what it has been told, in NOTICES_DIR of the plan directory, so that a reload does not repeat it; the file
+ * is named after the supervisor's key (fileNameOf in src/steward-keys.js), since another agent's has a colon. One file
  * for all supervisors (GIVEN_FILE) records which supervisor was given each question or wait of a conversation, so that the
  * user is asked each one once even when the conversation has several supervisors.
  */
 const fs = require('fs');
 const path = require('path');
 const background = require('./background');
-const { writeAtomic, SESSION } = require('./claude-files');
+const { writeAtomic } = require('./claude-files');
+const keys = require('./steward-keys');
 
 const NOTICES_DIR = 'steward-notices';
 /* { "<key>": { "<row>\n<question>" or "wait\n<what it waits on>": { steward, at } } }, beside stewards.json. */
@@ -152,7 +154,7 @@ function howEnded(key, session, deps, last = '') {
     return `background session ${name}(${id}) ended without finishing: ${st ? 'its state is ' + (st.state || 'not set') : 'it left no record'}`;
   }
   const id = key.slice(7);
-  const records = SESSION.test(id) ? tailRecords(deps.transcriptOf(id)) : [];
+  const records = keys.isClaude(id) ? tailRecords(deps.transcriptOf(id)) : [];
   if (!records.length) return null;
   const end = records[records.length - 1];
   const finished = end.type === 'assistant' && !blocks(end).some((b) => b && b.type === 'tool_use');
@@ -208,9 +210,10 @@ function replyStart(file, since, n = 2) {
  * that leads the conversation, and, of the rows closed at that same time, the titles it has accounted for }. A file
  * from the build before states were kept lists the keys alone.
  */
+const noticesFile = (dir, steward) => path.join(dir, NOTICES_DIR, keys.fileNameOf(steward) + '.json');
 function load(dir, steward) {
   let d = null;
-  try { d = JSON.parse(fs.readFileSync(path.join(dir, NOTICES_DIR, steward + '.json'), 'utf8')); } catch (_) { /* none yet */ }
+  try { d = keys.fileNameOf(steward) ? JSON.parse(fs.readFileSync(noticesFile(dir, steward), 'utf8')) : null; } catch (_) { /* none yet */ }
   const map = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
   const running = {};
   for (const [id, v] of Object.entries(map(d && d.running))) {
@@ -221,7 +224,8 @@ function load(dir, steward) {
 }
 
 function save(dir, steward, state) {
-  const file = path.join(dir, NOTICES_DIR, steward + '.json');
+  if (!keys.fileNameOf(steward)) return;
+  const file = noticesFile(dir, steward);
   const text = JSON.stringify(state) + '\n';
   try { if (fs.readFileSync(file, 'utf8') === text) return; } catch (_) { /* none yet */ }
   try { fs.mkdirSync(path.dirname(file), { recursive: true }); writeAtomic(file, text); } catch (_) { /* told again after a reload */ }
@@ -234,7 +238,8 @@ function loadGiven(dir) {
   for (const [id, v] of Object.entries(d && typeof d === 'object' && !Array.isArray(d) ? d : {})) {
     if (!v || typeof v !== 'object') continue;
     for (const [k, g] of Object.entries(v)) {
-      if (g && typeof g.steward === 'string' && SESSION.test(g.steward) && typeof g.at === 'number') (out[id] = out[id] || {})[k] = { steward: g.steward.toLowerCase(), at: g.at };
+      const steward = g ? keys.managedId(g.steward) : '';
+      if (steward && typeof g.at === 'number') (out[id] = out[id] || {})[k] = { steward, at: g.at };
     }
   }
   return out;

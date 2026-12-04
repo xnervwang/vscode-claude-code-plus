@@ -70,6 +70,14 @@
  * sent, and the user reads, changes and sends it from the Answer view. Only the lead may ask, and the window that shows
  * the supervisor takes the request, whatever conversation it names, and reports the outcome Agent Plus returns.
  *
+ * A supervisor may be another agent's conversation, named by its key in `steward` (src/steward-keys.js). No window of
+ * this extension shows it, so the requests that go to the window showing the supervisor go to a window that writes the
+ * table (deps.hostsOther) instead; the first to claim one carries it out. Such a supervisor cannot ask for `open`,
+ * `resume`, `close`, `archive`, `transfer` or `draft` (CLAUDE_ONLY): they open or close conversations, or need the
+ * supervisor's Claude Code project folder or transcript, and a window refuses them at once, saying that only a Claude
+ * Code supervisor can. Its other requests are checked through Agent Plus, which the Agent Plus in this window cannot
+ * do, so they are refused too.
+ *
  * A conversation a supervisor opened with `open` or `resume` is then ticked for it in stewards.json, as the user would
  * tick it in the Supervisor panel, and the supervisor leads it unless another one already does. The window that opened
  * it does this, if that window may write the table (writesTable in src/steward-view.js); a supervisor of all
@@ -129,6 +137,12 @@ const ACTIONS = ['send', ...Object.keys(FLAGS)];
 const LIST = ['take', 'drop', 'all', 'new'];
 /* Actions only the user asks for, typing in the supervisor conversation; the supervisor's window carries them out. */
 const USER_ONLY = [...LIST, 'archive', 'transfer'];
+/* Actions only a Claude Code supervisor may ask for, with what each does as a refusal names it. */
+const CLAUDE_ONLY = { open: 'open a new conversation', resume: 'resume a stored conversation', close: 'close a conversation\'s tab',
+  archive: 'archive conversations', transfer: 'move conversations to another supervisor', draft: 'suggest an answer as a draft' };
+const CONFIRM_UPDATE = 'the Agent Plus in this window cannot check that another agent\'s conversation made this request; update it';
+/* The supervisor a request is from, by its key. */
+const askerOf = (req) => keys.managedId(req.steward) || String(req.steward || '').toLowerCase();
 /* Agent Plus archives at most this many in one call (src/steward-core.js). */
 const ARCHIVE_MAX = 50;
 /* A move to another supervisor names at most this many conversations, the most a list holds (src/stewards.js). */
@@ -332,7 +346,7 @@ const queues = new Map();
 function queueOf(action, to, req) {
   if (action === 'open') return 'open ' + to;
   if (action === 'handoff') return 'handoff ' + String(req.from || '').toLowerCase();
-  if (LIST.includes(action) || action === 'take-lead') return 'list ' + String(req.steward || '').toLowerCase();
+  if (LIST.includes(action) || action === 'take-lead') return 'list ' + askerOf(req);
   return to;
 }
 function enqueue(line, job) {
@@ -408,7 +422,8 @@ function waitingBehind(dir, names, req, id, now) {
 /*
  * Carries out the requests in `planDir` for conversations this window shows, the `open` requests for its first folder,
  * the `resume` requests for a conversation that Claude Code in this window can open (opensHere), and the `handoff`
- * requests to a supervisor it shows. deps: shownHere(id), folders() -> this window's folders, first first, stewards() ->
+ * requests to a supervisor it shows. deps: shownHere(id), hostsOther() -> whether this window takes the requests of a
+ * supervisor that is another agent's conversation, folders() -> this window's folders, first first, stewards() ->
  * the supervisors table (src/stewards.js), transcriptOf(id), deliver(id, text), rename(id, title), close(id, confirmed),
  * open(folder, text) and resume(id, text) -> Promise<{ outcome, reason, sessionId, opened }> (open's sessionId is the
  * new conversation's, when known), manage(steward, id) to tick a conversation for the supervisor, which returns false when
@@ -675,21 +690,26 @@ function opensHere(id, folders, find) {
 const caseOf = process.platform === 'win32' || process.platform === 'darwin' ? (s) => s.toLowerCase() : (s) => s;
 const firstFolderIs = (folders, folder) => !!(folders || [])[0] && caseOf(realPath(folders[0])) === caseOf(realPath(folder));
 
+/* Whether this window takes the requests that go to the window showing supervisor `s` (see the top of this file). */
+const showsSupervisor = (s, deps) => (keys.isOther(s) ? !!deps.hostsOther && deps.hostsOther() === true : deps.shownHere(s));
+
 /* Whether this window is the one to carry out a request for `action` to `to`. */
 function takesHere(action, to, deps, req) {
+  const asker = askerOf(req);
+  if (keys.isOther(asker) && CLAUDE_ONLY[action]) return showsSupervisor(asker, deps);
   if (action === 'open') return path.isAbsolute(to) && !!deps.folders && firstFolderIs(deps.folders(), to);
   if (action === 'handoff') {
     const lead = leadNow(deps, String(req.from || '').toLowerCase());
     return !!lead && deps.shownHere(lead);
   }
-  if (action === 'take-lead') return deps.shownHere(String(req.steward || '').toLowerCase());
+  if (action === 'take-lead') return showsSupervisor(asker, deps);
   if (action === 'hand-over') {
-    if (keys.isOther(to)) return keys.allowed(to) && deps.shownHere(String(req.steward || '').toLowerCase());
+    if (keys.isOther(to)) return keys.allowed(to) && showsSupervisor(asker, deps);
     if (!SESSION.test(to)) return false;
-    return deps.shownHere(to) || (deps.shownHere(String(req.steward || '').toLowerCase()) && !(deps.shownAnywhere && deps.shownAnywhere(to)));
+    return deps.shownHere(to) || (showsSupervisor(asker, deps) && !(deps.shownAnywhere && deps.shownAnywhere(to)));
   }
-  if (USER_ONLY.includes(action)) return deps.shownHere(String(req.steward || '').toLowerCase());
-  if (keys.isOther(to) || action === 'draft') return (keys.isOther(to) || SESSION.test(to)) && deps.shownHere(String(req.steward || '').toLowerCase());
+  if (USER_ONLY.includes(action)) return showsSupervisor(asker, deps);
+  if (keys.isOther(to) || action === 'draft') return (keys.isOther(to) || SESSION.test(to)) && showsSupervisor(asker, deps);
   if (!SESSION.test(to)) return false;
   if (action === 'resume') return !!deps.folders && opensHere(to, deps.folders(), deps.transcriptOf);
   return deps.shownHere(to) || (action === 'send' && resuming.has(to));
@@ -1284,9 +1304,15 @@ const introWhy = (why) => (why === 'unhanded' ? 'did not hand you over' : why ==
 async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
   if (!ACTIONS.includes(action)) return { outcome: 'refused', reason: `there is no action "${action}"` };
   const handoff = action === 'handoff';
-  const asker = String((handoff ? req.from : req.steward) || '').toLowerCase();
-  if (!SESSION.test(asker)) {
+  const asker = keys.managedId(handoff ? req.from : req.steward);
+  if (!asker || (handoff && !keys.isClaude(asker))) {
     return { outcome: 'refused', reason: `the request does not say which ${handoff ? 'conversation' : 'supervisor'} sent it` };
+  }
+  if (keys.isOther(asker)) {
+    if (CLAUDE_ONLY[action]) {
+      return { outcome: 'refused', reason: `only a Claude Code supervisor can ${CLAUDE_ONLY[action]} (${FLAGS[action]}); this supervisor's conversation is in ${keys.labelOf(asker)}` };
+    }
+    return { outcome: 'refused', reason: CONFIRM_UPDATE };
   }
   const table = deps.stewards() || {}, t = table[asker];
   const theirs = handoff ? stewardTable.stewardsOf(table, asker) : [];
@@ -1307,7 +1333,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
     if (ids.length > ARCHIVE_MAX) return { outcome: 'refused', reason: `it names ${ids.length} conversations; at most ${ARCHIVE_MAX} go in one request` };
   } else if (transferring) {
     if (!t) return { outcome: 'refused', reason: 'the one asking is not a supervisor' };
-    if (!SESSION.test(to)) return { outcome: 'refused', reason: 'only a Claude Code conversation can be a supervisor' };
+    if (!SESSION.test(to)) return { outcome: 'refused', reason: 'conversations are moved only to a Claude Code conversation' };
     if (!ids.length) return { outcome: 'refused', reason: 'the request names no conversations' };
     if (ids.length > TRANSFER_MAX) return { outcome: 'refused', reason: `it names ${ids.length} conversations; at most ${TRANSFER_MAX} go in one request` };
   } else if (listing) {
@@ -1560,6 +1586,6 @@ async function handOff(stewards, from, text, table, deps) {
   return { outcome: 'notReceived', reason: `no supervisor of this conversation could be reached (${missed.join('; ')})` };
 }
 
-module.exports = { take, release, settled, retryQueued, notLead, managersOf, lastTurnByUser, turnByUserCache, notTypedText, typedTurn, QUEUED_DIR, QUEUE_GIVE_UP_MS, QUEUE_RETRY_MS, QUEUE_IDLE_RETRY_MS, QUEUE_KEEP_MS, handOverAsked, introWhy, saidBefore, SAID_MS, TRANSFER_MAX, ranBy, resume, heldBy, opensHere, handoffText, lastUserAt, lastUserCache, turnStart, turnStarter, turnsSince,
+module.exports = { CLAUDE_ONLY, CONFIRM_UPDATE, take, release, settled, retryQueued, notLead, managersOf, lastTurnByUser, turnByUserCache, notTypedText, typedTurn, QUEUED_DIR, QUEUE_GIVE_UP_MS, QUEUE_RETRY_MS, QUEUE_IDLE_RETRY_MS, QUEUE_KEEP_MS, handOverAsked, introWhy, saidBefore, SAID_MS, TRANSFER_MAX, ranBy, resume, heldBy, opensHere, handoffText, lastUserAt, lastUserCache, turnStart, turnStarter, turnsSince,
   typedBefore, noteTyped, typedForOthers, RELAY_DIR, MAX_AGE_MS, RAN_MS, RAN_WAITS_MS, SENT_FILE, SENDS_FILE, SENDS_KEEP_MS, TYPED_DIR,
   TYPED_KEEP_MS, FLAGS, LIST, USER_ONLY, ARCHIVE_MAX, RESUME_LOAD_MS, RESUME_SHOW_MS, RESUME_SEND_MS, RESUME_SCRIPT_WAIT_MS, lateText, tellLate };

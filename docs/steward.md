@@ -2,13 +2,13 @@
 
 Back to the [README](../README.md).
 
-Bring a Claude Code conversation to the front, then tick the other Claude Code conversations or OpenCode Agent Plus conversations you want it to manage in the Supervisor panel; it becomes their supervisor. The supervisor watches those conversations for you and carries messages between you and them. The conversations you tick can be in any VS Code window on this machine. The Supervisor panel is at the bottom of the VS Code window, in the panel area beside Problems, Output and Terminal.
+Bring a Claude Code conversation to the front, then tick the other Claude Code, Codex or OpenCode Agent Plus conversations you want it to manage in the Supervisor panel; it becomes their supervisor. The supervisor watches those conversations for you and carries messages between you and them. The conversations you tick can be in any VS Code window on this machine. The Supervisor panel is at the bottom of the VS Code window, in the panel area beside Problems, Output and Terminal.
 
 ## Choosing conversations
 
-The panel groups open Claude Code conversations by VS Code window. OpenCode Agent Plus conversations appear together at the end under the name OpenCode Agent Plus. OpenCode Agent Plus registers its conversations with Agent Plus, an extension it shares with Claude Code Plus. Agent Plus does not report which window has each OpenCode Agent Plus conversation open.
+The panel groups open Claude Code conversations by VS Code window. Codex and OpenCode Agent Plus conversations appear at the end, one group for each under its name. Codex Plus and OpenCode Agent Plus register their conversations with Agent Plus, an extension they share with Claude Code Plus. Agent Plus does not report which window has each of those conversations open.
 
-With a Codex conversation in front, the panel shows no ticks to change and says the conversation can neither be a supervisor nor be managed by one. The panel also hides the list when you bring an OpenCode Agent Plus conversation to the front. The panel says this conversation cannot be a supervisor and tells you to tick it after switching to a Claude Code conversation. The list returns when you switch back to a Claude Code conversation; on a file or other non-conversation tab, the panel stays on the last Claude Code conversation that was in front.
+The panel hides the list when you bring a Codex or OpenCode Agent Plus conversation to the front. The panel says this conversation cannot be a supervisor and tells you to tick it after switching to a Claude Code conversation. The list returns when you switch back to a Claude Code conversation; on a file or other non-conversation tab, the panel stays on the last Claude Code conversation that was in front.
 
 Turn on **All, including new ones** to have this supervisor manage every conversation in the list and any opened later, except other supervisors. This includes conversations that another supervisor has ticked, which both supervisors then manage. While the switch is on, the checkboxes in the list are disabled.
 

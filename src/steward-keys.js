@@ -4,13 +4,15 @@
 
 'use strict';
 /*
- * How the supervisors table (src/stewards.js) and the relay (src/relay.js) name a conversation. A Claude Code conversation
- * is its session id in lower case, as every build has written it; a conversation of another agent that registers with
- * Agent Plus is `<source id>:<session id>`, the session id unchanged, since OpenCode's ids are case sensitive.
- * hooks/steward_table.py checks keys with the same pattern.
+ * How the supervisors table (src/stewards.js) and the relay (src/relay.js) name a conversation, a managed one and a
+ * supervisor alike. A Claude Code conversation is its session id in lower case, as every build has written it; a
+ * conversation of another agent that registers with Agent Plus is `<source id>:<session id>`, the session id unchanged,
+ * since OpenCode's ids are case sensitive. hooks/steward_table.py checks keys with the same pattern.
  *
- * A Windows file name cannot contain a colon, so no file is named after a key: the plan of another agent's conversation
- * is the path its source gives (planPathOf in src/steward-core.js), and the table keeps that path.
+ * A Windows file name cannot contain a colon. The plan of another agent's conversation is the path its source gives
+ * (planPathOf in src/steward-core.js), and the table keeps that path. A file named after a supervisor, such as what it
+ * has been told (src/steward-watch.js), takes fileNameOf(key): the colon becomes two underscores. A source id has no
+ * underscore, so the name cannot stand for two keys; nothing reads a key back from it.
  *
  * The table keeps every well-formed key, including keys of sources this build does not know, so that a later build's
  * ticks survive this one rewriting the table; OTHER_SOURCES says which sources the panel lists and the relay passes
@@ -20,12 +22,16 @@ const path = require('path');
 const { SESSION } = require('./claude-files');
 
 const CLAUDE = 'claude-code';
-/* The session id may be anything OpenCode Agent Plus accepts in a conversation's URI (sessionOfUri in its
+/* The two parts of a key, unanchored, for the patterns that find a key inside a line (src/stewards.js FROM). The session
+   id may be anything OpenCode Agent Plus accepts in a conversation's URI (sessionOfUri in its
    src/host/agentplus-source.js). */
-const KEY = /^([a-z0-9][a-z0-9-]{0,63}):([A-Za-z0-9][A-Za-z0-9_-]{0,199})$/;
-const OTHER_SOURCES = ['opencode-plus'];
+const SOURCE_PART = '[a-z0-9][a-z0-9-]{0,63}';
+const SESSION_PART = '[A-Za-z0-9][A-Za-z0-9_-]{0,199}';
+const KEY = new RegExp(`^(${SOURCE_PART}):(${SESSION_PART})$`);
+/* The source ids Codex Plus and OpenCode Agent Plus register with (`id` of their source). */
+const OTHER_SOURCES = ['opencode-plus', 'codex'];
 /* Source names for a conversation that Agent Plus lists without a label. */
-const LABELS = { 'opencode-plus': 'OpenCode Agent Plus' };
+const LABELS = { 'opencode-plus': 'OpenCode Agent Plus', codex: 'Codex' };
 
 function keyOf(sourceId, sessionId) {
   const id = String(sessionId || '');
@@ -61,4 +67,14 @@ function planFileOk(key, file) {
 
 const labelOf = (key) => { const p = parse(key); return p ? LABELS[p.sourceId] || p.sourceId : ''; };
 
-module.exports = { CLAUDE, KEY, OTHER_SOURCES, LABELS, keyOf, parse, isClaude, isOther, allowed, managedId, planFileOk, labelOf };
+/* The name a file kept for conversation `key` has: its session id for a Claude Code conversation, `<source id>__<session
+   id>` for another agent's; '' for a key that is not well formed. */
+function fileNameOf(key) {
+  const k = managedId(key);
+  if (!k || isClaude(k)) return k;
+  const p = parse(k);
+  return `${p.sourceId}__${p.sessionId}`;
+}
+
+module.exports = { CLAUDE, KEY, SOURCE_PART, SESSION_PART, OTHER_SOURCES, LABELS, keyOf, parse, isClaude, isOther, allowed, managedId, planFileOk, labelOf,
+  fileNameOf };

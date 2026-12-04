@@ -9435,6 +9435,73 @@ if (section('a supervisor\'s suggested answer: the lead\'s draft goes to Agent P
   }
 }
 
+if (section('a supervisor that is another agent\'s conversation, and Codex conversations managed')) {
+  const r = cp.spawnSync(process.execPath, [path.join(__dirname, 'other-supervisors-check.js')], { encoding: 'utf8', timeout: 120000 });
+  let cases = null;
+  try { cases = JSON.parse(r.stdout); } catch (_) { cases = null; }
+  if (!Array.isArray(cases)) bad(`the checks of other agents' supervisors gave no result: ${String(r.stdout || '').slice(0, 300)} ${String(r.stderr || '').slice(0, 600)}`);
+  else for (const [what, pass, detail] of cases) {
+    if (pass) ok(what);
+    else bad(`${what}: ${JSON.stringify(detail).slice(0, 600)}`);
+  }
+  /* The badge on such a supervisor's message (src/page/97-supervisor-rows.js) and the click on it
+     (src/page/93-steward-links.js). */
+  try {
+    const read = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', 'page', f), 'utf8');
+    const rows = require('../src/page/97-supervisor-rows.js');
+    class Block { constructor(e) { this.content = e; this.partial = false; } }
+    const CX = 'codex:0199a213-81c0-7800-8aa1-bbab2a035a53', OC = 'opencode-plus:ses_AbC1xYz', CL = 'aca6238e-6640-4377-beec-cf1363596a9d';
+    const line = (key, title) => `Sent by the supervisor ${title ? `"${title}" ` : ''}(${key}) for the user:`;
+    const info = (key, title) => { const i = rows.supInfo(new Block({ type: 'text', text: line(key, title) + '\nRun the tests.' })); return i && [i.steward, i.sourceId, i.sessionId, i.title, i.rest]; };
+    const st = require('../src/stewards');
+    const keyed = [info(CX, 'Codex lead'), info(OC, ''), info(CL.toUpperCase(), 'Lead'), info('claude-code:' + CL, ''), info('CODEX:0199a213-81c0-7800-8aa1-bbab2a035a53', 'x'),
+      info('claude-code:not-an-id', 'x')];
+    if (JSON.stringify(keyed) === JSON.stringify([[CX, 'codex', CX.slice(6), 'Codex lead', 'Run the tests.'], [OC, 'opencode-plus', 'ses_AbC1xYz', '', 'Run the tests.'],
+      [CL, 'claude-code', CL, 'Lead', 'Run the tests.'], [CL, 'claude-code', CL, '', 'Run the tests.'], null, null])
+        && [CX, OC, CL].every((k) => JSON.stringify(st.senderOf(line(k, 'T'))) === JSON.stringify({ steward: k, title: 'T' }))
+        && rows.supText(line(OC, '') + '\nRun it.') === 'Run it.' && rows.supText(line('CODEX:x', '') + '\nRun it.') === null) {
+      ok('the page reads a supervisor\'s line that names another agent\'s conversation by its key, in its own case, as src/stewards.js reads it; '
+        + 'a source in capitals names none');
+    } else bad(`the page's reading of a supervisor's key: ${JSON.stringify(keyed)}`);
+    const style = { setAttribute() {}, textContent: '' };
+    const ctx = { window: {}, navigator: { language: 'en-US' }, STEWARD_LINK: 'vscode://xnervwang.claude-code-plus/open?', document: { createElement: () => style, head: { appendChild() {} } },
+      readProp: () => [], out: {} };
+    vm.createContext(ctx);
+    vm.runInContext(read('97-supervisor-rows.js') + '\nout.head = supHead;', ctx);
+    const el = (type, props) => ({ type, props });
+    const find = (n, attr) => (n && n.props ? (attr in n.props ? n : [].concat(n.props.children || []).map((c) => find(c, attr)).find(Boolean)) : null);
+    const head = (key, title) => {
+      const h = ctx.out.head(new Block({ type: 'text', text: line(key, title) + '\nRun the tests.' }), el);
+      return h && [h.props['data-cce-sup-head'], find(h, 'data-cce-sup-badge').props.href, find(h, 'data-cce-sup-open').props.href, find(h, 'data-cce-sup-full').props['data-cce-sup-name']];
+    };
+    const heads = [head(CX, ''), head(OC, 'Port lead'), head(CL, '')];
+    const L = 'vscode://xnervwang.claude-code-plus/open?';
+    if (JSON.stringify(heads) === JSON.stringify([[CX, `${L}session=${CX.slice(6)}&source=codex`, `${L}session=${CX.slice(6)}&source=codex`, '0199a213'],
+      [OC, `${L}session=ses_AbC1xYz&source=opencode-plus`, `${L}session=ses_AbC1xYz&source=opencode-plus`, 'Port lead'],
+      [CL, `${L}session=${CL}&source=claude-code`, `${L}session=${CL}&source=claude-code`, 'aca6238e']])) {
+      ok('the badge on such a supervisor\'s message links to its conversation through its own agent, the session id as that agent has it, and shows the start of '
+        + 'that id when it has no title');
+    } else bad(`the badge of another agent's supervisor: ${JSON.stringify(heads)}`);
+    const sent = [], listeners = [];
+    const env = { out: {}, hideLabel: () => {}, document: { addEventListener: (t, f, c) => listeners.push([t, f, c]) }, acquireVsCodeApi: () => ({ postMessage: (m) => sent.push(m) }) };
+    new vm.Script(`(function(){${read('93-steward-links.js')}\n;out.wire = wireStewardLinks;})()`).runInNewContext(env);
+    env.out.wire();
+    const click = (href) => {
+      const ev = { prevented: false, preventDefault() { this.prevented = true; }, stopPropagation() {}, target: { closest: () => ({ getAttribute: () => href }) } };
+      listeners[0][1](ev);
+      return ev.prevented;
+    };
+    const taken = heads.map((x) => click(x[1])).concat([click(`${L}session=ses_AbC1xYz`), click(`${L}session=ses_AbC1xYz&source=claude-code`),
+      click(`${L}session=ses AbC&source=opencode-plus`)]);
+    if (JSON.stringify(taken) === '[true,true,true,false,false,false]' && JSON.stringify(sent) === JSON.stringify([
+      { type: 'cce_open_conversation', sourceId: 'codex', sessionId: CX.slice(6) }, { type: 'cce_open_conversation', sourceId: 'opencode-plus', sessionId: 'ses_AbC1xYz' },
+      { type: 'cce_open_conversation', sourceId: 'claude-code', sessionId: CL }])) {
+      ok('clicking that badge opens the supervisor\'s conversation through its agent with the session id in its own case; a link with no agent, or Claude Code\'s, '
+        + 'still needs a Claude Code session id');
+    } else bad(`clicking the badge of another agent's supervisor: ${JSON.stringify({ taken, sent })}`);
+  } catch (e) { bad(`the page checks of another agent's supervisor threw: ${(e && e.stack) || e}`); }
+}
+
 if (section('a tab the person closes')) {
   const { applyEdits } = require('../src/edits');
   const he = host.EDITS.find((e) => e.name === 'closed tab reaches this extension');
@@ -11185,9 +11252,9 @@ if (section('the Supervisor panel')) {
       fs.writeFileSync(path.join(dm, st.FILE), JSON.stringify(fixtures.stewardListed));
       const wrote = has && st.migrate(dm), again = has && st.migrate(dm);
       const after = JSON.parse(fs.readFileSync(path.join(dm, st.FILE), 'utf8'));
-      if (keptAsIs === true && wrote === true && again === false && after.version === 4 && same(after.stewards[C(1)].manages, [C(4)]) && same(after.stewards[C(2)].manages, [C(3)])
+      if (keptAsIs === true && wrote === true && again === false && after.version === 5 && same(after.stewards[C(1)].manages, [C(4)]) && same(after.stewards[C(2)].manages, [C(3)])
           && after.leads[C(4)].lead === C(1) && after.leads[C(3)].lead === C(2) && after.leads[C(4)].why === 'migrated') {
-        ok('the window that may write the table writes an older one back once as version 4, with a lead for each managed conversation marked as migrated and a supervisor off every list');
+        ok('the window that may write the table writes an older one back once as version 5, with a lead for each managed conversation marked as migrated and a supervisor off every list');
       } else bad(`migrating older tables gave ${JSON.stringify({ keptAsIs, wrote, again, after })}`);
       /* The hooks read the same. */
       const hooksDir = path.join(__dirname, '..', 'claude-plugin', 'agent-work-plan', 'hooks');
@@ -12297,9 +12364,9 @@ if (section('the Supervisor panel')) {
         oa.agentOfTab(fake, { label: 'a.js', input: new TabInputText({ scheme: 'file', path: '/w/a.js' }) }),
         oa.agentOfTab(fake, undefined),
       ];
-      if (JSON.stringify(got) === JSON.stringify([{ agent: 'Codex', title: 'Fix the parser', manageable: false }, { agent: 'Codex', title: 'Restored', manageable: false },
+      if (JSON.stringify(got) === JSON.stringify([{ agent: 'Codex', title: 'Fix the parser', manageable: true }, { agent: 'Codex', title: 'Restored', manageable: true },
         { agent: 'OpenCode Agent Plus', title: 'Port the parser', manageable: true }, { agent: 'OpenCode Agent Plus', title: 'Tidy', manageable: true }, null, null, null])) {
-        ok('a Codex conversation tab, also one restored as a text editor, is another agent\'s tab a supervisor cannot manage, and an OpenCode Agent Plus chat tab is one it can manage; '
+        ok('a Codex conversation tab, also one restored as a text editor, and an OpenCode Agent Plus chat tab are other agents\' tabs a supervisor can manage; '
           + 'a Claude Code panel, a file and no tab are neither');
       } else bad(`other agents' tabs: ${JSON.stringify(got)}`);
 
@@ -12307,7 +12374,7 @@ if (section('the Supervisor panel')) {
       const st = require('../src/stewards');
       const odir = path.join(root, 'plans-other');
       fs.mkdirSync(odir, { recursive: true });
-      let provider, other = { agent: 'Codex', title: 'Fix the parser', manageable: false };
+      let provider, other = { agent: 'Codex', title: 'Fix the parser', manageable: true };
       const vs = { window: { registerWebviewViewProvider: (id, pr) => { provider = pr; return { dispose() {} }; }, showInformationMessage() {} } };
       const v = sv.create(vs, { activeChat: () => S(1), otherFront: () => other, freshAgents: async () => ({ records: [] }), readPlan: () => null,
         titles: () => ({ custom: '', ai: '' }), since: () => 0, live: () => new Map(), unread: () => new Set(), reveal: async () => true,
@@ -12326,9 +12393,9 @@ if (section('the Supervisor panel')) {
       v._onMessage({ type: 'toggle', id: S(2), on: true });
       const ticked = !!(st.read(odir)[S(1)] && st.read(odir)[S(1)].manages.includes(S(2)));
       v.dispose();
-      if (/"Fix the parser" is a Codex conversation, which can neither be a supervisor nor be managed\./.test(page)
+      if (/"Fix the parser" is a Codex conversation, which cannot be a supervisor\. To have it managed, bring a Claude Code conversation to the front and tick it there\./.test(page)
           && !/type="checkbox"/.test(page) && !/Managed by/.test(page) && untouched && /Managed by/.test(back) && ticked) {
-        ok('with a Codex tab in front the Supervisor panel names it as a Codex conversation, shows no ticks and changes nothing; '
+        ok('with a Codex tab in front the Supervisor panel names it as a Codex conversation that is ticked from a Claude Code one, shows no ticks and changes nothing; '
           + 'with a Claude Code conversation in front again it shows that one and ticking works');
       } else bad(`Supervisor panel with another agent in front: ${JSON.stringify([page.slice(-300), untouched, back.slice(0, 200), ticked])}`);
     }
@@ -14353,11 +14420,11 @@ if (section('the Supervisor panel')) {
       st.setManaged(S(1), [S(2).toUpperCase(), O(1), 'opencode-plus:', 'Open:x', 'a b:c', O(1), 'codex-plus:abc', 'claude-code:' + S(3)],
         { [O(1)]: 'Port the parser' }, { dir: d1, now: 7, paths: { [O(1)]: planOf(O(1)), 'codex-plus:abc': path.join(ocDir, 'abc.json'), [S(2)]: planOf(O(1)) } });
       const f1 = tableFile(d1), e1 = f1.stewards[S(1)] || {};
-      if (f1.version === 4 && same(e1.manages, [S(2), O(1), 'codex-plus:abc', S(3)]) && e1.names[O(1)] === 'Port the parser'
+      if (f1.version === 5 && same(e1.manages, [S(2), O(1), 'codex-plus:abc', S(3)]) && e1.names[O(1)] === 'Port the parser'
           && same(Object.keys(f1.leads).sort(), [S(2), O(1), 'codex-plus:abc', S(3)].sort()) && f1.leads[O(1)].lead === S(1)
           && same(e1.paths, { [O(1)]: planOf(O(1)), 'codex-plus:abc': path.join(ocDir, 'abc.json') })
           && e1.manages.filter((m) => !m.includes(':')).every((m) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(m))) {
-        ok('stewards.json version 4 keeps a Claude Code conversation as its session id in lower case, as an older build reads it, and another agent\'s as source:session in its own '
+        ok('stewards.json version 5 keeps a Claude Code conversation as its session id in lower case, as an older build reads it, and another agent\'s as source:session in its own '
           + 'case, also of a source this build does not list, each with its lead; a malformed key is dropped, and a plan path is kept only for another agent\'s conversation');
       } else bad(`the table's keys: ${JSON.stringify(f1)}`);
       fs.writeFileSync(path.join(d1, st.FILE), JSON.stringify({ version: 2, stewards: { [S(1)]: { manages: [O(1), O(2), O(3)], names: {}, at: 1,
@@ -14378,17 +14445,17 @@ if (section('the Supervisor panel')) {
       if (same(r1[S(1)].manages, [O(1)]) && same(r1[S(3)].manages, [O(1), O(2)]) && same(r2[S(6)].manages, [O(3)]) && same(r2[S(5)].manages, [O(3)])
           && r2[S(5)].all === true && !r3[O(4)] && r4[S(6)].all === true && r4[S(5)].all === true && same(st.stewardsOf(r4, O(3)).sort(), [S(5), S(6)].sort())
           && same(st.stewardsOf(r4, 'codex-plus:abc'), [])) {
-        ok('another agent\'s conversation can have several supervisors: two supervisors tick it, and two can have All on; such a conversation cannot be a supervisor, '
-          + 'and a source no supervisor can manage has none');
+        ok('another agent\'s conversation can have several supervisors: two supervisors tick it, and two can have All on; one that a supervisor manages, by All too, '
+          + 'cannot be made a supervisor, and a source no supervisor can manage has none');
       } else bad(`the rules with other agents' conversations: ${JSON.stringify([r1, r2, r3, r4])}`);
       const d3 = vd('v1');
       fs.writeFileSync(path.join(d3, st.FILE), JSON.stringify({ version: 1, stewards: { [S(1)]: { manages: [S(2), S(3)], names: { [S(2)]: 'Two' }, at: 3 } } }));
       const read1 = st.read(d3), mig1 = st.migrate(d3), ver1 = tableFile(d3).version;
       const ren1 = st.rename({ [S(3)]: 'Three' }, { dir: d3 });
       const w1 = tableFile(d3);
-      if (same(read1[S(1)].manages, [S(2), S(3)]) && read1[S(1)].names[S(2)] === 'Two' && same(read1[S(1)].paths, {}) && mig1 === true && ver1 === 4
-          && ren1 === true && w1.version === 4 && w1.stewards[S(1)].names[S(3)] === 'Three' && !('paths' in w1.stewards[S(1)]) && w1.leads[S(2)].lead === S(1)) {
-        ok('a version 1 table reads as it is and is written once as version 4, with a lead for each of its conversations, by the window that may write it');
+      if (same(read1[S(1)].manages, [S(2), S(3)]) && read1[S(1)].names[S(2)] === 'Two' && same(read1[S(1)].paths, {}) && mig1 === true && ver1 === 5
+          && ren1 === true && w1.version === 5 && w1.stewards[S(1)].names[S(3)] === 'Three' && !('paths' in w1.stewards[S(1)]) && w1.leads[S(2)].lead === S(1)) {
+        ok('a version 1 table reads as it is and is written once as version 5, with a lead for each of its conversations, by the window that may write it');
       } else bad(`a version 1 table: ${JSON.stringify([read1, mig1, ver1, ren1, w1])}`);
       const d2b = vd('v2');
       const v2 = { version: 2, stewards: { [S(1)]: { manages: [S(2), O(1)], names: { [S(2)]: 'Two' }, at: 3, paths: { [O(1)]: planOf(O(1)) } },
@@ -14397,42 +14464,57 @@ if (section('the Supervisor panel')) {
       const read2 = st.read(d2b), mig2 = st.migrate(d2b), ver2 = tableFile(d2b).version;
       const ren2 = st.rename({ [S(2)]: 'Two again' }, { dir: d2b });
       const w2 = tableFile(d2b);
-      if (same(read2[S(1)].manages, [S(2), O(1)]) && same(read2[S(4)].manages, [S(2)]) && read2[S(4)].all === true && mig2 === true && ver2 === 4
-          && ren2 === true && w2.version === 4 && w2.stewards[S(1)].names[S(2)] === 'Two again' && same(w2.stewards[S(4)].manages, [S(2)])
+      if (same(read2[S(1)].manages, [S(2), O(1)]) && same(read2[S(4)].manages, [S(2)]) && read2[S(4)].all === true && mig2 === true && ver2 === 5
+          && ren2 === true && w2.version === 5 && w2.stewards[S(1)].names[S(2)] === 'Two again' && same(w2.stewards[S(4)].manages, [S(2)])
           && same(w2.stewards[S(1)].paths, { [O(1)]: planOf(O(1)) }) && w2.leads[S(2)].lead === S(1) && w2.leads[S(2)].why === 'migrated') {
-        ok('a version 2 table reads as it is and is written once as version 4 with every entry kept and a lead for each conversation, the one that managed it first');
+        ok('a version 2 table reads as it is and is written once as version 5 with every entry kept and a lead for each conversation, the one that managed it first');
       } else bad(`a version 2 table: ${JSON.stringify([read2, mig2, ver2, ren2, w2])}`);
       const d4 = vd('v4');
-      const v3 = JSON.stringify({ version: 5, more: true, stewards: { [S(1)]: { manages: [S(2), O(1)], names: {}, at: 1, paths: { [O(1)]: planOf(O(1)) }, kinds: { x: 1 } },
+      const v3 = JSON.stringify({ version: 6, more: true, stewards: { [S(1)]: { manages: [S(2), O(1)], names: {}, at: 1, paths: { [O(1)]: planOf(O(1)) }, kinds: { x: 1 } },
         [S(3)]: { manages: [S(2)], names: {}, at: 2 } } });
       fs.writeFileSync(path.join(d4, st.FILE), v3);
       const read3 = st.read(d4), mig3 = st.migrate(d4), set3 = st.setManaged(S(5), [S(6)], {}, { dir: d4 }), ren3 = st.rename({ [O(1)]: 'Port' }, { dir: d4 });
       if (same(read3[S(1)].manages, [S(2), O(1)]) && same(read3[S(1)].paths, { [O(1)]: planOf(O(1)) }) && same(read3[S(3)].manages, [S(2)])
-          && mig3 === false && !set3[S(5)] && ren3 === false && fs.readFileSync(path.join(d4, st.FILE), 'utf8') === v3 && st.newer(d4) === 5) {
+          && mig3 === false && !set3[S(5)] && ren3 === false && fs.readFileSync(path.join(d4, st.FILE), 'utf8') === v3 && st.newer(d4) === 6) {
         ok('a table of a later version is read for what this build understands and never written: not settled, not ticked, not renamed');
-      } else bad(`a version 5 table: ${JSON.stringify([read3, mig3, set3, ren3, st.newer(d4)])}`);
+      } else bad(`a version 6 table: ${JSON.stringify([read3, mig3, set3, ren3, st.newer(d4)])}`);
       const fixtures = {
         keys: { version: 2, stewards: { [S(1)]: { manages: [S(2).toUpperCase(), O(1), 'opencode-plus:', 'Open:x', 'a b:c', 'codex-plus:abc', 'claude-code:' + S(4)],
           names: { [O(1)]: 'Port' }, at: 1, paths: { [O(1)]: planOf(O(1)), 'codex-plus:abc': 'rel/abc.json', [S(2)]: planOf(O(1)) } } } },
         rules: { version: 2, stewards: { [S(1)]: { manages: [O(1), O(2)], names: {}, at: 1, paths: { [O(2)]: planOf(O(2)) } },
           [S(3)]: { manages: [O(2), O(3)], names: {}, at: 2, paths: { [O(2)]: planOf(O(2)), [O(3)]: planOf(O(3)) } },
-          [S(5)]: { manages: [O(3), O(4)], ticked: [O(4)], names: {}, at: 3, all: true }, [O(5)]: { manages: [S(6)], names: {}, at: 4 } } },
+          [S(5)]: { manages: [O(3), O(4)], ticked: [O(4)], names: {}, at: 3, all: true } } },
         later: JSON.parse(v3),
       };
+      /* A supervisor that is another agent's conversation, which version 5 allows. */
+      const otherLead = { version: 5, stewards: { [S(1)]: { manages: [S(2), O(5)], names: {}, at: 1 }, [O(5)]: { manages: [S(6), O(6)], names: {}, at: 4 },
+        'Codex:x': { manages: [S(7)], names: {}, at: 5 } }, leads: { [S(6)]: { lead: O(5), term: 2, at: 4, why: 'first', was: '' } } };
       const settledJs = {};
       for (const [k, d] of Object.entries(fixtures)) settledJs[k] = st.settle(st.entriesOf(d));
       const py2 = cp.spawnSync('python3', ['-c', 'import json, sys; sys.path.insert(0, sys.argv[1]); import steward_table as t; '
-        + 'print(json.dumps({k: t.settle(t.entries_of(v)) for k, v in json.load(sys.stdin).items()}))', hooks], { input: JSON.stringify(fixtures), encoding: 'utf8' });
+        + 'print(json.dumps({k: t.settle(t.entries_of(v)) for k, v in json.load(sys.stdin).items()}))', hooks],
+      { input: JSON.stringify(Object.assign({ otherLead }, fixtures)), encoding: 'utf8' });
       const canon2 = (all) => JSON.stringify(Object.keys(all).sort().map((k) => [k, Object.keys(all[k]).sort().map((s) => {
         const v = all[k][s];
         return [s, v.manages, v.ticked, Object.keys(v.names).sort(), Object.keys(v.paths || {}).sort().map((c) => [c, v.paths[c]]), v.at, v.all];
       })]));
       let fromPy2 = null;
       try { fromPy2 = JSON.parse(py2.stdout); } catch (_) { /* reported below */ }
+      const pyOther = fromPy2 && fromPy2.otherLead;
+      if (fromPy2) delete fromPy2.otherLead;
       if (fromPy2 && canon2(fromPy2) === canon2(settledJs) && same(settledJs.keys[S(1)].manages, [S(2), O(1), 'codex-plus:abc', S(4)])
           && same(Object.keys(settledJs.rules).sort(), [S(1), S(3), S(5)].sort())) {
         ok('the plugin\'s hooks read keys, plan paths and a later version\'s table exactly as the extension does');
       } else bad(`the hooks read ${(py2.stdout || py2.stderr || '').slice(0, 600)} where the extension read ${canon2(settledJs).slice(0, 600)}`);
+      /* hooks/steward_table.py is Agent Plus's (shared.json); a copy from before version 5 leaves such a supervisor out. */
+      const jsOther = st.settle(st.entriesOf(otherLead));
+      if (same(Object.keys(jsOther).sort(), [S(1), O(5)].sort()) && same(jsOther[O(5)].manages, [S(6), O(6)]) && same(jsOther[S(1)].manages, [S(2)])) {
+        ok('the extension reads a supervisor that is another agent\'s conversation, in its own case, which leaves every list it was on; a key with a source in capitals is dropped');
+      } else bad(`a supervisor of another agent read ${JSON.stringify(jsOther)}`);
+      if (pyOther && pyOther[O(5)]) {
+        if (canon2({ otherLead: pyOther }) === canon2({ otherLead: jsOther })) ok('and the plugin\'s hooks read it the same');
+        else bad(`the hooks read a supervisor of another agent as ${JSON.stringify(pyOther)} where the extension read ${JSON.stringify(jsOther)}`);
+      } else note('the plugin\'s hooks/steward_table.py, copied from Agent Plus, does not read a supervisor that is another agent\'s conversation yet');
 
       /* The Supervisor panel and the notices. */
       const ocShared = path.join(root, 'oc-shared'), att = path.join(ocShared, 'attention'), pdir = path.join(root, 'oc-panel');
@@ -14532,9 +14614,9 @@ if (section('the Supervisor panel')) {
         await pass();
         out.idle = [v._listening(), subs.size];
         visible = true; here = true;
-        fs.writeFileSync(path.join(A.pdir, st.FILE), JSON.stringify({ version: 5, stewards: { [A.S1]: { manages: [A.S2], names: {}, at: 1 } } }));
+        fs.writeFileSync(path.join(A.pdir, st.FILE), JSON.stringify({ version: 6, stewards: { [A.S1]: { manages: [A.S2], names: {}, at: 1 } } }));
         await pass(); await pass();
-        out.newer = logs.filter((m) => /stewards\\.json is version 5/.test(m)).length;
+        out.newer = logs.filter((m) => /stewards\\.json is version 6/.test(m)).length;
         v.dispose();`, Object.assign({}, process.env, { AGENT_WORK_PLAN_HOME: ocShared }));
       const pf = panel.first || {};
       const htmlAt = (s) => (pf.html || '').indexOf(s);
@@ -14786,14 +14868,17 @@ if (section('the Supervisor panel')) {
 
       /* What the panel says with another agent's tab in front, or nothing to list. */
       const fromTab = sv.body({ other: { agent: 'OpenCode Agent Plus', title: 'Port the parser', manageable: true } });
-      const codexTab = sv.body({ other: { agent: 'Codex', title: '', manageable: false } });
+      const codexTab = sv.body({ other: { agent: 'Codex', title: '', manageable: true } });
+      const unmanaged = sv.body({ other: { agent: 'Example Agent', title: '', manageable: false } });
       const empty = sv.body({ front: { id: S(1), title: 'Supervisor' }, groups: [], managed: 0 });
       if (fromTab.includes('"Port the parser" is an OpenCode Agent Plus conversation, which cannot be a supervisor. To have it managed, bring a Claude Code conversation to the front and tick it there.')
-          && !/type="checkbox"/.test(fromTab) && codexTab.includes('The tab in front is a Codex conversation, which can neither be a supervisor nor be managed.')
+          && !/type="checkbox"/.test(fromTab) && codexTab.includes('The tab in front is a Codex conversation, which cannot be a supervisor. To have it managed,')
+          && unmanaged.includes('The tab in front is an Example Agent conversation, which can neither be a supervisor nor be managed.')
           && empty.includes('No other conversation is open in a VS Code window.')) {
-        ok('with an OpenCode Agent Plus tab in front the panel says such a conversation cannot be a supervisor and is ticked from a Claude Code one; a Codex one can be neither; '
+        ok('with an OpenCode Agent Plus or a Codex tab in front the panel says such a conversation cannot be a supervisor and is ticked from a Claude Code one, with "a" or "an" as '
+          + 'the agent\'s name needs; one of an agent that cannot be managed can be neither; '
           + 'with nothing to list it says no other conversation is open');
-      } else bad(`the panel's words: ${JSON.stringify([fromTab, codexTab, empty.slice(-200)])}`);
+      } else bad(`the panel's words: ${JSON.stringify([fromTab, codexTab, unmanaged, empty.slice(-200)])}`);
     }
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 }
@@ -16488,13 +16573,14 @@ if (section('Claude Code\'s own source')) {
       const S1 = 'cdcdcdcd-0000-4000-8000-000000000001', S2 = 'cdcdcdcd-0000-4000-8000-000000000002', C1 = 'cdcdcdcd-0000-4000-8000-000000000003';
       const table = { [S1]: { manages: ['opencode-plus:ses_A1', C1], ticked: ['opencode-plus:ses_A1', C1], all: false },
         [S2]: { manages: [], ticked: [], all: true } };
-      const got = ['opencode-plus:ses_A1', 'opencode-plus:ses_B2', C1, S1, S2, 'codex:0199a213', ''].map((k) => st.stewardsOf(table, k));
+      const got = ['opencode-plus:ses_A1', 'opencode-plus:ses_B2', C1, S1, S2, 'codex:0199a213', 'codex-plus:abc', ''].map((k) => st.stewardsOf(table, k));
       const none = st.stewardsOf({ [S1]: { manages: [C1], ticked: [C1], all: false } }, 'opencode-plus:ses_B2');
       const at = { [S1]: 5, [S2]: 9 };
       const order = [st.byUser([S1, S2], (s) => at[s]), st.byUser([S2, S1], () => 0)];
-      if (JSON.stringify(got) === JSON.stringify([[S1, S2], [S2], [S1, S2], [], [], [], []]) && JSON.stringify(none) === '[]'
+      if (JSON.stringify(got) === JSON.stringify([[S1, S2], [S2], [S1, S2], [], [], [S2], [], []]) && JSON.stringify(none) === '[]'
           && JSON.stringify(order) === JSON.stringify([[S2, S1], [S1, S2]])) {
-        ok('the supervisors of a conversation are every one that ticked it and every one with All on; a supervisor has none, and neither has a conversation of a source no supervisor can manage; '
+        ok('the supervisors of a conversation are every one that ticked it and every one with All on, for a Codex conversation as for an OpenCode one; a supervisor has none, '
+          + 'and neither has a conversation of a source no supervisor can manage; '
           + 'they are ordered by when the user last typed to each, and by session id when that is the same');
       } else bad(`stewardsOf on the table: ${JSON.stringify([got, none, order])}`);
     }

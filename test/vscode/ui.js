@@ -4716,8 +4716,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         }, 10000, 300);
         check(!!table && table.stewards[front.id].manages.includes(chosen), 'ticking one makes the conversation in front its supervisor', table);
         const ledChosen = sv.leadOf(chosen);
-        check(!!table && table.version === 4 && !!ledChosen && ledChosen.lead === front.id && ledChosen.why === 'first',
-          'and, being its only supervisor, also its lead, in a version 4 table', { version: table && table.version, lead: ledChosen });
+        check(!!table && table.version === 5 && !!ledChosen && ledChosen.lead === front.id && ledChosen.why === 'first',
+          'and, being its only supervisor, also its lead, in a version 5 table', { version: table && table.version, lead: ledChosen });
         const narrow = await until(() => frame.evaluate((id) => {
           const li = [...document.querySelectorAll('li.row.managed')].find((r) => r.querySelector(`input[data-id="${id}"]`));
           const name = li && li.querySelector('.name'), doing = li && li.querySelector('.doing');
@@ -9169,8 +9169,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           const t = await until(() => {
             try { const x = JSON.parse(fs.readFileSync(file, 'utf8')), e = x.stewards && x.stewards[front.id]; return e && e.manages.includes(KEY) ? x : null; } catch (_) { return null; }
           }, 10000, 300);
-          check(!!t && t.version === 4 && t.stewards[front.id].paths && t.stewards[front.id].paths[KEY] === planFile && !!t.leads && !!t.leads[KEY] && t.leads[KEY].lead === front.id,
-            'once ticked, it is managed and led by the conversation in front, and the version 4 table records the plan path Agent Plus gives', t);
+          check(!!t && t.version === 5 && t.stewards[front.id].paths && t.stewards[front.id].paths[KEY] === planFile && !!t.leads && !!t.leads[KEY] && t.leads[KEY].lead === front.id,
+            'once ticked, it is managed and led by the conversation in front, and the version 5 table records the plan path Agent Plus gives', t);
           /* A rename of another agent's conversation goes through Agent Plus to that agent (src/steward-core.js renameIn). */
           if (t) {
             const ocRenamed = await sv.run({ id: front.id, folder: profile.folder }, ['--rename', KEY], 'Parser port');
