@@ -847,10 +847,11 @@ const HOOK_TEXT = /^[A-Za-z]+(?::\S+)? hook (?:feedback|additional context|block
 const metaStart = (r) => !!r.isMeta && (typeof r.turnOrigin === 'string' || !!(r.origin && typeof r.origin.kind === 'string'));
 
 /*
- * The text of the message that started the current turn in transcript `file`, without the blocks about the editor
- * (IDE_BLOCK) that the panel can put before it, or '' when the part read has none.
+ * The message that started the current turn in transcript `file`, as { at, text }: `text` without the blocks about the
+ * editor (IDE_BLOCK) that the panel can put before it, `at` its time (0 when the row has none). Null when the part read
+ * has none.
  */
-function turnStart(file) {
+function turnBegan(file) {
   const lines = file ? sentCheck.tail(file, TAIL_BYTES) : [];
   for (let i = lines.length - 1; i >= 0; i--) {
     if (lines[i].indexOf('"user"') === -1) continue;
@@ -858,10 +859,13 @@ function turnStart(file) {
     try { r = JSON.parse(lines[i]); } catch (_) { continue; }
     if (!r || r.type !== 'user' || r.isSidechain || (r.isMeta && !metaStart(r)) || r.isCompactSummary || isToolResult(r)) continue;
     const text = ownText(r.message && r.message.content).trim();
-    if (text && !text.startsWith('[Request interrupted')) return text;
+    if (text && !text.startsWith('[Request interrupted')) return { at: Date.parse(r.timestamp) || 0, text };
   }
-  return '';
+  return null;
 }
+
+/* The text of the message that started the current turn in transcript `file` (turnBegan), or ''. */
+const turnStart = (file) => { const b = turnBegan(file); return b ? b.text : ''; };
 
 const turnStarter = (file) => { const f = stewardTable.senderOf(turnStart(file)); return f ? f.steward : ''; };
 
@@ -1713,6 +1717,6 @@ async function handOff(stewards, from, text, table, deps) {
   return { outcome: 'notReceived', reason: `no supervisor of this conversation could be reached (${missed.join('; ')})` };
 }
 
-module.exports = { CLAUDE_ONLY, CONFIRM_UPDATE, take, release, settled, retryQueued, notLead, managersOf, lastTurnByUser, turnByUserCache, notTypedText, typedTurn, QUEUED_DIR, QUEUE_GIVE_UP_MS, QUEUE_RETRY_MS, QUEUE_IDLE_RETRY_MS, QUEUE_KEEP_MS, handOverAsked, introWhy, saidBefore, SAID_MS, TRANSFER_MAX, ranBy, resume, heldBy, opensHere, handoffText, lastUserAt, lastUserCache, turnStart, turnStarter, turnsSince,
+module.exports = { CLAUDE_ONLY, CONFIRM_UPDATE, take, release, settled, retryQueued, notLead, managersOf, lastTurnByUser, turnByUserCache, notTypedText, typedTurn, QUEUED_DIR, QUEUE_GIVE_UP_MS, QUEUE_RETRY_MS, QUEUE_IDLE_RETRY_MS, QUEUE_KEEP_MS, handOverAsked, introWhy, saidBefore, SAID_MS, TRANSFER_MAX, ranBy, resume, heldBy, opensHere, handoffText, lastUserAt, lastUserCache, turnBegan, turnStart, turnStarter, turnsSince,
   typedBefore, noteTyped, typedForOthers, RELAY_DIR, MAX_AGE_MS, RAN_MS, RAN_WAITS_MS, SENT_FILE, SENDS_FILE, SENDS_KEEP_MS, TYPED_DIR,
   TYPED_KEEP_MS, FLAGS, LIST, USER_ONLY, ARCHIVE_MAX, RESUME_LOAD_MS, RESUME_SHOW_MS, RESUME_SEND_MS, RESUME_SCRIPT_WAIT_MS, lateText, tellLate };
