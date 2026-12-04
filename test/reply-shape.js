@@ -79,7 +79,8 @@ function drawsStamp(src, name, depth = 2) {
  * refusal shows in place of the blocks (2.1.319 and later), `advice` for the box a reply that failed for a prompt too long
  * gets after its blocks (2.1.331 and later), `nothing` for a bare null, `new look only` for what Claude Code draws after
  * them only in its new look (2.1.333 and later), `limit stop` for the warning sign and the line about a usage limit that
- * the new look draws for a reply stopped by one, the line in place of the blocks (2.1.334 and later), `actions` for the
+ * the new look draws for a reply stopped by one, the line in place of the blocks (2.1.334 and later), `support lines` for
+ * the lines the new look draws after the blocks of a reply the safeguards stopped (2.1.336 and later), `actions` for the
  * bar of buttons drawn after them, `unknown` for anything else. Returns { error } when the element cannot be found or read.
  */
 function replyChildren(src) {
@@ -95,9 +96,9 @@ function replyChildren(src) {
   /* Whether a minified function tells Claude Code's new look (body[data-look="new"]) from the old one. */
   const isLook = (fn) => new RegExp('function ' + esc(fn) + '\\(\\)\\{return [^}]*dataset\\.look==="new"').test(src);
   /* True for a local of the reply that is false or undefined outside the new look: set from the look's function, or
-     from another such local and more (`k=w()?...`, `x=k&&...`). */
+     from another such local and more (`k=w()?...`, `s=w()&&...`, `x=k&&...`). */
   const newLookLocal = (name, depth = 3) => {
-    const m = new RegExp('[,;{(\\s]' + esc(name) + '=([\\w$]+)(\\(\\)\\?|&&)').exec(before);
+    const m = new RegExp('[,;{(\\s]' + esc(name) + '=([\\w$]+)(\\(\\)\\?|\\(\\)&&|&&)').exec(before);
     if (!m) return false;
     return m[2] === '&&' ? depth > 1 && newLookLocal(m[1], depth - 1) : isLook(m[1]);
   };
@@ -119,6 +120,11 @@ function replyChildren(src) {
       // From 2.1.334, for a reply stopped by a usage limit in the new look: a warning sign, and a line about the limit.
       const stop = /^([\w$]+)&&([\w$]+)\?[\w$]+\(([\w$]+)\.(?:WarningSign|LimitLine),\{/.exec(code);
       if (stop && stop[1] === stop[3] && code.endsWith(':null') && newLookLocal(stop[2])) return { kind: 'limit stop', code };
+      // From 2.1.336, in the new look: the Details and Request ID lines a reply the safeguards stopped ends with, taken
+      // out of its text and drawn after its blocks.
+      const lines = /^([\w$]+)&&([\w$]+)\?[\w$]+\(([\w$]+),\{lines:([\w$]+)\}\):null$/.exec(code);
+      if (lines && lines[1] === lines[3] && lines[2] === lines[4] && newLookLocal(lines[2])
+        && new RegExp('[,;{(\\s]' + esc(lines[2]) + '=[^,;]*\\.supportLinesOf\\(').test(before)) return { kind: 'support lines', code };
       // The time line, which from 2.1.334 is drawn only for a reply a usage limit did not stop.
       const comp = /^(?:![\w$]+&&)?[\w$]+\(([\w$]+),\{message:[\w$]+,context:[\w$]+,placement:"response"/.exec(code);
       if (comp && drawsStamp(src, comp[1])) return { kind: 'time line', code };

@@ -812,8 +812,9 @@ function checkWaitNotices(out, label) {
 const replyShape = require('./reply-shape');
 // Refusal rows render only for a gateway refusal, in place of the blocks; advice and a bare null come after the blocks.
 // A reply a usage limit stopped shows, in the new look, the limit line in place of its blocks and its time line; no
-// block is left there to put the figures on, as with a refusal.
-const KNOWN_REPLY_CHILDREN = ['time line', 'mod rows', 'limit stop', 'refusal', 'blocks', 'nothing', 'new look only', 'advice', 'actions'];
+// block is left there to put the figures on, as with a refusal. The support lines of a reply the safeguards stopped come
+// after its blocks, only while it has some, and hold no block.
+const KNOWN_REPLY_CHILDREN = ['time line', 'mod rows', 'limit stop', 'refusal', 'blocks', 'nothing', 'new look only', 'support lines', 'advice', 'actions'];
 function checkReplyShape(src, label) {
   const r = replyShape.replyChildren(src);
   if (r.error) { bad(`${label}: what a reply holds could not be read: ${r.error}`); return; }
@@ -878,6 +879,14 @@ if (section('what a reply holds, read from a bundle')) {
   } else bad(`a reply stopped by a usage limit read as "${kinds(rs.replyChildren(limited('nL')))}"`);
   if (kinds(rs.replyChildren(limited('oL'))) === 'time line, unknown, unknown, blocks') ok('but the warning sign and limit line are named only when the new look alone draws them');
   else bad(`a warning sign and limit line outside the new look read as "${kinds(rs.replyChildren(limited('oL')))}"`);
+  const supported = (look, of) => stamp + 'function nL(){return document.body.dataset.look==="new"}function oL(){return !1}'
+    + 'var M=function({message:Z,context:X,gatewayRefusal:L}){let G=L?.sentence===void 0?Z.content:[],S=' + look + '()&&G.length>0?Q?.' + of + '(Z):void 0;'
+    + 'return R("div",{"data-testid":"assistant-message",children:[F(sA,{message:Z,context:X,placement:"response",busy:J.busy}),'
+    + 'G.map((W)=>F(B,{content:W})),N&&S?F(N,{lines:S}):null]})};';
+  const sup = [supported('nL', 'supportLinesOf'), supported('oL', 'supportLinesOf'), supported('nL', 'otherLinesOf')].map((s) => kinds(rs.replyChildren(s)));
+  if (JSON.stringify(sup) === JSON.stringify(['time line, blocks, support lines', 'time line, blocks, unknown', 'time line, blocks, unknown'])) {
+    ok('the support lines after the blocks of a reply the safeguards stopped are named, but only when the new look alone draws them from supportLinesOf');
+  } else bad(`support lines read as ${JSON.stringify(sup)}`);
 }
 
 /* Looked for with test/class-names-shape.js in each installed panel's pristine bundle; test/against-latest.js looks in
@@ -8677,6 +8686,20 @@ if (section('a panel whose bundle never arrives says so')) {
         ok('this extension\'s panel messages stop before Claude Code\'s switch, which then logs no "Unknown message" for them, and its own still reach it');
       } else bad(`messages that reached the switch: ${env.got}, calls seen by the panel's connection: ${env.ready}`);
     }
+    // 2.1.336 times each message as it arrives, ahead of the queue.
+    const timed = 'var seen=[];function WH(e){seen.push(e&&e.type)}'
+      + 'class C{constructor(){this.fromClientStream={got:[],enqueue(e){this.got.push(e)}}}async fromClient(e){WH(e),this.fromClientStream.enqueue(e)}}';
+    const r336 = edit ? applyEdits(timed, [edit]) : { error: 'no such edit' };
+    if (r336.error) bad('the edit that stops this extension\'s panel messages did not apply to the 2.1.336 shape: ' + r336.error);
+    else {
+      const env = {};
+      vm.createContext(env);
+      vm.runInContext(r336.out + ';var p=new C();for(const m of [{type:"cce_alive"},{type:"io_message"},{type:"cce_page_focus",sessionId:"s"},'
+        + '{type:"request"}])p.fromClient(m);var got=JSON.stringify(p.fromClientStream.got.map((m)=>m.type)),timedTypes=JSON.stringify(seen);', env);
+      if (env.got === '["io_message","request"]' && env.timedTypes === '["io_message","request"]') {
+        ok('on 2.1.336 they stop before the host times them too, and Claude Code\'s own are timed and reach the switch as before');
+      } else bad(`on 2.1.336, messages that reached the switch: ${env.got}, timed: ${env.timedTypes}`);
+    }
   }
   /* The dot on a tab's icon says what the conversation is doing (src/activity.js): the host hands over the icon key it
      picked, the state the panel reported and whether a reply is unread, and this extension swaps the icon for the logo
@@ -9076,6 +9099,22 @@ if (section('the open conversations\' states, as the host sends them')) {
       if (got330 === JSON.stringify(['', ['A', 'S'], ['A'], [['A']]])) {
         ok('on 2.1.330 each panel still gets its own open conversations, and the extension hears the ones any other panel gets');
       } else bad(`the 2.1.330 broadcast gave ${got330}`);
+    }
+    // 2.1.336: every panel but the session list also hears of conversations a tab left running, unless it runs them itself.
+    const loop336 = 'function b6(){let i=this.sidebarComms,c=this.listComms,l=["S"],d=["L1","L2"],t=["A"];for(let f of this.allComms)'
+      + 'f.sendSessionStates([{sessionId:"A",state:"idle"}],this.activeSessionId,t,[],[],f===i?void 0:f===c?l:[...l,...d.filter((h)=>!f.hasChannelOnSession(h))]);return 1}';
+    const l6 = applyEdits(loop336, [hedit('session states reach this extension')]);
+    if (l6.error) bad('the session state edit did not apply to the 2.1.336 shape: ' + l6.error);
+    else {
+      vm.runInContext(l6.out + ';this.b6=b6;', env);
+      const panel = (runs) => Object.assign(new env.C(), { hasChannelOnSession: (h) => runs.includes(h) });
+      const sb = panel([]), ls = panel([]), tab = panel(['L1']), heard = [];
+      env.__cceStatesHook = (...args) => heard.push(args.length);
+      env.b6.call({ sidebarComms: sb, listComms: ls, allComms: [sb, ls, tab], activeSessionId: 'A', webviews: new Set() });
+      const got336 = JSON.stringify([sb, ls, tab].map((p) => p.sent[0] && p.sent[0].request.sidebarSessionIds).concat([heard]));
+      if (got336 === JSON.stringify([undefined, ['S'], ['S', 'L2'], [5]])) {
+        ok('on 2.1.336 each panel is sent the sidebar conversations worked out for it, and the extension is handed the five arguments before them');
+      } else bad(`the 2.1.336 broadcast gave ${got336}`);
     }
     let handler = null, broadcasts = 0;
     env.r.call({ updateSidebarActiveState() {}, broadcastSessionStates() { broadcasts++; }, disposables: [] },
@@ -21710,6 +21749,22 @@ const repo = path.join(__dirname, '..');
           && JSON.stringify(later) === JSON.stringify(['S1', 'new'])) {
         ok('a sidebar that shows another conversation 4 s after the open is asked once more; one that shows the conversation is not asked again, and neither is one opened again since, such as for a new conversation');
       } else bad(`the sidebar retry: ${JSON.stringify({ missed, shown, later })}`);
+    }
+    /* From 2.1.336 the open first replaces a stand-in page in the sidebar with the chat page. */
+    const sb336 = sb.replace('try{await', 'try{c.leaveStandIn(),await');
+    const s6 = require('../src/edits').applyEdits(sb336, [require('../src/host').EDITS.find((e) => e.name === 'a sidebar open that the new sidebar missed is asked again')]);
+    if (s6.error) bad('the sidebar retry edit did not apply to the 2.1.336 shape: ' + s6.error);
+    else {
+      const order = [];
+      const senv = { f: true, Pe: { commands: { executeCommand: async () => { order.push('focus'); } } }, setTimeout: (fn, ms) => { order.push(ms); fn(); },
+        c: { sidebarComms: {}, sidebarChatShows: () => 'NEW', leaveStandIn: () => order.push('leave'),
+          activateInSidebar: (id) => { order.push(id); return {}; }, clearPendingSidebarActivation() {} } };
+      vm.createContext(senv);
+      vm.runInContext(s6.out, senv);
+      await senv.OP('S1', undefined);
+      if (JSON.stringify(order) === JSON.stringify(['S1', 'leave', 'focus', 4000, 'S1'])) {
+        ok('on 2.1.336 the stand-in page is still left before the sidebar is focused, and a sidebar that missed the conversation is asked again');
+      } else bad(`the sidebar retry on 2.1.336: ${JSON.stringify(order)}`);
     }
   }
 

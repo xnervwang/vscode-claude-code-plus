@@ -16,6 +16,9 @@
         "Claude Code panel / Focus view leaves a message from another conversation unfolded": "2.1.328 and later: each message of a turn is either its own row or folded",
         "Claude Code panel / a message from another conversation drawn with its sender": "2.1.328 and later: the row is one element",
         "Claude Code panel / pinned copy of a supervisor message without its line": "through 2.1.332: there is no such copy",
+        "Claude Code host / panel messages of this extension stop before the switch": "through 2.1.335: each message is queued as it comes",
+        "Claude Code host / a sidebar open that the new sidebar missed is asked again": "through 2.1.335: the sidebar is focused at once",
+        "Claude Code host / session states reach this extension": "through 2.1.335: every panel but the sidebar is sent the same sidebar conversations",
         "Claude Code host / distinct tab titles without marks": "through 2.1.332: the new title is used as it is",
         "Claude Code host / a model picked stays in its conversation": "through 2.1.330: the pick passes the settings alone",
         "Claude Code manifest / session list view follows claudeCodePlus.officialListHidden": "up to 2.1.333: the view shows while claude-vscode.sessionsListEnabled, which src/official-list.js sets; nothing changes"
@@ -36,6 +39,9 @@
         "Claude Code panel / Focus view leaves a message from another conversation unfolded": "2.1.328 and later: each message of a turn is either its own row or folded",
         "Claude Code panel / a message from another conversation drawn with its sender": "2.1.328 and later: the row is one element",
         "Claude Code panel / pinned copy of a supervisor message without its line": "through 2.1.332: there is no such copy",
+        "Claude Code host / panel messages of this extension stop before the switch": "through 2.1.335: each message is queued as it comes",
+        "Claude Code host / a sidebar open that the new sidebar missed is asked again": "through 2.1.335: the sidebar is focused at once",
+        "Claude Code host / session states reach this extension": "through 2.1.335: every panel but the sidebar is sent the same sidebar conversations",
         "Claude Code host / distinct tab titles without marks": "through 2.1.332: the new title is used as it is",
         "Claude Code host / a model picked stays in its conversation": "through 2.1.330: the pick passes the settings alone",
         "Claude Code manifest / session list view follows claudeCodePlus.officialListHidden": "up to 2.1.333: the view shows while claude-vscode.sessionsListEnabled, which src/official-list.js sets; nothing changes"
@@ -56,6 +62,9 @@
         "Claude Code panel / Focus view leaves a message from another conversation unfolded": "2.1.328 and later: each message of a turn is either its own row or folded",
         "Claude Code panel / a message from another conversation drawn with its sender": "2.1.328 and later: the row is one element",
         "Claude Code panel / pinned copy of a supervisor message without its line": "through 2.1.332: there is no such copy",
+        "Claude Code host / panel messages of this extension stop before the switch": "through 2.1.335: each message is queued as it comes",
+        "Claude Code host / a sidebar open that the new sidebar missed is asked again": "through 2.1.335: the sidebar is focused at once",
+        "Claude Code host / session states reach this extension": "through 2.1.335: every panel but the sidebar is sent the same sidebar conversations",
         "Claude Code host / distinct tab titles without marks": "through 2.1.332: the new title is used as it is",
         "Claude Code host / a model picked stays in its conversation": "through 2.1.330: the pick passes the settings alone",
         "Claude Code manifest / session list view follows claudeCodePlus.officialListHidden": "up to 2.1.333: the view shows while claude-vscode.sessionsListEnabled, which src/official-list.js sets; nothing changes"
@@ -76,6 +85,9 @@
         "Claude Code panel / Focus view leaves a message from another conversation unfolded": "2.1.328 and later: each message of a turn is either its own row or folded",
         "Claude Code panel / a message from another conversation drawn with its sender": "2.1.328 and later: the row is one element",
         "Claude Code panel / pinned copy of a supervisor message without its line": "through 2.1.332: there is no such copy",
+        "Claude Code host / panel messages of this extension stop before the switch": "through 2.1.335: each message is queued as it comes",
+        "Claude Code host / a sidebar open that the new sidebar missed is asked again": "through 2.1.335: the sidebar is focused at once",
+        "Claude Code host / session states reach this extension": "through 2.1.335: every panel but the sidebar is sent the same sidebar conversations",
         "Claude Code host / distinct tab titles without marks": "through 2.1.332: the new title is used as it is",
         "Claude Code host / a model picked stays in its conversation": "2.1.331 and later: the pick names the settings scope",
         "Claude Code manifest / session list view follows claudeCodePlus.officialListHidden": "up to 2.1.333: the view shows while claude-vscode.sessionsListEnabled, which src/official-list.js sets; nothing changes"
@@ -96,6 +108,9 @@
         "Claude Code panel / Focus view leaves a message from another conversation unfolded": "2.1.328 and later: each message of a turn is either its own row or folded",
         "Claude Code panel / a message from another conversation drawn with its sender": "2.1.328 and later: the row is one element",
         "Claude Code panel / pinned copy of a supervisor message without its line": "through 2.1.332: there is no such copy",
+        "Claude Code host / panel messages of this extension stop before the switch": "through 2.1.335: each message is queued as it comes",
+        "Claude Code host / a sidebar open that the new sidebar missed is asked again": "through 2.1.335: the sidebar is focused at once",
+        "Claude Code host / session states reach this extension": "through 2.1.335: every panel but the sidebar is sent the same sidebar conversations",
         "Claude Code host / distinct tab titles without marks": "through 2.1.332: the new title is used as it is",
         "Claude Code host / a model picked stays in its conversation": "2.1.331 and later: the pick names the settings scope",
         "Claude Code manifest / session list view follows claudeCodePlus.officialListHidden": "up to 2.1.333: the view shows while claude-vscode.sessionsListEnabled, which src/official-list.js sets; nothing changes"
@@ -116,6 +131,9 @@
         "Claude Code panel / Focus view leaves a message from another conversation unfolded": "2.1.328 and later: each message of a turn is either its own row or folded",
         "Claude Code panel / a message from another conversation drawn with its sender": "2.1.328 and later: the row is one element",
         "Claude Code panel / pinned copy of a supervisor message without its line": "2.1.333 and later: the copy is drawn from the message text",
+        "Claude Code host / panel messages of this extension stop before the switch": "through 2.1.335: each message is queued as it comes",
+        "Claude Code host / a sidebar open that the new sidebar missed is asked again": "through 2.1.335: the sidebar is focused at once",
+        "Claude Code host / session states reach this extension": "through 2.1.335: every panel but the sidebar is sent the same sidebar conversations",
         "Claude Code host / distinct tab titles without marks": "2.1.333 and later: a function makes the new title distinct from the titles of the other Claude Code tabs",
         "Claude Code host / a model picked stays in its conversation": "2.1.331 and later: the pick names the settings scope",
         "Claude Code manifest / session list view follows claudeCodePlus.officialListHidden": "up to 2.1.333: the view shows while claude-vscode.sessionsListEnabled, which src/official-list.js sets; nothing changes"
@@ -136,6 +154,9 @@
         "Claude Code panel / Focus view leaves a message from another conversation unfolded": "2.1.328 and later: each message of a turn is either its own row or folded",
         "Claude Code panel / a message from another conversation drawn with its sender": "2.1.328 and later: the row is one element",
         "Claude Code panel / pinned copy of a supervisor message without its line": "2.1.333 and later: the copy is drawn from the message text",
+        "Claude Code host / panel messages of this extension stop before the switch": "through 2.1.335: each message is queued as it comes",
+        "Claude Code host / a sidebar open that the new sidebar missed is asked again": "through 2.1.335: the sidebar is focused at once",
+        "Claude Code host / session states reach this extension": "through 2.1.335: every panel but the sidebar is sent the same sidebar conversations",
         "Claude Code host / distinct tab titles without marks": "2.1.333 and later: a function makes the new title distinct from the titles of the other Claude Code tabs",
         "Claude Code host / a model picked stays in its conversation": "2.1.331 and later: the pick names the settings scope",
         "Claude Code manifest / session list view follows claudeCodePlus.officialListHidden": "2.1.334 and later: the view has no when clause"
@@ -156,6 +177,32 @@
         "Claude Code panel / Focus view leaves a message from another conversation unfolded": "2.1.328 and later: each message of a turn is either its own row or folded",
         "Claude Code panel / a message from another conversation drawn with its sender": "2.1.328 and later: the row is one element",
         "Claude Code panel / pinned copy of a supervisor message without its line": "2.1.333 and later: the copy is drawn from the message text",
+        "Claude Code host / panel messages of this extension stop before the switch": "through 2.1.335: each message is queued as it comes",
+        "Claude Code host / a sidebar open that the new sidebar missed is asked again": "through 2.1.335: the sidebar is focused at once",
+        "Claude Code host / session states reach this extension": "through 2.1.335: every panel but the sidebar is sent the same sidebar conversations",
+        "Claude Code host / distinct tab titles without marks": "2.1.333 and later: a function makes the new title distinct from the titles of the other Claude Code tabs",
+        "Claude Code host / a model picked stays in its conversation": "2.1.331 and later: the pick names the settings scope",
+        "Claude Code manifest / session list view follows claudeCodePlus.officialListHidden": "2.1.334 and later: the view has no when clause"
+      }
+    },
+    "2.1.336": {
+      "shapes": {
+        "Claude Code panel / permission notice left to Agent Plus": "2.1.331 and later: a function shows the notice, given whether the request is still open",
+        "Claude Code panel / auto mode notice left to Agent Plus": "2.1.331 and later: a function shows the notice, given whether the dialog is still open",
+        "Claude Code panel / held message notice left to Agent Plus": "2.1.333 and later: a function shows the notice while messages are held",
+        "Claude Code panel / tool result": "2.1.285 and later: setToolResult takes options",
+        "Claude Code panel / context meter always visible": "2.1.330 and later: one check against the threshold",
+        "Claude Code panel / a message folds at the page's height in the new look": "2.1.334 and later: a function decides in the new look",
+        "Claude Code panel / reply cost from the result": "2.1.335 and later: the cost is put back from the result",
+        "Claude Code panel / reply cost through a usage update": "2.1.335 and later: the cost is kept",
+        "Claude Code panel / a subagent's handed-back report in its card": "2.1.333 and later: the card may say the report was delivered as a message",
+        "Claude Code panel / images of files in replies in the new look": "2.1.333 and later: a file's image is a picture element in the new look",
+        "Claude Code panel / Focus view leaves a message from another conversation unfolded": "2.1.328 and later: each message of a turn is either its own row or folded",
+        "Claude Code panel / a message from another conversation drawn with its sender": "2.1.328 and later: the row is one element",
+        "Claude Code panel / pinned copy of a supervisor message without its line": "2.1.333 and later: the copy is drawn from the message text",
+        "Claude Code host / panel messages of this extension stop before the switch": "2.1.336 and later: each message is timed before it is queued",
+        "Claude Code host / a sidebar open that the new sidebar missed is asked again": "2.1.336 and later: the sidebar leaves its stand-in page before it is focused",
+        "Claude Code host / session states reach this extension": "2.1.336 and later: the sidebar's conversations sent to a panel depend on the panel",
         "Claude Code host / distinct tab titles without marks": "2.1.333 and later: a function makes the new title distinct from the titles of the other Claude Code tabs",
         "Claude Code host / a model picked stays in its conversation": "2.1.331 and later: the pick names the settings scope",
         "Claude Code manifest / session list view follows claudeCodePlus.officialListHidden": "2.1.334 and later: the view has no when clause"
