@@ -123,7 +123,6 @@
     for (var i = 0; i < bs.length; i++) { var c = bs[i] && bs[i].content; if (c && c.type === 'text' && typeof c.text === 'string') out.push(c.text); }
     return out.join('\n');
   };
-  /* The report carried by the newest hand-back of task `id` in `msgs`, or ''. */
   var handedReportOf = function(msgs, id){
     for (var i = msgs.length - 1; i >= 0; i--) {
       var m = msgs[i], o = m && m.origin;
@@ -133,7 +132,7 @@
     }
     return '';
   };
-  /* `text` with the line saying the report went elsewhere replaced by that report; null to keep the panel's text. */
+  /* Puts the report in place of the line in `text` that says it went elsewhere; null keeps the panel's text. */
   var handedText = function(agent, msgs, text){
     if (!agent || typeof agent.taskId !== 'string' || !Array.isArray(msgs) || typeof text !== 'string') return null;
     var lines = text.split('\n');
@@ -158,7 +157,7 @@
     '[role="dialog"] [class*="cardTitle_"][class*="cardTitle_"]>span:last-child{white-space:normal;overflow:visible;'
       + 'overflow-wrap:anywhere;display:block;-webkit-line-clamp:none;line-clamp:none}',
     '[class*="cardTitle_"]>[data-status-dot]:first-child{align-self:flex-start;margin-top:calc(.5lh - 4px)}',
-    // The back and close buttons stay by the title's first line, as Claude Code keeps them by a tall title.
+    // The back and close buttons stay level with the title's first line, where Claude Code puts them for a tall title.
     '[role="dialog"] [class*="header_"]:has(>h3>[class*="cardTitle_"])>button{align-self:flex-start}',
     '[data-cce-task-cmd]{margin-top:10px}',
     '[data-cce-task-cmd-label]{color:var(--app-secondary-foreground, var(--vscode-descriptionForeground));font-size:.85em}',
