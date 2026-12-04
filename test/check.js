@@ -879,11 +879,11 @@ if (section('what a reply holds, read from a bundle')) {
   } else bad(`a reply stopped by a usage limit read as "${kinds(rs.replyChildren(limited('nL')))}"`);
   if (kinds(rs.replyChildren(limited('oL'))) === 'time line, unknown, unknown, blocks') ok('but the warning sign and limit line are named only when the new look alone draws them');
   else bad(`a warning sign and limit line outside the new look read as "${kinds(rs.replyChildren(limited('oL')))}"`);
-  const supported = (look, of) => stamp + 'function nL(){return document.body.dataset.look==="new"}function oL(){return !1}'
+  const safeguarded = (look, of) => stamp + 'function nL(){return document.body.dataset.look==="new"}function oL(){return !1}'
     + 'var M=function({message:Z,context:X,gatewayRefusal:L}){let G=L?.sentence===void 0?Z.content:[],S=' + look + '()&&G.length>0?Q?.' + of + '(Z):void 0;'
     + 'return R("div",{"data-testid":"assistant-message",children:[F(sA,{message:Z,context:X,placement:"response",busy:J.busy}),'
     + 'G.map((W)=>F(B,{content:W})),N&&S?F(N,{lines:S}):null]})};';
-  const sup = [supported('nL', 'supportLinesOf'), supported('oL', 'supportLinesOf'), supported('nL', 'otherLinesOf')].map((s) => kinds(rs.replyChildren(s)));
+  const sup = [safeguarded('nL', 'supportLinesOf'), safeguarded('oL', 'supportLinesOf'), safeguarded('nL', 'otherLinesOf')].map((s) => kinds(rs.replyChildren(s)));
   if (JSON.stringify(sup) === JSON.stringify(['time line, blocks, support lines', 'time line, blocks, unknown', 'time line, blocks, unknown'])) {
     ok('the support lines after the blocks of a reply the safeguards stopped are named, but only when the new look alone draws them from supportLinesOf');
   } else bad(`support lines read as ${JSON.stringify(sup)}`);
@@ -9100,7 +9100,8 @@ if (section('the open conversations\' states, as the host sends them')) {
         ok('on 2.1.330 each panel still gets its own open conversations, and the extension hears the ones any other panel gets');
       } else bad(`the 2.1.330 broadcast gave ${got330}`);
     }
-    // 2.1.336: every panel but the session list also hears of conversations a tab left running, unless it runs them itself.
+    // 2.1.336: a panel other than the sidebar and the session list also hears of conversations a tab left running, unless
+    // it runs them itself.
     const loop336 = 'function b6(){let i=this.sidebarComms,c=this.listComms,l=["S"],d=["L1","L2"],t=["A"];for(let f of this.allComms)'
       + 'f.sendSessionStates([{sessionId:"A",state:"idle"}],this.activeSessionId,t,[],[],f===i?void 0:f===c?l:[...l,...d.filter((h)=>!f.hasChannelOnSession(h))]);return 1}';
     const l6 = applyEdits(loop336, [hedit('session states reach this extension')]);
