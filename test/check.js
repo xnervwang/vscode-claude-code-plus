@@ -3863,19 +3863,22 @@ if (section('scheduled prompts that will still be delivered')) {
     task('alive', { createdByPid: 101, createdByProcStart: '5000' }),
     task('reused', { createdByPid: 102, createdByProcStart: '9999' }),
     task('gone', { createdByPid: 104, createdByProcStart: '1' }),
-    task('old', { createdByPid: 101, createdByProcStart: '5000', createdAt: now - tasks.MAX_AGE_MS }),
+    task('resumed', { createdByPid: 104, createdByProcStart: '1', createdBySessionId: 's-running' }),
+    task('old', { createdByPid: 101, createdByProcStart: '5000', createdAt: now - 31 * DAY }),
     task('short', { createdByPid: 101, createdByProcStart: '5000', createdAt: now - 2 * DAY, maxAgeMs: DAY }),
     task('ageless', { createdByPid: 101, createdByProcStart: '5000', createdAt: now - 90 * DAY, maxAgeMs: 0 }),
     task('permanent', { createdByPid: 101, createdByProcStart: '5000', createdAt: now - 90 * DAY, permanent: true }),
     task('once', { createdByPid: 101, createdByProcStart: '5000', createdAt: now - 90 * DAY, recurring: false }),
   ]);
-  const held = dir('held', [task('adopted', { createdByPid: 104 }), task('nopid')], { sessionId: 's-x', pid: 103, procStart: '7000', acquiredAt: now });
+  const held = dir('held', [task('adopted', { createdByPid: 104 }), task('nopid'), task('here', { createdByPid: 104, createdInProject: path.join(root, 'held') }),
+    task('elsewhere', { createdByPid: 104, createdInProject: path.join(root, 'other') })], { sessionId: 's-x', pid: 103, procStart: '7000', acquiredAt: now });
   const stale = dir('stale', [task('orphan', { createdByPid: 104 })], { sessionId: 's-y', pid: 102, procStart: '1234', acquiredAt: now });
-  const got = tasks.readTasks([own, held, stale], { now, isAlive, proc }).map((t) => t.id + ' ' + (t.armed ? 'armed' : t.why)).sort();
-  same(got, ['adopted armed', 'ageless armed', 'alive armed', 'gone ended', 'nopid armed', 'old expired', 'once armed', 'orphan ended',
-    'permanent armed', 'reused ended', 'short expired'],
-  'a prompt will be delivered while the process that set it runs, or else while a live process holds its project\'s scheduler lock; '
-    + 'not once that process has ended or its pid belongs to another process with no live holder of the lock, nor once a recurring prompt is past its lifetime (30 days unless it says otherwise, none at 0, none when permanent)');
+  const got = tasks.readTasks([own, held, stale], { isAlive, proc, sessions: new Set(['s-running']) }).map((t) => t.id + ' ' + (t.armed ? 'armed' : t.why)).sort();
+  same(got, ['adopted armed', 'ageless armed', 'alive armed', 'elsewhere ended', 'gone ended', 'here armed', 'nopid armed', 'old armed', 'once armed',
+    'orphan ended', 'permanent armed', 'resumed armed', 'reused ended', 'short armed'],
+  'a prompt will be delivered while the process that set it runs or its conversation runs in another, or else while a live process holds the scheduler lock of the project it was set in; '
+    + 'not once that process has ended or its pid belongs to another process with no live holder of that lock. One past its lifetime still counts, '
+    + 'since Claude Code delivers it once more before it deletes it');
   fs.rmSync(root, { recursive: true, force: true });
 }
 
@@ -3919,7 +3922,8 @@ if (section('one live stylesheet, several windows')) {
       ok(`every window reads the same list: the running sessions' own directories, a session in a subfolder included, sorted, capped at ${tasks.MAX_DIRS}`);
     } else bad(`task directories ${JSON.stringify({ one, two, many: many.length })}`);
     const extDirs = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
-    if (/taskDirs\(background\.liveRecords\(\)\)/.test(extDirs) && !/projectDirDays|globalState\.update\(DIRS_KEY/.test(extDirs)) {
+    if (/liveNow = perTick\(\(\) => background\.liveRecords\(\)\)/.test(extDirs) && /taskDirs\(liveNow\(\)\)/.test(extDirs)
+      && !/projectDirDays|globalState\.update\(DIRS_KEY/.test(extDirs)) {
       ok('the host takes the directories from the session records, not from what this window has open');
     } else bad('the host still keeps its own list of directories for scheduled prompts');
   }

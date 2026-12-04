@@ -414,7 +414,10 @@ function start(context, log, renamed, handing = false) {
   let keepsShared = () => false;
   const keepsWork = () => !uninstalling() && !removed() && (!replaced() || keepsShared());
 
-  const knownDirs = perTick(() => taskDirs(background.liveRecords()));
+  const liveNow = perTick(() => background.liveRecords());
+  const knownDirs = perTick(() => taskDirs(liveNow()));
+  // The conversations running now, whose own prompts their processes deliver (src/tasks.js).
+  const liveSessions = perTick(() => new Set(liveNow().map((r) => r && r.sessionId).filter(Boolean)));
 
   /* One setting per switchable addition, named after it. Reading them here rather than in src/webview.js keeps that
      file free of the editor's API, which is what lets the tests run it. */
@@ -436,7 +439,7 @@ function start(context, log, renamed, handing = false) {
     return {
       enabled: enabled(), userColor: cfg().get(COLOR_SETTING, ''), userEdge: cfg().get(EDGE_SETTING, true) !== false,
       off,
-      tasks: readTasks(knownDirs()),
+      tasks: readTasks(knownDirs(), { sessions: liveSessions() }),
       background: off.includes('backgroundSessions') ? [] : background.collect(),
       workers: off.includes('backgroundSessions') ? [] : background.workersNow() || [],
       detached: off.includes('detachedCommands') ? [] : background.jobRows({ jobs: background.jobsNow() || [] }),

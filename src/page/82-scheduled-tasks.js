@@ -299,7 +299,6 @@
 
   /* Why a prompt the extension host found will not be delivered (src/tasks.js armedOf). */
   var NOT_ARMED = {
-    expired: 'Not delivered any more: it is past its lifetime',
     ended: 'Not delivered any more: the process that set it has ended, and no session of its project holds the scheduler lock',
   };
   var scheduleRow = function(h, t){
