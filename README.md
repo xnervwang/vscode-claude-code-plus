@@ -100,9 +100,9 @@ In the VS Code panel, Agent Plus's Conversations tab lists running Claude Code c
 
 ### Supervisor
 
-Tick other Claude Code, Codex or OpenCode Agent Plus conversations in the Supervisor panel to make the current Claude Code conversation their supervisor; it gets notified when one needs you or stops and relays that conversation's questions word for word.
+Tick other Claude Code, Codex or OpenCode Agent Plus conversations in the Supervisor panel to make the current Claude Code conversation their supervisor; it gets notified when one needs you or stops and relays that conversation's questions word for word. A Codex or OpenCode Agent Plus conversation can be the supervisor too: choose it under Supervisor at the top of the panel, then tick the conversations it should manage.
 
-Start a message to the supervisor with `@` and a conversation's name, or ask it to message that conversation. Claude Code Plus sends the message the supervisor writes to the conversation. There, the message has a badge with the supervisor's name and a link to the supervisor's conversation. For an OpenCode Agent Plus conversation, Claude Code Plus passes the message to Agent Plus, which sends it to the conversation.
+Start a message to the supervisor with `@` and a conversation's name, or ask it to message that conversation. Claude Code Plus sends the message the supervisor writes to the conversation. There, the message has a badge with the supervisor's name and a link to the supervisor's conversation. For a Codex or OpenCode Agent Plus conversation, Claude Code Plus passes the message to Agent Plus, which sends it to the conversation.
 
 A conversation can have several supervisors. From a supervisor's own conversation, you can ask it to start or stop managing another conversation. You can also ask it to create another supervisor and move conversations to it, or to move them to an existing Claude Code conversation. The supervisor handles the move and passes the rows of its own work plan about those conversations to the new supervisor; you do not need to type in the new supervisor's conversation or change the Supervisor panel.
 
