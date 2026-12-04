@@ -28,8 +28,16 @@
  *   setInbound(handle, key, { mode, crossSessionInbound })  `mode` 'bypass' or 'default', the permission mode key's
  *                                             panel runs in; crossSessionInbound ('accept', 'hold' or 'refuse', null to
  *                                             remove) in Claude Code's user settings under the shared home
- *   supervise(page, handle, supervisorKey, key)  makes supervisorKey, a Claude Code conversation, the lead supervisor of
- *                                             key in this extension's supervisors table (src/stewards.js)
+ *   supervise(page, handle, supervisorKey, key)  makes supervisorKey the lead supervisor of key in this extension's
+ *                                             supervisors table (src/stewards.js, version 5), as ticking key in the
+ *                                             Supervisor panel turned to supervisorKey does. Either key may be a Claude
+ *                                             Code (claude-code:<session id>), Codex (codex:<thread id>) or OpenCode
+ *                                             (opencode-plus:<session id>) conversation; the table gets the titles Agent
+ *                                             Plus lists and, for another agent's conversation, the plan file its
+ *                                             source gives
+ *   say(page, handle, key, text)              optional: types text into key's message input as the user does, sends it,
+ *                                             and returns once the turn it began has ended: { reply }, the last text the
+ *                                             model wrote in it. key is a Claude Code conversation
  *
  * opts.out is a folder of the harness's own, where it logs what it did. Agent Plus's runner of these is
  * test/vscode/peers.js on its branch test/three-agents, with test/vscode/peers/README.md.
@@ -196,7 +204,7 @@ async function front(page, handle, id) {
 }
 
 /* Types `text` into the frame's message input and sends it. */
-async function say(page, frame, text) {
+async function typeIn(page, frame, text) {
   await frame.locator(INPUT).first().click();
   await page.keyboard.insertText(text);
   await sleep(200);
@@ -239,7 +247,7 @@ async function open(page, handle, title) {
   }, 60000, 500);
   if (!fresh) throw new Error('Claude Code did not open a new conversation in a tab within 60 s');
   await sleep(1000);
-  await say(page, fresh, title);
+  await typeIn(page, fresh, title);
   const id = await until(() => {
     let names = [];
     try { names = fs.readdirSync(projectDir(handle)).filter((n) => n.endsWith('.jsonl') && !before.has(n)); } catch (_) { return null; }
@@ -306,7 +314,7 @@ async function yes(frame) {
    printed. */
 async function run(page, handle, id, frame, cmd) {
   const file = transcriptOf(handle, id), had = rows(file).length;
-  await say(page, frame, fakeModel.COMMAND_REQUEST(cmd));
+  await typeIn(page, frame, fakeModel.COMMAND_REQUEST(cmd));
   const printed = () => {
     const after = rows(file).slice(had);
     const r = after.filter((x) => x.type === 'assistant').map((x) => textOf(x.message && x.message.content)).find((t) => t.startsWith('It printed:'));
@@ -340,7 +348,7 @@ async function send(page, handle, fromKey, toKey, text) {
   const native = /SendMessage with to set to ("(?:[^"\\]|\\.)*")/.exec(entry);
   if (native) {
     const to = JSON.parse(native[1]), file = transcriptOf(handle, id), had = rows(file).length;
-    await say(page, frame, fakeModel.PEER_SEND_REQUEST(to, text));
+    await typeIn(page, frame, fakeModel.PEER_SEND_REQUEST(to, text));
     /* SendMessage can stop for permission as a Bash call does. */
     const result = await until(async () => {
       const r = rows(file).slice(had).find((x) => x.type === 'user' && Array.isArray(x.message && x.message.content)
@@ -416,19 +424,82 @@ async function setInbound(handle, key, { mode, crossSessionInbound } = {}) {
   }
 }
 
+/* What Agent Plus in the window lists for each of `list` (keys as the supervisors table writes them): its title, and for
+   another agent's conversation the plan file its source gives. Read while the harness listens for the list, which Agent
+   Plus keeps current only then, and for up to 15 seconds until every one is listed. */
+async function listedBy(handle, list) {
+  return call(handle, `const ext = vscode.extensions.getExtension('xnervwang.agent-plus');
+    const ap = ext && (ext.isActive ? ext.exports : await ext.activate()).agentPlus;
+    if (!ap || typeof ap.allConversations !== 'function') return {};
+    const sub = typeof ap.onDidChangeAllConversations === 'function' ? ap.onDidChangeAllConversations(() => {}) : null;
+    const parts = arg.map((k) => { const i = k.indexOf(':'); return i < 0 ? ['claude-code', k] : [k.slice(0, i), k.slice(i + 1)]; });
+    const find = () => parts.map(([s, id]) => (ap.allConversations() || []).find((c) => c.sourceId === s && (s === 'claude-code' ? c.sessionId.toLowerCase() === id : c.sessionId === id)));
+    let found = find();
+    for (let i = 0; i < 30 && found.some((c) => !c); i++) { await new Promise((r) => setTimeout(r, 500)); found = find(); }
+    if (sub) sub.dispose();
+    const out = {};
+    arg.forEach((k, i) => {
+      const [s, id] = parts[i], c = found[i];
+      let plan = '';
+      if (s !== 'claude-code' && typeof ap.planPathOf === 'function') { try { plan = ap.planPathOf(s, id) || ''; } catch (_) { plan = ''; } }
+      out[k] = { title: c && typeof c.title === 'string' ? c.title : '', plan };
+    });
+    return out;`, list);
+}
+
 async function supervise(page, handle, supervisorKey, key) {
-  const sup = idOf(supervisorKey);
-  if (!sup) throw new Error(`${supervisorKey} is not a Claude Code conversation`);
   const stewards = require('../../src/stewards');
   const keys = require('../../src/steward-keys');
   const dir = path.join(handle.home, '.claude', 'plugins', 'data', require('../../src/plugin-install').DATA_DIR);
-  const managed = keys.managedId(key);
-  if (!managed || (!keys.isClaude(managed) && !keys.allowed(managed))) throw new Error(`this extension's supervisors manage Claude Code and OpenCode conversations only, so not ${key}`);
+  const known = (k) => !!k && (keys.isClaude(k) || keys.allowed(k));
+  const sup = keys.managedId(supervisorKey), managed = keys.managedId(key);
+  if (!known(sup)) throw new Error(`a supervisor is a Claude Code, Codex or OpenCode conversation, so not ${supervisorKey}`);
+  if (!known(managed)) throw new Error(`this extension's supervisors manage Claude Code, Codex and OpenCode conversations, so not ${key}`);
+  if (sup === managed) throw new Error(`${supervisorKey} cannot supervise itself`);
+  const info = await listedBy(handle, [sup, managed]).catch((e) => { log(handle, `Agent Plus's list was not read: ${(e && e.message) || e}`); return {}; });
+  const of = (k) => info[k] || { title: '', plan: '' };
+  if (keys.isOther(managed) && !of(managed).plan) log(handle, `Agent Plus gives no plan file for ${key}; its supervisor cannot read its plan`);
   fs.mkdirSync(dir, { recursive: true });
-  stewards.setManaged(sup.toLowerCase(), [key], {}, { dir });
-  const r = stewards.takeLead(dir, keys.managedId(key), sup.toLowerCase());
+  /* As a tick in the panel: the supervisor's list with key added, the titles the panel shows, and the plan file of each
+     other agent's conversation on it. */
+  const was = stewards.read(dir)[sup];
+  const list = [...new Set((was ? was.manages : []).concat(managed))];
+  const names = of(managed).title ? { [managed]: of(managed).title } : {};
+  const paths = Object.assign({}, was ? was.paths : {}, of(managed).plan ? { [managed]: of(managed).plan } : {});
+  const table = stewards.setManaged(sup, list, names, { dir, paths, title: of(sup).title || (was && was.title) || undefined });
+  if (!table[sup] || !table[sup].manages.includes(managed)) throw new Error(`${supervisorKey} could not take ${key}: ${JSON.stringify(table[sup] || null)}`);
+  const r = stewards.takeLead(dir, managed, sup);
   log(handle, `supervise ${supervisorKey} over ${key}: ${JSON.stringify(r)}`);
-  if (!r || (r.outcome !== 'taken' && r.outcome !== 'lead' && r.lead !== sup.toLowerCase())) throw new Error(`could not make ${supervisorKey} lead ${key}: ${JSON.stringify(r)}`);
+  if (!r || (r.outcome !== 'taken' && r.outcome !== 'lead' && r.lead !== sup)) throw new Error(`could not make ${supervisorKey} lead ${key}: ${JSON.stringify(r)}`);
 }
 
-module.exports = { extensions, start, settings, stop, attach, supervise, open, send, lastReceived, draft, setInbound, SOURCE, CHANNEL };
+async function say(page, handle, key, text) {
+  const id = idOf(key);
+  if (!id) throw new Error(`${key} is not a Claude Code conversation`);
+  const frame = await front(page, handle, id);
+  if (!frame) throw new Error(`the page of ${key} was not found`);
+  const file = transcriptOf(handle, id), had = rows(file).length;
+  await typeIn(page, frame, text);
+  /* The turn has ended once a reply after the message stopped with end_turn and nothing more was written for two
+     seconds, which a Stop hook that keeps the turn going would have. */
+  const end = Date.now() + 120000;
+  let seen = -1, still = 0;
+  for (;;) {
+    const after = rows(file).slice(had);
+    const at = after.findIndex((r) => r.type === 'user' && !r.isMeta && textOf(r.message && r.message.content).includes(text));
+    const replies = at < 0 ? [] : after.slice(at + 1).filter((r) => r.type === 'assistant' && r.message);
+    const last = replies[replies.length - 1];
+    if (last && last.message.stop_reason === 'end_turn') {
+      if (after.length === seen && Date.now() - still >= 2000) {
+        const reply = textOf(last.message.content);
+        log(handle, `say ${key}: ${text.slice(0, 120)} -> ${reply.slice(0, 120)}`);
+        return { reply };
+      }
+      if (after.length !== seen) { seen = after.length; still = Date.now(); }
+    } else { seen = -1; await yes(frame); }
+    if (Date.now() > end) throw new Error(`the turn "${text.slice(0, 80)}" began in ${key} did not end within 120 s`);
+    await sleep(500);
+  }
+}
+
+module.exports = { extensions, start, settings, stop, attach, supervise, say, open, send, lastReceived, draft, setInbound, SOURCE, CHANNEL };

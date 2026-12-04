@@ -9656,6 +9656,75 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       }
     });
 
+    /*
+     * test/vscode/peer-harness.js for a supervisor that is another agent's conversation: supervise() makes a stand-in
+     * registered as Codex, listing 'supervise', the lead of a Claude Code conversation, and a Claude Code conversation the
+     * lead of a Codex one, as ticking them in the Supervisor panel would; say() then types into the Claude Code
+     * conversation as the user, and once that turn has ended the Codex supervisor, whose own plan has a row waiting on
+     * that conversation, is told through Agent Plus's deliver() what the user typed there. Without such a row, or a
+     * question the conversation put to the user, a lead is not told of a turn the user typed (src/steward-view.js).
+     */
+    await step('a supervisor of another agent and the user\'s typing in the peer harness', async () => {
+      const H = require('./peer-harness');
+      const h = H.attach(model, { home: profile.home, folder: profile.folder }, call);
+      const front = threads[0], T = threads[1];
+      const CXS = '0199b002-0000-7000-8000-00000000c1de', CXM = '0199b002-0000-7000-8000-00000000c1df';
+      const sup = `codex:${CXS}`, cxm = `codex:${CXM}`;
+      const cxDir = path.join(path.dirname(profile.folder), 'harness-codex');
+      fs.mkdirSync(path.join(cxDir, 'windows'), { recursive: true });
+      /* The window the stand-in shows its conversations in, as Agent Plus reads it for the `open` of stewardsOf(). */
+      const showing = () => fs.writeFileSync(path.join(cxDir, 'windows', `${process.pid}.json`), JSON.stringify({ at: Date.now(), name: 'stand-in', sessions: [CXS, CXM] }));
+      showing();
+      /* The Codex supervisor's own plan, at the path its source gives, waits on the Claude Code conversation. */
+      fs.writeFileSync(path.join(cxDir, `${CXS}.json`), JSON.stringify({ nodes: [{ title: `Merge the parser once ${T.id} has run the linter`, state: 'waiting', waitingOn: 'session' }] }));
+      const saved = fs.existsSync(sv.file) ? fs.readFileSync(sv.file, 'utf8') : null;
+      const reg = await call(`const ap = vscode.extensions.getExtension('xnervwang.agent-plus').exports.agentPlus;
+        const g = globalThis.__cceHarnessSup = { got: [], regs: [], emitters: [] };
+        const ch = new vscode.EventEmitter();
+        g.emitters.push(ch);
+        const conv = (id, title) => ({ sessionId: id, title, cwd: arg.dir, activity: 'stopped', state: 'idle', running: true, lastActiveAt: Date.now() });
+        const r = ap.registerSource({ protocol: 1, id: 'codex', label: 'Codex', features: ['supervise'], onDidChangeConversations: ch.event,
+          listConversations: async () => [conv(arg.CXS, 'Codex lead'), conv(arg.CXM, 'Port the parser')],
+          planPath: (sid) => arg.dir + arg.sep + sid + '.json', planDir: () => arg.dir, canDeliver: () => true,
+          deliverAnswer: async (sid, text) => { g.got.push({ sessionId: sid, text, at: Date.now() }); return { outcome: 'submitted' }; },
+          madeRequest: () => false });
+        g.regs.push(r.registration);
+        ch.fire();
+        return { accepted: r.accepted };`, { dir: cxDir, sep: path.sep, CXS, CXM });
+      const got = () => call('return globalThis.__cceHarnessSup ? globalThis.__cceHarnessSup.got : [];');
+      try {
+        check(!!reg && reg.accepted, 'a stand-in with Codex Plus\'s id, listing supervise, registers with Agent Plus', reg);
+        if (!reg || !reg.accepted) return;
+        /* A table with no supervisor, so that each lead comes from the harness alone. */
+        const empty = { version: 5, stewards: {}, leads: {}, tickets: {} };
+        if (saved) sv.edit((d) => { for (const k of Object.keys(d)) if (k !== 'rev') delete d[k]; Object.assign(d, empty); });
+        else { fs.mkdirSync(path.dirname(sv.file), { recursive: true }); fs.writeFileSync(sv.file, JSON.stringify(empty)); }
+        let err = '';
+        await H.supervise(page, h, sup, `${H.SOURCE}:${T.id}`).catch((e) => { err += String(e && e.message || e); });
+        await H.supervise(page, h, `${H.SOURCE}:${front.id}`, cxm).catch((e) => { err += String(e && e.message || e); });
+        const t = sv.table() || {}, s = t.stewards || {}, l = t.leads || {};
+        check(!err && t.version === 5 && s[sup] && s[sup].manages.includes(T.id) && s[sup].title === 'Codex lead' && l[T.id] && l[T.id].lead === sup
+          && s[front.id] && s[front.id].manages.includes(cxm) && s[front.id].names[cxm] === 'Port the parser' && s[front.id].paths[cxm] === path.join(cxDir, `${CXM}.json`)
+          && l[cxm] && l[cxm].lead === front.id,
+        'supervise() makes a Codex conversation the lead of a Claude Code one, and a Claude Code conversation the lead of a Codex one, in a version 5 table '
+          + 'with the titles and the plan file Agent Plus lists, as a tick in the Supervisor panel would', { err, table: t });
+        showing();
+        const words = 'Please run the linter on the parser as well.';
+        const said = await H.say(page, h, `${H.SOURCE}:${T.id}`, words).catch((e) => ({ error: String(e && e.message || e) }));
+        const typed = sv.messages({ id: T.id, folder: profile.folder }, words);
+        check(!!said && typeof said.reply === 'string' && said.reply.length > 0 && typed.some((m) => m.split(/\r?\n/).some((x) => x.trim() === words)),
+          'say() types into the Claude Code conversation as the user and returns the reply once that turn has ended', { said, typed });
+        const told = await until(async () => { showing(); return (await got()).find((x) => x.sessionId === CXS && x.text.startsWith('Supervisor notice from Claude Code Plus')
+          && x.text.includes(`(${T.id}) finished a turn the user started by typing in it directly, not through you: "${words}"`)); }, 120000, 1000);
+        check(!!told && told.text.includes('supervise_peek'),
+          'then the Codex supervisor, its plan waiting on that conversation, is told through Agent Plus\'s deliver() that the user typed in it, with the user\'s words',
+          told || await got());
+      } finally {
+        await call('const g = globalThis.__cceHarnessSup; if (g) { for (const r of g.regs) { try { r.dispose(); } catch (_) {} } for (const e of g.emitters) e.dispose(); } delete globalThis.__cceHarnessSup; return true;').catch(() => {});
+        if (saved !== null) { try { sv.edit((d) => { for (const k of Object.keys(d)) if (k !== 'rev') delete d[k]; Object.assign(d, JSON.parse(saved)); }); } catch (_) { /* left as the step made it */ } }
+        try { fs.unlinkSync(path.join(cxDir, 'windows', `${process.pid}.json`)); } catch (_) { /* gone */ }
+      }
+    });
 
     /*
      * The plan bar above the input box (src/page/04-plan-bar.js, src/plan-bar.js). It is drawn from the plan of the
