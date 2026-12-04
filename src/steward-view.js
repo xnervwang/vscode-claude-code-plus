@@ -911,13 +911,33 @@ function create(vscode, deps) {
   const userAt = relay.lastUserCache();
   /* For another agent's conversation, the supervisor whose message it got last, read from the file beside its plan that
      its agent writes at the end of each turn (hooks/steward-peek.py reads the same file). */
-  const otherStarter = (id) => {
+  const otherReply = (id) => {
     const file = planFile(id);
-    let d = null;
-    try { d = file ? JSON.parse(fs.readFileSync(file.replace(/\.json$/, '.reply.json'), 'utf8')) : null; } catch (_) { d = null; }
+    try { return file ? JSON.parse(fs.readFileSync(file.replace(/\.json$/, '.reply.json'), 'utf8')) : null; } catch (_) { return null; }
+  };
+  const otherStarter = (id) => {
+    const d = otherReply(id);
     const said = d && Array.isArray(d.said) ? d.said : [];
     const f = said.length && said[said.length - 1] ? stewards.senderOf(said[said.length - 1].text) : null;
     return f ? f.steward : '';
+  };
+  /*
+   * The message the user typed in another agent's conversation `id` to begin its last turn, as { at, text, reply }, or
+   * null. Agent Plus's attention files say when the user last typed there and whether the last turn began with it
+   * (lastTurnByUser); the words are the latest of the messages its agent wrote beside the plan once the turn ended
+   * (`said` in <session id>.reply.json) that is the user's own, and `reply` the first lines of the reply written there.
+   */
+  const otherTyped = (id) => {
+    const st = cached.otherStates().get(id);
+    if (!st || !(st.lastUserAt > 0) || st.lastTurnByUser === false) return null;
+    const d = otherReply(id);
+    if (!d || !(Number(d.at) >= st.lastUserAt) || !Array.isArray(d.said)) return null;
+    for (let i = d.said.length - 1; i >= 0; i--) {
+      const text = d.said[i] && typeof d.said[i].text === 'string' ? d.said[i].text.trim() : '';
+      if (!text || stewards.senderOf(text) || relay.notTypedText(text)) continue;
+      return { at: st.lastUserAt, text, reply: watch.replyLines(d.reply) };
+    }
+    return null;
   };
   const toldOf = (steward) => {
     if (!told.has(steward)) told.set(steward, watch.load(deps.dir, steward));
@@ -1013,6 +1033,7 @@ function create(vscode, deps) {
   };
   /* The later of two marks of closed rows; at the same time, the titles of both. */
   const laterMark = (a, b) => (b.at > a.at ? b : b.at < a.at ? a : { at: a.at, titles: [...new Set(a.titles.concat(b.titles))] });
+  const actingFor = new Map();
   const notify = async (now = Date.now()) => {
     const st = stewards.state(deps.dir), table = st.table;
     const after = settled(now);
@@ -1025,6 +1046,15 @@ function create(vscode, deps) {
       return starters.get(id);
     };
     for (const steward of Object.keys(table)) {
+      if (keys.isOther(steward)) {
+        /* Logged when it changes: whether this window sends to that supervisor, and why not. */
+        const hosts = hostsOther(), acting = hosts && otherOpen(steward);
+        if (actingFor.get(steward) !== acting) {
+          actingFor.set(steward, acting);
+          deps.log(`supervisor ${steward}: ${acting ? 'this window sends its notices'
+            : hosts ? 'this window sends it nothing while Agent Plus says no window shows it' : 'another window sends its notices'}`);
+        }
+      }
       if (!actsFor(steward)) { pending.delete(steward); continue; }
       const manages = table[steward].manages;
       const toldNow = toldOf(steward);
@@ -1088,18 +1118,27 @@ function create(vscode, deps) {
            looked at once, and only within TYPED_RECENT_MS, so that a window that starts does not report old turns. */
         for (const id of manages) {
           const cur = last.get(id);
-          if (!keys.isClaude(id) || ownerOf(id) !== steward || !cur || !STOPPED.has(after.get(id))) continue;
+          if (!(keys.isClaude(id) || keys.isOther(id)) || ownerOf(id) !== steward || !cur || !STOPPED.has(after.get(id))) continue;
           if (!waited.has(id) && !cur.questions && !(t.asked[id] || []).length) continue;
-          const file = deps.transcriptOf(id), at = userAt(file);
-          if (!at || at <= (Number(t.typed[id]) || 0) || now - at > TYPED_RECENT_MS) continue;
-          t.typed[id] = at;
-          const typed = relay.typedTurn(file, deps.dir, now);
-          if (!typed || typed.at !== at) continue;
+          let typed = null;
+          if (keys.isClaude(id)) {
+            const file = deps.transcriptOf(id), at = userAt(file);
+            if (!at || at <= (Number(t.typed[id]) || 0) || now - at > TYPED_RECENT_MS) continue;
+            t.typed[id] = at;
+            const got = relay.typedTurn(file, deps.dir, now);
+            if (!got || got.at !== at) continue;
+            const brief = cur.brief && cur.brief.at >= got.at ? cur.brief.status : null;
+            typed = { text: got.text, status: brief, reply: brief ? [] : watch.replyStart(file, got.at) };
+          } else {
+            const got = otherTyped(id);
+            if (!got || got.at <= (Number(t.typed[id]) || 0) || now - got.at > TYPED_RECENT_MS) continue;
+            t.typed[id] = got.at;
+            typed = { text: got.text, status: null, reply: got.reply };
+          }
           const line = (typed.text.split(/\r?\n/).find((l) => l.trim()) || '').replace(/\s+/g, ' ').trim();
-          const brief = cur.brief && cur.brief.at >= typed.at ? cur.brief.status : null;
           list = list.filter((x) => !(x.id === id && x.what === 'done'));
           list.push({ id, what: 'typed', said: line.length > MAX_SAID ? line.slice(0, MAX_SAID) + '...' : line,
-            status: brief, reply: brief ? [] : watch.replyStart(file, typed.at) });
+            status: typed.status, reply: typed.reply });
         }
         for (const id of Object.keys(t.typed)) if (!manages.includes(id)) delete t.typed[id];
         /* Conversations stopped for STALL_MS with rows in progress, told once for each turn that ended so. */
@@ -1486,15 +1525,20 @@ function create(vscode, deps) {
     if (relaying || !deps.canShare()) return;
     relaying = true;
     try {
-      /* A conversation the list has not caught up with, such as one just opened, is named as the one in front is. */
+      /* A conversation the list has not caught up with, such as one just opened, is named as the one in front is; another
+         agent's supervisor, which a window that has just opened may not list yet, by the title the table keeps for it. */
       const titleOf = (id) => {
-        const t = (last.get(id) && last.get(id).title)
+        const kept = keys.isOther(id) ? ((stewards.read(deps.dir)[id] || {}).title || '') : '';
+        const t = (last.get(id) && last.get(id).title) || kept
           || conversations.claudeTitle({ sessionId: id, name: '', cwd: '' }, deps.titles({ sessionId: id }), () => deps.readPlan(id));
         return t && t !== id ? t : '';
       };
-      /* The window that hosts the supervisors of other agents takes their requests (src/relay.js), and Agent Plus confirms
-         that they made them. */
+      /* The window where another agent's supervisor is shown takes its requests (src/relay.js), and Agent Plus there
+         confirms with that agent that the supervisor made them; the window hosting such supervisors refuses the requests
+         of one that no window shows. */
       const relayDeps = { shownHere: deps.shownHere, hostsOther, stewards: () => stewards.read(deps.dir),
+        showsOther: (key) => stewardCore.shownBy(core(), key).here, otherShownAnywhere: (key) => stewardCore.shownBy(core(), key).anywhere,
+        deliverByAgentPlus: (id, text) => stewardCore.deliverTo(core(), id, text),
         confirm: stewardCore.confirmable(core()) ? (sourceId, sessionId, kind, text, details) => stewardCore.confirmIn(core(), sourceId, sessionId, kind, text, details) : null,
         userAtOther: (key) => { const st = cached.otherStates().get(key); return st ? st.lastUserAt || 0 : 0; },
         leadState: () => stewards.state(deps.dir), update: (fn, o) => (writes() ? stewards.update(deps.dir, fn, o) : null),
@@ -1587,7 +1631,8 @@ function create(vscode, deps) {
     await takeRelays();
     // Listening keeps Agent Plus's list and attention files current (src/steward-core.js), so it is done only while
     // this window needs them.
-    const needed = (view && view.visible) || Object.keys(stewards.read(deps.dir)).some((id) => (keys.isOther(id) ? hostsOther() : deps.shownHere(id)));
+    const needed = (view && view.visible) || Object.keys(stewards.read(deps.dir))
+      .some((id) => (keys.isOther(id) ? hostsOther() || stewardCore.shownBy(core(), id).here : deps.shownHere(id)));
     link.want(needed);
     if (!needed) return;
     busy = true;
