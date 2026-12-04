@@ -38,7 +38,11 @@ function reasonOf(raw) {
 }
 const detail = (r) => (!r ? 0 : r.kind === 'permission' && !r.tool ? 1 : 2);
 
-/** key -> { activity, unseen, waitingFor, lastActiveAt } for the conversations of sources other than Claude Code. */
+/* A time the protocol gives in epoch milliseconds or as a date string, or 0. */
+const timeOf = (v) => { const t = typeof v === 'number' ? v : typeof v === 'string' ? Date.parse(v) : NaN; return Number.isFinite(t) && t > 0 ? t : 0; };
+/** key -> { activity, unseen, waitingFor, lastActiveAt, lastUserAt } for the conversations of sources other than Claude
+    Code. lastUserAt is when the user last typed there, leaving out messages from other conversations and notices, as
+    its source reports it; 0 when none does. */
 function read({ dir = path.join(sharedHome(), ATTENTION_DIR), now = Date.now() } = {}) {
   const out = new Map();
   let names = [];
@@ -56,11 +60,12 @@ function read({ dir = path.join(sharedHome(), ATTENTION_DIR), now = Date.now() }
       const unseen = typeof raw.unseen === 'boolean' ? raw.unseen : raw.state === 'unread';
       if (!activity || (activity === 'stopped' && !unseen)) continue;
       const it = { activity, unseen, waitingFor: activity === 'waiting' ? reasonOf(raw.waitingFor) : null,
-        lastActiveAt: Number.isFinite(raw.lastActiveAt) ? raw.lastActiveAt : 0 };
+        lastActiveAt: Number.isFinite(raw.lastActiveAt) ? raw.lastActiveAt : 0, lastUserAt: timeOf(raw.lastUserAt) };
       const had = out.get(key);
       if (!had) { out.set(key, it); continue; }
       const win = RANK[activity] < RANK[had.activity] ? it : had;
       out.set(key, { activity: win.activity, unseen: had.unseen || unseen, lastActiveAt: Math.max(had.lastActiveAt, it.lastActiveAt),
+        lastUserAt: Math.max(had.lastUserAt, it.lastUserAt),
         waitingFor: win.activity === 'waiting' ? (detail(it.waitingFor) > detail(had.waitingFor) ? it.waitingFor : had.waitingFor) : null });
     }
   }

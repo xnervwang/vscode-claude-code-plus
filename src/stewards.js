@@ -16,7 +16,7 @@
  * (src/steward-leads.js); the others observe it. A supervisor has none: a conversation that becomes a supervisor leaves
  * every list it was on.
  *
- *   { "version": 3, "stewards": { "<supervisor session id>": { "manages": ["<key>", ...],
+ *   { "version": 5, "stewards": { "<supervisor key>": { "manages": ["<key>", ...],
  *                                                          "ticked": ["<key>", ...],
  *                                                          "names": { "<key>": "title" },
  *                                                          "paths": { "<key>": "<plan file>" }, "at": <ms>,
@@ -27,12 +27,14 @@
  *     "leads": { "<key>": <its lead, src/steward-leads.js> }, "tickets": { "<supervisor> <key>": { at, term } }, "rev": <n> }
  *
  * A key is a Claude Code session id, or `<source id>:<session id>` for another agent's conversation
- * (src/steward-keys.js); a supervisor is always a Claude Code conversation. "paths" gives the plan file of each such
- * conversation, as its source gave it when the conversation was ticked: the plugin's hooks cannot ask Agent Plus, and
- * the file's name is the source's own. Version 1 had only session ids and no "paths", version 2 allowed one supervisor
- * per conversation, and version 3 had no leads; such a table is read unchanged and is written as version 4 at its next
- * change, with a lead for each managed conversation. This build reads what it understands of a table of a later
- * version and never writes one, so that it does not drop what the later build added.
+ * (src/steward-keys.js), for a supervisor as for a conversation it manages, and in "leads" and "tickets" too. "paths"
+ * gives the plan file of each managed conversation of another agent, as its source gave it when the conversation was
+ * ticked: the plugin's hooks cannot ask Agent Plus, and the file's name is the source's own. Version 1 had only session
+ * ids and no "paths", version 2 allowed one supervisor per conversation, version 3 had no leads, and version 4 allowed
+ * only Claude Code conversations as supervisors; such a table is read unchanged and is written as version 5 at its next
+ * change, with a lead for each managed conversation. This build reads what it understands of a table of a later version
+ * and never writes one, so that it does not drop what the later build added. A build of version 4 reads a version 5
+ * table in the same way: it leaves out the supervisors that are another agent's conversations, and writes nothing.
  *
  * "since" records when the supervisor started managing each conversation, and "allSince" when it turned "All, including
  * new ones" on: when a conversation has no lead, the supervisor that started managing it first leads it.
@@ -64,15 +66,15 @@ const crypto = require('crypto');
 const fs = require('fs');
 const net = require('net');
 const path = require('path');
-const { planDir, SESSION, writeAtomic } = require('./claude-files');
+const { planDir } = require('./claude-files');
 const duplicates = require('./duplicates');
 const keys = require('./steward-keys');
+const supervisorLine = require('./supervisor-line');
 const leadsOf = require('./steward-leads');
-const titleMarks = require('./title-marks');
 const { withLock, writeLocked, readWhole, LockLost } = require('./file-lock');
 
 const FILE = 'stewards.json';
-const VERSION = 4;
+const VERSION = 5;
 const MAX_MANAGED = 100;
 const MAX_NAME = 200;
 /* How long to wait for a supervisor's inbox to accept a notice. */
@@ -99,8 +101,8 @@ function entriesOf(d) {
   const out = {};
   const all = d && d.stewards && typeof d.stewards === 'object' ? d.stewards : {};
   for (const [key, v] of Object.entries(all)) {
-    if (!SESSION.test(key) || !v || typeof v !== 'object') continue;
-    const id = key.toLowerCase();
+    const id = keys.managedId(key);
+    if (!id || !v || typeof v !== 'object') continue;
     const manages = ids(v.manages, id);
     const names = {};
     for (const m of manages) if (v.names && typeof v.names[m] === 'string') names[m] = v.names[m].slice(0, MAX_NAME);
@@ -168,10 +170,17 @@ function parse(dir) {
   return readWhole(path.join(dir, FILE));
 }
 
-/** supervisor id -> { manages, ticked, names, paths, at, all, title, newSince, newSkip, newBefore }, settled, leaving out
+/* `table` with the version of the file it was read from, which manages() goes by, as a property that is not one of its
+   supervisors. A file without a whole number for its version reads as 0, as hooks/steward_table.py reads it; no file at
+   all is as this build writes it. */
+const versioned = (table, d) => Object.defineProperty(table, 'version',
+  { value: !d ? VERSION : Number.isInteger(d.version) ? d.version : 0, enumerable: false });
+
+/** supervisor key -> { manages, ticked, names, paths, at, all, title, newSince, newSkip, newBefore }, settled, leaving out
     anything malformed and supervisors that manage nothing and have both switches off. */
 function read(dir = planDir()) {
-  return settle(entriesOf(parse(dir)));
+  const d = parse(dir);
+  return versioned(settle(entriesOf(d)), d);
 }
 
 function newer(dir = planDir()) {
@@ -317,8 +326,9 @@ function takeLead(dir, key, sup, { by = 'panel', now = Date.now() } = {}) {
 }
 
 /*
- * Moves the conversations `list` from supervisor `from` to the Claude Code conversation `to`, as the user asked in
- * `from` (src/relay.js checks that): they go on `to`'s list, ticked, and `to` leads each of them; they leave `from`'s
+ * Moves the conversations `list` from supervisor `from` to conversation `to`, as the user asked in `from` (src/relay.js
+ * checks that, and takes such a request only between Claude Code conversations): they go on `to`'s list, ticked, and
+ * `to` leads each of them; they leave `from`'s
  * list, and with "all" or "New conversations" on there they go into "allSkip" or "newSkip", so that the switch does not
  * add them again. `to` becomes a supervisor if it is not one, which takes it off every list it was on (settle). `names`
  * and `paths` give titles and plan files for `to`'s list, and `title` is `to`'s own title. Only conversations `from`
@@ -392,7 +402,7 @@ function transfer(dir, from, to, list, { names = {}, paths = {}, title = '', now
 /** The table, its leads and tickets as read, without writing. */
 function state(dir = planDir()) {
   const d = parse(dir);
-  const table = settle(entriesOf(d));
+  const table = versioned(settle(entriesOf(d)), d);
   return { table, leads: leadsOf.leadsOf(d), tickets: leadsOf.ticketsOf(d), former: withFormer(formerIn(d), table), version: d && d.version };
 }
 
@@ -408,9 +418,18 @@ function migrate(dir = planDir()) {
   return update(dir).wrote;
 }
 
+/* The sources whose conversations no build before version 5 of the table knew of. */
+const NEW_IN_5 = ['codex'];
+/* Whether supervisor `steward` manages `id` in `table`: on its list, or by "all". A table read from a file older than
+   version 5 (versioned) comes from a build that knew no Codex conversations, so its "all" leaves them out, as
+   hooks/steward_table.py manages() reads it. */
 function manages(table, steward, id) {
   const t = table[steward];
-  return !!t && (t.manages.includes(id) || (t.all && id !== steward && !table[id] && !(t.allSkip || []).includes(id)));
+  if (!t) return false;
+  if (t.manages.includes(id)) return true;
+  const p = keys.isOther(id) ? keys.parse(id) : null;
+  if (p && NEW_IN_5.includes(p.sourceId) && (Number.isInteger(table.version) ? table.version : VERSION) < 5) return false;
+  return !!t.all && id !== steward && !table[id] && !(t.allSkip || []).includes(id);
 }
 
 /*
@@ -425,7 +444,7 @@ function stewardsOf(table, key) {
 }
 
 /* `list` ordered by when the user last typed to each supervisor (`userAt(id)`, 0 when unknown), most recent first, and by
-   session id between supervisors with the same time. */
+   key between supervisors with the same time. */
 const byUser = (list, userAt) => list.map((s) => ({ s, at: Number(userAt(s)) || 0 }))
   .sort((a, b) => (b.at - a.at) || (a.s < b.s ? -1 : a.s > b.s ? 1 : 0)).map((x) => x.s);
 
@@ -460,8 +479,8 @@ function forget(dir, gone, { now = Date.now() } = {}) {
 }
 
 function setManaged(steward, list, names = {}, { dir = planDir(), now = Date.now(), every, ticked, paths = {}, title, later, before, opened = '' } = {}) {
-  if (typeof steward !== 'string' || !SESSION.test(steward)) return read(dir);
-  const id = steward.toLowerCase();
+  const id = keys.managedId(steward);
+  if (!id) return read(dir);
   const key = keys.managedId(opened);
   return update(dir, ({ table }) => setIn(table, id, list, names, { now, every, ticked, paths, title, later, before }),
     { now, opened: key ? { [key]: id } : {} }).table;
@@ -524,36 +543,36 @@ function rename(names, { dir = planDir() } = {}) {
 /*
  * The line a supervisor's message to a conversation starts with, and the supervisor it names. The managed conversation reads
  * it to know which supervisor the message is from (hooks/steward.py says so each turn), and the relay reads it in that
- * conversation's transcript to find the supervisor that started a turn. hooks/steward_table.py parses the same form.
- * The line is written with "supervisor"; one that says "steward", as earlier builds wrote it, is read the same way, and
- * letter case does not matter.
- * The title loses every mark (src/title-marks.js) here, whatever the caller passed: a stored title can still carry
- * one that an older build wrote into it, and the line names the supervisor by its title alone.
+ * conversation's transcript to find the supervisor that started a turn. Its form is Agent Plus's (docs/protocol.md, "The
+ * supervisor's first line"), and src/supervisor-line.js, copied from Agent Plus, writes and reads it, as
+ * hooks/supervisor_line.py does for the plugin's hooks and the page does in a panel (src/webview.js puts it there). The
+ * parentheses hold the supervisor's key (src/steward-keys.js), and one that says "steward", as earlier builds wrote it,
+ * is read too. The title loses every mark (src/title-marks.js) there, whatever the caller passed: a stored title can
+ * still carry one that an older build wrote into it.
  */
-const FROM_HEAD = 'Sent by the supervisor ';
-const FROM_TAIL = ' for the user:';
+const FROM_HEAD = supervisorLine.HEAD;
 const FROM_START = /^\s*Sent by the (?:supervisor|steward) /i;
-const FROM = /^Sent by the (?:supervisor|steward) (?:"(.*)" )?\(([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\) for the user:[ \t]*$/i;
-function fromLine(steward, title) {
-  const t = titleMarks.withoutMarks(String(title || '')).replace(/\s+/g, ' ').trim();
-  return `${FROM_HEAD}${t && t !== steward ? `"${t}" ` : ''}(${steward})${FROM_TAIL}`;
-}
+const fromLine = (steward, title) => supervisorLine.firstLine({ title, key: steward });
 /* { steward, title } named by the first line of `text`, or null. */
 function senderOf(text) {
-  const first = String(text || '').replace(/^\s+/, '').split(/\r?\n/)[0];
-  const m = FROM.exec(first);
-  return m ? { steward: m[2].toLowerCase(), title: m[1] || '' } : null;
+  const p = supervisorLine.senderOf(String(text || ''));
+  return p ? { steward: p.key, title: p.title } : null;
 }
 const withFrom = (steward, title, text) => fromLine(steward, title) + '\n' + text;
 /* `text` after the line a supervisor's message starts with, or `text` itself when it does not start with one; '' when it
    is that line alone or is cut short inside it. Claude Code titles a conversation with its first message until it has
-   a better title, which for one a supervisor started is that line. */
-const FROM_LEAD = /^\s*Sent by the (?:supervisor|steward) (?:"[\s\S]*?" )?\([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\) for the user:/i;
+   a better title, which for one a supervisor started is that line, with the words after it on the same line. */
+const TAIL = ')' + supervisorLine.TAIL;
 function withoutFrom(text) {
   const s = String(text || '');
   if (!FROM_START.test(s)) return s;
-  const m = FROM_LEAD.exec(s);
-  return m ? s.slice(m[0].length).replace(/^\s+/, '') : '';
+  const body = supervisorLine.bodyOf(s);
+  if (body !== s) return body.replace(/^\s+/, '');
+  const lead = s.length - s.replace(/^\s+/, '').length, low = s.toLowerCase();
+  for (let i = low.indexOf(TAIL, lead); i >= 0; i = low.indexOf(TAIL, i + 1)) {
+    if (supervisorLine.parse(s.slice(lead, i + TAIL.length))) return s.slice(i + TAIL.length).replace(/^\s+/, '');
+  }
+  return '';
 }
 /* A title for a conversation a supervisor started with `text`: the first line of the user's words, cut at a word to at most
    TITLE_MAX characters; '' when there are none. */
@@ -619,7 +638,8 @@ function stopLine(procs) {
  * the last notice of that row. A "typed" entry has `said`, the first line of what the user typed in the conversation,
  * and `status` ({ doing, progress, next } from its plan's brief) or `reply`, the first lines of its reply. A "closed"
  * entry has `rows`, the top-level plan rows closed in turns that neither a supervisor nor the user started, as { num,
- * title, state }.
+ * title, state }. `tools` words it for a supervisor that is another agent's conversation, which has the supervise_*
+ * tools in place of the scripts.
  */
 const clockOf = (ms) => new Date(ms).toISOString().slice(11, 16) + ' UTC';
 /* What an "unwatched" row waits on, as its notice says it. */
@@ -630,7 +650,7 @@ const ROW_TITLE = 120;
 const UNWATCHED_WAYS = 'For each of these: if a command can tell when the wait is over, ask the conversation to start one background '
   + 'command that exits then, so that its end wakes the conversation; if none can, ask it to check once now; if the row waits for a '
   + 'person to act, leave it.';
-function noticeText(list, names, details = {}) {
+function noticeText(list, names, details = {}, { tools = false } = {}) {
   const said = new Set();
   const line = (c) => {
     const name = names[c.id] ? `"${names[c.id]}"` : 'a conversation';
@@ -677,8 +697,10 @@ function noticeText(list, names, details = {}) {
   return NOTICE_HEAD + ', not a message from the user. Conversations you manage changed:\n'
     + list.map(line).join('\n')
     + (list.some((c) => c.what === 'unwatched') ? `\n${UNWATCHED_WAYS}` : '')
-    + '\nRead one with the supervisor skill\'s steward-peek.py only if you need its latest reply. If none of it needs the'
-    + ' user, reply with exactly [[quiet]] or a single dash.';
+    /* A supervisor of another agent peeks with its supervise_peek tool, and its agent hides no [[quiet]]. */
+    + (tools ? '\nRead one with supervise_peek only if you need its latest reply. If none of it needs the user, reply with a single dash.'
+      : '\nRead one with the supervisor skill\'s steward-peek.py only if you need its latest reply. If none of it needs the'
+      + ' user, reply with exactly [[quiet]] or a single dash.');
 }
 
 /*

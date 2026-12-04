@@ -70,6 +70,17 @@
  * sent, and the user reads, changes and sends it from the Answer view. Only the lead may ask, and the window that shows
  * the supervisor takes the request, whatever conversation it names, and reports the outcome Agent Plus returns.
  *
+ * A supervisor may be another agent's conversation, named by its key in `steward` (src/steward-keys.js). No window of
+ * this extension shows it, so the requests that go to the window showing the supervisor go to a window that writes the
+ * table (deps.hostsOther) instead; the first to claim one carries it out. Such a supervisor cannot ask for `open`,
+ * `resume`, `close`, `archive`, `transfer` or `draft` (CLAUDE_ONLY): they open or close conversations, or need the
+ * supervisor's Claude Code project folder or transcript, and a window refuses them at once, saying that only a Claude
+ * Code supervisor can. For its other requests the window has no transcript to find the call in: the request carries the
+ * call (`caller`, `via` and `call`, as Agent Plus's supervising.py writes them), and Agent Plus's confirmRequest() asks
+ * the supervisor's own agent whether its conversation made it (confirmOther). What only the user may ask for goes by when
+ * its agent last saw the user type there (userSaidOther). Notices and handoffs reach such a supervisor through Agent
+ * Plus's deliver() (postHandoff).
+ *
  * A conversation a supervisor opened with `open` or `resume` is then ticked for it in stewards.json, as the user would
  * tick it in the Supervisor panel, and the supervisor leads it unless another one already does. The window that opened
  * it does this, if that window may write the table (writesTable in src/steward-view.js); a supervisor of all
@@ -129,6 +140,12 @@ const ACTIONS = ['send', ...Object.keys(FLAGS)];
 const LIST = ['take', 'drop', 'all', 'new'];
 /* Actions only the user asks for, typing in the supervisor conversation; the supervisor's window carries them out. */
 const USER_ONLY = [...LIST, 'archive', 'transfer'];
+/* Actions only a Claude Code supervisor may ask for, with what each does as a refusal names it. */
+const CLAUDE_ONLY = { open: 'open a new conversation', resume: 'resume a stored conversation', close: 'close a conversation\'s tab',
+  archive: 'archive conversations', transfer: 'move conversations to another supervisor', draft: 'suggest an answer as a draft' };
+const CONFIRM_UPDATE = 'the Agent Plus in this window cannot check that another agent\'s conversation made this request; update it';
+/* The supervisor a request is from, by its key. */
+const askerOf = (req) => keys.managedId(req.steward) || String(req.steward || '').toLowerCase();
 /* Agent Plus archives at most this many in one call (src/steward-core.js). */
 const ARCHIVE_MAX = 50;
 /* A move to another supervisor names at most this many conversations, the most a list holds (src/stewards.js). */
@@ -332,7 +349,7 @@ const queues = new Map();
 function queueOf(action, to, req) {
   if (action === 'open') return 'open ' + to;
   if (action === 'handoff') return 'handoff ' + String(req.from || '').toLowerCase();
-  if (LIST.includes(action) || action === 'take-lead') return 'list ' + String(req.steward || '').toLowerCase();
+  if (LIST.includes(action) || action === 'take-lead') return 'list ' + askerOf(req);
   return to;
 }
 function enqueue(line, job) {
@@ -408,7 +425,8 @@ function waitingBehind(dir, names, req, id, now) {
 /*
  * Carries out the requests in `planDir` for conversations this window shows, the `open` requests for its first folder,
  * the `resume` requests for a conversation that Claude Code in this window can open (opensHere), and the `handoff`
- * requests to a supervisor it shows. deps: shownHere(id), folders() -> this window's folders, first first, stewards() ->
+ * requests to a supervisor it shows. deps: shownHere(id), hostsOther() -> whether this window takes the requests of a
+ * supervisor that is another agent's conversation, folders() -> this window's folders, first first, stewards() ->
  * the supervisors table (src/stewards.js), transcriptOf(id), deliver(id, text), rename(id, title), close(id, confirmed),
  * open(folder, text) and resume(id, text) -> Promise<{ outcome, reason, sessionId, opened }> (open's sessionId is the
  * new conversation's, when known), manage(steward, id) to tick a conversation for the supervisor, which returns false when
@@ -675,21 +693,26 @@ function opensHere(id, folders, find) {
 const caseOf = process.platform === 'win32' || process.platform === 'darwin' ? (s) => s.toLowerCase() : (s) => s;
 const firstFolderIs = (folders, folder) => !!(folders || [])[0] && caseOf(realPath(folders[0])) === caseOf(realPath(folder));
 
+/* Whether this window takes the requests that go to the window showing supervisor `s` (see the top of this file). */
+const showsSupervisor = (s, deps) => (keys.isOther(s) ? !!deps.hostsOther && deps.hostsOther() === true : deps.shownHere(s));
+
 /* Whether this window is the one to carry out a request for `action` to `to`. */
 function takesHere(action, to, deps, req) {
+  const asker = askerOf(req);
+  if (keys.isOther(asker) && CLAUDE_ONLY[action]) return showsSupervisor(asker, deps);
   if (action === 'open') return path.isAbsolute(to) && !!deps.folders && firstFolderIs(deps.folders(), to);
   if (action === 'handoff') {
     const lead = leadNow(deps, String(req.from || '').toLowerCase());
-    return !!lead && deps.shownHere(lead);
+    return !!lead && showsSupervisor(lead, deps);
   }
-  if (action === 'take-lead') return deps.shownHere(String(req.steward || '').toLowerCase());
+  if (action === 'take-lead') return showsSupervisor(asker, deps);
   if (action === 'hand-over') {
-    if (keys.isOther(to)) return keys.allowed(to) && deps.shownHere(String(req.steward || '').toLowerCase());
+    if (keys.isOther(to)) return keys.allowed(to) && showsSupervisor(asker, deps);
     if (!SESSION.test(to)) return false;
-    return deps.shownHere(to) || (deps.shownHere(String(req.steward || '').toLowerCase()) && !(deps.shownAnywhere && deps.shownAnywhere(to)));
+    return deps.shownHere(to) || (showsSupervisor(asker, deps) && !(deps.shownAnywhere && deps.shownAnywhere(to)));
   }
-  if (USER_ONLY.includes(action)) return deps.shownHere(String(req.steward || '').toLowerCase());
-  if (keys.isOther(to) || action === 'draft') return (keys.isOther(to) || SESSION.test(to)) && deps.shownHere(String(req.steward || '').toLowerCase());
+  if (USER_ONLY.includes(action)) return showsSupervisor(asker, deps);
+  if (keys.isOther(to) || action === 'draft') return (keys.isOther(to) || SESSION.test(to)) && showsSupervisor(asker, deps);
   if (!SESSION.test(to)) return false;
   if (action === 'resume') return !!deps.folders && opensHere(to, deps.folders(), deps.transcriptOf);
   return deps.shownHere(to) || (action === 'send' && resuming.has(to));
@@ -1125,8 +1148,14 @@ function turnByUserCache() {
   };
 }
 
-/* Posts a handoff to supervisor `to`'s inbox socket, which its live session record names. */
+/* Posts a handoff to supervisor `to`'s inbox socket, which its live session record names; to a supervisor that is
+   another agent's conversation, through Agent Plus's deliver(). */
 async function postHandoff(to, text, deps) {
+  if (keys.isOther(to)) {
+    const r = deps.deliverOther ? await deps.deliverOther(to, text) : null;
+    return r && r.outcome === 'submitted' ? { outcome: 'submitted', reason: '' }
+      : { outcome: 'notReceived', reason: `the supervisor conversation did not take it through Agent Plus${r && r.reason ? `: ${r.reason}` : ''}` };
+  }
   let records = [];
   try { records = deps.records ? deps.records() || [] : []; } catch (_) { records = []; }
   const rec = records.find((r) => r && String(r.sessionId || '').toLowerCase() === to && typeof r.messagingSocketPath === 'string');
@@ -1169,10 +1198,16 @@ function leadState(deps) {
 }
 const leadNow = (deps, key) => { const st = leadState(deps); return leads.leadOf(st.table, st.leads, key); };
 const titled = (deps, id) => { const t = (deps.titleOf && deps.titleOf(id)) || ''; return t ? `"${t}"` : id; };
-const askAgain = (key) => `Ask the user again with ${SCRIPT} --take-lead ${key} --ask.`;
+/* How the supervisor named by `who` asks for each of these: a Claude Code supervisor with steward-relay.py, one of
+   another agent with that agent's supervise_* tool (Agent Plus's docs/protocol.md, "Supervisor tools"). */
+const toolUser = (who) => keys.isOther(who);
+const askHow = (who, key) => (toolUser(who) ? `call supervise_take_lead with key ${key} and ask true` : `run ${SCRIPT} --take-lead ${key} --ask`);
+const takeHow = (who, key) => (toolUser(who) ? `call supervise_manage with op take and key ${key}` : `run ${SCRIPT} --take ${key}`);
+const askAgain = (key, who = '') => (toolUser(who) ? `Ask the user again: call supervise_take_lead with key ${key} and ask true.`
+  : `Ask the user again with ${SCRIPT} --take-lead ${key} --ask.`);
 /* What a supervisor without `key` on its list is told to do. Only the user puts a conversation on a list. */
-const takeFirst = (key) => `Ask the user whether you should take it; once the user has said so in this conversation, run `
-  + `${SCRIPT} --take ${key}, and then ${SCRIPT} --take-lead ${key} --ask if another supervisor still leads it.`;
+const takeFirst = (key, who = '') => `Ask the user whether you should take it; once the user has said so in this conversation, `
+  + `${takeHow(who, key)}, and then ${askHow(who, key)} if another supervisor still leads it.`;
 
 /*
  * A supervisor that no window has shown for a while (src/steward-view.js says how long) is gone. A conversation managed
@@ -1193,11 +1228,11 @@ function notLead(st, asker, key, req, deps) {
     return `${name} is being handed over from ${titled(deps, lead)} to you; send it nothing until a notice says you lead it.`;
   }
   if (!leads.candidates(st.table, key).includes(asker)) {
-    return `${name} is not on your list${lead ? `, and ${titled(deps, lead)} leads it` : ''}. ${takeFirst(key)}`;
+    return `${name} is not on your list${lead ? `, and ${titled(deps, lead)} leads it` : ''}. ${takeFirst(key, asker)}`;
   }
-  if (!lead) return `${name} has no lead supervisor now; run ${SCRIPT} --take-lead ${key} --ask and ask the user.`;
+  if (!lead) return `${name} has no lead supervisor now; ${askHow(asker, key)} and ask the user.`;
   if (lead !== asker) {
-    return `${name} is led by ${titled(deps, lead)}; you observe it. To act on it, run ${SCRIPT} --take-lead ${key} --ask and ask the user.`;
+    return `${name} is led by ${titled(deps, lead)}; you observe it. To act on it, ${askHow(asker, key)} and ask the user.`;
   }
   if (typeof req.term === 'number' && e && req.term !== e.term) {
     return `The lead of ${name} changed after you wrote this request; it is ${titled(deps, lead)} now.`;
@@ -1218,12 +1253,12 @@ function leadQuestion(deps, asker, key, lead) {
  * the old lead has sent its note, or after HAND_OVER_MS); when the lead is gone, or there is none, the conversation
  * changes hands at once.
  */
-function takeLead(req, asker, key, file, call, dir, deps, now) {
+function takeLead(req, asker, key, file, call, dir, deps, now, said = null) {
   if (!deps.update) return { outcome: 'notReceived', reason: 'this window cannot change the table' };
   let out = null;
   const st0 = leadState(deps);
   if (!leads.candidates(st0.table, key).includes(asker)) {
-    return { outcome: 'refused', reason: `${titled(deps, key)} is not on your list; the user ticks it for you in the Supervisor panel. Or: ${takeFirst(key)}` };
+    return { outcome: 'refused', reason: `${titled(deps, key)} is not on your list; the user ticks it for you in the Supervisor panel. Or: ${takeFirst(key, asker)}` };
   }
   if (req.ask === true) {
     deps.update(({ leads: L, tickets }) => {
@@ -1234,16 +1269,19 @@ function takeLead(req, asker, key, file, call, dir, deps, now) {
     }, { now });
     return out;
   }
+  /* A supervisor of another agent has no transcript here: the user's answer is the latest message the user typed in it,
+     by the time its agent reports (said). */
   const found = {};
-  const not = typedBefore(file, call.id, path.dirname(dir), now, found);
+  const not = said ? said.why : typedBefore(file, call.id, path.dirname(dir), now, found);
+  if (said) found.at = said.at;
   deps.update(({ table, leads: L, tickets }) => {
     const t = tickets[`${asker} ${key}`], e = L[key], lead = leads.leadOf(table, L, key);
     if (lead === asker) { out = { outcome: 'lead', reason: `you lead ${titled(deps, key)} already` }; return; }
-    if (!t) { out = { outcome: 'refused', reason: `there is no take-over question of yours for ${titled(deps, key)} in the last 30 minutes. ${askAgain(key)}` }; return; }
-    if (not) { out = { outcome: 'refused', reason: `only the user's own answer, typed in this supervisor conversation, counts: ${not}. ${askAgain(key)}` }; return; }
-    if (!(found.at > t.at)) { out = { outcome: 'refused', reason: `the user has not answered since you asked. ${askAgain(key)}` }; return; }
+    if (!t) { out = { outcome: 'refused', reason: `there is no take-over question of yours for ${titled(deps, key)} in the last 30 minutes. ${askAgain(key, asker)}` }; return; }
+    if (not) { out = { outcome: 'refused', reason: `only the user's own answer, typed in this supervisor conversation, counts: ${not}. ${askAgain(key, asker)}` }; return; }
+    if (!(found.at > t.at)) { out = { outcome: 'refused', reason: `the user has not answered since you asked. ${askAgain(key, asker)}` }; return; }
     if ((e ? e.term : 0) !== t.term) {
-      out = { outcome: 'refused', reason: `${titled(deps, key)} changed hands after you asked; it is led by ${lead ? titled(deps, lead) : 'no supervisor'} now. ${askAgain(key)}` };
+      out = { outcome: 'refused', reason: `${titled(deps, key)} changed hands after you asked; it is led by ${lead ? titled(deps, lead) : 'no supervisor'} now. ${askAgain(key, asker)}` };
       return;
     }
     if (e && e.pending && e.pending.to !== asker) {
@@ -1262,15 +1300,16 @@ function takeLead(req, asker, key, file, call, dir, deps, now) {
     out = { outcome: 'lead', reason: '' };
   }, { now });
   if (out && out.outcome === 'pending' && deps.postNotice) {
-    deps.postNotice(out.lead, handOverAsked(key, titled(deps, key), titled(deps, asker)));
+    deps.postNotice(out.lead, handOverAsked(key, titled(deps, key), titled(deps, asker), out.lead));
   }
   return out;
 }
 
-/* The notice that asks a lead to hand conversation `key` over to the supervisor the user agreed to, both named as
+/* The notice that asks lead `lead` to hand conversation `key` over to the supervisor the user agreed to, both named as
    they are to be shown. The Supervisor panel's take-over button sends the same one. */
-const handOverAsked = (key, conversation, to) => `The user agreed to hand ${conversation} over to ${to}. Run ${SCRIPT} --hand-over ${key} `
-  + `with a short note for it in a here-document: what you had asked it to do, and that ${to} takes over.`;
+const handOverAsked = (key, conversation, to, lead = '') => `The user agreed to hand ${conversation} over to ${to}. `
+  + (toolUser(lead) ? `Call supervise_hand_over with key ${key} and, in text, a short note for it` : `Run ${SCRIPT} --hand-over ${key} with a short note for it in a here-document`)
+  + `: what you had asked it to do, and that ${to} takes over.`;
 
 /* The first line of a hand-over note, after the line naming the supervisor that sends it. */
 const handLine = (deps, from, to) => `From your lead supervisor ${titled(deps, from)}: from now on your lead supervisor is ${titled(deps, to)}.`;
@@ -1282,12 +1321,76 @@ const introWhy = (why) => (why === 'unhanded' ? 'did not hand you over' : why ==
   : why === 'dropped' ? 'no longer manages you'
   : why === 'archived' ? 'was archived' : 'is no longer open');
 
+/* The kind of Agent Plus's confirmRequest() for each action a supervisor of another agent may ask for, and the tool of
+   that kind (docs/protocol.md, "Supervisor request kinds"). */
+const KIND_OF = { send: 'relay', rename: 'relay', take: 'manage', drop: 'manage', all: 'manage', new: 'manage', 'take-lead': 'take-lead', 'hand-over': 'hand-over' };
+const TOOL_OF = { relay: 'supervise_relay', manage: 'supervise_manage', 'take-lead': 'supervise_take_lead', 'hand-over': 'supervise_hand_over' };
+const trimmed = (v) => (typeof v === 'string' ? v.trim() : '');
+/* Whether the call a request carries (`c`, its parameters as the tool got them) asks for what the request itself says:
+   the window acts on the request, and Agent Plus confirms the call. */
+function callMatches(req, action, to, c) {
+  const kind = KIND_OF[action];
+  if (kind === 'relay') {
+    return (c.action === undefined ? 'send' : c.action) === action && keys.managedId(trimmed(c.to)) === to && trimmed(c.text) === trimmed(req.text)
+      && (c.asked === true) === (req.asked === true);
+  }
+  if (kind === 'manage') return c.op === action && (SWITCHES.includes(action) ? c.value === req.to : trimmed(c.key) === trimmed(req.to));
+  if (kind === 'take-lead') return keys.managedId(trimmed(c.key)) === to && (c.ask === true) === (req.ask === true);
+  return keys.managedId(trimmed(c.key)) === to && trimmed(c.text) === trimmed(req.text);
+}
+/*
+ * Whether supervisor `asker`, another agent's conversation, made request `req`: this window cannot read that agent's
+ * record, so it asks Agent Plus's confirmRequest() (deps.confirm), which asks the agent's own source. The request carries
+ * the call it came from (`call`, written by Agent Plus's shared supervising.py), whose `text` and other parameters, with
+ * the request's `at` and `via`, are what the source compares with its record. Returns { call: { id, at } }, the id
+ * standing for that call in SENT_FILE, or { why }.
+ */
+async function confirmOther(req, action, to, asker, deps) {
+  const kind = KIND_OF[action], c = req.call, label = keys.labelOf(asker);
+  if (!kind) return { why: `a supervisor that is a ${label} conversation cannot ask for that` };
+  if (!c || typeof c !== 'object' || Array.isArray(c) || keys.managedId(req.caller) !== asker || (req.via !== 'tool' && req.via !== 'command')) {
+    return { why: 'the request does not carry its caller and the call it came from, as Agent Plus\'s supervising.py writes them' };
+  }
+  if (!callMatches(req, action, to, c)) return { why: 'the call the request carries does not ask for what the request says' };
+  if (!deps.confirm) return { why: CONFIRM_UPDATE };
+  const details = {};
+  for (const [k, v] of Object.entries(c)) if (k !== 'tool' && k !== 'text') details[k] = v;
+  details.at = Number(req.at) || 0;
+  details.via = req.via;
+  const p = keys.parse(asker);
+  let yes = false;
+  try { yes = (await deps.confirm(p.sourceId, p.sessionId, kind, typeof c.text === 'string' ? c.text : '', details)) === true; } catch (_) { yes = false; }
+  if (!yes) {
+    return { why: `${label} does not confirm that this supervisor conversation itself called ${TOOL_OF[kind]} with these parameters in the 5 minutes before the request; only its own call counts` };
+  }
+  return { call: { id: `request ${details.at} ${stewardTable.textHash(JSON.stringify(c))}`, at: details.at } };
+}
+/*
+ * The user's latest message in supervisor `asker`, another agent's conversation, as { at, text, why } like saidBefore's:
+ * `why` is '' when the user typed there no more than SAID_MS before time `at`. This window has no transcript of it to read
+ * the user's words from, so it goes by the time its agent reports, lastUserAt in Agent Plus's attention files
+ * (deps.userAtOther), which leaves out messages from other conversations and notices. The time is all there is, so a
+ * message the user typed for something else within that time counts too.
+ */
+function userSaidOther(asker, at, deps) {
+  let last = 0;
+  try { last = Number(deps.userAtOther ? deps.userAtOther(asker) : 0) || 0; } catch (_) { last = 0; }
+  const label = keys.labelOf(asker);
+  if (!last) return { at: 0, text: '', why: `${label} reports no message the user typed in this supervisor conversation` };
+  if (at - last > SAID_MS) return { at: last, text: '', why: `the latest message the user typed there, as ${label} reports it, is more than 30 minutes older than the request` };
+  return { at: last, text: '', why: '' };
+}
+
 async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
   if (!ACTIONS.includes(action)) return { outcome: 'refused', reason: `there is no action "${action}"` };
   const handoff = action === 'handoff';
-  const asker = String((handoff ? req.from : req.steward) || '').toLowerCase();
-  if (!SESSION.test(asker)) {
+  const asker = keys.managedId(handoff ? req.from : req.steward);
+  if (!asker || (handoff && !keys.isClaude(asker))) {
     return { outcome: 'refused', reason: `the request does not say which ${handoff ? 'conversation' : 'supervisor'} sent it` };
+  }
+  const other = keys.isOther(asker);
+  if (other && CLAUDE_ONLY[action]) {
+    return { outcome: 'refused', reason: `only a Claude Code supervisor can ${CLAUDE_ONLY[action]} (${FLAGS[action]}); this supervisor's conversation is in ${keys.labelOf(asker)}` };
   }
   const table = deps.stewards() || {}, t = table[asker];
   const theirs = handoff ? stewardTable.stewardsOf(table, asker) : [];
@@ -1308,7 +1411,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
     if (ids.length > ARCHIVE_MAX) return { outcome: 'refused', reason: `it names ${ids.length} conversations; at most ${ARCHIVE_MAX} go in one request` };
   } else if (transferring) {
     if (!t) return { outcome: 'refused', reason: 'the one asking is not a supervisor' };
-    if (!SESSION.test(to)) return { outcome: 'refused', reason: 'only a Claude Code conversation can be a supervisor' };
+    if (!SESSION.test(to)) return { outcome: 'refused', reason: 'conversations are moved only to a Claude Code conversation' };
     if (!ids.length) return { outcome: 'refused', reason: 'the request names no conversations' };
     if (ids.length > TRANSFER_MAX) return { outcome: 'refused', reason: `it names ${ids.length} conversations; at most ${TRANSFER_MAX} go in one request` };
   } else if (listing) {
@@ -1322,7 +1425,8 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
   } else if (!manages(table, asker, to)) {
     return { outcome: 'refused', reason: 'that conversation is not one this supervisor manages' };
   }
-  if (keys.isOther(to)) {
+  /* A list change names another agent's conversation only to tick or untick it, which needs nothing of that agent. */
+  if (keys.isOther(to) && !listing) {
     const label = keys.labelOf(to);
     if (!keys.allowed(to)) return { outcome: 'refused', reason: `a supervisor cannot send to ${label} conversations` };
     if (action !== 'send' && action !== 'take-lead' && action !== 'hand-over' && action !== 'draft' && action !== 'rename') {
@@ -1336,7 +1440,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
   const confirmed = action === 'close' && req.confirmed === true;
   /* The user alone makes an existing conversation temporary. */
   if (req.temp === true && action !== 'open') return { outcome: 'refused', reason: 'only a new conversation opened with --open can be temporary' };
-  const file = deps.transcriptOf(asker);
+  const file = other ? '' : deps.transcriptOf(asker);
   const seen = {};
   const needle = action === 'rename' ? String(req.text || '').trim() : text;
   const ask = action === 'take-lead' ? req.ask === true : null;
@@ -1349,6 +1453,13 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
     await sleep(RAN_WAITS_MS[i]);
     call = ranBy(file, named, needle, deps.now ? deps.now() : Date.now(), action, confirmed, seen, also, ask, req.temp === true, row);
   }
+  if (other) {
+    const got = await confirmOther(req, action, to, asker, deps);
+    if (got.why) return { outcome: 'refused', reason: got.why };
+    call = got.call;
+  }
+  /* The user's latest message in a supervisor of another agent, for what only the user may ask for (userSaidOther). */
+  const userSaid = other ? userSaidOther(asker, Number(req.at) || now, deps) : null;
   if (!call && (listing || archiving || transferring) && seen.sidechain) {
     return { outcome: 'refused', reason: archiving ? 'a subagent ran it; only the supervisor conversation itself, at the user\'s request, archives conversations'
       : transferring ? 'a subagent ran it; only the supervisor conversation itself, at the user\'s request, moves conversations to another supervisor'
@@ -1364,7 +1475,10 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
       + `${SCRIPT}${FLAGS[action] ? ' ' + FLAGS[action] : ''}${SWITCHES.includes(action) ? ' ' + to : ''}${what}${text ? ' with this text' : ''} `
       + `in its command in the last 5 minutes${text ? '; put the text in a here-document inside that command' : ''}` };
   }
-  if (listing || archiving) {
+  if (listing && other && userSaid.why) {
+    return { outcome: 'refused', reason: `only the user, typing in this supervisor conversation, can change its list: ${userSaid.why}` };
+  }
+  if ((listing || archiving) && !other) {
     const not = typedBefore(file, call.id, path.dirname(dir), deps.now ? deps.now() : Date.now());
     if (not) {
       return { outcome: 'refused', reason: archiving
@@ -1385,7 +1499,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
   let renameHow = null, renameSaid = null;
   if (action === 'rename') {
     if (req.asked === true || Number(req.saidAt) > 0) {
-      const s = saidBefore(file, call.id, req.saidAt, path.dirname(dir), deps.now ? deps.now() : Date.now());
+      const s = other ? userSaid : saidBefore(file, call.id, req.saidAt, path.dirname(dir), deps.now ? deps.now() : Date.now());
       if (s.why) {
         return { outcome: 'refused', reason: 'a rename the user asked for needs the user\'s own message, typed in this supervisor '
           + `conversation in the last 30 minutes. ${s.why}` };
@@ -1397,7 +1511,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
     if (no) return { outcome: 'refused', reason: no };
     renameHow = renameSaid ? { by: 'user', steward: '' } : { by: 'supervisor', steward: asker };
   }
-  if (action === 'take-lead') return takeLead(req, asker, to, file, call, dir, deps, deps.now ? deps.now() : Date.now());
+  if (action === 'take-lead') return takeLead(req, asker, to, file, call, dir, deps, deps.now ? deps.now() : Date.now(), userSaid);
   /* Read again now: the table may have changed while this window waited for the transcript. */
   const st = leadState(deps);
   if (LEAD_ONLY.includes(action) && !(action === 'resume' && !managersOf(st, to, deps).length)) {
@@ -1574,6 +1688,6 @@ async function handOff(stewards, from, text, table, deps) {
   return { outcome: 'notReceived', reason: `no supervisor of this conversation could be reached (${missed.join('; ')})` };
 }
 
-module.exports = { take, release, settled, retryQueued, notLead, managersOf, lastTurnByUser, turnByUserCache, notTypedText, typedTurn, QUEUED_DIR, QUEUE_GIVE_UP_MS, QUEUE_RETRY_MS, QUEUE_IDLE_RETRY_MS, QUEUE_KEEP_MS, handOverAsked, introWhy, saidBefore, SAID_MS, TRANSFER_MAX, ranBy, resume, heldBy, opensHere, handoffText, lastUserAt, lastUserCache, turnStart, turnStarter, turnsSince,
+module.exports = { CLAUDE_ONLY, CONFIRM_UPDATE, take, release, settled, retryQueued, notLead, managersOf, lastTurnByUser, turnByUserCache, notTypedText, typedTurn, QUEUED_DIR, QUEUE_GIVE_UP_MS, QUEUE_RETRY_MS, QUEUE_IDLE_RETRY_MS, QUEUE_KEEP_MS, handOverAsked, introWhy, saidBefore, SAID_MS, TRANSFER_MAX, ranBy, resume, heldBy, opensHere, handoffText, lastUserAt, lastUserCache, turnStart, turnStarter, turnsSince,
   typedBefore, noteTyped, typedForOthers, RELAY_DIR, MAX_AGE_MS, RAN_MS, RAN_WAITS_MS, SENT_FILE, SENDS_FILE, SENDS_KEEP_MS, TYPED_DIR,
   TYPED_KEEP_MS, FLAGS, LIST, USER_ONLY, ARCHIVE_MAX, RESUME_LOAD_MS, RESUME_SHOW_MS, RESUME_SEND_MS, RESUME_SCRIPT_WAIT_MS, lateText, tellLate };

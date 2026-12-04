@@ -34,7 +34,7 @@ function others(core) {
     if (!key || seen.has(key)) continue;
     seen.add(key);
     const at = typeof c.lastActiveAt === 'number' ? c.lastActiveAt : Date.parse(c.lastActiveAt || '');
-    out.push({ key, sourceId: c.sourceId, label: (typeof c.label === 'string' && c.label) || keys.labelOf(key), sessionId: c.sessionId,
+    out.push({ key, sourceId: c.sourceId, label: (typeof c.label === 'string' && c.label) || keys.labelOf(key), sessionId: c.sessionId, supervises: c.supervises === true,
       title: titleMarks.withoutMarks(typeof c.title === 'string' ? c.title : '') || c.sessionId, cwd: typeof c.cwd === 'string' ? c.cwd : '',
       lastActiveAt: Number.isFinite(at) && at > 0 ? at : 0 });
   }
@@ -101,6 +101,16 @@ function draftIn(core, key, row, text, from) {
 }
 
 /*
+ * Asks Agent Plus's confirmRequest() whether conversation `sessionId` of source `sourceId`, a supervisor, made a request
+ * (its docs/protocol.md, "Confirming a request"). Resolves to true only when Agent Plus says so; never rejects.
+ */
+const confirmable = (core) => !!(core && Array.isArray(core.features) && core.features.includes('confirmRequest') && typeof core.confirmRequest === 'function');
+function confirmIn(core, sourceId, sessionId, kind, text, details) {
+  if (!confirmable(core)) return Promise.resolve(false);
+  return Promise.resolve().then(() => core.confirmRequest(sourceId, sessionId, kind, text, details)).then((r) => r === true, () => false);
+}
+
+/*
  * The interface this window was given, and the subscription. `changed()` runs when Agent Plus's list changes; `log` for
  * a subscription that fails.
  */
@@ -142,4 +152,4 @@ function archiveIn(core, ids) {
     }), (e) => each('refused', String((e && e.message) || e).slice(0, 200)));
 }
 
-module.exports = { renameIn, RENAME_UPDATE, ready, others, planPathOf, deliverTo, draftIn, archiveIn, link, FEATURES, UPDATE, ARCHIVE_MAX, ARCHIVE_UPDATE, DRAFT_UPDATE };
+module.exports = { confirmIn, confirmable, renameIn, RENAME_UPDATE, ready, others, planPathOf, deliverTo, draftIn, archiveIn, link, FEATURES, UPDATE, ARCHIVE_MAX, ARCHIVE_UPDATE, DRAFT_UPDATE };

@@ -38,6 +38,7 @@ const { opensHere, heldBy } = require('./relay');
 const titleMarks = require('./title-marks');
 const waitingFor = require('./waiting-for');
 const { FEATURES: LIST_FEATURES } = require('./claude-session-list');
+const stewardKeys = require('./steward-keys');
 
 /* The protocol major this source implements; package.json repeats it under "agentPlus". */
 const PROTOCOL = 1;
@@ -192,8 +193,9 @@ const isPanelTab = (tab) => !!tab && tab.input instanceof vscode.TabInputWebview
  *   logo()                          { light, dark } Uris, or null
  *   timeZone()                      the zone a panel reported, or ''
  *   isSteward(sessionId)            optional: whether the conversation is a supervisor, which gets the crown
- *   stewardsOf(sourceId, sessionId) optional: the supervisors that look after that conversation, as [{ sessionId, title }],
- *                                   ordered by when the user last typed to each, most recent first
+ *   stewardsOf(sourceId, sessionId) optional: the supervisors that look after that conversation, as [{ key, title, lead }],
+ *                                   the lead first; `key` is the supervisor's (src/steward-keys.js), which for one of
+ *                                   another agent names that agent
  *   prefillTo(sessionId, text, key) optional, with go(): gives a prefill to the panel showing the conversation, which
  *                                   says when it is ready, through answered(), and types it on go(key); false if no
  *                                   panel was given it. Without both, 'prefill' is not among the features
@@ -504,13 +506,14 @@ function createClaudeSource(deps) {
   const source = {
     protocol: PROTOCOL,
     /* 'brief': Agent Plus shows the conversation's brief when its row is clicked. 'shows': it asks shows(). 'stewards'
-       and 'stewardList': it asks stewardOf() and stewardsOf(), for any agent's conversation. 'prefill': its Work plan
+       and 'stewardList': it asks stewardOf() and stewardsOf(), for any agent's conversation. 'supervise': a Claude Code
+       conversation can be a supervisor, with the plugin's supervisor skill and steward-relay.py. 'prefill': its Work plan
        view's rows get a pen that calls prefill(). 'temporary': the session list's create and delete take temporary,
        and the tab of a temporary conversation is marked (src/temporary.js). 'messages': it reads messaging and madeRequest,
        and hands this source messages from other conversations (src/conversation-messages.js). */
     get features() {
       const on = enabled();
-      return ['shows'].concat(on && briefOn() ? ['brief'] : [], on && typeof deps.stewardsOf === 'function' ? ['stewards', 'stewardList'] : [],
+      return ['shows'].concat(on && briefOn() ? ['brief'] : [], on && typeof deps.stewardsOf === 'function' ? ['stewards', 'stewardList', 'supervise'] : [],
         prefills ? ['prefill'] : [], list ? LIST_FEATURES : [], list && typeof deps.temporary === 'function' && deps.temporary() ? ['temporary'] : [],
         messages ? ['messages'] : []);
     },
@@ -527,16 +530,17 @@ function createClaudeSource(deps) {
 
     /* Agent Plus asks these to tell another agent's conversation which supervisor leads it, and to hand that supervisor
        the conversation's messages: the conversation's supervisors, the lead first with `lead: true` (which a core with
-       'stewardLead' keeps), and the lead alone, or null when it has none. */
+       'stewardLead' keeps), and the lead alone, or null when it has none. A supervisor that is another agent's
+       conversation is named by that agent's source id and its own session id. */
     stewardsOf(sourceId, sessionId) {
       if (!enabled() || typeof deps.stewardsOf !== 'function') return [];
       let list = [];
       try { list = deps.stewardsOf(String(sourceId || ''), String(sessionId || '')) || []; } catch (_) { list = []; }
       const out = [];
       for (const x of Array.isArray(list) ? list : []) {
-        const id = x && typeof x.sessionId === 'string' ? x.sessionId.toLowerCase() : '';
-        if (!SESSION.test(id) || out.some((o) => o.sessionId === id)) continue;
-        const e = { sourceId: ID, sessionId: id, title: typeof x.title === 'string' && x.title !== id ? x.title : '' };
+        const key = x && stewardKeys.managedId(x.key), p = key ? stewardKeys.parse(key) : null;
+        if (!p || out.some((o) => o.sourceId === p.sourceId && o.sessionId === p.sessionId)) continue;
+        const e = { sourceId: p.sourceId, sessionId: p.sessionId, title: typeof x.title === 'string' && x.title !== key ? x.title : '' };
         if (x.lead === true && !out.some((o) => o.lead)) e.lead = true;
         out.push(e);
       }
@@ -544,7 +548,7 @@ function createClaudeSource(deps) {
     },
     stewardOf(sourceId, sessionId) {
       const lead = source.stewardsOf(sourceId, sessionId).find((o) => o.lead);
-      return lead ? { sourceId: ID, sessionId: lead.sessionId } : null;
+      return lead ? { sourceId: lead.sourceId, sessionId: lead.sessionId } : null;
     },
 
     /* The session of the tab's panel; '' for a Claude Code tab with no conversation yet, or whose panel has not been
