@@ -386,10 +386,14 @@ async function around(d, frame, sel, padX = 240, padY = 40) {
   const x = Math.max(ed.x, b.x - padX), y = Math.max(ed.y, b.y - padY);
   return { x, y, width: Math.min(ed.x + ed.width, b.x + b.width + padX) - x, height: Math.min(ed.y + ed.height, b.y + b.height + padY) - y };
 }
-/* The footer's agents button of `frame`: its dot's state and its label, or null. */
+/* The footer's agents button of `frame`: its dot's state and its label, or null. The label is the button's aria-label,
+   which starts with the words on the button; from Claude Code 2.1.336 the new look's idle button keeps only its hover
+   text there, so the words on the button are put in front of it. */
 const agentsButton = (frame) => frame.evaluate(() => {
   const b = document.querySelector('button[data-agents-dot]');
-  return b ? { dot: b.getAttribute('data-agents-dot'), label: b.getAttribute('aria-label') || '' } : null;
+  if (!b) return null;
+  const aria = b.getAttribute('aria-label') || '', shown = (b.textContent || '').trim();
+  return { dot: b.getAttribute('data-agents-dot'), label: shown && !aria.startsWith(shown) ? `${shown} · ${aria}` : aria };
 });
 /* Sends `text` and waits for the turn to end: Claude Code asks to run the command it brings, which is allowed. */
 async function runAsked(d, frame, text, shown) {
@@ -2961,10 +2965,10 @@ const STEPS = [
       + 'the panel. The tab\'s logo carries a filled red dot at its top right, and the tab has no blue dot. In '
       + 'Agent Plus\'s session list in the side bar, the conversation\'s logo has a filled red dot too. The tool '
       + 'row of that call has its time on a line of its own above "Bash" and its description, which stays on one line.',
-    unchanged: 'The earlier messages are as before, but higher and dimmed: the conversation has scrolled to show the question. '
-      + 'Claude Code keeps a message of yours pinned at the top of the conversation while the rows that answer it '
-      + 'scroll up behind it, so some of those rows may be hidden under it. The tab\'s title has no envelope now that the tab '
-      + 'is in front.',
+    unchanged: 'The earlier messages are as before, but higher' + (NEW_LOOK ? ' (the new look does not dim them)' : ' and dimmed')
+      + ': the conversation has scrolled to show the question. Claude Code keeps a message of yours pinned at the top of the '
+      + 'conversation while the rows that answer it scroll up behind it, so some of those rows may be hidden under it. The '
+      + 'tab\'s title has no envelope now that the tab is in front.',
     act: async (d) => {
       const frame = await live(d);
       const list = await agentList(d);
@@ -3151,8 +3155,8 @@ const STEPS = [
     name: 'live-work-ended', only: ['linux'], features: ['agent-map', 'reply-figures'],
     expect: 'The same close-up of the footer once the worker and the command have both ended and the conversation has '
       + 'answered the notices that they ended. The agents button counts neither: it reads '
-      + (NEW_LOOK ? '"1 agent" (while nothing runs, the new look counts every agent of the map, and the helper of an earlier step '
-        + 'is still listed there, finished)' : '"0 agents" (the helper of an earlier step has finished)')
+      + (NEW_LOOK ? '"Agents" (while no agent works, the new look names them without a count; the button stays because the '
+        + 'helper of an earlier step is still listed in the map, finished)' : '"0 agents" (the helper of an earlier step has finished)')
       + ', and its dot is grey, not green.',
     unchanged: 'The conversation is as before, with the answers to those notices at its end. The first line of the answer to '
       + 'Claude Code\'s notice that the background command completed says that turn took a few seconds, not the time since '
@@ -3242,7 +3246,7 @@ const STEPS = [
       + 'and Claude Code draws no row for that: the conversation ends with the fake model\'s reply to the notice. No message '
       + 'of yours comes before that reply, and the reply\'s first line says the turn took a few seconds, not the minutes since '
       + 'you last typed. In the footer the agents button reads '
-      + (NEW_LOOK ? '"1 agent . 1 bg done" (the new look also counts the finished helper of an earlier step)' : '"1 bg done"')
+      + (NEW_LOOK ? '"Agents . 1 bg done" (while no agent works, the new look names the agents without a count)' : '"1 bg done"')
       + ' and its dot is grey, not green; the tab\'s logo has no green ring.',
     unchanged: 'The conversation is as before, with that reply at its end.',
     act: async (d) => {
@@ -3283,8 +3287,9 @@ const STEPS = [
     name: 'off-background-sessions', features: ['background-sessions'],
     expect: 'A close-up of the footer with the setting that lists claude --bg sessions turned off: the agents '
       + 'button no longer counts the session. '
-      + (NEW_LOOK ? 'The button now reads "1 agent" with a grey dot in place of "1 agent . 1 bg done": the new look counts the '
-        + 'finished helper an earlier step ran, which the agent map still lists, and that is also why the button stays in the footer. '
+      + (NEW_LOOK ? 'The button now reads "Agents" with a grey dot in place of "Agents . 1 bg done": while no agent works the new '
+        + 'look names the agents without a count. It stays in the footer because the agent map still lists the finished helper '
+        + 'an earlier step ran. '
         : 'The button now reads "0 agents" with a grey dot in place of "1 bg done". It stays in the footer because the agent map '
         + 'still lists the finished helper an earlier step ran. ')
       + 'The footer\'s other buttons are in place and nothing overlaps.',
@@ -3954,8 +3959,8 @@ const STEPS = [
       + ', a title on one line and a second, dimmer line; the ' + (LINUX ? 'worker\'s card and the ' : '')
       + 'running claude --bg session\'s card each have a small outlined Stop button right below them, where they are in view. The headings are '
       + 'smaller than the card text, bold and in capitals. Nothing overlaps, nothing is cut off at the right edge. The map is '
-      + 'taller than the editor and scrolls: shown from its top, its last section\'s cards may lie below the bottom edge, which '
-      + 'the next step scrolls to.',
+      + 'taller than the editor and scrolls: shown from its top, its last section, heading and cards, may lie below the bottom '
+      + 'edge, which the next step scrolls to.',
     unchanged: 'The first conversation is in front again.',
     act: async (d) => {
       const frame = await thread(d, mapThread(d));
