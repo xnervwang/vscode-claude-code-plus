@@ -3117,7 +3117,7 @@ if (section('the agent map: headings, sections and cards')) {
   same([sched.map((f) => [f.dot, f.title, f.meta]), schedHovers],
     [[['scheduled', 'Check the build.', 'every 20 min · last fired 7 min ago'], ['idle', '(the prompt was not recorded)', 'daily at 9:30 · never fired']],
       ['*/20 * * * * · cafe1234',
-        'Will not be delivered: the conversation that set it has ended, and no session running in its project can take it over']],
+        'Will not be delivered: the conversation that set it has ended, and no other session running in its project can deliver it']],
   'a scheduled prompt\'s card: an orange dot while it will be delivered and a grey one, with the reason on hover, once it will not; the first line of the prompt, when it fires and when it last did');
   same([at('worker').dot, at('worker').title, new RegExp(`^pid 7001 · ${started('3 min')}$`).test(at('worker').meta),
     /claude -p session abcdef01-0000-4000-8000-000000000041 · running a command/.test(hover('worker') || '')],

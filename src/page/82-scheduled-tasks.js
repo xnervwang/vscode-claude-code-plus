@@ -299,7 +299,7 @@
 
   /* Why a prompt the extension host found will not be delivered (src/tasks.js armedOf). */
   var NOT_ARMED = {
-    ended: 'Will not be delivered: the conversation that set it has ended, and no session running in its project can take it over',
+    ended: 'Will not be delivered: the conversation that set it has ended, and no other session running in its project can deliver it',
   };
   var scheduleRow = function(h, t){
     var prompt = String(t.prompt || '');
