@@ -4057,8 +4057,8 @@ const STEPS = [
   {
     name: 'map-long-task-card', features: ['agent-map'],
     expect: 'That command\'s card, clicked open over the map. Its title is the whole description, "Wait for the log watcher to '
-      + 'write its first progress line, then check that it reached the state the nightly build expects", wrapped onto two or '
-      + 'three lines with no ellipsis, and the mark of running work sits beside its first line. Under the title a line says it '
+      + 'write its first progress line, then check that it reached the state the nightly build expects", wrapped onto as many '
+      + 'lines as it needs with no ellipsis, and the mark of running work sits beside its first line. Under the title a line says it '
       + 'is running, "shell" and how long it has run. Then a small grey label "Command" and under it a box in a code font '
       + 'holding "sleep 600"; then the Output section, saying there is no output yet, and a Stop button.',
     unchanged: 'The map is closed and opened again behind the card.',
@@ -4088,10 +4088,12 @@ const STEPS = [
     expect: 'The card of a second helper of that conversation, "Review the retry code", which has finished, clicked open over '
       + 'the map. Under its facts it shows the report the helper handed back: "Reviewed the retry code." and under it "The delay '
       + 'is read once at start-up from config/sync.yml, and only the scheduler keeps it." No sentence says the report was '
-      + 'delivered as a message and to read it there. Further down, under "Tool calls (1)", one row for the helper\'s Bash call, '
-      + 'its description cut with an ellipsis. The mouse rests on that row, and a hover label holds the whole description: '
-      + '"Check how the retry delay is read from config/sync.yml and where the scheduler keeps the value it read".',
-    unchanged: 'The command of map-long-task is no longer listed in the map behind the card: it was stopped from its card.',
+      + 'delivered as a message and to read it there. Further down, under "Tool calls (1)", one row for the helper\'s Bash call'
+      + (NEW_LOOK ? ', which the new look wraps: its whole description, "Check how the retry delay is read from config/sync.yml '
+        + 'and where the scheduler keeps the value it read", on two lines, with no hover label.'
+        : ', its description cut with an ellipsis. The mouse rests on that row, and a hover label holds the whole description: '
+        + '"Check how the retry delay is read from config/sync.yml and where the scheduler keeps the value it read".'),
+    unchanged: 'Behind the card, the footer\'s agents button no longer counts a task: the command of map-long-task was stopped from its card.',
     act: async (d) => {
       const frame = await thread(d, d.threads[2]);
       const before = d.model.seen.length;
@@ -4108,7 +4110,9 @@ const STEPS = [
       if (!await d.until(() => frame.evaluate((t) => [...document.querySelectorAll('[role="dialog"]')].some((x) => x.innerText.includes(t)),
         fakeModel.REVIEW_REPORT.split('\n').pop()), 10000, 300)) throw new Error('the reviewer\'s card does not show its report');
       await d.sleep(800);
-      await hoverLabel(d, frame, `[role="dialog"] li[class*="toolCall_"]:has-text("${fakeModel.REVIEW_CALL.description.slice(0, 30)}")`);
+      /* The new look wraps a tool call's line rather than cutting it, so it has no label to show. */
+      if (NEW_LOOK) { await rest(d, frame); await d.away(); }
+      else await hoverLabel(d, frame, `[role="dialog"] li[class*="toolCall_"]:has-text("${fakeModel.REVIEW_CALL.description.slice(0, 30)}")`);
       return d.editor();
     },
     undo: async (d) => { await rest(d, await thread(d, d.threads[2])); await d.page.keyboard.press('Escape'); await d.sleep(400); await closeMap(d); },
