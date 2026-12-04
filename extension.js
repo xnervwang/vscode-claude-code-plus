@@ -83,6 +83,8 @@ const buildDigest = require('./src/build-digest');
 const carryover = require('./src/carryover');
 const unsupported = require('./src/unsupported');
 const sentCheck = require('./src/sent-check');
+const conversationMessages = require('./src/conversation-messages');
+const { transcriptCwd } = require('./src/conversations');
 const officialList = require('./src/official-list');
 const claudeSessionList = require('./src/claude-session-list');
 const titleRecord = require('./src/title-record');
@@ -1103,13 +1105,32 @@ function start(context, log, renamed, handing = false) {
       return { light: file, dark: file };
     },
     canDeliver: (sessionId) => panelHolds(sessionId),
-    hand: (sessionId, text, key, confirm, times) => (confirm && typeof globalThis.__cceToPanel === 'function'
-      ? globalThis.__cceToPanel(sessionId, { type: 'cce_answer', sessionId, text, id: key, confirm: true,
-        goWaitMs: (times && times.goWaitMs) || ANSWER_GO_WAIT_MS, sendMs: (times && times.sendMs) || ANSWER_SEND_MS }) === true
+    hand: (sessionId, text, key, confirm, times, extra) => (confirm && typeof globalThis.__cceToPanel === 'function'
+      ? globalThis.__cceToPanel(sessionId, Object.assign({ type: 'cce_answer', sessionId, text, id: key, confirm: true,
+        goWaitMs: (times && times.goWaitMs) || ANSWER_GO_WAIT_MS, sendMs: (times && times.sendMs) || ANSWER_SEND_MS },
+      extra && extra.message === true ? { message: true } : {})) === true
       : globalThis.__cceAnswer(sessionId, text, key) === true),
     confirms: (sessionId) => confirming.has(sessionId),
     /* Every panel: only the one holding the answer acts on it, and the conversation may have moved to another panel. */
-    go: (key) => typeof globalThis.__cceToAllPanels === 'function' && globalThis.__cceToAllPanels({ type: 'cce_answer_go', id: key }) > 0,
+    go: (key, draft) => typeof globalThis.__cceToAllPanels === 'function'
+      && globalThis.__cceToAllPanels(Object.assign({ type: 'cce_answer_go', id: key }, draft === true ? { draft: true } : {})) > 0,
+    /* Messages between conversations through Agent Plus: the live session records name a conversation for SendMessage,
+       its transcript shows whether it ran message.py send, and its settings and this window's
+       claudeCode.allowDangerouslySkipPermissions say whether a message waits for its user. */
+    messages: conversationMessages.create({
+      records: () => background.liveRecords(),
+      transcriptOf: (sessionId) => transcriptOf(sessionId),
+      tail: (file, bytes) => sentCheck.tail(file, bytes),
+      settingsOf: (sessionId) => {
+        const file = transcriptOf(sessionId);
+        return conversationMessages.readLayers(conversationMessages.settingsFiles({ claudeDir: claudeDir(), managedDir: sessionPins.managedDir(),
+          cwd: (file && transcriptCwd(file)) || ((vscode.workspace.workspaceFolders || [])[0] || { uri: { fsPath: '' } }).uri.fsPath }));
+      },
+      allowBypass: () => {
+        const v = vscode.workspace.getConfiguration('claudeCode').get('allowDangerouslySkipPermissions');
+        return v === undefined ? false : v === true;
+      },
+    }),
     typedFor: (text) => relay.typedForOthers(planDir(), text, Date.now()),
     sentSince: (sessionId, text, since) => sentCheck.sentSince(transcriptOf(sessionId), text, since),
     log: (line) => log.appendLine(line),

@@ -1530,6 +1530,211 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       return null;
     }, what).catch(() => null);
 
+    /* A message another conversation sent through Agent Plus (its docs/protocol.md, Messages between conversations)
+       comes the way Agent Plus's answers do, its first line naming the sender (src/message-line.js). The panel draws it
+       under the sender's label, as one sent with SendMessage, and it starts a turn that is not the user's. Where the
+       conversation bypasses permission prompts, or its settings hold such messages, it waits in the input box unsent;
+       where they refuse them, it does not arrive (src/conversation-messages.js). */
+    await step('a message from another conversation through Agent Plus', async () => {
+      if (!conv) throw new Error('the conversation did not open');
+      const line = require('../../src/message-line');
+      const relay = require('../../src/relay');
+      const SUP = 'aca6238e-6640-4377-beec-cf1363596a9d', CODEX = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61', OPEN = 'ses_Peer0001';
+      const senders = [
+        { sourceId: 'codex', sessionId: CODEX, title: 'Codex review', color: 'red', kind: 'session', label: 'Message from Codex review', text: 'The review found one typo in the parser.' },
+        { sourceId: 'opencode-plus', sessionId: OPEN, title: 'OpenCode docs', color: 'cyan', kind: 'session', label: 'Message from OpenCode docs', text: 'The docs build passed on all three systems.' },
+        { sourceId: 'claude-code', sessionId: threads[1].id, title: 'Release notes', color: 'blue', kind: 'session', label: 'Message from Release notes', text: 'The release notes are drafted.' },
+        { sourceId: 'claude-code', sessionId: SUP, title: 'Lead', color: '', kind: 'supervisor', label: 'Message from supervisor Lead · not from you', text: 'Carry on with the parser after that.' },
+      ];
+      const list = [{ sourceId: 'claude-code', label: 'Claude Code', sessionId: tab0.id, title: tab0.title, cwd: '', lastActiveAt: 1, supervisors: [SUP] }]
+        .concat(senders.map((s) => Object.assign({ sourceId: s.sourceId, label: s.sourceId, sessionId: s.sessionId, title: s.title, cwd: '', lastActiveAt: 1 }, s.color ? { color: s.color } : {})));
+      const post = () => conv.evaluate((l) => window.postMessage({ type: 'from-extension', message: { type: 'cce_conversations', rev: 987655, list: l } }, '*'), list).catch(() => {});
+      const colourOf = (v) => conv.evaluate((value) => { const p = document.createElement('span'); p.style.color = value; document.body.appendChild(p);
+        const c = getComputedStyle(p).color; p.remove(); return c; }, v);
+      const heads = () => conv.evaluate(() => [...document.querySelectorAll('[data-cce-peer-line]')].map((h) => {
+        const said = (el) => { const c = el ? getComputedStyle(el, '::before').content : ''; return /^".*"$/.test(c) ? JSON.parse(c) : ''; };
+        const name = h.querySelector('[data-cce-peer-name]'), row = h.parentElement, rs = getComputedStyle(row);
+        return { kind: h.getAttribute('data-cce-peer-line'), key: h.getAttribute('data-cce-peer-key'), colour: h.getAttribute('data-cce-peer-color') || '',
+          label: said(h.querySelector('[data-cce-peer-pre]')) + (name ? name.getAttribute('data-cce-peer-title') : '') + said(h.querySelector('[data-cce-peer-post]')),
+          link: !!(name && name.hasAttribute('href')), bar: rs.borderLeftWidth + ' ' + rs.borderLeftColor, text: (row.innerText || '').trim() };
+      })).catch(() => []);
+      const file = transcriptOf(tab0);
+      const userAt = () => {
+        const dir = path.join(profile.home, '.agent-work-plan', 'attention');
+        let at = 0;
+        try {
+          for (const n of fs.readdirSync(dir).filter((x) => x.endsWith('.json'))) {
+            const it = (JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8')).items || []).find((x) => x.sessionId === tab0.id);
+            if (it && Number(it.lastUserAt) > at) at = Number(it.lastUserAt);
+          }
+        } catch (_) { /* none yet */ }
+        return at;
+      };
+      const settingsFile = path.join(profile.home, '.claude', 'settings.json');
+      let settingsWas = null;
+      try { settingsWas = fs.readFileSync(settingsFile, 'utf8'); } catch (_) { settingsWas = null; }
+      const inbound = (v) => {
+        let d = {};
+        try { d = JSON.parse(settingsWas || '{}'); } catch (_) { d = {}; }
+        if (v === undefined) { if (settingsWas === null) fs.rmSync(settingsFile, { force: true }); else fs.writeFileSync(settingsFile, settingsWas); return; }
+        d.crossSessionInbound = v;
+        fs.mkdirSync(path.dirname(settingsFile), { recursive: true });
+        fs.writeFileSync(settingsFile, JSON.stringify(d, null, 2));
+      };
+      /* The permission mode the panel shows for its conversation, which the page reports with its ready; `to` sets it. */
+      const panelMode = (to) => conv.evaluate((m) => {
+        const send = document.querySelector('button[type="submit"][data-permission-mode]');
+        const k = send && Object.keys(send).find((x) => x.startsWith('__reactFiber$'));
+        for (let n = k ? send[k] : null, i = 0; n && i < 60; n = n.return, i++) {
+          const s = n.memoizedProps && n.memoizedProps.session;
+          if (!s || !s.agentMapAgents || !s.permissionMode) continue;
+          const was = s.permissionMode.value;
+          if (m) s.permissionMode.value = m;
+          return was === undefined ? '' : was;
+        }
+        return null;
+      }, to || '').catch(() => null);
+      try {
+        await exec('claude-vscode.editor.open', tab0.id);
+        conv = await conversation(tab0, 30000) || conv;
+        await clearInput(conv);
+        const userBefore = relay.lastUserAt(file), attentionBefore = userAt();
+        await post();
+        const got = [];
+        for (const s of senders) {
+          const text = line.compose({ title: s.title, sourceId: s.sourceId, sessionId: s.sessionId, text: s.text });
+          const turns = model.turns();
+          const r = await handTo(tab0, text);
+          const ran = await until(() => model.turns() > turns && arrivedIn(tab0, s.text) >= 1 && relay.lastTurnByUser(file) === false, 60000, 500);
+          got.push({ outcome: r && r.outcome, reason: (r && r.reason) || '', ran: !!ran });
+        }
+        check(got.every((x) => x.outcome === 'submitted' && x.ran),
+          'a message from a Codex, an OpenCode or another Claude Code conversation, or this conversation\'s supervisor, sent through Agent Plus with its first line, '
+            + 'goes in as input and starts a turn', got);
+        await post();
+        const light = await conv.evaluate(() => document.body.classList.contains('vscode-light'));
+        const grey = '3px ' + await colourOf('var(--vscode-descriptionForeground)');
+        const bars = { red: '3px ' + await colourOf('var(--vscode-charts-red)'), cyan: '3px ' + await colourOf('var(--vscode-terminal-ansiCyan)'),
+          blue: '3px ' + await colourOf('var(--vscode-charts-blue)'), '': '3px ' + (light ? 'rgb(124, 58, 237)' : 'rgb(192, 132, 252)') };
+        const want = senders.map((s) => ({ key: `${s.sourceId}:${s.sessionId}`, kind: s.kind, colour: s.color, label: s.label, bar: s.kind === 'supervisor' ? bars[''] : bars[s.color] || grey }));
+        const drawn = await until(async () => {
+          const h = await heads();
+          const last = want.map((w) => h.filter((x) => x.key === w.key).pop());
+          return last.every((x, i) => x && x.kind === want[i].kind && x.colour === want[i].colour && x.label === want[i].label && x.bar === want[i].bar) ? last : null;
+        }, 20000, 400);
+        check(!!drawn && drawn.every((x, i) => x.text.includes(senders[i].text) && !x.text.includes('not from the user:'))
+          && drawn[0].link && !drawn[1].link && drawn[2].link && drawn[3].link,
+          'each is drawn as a message from that conversation: a grey fill, the bar in its title colour or the supervisor\'s purple, the label naming it with a link '
+            + 'where the list can open it, and the text without its first line', { drawn: drawn || await heads(), want });
+        await shot('message-through-agent-plus');
+        check(relay.lastTurnByUser(file) === false && relay.lastUserAt(file) === userBefore && (!attentionBefore || userAt() === attentionBefore),
+          'the turns they started are not the user\'s, and the time of the user\'s last message stays where it was',
+          { byUser: relay.lastTurnByUser(file), userAt: [userBefore, relay.lastUserAt(file)], attention: [attentionBefore, userAt()] });
+
+        /* Held: the conversation bypasses permission prompts, then its settings hold such messages; refused: they refuse them. */
+        const held = async (label, setUp, undo) => {
+          await setUp();
+          const body = `${label}: check the cache size as well.`;
+          const text = line.compose({ title: 'Codex review', sourceId: 'codex', sessionId: CODEX, text: body });
+          const turns = model.turns();
+          let r = null, typed = null;
+          try {
+            r = await handTo(tab0, text);
+            typed = await until(async () => { const t = await inputIn(conv); return t && t.includes(body) ? t : null; }, 10000, 300);
+            await new Promise((res) => setTimeout(res, 3000));
+          } finally { await undo(); }
+          const out = { outcome: r && r.outcome, reason: r && r.reason, typed: !!typed && typed.replace(/\s+/g, ' ').includes(line.firstLine({ title: 'Codex review', sourceId: 'codex', sessionId: CODEX })),
+            sent: arrivedIn(tab0, body) > 0 || model.turns() > turns };
+          await clearInput(conv);
+          return out;
+        };
+        /* Claude Code keeps a panel out of bypassPermissions while claudeCode.allowDangerouslySkipPermissions is off. */
+        let was = null, shown = '';
+        const allowBypass = (on) => call('await vscode.workspace.getConfiguration().update("claudeCode.allowDangerouslySkipPermissions", arg ? true : undefined, vscode.ConfigurationTarget.Global); return true;', on);
+        const shownMode = () => conv.evaluate(() => { const b = document.querySelector('button[type="submit"][data-permission-mode]'); return b ? b.getAttribute('data-permission-mode') : ''; }).catch(() => '');
+        const bypass = await held('bypass', async () => {
+          await allowBypass(true);
+          await new Promise((res) => setTimeout(res, 2000));
+          was = await panelMode('bypassPermissions');
+          shown = await until(async () => { const m = await shownMode(); return m === 'bypassPermissions' ? m : null; }, 8000, 250) || await shownMode();
+        }, async () => { if (was !== null) await panelMode(was || 'default'); await allowBypass(false); });
+        const hold = await held('hold', async () => inbound('hold'), async () => inbound(undefined));
+        check(bypass.outcome === 'drafted' && bypass.typed && !bypass.sent && hold.outcome === 'drafted' && hold.typed && !hold.sent,
+          'in a conversation that bypasses permission prompts, and in one whose settings hold messages from other conversations, the message waits in the input box with its first line, '
+            + 'unsent, and Agent Plus is told it was put there', { bypass, hold, mode: was, shown });
+        inbound('refuse');
+        let refused = null;
+        try { refused = await handTo(tab0, line.compose({ title: 'Codex review', sourceId: 'codex', sessionId: CODEX, text: 'Refused: never arrives.' })); }
+        finally { inbound(undefined); }
+        await new Promise((res) => setTimeout(res, 2000));
+        check(!!refused && refused.outcome === 'notReceived' && /refuses messages from other conversations/.test(refused.reason || '')
+          && arrivedIn(tab0, 'Refused: never arrives.') === 0 && !String(await inputIn(conv) || '').includes('Refused'),
+          'in one whose settings refuse them, the message does not arrive, and Agent Plus is told why', { refused, input: await inputIn(conv) });
+      } finally {
+        inbound(undefined);
+        await clearInput(conv);
+        await call('if (typeof globalThis.__cceConversationsAskHook === "function") globalThis.__cceConversationsAskHook(); return true;').catch(() => {});
+      }
+    });
+
+    /* test/vscode/peer-harness.js, which a runner of all of Agent Plus's agents calls. First from the first conversation to
+       a Codex and an OpenCode conversation, stand-ins registered with Agent Plus as those extensions take part (Agent Plus's
+       channel, no channel of their own): the model lists them and sends with message.py, and each stand-in gets the
+       text under this conversation's first line. Then between two Claude Code conversations of this window: the list
+       gives SendMessage and the receiver's address, and the receiver's panel draws the message under the sender's label. */
+    await step('messages between two conversations of the peer harness', async () => {
+      const H = require('./peer-harness');
+      const line = require('../../src/message-line');
+      const h = H.attach(model, { home: profile.home, folder: profile.folder }, call);
+      const stand = [{ id: 'codex', label: 'Codex', sessionId: '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61', title: 'Codex review' },
+        { id: 'opencode-plus', label: 'OpenCode', sessionId: 'ses_Peer0001', title: 'OpenCode docs' }];
+      const reg = await call(`const ap = vscode.extensions.getExtension('xnervwang.agent-plus').exports.agentPlus;
+        const st = globalThis.__cceTestPeers = { got: [], regs: [] };
+        for (const p of arg.stand) {
+          const changed = new vscode.EventEmitter();
+          const r = ap.registerSource({ protocol: 1, id: p.id, label: p.label, features: ['messages'], onDidChangeConversations: changed.event,
+            listConversations: async () => [{ sessionId: p.sessionId, title: p.title, cwd: arg.folder, state: 'idle', activity: 'stopped', running: true, lastActiveAt: Date.now() }],
+            canDeliver: (sid) => sid === p.sessionId,
+            deliverAnswer: async (sid, text) => { st.got.push({ source: p.id, sid, text }); return { outcome: 'submitted' }; },
+            messaging: { generic: true, channels: [] }, madeRequest: async () => true });
+          st.regs.push(r.registration);
+          changed.fire();
+        }
+        return { features: ap.features };`, { stand, folder: profile.folder });
+      let a = '', b = '';
+      try {
+        const from = `${H.SOURCE}:${tab0.id}`;
+        const toStand = [];
+        for (const p of stand) toStand.push(await H.send(page, h, from, `${p.id}:${p.sessionId}`, `For ${p.title}: the cache size is fine now.`));
+        const given = await call('return (globalThis.__cceTestPeers || { got: [] }).got;');
+        const heard = stand.map((p) => (given || []).filter((g) => g.source === p.id).map((g) => line.messageFrom(g.text)).pop() || null);
+        check(!!reg && (reg.features || []).includes('messages') && toStand.every((r) => r.via === 'generic' && r.outcome === 'submitted')
+          && heard.every((m, i) => m && m.key === from && m.body === `For ${stand[i].title}: the cache size is fine now.`),
+          'from this conversation to a Codex and an OpenCode conversation, which take part through Agent Plus\'s channel alone, the model lists them, sends with '
+            + 'message.py send, and is told each has it; each gets the text under the first line naming this conversation',
+          { reg, toStand, heard, given });
+        b = await H.open(page, h, 'Peer harness receiver: wait for a message.');
+        a = await H.open(page, h, 'Peer harness sender: pass a message on.');
+        await until(() => model.turns() > 0, 5000, 300);
+        const sent = await H.send(page, h, a, b, 'The cache size is fine now.');
+        const got = await until(async () => { const r = await H.lastReceived(page, h, b); return r && r.text.includes('The cache size is fine now.') ? r : null; }, 60000, 1000);
+        const left = await H.draft(page, h, b);
+        check(!!sent && sent.via === H.CHANNEL && sent.outcome === 'submitted' && !!got && got.kind === 'peer' && /^Message from /.test(got.label) && left === '',
+          'the harness opens two conversations, has the sender list them and send to the other with SendMessage at the address its line gives, and finds the '
+            + 'message drawn in the receiver as one from another conversation, its input empty', { sent, got, left, a, b });
+        await shot('peer-harness');
+      } finally {
+        await call('for (const r of (globalThis.__cceTestPeers || { regs: [] }).regs) { try { r.dispose(); } catch (_) {} } return true;').catch(() => {});
+        for (const k of [a, b]) {
+          if (!k) continue;
+          await call(`const t = vscode.window.tabGroups.all.flatMap((g) => g.tabs).find((x) => x.input && x.input.viewType === ${JSON.stringify(PANEL_VIEW)} && x.label.startsWith(arg));
+            if (t) await vscode.window.tabGroups.close(t); return true;`, h.titles.get(k.slice(H.SOURCE.length + 1)).slice(0, 12)).catch(() => {});
+        }
+        await exec('claude-vscode.editor.open', tab0.id).catch(() => {});
+        conv = await conversation(tab0, 30000) || conv;
+      }
+    });
+
     /* While a turn runs, the message waits in the panel's queue, as a message the user types during a turn does, and
        reaches the model once that turn is over. Whatever the user has started typing stays in the input. */
     await step('a message handed over while a turn runs', async () => {

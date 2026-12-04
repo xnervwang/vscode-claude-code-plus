@@ -171,11 +171,13 @@ const isPanelTab = (tab) => !!tab && tab.input instanceof vscode.TabInputWebview
  *   canDeliver(sessionId)           whether a panel in this window shows it, in a tab or the sidebar
  *   waitingFor(sessionId)           optional: the request or dialog this window's panel last reported showing,
  *                                   { tool } or { dialog }, or null
- *   hand(sessionId, text, key, confirm, times)  gives the answer to the panel, with the page's { goWaitMs, sendMs };
+ *   hand(sessionId, text, key, confirm, times, extra)  gives the answer to the panel, with the page's { goWaitMs,
+ *                                   sendMs } and, for a message from another conversation, extra { message: true };
  *                                   its result comes back through answered().
  *                                   With `confirm` the panel says when it is ready and waits for go(key) to type it
  *   confirms(sessionId)             optional: whether the panel showing it waits for a go (src/page/91-answer.js)
- *   go(key)                         optional: tells the panel holding that answer to type it; false if none got it
+ *   go(key, draft)                  optional: tells the panel holding that answer to type it, and with `draft` to leave it
+ *                                   in the input unsent; false if none got it
  *   typedFor(text)                  optional: whether this extension typed that text into a panel for someone else in
  *                                   the last day (typedForOthers in src/relay.js)
  *   typed(text)                     optional: told of each text before it is handed to a panel, since that text was
@@ -203,6 +205,8 @@ const isPanelTab = (tab) => !!tab && tab.input instanceof vscode.TabInputWebview
  *                                   canDeliver claim no conversation, and another window opens it instead
  *   prefillTimes                    optional, for tests: { all, ready, go, check, retry, ask } in place of the PREFILL_ waits
  *   isBackground(id, cwd)           optional, for tests
+ *   messages                        optional, with go(): src/conversation-messages.js create(), for Agent Plus's messages
+ *                                   between conversations; without it, 'messages' is not among the features
  *   sessionList                     optional: the members for Agent Plus's session list (src/claude-session-list.js),
  *                                   which this source then has, with their features
  */
@@ -315,18 +319,33 @@ function createClaudeSource(deps) {
     }
     return r;
   };
+  /* A message from another conversation on Agent Plus's channel (src/conversation-messages.js): refused here when the
+     conversation's settings refuse such messages, and otherwise handed to a panel that says it is ready, which then
+     sends it or leaves it in the input box as onReady decides from the mode it reports. */
+  const ruleFor = (sessionId, text) => {
+    if (!messages) return null;
+    let is = false;
+    try { is = messages.isMessage(text) === true; } catch (_) { is = false; }
+    if (!is) return null;
+    try { return messages.inbound(sessionId) || { action: 'hold', why: '' }; } catch (_) { return { action: 'hold', why: '' }; }
+  };
   const deliver = (sessionId, text, opts) => {
     const t = opts && opts.patient === true ? PATIENT_TIMES
       : { ready: ANSWER_READY_MS, goWait: ANSWER_GO_WAIT_MS, send: ANSWER_SEND_MS, go: ANSWER_GO_MS };
     const key = 'cc-' + Date.now().toString(36) + '-' + (++keys);
     const since = Date.now();
+    const rule = ruleFor(sessionId, text);
+    if (rule && rule.action === 'refuse') return Promise.resolve({ outcome: 'notReceived', reason: rule.why });
     let handed = false;
-    try { if (typeof deps.typed === 'function') deps.typed(text); } catch (_) { /* a supervisor's list check then lets it through */ }
     const confirm = yes('confirms', sessionId);
-    try { handed = deps.hand(sessionId, text, key, confirm, { goWaitMs: t.goWait, sendMs: t.send }) === true; } catch (_) { handed = false; }
+    if (rule && !confirm) {
+      return Promise.resolve({ outcome: 'notReceived', reason: 'the panel showing it runs an earlier page script, which cannot keep the message for its user; reloading that window updates it' });
+    }
+    try { if (typeof deps.typed === 'function') deps.typed(text); } catch (_) { /* a supervisor's list check then lets it through */ }
+    try { handed = deps.hand(sessionId, text, key, confirm, { goWaitMs: t.goWait, sendMs: t.send }, rule ? { message: true } : undefined) === true; } catch (_) { handed = false; }
     if (!handed) return Promise.resolve({ outcome: 'notReceived', reason: 'no Claude Code panel in this window shows the conversation' });
     return new Promise((resolve) => {
-      let went = false, timer = 0;
+      let went = false, timer = 0, held = '';
       const expire = () => {
         pending.delete(key);
         if (confirm && !went) {
@@ -342,12 +361,24 @@ function createClaudeSource(deps) {
         if (confirm && !went && !sent && reason === 'ready') {
           went = true;
           clearTimeout(timer);
-          if (!yes('go', key)) { resolve({ outcome: 'notReceived', reason: 'the panel holding the text could not be reached, so it did not type it' }); return; }
+          let draft = false;
+          if (rule) {
+            let next = null;
+            try { next = messages.onReady(rule, detail); } catch (_) { next = null; }
+            if (!next || next.go === 'none') { resolve({ outcome: 'notReceived', reason: (next && next.why) || 'the panel could not be told to keep the message for its user' }); return; }
+            draft = next.go === 'draft';
+            held = draft ? next.why || 'the message waits in the conversation\'s input box for its user' : '';
+          }
+          if (!yes('go', key, draft)) { resolve({ outcome: 'notReceived', reason: 'the panel holding the text could not be reached, so it did not type it' }); return; }
           pending.set(key, result);
           timer = setTimeout(expire, t.go);
           return;
         }
         clearTimeout(timer);
+        if (held) {
+          if (!sent && reason === 'drafted') { resolve({ outcome: 'drafted', reason: held }); return; }
+          if (sent) { resolve({ outcome: 'uncertain', reason: 'the panel was told to keep the message in its input box, but it reported it sent' }); return; }
+        }
         if (!sent && detail && reason !== 'draft') log(`answer to ${sessionId}: ${reason || 'not sent'} (${detail.slice(0, 300)})`);
         const r = sent ? outcomeOf(true, reason) : refused(reason, detail);
         if (!sent && reason === 'late') r.unanswered = true;
@@ -361,6 +392,7 @@ function createClaudeSource(deps) {
   const deliverOnce = oncePerDelivery(deliver);
 
   const prefills = typeof deps.prefillTo === 'function' && typeof deps.go === 'function';
+  const messages = deps.messages && typeof deps.messages === 'object' && typeof deps.go === 'function' ? deps.messages : null;
   const times = () => Object.assign({ all: PREFILL_MS, ready: PREFILL_READY_MS, go: PREFILL_GO_MS, check: PREFILL_CHECK_MS,
     retry: PREFILL_RETRY_MS, ask: PREFILL_ASK_MS }, deps.prefillTimes || {});
   const notReceived = (reason) => ({ outcome: 'notReceived', reason });
@@ -472,11 +504,13 @@ function createClaudeSource(deps) {
     /* 'brief': Agent Plus shows the conversation's brief when its row is clicked. 'shows': it asks shows(). 'stewards'
        and 'stewardList': it asks stewardOf() and stewardsOf(), for any agent's conversation. 'prefill': its Work plan
        view's rows get a pen that calls prefill(). 'temporary': the session list's create and delete take temporary,
-       and the tab of a temporary conversation is marked (src/temporary.js). */
+       and the tab of a temporary conversation is marked (src/temporary.js). 'messages': it reads messaging and madeRequest,
+       and hands this source messages from other conversations (src/conversation-messages.js). */
     get features() {
       const on = enabled();
       return ['shows'].concat(on && briefOn() ? ['brief'] : [], on && typeof deps.stewardsOf === 'function' ? ['stewards', 'stewardList'] : [],
-        prefills ? ['prefill'] : [], list ? LIST_FEATURES : [], list && typeof deps.temporary === 'function' && deps.temporary() ? ['temporary'] : []);
+        prefills ? ['prefill'] : [], list ? LIST_FEATURES : [], list && typeof deps.temporary === 'function' && deps.temporary() ? ['temporary'] : [],
+        messages ? ['messages'] : []);
     },
     id: ID,
     label: 'Claude Code',
@@ -637,6 +671,17 @@ function createClaudeSource(deps) {
     planNotice: () => notice,
     timeZone: () => { try { return deps.timeZone ? deps.timeZone() || '' : ''; } catch (_) { return ''; } },
   };
+  if (messages) {
+    /* The plugin's messages skill gives the model message.py, so it sends on Agent Plus's channel too; between two
+       Claude Code conversations SendMessage goes first. */
+    source.messaging = {
+      generic: true,
+      channels: messages.channels,
+      addressOf: (channelId, sessionId) => messages.addressOf(channelId, sessionId),
+      instructionFor: (channelId, address) => messages.instructionFor(channelId, address),
+    };
+    source.madeRequest = (sessionId, kind, text, details) => messages.madeRequest(sessionId, kind, text, details);
+  }
   if (list) {
     Object.assign(source, {
       listSessions: (a) => list.listSessions(a),

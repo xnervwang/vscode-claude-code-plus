@@ -6,6 +6,8 @@
   "a conversation in a tab": 21,
   "Agent Plus's session list": 7,
   "a message typed for someone else": 14,
+  "a message from another conversation through Agent Plus": 60,
+  "messages between two conversations of the peer harness": 90,
   "a message handed over while a turn runs": 30,
   "a message typed when the panel cannot hand it over": 25,
   "a supervisor message drawn with its badge": 40,

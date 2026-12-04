@@ -127,7 +127,7 @@
         applyOwner(b, 'main');
         var row = live ? null : PROMPT_OF.get(b);
         if (!row) {
-          var sup = !!supHeadOf(b), line = sup ? supRowText(b, b === lastBubble) : textOf(b, b === lastBubble);
+          var head = supHeadOf(b), sup = !!supBadgeOf(b), line = head ? supRowText(b, b === lastBubble) : textOf(b, b === lastBubble);
           // An attachment or image has no text line and gets no row; a message that is only an attachment still gets
           // its mark from the block below. `null` until built, since an empty mark is valid and must not be rebuilt
           // every sweep. The message is kept for grouping the blocks; syncMap adds the time shown in the contents list.
@@ -142,7 +142,8 @@
           }
           row.mark = mark;
         }
-        // A supervisor's message has its time in front of the badge, on the badge's own row (97-supervisor-rows.js).
+        // A supervisor's message has its time in front of the badge, on the badge's own row (97-supervisor-rows.js), and a
+        // message from another conversation in front of its label.
         var badge = supHeadOf(b);
         set(badge || b, row.mark, !!badge);
         if (m.uuid && row.mark && !markOf[m.uuid]) markOf[m.uuid] = row.mark;

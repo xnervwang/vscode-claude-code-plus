@@ -18,7 +18,8 @@ const vscode = require('vscode');
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
 
 function activate(context) {
-  const dir = process.env.CLAUDE_CODE_PLUS_UI_CONTROL;
+  /* test/vscode/peer-harness.js, loaded by another repository's runner, names the folder in a user setting. */
+  const dir = process.env.CLAUDE_CODE_PLUS_UI_CONTROL || vscode.workspace.getConfiguration().get('claudeCodePlusTestHelper.control');
   if (!dir) return;
   const write = (name, value) => {
     const tmp = path.join(dir, `.${name}.${process.pid}.tmp`);

@@ -6075,10 +6075,12 @@ if (section('one copy of what the hooks share')) {
     ['walks children with a guard of its own', /def any_(doing|in)\(/],
     ['parses a time of its own', /strptime\(/],
   ];
+  /* Two copies of Agent Plus's files (shared.json) that this repository takes as they are; the change belongs there. */
+  const AGENT_PLUS_OWN = ['messaging.py spells a side file suffix', 'steward-send-guard.py parses a time of its own'];
   const found = [];
   for (const f of scripts) {
     const src = fs.readFileSync(path.join(hooks, f), 'utf8');
-    for (const [what, re] of copies) if (re.test(src)) found.push(`${f} ${what}`);
+    for (const [what, re] of copies) if (re.test(src) && !AGENT_PLUS_OWN.includes(`${f} ${what}`)) found.push(`${f} ${what}`);
   }
   if (!found.length) ok(`none of the ${scripts.length} other scripts keeps its own copy of what plan_path.py shares`);
   else bad(`copies outside plan_path.py: ${found.join('; ')}`);
@@ -18490,10 +18492,10 @@ if (section('the token mode')) {
       ok('in Custom each feature follows its own setting, and no mode writes those settings');
     } else bad(`custom ${JSON.stringify(h.custom)}, all ${JSON.stringify(h.allAgain)}, custom again ${JSON.stringify(h.customAgain)}, writes ${JSON.stringify(r.updates)}`);
     const f = r.features || {}, d = r.redraws || {};
-    const LIST = ',"sessions","sessionImport","accountInfo","sessionSeen","sessionClose","sessionsNotice","temporary"]';
+    const LIST = ',"sessions","sessionImport","accountInfo","sessionSeen","sessionClose","sessionsNotice","temporary","messages"]';
     if (f.interface === '["shows","prefill"' + LIST && f.essential === '["shows","stewards","stewardList","prefill"' + LIST
         && f.all === '["shows","brief","stewards","stewardList","prefill"' + LIST && d.interface > 0 && d.essential > 0 && d.all > 0) {
-      ok('the brief is offered to Agent Plus only in a mode that runs it, and supervisors only in one that runs the work plan, prefill, the session list and its temporary conversations in every mode, and every change of mode redraws its list');
+      ok('the brief is offered to Agent Plus only in a mode that runs it, and supervisors only in one that runs the work plan, prefill, the session list, its temporary conversations and messages between conversations in every mode, and every change of mode redraws its list');
     } else bad(`features ${JSON.stringify(f)}, redraws ${JSON.stringify(d)}`);
     const told = r.told || [];
     if (told.length === 1 && /^Claude Code Plus: the token mode is Essential features, so claudeCodePlus\.conversationBrief has no effect/.test(told[0][0])
@@ -19851,7 +19853,7 @@ let supervisorSends = Promise.resolve();
   const sweepSrc = read('99-sweep.js');
   if (/marksFollowSwitches\(\);\s*try \{ supSweep\(bubbles\); \} catch \(e\) \{\}\s*if \(!isOn\(\)\) \{ sweep\(\); return; \}/.test(sweepSrc)
       && sweepSrc.includes('var badge = supHeadOf(b);\n        set(badge || b, row.mark, !!badge);')
-      && sweepSrc.includes('var sup = !!supHeadOf(b), line = sup ? supRowText(b, b === lastBubble) : textOf(b, b === lastBubble);')
+      && sweepSrc.includes('var head = supHeadOf(b), sup = !!supBadgeOf(b), line = head ? supRowText(b, b === lastBubble) : textOf(b, b === lastBubble);')
       && read('45-toc.js').includes("if (sup && typeof supIconEl === 'function') {")) {
     ok('each sweep shades the supervisor\'s sentences and redraws badges in a new language with the marks off too; the time goes on the badge\'s row, and the list of your messages shows the text that follows the supervisor\'s line, behind the drawn compass');
   } else bad('99-sweep.js does not reach the supervisor rows as expected');
@@ -19977,7 +19979,7 @@ if (section('a message from another conversation drawn as a message of its own')
       css.includes('body.vscode-light [data-cce-peer="supervisor"],body.vscode-high-contrast-light [data-cce-peer="supervisor"]{--cce-peer-bar:#7c3aed;}'),
       css.includes('[data-cce-peer-color="blue"]{--cce-peer-bar:var(--vscode-charts-blue, var(--vscode-descriptionForeground));}'),
       css.includes('[data-cce-peer-color="cyan"]{--cce-peer-bar:var(--vscode-terminal-ansiCyan, var(--vscode-descriptionForeground));}'),
-      /charts-(?:green|red|orange|blue)|#(?:89d185|f14c4c|d18616|3794ff)/i.test(css.replace(/\[data-cce-peer-color="[a-z]+"\]\{[^}]*\}/g, ''))],
+      /charts-(?:green|red|orange|blue)|#(?:89d185|f14c4c|d18616|3794ff)/i.test(css.replace(/[^{}]*\[data-cce-peer-color="[a-z]+"\]\)?\{[^}]*\}/g, ''))],
     [true, true, true, true, true, true, true, false],
     'the row has a 3 pixel bar on a grey fill, lighter on a light theme and none in high contrast; the bar is the supervisor\'s purple, darker on a light theme, '
       + 'or the sender\'s title colour as Agent Plus\'s session list draws it, or grey; no green, red, orange or blue of the page\'s own');
@@ -20049,6 +20051,312 @@ if (section('a message from another conversation drawn as a message of its own')
     same(back && [back.en.peerSup, back['zh-cn'].peer, back['zh-tw'].peerSup], ['Message from supervisor {0} · not from you', '来自 {0} 的消息', '主管 {0} 發來的消息 · 不是你的話'],
       'the live stylesheet carries the label\'s words in English and both scripts of Chinese, from src/l10n');
   } catch (e) { bad(`the checks of a message from another conversation threw: ${(e && e.stack) || e}`); }
+}
+
+/* ── messages between conversations through Agent Plus ──
+   Agent Plus's docs/protocol.md, "Messages between conversations": src/conversation-messages.js gives the source its
+   SendMessage address, the sentence for it and the check that a conversation ran message.py send itself, and decides
+   whether a message another conversation sent goes in as input or waits in the input box. src/activity.js and
+   src/relay.js leave such a message out of the user's own words, and src/page/98-peer-messages.js draws it. */
+if (section('messages between conversations through Agent Plus')) {
+  const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
+  const cm = require('../src/conversation-messages');
+  const line = require('../src/message-line');
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-messages-')));
+  try {
+    const A = '0f0f0f0f-1111-4222-8333-444444444444', B = '1e1e1e1e-1111-4222-8333-444444444444', C2 = '2d2d2d2d-1111-4222-8333-444444444444';
+    const rec = (sessionId, name, sock = `/run/cc-socks/${sessionId.slice(0, 4)}.sock`) => ({ pid: 1, sessionId, name, messagingSocketPath: sock });
+
+    /* Where SendMessage reaches a conversation. */
+    const recs = [rec(A, 'Release notes'), rec(B, 'nightly export'), rec(C2, 'Nightly  Export'), rec(C2.toUpperCase(), 'Nightly Export')];
+    same([cm.addressOf(recs, A), cm.addressOf(recs, A.toUpperCase()), cm.addressOf(recs, B), cm.addressOf(recs, C2), cm.addressOf(recs, '9c9c9c9c-1111-4222-8333-444444444444'),
+      cm.addressOf([rec(A, '')], A), cm.addressOf([rec(A, 'x', '')], A), cm.create({ records: () => recs }).addressOf('agent-plus', A)],
+    ['Release notes', 'Release notes', 'uds:/run/cc-socks/1e1e.sock', 'uds:/run/cc-socks/2d2d.sock', '', 'uds:/run/cc-socks/0f0f.sock', '', ''],
+    'a conversation is reached by its name while no other running one shares it, ignoring case and spaces, else by uds: and its socket, '
+      + 'and not at all when it is not running, has no socket or the channel is another');
+    const said = cm.instructionFor(cm.CHANNEL, 'Release notes');
+    same([/^Use SendMessage with to set to "Release notes"; /.test(said), /if only one conversation bypasses permission prompts, Claude Code holds the message/.test(said),
+      /approves it, so the message is not lost\.$/.test(said), said.length <= 1000, said.split(/\.\s/).length, cm.instructionFor('agent-plus', 'x'), cm.instructionFor(cm.CHANNEL, '')],
+    [true, true, true, true, 1, '', ''],
+    'the sentence for a Claude Code sender names SendMessage and the address, and says that a message between one conversation that bypasses '
+      + 'permission prompts and one that does not waits for approval and is not lost; it is one sentence, and none is given for another channel');
+
+    /* Whether the sender itself ran message.py send. */
+    const AT = Date.parse('2026-12-04T08:00:00.000Z');
+    const call = (cmd, ms) => JSON.stringify({ type: 'assistant', timestamp: new Date(AT + ms).toISOString(),
+      message: { role: 'assistant', content: [{ type: 'text', text: 'Sending.' }, { type: 'tool_use', id: 'toolu_1', name: 'Bash', input: { command: cmd } }] } });
+    const heredoc = (to, body) => `python3 /p/hooks/message.py send --to ${to} <<'EOF'\n${body}\nEOF`;
+    const transcript = path.join(dir, 'sender.jsonl');
+    fs.writeFileSync(transcript, [JSON.stringify({ type: 'user', timestamp: new Date(AT - 9000).toISOString(), message: { role: 'user', content: 'tell codex' } }),
+      call(heredoc('codex:0199a1b2-c3d4', 'The build is green.\nRelease when ready.'), -2000),
+      call(heredoc("'opencode-plus:ses_Ab12'", 'Quoted key.'), -1000),
+      call(heredoc('codex:old', 'Too early.'), -6 * 60e3), call(heredoc('codex:late', 'Too late.'), 8000)].join('\n') + '\n');
+    const made = cm.madeRequest({ transcriptOf: (id) => (id === A ? transcript : ''), tail: require('../src/sent-check').tail, wait: 0 });
+    const ask = (to, text, at = AT, kind = 'send', id = A) => made(id, kind, text, { to, at, via: 'command' });
+    Promise.all([ask('codex:0199a1b2-c3d4', 'The build is green.\nRelease when ready.'), ask('opencode-plus:ses_Ab12', 'Quoted key.'),
+      ask('codex:0199a1b2-c3d', 'The build is green.\nRelease when ready.'), ask('codex:other', 'The build is green.\nRelease when ready.'),
+      ask('codex:0199a1b2-c3d4', 'The build is red.'), ask('codex:old', 'Too early.'), ask('codex:late', 'Too late.'),
+      ask('codex:0199a1b2-c3d4', 'The build is green.\nRelease when ready.', AT, 'list'), ask('codex:0199a1b2-c3d4', 'The build is green.\nRelease when ready.', AT, 'send', B)])
+      .then((got) => same(got, [true, true, false, false, false, false, false, false, false],
+        'madeRequest finds the sender\'s own message.py send with that key and that text, the key bare or quoted, written shortly before the request; '
+          + 'not for another key or a key it only begins, other text, a call more than five minutes before or seconds after, another kind, or no transcript'))
+      .catch((e) => bad(`madeRequest threw: ${(e && e.stack) || e}`));
+    same([cm.MADE_TAIL_BYTES <= (1 << 20), cm.CALL_BEFORE_MS, cm.CALL_AFTER_MS], [true, 300000, 5000],
+      'it reads at most the last megabyte of the transcript, and a call from five minutes before the request to five seconds after it');
+
+    /* What a message does in the receiving conversation, by its settings and permission mode. */
+    const layers = (...l) => l.map(([layer, value, noBypass]) => ({ layer, value, noBypass: !!noBypass }));
+    const ready = (mode) => JSON.stringify({ messages: 1, mode });
+    const goes = (l, mode, allow) => { const rule = cm.inboundRule(l, allow); return rule.action === 'refuse' ? 'refuse' : cm.onReady(rule, ready(mode)).go; };
+    same([goes([], 'bypassPermissions', false), goes([], 'plan', true), goes([], 'plan', false), goes([], 'plan', undefined), goes([], 'default', false),
+      goes([], 'acceptEdits', false), goes([], 'auto', false), goes([], 'dontAsk', false), goes([], 'weird', false), goes([], '', false),
+      goes([], 'plan', true) === goes(layers(['managed', undefined, true]), 'plan', true)],
+    ['draft', 'draft', 'send', 'draft', 'send', 'send', 'send', 'send', 'draft', 'draft', false],
+    'with no setting: bypassPermissions, and plan where the conversation may switch to it, leave the message in the input box; default, acceptEdits, '
+      + 'auto, dontAsk and plan without bypass send it; a mode it cannot place, or plan with bypass unknown, leaves it there; '
+      + 'permissions.disableBypassPermissionsMode makes plan send');
+    same([goes(layers(['user', 'hold']), 'default'), goes(layers(['project', 'refuse']), 'default'), goes(layers(['user', 'sometimes']), 'default'),
+      goes(layers(['managed', 'sometimes']), 'default'), goes(layers(['user', 'accept']), 'bypassPermissions'), goes(layers(['project', 'accept']), 'bypassPermissions'),
+      goes(layers(['managed', 'accept']), 'bypassPermissions'), goes(layers(['user', 'accept'], ['project', 'hold']), 'default'),
+      goes(layers(['managed', 'hold'], ['user', 'refuse']), 'default'), goes(layers(['user', 42]), 'default')],
+    ['draft', 'refuse', 'draft', 'refuse', 'send', 'draft', 'send', 'draft', 'refuse', 'draft'],
+    'crossSessionInbound: hold in any settings leaves the message in the input box and refuse in any refuses it; a value it does not know holds it, '
+      + 'or in the managed settings refuses it; accept from the user or managed settings sends it whatever the mode, but a project\'s accept does not, '
+      + 'and a hold or refusal elsewhere wins over accept');
+    const rule = cm.inboundRule(layers(['project', 'refuse']), false);
+    same([/refuses messages from other conversations: the project's settings have crossSessionInbound set to "refuse"/.test(rule.why),
+      /crossSessionInbound set to "hold", so the message waits in the conversation's input box/.test(cm.onReady(cm.inboundRule(layers(['user', 'hold'])), ready('default')).why),
+      /bypasses permission prompts/.test(cm.onReady(cm.inboundRule([]), ready('bypassPermissions')).why),
+      /could not tell the conversation's permission mode \("weird"\)/.test(cm.onReady(cm.inboundRule([]), ready('weird')).why),
+      cm.onReady(cm.inboundRule([]), '').go, cm.onReady(cm.inboundRule([]), JSON.stringify({ mode: 'default' })).go],
+    [true, true, true, true, 'none', 'none'],
+    'each says why; a page that does not report its mode with the message, an earlier one, is not asked to send it or keep it');
+    const proj = path.join(dir, 'proj');
+    fs.mkdirSync(path.join(proj, '.claude'), { recursive: true });
+    fs.writeFileSync(path.join(proj, '.claude', 'settings.json'), JSON.stringify({ crossSessionInbound: 'hold', permissions: { disableBypassPermissionsMode: 'disable' } }));
+    fs.writeFileSync(path.join(proj, '.claude', 'settings.local.json'), '{ not json');
+    fs.mkdirSync(path.join(dir, 'claude'));
+    fs.writeFileSync(path.join(dir, 'claude', 'settings.json'), JSON.stringify({ crossSessionInbound: 'accept' }));
+    const files = cm.settingsFiles({ claudeDir: path.join(dir, 'claude'), managedDir: path.join(dir, 'managed'), cwd: proj });
+    same([files.map((f) => [f.layer, path.relative(dir, f.file)]), cm.readLayers(files)],
+      [[['managed', path.join('managed', 'managed-settings.json')], ['project', path.join('proj', '.claude', 'settings.local.json')], ['project', path.join('proj', '.claude', 'settings.json')],
+        ['user', path.join('claude', 'settings.json')]],
+      [{ layer: 'project', value: 'hold', noBypass: true }, { layer: 'user', value: 'accept', noBypass: false }]],
+      'it reads the managed settings, the project\'s two files and the user\'s settings; a missing file or one that is not JSON sets nothing');
+
+    /* The user's own words leave out a message from another conversation. */
+    const activity = require('../src/activity'), relay = require('../src/relay');
+    const first = line.firstLine({ title: 'Nightly export', sourceId: 'codex', sessionId: '0199a1b2-c3d4' });
+    same([activity.notTypedText(first + '\nRebase please.'), activity.notTypedText('<ide_opened_file>a.js</ide_opened_file>' + first + '\nRebase.'),
+      activity.notTypedText(first), activity.notTypedText('Message from Nightly export: rebase please.'), activity.notTypedText(first.slice(0, -1) + '\nRebase.'),
+      activity.notTypedText('Rebase.\n' + first)],
+    [true, true, true, false, false, false],
+    'a message whose whole first line is Agent Plus\'s is not the user\'s, also after the editor\'s blocks; one that only begins "Message from", '
+      + 'has half the line, or has it below its first line is');
+    const T0 = Date.parse('2026-12-04T07:00:00.000Z');
+    const iso = (ms) => new Date(T0 + ms).toISOString();
+    const user = (text, ms) => JSON.stringify({ type: 'user', timestamp: iso(ms), origin: { kind: 'human' }, message: { role: 'user', content: text } });
+    const reply = (ms) => JSON.stringify({ type: 'assistant', timestamp: iso(ms), message: { role: 'assistant', content: [{ type: 'text', text: 'Done.' }], stop_reason: 'end_turn' } });
+    const renameCall = (ms) => JSON.stringify({ type: 'assistant', timestamp: iso(ms), message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_rn', name: 'Bash', input: { command: 'retitle.py --asked x' } }] } });
+    const conv = path.join(dir, 'receiver.jsonl'), mine = path.join(dir, 'typed.jsonl');
+    fs.writeFileSync(conv, [user('Fix the parser.', 0), reply(1000), user(first + '\nRebase on main, then rename this conversation.', 60000), renameCall(61000), reply(62000)].join('\n') + '\n');
+    fs.writeFileSync(mine, [user('Fix the parser.', 0), reply(1000), user('Message from Nightly export: rebase on main.', 60000), renameCall(61000), reply(62000)].join('\n') + '\n');
+    const plans = path.join(dir, 'plans');
+    fs.mkdirSync(plans);
+    const now = T0 + 63000;
+    same([relay.lastUserAt(conv), activity.lastUserReader().at(conv), relay.lastTurnByUser(conv), relay.typedTurn(conv, plans, now),
+      relay.saidBefore(conv, 'toolu_rn', 0, plans, now).text, relay.turnsSince(conv, 0, plans, now).map((t) => t.by)],
+    [T0, T0, false, null, 'Fix the parser.', ['user', '']],
+    'a turn a message from another conversation started: lastUserAt stays at the user\'s message before it, lastTurnByUser is false, it is no typed turn, '
+      + 'a rename it asks for finds the user\'s earlier words, not the message\'s, and its turn is no one\'s');
+    same([relay.lastUserAt(mine), relay.lastTurnByUser(mine), relay.typedTurn(mine, plans, now) && relay.typedTurn(mine, plans, now).text],
+      [T0 + 60000, true, 'Message from Nightly export: rebase on main.'], 'a message the user typed that only begins "Message from" is still the user\'s');
+
+    /* The plugin: the files copied for messages, the hook registered, and the Python that imports them. */
+    const plugin = path.join(__dirname, '..', 'claude-plugin', 'agent-work-plan');
+    const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'shared.json'), 'utf8'));
+    const listed = (p) => manifest.files.some((f) => f.path === p);
+    same([['src/message-line.js', 'claude-plugin/agent-work-plan/hooks/messaging.py', 'claude-plugin/agent-work-plan/hooks/message.py',
+      'claude-plugin/agent-work-plan/hooks/tell-message-from.py', 'claude-plugin/agent-work-plan/skills/messages/SKILL.md'].every(listed),
+    manifest.files.find((f) => f.path.endsWith('skills/messages/SKILL.md')).fill, manifest.core === fs.readFileSync(path.join(__dirname, 'vscode', 'agent-plus-commit'), 'utf8').trim()],
+    [true, 'shared/plugin/claude/messages-skill.txt', true],
+    'shared.json lists the first line, messaging.py, message.py, tell-message-from.py and the messages skill made with Claude Code\'s fill, '
+      + 'and the window tests pin the Agent Plus commit they were copied from');
+    const hooks = JSON.parse(fs.readFileSync(path.join(plugin, 'hooks', 'hooks.json'), 'utf8')).hooks;
+    same((hooks.UserPromptSubmit || []).some((g) => (g.hooks || []).some((h) => /\/hooks\/tell-message-from\.py" "\$\{CLAUDE_PLUGIN_DATA\}"$/.test(h.command))), true,
+      'hooks.json runs tell-message-from.py on every message, handed the data directory');
+    const py = (args, input) => cp.spawnSync('python3', args, { encoding: 'utf8', input, env: Object.assign({}, process.env, { HOME: dir, AGENT_WORK_PLAN_HOME: path.join(dir, 'ap') }) });
+    const self = py([path.join(plugin, 'hooks', 'tell-message-from.py'), '--selftest']);
+    const note1 = py([path.join(plugin, 'hooks', 'tell-message-from.py'), dir], JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt: first + '\nRebase.' }));
+    const imports = py(['-c', 'import sys; sys.path.insert(0, sys.argv[1]); sys.dont_write_bytecode = True; import messaging, runpy; '
+      + 'runpy.run_path(sys.argv[1] + "/steward-send-guard.py", run_name="not_main"); runpy.run_path(sys.argv[1] + "/steward-peek.py", run_name="not_main"); print("ok")', path.join(plugin, 'hooks')]);
+    const usage = py([path.join(plugin, 'hooks', 'message.py')]);
+    same([self.status, /all checks pass/.test(self.stdout), /"Nightly export" \(codex:0199a1b2-c3d4\)/.test((() => { try { return JSON.parse(note1.stdout).hookSpecificOutput.additionalContext; } catch (_) { return ''; } })()), imports.stdout.trim(), usage.status, /^usage: message\.py list/.test(usage.stdout)],
+      [0, true, true, 'ok', 2, true],
+      'tell-message-from.py passes its own checks and names the sender of a message in the prompt; steward-send-guard.py and steward-peek.py load with '
+        + 'messaging.py beside them; message.py prints its usage');
+
+    /* Between two Claude Code conversations the sender uses SendMessage with the address addressOf gives; the plugin's
+       SendMessage check counts it in the same record of messages in a row as Agent Plus's channel, and refuses it at the limit. */
+    const cfg = path.join(dir, 'cfg'), apHome = path.join(dir, 'ap');
+    fs.mkdirSync(path.join(cfg, 'sessions'), { recursive: true });
+    const live = [{ pid: process.pid, sessionId: A, name: 'Sender', messagingSocketPath: path.join(dir, 's1.sock') },
+      { pid: process.ppid, sessionId: B, name: 'Release notes', messagingSocketPath: path.join(dir, 's2.sock') }];
+    for (const r of live) fs.writeFileSync(path.join(cfg, 'sessions', `${r.pid}.json`), JSON.stringify(r));
+    const guard = (to) => cp.spawnSync('python3', [path.join(plugin, 'hooks', 'steward-send-guard.py'), path.join(dir, 'plugin-data')], { encoding: 'utf8',
+      input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'SendMessage', session_id: A, tool_input: { to, message: 'The notes are drafted.' } }),
+      env: Object.assign({}, process.env, { HOME: dir, CLAUDE_CONFIG_DIR: cfg, AGENT_WORK_PLAN_HOME: apHome }) });
+    const pairs = () => { try { return JSON.parse(fs.readFileSync(path.join(apHome, 'messages', 'pairs.json'), 'utf8')); } catch (_) { return null; } };
+    const byName = cm.addressOf(live, B);
+    const once = guard(byName), counted = pairs();
+    if (counted) fs.writeFileSync(path.join(apHome, 'messages', 'pairs.json'), JSON.stringify(Object.assign({}, counted, { max: 1 })));
+    const second = guard(byName);
+    const twin = cm.addressOf(live.concat([{ pid: process.pid, sessionId: C2, name: 'release  notes', messagingSocketPath: '/x.sock' }]), B);
+    let denied = '';
+    try { denied = JSON.parse(second.stdout).hookSpecificOutput.permissionDecisionReason; } catch (_) { denied = ''; }
+    same([byName, once.status, once.stdout.trim(), counted && counted.pairs.map((x) => [[x.a, x.b].sort(), x.n]), /in a row/.test(denied) && /agentPlus\.messages\.maxInARow/.test(denied), twin],
+      ['Release notes', 0, '', [[[`claude-code:${A}`, `claude-code:${B}`].sort(), 1]], true, `uds:${path.join(dir, 's2.sock')}`],
+      'a SendMessage to the address the source gives is counted by the plugin\'s check under both conversations\' keys, in the record Agent Plus\'s channel '
+        + 'counts in, and refused once the pair is at the limit, naming the setting; with another live session of that name the address is its socket');
+
+    /* The page draws the message with the sender's label, as a SendMessage from that conversation. */
+    const read = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', 'page', f), 'utf8');
+    const words = require('../src/supervisor-badge').words();
+    const SELF = '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e6f3', SUP = 'aca6238e-6640-4377-beec-cf1363596a9d', BLUE = '0f75bce8-e7ce-49e1-ac94-9d236edbf331';
+    const CODEX = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61';
+    const LIST = [
+      { sourceId: 'claude-code', sessionId: SELF, title: 'Add a dry-run flag', cwd: '/w', supervisors: [SUP] },
+      { sourceId: 'claude-code', sessionId: SUP, title: 'Lead \u{1F451}', cwd: '/w', color: 'green' },
+      { sourceId: 'claude-code', sessionId: BLUE, title: 'Nightly export', cwd: '/w', color: 'blue' },
+      { sourceId: 'codex', sessionId: CODEX, title: 'Codex review', cwd: '/w', color: 'red' },
+      { sourceId: 'opencode-plus', sessionId: 'ses_Ab12', title: 'OpenCode docs', cwd: '/w', color: 'cyan' },
+    ];
+    const style = { attrs: {}, textContent: '', setAttribute(k, v) { this.attrs[k] = v; } };
+    const ctx = { window: { __cceSignal: (v) => ({ value: v }), addEventListener() {} }, navigator: { language: 'en-US' }, console,
+      TITLE_MARKS: new RegExp(webview.TITLE_MARKS, 'gu'), MESSAGE_LINE: line,
+      document: { createElement: () => style, head: { appendChild() {} }, addEventListener() {} },
+      readProp: (name) => (name === '--cce-supervisor' ? ['auto', 'en', words] : []), sigValue: (n) => (n === 'sessionId' ? SELF : undefined) };
+    vm.createContext(ctx);
+    vm.runInContext(read('95-conversation-links.js') + '\n' + read('97-supervisor-rows.js') + '\n' + read('98-peer-messages.js'), ctx);
+    ctx.mentionKnown = LIST; ctx.mentionRev = 1;
+    const el = (type, props, key) => ({ type, props, key: key === undefined ? null : key });
+    class Block { constructor(content, partial, hint) { this.content = content; this.partial = partial; this.narrationHint = hint; } }
+    const block = (text) => new Block({ type: 'text', text }, false);
+    const part = (kind, p) => { const m = new RegExp(`\\[data-cce-peer-line="${kind}"\\] > \\[data-cce-peer-${p}\\]::before\\{content:("(?:[^"\\\\]|\\\\.)*");\\}`).exec(style.textContent); return m ? JSON.parse(m[1]) : null; };
+    const drawn = (text) => {
+      const b = block(text), head = ctx.window.__cceSupHead(b, el), body = ctx.window.__cceSupBody(b);
+      if (!head) return null;
+      const name = head.props.children[1].props;
+      return [head.props['data-cce-peer-line'], head.props['data-cce-peer-color'] || '', part(head.props['data-cce-peer-line'], 'pre') + name['data-cce-peer-title']
+        + part(head.props['data-cce-peer-line'], 'post'), name.href || '', body && body.content.text];
+    };
+    const from = (title, sourceId, sessionId) => line.firstLine({ title, sourceId, sessionId });
+    const href = (s, id) => `vscode://xnervwang.claude-code-plus/open?session=${id}&source=${s}`;
+    same([drawn(from('Codex review', 'codex', CODEX) + '\nPlease rebase.'), drawn(from('Docs', 'opencode-plus', 'ses_Ab12') + '\nDone.'),
+      drawn(from('Nightly export', 'claude-code', BLUE) + '\nGreen.'), drawn(from('Lead', 'claude-code', SUP) + '\nCarry on.'),
+      drawn(from('Gone away', 'codex', '0199ffff-c3d4-7e5f-8a9b-0c1d2e3f4a61') + '\nHi.'),
+      drawn('Message from Codex review: please rebase.'), drawn(from('Codex review', 'codex', CODEX).slice(0, -1) + '\nPlease rebase.'), drawn('Please rebase.')],
+    [['session', 'red', 'Message from Codex review', href('codex', CODEX), 'Please rebase.'], ['session', 'cyan', 'Message from OpenCode docs', '', 'Done.'],
+      ['session', 'blue', 'Message from Nightly export', href('claude-code', BLUE), 'Green.'], ['supervisor', '', 'Message from supervisor Lead · not from you', href('claude-code', SUP), 'Carry on.'],
+      ['session', '', 'Message from Gone away', '', 'Hi.'], null, null, null],
+    'a message through Agent Plus from Codex, OpenCode or another Claude Code conversation is drawn without its first line, under the label of a message '
+      + 'from that conversation, found by source and session id, with its title colour and a link where the list has one; from this conversation\'s '
+      + 'supervisor, the supervisor\'s label; a sender the list lacks is named by the line\'s title; a message that only begins "Message from" or has half '
+      + 'the line is the user\'s own');
+    same([ctx.window.__cceSupText(from('Codex review', 'codex', CODEX) + '\nPlease rebase.'), ctx.window.__cceSupText('Please rebase.'),
+      /\[class\*="userMessage_"\]:has\(> \[data-cce-peer-line\]\)\{border-left:3px solid var\(--cce-peer-bar, var\(--vscode-descriptionForeground\)\) !important;/.test(style.textContent),
+      style.textContent.includes('[class*="userMessage_"]:has(> [data-cce-peer-line="supervisor"]){--cce-peer-bar:#c084fc;}'),
+      style.textContent.includes('[class*="userMessage_"]:has(> [data-cce-peer-line][data-cce-peer-color="red"]){--cce-peer-bar:var(--vscode-charts-red, var(--vscode-descriptionForeground));}')],
+    ['Please rebase.', null, true, true, true],
+    'the pinned copy leaves out the line too; the message row takes the grey fill and a bar in the sender\'s colour, or the supervisor\'s purple, in place of the user\'s blue');
+    const page = webview.SCRIPT;
+    same([page.includes('var MESSAGE_LINE = (function(module){'), page.includes(fs.readFileSync(path.join(__dirname, '..', 'src', 'message-line.js'), 'utf8').replace(/\s+$/, ''))],
+      [true, true], 'the page script carries src/message-line.js as it was copied, so the page recognises the line by the same rules');
+
+    /* deliverAnswer with a panel stand-in: it is handed the text, says it is ready with the mode it shows, and on the
+       go sends it or leaves it in the input. In a child process, since deliveries resolve later. */
+    const stub = path.join(dir, 'vscode-stub.js');
+    fs.writeFileSync(stub, 'module.exports = { TabInputWebview: class {} };');
+    const script = path.join(dir, 'deliver.js');
+    fs.writeFileSync(script, `
+      const Module = require('module'), realResolve = Module._resolveFilename;
+      Module._resolveFilename = function (request, ...rest) { return request === 'vscode' ? ${JSON.stringify(stub)} : realResolve.call(this, request, ...rest); };
+      const C = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'claude-source.js'))});
+      const cm = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'conversation-messages.js'))});
+      const line = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'message-line.js'))});
+      const SID = 'abababab-1111-4222-8333-444444444444';
+      let settings = [], allow = false;
+      const handed = [], gone = [];
+      const base = { planDir: () => '/plans', enabled: () => true, timeZone: () => '', listAgents: async () => ({ records: null, error: 'no cli' }), folders: () => [],
+        readPlan: () => null, titles: () => ({ custom: '', ai: '' }), since: () => 0, live: () => new Map(), unread: () => new Set(), activeChat: () => '',
+        logo: () => null, canDeliver: () => true, listens: () => true, confirms: () => true, reveal: async () => false,
+        hand: (id, text, key, confirm, times, extra) => { handed.push({ id, text, key, confirm, extra: extra || null }); return true; },
+        go: (key, draft) => { gone.push({ key, draft: draft === true }); return true; } };
+      const messages = cm.create({ records: () => [{ pid: 1, sessionId: SID, name: 'Receiver', messagingSocketPath: '/s.sock' }],
+        transcriptOf: () => '', tail: () => [], settingsOf: () => settings, allowBypass: () => allow });
+      const c = C.createClaudeSource(Object.assign({ messages }, base));
+      const plain = C.createClaudeSource(base);
+      const msg = line.compose({ title: 'Codex review', sourceId: 'codex', sessionId: '0199a1b2-c3d4', text: 'Please rebase.' });
+      let n = 0;
+      /* One delivery: 'ready' carries the mode the page shows (null for a page that reports none); 'final' is what the
+         page answers to the go, by whether it was told to leave the text in the input. */
+      const run = async (text, mode, final) => {
+        const before = handed.length, p = c.source.deliverAnswer(SID, text, { deliveryId: 'd' + (++n) });
+        await null; await null;
+        const h = handed.length > before ? handed[handed.length - 1] : null;
+        if (h) {
+          const goneBefore = gone.length;
+          c.answered(h.key, false, 'ready', mode === null ? '' : JSON.stringify({ messages: 1, mode }));
+          const g = gone.length > goneBefore ? gone[gone.length - 1] : null;
+          if (g) { const f = final ? final(g.draft) : g.draft ? [false, 'drafted'] : [true, '']; c.answered(h.key, f[0], f[1], f[2] || ''); }
+          const got = await p;
+          return [got.outcome, got.reason || '', !!(h.extra && h.extra.message), g ? g.draft : 'no go'];
+        }
+        const got = await p;
+        return [got.outcome, got.reason || '', 'not handed'];
+      };
+      (async () => {
+        const out = {};
+        out.shape = [c.source.features.includes('messages'), plain.source.features.includes('messages'), c.source.messaging.generic,
+          JSON.stringify(c.source.messaging.channels), c.source.messaging.addressOf('claude-code-send-message', SID), typeof c.source.madeRequest,
+          'messaging' in plain.source, 'madeRequest' in plain.source];
+        const set = (l, a) => { settings = l; allow = a; };
+        set([], false); out.bypass = await run(msg, 'bypassPermissions');
+        set([], true); out.planBypass = await run(msg, 'plan');
+        set([], false); out.planNot = await run(msg, 'plan');
+        out.default = await run(msg, 'default');
+        out.auto = await run(msg, 'auto');
+        out.unknown = await run(msg, 'someNewMode');
+        set([{ layer: 'user', value: 'hold' }], false); out.hold = await run(msg, 'default');
+        set([{ layer: 'project', value: 'refuse' }], false); out.refuse = await run(msg, 'default');
+        set([{ layer: 'user', value: 'sometimes' }], false); out.invalid = await run(msg, 'default');
+        set([], false); out.oldPage = await run(msg, null);
+        out.userDraft = await run(msg, 'bypassPermissions', () => [false, 'draft', 'my own words']);
+        out.answer = await run('Yes, go ahead.', null);
+        process.stdout.write(JSON.stringify(out));
+        process.exit(0);
+      })().catch((e) => { process.stdout.write(JSON.stringify({ error: String(e && e.stack || e) })); process.exit(1); });
+    `);
+    const r = cp.spawnSync(process.execPath, [script], { encoding: 'utf8', timeout: 60000 });
+    let got = null;
+    try { got = JSON.parse(r.stdout); } catch (_) { got = { error: (r.stderr || r.stdout || '').slice(0, 600) }; }
+    if (got && got.error) { bad(`the delivery checks did not run: ${got.error}`); got = null; }
+    const pick = (v) => (Array.isArray(v) ? [v[0], v[2], v[3]] : v);
+    same(got && got.shape, [true, false, true, JSON.stringify(cm.CHANNELS), 'Receiver', 'function', false, false],
+      'with messages, the source lists \'messages\', sends on Agent Plus\'s channel and SendMessage, gives the address and checks requests; without, it has none of them');
+    same(got && ['bypass', 'planBypass', 'planNot', 'default', 'auto', 'unknown', 'hold', 'refuse', 'invalid', 'oldPage', 'userDraft', 'answer'].map((k) => [k, pick(got[k])]),
+      [['bypass', ['drafted', true, true]], ['planBypass', ['drafted', true, true]], ['planNot', ['submitted', true, false]], ['default', ['submitted', true, false]],
+        ['auto', ['submitted', true, false]], ['unknown', ['drafted', true, true]], ['hold', ['drafted', true, true]], ['refuse', ['notReceived', 'not handed', undefined]],
+        ['invalid', ['drafted', true, true]], ['oldPage', ['notReceived', true, 'no go']], ['userDraft', ['notReceived', true, true]], ['answer', ['submitted', false, false]]],
+      'deliverAnswer with a message from another conversation: bypassPermissions, plan where bypass is available, a mode it cannot place, a hold and a '
+        + 'setting it does not know leave it in the input (drafted); plan without bypass, default and auto send it; a refusal is not handed to the panel; '
+        + 'a page that reports no mode is not told to go, nor is the text kept when the user\'s draft is in the input; an answer is handed as before');
+    if (got) same([/bypasses permission prompts/.test(got.bypass[1]), /crossSessionInbound set to "hold"/.test(got.hold[1]),
+      /refuses messages from other conversations: the project's settings have crossSessionInbound set to "refuse"/.test(got.refuse[1]),
+      /earlier page script/.test(got.oldPage[1]), /already had text in it/.test(got.userDraft[1])],
+    [true, true, true, true, true], 'and says why in each');
+  } catch (e) { bad(`the checks of messages between conversations threw: ${(e && e.stack) || e}`); }
+  finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
 /* ── with Agent Plus ──

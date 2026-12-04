@@ -62,6 +62,7 @@
     if (supInfos && supInfos.has(block)) return supInfos.get(block);
     var m = SUP_FROM.exec(c.text), info = null;
     if (m) info = { steward: m[2].toLowerCase(), title: m[1] || '', rest: c.text.slice(m[0].length) };
+    else if (typeof msgInfo === 'function') info = msgInfo(c.text);
     if (supInfos) supInfos.set(block, info);
     return info;
   };
@@ -69,7 +70,9 @@
      sticky header ("pinned copy of a supervisor message without its line" in src/webview.js). */
   var supText = function(text){
     var m = typeof text === 'string' ? SUP_FROM.exec(text) : null;
-    return m ? text.slice(m[0].length) : null;
+    if (m) return text.slice(m[0].length);
+    var info = typeof msgInfo === 'function' ? msgInfo(text) : null;
+    return info ? info.rest : null;
   };
   /* The same block without the line, built with the block's own class and cached per block, so that the panel's
      memoized block is drawn again only when the message changes. */
@@ -177,6 +180,7 @@
     try {
       var info = supInfo(block);
       if (!info || typeof h !== 'function') return null;
+      if (info.message) return typeof msgHead === 'function' ? msgHead(info, h) : null;
       supStyle(supLangNow());
       var name = info.title || info.steward.slice(0, 8), href = STEWARD_LINK + 'session=' + info.steward + '&source=claude-code';
       /* The badge opens the supervisor too, which is the only way to open it while a narrow panel hides the link. */
@@ -194,10 +198,15 @@
     window.__cceSupText = function(text){ try { return supText(text); } catch (e) { return null; } };
   }
 
-  /* The row with the badge at the top of user message `b`, if it has one. */
+  /* The row with the badge at the top of user message `b`, if it has one, or the label of a message from another
+     conversation (98-peer-messages.js msgHead); supBadgeOf only the former. */
   var supHeadOf = function(b){
     var h = b && b.firstElementChild;
-    return h && h.hasAttribute && h.hasAttribute('data-cce-sup-head') ? h : null;
+    return h && h.hasAttribute && (h.hasAttribute('data-cce-sup-head') || h.hasAttribute('data-cce-peer-line')) ? h : null;
+  };
+  var supBadgeOf = function(b){
+    var h = supHeadOf(b);
+    return h && h.hasAttribute('data-cce-sup-head') ? h : null;
   };
   /* For the list of your messages (45-toc.js): the message's text after its badge row. */
   var supRowText = function(b, live){
@@ -273,7 +282,7 @@
      nothing. */
   var supSweep = function(bubbles){
     var rows = [];
-    for (var i = 0; i < bubbles.length; i++) if (supHeadOf(bubbles[i])) rows.push(bubbles[i]);
+    for (var i = 0; i < bubbles.length; i++) if (supBadgeOf(bubbles[i])) rows.push(bubbles[i]);
     if (!rows.length && !supShaded.length) return;
     if (rows.length) supStyle(supLangNow());
     supShade(rows);
