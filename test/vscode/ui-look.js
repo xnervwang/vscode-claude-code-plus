@@ -4750,6 +4750,62 @@ const STEPS = [
       return d.sidebar();
     },
   },
+  {
+    /* Last, since the messages it has Agent Plus deliver stay in the conversation and move it up the lists. */
+    name: 'agent-plus-messages', features: ['agent-plus-messages', 'peer-messages'],
+    expect: 'The short conversation "Add a dry-run flag to the cleanup script" in a tab, with Focus view off. At the bottom are three '
+      + 'messages from other conversations that came through Agent Plus, each followed by a short reply. Each message is in a box with '
+      + 'a grey fill and a 3 pixel bar down its left edge, in place of the blue fill and bar of your own messages, and starts with a '
+      + 'label above its text: the first "Message from Codex review" with a red bar, "Codex review" a link; the second "Message from '
+      + 'OpenCode docs" with a cyan bar and the name not a link; the third "Message from supervisor Lead", a middle dot and "not from '
+      + 'you", with a purple bar, "Lead" a link. Below each label is the message itself: "The review found one typo in the parser.", '
+      + '"The docs build passed on all three systems." and "Carry on with the parser after that." No message shows a line starting '
+      + '"Message from \"" or ending "not from the user:". The time of each message sits at the right of its label row and covers '
+      + 'none of the label.',
+    unchanged: 'The other tabs and the side bar are as before.',
+    act: async (d) => {
+      const t = d.threads[2], [lead] = d.threads;
+      const line = require('../../src/message-line');
+      const CODEX = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61';
+      const senders = [
+        { sourceId: 'codex', sessionId: CODEX, title: 'Codex review', color: 'red', text: 'The review found one typo in the parser.' },
+        { sourceId: 'opencode-plus', sessionId: 'ses_Peer0001', title: 'OpenCode docs', color: 'cyan', text: 'The docs build passed on all three systems.' },
+        { sourceId: 'claude-code', sessionId: lead.id, title: 'Lead', color: '', text: 'Carry on with the parser after that.' },
+      ];
+      const frame = await thread(d, t);
+      await focusIn(d, frame, false);
+      for (const s of senders) {
+        const r = await d.call('return await vscode.extensions.getExtension("xnervwang.agent-plus").exports.agentPlus.deliver({ sourceId: "claude-code", sessionId: arg.id, text: arg.text });',
+          { id: t.id, text: line.compose({ title: s.title, sourceId: s.sourceId, sessionId: s.sessionId, text: s.text }) }, 60000);
+        if (!r || r.outcome !== 'submitted') throw new Error(`Agent Plus did not deliver the message from ${s.title}: ${JSON.stringify(r)}`);
+        await d.sleep(2500);
+      }
+      const list = [{ sourceId: 'claude-code', label: 'Claude Code', sessionId: t.id, title: t.title, cwd: '', lastActiveAt: 1, supervisors: [lead.id] }]
+        .concat(senders.map((s) => Object.assign({ sourceId: s.sourceId, label: s.sourceId, sessionId: s.sessionId, title: s.title, cwd: '', lastActiveAt: 1 }, s.color ? { color: s.color } : {})));
+      const named = () => frame.evaluate((l) => {
+        const heads = document.querySelectorAll('[data-cce-peer-line]');
+        const drawn = heads.length >= 3 && !!document.querySelector('[data-cce-peer-line="supervisor"]') && !!document.querySelector('[data-cce-peer-line][data-cce-peer-color="cyan"]');
+        if (!drawn) window.postMessage({ type: 'from-extension', message: { type: 'cce_conversations', rev: 987656, list: l } }, '*');
+        return drawn;
+      }, list).catch(() => false);
+      if (!await d.until(named, 30000, 400)) throw new Error('the messages through Agent Plus were not drawn with their senders in 30 s');
+      await frame.evaluate(() => {
+        const heads = document.querySelectorAll('[data-cce-peer-line]');
+        const first = heads[heads.length - 3];
+        if (first) first.scrollIntoView({ block: 'start' });
+        let p = first && first.parentElement;
+        while (p && p.scrollHeight <= p.clientHeight + 1) p = p.parentElement;
+        if (p) p.scrollTop -= 90;
+      }).catch(() => {});
+      await d.sleep(600);
+      await d.away();
+      return d.editor();
+    },
+    undo: async (d) => {
+      await d.call('if (typeof globalThis.__cceConversationsAskHook === "function") globalThis.__cceConversationsAskHook(); return true;').catch(() => {});
+      await closeTab(d, d.threads[2]);
+    },
+  },
 ];
 
 /* Every file under `dir`. */

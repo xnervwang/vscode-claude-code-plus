@@ -25,7 +25,8 @@
  * AskUserQuestion call with CHOICE's question and options, so that Claude Code shows a choice box. ASK_TO_PAUSE gets a
  * Bash call of PAUSE_RUN, which Claude Code runs without asking; a message typed while the turn runs is taken into the
  * turn after that call's result. COMMAND_REQUEST(command) gets a Bash call of that command, and the turn that brings its
- * result back gets "It printed:" and the whole output as its reply.
+ * result back gets "It printed:" and the whole output as its reply. PEER_SEND_REQUEST(to, message) gets a SendMessage call
+ * to that address with that message.
  *
  * If a turn asks for "a link to conversation <id>" (LINK_ASK), the reply is a supervisor link to that conversation. If it
  * asks to "show me the picture at <path>" (IMAGE_ASK), the reply links that file as an image, and an image at a web
@@ -167,6 +168,11 @@ const ECHO_REQUEST = (text) => `Reply with the base64 text ${Buffer.from(String(
    a conversation run a script of the plugin itself and show what it printed. */
 const COMMAND_ASK = /run the base64 command ([A-Za-z0-9+/=]+)/i;
 const COMMAND_REQUEST = (command) => `Please run the base64 command ${Buffer.from(String(command), 'utf8').toString('base64')}.`;
+/* A SendMessage call to another session, address and message base64 as COMMAND_REQUEST's command is
+   (test/vscode/peer-harness.js). */
+const PEER_SEND_ASK = /send the base64 message ([A-Za-z0-9+/=]+) to the base64 address ([A-Za-z0-9+/=]+)/i;
+const PEER_SEND_REQUEST = (to, message) => `Please send the base64 message ${Buffer.from(String(message), 'utf8').toString('base64')} `
+  + `to the base64 address ${Buffer.from(String(to), 'utf8').toString('base64')}.`;
 const IMAGE_ASK = /show me the picture at (\S+)/i;
 const IMAGE_ALT = 'a red square';
 const IMAGE_WEB = 'https://example.com/square.png';
@@ -212,6 +218,10 @@ const linkAsked = (ask) => { const m = LINK_ASK.exec(lastAsk(ask) || ''); return
 const nameAsked = (ask) => { const m = NAME_ASK.exec(typedText(ask)); return m ? NAMED_REPLY(m[1].toLowerCase(), m[2]) : null; };
 const echoAsked = (ask) => { const m = ECHO_ASK.exec(typedText(ask)); return m ? Buffer.from(m[1], 'base64').toString('utf8') : null; };
 const commandAsked = (ask) => { const m = COMMAND_ASK.exec(lastAsk(ask) || ''); return m ? Buffer.from(m[1], 'base64').toString('utf8') : null; };
+const peerSendAsked = (ask) => {
+  const m = PEER_SEND_ASK.exec(lastAsk(ask) || '');
+  return m ? { to: Buffer.from(m[2], 'base64').toString('utf8'), message: Buffer.from(m[1], 'base64').toString('utf8'), summary: 'A message for another conversation' } : null;
+};
 /* The output of the command a COMMAND_REQUEST asked for, when this request brings its result back, or null. Claude Code
    shows a long output folded to its first line, so the reply gives the whole of it. */
 const COMMAND_DESCRIPTION = 'Run the command given';
@@ -278,8 +288,8 @@ async function start({ reply: plain = 'Done. The retry delay is set in config/sy
       const detach = asksToDetach(ask), detachShort = asksToDetachShort(ask);
       const worker = asksForWorker(ask), bgSession = asksForBgSession(ask), bgOutput = asksForBgOutput(ask);
       const choice = asksForChoice(ask), pause = asksToPause(ask);
-      const command = commandAsked(ask);
-      const tool = !!command || background || backgroundLong || helper || detach || detachShort || worker || bgSession || bgOutput || choice || pause || asksToRun(ask);
+      const command = commandAsked(ask), peerSend = peerSendAsked(ask);
+      const tool = !!command || !!peerSend || background || backgroundLong || helper || detach || detachShort || worker || bgSession || bgOutput || choice || pause || asksToRun(ask);
       const linked = linkAsked(ask), picture = imageAsked(ask), named = nameAsked(ask) || echoAsked(ask);
       const printed = commandPrinted(ask);
       const reply = named || (linked ? `It is [${LINK_TEXT}](vscode://xnervwang.claude-code-plus/open?session=${linked}).`
@@ -305,7 +315,7 @@ async function start({ reply: plain = 'Done. The retry delay is set in config/sy
       const id = `msg_fake_${++n}`, model = ask.model || 'claude-sonnet-5-5';
       /* About a fifth of a 200k window, so the context share a reply shows is a number worth checking. */
       const usage = { input_tokens: 1200, cache_creation_input_tokens: 0, cache_read_input_tokens: 40000, output_tokens: 40 };
-      const input = command ? { command, description: COMMAND_DESCRIPTION }
+      const input = peerSend ? peerSend : command ? { command, description: COMMAND_DESCRIPTION }
         : helper ? { description: 'Look through the notes', prompt: HELPER_TASK, subagent_type: 'general-purpose', run_in_background: true }
         : background ? { command: BG_RUN, description: 'Start the long job', run_in_background: true }
         : backgroundLong ? { command: BG_LONG_RUN, description: 'Start the nightly build', run_in_background: true }
@@ -319,7 +329,7 @@ async function start({ reply: plain = 'Done. The retry delay is set in config/sy
             options: CHOICE.options.map((label) => ({ label, description: `The ${label.toLowerCase()} config` })) }] }
           : pause ? { command: PAUSE_RUN, description: 'Pause for two seconds' }
           : { command: RUN, description: 'Run the test suite' };
-      const block = tool ? { type: 'tool_use', id: `toolu_fake_${n}`, name: helper ? 'Agent' : choice ? 'AskUserQuestion' : 'Bash', input } : { type: 'text', text: reply };
+      const block = tool ? { type: 'tool_use', id: `toolu_fake_${n}`, name: peerSend ? 'SendMessage' : helper ? 'Agent' : choice ? 'AskUserQuestion' : 'Bash', input } : { type: 'text', text: reply };
       const stop = tool ? 'tool_use' : 'end_turn';
       if (!ask.stream) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -354,7 +364,7 @@ async function start({ reply: plain = 'Done. The retry delay is set in config/sy
     turns: () => seen.filter((s) => s.method === 'POST' && s.stream && /\/v1\/messages(\?|$)/.test(s.url)).length };
 }
 
-module.exports = { start, COMMAND_REQUEST, ASK_TO_RUN, RUN, ASK_TO_BACKGROUND, BG_RUN, ASK_TO_BACKGROUND_LONG, BG_LONG_RUN, ASK_FOR_HELPER, HELPER_TASK, ASK_TO_DETACH, DETACH_RUN, ASK_TO_DETACH_SHORT,
+module.exports = { start, COMMAND_REQUEST, PEER_SEND_REQUEST, ASK_TO_RUN, RUN, ASK_TO_BACKGROUND, BG_RUN, ASK_TO_BACKGROUND_LONG, BG_LONG_RUN, ASK_FOR_HELPER, HELPER_TASK, ASK_TO_DETACH, DETACH_RUN, ASK_TO_DETACH_SHORT,
   DETACH_SHORT_RUN, LINK_TEXT, NAMED_REPLY, ECHO_REQUEST,
   IMAGE_ALT, IMAGE_WEB, ASK_FOR_WORKER, WORKER_RUN, WORKER_NAME, WORKER_SCRIPT, ASK_FOR_BG_SESSION, BG_SESSION_RUN, BG_SESSION_NAME,
   BG_SESSION_SCRIPT, ASK_FOR_BG_OUTPUT, BG_OUTPUT_RUN, ASK_FOR_CHOICE, CHOICE, ASK_TO_PAUSE, PAUSE_RUN };

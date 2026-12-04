@@ -2,7 +2,8 @@
 // Copyright (c) 2026, Xnerv Wang
 // All rights reserved.
 
-// A message another conversation sent with SendMessage, drawn as a message of its own with a label naming its sender.
+// A message another conversation sent with SendMessage, or through Agent Plus, drawn as a message of its own with a label
+// naming its sender.
 // Fragment of the in-page script - see README.md in this folder.
 
   /*
@@ -17,6 +18,13 @@
    * title colour, or grey if none is set. The title uses the same address and click handler as a conversation link
    * in a reply (93-steward-links.js). If the list has no matching process, the label uses "@<session name>" from
    * the message without a link.
+   *
+   * A message another conversation sent through Agent Plus reaches the conversation as typed input, its first line
+   * 'Message from "<title>" (<sourceId>:<sessionId>), not from the user:' (MESSAGE_LINE, src/message-line.js, which
+   * src/webview.js puts in the page). The panel draws it as a message of the user's, through the edit that draws a
+   * supervisor's message with a badge: 97-supervisor-rows.js hands it to msgInfo, draws it without that line and puts
+   * msgHead's label in front. The row gets the same fill, bar and label as a SendMessage, its sender found in the list by
+   * the line's source and session id, with the line's title until the list names it.
    */
   var PEER_FROM = /^uds:/;
   var PEER_EN = { peerSup: 'Message from supervisor {0} \u00b7 not from you', peer: 'Message from {0}' };
@@ -93,11 +101,20 @@
     };
     put('supervisor', t.peerSup);
     put('session', t.peer);
+    var line = function(kind, words){
+      var cut = String(words).split('{0}');
+      out += '[data-cce-peer-line="' + kind + '"] > [data-cce-peer-pre]::before{content:' + supQuote(cut[0]) + ';}'
+        + '[data-cce-peer-line="' + kind + '"] > [data-cce-peer-post]::before{content:' + supQuote(cut.slice(1).join('')) + ';}';
+    };
+    line('supervisor', t.peerSup);
+    line('session', t.peer);
     return out;
   };
 
   /* ── what the page looks like ── */
   var PEER_BAR_GREY = 'var(--vscode-descriptionForeground)';
+  var PEER_ROW = '[class*="userMessage_"]:has(> [data-cce-peer-line])';
+  var PEER_ROW_OF = function(rest){ return '[class*="userMessage_"]:has(> [data-cce-peer-line' + rest + '])'; };
   var PEER_CSS = [
     '[data-cce-peer]{border-left:3px solid var(--cce-peer-bar, ' + PEER_BAR_GREY + ');background:rgba(128,128,128,.12);margin:4px 0;'
       + 'padding:6px 8px 2px 8px;min-width:0;}',
@@ -126,6 +143,19 @@
     /* Claude Code's new look marks the row on the conversation's timeline, 3 pixels from the row's left edge; inside the
        box that mark would sit on the text, and the box's bar takes its place. */
     '[data-cce-peer] > details::before{display:none !important;}',
+    /* A message from Agent Plus is one of the user's message rows: the same fill and bar in place of the blue ones the
+       user's own messages have (EDGE_CSS in src/webview.js), as a supervisor's message gets its purple
+       (97-supervisor-rows.js). */
+    PEER_ROW + '{border-left:3px solid var(--cce-peer-bar, ' + PEER_BAR_GREY + ') !important;padding-left:8px !important;'
+      + 'background:rgba(128,128,128,.12) !important;box-shadow:none !important;}',
+    'body.vscode-light ' + PEER_ROW + '{background:rgba(0,0,0,.05) !important;}',
+    'body.vscode-high-contrast ' + PEER_ROW + ',body.vscode-high-contrast-light ' + PEER_ROW + '{background:transparent !important;}',
+    PEER_ROW_OF('="supervisor"') + '{--cce-peer-bar:#c084fc;}',
+    'body.vscode-light ' + PEER_ROW_OF('="supervisor"') + ',body.vscode-high-contrast-light ' + PEER_ROW_OF('="supervisor"') + '{--cce-peer-bar:#7c3aed;}',
+    Object.keys(PEER_COLORS).map(function(c){
+      return PEER_ROW_OF('][data-cce-peer-color="' + c + '"') + '{--cce-peer-bar:var(--vscode-' + PEER_COLORS[c] + ', ' + PEER_BAR_GREY + ');}';
+    }).join(''),
+    '[data-cce-peer-line]{display:block;margin:0 0 .4em;}',
   ].join('\n');
   /* Written again only when the language or its words change. */
   var peerCss = null, peerCssText = '', peerCssLang = '', peerCssWords = null;
@@ -148,6 +178,30 @@
     } catch (e) { /* drawn without the label's words */ }
   };
 
+  /* { message, sourceId, sessionId, key, title, rest } for text that starts with Agent Plus's first line, or null. */
+  var msgInfo = function(text){
+    if (typeof text !== 'string' || typeof MESSAGE_LINE !== 'object' || !MESSAGE_LINE) return null;
+    var got = null;
+    try { got = MESSAGE_LINE.messageFrom(text); } catch (e) { got = null; }
+    return got ? { message: true, sourceId: got.sourceId, sessionId: got.sessionId, key: got.key, title: got.title, rest: got.body } : null;
+  };
+  /* peerSender for a message from Agent Plus, by source and session id; `said` is the title its first line gives. Only a
+     Claude Code conversation can be one of this conversation's supervisors. */
+  var msgSender = function(sourceId, sessionId, said){
+    var ix = peerIndex(), id = String(sessionId || '').toLowerCase(), e = null;
+    for (var i = 0; i < mentionKnown.length && !e; i++) {
+      var x = mentionKnown[i];
+      if (x && x.sourceId === sourceId && typeof x.sessionId === 'string' && x.sessionId.toLowerCase() === id) e = x;
+    }
+    var title = e ? String(e.title || '').replace(TITLE_MARKS, '').replace(/\s+/g, ' ').trim() : '';
+    return {
+      title: title || String(said || '').trim() || String(sessionId || ''),
+      href: e && MENTION_ID.test(e.sessionId) && MENTION_SOURCE.test(e.sourceId) ? mentionHrefOf(e) : '',
+      entry: e,
+      supervisor: sourceId === 'claude-code' && !!id && ix.supervisors.indexOf(id) >= 0,
+      color: e && Object.prototype.hasOwnProperty.call(PEER_COLORS, e.color) ? e.color : '',
+    };
+  };
   var peerLook = function(who){
     var kind = who.supervisor ? 'supervisor' : 'session';
     if (who.href) mentionKeep(who.href, who.entry);
@@ -171,9 +225,32 @@
     if (look.color) props['data-cce-peer-color'] = look.color;
     return h('div', props, row.key === null || row.key === undefined ? undefined : row.key);
   };
+  /* The label row msgHead puts in front of the message, built with the panel's element function `h`. It keeps the key
+     and title of the first line, for peerSweep. */
+  var msgHead = function(info, h){
+    var look = peerLook(msgSender(info.sourceId, info.sessionId, info.title));
+    peerStyle(supLangNow());
+    var nameProps = { 'data-cce-peer-name': '', 'data-cce-peer-title': look.title };
+    if (look.href) nameProps.href = look.href;
+    var props = { 'data-cce-peer-head': '', 'data-cce-peer-line': look.kind, 'data-cce-peer-key': info.key, 'data-cce-peer-said': info.title,
+      children: [h('span', { 'data-cce-peer-pre': '' }, 'pre'), h('a', nameProps, 'name'), h('span', { 'data-cce-peer-post': '' }, 'post')] };
+    if (look.color) props['data-cce-peer-color'] = look.color;
+    return h('div', props, 'peer-head');
+  };
   var peerSet = function(el, name, value){
     if (value) { if (el.getAttribute(name) !== value) el.setAttribute(name, value); }
     else if (el.hasAttribute(name)) el.removeAttribute(name);
+  };
+  var msgRefresh = function(el){
+    var key = String(el.getAttribute('data-cce-peer-key') || ''), cut = key.indexOf(':');
+    if (cut < 1) return;
+    var look = peerLook(msgSender(key.slice(0, cut), key.slice(cut + 1), el.getAttribute('data-cce-peer-said') || ''));
+    peerSet(el, 'data-cce-peer-line', look.kind);
+    peerSet(el, 'data-cce-peer-color', look.color);
+    var name = el.querySelector(':scope > [data-cce-peer-name]');
+    if (!name) return;
+    peerSet(name, 'data-cce-peer-title', look.title);
+    peerSet(name, 'href', look.href);
   };
   var peerRefresh = function(el){
     var pid = Number(el.getAttribute('data-cce-peer-pid'));
@@ -204,8 +281,10 @@
     peerSeen = key;
     var boxes = document.querySelectorAll('[data-cce-peer]');
     for (var i = 0; i < boxes.length; i++) { try { peerRefresh(boxes[i]); } catch (e) { /* left as drawn */ } }
+    var heads = document.querySelectorAll('[data-cce-peer-line]');
+    for (var j = 0; j < heads.length; j++) { try { msgRefresh(heads[j]); } catch (e) { /* left as drawn */ } }
   };
 
   if (typeof module === 'object' && module && module.exports) {
-    module.exports = { peerKind: peerKind, PEER_EN: PEER_EN, PEER_COLORS: PEER_COLORS };
+    module.exports = { peerKind: peerKind, PEER_EN: PEER_EN, PEER_COLORS: PEER_COLORS, msgInfo: msgInfo };
   }

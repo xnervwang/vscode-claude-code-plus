@@ -6,7 +6,8 @@
 // message. It is handed straight to the conversation (91-direct-send.js), which queues it like one typed while a turn
 // runs and leaves the input and any draft in it alone. Where that cannot be done, the text goes into the message input
 // and Enter sends it. The host only hands it to the panel showing that conversation. A prefill from Agent Plus's Work
-// plan view goes into the same input and is left there for the user to send.
+// plan view goes into the same input and is left there for the user to send, as is a message from another conversation
+// that its user is to review.
 // Fragment of the in-page script - see README.md in this folder.
 
   var ANSWER_INPUT = '[role="textbox"][aria-label="Message input"]';
@@ -117,15 +118,49 @@
     var at = Date.now();
     var drop = function(){ if (awaitingGo[m.id]) { delete awaitingGo[m.id]; answerResult(m.id, false, 'late'); } };
     awaitingGo[m.id] = { m: m, at: at, go: go, timer: setTimeout(drop, goWaitOf(m)) };
-    answerResult(m.id, false, 'ready');
+    answerResult(m.id, false, 'ready', m.message === true ? messageReady() : '');
   };
-  var takeGo = function(id){
+  /*
+   * A message another conversation sent through Agent Plus (the host's `message`). The page says, with its ready, the
+   * permission mode the panel shows for its conversation, which is the mode Claude Code runs it in; the host then
+   * decides whether it is sent or left in the input for the user (onReady in src/conversation-messages.js), and its go
+   * says `draft` for the latter. `messages: 1` tells the host this page can leave it there.
+   */
+  var messageReady = function(){
+    var mode = '';
+    try { var v = sigValue('permissionMode'); mode = typeof v === 'string' ? v : ''; } catch (e) { mode = ''; }
+    return JSON.stringify({ messages: 1, mode: mode });
+  };
+  /* The message goes after nothing: a draft of the user's would be sent with it later, so the input has to be empty. It
+     is typed without taking the focus, as an answer is, and kept as the conversation's draft so that it survives Claude
+     Code replacing the input. */
+  var draftRefusal = function(m){
+    if (showsOther(m)) return { reason: 'not-shown' };
+    var box = document.querySelector(ANSWER_INPUT);
+    if (!box) return { reason: 'no-input' };
+    var had = inputText(box);
+    if (had) return { reason: 'draft', detail: had.slice(0, MAX_DRAFT) };
+    if (composing) return { reason: 'draft', detail: '' };
+    return null;
+  };
+  var typeDraft = function(m){
+    var no = draftRefusal(m);
+    if (no) { answerResult(m.id, false, no.reason, no.detail); return; }
+    var box = document.querySelector(ANSWER_INPUT), text = answerText(m);
+    try { caretToEnd(box); typeLines(text); } catch (e) { /* checked below */ }
+    var now = currentInput(box);
+    if (String(now.textContent || '').replace(/\u200b/g, '') !== text) { emptyInput(now); answerResult(m.id, false, 'insert'); return; }
+    keepDraft(now);
+    answerResult(m.id, false, 'drafted');
+  };
+  var takeGo = function(id, draft){
     var w = awaitingGo[id];
     if (!w) return;
     delete awaitingGo[id];
     clearTimeout(w.timer);
     if (Date.now() - w.at > goWaitOf(w.m)) { answerResult(id, false, 'late'); return; }
     if (w.go) { w.go(); return; }
+    if (draft === true && w.m.message === true) { typeDraft(w.m); return; }
     var no = refusal(w.m);
     if (no) { answerResult(id, false, no.reason, no.detail); return; }
     sendNow(w.m, w.at + sendOf(w.m));
@@ -294,7 +329,7 @@
         return;
       }
       if (m && m.type === 'cce_answer_go' && typeof m.id === 'string') {
-        try { takeGo(m.id); } catch (e) { answerResult(m.id, false, 'error'); }
+        try { takeGo(m.id, m.draft === true); } catch (e) { answerResult(m.id, false, 'error'); }
         return;
       }
       if (m && m.type === 'cce_prefill' && typeof m.text === 'string' && typeof m.id === 'string') {

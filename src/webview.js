@@ -367,9 +367,15 @@ function pageFragments() {
    of Claude Code's rename boxes the same way (84-rename-marks.js). */
 const TITLE_MARKS = String.raw`(?:\u{1F451}|\u{1F6CE}|\u{1F4E9}|\u2709)[\uFE0E\uFE0F]?`;
 
+/* src/message-line.js, which Agent Plus's sync copies here unchanged, run inside the page with a module object of its
+   own: the page tells a message another conversation sent through Agent Plus by the same rules as everything else
+   (98-peer-messages.js). */
+const messageLineCode = () => fs.readFileSync(path.join(__dirname, 'message-line.js'), 'utf8').replace(/\s+$/, '');
+
 function configBlock() {
   return [
     `  var TITLE_MARKS = new RegExp(${JSON.stringify(TITLE_MARKS)}, 'gu');`,
+    `  var MESSAGE_LINE = (function(module){\n${messageLineCode()}\n  return module.exports;\n  })({ exports: {} });`,
     `  var ATTR = ${JSON.stringify(ATTR)};`,
     `  var STAMP_CSS = ${JSON.stringify(STAMP_CSS)};`,
     `  var EDGE_CSS = ${JSON.stringify(EDGE_CSS)};`,

@@ -101,7 +101,7 @@ const titleRecord = require('./title-record');
 const stewardTable = require('./stewards');
 const leads = require('./steward-leads');
 const keys = require('./steward-keys');
-const { typedAt, notTypedText } = require('./activity');
+const { typedAt, notTypedText, fromConversation } = require('./activity');
 const { withLock, writeLocked } = require('./file-lock');
 
 const RELAY_DIR = 'relay';
@@ -855,6 +855,7 @@ function notTyped(line, text, planDir, now) {
   if (stewardTable.isNotice(text)) return `it is a supervisor notice from ${stewardTable.noticeFrom(text)}`;
   if (text.startsWith('Handoff from ')) return 'it is a handoff from a managed conversation';
   if (text.startsWith('<cross-session-message')) return 'it is a message from another session';
+  if (fromConversation(text)) return 'it is a message from another conversation through Agent Plus';
   if (text.startsWith('<task-notification')) return 'it is a task notification';
   if (HOOK_TEXT.test(text)) return 'it is a hook\'s output';
   if (typedForOthers(planDir, text, now)) {

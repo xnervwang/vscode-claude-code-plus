@@ -1,0 +1,382 @@
+// BSD 3-Clause License
+// Copyright (c) 2026, Xnerv Wang
+// All rights reserved.
+'use strict';
+/*
+ * Claude Code's part of a window test in which Claude Code, Codex and OpenCode conversations of one VS Code window send
+ * each other messages through Agent Plus (its docs/protocol.md, "Messages between conversations"). A runner that
+ * installs all four extensions calls these; ui.js's step "messages between two conversations of the peer harness" runs
+ * them on two Claude Code conversations. Every call drives the window through the Playwright `page` it is given, the
+ * fake model behind Claude Code (lib/fake-model.js) and files under the shared home; nothing needs this repository's
+ * helper extension.
+ *
+ *   extensions(opts)                          what to install: this extension's .vsix (opts.vsix, else
+ *                                             CLAUDE_CODE_PLUS_VSIX) and Claude Code from the marketplace
+ *   start(opts) -> handle                     starts the fake model; opts.home and opts.folder are the runner's HOME and
+ *                                             workspace folder, shared by every extension
+ *   settings(handle)                          the user settings Claude Code needs, known once the model runs
+ *   stop(handle)
+ *   open(page, handle, title)                 a new conversation in a tab, `title` its first message; its key,
+ *                                             claude-code:<session id>
+ *   send(page, handle, fromKey, toKey, text)  has fromKey's model run `message.py list` and send as toKey's line says:
+ *                                             message.py send on Agent Plus's channel, SendMessage to the address given
+ *                                             between two Claude Code conversations. { outcome, via }, `via` 'generic' or
+ *                                             the native channel's id
+ *   lastReceived(page, handle, key)           the last message from another conversation drawn in key's panel:
+ *                                             { text, kind, label, barColor }, `kind` 'peer' or 'supervisor'
+ *   draft(page, handle, key)                  the text in key's message input
+ *   setInbound(handle, key, { mode, crossSessionInbound })  `mode` 'bypass' or 'default', the permission mode key's
+ *                                             panel runs in; crossSessionInbound ('accept', 'hold' or 'refuse', null to
+ *                                             remove) in Claude Code's user settings under the shared home
+ *   supervise(page, handle, supervisorKey, key)  makes supervisorKey, a Claude Code conversation, the lead supervisor of
+ *                                             key in this extension's supervisors table (src/stewards.js)
+ *
+ * opts.out is a folder of the harness's own, where it logs what it did. Agent Plus's runner of these is
+ * test/vscode/peers.js on its branch test/three-agents, with test/vscode/peers/README.md.
+ *
+ * The Bash calls the model makes stop for permission, since the window starts conversations in the default mode; the
+ * harness answers Yes. The runner reads lastTurnByUser and lastUserAt from Agent Plus's own list.
+ */
+const fs = require('fs');
+const path = require('path');
+const fakeModel = require('./lib/fake-model');
+const fakeHome = require('./lib/fake-home');
+
+const SOURCE = 'claude-code';
+const CHANNEL = 'claude-code-send-message';
+const INPUT = '[role="textbox"][aria-label="Message input"]';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(fn, ms, every = 300) {
+  const end = Date.now() + ms;
+  for (;;) {
+    let v;
+    try { v = await fn(); } catch (_) { v = null; }
+    if (v) return v;
+    if (Date.now() >= end) return null;
+    await sleep(every);
+  }
+}
+const idOf = (key) => { const s = String(key || ''); return s.startsWith(SOURCE + ':') ? s.slice(SOURCE.length + 1) : ''; };
+
+/* Claude Code at the newest build this commit supports (supported-versions.json), unless CLAUDE_CODE_PLUS_UI_CLAUDE_CODE
+   names one, and this extension's .vsix: opts.vsix, CLAUDE_CODE_PLUS_VSIX, or the newest one build/pack.sh made. */
+const ROOT = path.join(__dirname, '..', '..');
+const semver = (v) => String(v).split('.').map(Number);
+const newer = (a, b) => { const x = semver(a), y = semver(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
+function extensions(opts = {}) {
+  let vsix = opts.vsix || process.env.CLAUDE_CODE_PLUS_VSIX || '';
+  if (!vsix) {
+    const b = path.join(ROOT, 'build');
+    let made = [];
+    try { made = fs.readdirSync(b).filter((n) => /^xnervwang\.claude-code-plus-.*\.vsix$/.test(n)).map((n) => path.join(b, n)); } catch (_) { made = []; }
+    made.sort((x, y) => fs.statSync(y).mtimeMs - fs.statSync(x).mtimeMs);
+    vsix = made[0] || '';
+  }
+  let cc = process.env.CLAUDE_CODE_PLUS_UI_CLAUDE_CODE || '';
+  if (!cc) {
+    try { for (const v of Object.keys(JSON.parse(fs.readFileSync(path.join(ROOT, 'supported-versions.json'), 'utf8')).claudeCode || {})) if (!cc || newer(v, cc)) cc = v; } catch (_) { cc = ''; }
+  }
+  return [cc ? `anthropic.claude-code@${cc}` : 'anthropic.claude-code'].concat(vsix ? [vsix] : [], [HELPER]);
+}
+/* The window tests' helper extension, loaded as a development extension: it runs a request's body in the extension
+   host (helper/extension.js), through the folder handle.control. */
+const HELPER = path.join(__dirname, 'helper');
+
+/* ~/.claude.json as Claude Code needs it to run without an account in `folder`; kept as it is when it already exists. */
+function claudeJson(home, folder) {
+  const file = path.join(home, '.claude.json');
+  let d = {};
+  try { d = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { d = {}; }
+  d.hasCompletedOnboarding = true;
+  d.customApiKeyResponses = d.customApiKeyResponses || { approved: [], rejected: [] };
+  const key = fakeHome.KEY.trim().slice(-20);
+  if (!d.customApiKeyResponses.approved.includes(key)) d.customApiKeyResponses.approved.push(key);
+  d.projects = d.projects || {};
+  for (const k of fakeHome.trustKeys(folder)) d.projects[k] = Object.assign({}, d.projects[k], { hasTrustDialogAccepted: true });
+  fs.writeFileSync(file, JSON.stringify(d, null, 2));
+}
+
+async function start(opts = {}) {
+  if (!opts.home || !opts.folder) throw new Error('start() needs opts.home and opts.folder');
+  claudeJson(opts.home, opts.folder);
+  const model = await fakeModel.start();
+  const control = path.join(opts.out || opts.home, 'claude-code-control');
+  fs.mkdirSync(control, { recursive: true });
+  return { model, home: opts.home, folder: opts.folder, out: opts.out || '', control, titles: new Map(), pages: new Map() };
+}
+
+/* Runs `body` in the extension host as an async function of (vscode, require, arg), as lib/window.js's call does. */
+let calls = 0;
+async function call(handle, body, arg, ms = 60000) {
+  if (typeof handle.call === 'function') return handle.call(body, arg, ms);
+  const id = `p${process.pid}-${++calls}`;
+  const tmp = path.join(handle.control, `.${id}.tmp`);
+  fs.writeFileSync(tmp, JSON.stringify({ body, arg }));
+  fs.renameSync(tmp, path.join(handle.control, `${id}.req.json`));
+  const res = path.join(handle.control, `${id}.res.json`);
+  if (!await until(() => fs.existsSync(res), ms, 100)) throw new Error(`no answer from the extension host in ${ms / 1000} s to: ${body.slice(0, 120)}`);
+  const r = JSON.parse(fs.readFileSync(res, 'utf8'));
+  fs.rmSync(res, { force: true });
+  if (!r.ok) throw new Error(`in the extension host: ${r.error}`);
+  return r.value;
+}
+
+/* One line of what the harness did, in opts.out/claude-code.log. */
+function log(handle, line) {
+  if (!handle || !handle.out) return;
+  try { fs.mkdirSync(handle.out, { recursive: true }); fs.appendFileSync(path.join(handle.out, 'claude-code.log'), `${new Date().toISOString()} ${line}\n`); } catch (_) { /* not logged */ }
+}
+
+function settings(handle) {
+  return {
+    'claudeCode.initialPermissionMode': 'default',
+    /* Without it Claude Code keeps a panel out of bypassPermissions, which setInbound's 'bypass' sets. */
+    'claudeCode.allowDangerouslySkipPermissions': true,
+    'claudeCode.disableLoginPrompt': true, 'claudeCode.hideOnboarding': true,
+    'claudeCodePlusTestHelper.control': handle.control,
+    'claudeCode.environmentVariables': [
+      { name: 'ANTHROPIC_BASE_URL', value: handle.model.url }, { name: 'ANTHROPIC_API_KEY', value: fakeHome.KEY },
+      { name: 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC', value: '1' }, { name: 'DISABLE_AUTOUPDATER', value: '1' }],
+  };
+}
+
+async function stop(handle) { if (handle && handle.model) await handle.model.close(); }
+
+/* A handle around a fake model that is already running, for a window whose settings already name it (ui.js). */
+const attach = (model, opts, run) => ({ model, home: opts.home, folder: opts.folder, out: opts.out || '', call: run, titles: new Map(), pages: new Map() });
+
+const projectDir = (handle) => path.join(handle.home, '.claude', 'projects', fakeHome.folderName(handle.folder));
+const transcriptOf = (handle, id) => path.join(projectDir(handle), `${id}.jsonl`);
+const rows = (file) => { try { return fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch (_) { return null; } }).filter(Boolean); } catch (_) { return []; } };
+const textOf = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.filter((b) => b && b.type === 'text').map((b) => b.text).join('\n') : '');
+
+/* The page of conversation `id`: the one whose address names it, or, for a tab opened before it had an id, the one
+   showing its first message. */
+async function frameOf(page, handle, id, ms = 30000, visible = false) {
+  const title = handle.titles.get(id) || '';
+  return until(async () => {
+    for (const f of page.frames()) {
+      if (visible && !await f.evaluate((sel) => { const b = document.querySelector(sel), r = b && b.getBoundingClientRect(); return !!r && r.width > 0 && r.height > 0 && document.visibilityState === 'visible'; }, INPUT).catch(() => false)) continue;
+      const ok = await f.evaluate((q) => {
+        if (!document.querySelector(q.input)) return false;
+        const named = new URLSearchParams(location.search).get('session');
+        if (named) return named === q.id;
+        return !!q.title && document.querySelectorAll('[class*="userMessage_"]').length > 0 && document.body.innerText.includes(q.title);
+      }, { id, title, input: INPUT }).catch(() => false);
+      if (ok) return f;
+    }
+    return null;
+  }, ms);
+}
+
+/* The page of conversation `id` in front: its tab clicked by its title when its page is not on screen. */
+async function front(page, handle, id) {
+  let f = await frameOf(page, handle, id, 2000, true);
+  if (f) return f;
+  await call(handle, 'await vscode.commands.executeCommand("claude-vscode.editor.open", arg); return true;', id).catch(() => {});
+  f = await frameOf(page, handle, id, 15000, true);
+  return f || frameOf(page, handle, id);
+}
+
+/* Types `text` into the frame's message input and sends it. */
+async function say(page, frame, text) {
+  await frame.locator(INPUT).first().click();
+  await page.keyboard.insertText(text);
+  await sleep(200);
+  await page.keyboard.press('Enter');
+}
+
+async function open(page, handle, title) {
+  const before = new Set((() => { try { return fs.readdirSync(projectDir(handle)); } catch (_) { return []; } })());
+  /* A Claude Code view in the hidden side bar can be empty too, so only a page that comes with the new tab counts. */
+  const framesBefore = new Set(page.frames());
+  await call(handle, 'await vscode.commands.executeCommand("claude-vscode.editor.open"); return true;');
+  const fresh = await until(async () => {
+    for (const f of page.frames()) {
+      if (framesBefore.has(f)) continue;
+      const empty = await f.evaluate((sel) => {
+        const box = document.querySelector(sel), r = box && box.getBoundingClientRect();
+        return !!r && r.width > 0 && r.height > 0 && document.visibilityState === 'visible' && !new URLSearchParams(location.search).get('session')
+          && document.querySelectorAll('[class*="userMessage_"]').length === 0;
+      }, INPUT).catch(() => false);
+      if (empty) return f;
+    }
+    return null;
+  }, 60000, 500);
+  if (!fresh) throw new Error('Claude Code did not open a new conversation in a tab within 60 s');
+  await sleep(1000);
+  await say(page, fresh, title);
+  const id = await until(() => {
+    let names = [];
+    try { names = fs.readdirSync(projectDir(handle)).filter((n) => n.endsWith('.jsonl') && !before.has(n)); } catch (_) { return null; }
+    for (const n of names) {
+      const first = rows(path.join(projectDir(handle), n)).find((r) => r.type === 'user' && !r.isMeta);
+      /* The panel can put a block naming the open file before what was typed. */
+      if (first && textOf(first.message && first.message.content).split('\n').some((l) => l.trim() === title)) return n.slice(0, -'.jsonl'.length);
+    }
+    return null;
+  }, 60000, 500);
+  if (!id) throw new Error(`no transcript began with "${title}" within 60 s`);
+  handle.titles.set(id, title);
+  handle.pages.set(id, page);
+  /* The title the conversation is listed by, as a rename in the panel records it; the fake model's own title for it
+     would be its canned reply. */
+  fs.appendFileSync(transcriptOf(handle, id), JSON.stringify({ type: 'custom-title', customTitle: title, sessionId: id }) + '\n');
+
+  log(handle, `open ${title}: ${SOURCE}:${id}`);
+  return `${SOURCE}:${id}`;
+}
+
+/* The work plan plugin's message.py as Claude Code installed it under the shared home, the newest copy. */
+function messageScript(handle) {
+  const found = [];
+  const walk = (dir, depth) => {
+    let names = [];
+    try { names = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return; }
+    for (const n of names) {
+      const p = path.join(dir, n.name);
+      if (n.isDirectory() && depth < 8) walk(p, depth + 1);
+      else if (n.name === 'message.py' && path.basename(dir) === 'hooks') found.push(p);
+    }
+  };
+  walk(path.join(handle.home, '.claude', 'plugins'), 0);
+  found.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+  return found[0] || '';
+}
+const python = () => (process.platform === 'win32' ? 'python' : 'python3');
+const quote = (p) => (process.platform === 'win32' ? `"${p}"` : `'${p.replace(/'/g, "'\\''")}'`);
+
+/* Answers Yes when the panel asks for permission to run a tool call. */
+async function yes(frame) {
+  const asked = await frame.evaluate(() => /Allow this [\w ]+\?/.test(document.body.innerText)).catch(() => false);
+  if (asked) await frame.locator('button, [role="button"]').filter({ hasText: /^\s*\d\s*Yes\s*$/ }).first().click({ timeout: 5000 }).catch(() => {});
+}
+
+/* Has the conversation of `frame` run `cmd` through its model, answering the permission prompt, and gives what it
+   printed. */
+async function run(page, handle, id, frame, cmd) {
+  const file = transcriptOf(handle, id), had = rows(file).length;
+  await say(page, frame, fakeModel.COMMAND_REQUEST(cmd));
+  const printed = () => {
+    const after = rows(file).slice(had);
+    const r = after.filter((x) => x.type === 'assistant').map((x) => textOf(x.message && x.message.content)).find((t) => t.startsWith('It printed:'));
+    return r ? r.slice('It printed:'.length).trim() : null;
+  };
+  const end = Date.now() + 90000;
+  for (;;) {
+    const got = printed();
+    if (got !== null) return got;
+    await yes(frame);
+    if (Date.now() > end) throw new Error(`"${cmd.slice(0, 80)}" printed nothing within 90 s`);
+    await sleep(500);
+  }
+}
+
+/* message.py's answer by its first words (messaging.describe); Agent Plus's own refusals, such as the limit, are
+   told apart from a receiver's by what they say. */
+const OUTCOMES = [[/^Sent: /, 'submitted'], [/^Not sent yet: /, 'drafted'], [/^Unclear/, 'uncertain'], [/^Not sent: .* is reached on /, 'native'],
+  [/^Not sent: .*(?:maxInARow|in a row|found no record|cannot send|does not send|cannot be named|is empty|characters long)/, 'refused'], [/^Not sent: /, 'notReceived']];
+
+async function send(page, handle, fromKey, toKey, text) {
+  const id = idOf(fromKey);
+  if (!id) throw new Error(`${fromKey} is not a Claude Code conversation`);
+  const frame = await front(page, handle, id);
+  if (!frame) throw new Error(`the page of ${fromKey} was not found`);
+  const script = messageScript(handle);
+  if (!script) throw new Error('the work plan plugin\'s message.py is not installed under the shared home');
+  const listed = await run(page, handle, id, frame, `${python()} ${quote(script)} list`);
+  const entry = listed.split('\n').find((l) => l.includes(`(${toKey})`));
+  if (!entry) return { outcome: 'notListed', via: '', reason: listed.slice(0, 400) };
+  const native = /SendMessage with to set to ("(?:[^"\\]|\\.)*")/.exec(entry);
+  if (native) {
+    const to = JSON.parse(native[1]), file = transcriptOf(handle, id), had = rows(file).length;
+    await say(page, frame, fakeModel.PEER_SEND_REQUEST(to, text));
+    /* SendMessage can stop for permission as a Bash call does. */
+    const result = await until(async () => {
+      const r = rows(file).slice(had).find((x) => x.type === 'user' && Array.isArray(x.message && x.message.content)
+        && x.message.content.some((b) => b && b.type === 'tool_result'));
+      if (r) return r.message.content.find((b) => b && b.type === 'tool_result');
+      await yes(frame);
+      return null;
+    }, 60000, 500);
+    log(handle, `SendMessage ${fromKey} -> ${toKey} at ${to}: ${result ? textOf(result.content).slice(0, 200) : 'no result'}`);
+    if (!result) return { outcome: 'uncertain', via: CHANNEL, reason: 'SendMessage gave no result within 60 s' };
+    return { outcome: result.is_error ? 'notReceived' : 'submitted', via: CHANNEL, reason: textOf(result.content).slice(0, 400) };
+  }
+  if (!/: send with .*message\.py send --to /.test(entry)) return { outcome: 'notListed', via: '', reason: entry };
+  const said = await run(page, handle, id, frame, `${python()} ${quote(script)} send --to ${toKey} <<'EOF'\n${text}\nEOF`);
+  const found = OUTCOMES.find(([re]) => re.test(said));
+  log(handle, `send ${fromKey} -> ${toKey}: ${said.split('\n')[0].slice(0, 200)}`);
+  return { outcome: found ? found[1] : 'uncertain', via: 'generic', reason: said.slice(0, 400) };
+}
+
+async function lastReceived(page, handle, key) {
+  const frame = await frameOf(page, handle, idOf(key));
+  if (!frame) throw new Error(`the page of ${key} was not found`);
+  return frame.evaluate(() => {
+    const said = (el) => { const c = el ? getComputedStyle(el, '::before').content : ''; return /^".*"$/.test(c) ? JSON.parse(c) : ''; };
+    const all = [...document.querySelectorAll('[data-cce-peer-line], [data-cce-peer]')];
+    const last = all[all.length - 1];
+    if (!last) return null;
+    const head = last.matches('[data-cce-peer-line]') ? last : last.querySelector('[data-cce-peer-head]');
+    const row = last.matches('[data-cce-peer-line]') ? last.parentElement : last;
+    const name = head && head.querySelector('[data-cce-peer-name]');
+    const kind = (last.getAttribute('data-cce-peer-line') || last.getAttribute('data-cce-peer')) === 'supervisor' ? 'supervisor' : 'peer';
+    const label = head ? said(head.querySelector('[data-cce-peer-pre]')) + (name ? name.getAttribute('data-cce-peer-title') || '' : '') + said(head.querySelector('[data-cce-peer-post]')) : '';
+    const all2 = (row.innerText || '').trim(), headText = head ? (head.innerText || '').trim() : '';
+    return { text: headText && all2.startsWith(headText) ? all2.slice(headText.length).trim() : all2, kind, label, barColor: getComputedStyle(row).borderLeftColor };
+  });
+}
+
+async function draft(page, handle, key) {
+  const frame = await frameOf(page, handle, idOf(key));
+  if (!frame) throw new Error(`the page of ${key} was not found`);
+  return frame.evaluate((sel) => { const b = document.querySelector(sel); return b ? String(b.textContent || '').replace(/\u200b/g, '') : null; }, INPUT);
+}
+
+/* `mode` is set on the panel's session, the mode the page reports with a message (src/page/91-answer.js), and
+   crossSessionInbound in ~/.claude/settings.json under the shared home; undefined leaves either as it is, null removes
+   the setting. */
+async function setInbound(handle, key, { mode, crossSessionInbound } = {}) {
+  if (crossSessionInbound !== undefined) {
+    const file = path.join(handle.home, '.claude', 'settings.json');
+    let d = {};
+    try { d = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { d = {}; }
+    if (crossSessionInbound === null) delete d.crossSessionInbound; else d.crossSessionInbound = crossSessionInbound;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(d, null, 2));
+  }
+  if (mode !== undefined) {
+    const id = idOf(key), page = handle.pages.get(id);
+    const frame = page && await frameOf(page, handle, id);
+    if (!frame) throw new Error(`the page of ${key} was not found`);
+    const was = await frame.evaluate((m) => {
+      const send = document.querySelector('button[type="submit"][data-permission-mode]');
+      const k = send && Object.keys(send).find((x) => x.startsWith('__reactFiber$'));
+      for (let n = k ? send[k] : null, i = 0; n && i < 60; n = n.return, i++) {
+        const s = n.memoizedProps && n.memoizedProps.session;
+        if (!s || !s.permissionMode) continue;
+        const before = s.permissionMode.value;
+        s.permissionMode.value = m;
+        return before === undefined ? '' : before;
+      }
+      return null;
+    }, mode === 'bypass' ? 'bypassPermissions' : mode === 'default' || !mode ? 'default' : mode);
+    if (was === null) throw new Error(`the panel of ${key} has no permission mode to set`);
+  }
+}
+
+async function supervise(page, handle, supervisorKey, key) {
+  const sup = idOf(supervisorKey);
+  if (!sup) throw new Error(`${supervisorKey} is not a Claude Code conversation`);
+  const stewards = require('../../src/stewards');
+  const keys = require('../../src/steward-keys');
+  const dir = path.join(handle.home, '.claude', 'plugins', 'data', require('../../src/plugin-install').DATA_DIR);
+  fs.mkdirSync(dir, { recursive: true });
+  stewards.setManaged(sup.toLowerCase(), [key], {}, { dir });
+  const r = stewards.takeLead(dir, keys.managedId(key), sup.toLowerCase());
+  log(handle, `supervise ${supervisorKey} over ${key}: ${JSON.stringify(r)}`);
+  if (!r || (r.outcome !== 'taken' && r.outcome !== 'lead' && r.lead !== sup.toLowerCase())) throw new Error(`could not make ${supervisorKey} lead ${key}: ${JSON.stringify(r)}`);
+}
+
+module.exports = { extensions, start, settings, stop, attach, supervise, open, send, lastReceived, draft, setInbound, SOURCE, CHANNEL };
