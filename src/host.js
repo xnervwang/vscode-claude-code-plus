@@ -55,6 +55,22 @@ const HELD_LEFT_ON = '__cceHeldAnnounced';
    pick is written to the settings file. */
 const MODEL_HERE = '(()=>{try{return typeof globalThis.__cceModelHere==="function"&&globalThis.__cceModelHere()===!0}catch(e){return!1}})()';
 
+/* The sidebar branch of Claude Code's open command with the second ask (the edit "a sidebar open that the new sidebar
+   missed is asked again"); `leave` is what the build runs ahead of focusing the sidebar, kept as it is. */
+const askedAgain = (r, pend, c, sid, prompt, leave, api, cmd, err) => `if(${r}.target==="sidebar"){let ${pend}=${c}.activateInSidebar(${sid},${prompt});${c}.cceSidebarAsk=${pend};`
+  + `try{${leave}await ${api}.commands.executeCommand(${cmd})}catch(${err}){throw ${c}.clearPendingSidebarActivation(${pend}),${err}}`
+  + `if(${sid})setTimeout(()=>{try{if(${c}.cceSidebarAsk===${pend}&&${c}.sidebarComms&&${c}.sidebarChatShows?.()!==${sid})${c}.activateInSidebar(${sid},${prompt})}catch(cceE){}},4000);`
+  + 'return}';
+
+/* The loop that sends the open conversations' states to every panel, with this extension handed them first (the edit
+   "session states reach this extension"); `ids` is the build's last argument, worked out for each panel in the loop. */
+const statesReach = (c, args, side, ids) => 'let cceF=globalThis.__cceWithBackground,cceBg=(cceA)=>{try{if(typeof cceF==="function")'
+  + 'cceA[0]=cceF(cceA[0])}catch(cceE){}return cceA},cceArgs=null;'
+  + `{let ${c};try{cceArgs=cceBg([${args}])}catch(cceE){}}`
+  + 'if(cceArgs)(()=>{try{globalThis.__cceStatesHook&&globalThis.__cceStatesHook(...cceArgs)}catch(cceE){}})();'
+  + `for(let ${c} of this.allComms){let cceOwn=[${args}];cceOwn[0]=cceArgs?cceArgs[0]:cceBg(cceOwn)[0];`
+  + `${c}.sendSessionStates(...cceOwn,${c}===${side}?void 0:${ids})}`;
+
 const EDITS = [
   {
     name: 'session list transport',
@@ -183,12 +199,27 @@ const EDITS = [
    * default case logs `Unknown message: [object Object]` - once for every message of this extension's page. They stop
    * just before that switch, once they have been logged: the chime's and the load watch's records are read back out of
    * that log line, and the panel's own checks that it is ready still see the message.
+   *
+   * From 2.1.336 each message is timed as it arrives, ahead of the queue, and a message for the CLI carries how long the
+   * host was held up; the timer that measures it runs while messages keep coming. This extension's messages stop ahead
+   * of the timing, so the page's own traffic does not keep that timer running.
    */
   {
     name: 'panel messages of this extension stop before the switch',
-    re: /async fromClient\(([\w$]+)\)\{this\.fromClientStream\.enqueue\(\1\)\}/g,
-    to: (m, msg) => `async fromClient(${msg}){if(${msg}&&typeof ${msg}.type==="string"&&${msg}.type.startsWith("cce_"))return;`
-      + `this.fromClientStream.enqueue(${msg})}`,
+    shapes: [
+      {
+        note: '2.1.336 and later: each message is timed before it is queued',
+        re: /async fromClient\(([\w$]+)\)\{([\w$]+)\(\1\),this\.fromClientStream\.enqueue\(\1\)\}/g,
+        to: (m, msg, timed) => `async fromClient(${msg}){if(${msg}&&typeof ${msg}.type==="string"&&${msg}.type.startsWith("cce_"))return;`
+          + `${timed}(${msg}),this.fromClientStream.enqueue(${msg})}`,
+      },
+      {
+        note: 'through 2.1.335: each message is queued as it comes',
+        re: /async fromClient\(([\w$]+)\)\{this\.fromClientStream\.enqueue\(\1\)\}/g,
+        to: (m, msg) => `async fromClient(${msg}){if(${msg}&&typeof ${msg}.type==="string"&&${msg}.type.startsWith("cce_"))return;`
+          + `this.fromClientStream.enqueue(${msg})}`,
+      },
+    ],
   },
   /*
    * Handled by __cceOpenElsewhere in extension.js. A window lists the conversations filed under its own folders, and
@@ -217,14 +248,24 @@ const EDITS = [
    * request, it can miss the conversation and start a new one (seen on macOS with Claude Code 2.1.327). So if the
    * sidebar shows another conversation a few seconds later, the conversation is sent to it once more, unless another
    * open to the sidebar came after it, such as a new conversation there.
+   *
+   * From 2.1.336 the sidebar may first hold a stand-in page, shown when it opens unasked at the first start; the open
+   * replaces it with the chat page before focusing the sidebar, so that page too is created by the request.
    */
   {
     name: 'a sidebar open that the new sidebar missed is asked again',
-    re: /if\(([\w$]+)\.target==="sidebar"\)\{let ([\w$]+)=([\w$]+)\.activateInSidebar\(([\w$]+),([\w$]+)\);try\{await ([\w$]+)\.commands\.executeCommand\(([^()]*)\)\}catch\(([\w$]+)\)\{throw \3\.clearPendingSidebarActivation\(\2\),\8\}return\}/g,
-    to: (m, r, pend, c, sid, prompt, api, cmd, err) => `if(${r}.target==="sidebar"){let ${pend}=${c}.activateInSidebar(${sid},${prompt});${c}.cceSidebarAsk=${pend};`
-      + `try{await ${api}.commands.executeCommand(${cmd})}catch(${err}){throw ${c}.clearPendingSidebarActivation(${pend}),${err}}`
-      + `if(${sid})setTimeout(()=>{try{if(${c}.cceSidebarAsk===${pend}&&${c}.sidebarComms&&${c}.sidebarChatShows?.()!==${sid})${c}.activateInSidebar(${sid},${prompt})}catch(cceE){}},4000);`
-      + 'return}',
+    shapes: [
+      {
+        note: '2.1.336 and later: the sidebar leaves its stand-in page before it is focused',
+        re: /if\(([\w$]+)\.target==="sidebar"\)\{let ([\w$]+)=([\w$]+)\.activateInSidebar\(([\w$]+),([\w$]+)\);try\{(\3\.leaveStandIn\(\),)await ([\w$]+)\.commands\.executeCommand\(([^()]*)\)\}catch\(([\w$]+)\)\{throw \3\.clearPendingSidebarActivation\(\2\),\9\}return\}/g,
+        to: (m, r, pend, c, sid, prompt, leave, api, cmd, err) => askedAgain(r, pend, c, sid, prompt, leave, api, cmd, err),
+      },
+      {
+        note: 'through 2.1.335: the sidebar is focused at once',
+        re: /if\(([\w$]+)\.target==="sidebar"\)\{let ([\w$]+)=([\w$]+)\.activateInSidebar\(([\w$]+),([\w$]+)\);try\{await ([\w$]+)\.commands\.executeCommand\(([^()]*)\)\}catch\(([\w$]+)\)\{throw \3\.clearPendingSidebarActivation\(\2\),\8\}return\}/g,
+        to: (m, r, pend, c, sid, prompt, api, cmd, err) => askedAgain(r, pend, c, sid, prompt, '', api, cmd, err),
+      },
+    ],
   },
   /*
    * Claude Code's record of the conversations in its tabs, as it reads it at start and before it drops the entries whose
@@ -284,16 +325,26 @@ const EDITS = [
    * From 2.1.330 one argument depends on the panel it goes to (the session list gets one more open conversation), so
    * each panel's arguments are computed inside the loop. The extension is handed the ones a panel with no special case
    * gets, computed with the loop variable unset.
+   *
+   * From 2.1.336 the last argument, the conversations open in the sidebar, depends on the panel as well: a panel other
+   * than the sidebar and the session list also hears of the conversations a tab left running when it switched to
+   * another, unless it runs them itself. It stays inside the loop, worked out for each panel, and this extension is not
+   * handed it.
    */
   {
     name: 'session states reach this extension',
-    re: /for\(let ([\w$]+) of this\.allComms\)\1\.sendSessionStates\(([^;]*?),\1===([\w$]+)\?void 0:([\w$]+)\)/g,
-    to: (m, c, args, side, ids) => 'let cceF=globalThis.__cceWithBackground,cceBg=(cceA)=>{try{if(typeof cceF==="function")'
-      + 'cceA[0]=cceF(cceA[0])}catch(cceE){}return cceA},cceArgs=null;'
-      + `{let ${c};try{cceArgs=cceBg([${args}])}catch(cceE){}}`
-      + 'if(cceArgs)(()=>{try{globalThis.__cceStatesHook&&globalThis.__cceStatesHook(...cceArgs)}catch(cceE){}})();'
-      + `for(let ${c} of this.allComms){let cceOwn=[${args}];cceOwn[0]=cceArgs?cceArgs[0]:cceBg(cceOwn)[0];`
-      + `${c}.sendSessionStates(...cceOwn,${c}===${side}?void 0:${ids})}`,
+    shapes: [
+      {
+        note: '2.1.336 and later: the sidebar\'s conversations sent to a panel depend on the panel',
+        re: /for\(let ([\w$]+) of this\.allComms\)\1\.sendSessionStates\(([^;]*?),\1===([\w$]+)\?void 0:(\1===[\w$]+\?[\w$]+:\[[^;]*?\])\)/g,
+        to: (m, c, args, side, ids) => statesReach(c, args, side, ids),
+      },
+      {
+        note: 'through 2.1.335: every panel but the sidebar is sent the same sidebar conversations',
+        re: /for\(let ([\w$]+) of this\.allComms\)\1\.sendSessionStates\(([^;]*?),\1===([\w$]+)\?void 0:([\w$]+)\)/g,
+        to: (m, c, args, side, ids) => statesReach(c, args, side, ids),
+      },
+    ],
   },
   {
     name: 'session states message carries the dots',
