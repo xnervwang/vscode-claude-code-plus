@@ -766,7 +766,17 @@ function checkEdits(adapter, src, label) {
   if (r.error) bad(`${label}: patchSource refused: ${r.error}`);
   else if (!r.out.includes(adapter.MARK)) bad(`${label}: patched output carries no marker`);
   else ok(`${label}: patched output parses and is marked`);
-  if (adapter.name === 'Claude Code panel') { checkReplyShape(src, label); if (!r.error) checkWaitNotices(r.out, label); }
+  if (adapter.name === 'Claude Code panel') { checkReplyShape(src, label); if (!r.error) { checkWaitNotices(r.out, label); checkReplyCost(r.out, label); } }
+}
+
+/* The cost on each reply's line is the panel's usageData.totalCost (75-turn-stats.js). The panel writes usageData from
+   each result, and 2.1.335 stopped writing the cost there; the edit "reply cost from the result" puts it back. A build
+   whose patched panel does not write it from the result shows no cost on any new reply, which nothing else here would
+   notice, so it fails here before the version record can call the build verified. */
+function checkReplyCost(out, label) {
+  const writes = out.match(/if\(([\w$]+)\.total_cost_usd!==void 0\)\{[^{}]*?this\.usageData\.value=\{totalTokens:[\w$]+\.totalTokens,totalCost:\1\.total_cost_usd,/g) || [];
+  if (writes.length === 1) ok(`${label}: each result leaves its cost where the reply line reads it`);
+  else bad(`${label}: ${writes.length} places write a result's cost to usageData.totalCost (expected 1); the reply line would show no cost`);
 }
 
 /* The panel's notices with a View button, shown only while the conversation is off screen, are all notices of a wait,

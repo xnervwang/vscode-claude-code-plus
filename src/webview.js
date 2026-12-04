@@ -646,6 +646,25 @@ const EDITS = [
       `(${gate}||(typeof window.__cceScheduleCount==="function"&&window.__cceScheduleCount()>0))&&${h}(${button},{session:${session},onOpen:${onOpen}})`,
   },
   {
+    /* The cost on each reply's line (75-turn-stats.js) is the panel's usageData.totalCost, which the panel writes from
+       each result. 2.1.335 writes the result's tokens and window there and leaves the cost out, though the result still
+       carries it as total_cost_usd; this puts it back. Through 2.1.334 the panel writes it itself. */
+    name: 'reply cost from the result',
+    shapes: [
+      {
+        note: '2.1.335 and later: the cost is put back from the result',
+        re: /if\(([\w$]+)\.total_cost_usd!==void 0\)\{([^{}]*?)this\.usageData\.value=\{totalTokens:([\w$]+)\.totalTokens,contextWindow:([\w$]+),maxOutputTokens:([\w$]+)\}/g,
+        to: (m, result, lets, usage, win, out) => `if(${result}.total_cost_usd!==void 0){${lets}this.usageData.value={totalTokens:${usage}.totalTokens,`
+          + `totalCost:${result}.total_cost_usd,contextWindow:${win},maxOutputTokens:${out}}`,
+      },
+      {
+        note: 'through 2.1.334: the panel writes the cost itself',
+        re: /if\(([\w$]+)\.total_cost_usd!==void 0\)\{[^{}]*?this\.usageData\.value=\{totalTokens:[\w$]+\.totalTokens,totalCost:\1\.total_cost_usd,/g,
+        to: (m) => m,
+      },
+    ],
+  },
+  {
     /* With the button open for schedules alone, its label would read "0 agents". The label is built from the count in
        one place, so the page gets to amend the finished text - the only field that needs to know about both kinds.
        Its dot follows the agents alone, so a conversation whose only work running is a command, a worker or a
