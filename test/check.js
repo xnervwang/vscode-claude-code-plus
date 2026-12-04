@@ -14040,9 +14040,13 @@ if (section('the Supervisor panel')) {
         ok('a page says so again each time it finds the conversation it shows');
       } else bad('src/page/25-session.js does not say the page listens when it finds its conversation');
       const sweepPage = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '99-sweep.js'), 'utf8');
-      if (/if \(found && found !== sessionRef\) useSession\(found\);\s*try \{ answersFollow\(\); \} catch \(e\) \{\}/.test(sweepPage)) {
-        ok('and each sweep looks whether the conversation it found has an id it has not said yet');
-      } else bad('src/page/99-sweep.js does not look for a conversation id the page has not said yet');
+      const tickAt = sweepPage.indexOf('}, 700);');
+      const pageTick = tickAt > 0 ? sweepPage.slice(sweepPage.lastIndexOf('setInterval(function(){', tickAt), tickAt) : '';
+      if (/var followSession = function\(first\)\{[^}]*if \(found && found !== sessionRef\) useSession\(found\);\s*try \{ answersFollow\(\); \} catch \(e\) \{\}\s*\};/.test(sweepPage)
+          && /var bubbles = document\.querySelectorAll\(USER\), groups = new Map\(\);\s*followSession\(bubbles\[0\]\);/.test(sweepPage)
+          && pageTick.includes('try { followSession(document.querySelector(USER)); } catch (e) {}')) {
+        ok('and each sweep, and the page\'s timer, which still runs in a tab out of sight, find the conversation and look whether it has an id the page has not said yet');
+      } else bad('src/page/99-sweep.js does not find the conversation and the id it has not said yet on each sweep and on its timer');
     }
 
     /* What a supervisor's notices add (src/steward-watch.js): what a waiting conversation waits on, background work that

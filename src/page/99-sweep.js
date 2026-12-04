@@ -76,17 +76,23 @@
     markSig = s;
   };
 
-  var stamp = function(){
-    var tA = clock(), wF = WALK.fiber, wT = WALK.text;
-    var bubbles = document.querySelectorAll(USER), groups = new Map();
-    // Look the session up on every sweep, marks on or off, with one walk up from the first of these nodes found
-    // (useSession, 25-session.js); the chimes, the figures and the footer use it too. The footer toolbar also has the
-    // session as a prop and is the only seed in an empty conversation; without it the info button and the chimes would
-    // have no session until the first message.
-    var seed = bubbles[0] || document.querySelector(ASSIST) || document.querySelector(SEND);
+  // Look the session up with one walk up from the first of these nodes found (useSession, 25-session.js); the chimes,
+  // the figures and the footer use it too. The footer toolbar also has the session as a prop and is the only seed in an
+  // empty conversation; without it the info button and the chimes would have no session until the first message.
+  // Every sweep does this, marks on or off, and so does the page's timer below: a tab out of sight gets no animation
+  // frames and so no sweeps, and a page that never found its conversation there would never say that it listens for
+  // answers (91-answer.js), which the sends of a supervisor wait for.
+  var followSession = function(first){
+    var seed = first || document.querySelector(ASSIST) || document.querySelector(SEND);
     var found = seed ? findSession(seed) : null;
     if (found && found !== sessionRef) useSession(found);
     try { answersFollow(); } catch (e) {}
+  };
+
+  var stamp = function(){
+    var tA = clock(), wF = WALK.fiber, wT = WALK.text;
+    var bubbles = document.querySelectorAll(USER), groups = new Map();
+    followSession(bubbles[0]);
     viewFilterOff();
     try { imgFollowSwitch(); } catch (e) {}
     try { wireStewardLinks(); wireConversationLinks(); mentionsFollow(); askConversations(); } catch (e) {}
@@ -656,6 +662,7 @@
     // any further mutation, which would leave the last sweep observing a still-busy state.
     setInterval(function(){
       var t0 = clock();
+      try { followSession(document.querySelector(USER)); } catch (e) {}
       try { watchIdle(); } catch (e) {} try { fillWindow(); } catch (e) {} try { markCtxLow(); } catch (e) {} try { ensureMute(); } catch (e) {} try { ensureInfo(); } catch (e) {} try { ensureFocusControl(); } catch (e) {} try { paintToolClock(); } catch (e) {} try { orderControls(); } catch (e) {} try { ensurePlanBar(); } catch (e) {} try { effortsWanted(); } catch (e) {} try { modelFollow(); } catch (e) {} try { labelFollow(); } catch (e) {} try { peerSweep(); } catch (e) {}
       ticks++; tickMs += clock() - t0;
     }, 700);
