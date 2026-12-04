@@ -665,9 +665,9 @@ function create(vscode, deps) {
   const cached = Object.assign({}, deps, { readPlan, others: () => stewardCore.others(core()),
     otherStates: () => (deps.otherStates ? deps.otherStates() : agentStates.read()) });
 
-  /* The conversation the panel is for: the supervisor chosen under Supervisor while it can still be one, otherwise the
-     Claude Code conversation in front, and none while another agent's conversation tab is in front. Agent Plus's work
-     plan view has moved to that conversation, and a tick here would still change the last Claude Code one's list. */
+  /* Gives the supervisor chosen under Supervisor while that one can still supervise, otherwise the Claude Code
+     conversation in front, and '' while another agent's conversation tab is in front. Agent Plus's work plan view has
+     moved to that conversation, and a tick here would still change the last Claude Code one's list. */
   const frontNow = () => {
     if (subject && subjectsOf(last, stewards.read(deps.dir)).some((c) => c.key === subject)) return subject;
     return deps.otherFront() ? '' : deps.activeChat();
@@ -964,11 +964,11 @@ function create(vscode, deps) {
   /* The states of a conversation whose turn has ended, including one with background work still running. */
   const CLOSE_CHECKED = new Set(['idle', 'unread', 'background']);
   /*
-   * The Claude Code conversations among `ids` whose transcript holds a turn begun after the last one accounted for, that
-   * no pass saw working and that has been stopped for activity.STABLE_MS: a turn that began and ended between two passes,
-   * as a short reply to a supervisor's message can, has no working state for stewards.changes() to see end. The first
-   * look at a conversation accounts for the turn it holds. When a pass does see the turn working, stewards.changes()
-   * reports its end and this leaves it alone.
+   * The Claude Code conversations among `ids` that ran a whole turn between two passes, as a short reply to a
+   * supervisor's message can: no pass saw them working, so stewards.changes() never sees that turn end. One counts once
+   * its transcript shows a turn begun after the last one accounted for and it has been stopped for activity.STABLE_MS.
+   * The first look at a conversation accounts for the turn it holds. When a pass does see the turn working,
+   * stewards.changes() reports its end and this leaves it alone.
    */
   const begun = new Map();
   const quickTurns = (ids, after, now) => {
@@ -1474,8 +1474,8 @@ function create(vscode, deps) {
     return Date.now() - Math.max(missingSince.get(id), leadsSince) >= DEAD_AFTER_MS ? 'dead' : false;
   };
   stewards.setLiveness({ alive: aliveNow, gone: goneNow });
-  /* Posts `text` to supervisor `id`'s inbox, as a notice: a Claude Code one's socket, or another agent's through Agent
-     Plus's deliver(). Resolves to false when the inbox or Agent Plus did not take the notice. */
+  /* Posts `text` as a notice to supervisor `id`: to the inbox socket of a Claude Code supervisor, or through Agent
+     Plus's deliver() to another agent's. Resolves to false when the inbox or Agent Plus did not take the notice. */
   const postNotice = async (id, text) => sendNotice(id, `${stewards.NOTICE_HEAD}, not a message from the user. ${text}`);
   const sendNotice = async (id, body) => {
     if (keys.isOther(id)) return (await stewardCore.deliverTo(core(), id, body)).outcome === 'submitted';

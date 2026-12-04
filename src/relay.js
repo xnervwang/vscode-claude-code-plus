@@ -142,7 +142,7 @@ const ACTIONS = ['send', ...Object.keys(FLAGS)];
 const LIST = ['take', 'drop', 'all', 'new'];
 /* Actions only the user asks for, typing in the supervisor conversation; the supervisor's window carries them out. */
 const USER_ONLY = [...LIST, 'archive', 'transfer'];
-/* Actions only a Claude Code supervisor may ask for, each with the words a refusal uses for it. */
+/* Actions only a Claude Code supervisor may ask for. */
 const CLAUDE_ONLY = { open: 'open a new conversation', resume: 'resume a stored conversation', close: 'close a conversation\'s tab',
   archive: 'archive conversations', transfer: 'move conversations to another supervisor', draft: 'suggest an answer as a draft' };
 const CONFIRM_UPDATE = 'the Agent Plus in this window cannot check that another agent\'s conversation made this request; update it';
@@ -705,7 +705,7 @@ const showsSupervisor = (s, deps) => {
   if (typeof deps.showsOther !== 'function') return hosts;
   return deps.showsOther(s) === true || (hosts && !(deps.otherShownAnywhere && deps.otherShownAnywhere(s)));
 };
-/* Why a request of another agent's supervisor that no VS Code window shows is refused. */
+/* The refusal for a request from another agent's supervisor while no VS Code window shows it. */
 const unshown = (asker) => `no VS Code window shows this supervisor conversation in ${keys.labelOf(asker)}, so ${keys.labelOf(asker)} cannot confirm `
   + 'that it made the request; the user opens it in a VS Code window with Agent Plus and Claude Code Plus, and then the tool can be called again';
 
@@ -861,7 +861,7 @@ function turnBegan(file) {
   return null;
 }
 
-/* The text of the message that started the current turn in transcript `file` (turnBegan), or ''. */
+/* turnBegan()'s text, or ''. */
 const turnStart = (file) => { const b = turnBegan(file); return b ? b.text : ''; };
 
 const turnStarter = (file) => { const f = stewardTable.senderOf(turnStart(file)); return f ? f.steward : ''; };
@@ -1480,7 +1480,6 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
     if (got.why) return { outcome: 'refused', reason: got.why };
     call = got.call;
   }
-  /* The user's latest message in a supervisor of another agent, for what only the user may ask for (userSaidOther). */
   const userSaid = other ? userSaidOther(asker, Number(req.at) || now, deps) : null;
   if (!call && (listing || archiving || transferring) && seen.sidechain) {
     return { outcome: 'refused', reason: archiving ? 'a subagent ran it; only the supervisor conversation itself, at the user\'s request, archives conversations'

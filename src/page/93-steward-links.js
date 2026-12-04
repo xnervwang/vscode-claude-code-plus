@@ -12,8 +12,8 @@
    * src/steward-view.js), which shows the conversation in whichever window has it. A link that 95-conversation-links.js
    * draws for a conversation named in a reply also carries the agent's id, and goes to Agent Plus's
    * agentPlus.openConversation, which opens the conversation through the agent it belongs to. So does the badge on a
-   * message from a supervisor that is another agent's conversation (97-supervisor-rows.js), whose session id is that
-   * agent's own and keeps its case; a Claude Code session id is a UUID.
+   * message from another agent's supervisor (97-supervisor-rows.js), whose session id is that agent's own and keeps its
+   * case; a Claude Code session id is a UUID.
    */
   var STEWARD_LINK = 'vscode://xnervwang.claude-code-plus/open?';
   var STEWARD_SESSION = /[?&]session=([A-Za-z0-9][A-Za-z0-9_-]{0,199})(?:&|$)/;
