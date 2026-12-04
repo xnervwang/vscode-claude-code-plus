@@ -22,12 +22,10 @@ const path = require('path');
 const { SESSION } = require('./claude-files');
 
 const CLAUDE = 'claude-code';
-/* The two parts of a key, unanchored, for the patterns that find a key inside a line (src/stewards.js FROM). The session
-   id may be anything OpenCode Agent Plus accepts in a conversation's URI (sessionOfUri in its
-   src/host/agentplus-source.js). */
-const SOURCE_PART = '[a-z0-9][a-z0-9-]{0,63}';
-const SESSION_PART = '[A-Za-z0-9][A-Za-z0-9_-]{0,199}';
-const KEY = new RegExp(`^(${SOURCE_PART}):(${SESSION_PART})$`);
+/* The session id may be anything OpenCode Agent Plus accepts in a conversation's URI (sessionOfUri in its
+   src/host/agentplus-source.js); Agent Plus's docs/protocol.md, "Conversation keys and the supervisors' table", has the
+   same pattern. */
+const KEY = /^([a-z0-9][a-z0-9-]{0,63}):([A-Za-z0-9][A-Za-z0-9_-]{0,199})$/;
 /* The source ids Codex Plus and OpenCode Agent Plus register with (`id` of their source). */
 const OTHER_SOURCES = ['opencode-plus', 'codex'];
 /* Source names for a conversation that Agent Plus lists without a label. */
@@ -68,7 +66,8 @@ function planFileOk(key, file) {
 const labelOf = (key) => { const p = parse(key); return p ? LABELS[p.sourceId] || p.sourceId : ''; };
 
 /* The name a file kept for conversation `key` has: its session id for a Claude Code conversation, `<source id>__<session
-   id>` for another agent's; '' for a key that is not well formed. */
+   id>` for another agent's; '' for a key that is not well formed. hooks/steward_table.py file_name, copied from Agent
+   Plus, names them the same way. */
 function fileNameOf(key) {
   const k = managedId(key);
   if (!k || isClaude(k)) return k;
@@ -76,5 +75,5 @@ function fileNameOf(key) {
   return `${p.sourceId}__${p.sessionId}`;
 }
 
-module.exports = { CLAUDE, KEY, SOURCE_PART, SESSION_PART, OTHER_SOURCES, LABELS, keyOf, parse, isClaude, isOther, allowed, managedId, planFileOk, labelOf,
+module.exports = { CLAUDE, KEY, OTHER_SOURCES, LABELS, keyOf, parse, isClaude, isOther, allowed, managedId, planFileOk, labelOf,
   fileNameOf };

@@ -15,6 +15,10 @@
  * (src/file-lock.js) without working the leads out again, for a state that would otherwise take time or another window:
  * a ticket or a hand-over made long ago, or a lead changed by another window. A conversation is { id, title, folder },
  * where folder is the one it was started in.
+ *
+ * shared() calls one of Agent Plus's shared supervisor functions (hooks/supervising.py, hooks/peeking.py) as a Codex or
+ * OpenCode supervisor's tool does, with the caller's key, and resolves to its result: the dict it returns, or { text }
+ * for peek.
  */
 const crypto = require('crypto');
 const cp = require('child_process');
@@ -150,7 +154,23 @@ function create({ home }) {
     return n;
   };
 
-  return { dataDir, file, relayDir, transcript, says, run, request, table, leadOf, edit, messages, holds, userRows, lineOf };
+  const HOOKS = path.dirname(SCRIPT);
+  const shared = (fn, kwargs) => new Promise((resolve) => {
+    const code = 'import json, sys; sys.path.insert(0, sys.argv[1]); import supervising, peeking; a = json.load(sys.stdin); '
+      + 'r = getattr(peeking if a["fn"] == "peek" else supervising, a["fn"])(**a["kwargs"]); '
+      + 'print(json.dumps(r if isinstance(r, dict) else {"text": r}, default=str))';
+    const kid = cp.spawn(PYTHON, ['-c', code, HOOKS], { env: Object.assign({}, process.env, { CLAUDE_CONFIG_DIR: path.join(home, '.claude') }) });
+    let out = '';
+    kid.stdout.on('data', (d) => { out += d; });
+    kid.stderr.on('data', (d) => { out += d; });
+    kid.on('error', (e) => resolve({ outcome: 'error', reason: e.message }));
+    kid.on('exit', () => {
+      try { resolve(JSON.parse(out.trim().split('\n').pop())); } catch (_) { resolve({ outcome: 'error', reason: out.trim().slice(-600) }); }
+    });
+    kid.stdin.end(JSON.stringify({ fn, kwargs: Object.assign({ data: dataDir }, kwargs) }));
+  });
+
+  return { dataDir, file, relayDir, transcript, says, run, request, table, leadOf, edit, messages, holds, userRows, lineOf, shared };
 }
 
 module.exports = { create, SCRIPT };

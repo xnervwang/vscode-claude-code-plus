@@ -5919,10 +5919,12 @@ if (section('one copy of what the hooks share')) {
     ['walks children with a guard of its own', /def any_(doing|in)\(/],
     ['parses a time of its own', /strptime\(/],
   ];
+  /* Copies of Agent Plus's files (shared.json) that this repository takes as they are; the change belongs there. */
+  const AGENT_PLUS_OWN = ['messaging.py spells a side file suffix', 'steward-send-guard.py parses a time of its own', 'steward_table.py spells the session id pattern'];
   const found = [];
   for (const f of scripts) {
     const src = fs.readFileSync(path.join(hooks, f), 'utf8');
-    for (const [what, re] of copies) if (re.test(src)) found.push(`${f} ${what}`);
+    for (const [what, re] of copies) if (re.test(src) && !AGENT_PLUS_OWN.includes(`${f} ${what}`)) found.push(`${f} ${what}`);
   }
   if (!found.length) ok(`none of the ${scripts.length} other scripts keeps its own copy of what plan_path.py shares`);
   else bad(`copies outside plan_path.py: ${found.join('; ')}`);
@@ -9488,7 +9490,7 @@ if (section('a supervisor that is another agent\'s conversation, and Codex conve
      (src/page/93-steward-links.js). */
   try {
     const read = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', 'page', f), 'utf8');
-    const rows = require('../src/page/97-supervisor-rows.js');
+    const rows = require('../src/page/97-supervisor-rows.js').withLine(require('../src/supervisor-line'));
     class Block { constructor(e) { this.content = e; this.partial = false; } }
     const CX = 'codex:0199a213-81c0-7800-8aa1-bbab2a035a53', OC = 'opencode-plus:ses_AbC1xYz', CL = 'aca6238e-6640-4377-beec-cf1363596a9d';
     const line = (key, title) => `Sent by the supervisor ${title ? `"${title}" ` : ''}(${key}) for the user:`;
@@ -9505,7 +9507,7 @@ if (section('a supervisor that is another agent\'s conversation, and Codex conve
     } else bad(`the page's reading of a supervisor's key: ${JSON.stringify(keyed)}`);
     const style = { setAttribute() {}, textContent: '' };
     const ctx = { window: {}, navigator: { language: 'en-US' }, STEWARD_LINK: 'vscode://xnervwang.claude-code-plus/open?', document: { createElement: () => style, head: { appendChild() {} } },
-      readProp: () => [], out: {} };
+      readProp: () => [], SUP_LINE: require('../src/supervisor-line'), out: {} };
     vm.createContext(ctx);
     vm.runInContext(read('97-supervisor-rows.js') + '\nout.head = supHead;', ctx);
     const el = (type, props) => ({ type, props });
@@ -9540,6 +9542,32 @@ if (section('a supervisor that is another agent\'s conversation, and Codex conve
         + 'still needs a Claude Code session id');
     } else bad(`clicking the badge of another agent's supervisor: ${JSON.stringify({ taken, sent })}`);
   } catch (e) { bad(`the page checks of another agent's supervisor threw: ${(e && e.stack) || e}`); }
+  /* One rule each, shared with Agent Plus: the line through src/supervisor-line.js, in the host and in the page, and file
+     names as hooks/steward_table.py makes them. */
+  {
+    const lineFile = fs.readFileSync(path.join(__dirname, '..', 'src', 'supervisor-line.js'), 'utf8').replace(/\s+$/, '');
+    const ctx = { out: {} };
+    vm.createContext(ctx);
+    let fromPage = null;
+    try { vm.runInContext(webview.SCRIPT.slice(webview.SCRIPT.indexOf('var SUP_LINE = '), webview.SCRIPT.indexOf('return module.exports; })();') + 30) + '\nout.L = SUP_LINE;', ctx); fromPage = ctx.out.L; } catch (e) { fromPage = null; }
+    const lines = ['Sent by the supervisor "T" (codex:0199a213-81c0-7800-8aa1-bbab2a035a53) for the user:', 'SENT BY THE STEWARD (ACA6238E-6640-4377-BEEC-CF1363596A9D) FOR THE USER:\r',
+      'Sent by the supervisor (Codex:x) for the user:', 'Sent by the supervisor "a (b)" (opencode-plus:ses_AbC) for the user:  '];
+    const host = require('../src/supervisor-line');
+    if (webview.SCRIPT.includes(lineFile) && fromPage && JSON.stringify(lines.map((l) => fromPage.parse(l))) === JSON.stringify(lines.map((l) => host.parse(l)))
+        && JSON.stringify(lines.map((l) => (require('../src/stewards').senderOf(l) || {}).steward || '')) === JSON.stringify(lines.map((l) => (host.parse(l) || {}).key || ''))) {
+      ok('the page runs src/supervisor-line.js as it is, and it, the host and src/stewards.js read a supervisor\'s line alike');
+    } else bad(`the line in the page and the host: ${JSON.stringify({ inPage: webview.SCRIPT.includes(lineFile), page: fromPage && lines.map((l) => fromPage.parse(l)), host: lines.map((l) => host.parse(l)) })}`);
+    const keysMod = require('../src/steward-keys');
+    const samples = ['aca6238e-6640-4377-beec-cf1363596a9d', 'ACA6238E-6640-4377-BEEC-CF1363596A9D', 'codex:0199a213-81c0-7800-8aa1-bbab2a035a53', 'opencode-plus:ses_AbC_1',
+      'claude-code:aca6238e-6640-4377-beec-cf1363596a9d', 'claude-code:x', 'Codex:x', 'codex:', 'a b:c', ''];
+    const py = cp.spawnSync('python3', ['-c', 'import json, sys; sys.path.insert(0, sys.argv[1]); import steward_table as t; print(json.dumps([t.file_name(k) for k in json.load(sys.stdin)]))',
+      path.join(__dirname, '..', 'claude-plugin', 'agent-work-plan', 'hooks')], { input: JSON.stringify(samples), encoding: 'utf8' });
+    const js = samples.map((k) => keysMod.fileNameOf(k));
+    let fromPy = null;
+    try { fromPy = JSON.parse(py.stdout); } catch (_) { fromPy = null; }
+    if (py.status === 0 && JSON.stringify(fromPy) === JSON.stringify(js)) ok('src/steward-keys.js names a file after a key as the hooks\' steward_table.py does');
+    else bad(`file names from keys: the extension made ${JSON.stringify(js)}, the hooks ${(py.stdout || py.stderr || '').trim()}`);
+  }
 }
 
 if (section('a tab the person closes')) {
@@ -14546,15 +14574,12 @@ if (section('the Supervisor panel')) {
           && same(Object.keys(settledJs.rules).sort(), [S(1), S(3), S(5)].sort())) {
         ok('the plugin\'s hooks read keys, plan paths and a later version\'s table exactly as the extension does');
       } else bad(`the hooks read ${(py2.stdout || py2.stderr || '').slice(0, 600)} where the extension read ${canon2(settledJs).slice(0, 600)}`);
-      /* hooks/steward_table.py is Agent Plus's (shared.json); a copy from before version 5 leaves such a supervisor out. */
       const jsOther = st.settle(st.entriesOf(otherLead));
       if (same(Object.keys(jsOther).sort(), [S(1), O(5)].sort()) && same(jsOther[O(5)].manages, [S(6), O(6)]) && same(jsOther[S(1)].manages, [S(2)])) {
         ok('the extension reads a supervisor that is another agent\'s conversation, in its own case, which leaves every list it was on; a key with a source in capitals is dropped');
       } else bad(`a supervisor of another agent read ${JSON.stringify(jsOther)}`);
-      if (pyOther && pyOther[O(5)]) {
-        if (canon2({ otherLead: pyOther }) === canon2({ otherLead: jsOther })) ok('and the plugin\'s hooks read it the same');
-        else bad(`the hooks read a supervisor of another agent as ${JSON.stringify(pyOther)} where the extension read ${JSON.stringify(jsOther)}`);
-      } else note('the plugin\'s hooks/steward_table.py, copied from Agent Plus, does not read a supervisor that is another agent\'s conversation yet');
+      if (pyOther && canon2({ otherLead: pyOther }) === canon2({ otherLead: jsOther })) ok('and the plugin\'s hooks read it the same');
+      else bad(`the hooks read a supervisor of another agent as ${JSON.stringify(pyOther)} where the extension read ${JSON.stringify(jsOther)}`);
 
       /* The Supervisor panel and the notices. */
       const ocShared = path.join(root, 'oc-shared'), att = path.join(ocShared, 'attention'), pdir = path.join(root, 'oc-panel');
@@ -16423,14 +16448,16 @@ if (section('Claude Code\'s own source')) {
         activeChat: () => '', logo: () => null, canDeliver: () => false, hand: () => false, reveal: async () => false,
         stewardsOf: (src, sid) => {
           if (sid === 'boom') throw new Error('x');
-          if (src === 'opencode-plus' && sid === 'ses_A1') return [{ sessionId: STEW.toUpperCase(), title: 'Docs supervisor' }, { sessionId: STEW2, title: STEW2, lead: true }, { sessionId: 'not-a-uuid' }, { sessionId: STEW, lead: true }];
+          if (src === 'opencode-plus' && sid === 'ses_A1') return [{ key: STEW.toUpperCase(), title: 'Docs supervisor' }, { key: STEW2, title: STEW2, lead: true }, { key: 'not-a-uuid' },
+            { key: STEW, lead: true }, { key: 'codex:0199a213-81c0-7800-8aa1-bbab2a035a53', title: 'Codex lead' }, { key: 'Codex:x' }, { key: 'opencode-plus:ses_Lead1', title: 'ses_Lead1' }];
+          if (src === 'opencode-plus' && sid === 'ses_C3') return [{ key: 'opencode-plus:ses_Lead1', title: 'Port lead', lead: true }, { key: STEW }];
           return sid === 'bad' ? 'not a list' : [];
         } });
       const STEW2 = 'cdcdcdcd-1111-4222-8333-444444444445';
       let fired = 0;
       w.source.onDidChangeStewards(() => fired++);
       const ask = (sid) => [w.source.stewardsOf('opencode-plus', sid), w.source.stewardOf('opencode-plus', sid)];
-      out.stewards = [JSON.stringify(w.source.features), ...ask('ses_A1'), ...ask('ses_B2'), ...ask('bad'), ...ask('boom')];
+      out.stewards = [JSON.stringify(w.source.features), ...ask('ses_A1'), ...ask('ses_B2'), ...ask('bad'), ...ask('boom'), ...ask('ses_C3')];
       on = false; out.stewards.push(JSON.stringify(w.source.features), ...ask('ses_A1')); on = true;
       w.stewardsChanged(); w.stewardsChanged();
       out.stewards.push(fired);
@@ -16601,11 +16628,14 @@ if (section('Claude Code\'s own source')) {
     }
     {
       const A = { sourceId: 'claude-code', sessionId: 'cdcdcdcd-1111-4222-8333-444444444444' }, B = { sourceId: 'claude-code', sessionId: 'cdcdcdcd-1111-4222-8333-444444444445' };
-      if (JSON.stringify(o.stewards) === JSON.stringify(['["shows","stewards","stewardList"]', [Object.assign({}, B, { title: '', lead: true }), Object.assign({}, A, { title: 'Docs supervisor' })], B,
-        [], null, [], null, [], null, '["shows"]', [], null, 2])) {
-        ok('with a table to read, the source offers supervisors and stewardList: stewardsOf gives every supervisor with its title and the session id in lower case, its lead first and marked, '
-          + 'leaving out a malformed or repeated one, and gives an empty list when there is no supervisor, the answer is not a list or the request fails; stewardOf gives the lead or null. '
-          + 'With the work plan off the source offers neither, and onDidChangeStewards fires on each change');
+      const CX = { sourceId: 'codex', sessionId: '0199a213-81c0-7800-8aa1-bbab2a035a53' }, OL = { sourceId: 'opencode-plus', sessionId: 'ses_Lead1' };
+      if (JSON.stringify(o.stewards) === JSON.stringify(['["shows","stewards","stewardList","supervise"]',
+        [Object.assign({}, B, { title: '', lead: true }), Object.assign({}, A, { title: 'Docs supervisor' }), Object.assign({}, CX, { title: 'Codex lead' }), Object.assign({}, OL, { title: 'ses_Lead1' })], B,
+        [], null, [], null, [], null, [Object.assign({}, OL, { title: 'Port lead', lead: true }), Object.assign({}, A, { title: '' })], OL, '["shows"]', [], null, 2])) {
+        ok('with a table to read, the source offers supervisors, stewardList and supervise: stewardsOf gives every supervisor with its title, a Claude Code one by its session id '
+          + 'in lower case and one of another agent by that agent\'s source id and its own session id, its lead first and marked, leaving out a malformed or repeated one, '
+          + 'and gives an empty list when there is no supervisor, the answer is not a list or the request fails; stewardOf gives the lead, of any agent, or null. '
+          + 'With the work plan off the source offers none of them, and onDidChangeStewards fires on each change');
       } else bad(`stewardsOf on the source: ${JSON.stringify(o.stewards)}`);
     }
     {
@@ -18452,8 +18482,8 @@ if (section('the token mode')) {
     } else bad(`custom ${JSON.stringify(h.custom)}, all ${JSON.stringify(h.allAgain)}, custom again ${JSON.stringify(h.customAgain)}, writes ${JSON.stringify(r.updates)}`);
     const f = r.features || {}, d = r.redraws || {};
     const LIST = ',"sessions","sessionImport","accountInfo","sessionSeen","sessionClose","sessionsNotice","temporary"]';
-    if (f.interface === '["shows","prefill"' + LIST && f.essential === '["shows","stewards","stewardList","prefill"' + LIST
-        && f.all === '["shows","brief","stewards","stewardList","prefill"' + LIST && d.interface > 0 && d.essential > 0 && d.all > 0) {
+    if (f.interface === '["shows","prefill"' + LIST && f.essential === '["shows","stewards","stewardList","supervise","prefill"' + LIST
+        && f.all === '["shows","brief","stewards","stewardList","supervise","prefill"' + LIST && d.interface > 0 && d.essential > 0 && d.all > 0) {
       ok('the brief is offered to Agent Plus only in a mode that runs it, and supervisors only in one that runs the work plan, prefill, the session list and its temporary conversations in every mode, and every change of mode redraws its list');
     } else bad(`features ${JSON.stringify(f)}, redraws ${JSON.stringify(d)}`);
     const told = r.told || [];
@@ -19587,7 +19617,7 @@ let supervisorSends = Promise.resolve();
     } else bad(`a failed send(): ${JSON.stringify({ results: fails.results(), outcome: o })}`);
   })().catch((e) => bad(`the direct send checks threw: ${(e && e.stack) || e}`));
 
-  const rows = require('../src/page/97-supervisor-rows.js');
+  const rows = require('../src/page/97-supervisor-rows.js').withLine(require('../src/supervisor-line'));
   const LINE = 'Sent by the supervisor "Multi lead" (aca6238e-6640-4377-beec-cf1363596a9d) for the user:';
   class Block { constructor(e, t = false, n, o = Math.random()) { this.content = e; this.partial = t; this.narrationHint = n; this.key = o; } }
   const b1 = new Block({ type: 'text', text: LINE + '\nThe desktop restarted.\nLook where it stopped.' });
@@ -19637,7 +19667,7 @@ let supervisorSends = Promise.resolve();
     const ctx = { window: {}, navigator: { language: opts.browser || 'en-US' }, STEWARD_LINK: 'vscode://xnervwang.claude-code-plus/open?',
       textOf: (el) => el.text, document: { createElement: () => style, head: { appendChild() {} } },
       readProp: (name) => (name === '--cce-supervisor' && opts.live !== false ? [opts.choice || 'auto', opts.ui || '', opts.noWords ? undefined : words] : []),
-      sessionRef: { messages: { value: (opts.typed || []).map((t) => (typeof t === 'string' ? msg(t) : t)) } }, out: {} };
+      sessionRef: { messages: { value: (opts.typed || []).map((t) => (typeof t === 'string' ? msg(t) : t)) } }, SUP_LINE: require('../src/supervisor-line'), out: {} };
     vm.createContext(ctx);
     vm.runInContext(read('97-supervisor-rows.js') + '\nout.head = supHead;', ctx);
     const el = (type, props) => ({ type, props });

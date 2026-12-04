@@ -1,5 +1,5 @@
 {
-  "core": "a24b36e6124cd539ff9747a0498e1cc878087cb9",
+  "core": "734024cccac9ee198a6ce74f1187e037741102b2",
   "files": [
     {
       "path": "build/sync-shared.js",
@@ -79,7 +79,7 @@
     {
       "path": "claude-plugin/agent-work-plan/hooks/plan_common.py",
       "from": "shared/plugin/hooks/plan_common.py",
-      "sha256": "5e10f96470a27fa658e6d8d86f31b056a2ee435a36425101d2d7503e011ff58d"
+      "sha256": "db44d3dd3b5771cf217729d258f861a7c29104273c280a334a876d70f328538f"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/plan-row.py",
@@ -99,7 +99,7 @@
     {
       "path": "claude-plugin/agent-work-plan/hooks/inject-work-plan.py",
       "from": "shared/plugin/hooks/inject-work-plan.py",
-      "sha256": "f8d698c6ce79cd5ed1e9fbbcbd46cece5da9f17cdd03afa8f44d497c02bb5cea"
+      "sha256": "deac125e85c2b11dc8367c330a69004af6dc2e1df4c3227ca4970cdfbdd7bbb1"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/resume-work-plan.py",
@@ -129,13 +129,13 @@
     {
       "path": "claude-plugin/agent-work-plan/hooks/plan_agent.py",
       "from": "shared/plugin/claude/plan_agent.py",
-      "sha256": "e5ac22ab4623652aeba2e39a0a4a399bb66f64d9192b6531830b1dd8efb6eaa6"
+      "sha256": "acfe4bde90df705461696ae0dbae1d0d3fc7abde55c7bb39353274496e996982"
     },
     {
       "path": "claude-plugin/agent-work-plan/skills/maintain/SKILL.md",
       "from": "shared/plugin/skills/maintain/SKILL.md",
       "fill": "shared/plugin/claude/maintain-skill.txt",
-      "sha256": "3c76ef1e846ce931fe220bc81e6b89f39eae6c26367d77759606750685d5921f"
+      "sha256": "735e7ce1549ff967fbd4bf16d73251f34860c7b8263ffdd7393b3fa4f57dc856"
     },
     {
       "path": "claude-plugin/agent-work-plan/skills/retitle/SKILL.md",
@@ -194,29 +194,54 @@
       "sha256": "82611d16e2aa1fde553a27dc6ffaeb2b548fb6baf3c830143e324144d850ed29"
     },
     {
+      "path": "src/supervisor-line.js",
+      "from": "src/supervisor-line.js",
+      "sha256": "273a440685f5869859d9fc6ef5c4140b02416d70e74fe2b52b41b84a36ff05f9"
+    },
+    {
       "path": "claude-plugin/agent-work-plan/hooks/steward-relay.py",
       "from": "shared/plugin/claude/steward-relay.py",
-      "sha256": "56537e8b396e397861d4bf42fe7c61f0a10e13a1705a1bc63f08da7a91897f6e"
+      "sha256": "cfa5c6c7a338ac7e9c53da936ed64f72249d2abf20623e5aac174ce24c1be578"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/steward.py",
       "from": "shared/plugin/claude/steward.py",
-      "sha256": "79ad67a889f0faf6da64b6c5f6032faaf06bf6ec062704e5ea60af11a8faac58"
+      "sha256": "bc14bcc94eb636c5e93274756f5014d08499d9abab7422b4719c9d53d75d871a"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/steward-peek.py",
       "from": "shared/plugin/claude/steward-peek.py",
-      "sha256": "9f12656b5ba0b11e6dac32aaf8b890fc51290b5bee0608f4d636333f2ea47d49"
+      "sha256": "977ee6ba122fe1a75478c86bb695adcf1315ba292af967759cf6a9c199e310d9"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/steward_table.py",
       "from": "shared/plugin/claude/steward_table.py",
-      "sha256": "12692a8642290c023fd7126db1f3357f866985cd3f633b121d396840fc03de92"
+      "sha256": "ee1a144f89b7675ddff388782dc81e774fcb1362214e41172dab14db9dd58ba5"
+    },
+    {
+      "path": "claude-plugin/agent-work-plan/hooks/supervisor_line.py",
+      "from": "shared/plugin/hooks/supervisor_line.py",
+      "sha256": "dc2488f34c02dc1ea212a613cee066b0f3e0d811d0e45c511d83ceee3ae7ef82"
+    },
+    {
+      "path": "claude-plugin/agent-work-plan/hooks/messaging.py",
+      "from": "shared/plugin/hooks/messaging.py",
+      "sha256": "833f5dd19ef57ed05c14258da28c0f23cd6cb271b15c839f4d422ca9a34a253a"
+    },
+    {
+      "path": "claude-plugin/agent-work-plan/hooks/supervising.py",
+      "from": "shared/plugin/hooks/supervising.py",
+      "sha256": "0129a52c38dab5a2997426ccfadc51f9a4206c41733446256f6ad479c067ce46"
+    },
+    {
+      "path": "claude-plugin/agent-work-plan/hooks/peeking.py",
+      "from": "shared/plugin/hooks/peeking.py",
+      "sha256": "e960c05b70fc8f1ade67f50fa1165759c0bb7882ca0ea4ace0b371aaaa32cc30"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/steward-send-guard.py",
       "from": "shared/plugin/claude/steward-send-guard.py",
-      "sha256": "279ed147693aa8e48d1f8a8bee9a95ec9e797d0d3e0e3fdc33d4307fa555445c"
+      "sha256": "d042925643b3b627f65e6c5e4326a8f46c6f7c48a59315bc4a51d9b9b1de94f4"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/proc_alive.py",
@@ -226,12 +251,13 @@
     {
       "path": "claude-plugin/agent-work-plan/hooks/agent_states.py",
       "from": "shared/plugin/claude/agent_states.py",
-      "sha256": "1fdbd5263dbe2cf25e21099a7c7337d232e179b2da894107131600701363bc8b"
+      "sha256": "97bba1454eaaafe263d0343f046689d127f402ed31ed97a86025f4be7a2e4da7"
     },
     {
       "path": "claude-plugin/agent-work-plan/skills/supervisor/SKILL.md",
-      "from": "shared/plugin/claude/steward-skill.md",
-      "sha256": "fabe9448283052d58a57b47ae4ddb06fb76b854e456cb4142e8764ca09d17b94"
+      "from": "shared/plugin/skills/supervisor/SKILL.md",
+      "fill": "shared/plugin/claude/supervisor-skill.txt",
+      "sha256": "0d1d51d20769c56552caa402903fb269a96098ef146cd8190368a5c3fc554e71"
     }
   ]
 }

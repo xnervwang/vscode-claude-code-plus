@@ -379,13 +379,20 @@ function configBlock() {
   ].join('\n');
 }
 
+/* Modules the page runs as the host does, each put in whole as the binding named here: a file that requires nothing and
+   ends by setting module.exports. src/supervisor-line.js reads the line a supervisor's message starts with
+   (97-supervisor-rows.js). */
+const PAGE_MODULES = [['SUP_LINE', 'supervisor-line.js']];
+const moduleBlock = () => PAGE_MODULES.map(([name, file]) => `  var ${name} = (function(){ var module = { exports: {} };\n`
+  + `${fs.readFileSync(path.join(__dirname, file), 'utf8').replace(/\s+$/, '')}\n  return module.exports; })();`).join('\n');
+
 /** The injected script without its marker: the marker is a digest of this, so it cannot
  *  also be part of it. */
 function buildBody() {
   const parts = pageFragments().map((p) => `  /* ${p.name} */\n${p.code}`);
   return [';(function(){try{',
     '  if (window.__claudeCodeExtras) return; window.__claudeCodeExtras = true;',
-    configBlock(), ...parts, '}catch(e){}})();'].join('\n');
+    configBlock(), moduleBlock(), ...parts, '}catch(e){}})();'].join('\n');
 }
 
 const SCRIPT_BODY = buildBody();

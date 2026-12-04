@@ -180,6 +180,7 @@
   ],
   "agentPlusOther": [
     { "key": "agentPlus.webviewRequestLimit", "why": "VS Code's own limit on requests in flight for webview tabs, which Agent Plus edits in VS Code's files; nothing of this extension's" },
-    { "key": "agentPlus.restoreWebviewRequestLimit", "why": "puts that limit back" }
+    { "key": "agentPlus.restoreWebviewRequestLimit", "why": "puts that limit back" },
+    { "key": "agentPlus.messages.maxInARow", "why": "Agent Plus's limit on messages two conversations send each other in a row, which its windows apply and hooks/steward-send-guard.py, copied from Agent Plus, applies to SendMessage; this extension has no setting or view of its own for it" }
   ]
 }

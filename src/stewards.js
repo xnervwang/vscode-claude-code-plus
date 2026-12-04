@@ -69,8 +69,8 @@ const path = require('path');
 const { planDir } = require('./claude-files');
 const duplicates = require('./duplicates');
 const keys = require('./steward-keys');
+const supervisorLine = require('./supervisor-line');
 const leadsOf = require('./steward-leads');
-const titleMarks = require('./title-marks');
 const { withLock, writeLocked, readWhole, LockLost } = require('./file-lock');
 
 const FILE = 'stewards.json';
@@ -527,40 +527,36 @@ function rename(names, { dir = planDir() } = {}) {
 /*
  * The line a supervisor's message to a conversation starts with, and the supervisor it names. The managed conversation reads
  * it to know which supervisor the message is from (hooks/steward.py says so each turn), and the relay reads it in that
- * conversation's transcript to find the supervisor that started a turn. hooks/steward_table.py parses the same form.
- * The line is written with "supervisor"; one that says "steward", as earlier builds wrote it, is read the same way, and
- * letter case does not matter. The parentheses hold the supervisor's key (src/steward-keys.js): a Claude Code session
- * id, or `<source id>:<session id>` for a supervisor that is another agent's conversation, whose session id keeps its
- * case.
- * The title loses every mark (src/title-marks.js) here, whatever the caller passed: a stored title can still carry
- * one that an older build wrote into it, and the line names the supervisor by its title alone.
+ * conversation's transcript to find the supervisor that started a turn. Its form is Agent Plus's (docs/protocol.md, "The
+ * supervisor's first line"), and src/supervisor-line.js, copied from Agent Plus, writes and reads it, as
+ * hooks/supervisor_line.py does for the plugin's hooks and the page does in a panel (src/webview.js puts it there). The
+ * parentheses hold the supervisor's key (src/steward-keys.js), and one that says "steward", as earlier builds wrote it,
+ * is read too. The title loses every mark (src/title-marks.js) there, whatever the caller passed: a stored title can
+ * still carry one that an older build wrote into it.
  */
-const FROM_HEAD = 'Sent by the supervisor ';
-const FROM_TAIL = ' for the user:';
+const FROM_HEAD = supervisorLine.HEAD;
 const FROM_START = /^\s*Sent by the (?:supervisor|steward) /i;
-const FROM_KEY = `[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|${keys.SOURCE_PART}:${keys.SESSION_PART}`;
-const FROM = new RegExp(`^Sent by the (?:supervisor|steward) (?:"(.*)" )?\\((${FROM_KEY})\\) for the user:[ \\t]*$`, 'i');
-function fromLine(steward, title) {
-  const t = titleMarks.withoutMarks(String(title || '')).replace(/\s+/g, ' ').trim();
-  return `${FROM_HEAD}${t && t !== steward ? `"${t}" ` : ''}(${steward})${FROM_TAIL}`;
-}
-/* { steward, title } named by the first line of `text`, or null. The pattern ignores case, but a source id in capitals
-   names no supervisor (keys.managedId). */
+const fromLine = (steward, title) => supervisorLine.firstLine({ title, key: steward });
+/* { steward, title } named by the first line of `text`, or null. */
 function senderOf(text) {
-  const first = String(text || '').replace(/^\s+/, '').split(/\r?\n/)[0];
-  const m = FROM.exec(first), steward = m ? keys.managedId(m[2]) : '';
-  return steward ? { steward, title: m[1] || '' } : null;
+  const p = supervisorLine.senderOf(String(text || ''));
+  return p ? { steward: p.key, title: p.title } : null;
 }
 const withFrom = (steward, title, text) => fromLine(steward, title) + '\n' + text;
 /* `text` after the line a supervisor's message starts with, or `text` itself when it does not start with one; '' when it
    is that line alone or is cut short inside it. Claude Code titles a conversation with its first message until it has
-   a better title, which for one a supervisor started is that line. */
-const FROM_LEAD = new RegExp(`^\\s*Sent by the (?:supervisor|steward) (?:"[\\s\\S]*?" )?\\((?:${FROM_KEY})\\) for the user:`, 'i');
+   a better title, which for one a supervisor started is that line, with the words after it on the same line. */
+const TAIL = ')' + supervisorLine.TAIL;
 function withoutFrom(text) {
   const s = String(text || '');
   if (!FROM_START.test(s)) return s;
-  const m = FROM_LEAD.exec(s);
-  return m ? s.slice(m[0].length).replace(/^\s+/, '') : '';
+  const body = supervisorLine.bodyOf(s);
+  if (body !== s) return body.replace(/^\s+/, '');
+  const lead = s.length - s.replace(/^\s+/, '').length, low = s.toLowerCase();
+  for (let i = low.indexOf(TAIL, lead); i >= 0; i = low.indexOf(TAIL, i + 1)) {
+    if (supervisorLine.parse(s.slice(lead, i + TAIL.length))) return s.slice(i + TAIL.length).replace(/^\s+/, '');
+  }
+  return '';
 }
 /* A title for a conversation a supervisor started with `text`: the first line of the user's words, cut at a word to at most
    TITLE_MAX characters; '' when there are none. */
@@ -626,7 +622,8 @@ function stopLine(procs) {
  * the last notice of that row. A "typed" entry has `said`, the first line of what the user typed in the conversation,
  * and `status` ({ doing, progress, next } from its plan's brief) or `reply`, the first lines of its reply. A "closed"
  * entry has `rows`, the top-level plan rows closed in turns that neither a supervisor nor the user started, as { num,
- * title, state }.
+ * title, state }. `tools` words it for a supervisor that is another agent's conversation, which has the supervise_*
+ * tools in place of the scripts.
  */
 const clockOf = (ms) => new Date(ms).toISOString().slice(11, 16) + ' UTC';
 /* What an "unwatched" row waits on, as its notice says it. */
@@ -637,7 +634,7 @@ const ROW_TITLE = 120;
 const UNWATCHED_WAYS = 'For each of these: if a command can tell when the wait is over, ask the conversation to start one background '
   + 'command that exits then, so that its end wakes the conversation; if none can, ask it to check once now; if the row waits for a '
   + 'person to act, leave it.';
-function noticeText(list, names, details = {}) {
+function noticeText(list, names, details = {}, { tools = false } = {}) {
   const said = new Set();
   const line = (c) => {
     const name = names[c.id] ? `"${names[c.id]}"` : 'a conversation';
@@ -684,8 +681,10 @@ function noticeText(list, names, details = {}) {
   return NOTICE_HEAD + ', not a message from the user. Conversations you manage changed:\n'
     + list.map(line).join('\n')
     + (list.some((c) => c.what === 'unwatched') ? `\n${UNWATCHED_WAYS}` : '')
-    + '\nRead one with the supervisor skill\'s steward-peek.py only if you need its latest reply. If none of it needs the'
-    + ' user, reply with exactly [[quiet]] or a single dash.';
+    /* A supervisor of another agent peeks with its supervise_peek tool, and its agent hides no [[quiet]]. */
+    + (tools ? '\nRead one with supervise_peek only if you need its latest reply. If none of it needs the user, reply with a single dash.'
+      : '\nRead one with the supervisor skill\'s steward-peek.py only if you need its latest reply. If none of it needs the'
+      + ' user, reply with exactly [[quiet]] or a single dash.');
 }
 
 /*

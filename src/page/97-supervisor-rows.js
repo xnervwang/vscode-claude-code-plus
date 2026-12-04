@@ -23,19 +23,10 @@
    * and the Chinese words, which live in src/l10n, into the live stylesheet (--cce-supervisor, src/webview.js); without
    * them the badge is in English.
    */
-  var SUP_FROM = new RegExp('^\\s*Sent by the (?:supervisor|steward) (?:"(.*)" )?\\(([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-'
-    + '[0-9a-fA-F]{12}|[a-z0-9][a-z0-9-]{0,63}:[A-Za-z0-9][A-Za-z0-9_-]{0,199})\\) for the user:[ \\t]*(?:\\r?\\n|$)', 'i');
-  /* The pattern ignores case, but the source id of a key is in lower case (keys.managedId in src/steward-keys.js). */
-  var SUP_OTHER = /^([a-z0-9][a-z0-9-]{0,63}):(.+)$/;
-  /* { steward, sourceId, sessionId } for the key in the line, or null. */
-  var supKey = function(k){
-    if (k.indexOf(':') === -1) return { steward: k.toLowerCase(), sourceId: 'claude-code', sessionId: k.toLowerCase() };
-    var o = SUP_OTHER.exec(k);
-    if (!o) return null;
-    if (o[1] === 'claude-code') return /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(o[2])
-      ? { steward: o[2].toLowerCase(), sourceId: 'claude-code', sessionId: o[2].toLowerCase() } : null;
-    return { steward: k, sourceId: o[1], sessionId: o[2] };
-  };
+  /* The line is read by src/supervisor-line.js, which the page has as SUP_LINE (src/webview.js puts it in); a test that
+     loads this file on its own hands it over with withLine(). */
+  var supLineGiven = null;
+  var supLine = function(){ return typeof SUP_LINE === 'object' && SUP_LINE ? SUP_LINE : supLineGiven; };
   /* The marks the supervisor skill asks for after a sentence of the supervisor's own, in either kind of bracket. The
      escapes spell the Chinese forms of the arrangement and of what the supervisor found. */
   var SUP_MARK = new RegExp('[(\\uff08]\\s*(?:\\u4e3b\\u7ba1(?:\\u7684\\u5b89\\u6392|\\u67e5\\u5230\\u7684)'
@@ -72,16 +63,16 @@
     var c = block.content;
     if (!c || c.type !== 'text' || typeof c.text !== 'string') return null;
     if (supInfos && supInfos.has(block)) return supInfos.get(block);
-    var m = SUP_FROM.exec(c.text), k = m ? supKey(m[2]) : null, info = null;
-    if (k) info = { steward: k.steward, sourceId: k.sourceId, sessionId: k.sessionId, title: m[1] || '', rest: c.text.slice(m[0].length) };
+    var L = supLine(), p = L ? L.senderOf(c.text) : null, info = null;
+    if (p) info = { steward: p.key, sourceId: p.sourceId, sessionId: p.sessionId, title: p.title, rest: L.bodyOf(c.text) };
     if (supInfos) supInfos.set(block, info);
     return info;
   };
   /* The text of a message without the line, or null when it has none: for the copy the new look keeps in a turn's
      sticky header ("pinned copy of a supervisor message without its line" in src/webview.js). */
   var supText = function(text){
-    var m = typeof text === 'string' ? SUP_FROM.exec(text) : null;
-    return m && supKey(m[2]) ? text.slice(m[0].length) : null;
+    var L = supLine();
+    return L && typeof text === 'string' && L.senderOf(text) ? L.bodyOf(text) : null;
   };
   /* The same block without the line, built with the block's own class and cached per block, so that the panel's
      memoized block is drawn again only when the message changes. */
@@ -293,6 +284,6 @@
   };
 
   if (typeof module === 'object' && module && module.exports) {
-    module.exports = { SUP_FROM: SUP_FROM, supInfo: supInfo, supBody: supBody, supText: supText,
+    module.exports = { withLine: function(L){ supLineGiven = L; return module.exports; }, supInfo: supInfo, supBody: supBody, supText: supText,
       supOwnSpans: supOwnSpans, supTemplate: supTemplate, supWordsCss: supWordsCss };
   }
