@@ -65,8 +65,8 @@ function planFileOk(key, file) {
 
 const labelOf = (key) => { const p = parse(key); return p ? LABELS[p.sourceId] || p.sourceId : ''; };
 
-/* File name for what is kept about conversation `key`: its session id for a Claude Code conversation, `<source
-   id>__<session id>` for another agent's, '' for a key that is not well formed. hooks/steward_table.py file_name,
+/* File name for conversation `key`: its session id for a Claude Code conversation, `<source id>__<session id>` for
+   another agent's, '' for a key that is not well formed. hooks/steward_table.py file_name,
    copied from Agent Plus, names them the same way. */
 function fileNameOf(key) {
   const k = managedId(key);

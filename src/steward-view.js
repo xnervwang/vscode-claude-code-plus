@@ -422,7 +422,8 @@ function body(model) {
       ${stale ? `<span data-why="${esc(lockWhy)}">` : ''}<button data-act="drop-hidden" ${stale ? 'disabled' : ''}>Untick ${model.hidden === 1 ? 'it' : 'them'}</button>${stale ? '</span>' : ''}</p>` : '';
   /* The two switches keep their own hover text unless the window cannot save them. */
   const sw = (title) => (stale ? `data-why="${esc(lockWhy)}"` : `title="${title}"`);
-  /* Which conversation the list is for: the one in front, or a supervisor chosen here, of any agent (model.choose). */
+  /* The conversation whose list the panel shows: the one in front, or a supervisor of any agent chosen here
+     (model.choose). */
   const choose = model.choose;
   const pick = choose ? `<div class="pick"><label>Supervisor <select data-subject title="The conversation whose list this is">
       <option value="" ${choose.subject ? '' : 'selected'}>The conversation in front</option>${choose.list.map((c) => `
@@ -1436,8 +1437,8 @@ function create(vscode, deps) {
   /*
    * Who is alive, for the table's leads (stewards.setLiveness): a supervisor shown in some live window. One that none
    * has shown for DEAD_AFTER_MS, as far as this window has seen, is gone; this window counts that time from when it
-   * started. The window entries list only Claude Code conversations, so a supervisor that is another agent's
-   * conversation counts as alive and keeps its leads.
+   * started. The window entries list only Claude Code conversations, so another agent's supervisor counts as alive and
+   * keeps its leads.
    */
   const missingSince = new Map();
   const leadsSince = Date.now();
@@ -1459,10 +1460,10 @@ function create(vscode, deps) {
   };
   const aliveNow = (id) => (keys.isOther(id) ? otherOpen(id) : deps.shownHere(id) || shownNow().has(id));
   /*
-   * Which window acts for a supervisor that is another agent's conversation, as the window showing a Claude Code
-   * supervisor acts for it: its notices, its switches and its requests (src/relay.js). No window of this extension shows
-   * such a supervisor, so of the windows that write the table, the one with the lowest process id does it; every window
-   * reads that from the same window entries.
+   * Which window acts for another agent's supervisor, as the window showing a Claude Code supervisor acts for it: its
+   * notices, its switches and its requests (src/relay.js). No window of this extension shows such a supervisor, so the
+   * window with the lowest process id among those that write the table acts; every window reads that from the same
+   * window entries.
    */
   const hostsOther = () => writes() && !windowEntries.others(deps.dir, { alive: deps.alive }).some((w) => w && w.installed === true && w.pid < process.pid);
   /* Whether this window acts for supervisor `id`: it shows a Claude Code one; for another agent's, it hosts such
@@ -1555,8 +1556,9 @@ function create(vscode, deps) {
     if (relaying || !deps.canShare()) return;
     relaying = true;
     try {
-      /* A conversation missing from the list, such as one just opened, gets the same name the one in front would; another
-         agent's supervisor that a newly opened window does not list yet gets the title the table keeps for it. */
+      /* A conversation missing from the list, such as one just opened, gets the same name the one in front would;
+         another agent's supervisor that a newly opened window does not list yet gets the title the table keeps for
+         it. */
       const titleOf = (id) => {
         const kept = keys.isOther(id) ? ((stewards.read(deps.dir)[id] || {}).title || '') : '';
         const t = (last.get(id) && last.get(id).title) || kept

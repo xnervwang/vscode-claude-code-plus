@@ -41,7 +41,8 @@ const path = require('path');
       expect('no two keys get the same file name, none has a colon, and cutting one at its first two underscores gives back the key',
         new Set(made).size === made.length && made.every((n) => !n.includes(':'))
           && same(back, [S(1), CX(1), CX(2), OC(1), OC(2), 'opencode-plus:ses_AbC1xyz']), made);
-      expect('a Codex conversation is one a supervisor can manage, labelled Codex, its key made from Codex\'s source id and thread id, with the plan file Codex Plus gives',
+      expect('a Codex conversation is one a supervisor can manage: it is labelled Codex, its key is Codex\'s source id '
+        + 'and the thread id, and its plan file is the one Codex Plus gives',
         keys.allowed(CX(1)) && keys.labelOf(CX(1)) === 'Codex' && keys.keyOf('codex', U(1)) === CX(1) && keys.planFileOk(CX(1), path.join(plans, U(1) + '.json'))
           && !keys.planFileOk(CX(1), path.join(plans, 'other.json')) && !keys.allowed('codex-plus:abc') && keys.allowed(OC(1)),
       [keys.OTHER_SOURCES, keys.LABELS]);
@@ -462,7 +463,8 @@ const path = require('path');
         + 'another window through Agent Plus\'s deliver(), first line and all',
       fBy[far] && fBy[far].outcome === 'submitted' && passed && passed[1] === `Sent by the supervisor "Port lead" (${OC(1)}) for the user:\nRebase onto main.`
         && !delivered.some((x) => x[0] === S(14)), [fBy[far], passed]);
-      expect('a rename of a Claude Code conversation shown in another window is refused there, saying that only the window showing it can rename it',
+      expect('renaming a Claude Code conversation shown in another window is refused, since only the window showing it '
+        + 'can rename it',
         fBy[farName] && fBy[farName].outcome === 'refused' && /only the window showing a Claude Code conversation can rename it/.test(fBy[farName].reason), fBy[farName]);
       const s = st.state(d);
       expect('none of the refused requests changed the table', !s.table[S(7)] && !s.table[CX(1)].manages.includes(S(10)), s);
@@ -553,7 +555,7 @@ const path = require('path');
 
     /* A turn begun by a supervisor's message that ends between two passes, so that no pass sees it working
        (src/steward-view.js quickTurns): its supervisor is told once that it finished. The turn already in the transcript
-       at the first look is not reported, and a turn a pass saw working is reported once, as before. */
+       at the first look is not reported. */
     {
       const d = fresh(), file = path.join(d, 'S2.jsonl');
       st.setManaged(CX(1), [S(2)], {}, { dir: d, now: Date.now() - 5000 });
@@ -608,7 +610,7 @@ const path = require('path');
       await v._notify(T + 183000);
       await pass();
       await v._notify(T + 244000);
-      expect('a turn a pass saw working is reported once when it ends, as before',
+      expect('a turn some pass saw working is still reported once, when it ends',
         delivered.length === 2 && delivered[1].text.includes(`(${S(2)}) finished its turn.`), delivered.slice(1));
       turn('Thanks, that is all.', Date.now());
       await pass();
@@ -669,9 +671,9 @@ const path = require('path');
       st.setLiveness(null);
     }
   } catch (e) {
-    expect('the checks of supervisors of other agents ran', false, String((e && e.stack) || e));
+    expect('every check of other agents\' supervisors ran', false, String((e && e.stack) || e));
   }
   try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) { /* left in tmp */ }
   return cases;
 })().then((cases) => { process.stdout.write(JSON.stringify(cases)); },
-  (e) => { process.stdout.write(JSON.stringify([['the checks of supervisors of other agents ran', false, String((e && e.stack) || e)]])); });
+  (e) => { process.stdout.write(JSON.stringify([['every check of other agents\' supervisors ran', false, String((e && e.stack) || e)]])); });

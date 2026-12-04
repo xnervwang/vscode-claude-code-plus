@@ -9713,7 +9713,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
      * one, as ticking them in the Supervisor panel would. say() then types into the Claude Code conversation as the
      * user. Once that turn has ended, the Codex supervisor, whose own plan has a row waiting on that conversation, is
      * told through Agent Plus's deliver() what the user typed there. Without such a row, or a
-     * question the conversation put to the user, a lead is not told of a turn the user typed (src/steward-view.js).
+     * question the conversation put to the user, the lead hears nothing of a turn the user typed (src/steward-view.js).
      */
     await step('a supervisor of another agent and the user\'s typing in the peer harness', async () => {
       const H = require('./peer-harness');
@@ -9723,8 +9723,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const sup = `codex:${CXS}`, cxm = `codex:${CXM}`;
       const cxDir = path.join(path.dirname(profile.folder), 'harness-codex');
       fs.mkdirSync(path.join(cxDir, 'windows'), { recursive: true });
-      /* The conversations the stand-in shows in this window, in its entry under the window's extension host process id,
-         as Agent Plus reads it for the `open` of stewardsOf(). */
+      /* The stand-in's window entry for this window, named by the extension host process id, lists the conversations it
+         shows here; Agent Plus reads it for the `open` of stewardsOf(). */
       const hostPid = await call('return process.pid;');
       const showing = () => fs.writeFileSync(path.join(cxDir, 'windows', `${hostPid}.json`), JSON.stringify({ at: Date.now(), name: 'stand-in', sessions: [CXS, CXM] }));
       showing();

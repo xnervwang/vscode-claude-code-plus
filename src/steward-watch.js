@@ -7,9 +7,8 @@
  * Extra lines for a supervisor's notices (src/steward-view.js): the tool call that keeps a conversation waiting for the
  * user, and the background sessions and `claude -p` workers it started that ended without finishing. Also, per
  * supervisor, a file in NOTICES_DIR of the plan directory with what that supervisor has been told, so that a reload
- * does not tell it again; fileNameOf (src/steward-keys.js) names the file after the supervisor's key. One file
- * for all supervisors (GIVEN_FILE) records which supervisor was given each question or wait of a conversation, so that the
- * user is asked each one once even when the conversation has several supervisors.
+ * does not tell it again. One file for all supervisors (GIVEN_FILE) records which supervisor was given each question or
+ * wait of a conversation, so that the user is asked each one once even when the conversation has several supervisors.
  */
 const fs = require('fs');
 const path = require('path');

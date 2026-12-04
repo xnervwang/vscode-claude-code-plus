@@ -44,9 +44,9 @@ const detail = (r) => (!r ? 0 : r.kind === 'permission' && !r.tool ? 1 : 2);
 const timeOf = (v) => { const t = typeof v === 'number' ? v : typeof v === 'string' ? Date.parse(v) : NaN; return Number.isFinite(t) && t > 0 ? t : 0; };
 /** key -> { activity, unseen, waitingFor, lastActiveAt, lastUserAt, lastTurnByUser } for the conversations of sources
     other than Claude Code. lastUserAt is when the user last typed there, leaving out messages from other conversations
-    and notices, as its source reports it; 0 when none does. lastTurnByUser is false when its source says the last turn
-    did not start with the user's message: windows write it only then, and where two disagree the report with the later
-    lastActiveAt wins, and false wins a tie (Agent Plus's docs/protocol.md, "Notifications"). */
+    and notices, as its source reports it, or 0 with no report. lastTurnByUser is false when its source says the last
+    turn did not start with the user's message: windows write it only then, and where two disagree the report with the
+    later lastActiveAt wins, and false wins a tie (Agent Plus's docs/protocol.md, "Notifications"). */
 function read({ dir = path.join(sharedHome(), ATTENTION_DIR), now = Date.now() } = {}) {
   const out = new Map();
   let names = [];

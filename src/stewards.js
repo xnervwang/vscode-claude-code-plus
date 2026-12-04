@@ -171,8 +171,8 @@ function parse(dir) {
 }
 
 /* `table` with a `version` property, not one of its supervisors: the version of the file it was read from, which
-   manages() goes by. A file without a whole number for its version reads as 0, as hooks/steward_table.py reads it; no
-   file at all is as this build writes it. */
+   manages() goes by. A file whose version is not a whole number counts as version 0, as in hooks/steward_table.py; no
+   file at all counts as this build's version. */
 const versioned = (table, d) => Object.defineProperty(table, 'version',
   { value: !d ? VERSION : Number.isInteger(d.version) ? d.version : 0, enumerable: false });
 
@@ -329,11 +329,11 @@ function takeLead(dir, key, sup, { by = 'panel', now = Date.now() } = {}) {
  * Moves the conversations in `list` from supervisor `from` to conversation `to`, which the user asked for in `from`
  * (src/relay.js checks that, and takes such a request only between Claude Code conversations): they go on `to`'s list,
  * ticked, and `to` leads each of them; they leave `from`'s list, and with "all" or "New conversations" on there they go
- * into "allSkip" or "newSkip", so that the switch does not add them again. `to` becomes a supervisor if it is not one, which takes it off every list it was on (settle). `names`
- * and `paths` give titles and plan files for `to`'s list, and `title` is `to`'s own title. Only conversations `from`
- * manages and leads, or that have no lead, are moved; each result is { key, outcome: 'moved' | 'refused', reason }, and
- * `label(id)` names a supervisor in a reason.
- * Returns { results, supervisor }, `supervisor` saying whether `to` was a supervisor before.
+ * into "allSkip" or "newSkip", so that the switch does not add them again. `to` becomes a supervisor if it is not one,
+ * which takes it off every list it was on (settle). `names` and `paths` give titles and plan files for `to`'s list, and
+ * `title` is `to`'s own title. Only conversations `from` manages and leads, or that have no lead, are moved; each
+ * result is { key, outcome: 'moved' | 'refused', reason }, and `label(id)` names a supervisor in a reason. Returns {
+ * results, supervisor }, `supervisor` saying whether `to` was a supervisor before.
  */
 function transfer(dir, from, to, list, { names = {}, paths = {}, title = '', now = Date.now(), label = (id) => id } = {}) {
   const results = [];

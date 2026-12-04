@@ -74,14 +74,14 @@
  * requests go to the window where its own agent's extension shows it (deps.showsOther), since only there can Agent Plus
  * ask that agent about them; that window passes a message on to a Claude Code conversation shown in another window
  * through Agent Plus's deliver(). While no window shows it, the window that hosts such supervisors (deps.hostsOther)
- * takes its requests and refuses them, saying why. Such a supervisor cannot ask for `open`,
- * `resume`, `close`, `archive`, `transfer` or `draft` (CLAUDE_ONLY): they open or close conversations, or need the
- * supervisor's Claude Code project folder or transcript, and a window refuses them at once, saying that only a Claude
- * Code supervisor can. For its other requests the window has no transcript to find the call in: the request carries the
- * call (`caller`, `via` and `call`, as Agent Plus's supervising.py writes them), and Agent Plus's confirmRequest() asks
- * the supervisor's own agent whether its conversation made it (confirmOther). What only the user may ask for goes by when
- * its agent last saw the user type there (userSaidOther). Notices and handoffs reach such a supervisor through Agent
- * Plus's deliver() (postHandoff).
+ * takes its requests and refuses them, saying why. Such a supervisor cannot ask for `open`, `resume`, `close`,
+ * `archive`, `transfer` or `draft` (CLAUDE_ONLY): they open or close conversations, or need the supervisor's Claude
+ * Code project folder or transcript, and a window refuses them at once, saying that only a Claude Code supervisor can.
+ * For its other requests the window has no transcript to find the call in: the request carries the call (`caller`,
+ * `via` and `call`, as Agent Plus's supervising.py writes them), and Agent Plus's confirmRequest() asks the
+ * supervisor's own agent whether its conversation made it (confirmOther). For what only the user may ask for, the
+ * window goes by when that agent last saw the user type there (userSaidOther). Notices and handoffs reach such a
+ * supervisor through Agent Plus's deliver() (postHandoff).
  *
  * A conversation a supervisor opened with `open` or `resume` is then ticked for it in stewards.json, as the user would
  * tick it in the Supervisor panel, and the supervisor leads it unless another one already does. The window that opened
@@ -1361,10 +1361,10 @@ function callMatches(req, action, to, c) {
 }
 /*
  * Whether supervisor `asker`, another agent's conversation, made request `req`. This window cannot read that agent's
- * record, so it goes through Agent Plus's confirmRequest() (deps.confirm) to the agent's own source. The request carries
- * the call it came from (`call`, written by Agent Plus's shared supervising.py), whose `text` and other parameters, with
- * the request's `at` and `via`, are what the source compares with its record. Returns { call: { id, at } }, the id
- * standing for that call in SENT_FILE, or { why }.
+ * record, so it goes through Agent Plus's confirmRequest() (deps.confirm) to the agent's own source. Agent Plus's
+ * shared supervising.py puts the call the request came from in `call`; the source compares that call's `text` and other
+ * parameters, with the request's `at` and `via`, with its record. Returns { call: { id, at } }, the id standing for
+ * that call in SENT_FILE, or { why }.
  */
 async function confirmOther(req, action, to, asker, deps) {
   const kind = KIND_OF[action], c = req.call, label = keys.labelOf(asker);
