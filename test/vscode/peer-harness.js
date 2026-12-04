@@ -39,10 +39,10 @@
  *                                             (opencode-plus:<session id>) conversation; the table gets the titles Agent
  *                                             Plus lists and, for another agent's conversation, the plan file its
  *                                             source gives
- *   say(page, handle, key, text)              optional: types text into key's message input as the user does, sends it,
- *                                             and returns once the turn it began has ended and Agent Plus's attention
- *                                             files carry the time of that message (at most 150 s): { reply }, the last
- *                                             text the model wrote in it. key is a Claude Code conversation
+ *   say(page, handle, key, text)              optional: types text into key's message input as the user does and sends
+ *                                             it. Gives { reply }, the last text the model wrote in that turn, once the
+ *                                             turn has ended and Agent Plus's attention files carry the time of the
+ *                                             message, waiting at most 150 s. key is a Claude Code conversation
  *   supervisesAnyAgent                        true: supervise() takes a supervisor of any agent
  *
  * The harness logs what it did in the folder opts.out. Agent Plus runs these calls from test/vscode/peers.js on its branch
@@ -449,9 +449,9 @@ async function setInbound(handle, key, { mode, crossSessionInbound } = {}) {
   }
 }
 
-/* The title Agent Plus in the window lists for each key of `list`, written as the supervisors table writes keys, and
-   for another agent's conversation the path planPathOf() returns. Read while the harness listens for the list, which
-   Agent Plus keeps current only then, and for up to 15 seconds until every one is listed. */
+/* The title Agent Plus in the window lists for each key of `list`, and for another agent's conversation the path
+   planPathOf() returns. Read while the harness listens for the list, which Agent Plus keeps current only then, and for
+   up to 15 seconds until every one is listed. */
 async function listedBy(handle, list) {
   return call(handle, `const ext = vscode.extensions.getExtension('xnervwang.agent-plus');
     const ap = ext && (ext.isActive ? ext.exports : await ext.activate()).agentPlus;
@@ -485,8 +485,8 @@ async function supervise(page, handle, supervisorKey, key) {
   const of = (k) => info[k] || { title: '', plan: '' };
   if (keys.isOther(managed) && !of(managed).plan) log(handle, `Agent Plus gives no plan file for ${key}; its supervisor cannot read its plan`);
   fs.mkdirSync(dir, { recursive: true });
-  /* As a tick in the panel: the supervisor's list with key added, the titles the panel shows, and the plan file of each
-     other agent's conversation on it. */
+  /* The supervisor's list with key added, the titles the panel shows, and the plan file of each other agent's
+     conversation on it. */
   const was = stewards.read(dir)[sup];
   const list = [...new Set((was ? was.manages : []).concat(managed))];
   const names = of(managed).title ? { [managed]: of(managed).title } : {};
@@ -520,8 +520,8 @@ async function say(page, handle, key, text) {
   if (!frame) throw new Error(`the page of ${key} was not found`);
   const file = transcriptOf(handle, id), had = rows(file).length, typedAt = Date.now();
   await typeIn(page, frame, text);
-  /* The turn has ended once a reply after the message stopped with end_turn and nothing more was written for two
-     seconds: a Stop hook that kept the turn going would have written more by then. */
+  /* The turn is over when the last reply after the message has stop_reason end_turn and nothing more has been written
+     for two seconds: a Stop hook that kept the turn going would have written more by then. */
   const end = Date.now() + 150000;
   let seen = -1, still = 0;
   for (;;) {
