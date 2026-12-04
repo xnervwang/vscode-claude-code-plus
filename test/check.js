@@ -20187,7 +20187,7 @@ if (section('messages between conversations through Agent Plus')) {
     'a conversation is reached by its name while no other running one shares it, ignoring case and spaces, else by uds: and its socket, '
       + 'and not at all when it is not running, has no socket or the channel is another');
     const said = cm.instructionFor(cm.CHANNEL, 'Release notes');
-    same([/^Use SendMessage with to set to "Release notes"; /.test(said), /if only one conversation bypasses permission prompts, Claude Code holds the message/.test(said),
+    same([/^Use SendMessage with `to` set to "Release notes"; /.test(said), /if only one conversation bypasses permission prompts, Claude Code holds the message/.test(said),
       /approves it, so the message is not lost\.$/.test(said), said.length <= 1000, said.split(/\.\s/).length, cm.instructionFor('agent-plus', 'x'), cm.instructionFor(cm.CHANNEL, '')],
     [true, true, true, true, 1, '', ''],
     'the sentence for a Claude Code sender names SendMessage and the address, and says that a message between one conversation that bypasses '

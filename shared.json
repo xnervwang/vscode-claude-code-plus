@@ -1,5 +1,5 @@
 {
-  "core": "99300108f19b2c9621c799e1462b45e2b8b36d2c",
+  "core": "9099d3c970038bc0499afe3350efb39ad65d0f74",
   "files": [
     {
       "path": "build/sync-shared.js",
@@ -94,12 +94,12 @@
     {
       "path": "claude-plugin/agent-work-plan/hooks/messaging.py",
       "from": "shared/plugin/hooks/messaging.py",
-      "sha256": "833f5dd19ef57ed05c14258da28c0f23cd6cb271b15c839f4d422ca9a34a253a"
+      "sha256": "bbd2700a91bd6e5778ad22d8cf241a0c3e28121a22320ee73b9f5e0bf51419ae"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/message.py",
       "from": "shared/plugin/hooks/message.py",
-      "sha256": "a4a2f73bbdbb83a26a7bb923b7df47774a8099de3bfd0bb36be6c29005652825"
+      "sha256": "cd9f2e59d21887c98a940e35f40be169c0be2bf06d46879e1bb6c02ebfd1db68"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/changes.py",
@@ -129,7 +129,7 @@
     {
       "path": "claude-plugin/agent-work-plan/hooks/tell-message-from.py",
       "from": "shared/plugin/hooks/tell-message-from.py",
-      "sha256": "a9894c64f1d34cdfe689e5cb06a034992fc38164320ade6a265eb5334deaf9cd"
+      "sha256": "df55b890649bd90afe3e4f43fa757ee9818bc8ce56a61abc2fb6277af1c3fcd1"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/nudge-work-plan.py",
@@ -162,7 +162,7 @@
       "path": "claude-plugin/agent-work-plan/skills/messages/SKILL.md",
       "from": "shared/plugin/skills/messages/SKILL.md",
       "fill": "shared/plugin/claude/messages-skill.txt",
-      "sha256": "1a67befd6dbd9cc151b7b5d2c2dedef5b4db4edc5f3c87aae5bb72c660ee34c8"
+      "sha256": "b3065b930814e5e2ded1a988f6c1a04856397f759fff7e84408515735b0bf880"
     },
     {
       "path": "src/python-runtime.js",
@@ -202,7 +202,7 @@
     {
       "path": "src/message-line.js",
       "from": "src/message-line.js",
-      "sha256": "f449a2bcdb87d071ba12e9caef7fcc9131f10a7848ceeffef923d10f9e5db01e"
+      "sha256": "10cd446660edfeab7a385259f425e23b4ebd0624246380a633865afb2eba8d2b"
     },
     {
       "path": "src/text-width.js",
@@ -242,7 +242,7 @@
     {
       "path": "claude-plugin/agent-work-plan/hooks/steward-send-guard.py",
       "from": "shared/plugin/claude/steward-send-guard.py",
-      "sha256": "19b0400ab537a11d3a2b348b63660b523972d3d486c5107e9a09a06f302295e3"
+      "sha256": "d8472960e931d06b727ed9ffcfe83edd97277d3251e596113bb6c2a84144ae76"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/proc_alive.py",
@@ -257,7 +257,7 @@
     {
       "path": "claude-plugin/agent-work-plan/skills/supervisor/SKILL.md",
       "from": "shared/plugin/claude/steward-skill.md",
-      "sha256": "c066384cdbdaf2428093e40cac5d3b5775cb5f1f185f188b453e000d7867365b"
+      "sha256": "3945be16d364660f07ee2fc94f4d66d19c4ddbbdca2f9d20d937b68127caca09"
     }
   ]
 }
