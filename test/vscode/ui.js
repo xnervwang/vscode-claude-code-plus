@@ -9624,6 +9624,13 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         }, 30000, 500);
         check(!!led, 'the window gives each managed conversation its lead: the Codex supervisor, the OpenCode one and the Claude Code one', sv.table());
         if (!led) return;
+        /* Of the windows that write the table, the one with the lowest process id sends to other agents' supervisors
+           (src/steward-view.js), and only this window has the stand-ins; a window an earlier step closed can take a
+           while to go, and process ids do not rise in order on Windows. */
+        const hostPid = await call('return process.pid;');
+        const rivals = () => require('../../src/window-entries').others(sv.dataDir, { self: hostPid }).filter((w) => w.installed === true && w.pid < hostPid).map((w) => w.pid);
+        const hosts = await until(() => !rivals().length, 150000, 1000);
+        if (!hosts) note(`windows ${rivals().join(', ')} still write the table with a lower process id than this one (${hostPid}), so they send to other agents' supervisors`);
 
         /* A Codex or an OpenCode supervisor and a Claude Code conversation. Each then ticks the other's conversation as
            well, which a conversation with several supervisors may be. */
@@ -9644,7 +9651,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           const notice = await until(async () => (await got()).find((x) => x.sourceId === sourceId && x.sessionId === sid
             && x.text.startsWith('Supervisor notice from Claude Code Plus, not a message from the user.') && x.text.includes(`(${t.id}) finished its turn.`)), 120000, 1000);
           check(!!notice && notice.text.includes('supervise_peek') && !notice.text.includes('[[quiet]]'),
-            `when the turn that message started ends, the ${agent} supervisor is told through Agent Plus's deliver(), in the words of its tools`, notice || await got());
+            `when the turn that message started ends, the ${agent} supervisor is told through Agent Plus's deliver(), in the words of its tools`,
+            notice || { got: await got(), lowerWindows: rivals(), hostPid });
           const peek = await sv.shared('peek', { caller: sup, key: t.id });
           check(!!peek && typeof peek.text === 'string' && /latest reply:\n(?!\(none found\))/.test(peek.text), `the ${agent} supervisor's peek reads the conversation's latest reply`, peek);
           await made(sourceId, sid, 'manage', '', { op: 'take', key: X.id, value: '' });
