@@ -136,7 +136,9 @@ function settings(handle) {
     'claudeCodePlusTestHelper.control': handle.control,
     'claudeCode.environmentVariables': [
       { name: 'ANTHROPIC_BASE_URL', value: handle.model.url }, { name: 'ANTHROPIC_API_KEY', value: fakeHome.KEY },
-      { name: 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC', value: '1' }, { name: 'DISABLE_AUTOUPDATER', value: '1' }],
+      { name: 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC', value: '1' }, { name: 'DISABLE_AUTOUPDATER', value: '1' },
+      /* A runner that keeps the environment it was started in would otherwise pass on a cloud provider. */
+      { name: 'CLAUDE_CODE_USE_BEDROCK', value: '0' }, { name: 'CLAUDE_CODE_USE_VERTEX', value: '0' }],
   };
 }
 
@@ -156,7 +158,7 @@ async function frameOf(page, handle, id, ms = 30000, visible = false) {
   const title = handle.titles.get(id) || '';
   return until(async () => {
     for (const f of page.frames()) {
-      if (visible && !await f.evaluate((sel) => { const b = document.querySelector(sel), r = b && b.getBoundingClientRect(); return !!r && r.width > 0 && r.height > 0 && document.visibilityState === 'visible'; }, INPUT).catch(() => false)) continue;
+      if (visible && !await onScreen(f)) continue;
       const ok = await f.evaluate((q) => {
         if (!document.querySelector(q.input)) return false;
         const named = new URLSearchParams(location.search).get('session');
@@ -169,12 +171,27 @@ async function frameOf(page, handle, id, ms = 30000, visible = false) {
   }, ms);
 }
 
+/* Whether frame `f` is on screen: a hidden webview's page still lays itself out and reads as visible from inside, so
+   each iframe that holds it is looked at from the page around it. */
+async function onScreen(f) {
+  try {
+    for (let x = f; x && x.parentFrame(); x = x.parentFrame()) {
+      const el = await x.frameElement();
+      const box = el && await el.boundingBox();
+      if (!box || box.width < 2 || box.height < 2 || !await el.isVisible()) return false;
+    }
+    return await f.locator(INPUT).first().isVisible();
+  } catch (_) { return false; }
+}
+
 /* The page of conversation `id` in front: its tab clicked by its title when its page is not on screen. */
 async function front(page, handle, id) {
   let f = await frameOf(page, handle, id, 2000, true);
   if (f) return f;
-  await call(handle, 'await vscode.commands.executeCommand("claude-vscode.editor.open", arg); return true;', id).catch(() => {});
+  await call(handle, 'await vscode.commands.executeCommand("claude-vscode.editor.open", arg); return true;', id)
+    .catch((e) => log(handle, `bringing ${id} forward failed: ${(e && e.message) || e}`));
   f = await frameOf(page, handle, id, 15000, true);
+  if (!f) log(handle, `no page of ${id} came on screen`);
   return f || frameOf(page, handle, id);
 }
 
@@ -193,7 +210,7 @@ async function open(page, handle, title) {
   await call(handle, 'await vscode.commands.executeCommand("claude-vscode.editor.open"); return true;');
   const fresh = await until(async () => {
     for (const f of page.frames()) {
-      if (framesBefore.has(f)) continue;
+      if (framesBefore.has(f) || !await onScreen(f)) continue;
       const empty = await f.evaluate((sel) => {
         const box = document.querySelector(sel), r = box && box.getBoundingClientRect();
         return !!r && r.width > 0 && r.height > 0 && document.visibilityState === 'visible' && !new URLSearchParams(location.search).get('session')
@@ -223,6 +240,14 @@ async function open(page, handle, title) {
      would be its canned reply. */
   fs.appendFileSync(transcriptOf(handle, id), JSON.stringify({ type: 'custom-title', customTitle: title, sessionId: id }) + '\n');
 
+  /* Reopened by its id, as a supervisor's --resume opens one, once its first turn is over: the tab opened for a new
+     conversation is the panel's until then, and this is how the window tests open the conversations they deliver to. */
+  await until(() => rows(transcriptOf(handle, id)).some((r) => r.type === 'assistant'), 60000, 500);
+  await call(handle, `const t = vscode.window.tabGroups.activeTabGroup.activeTab;
+    if (t && t.input && String(t.input.viewType || '').endsWith('claudeVSCodePanel')) await vscode.window.tabGroups.close(t); return true;`);
+  await sleep(1000);
+  await call(handle, 'await vscode.commands.executeCommand("claude-vscode.editor.open", arg); return true;', id);
+  if (!await frameOf(page, handle, id, 60000, true)) log(handle, `${id} did not come back on screen after reopening`);
   log(handle, `open ${title}: ${SOURCE}:${id}`);
   return `${SOURCE}:${id}`;
 }
