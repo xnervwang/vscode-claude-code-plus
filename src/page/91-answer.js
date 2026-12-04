@@ -6,8 +6,8 @@
 // message. It is handed straight to the conversation (91-direct-send.js), which queues it like one typed while a turn
 // runs and leaves the input and any draft in it alone. Where that cannot be done, the text goes into the message input
 // and Enter sends it. The host only hands it to the panel showing that conversation. A prefill from Agent Plus's Work
-// plan view goes into the same input and is left there for the user to send, as is a message from another conversation
-// that its user is to review.
+// plan view, and a message from another conversation that its user is to review, go into the same input and are left
+// there for the user to send.
 // Fragment of the in-page script - see README.md in this folder.
 
   var ANSWER_INPUT = '[role="textbox"][aria-label="Message input"]';

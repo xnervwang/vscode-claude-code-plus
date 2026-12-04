@@ -230,8 +230,8 @@ const asksForReviewer = (ask) => { const t = lastAsk(ask); return t !== null && 
 const isHelper = (ask) => { const first = (ask.messages || []).find((m) => m && m.role === 'user'); return !!first && JSON.stringify(first.content).includes(HELPER_TASK); };
 const isReviewer = (ask) => { const first = (ask.messages || []).find((m) => m && m.role === 'user'); return !!first && JSON.stringify(first.content).includes(REVIEWER_TASK); };
 const offers = (ask, name) => Array.isArray(ask.tools) && ask.tools.some((t) => t && t.name === name);
-/* The reviewer's next turn, picked by the tool its last reply called: first REVIEW_CALL, then REVIEW_REPORT (handed back
-   when the CLI offers SubagentHandback, a reply otherwise), then a last reply once the report is in. */
+/* The reviewer's next turn, picked by the tool its last reply called: first REVIEW_CALL, then REVIEW_REPORT, then a last
+   reply once the report is in. */
 function reviewerStep(ask) {
   const last = (ask.messages || []).filter((m) => m && m.role === 'assistant').pop();
   if (!last) return 'call';

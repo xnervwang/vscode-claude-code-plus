@@ -2,7 +2,7 @@
 // Copyright (c) 2026, Xnerv Wang
 // All rights reserved.
 
-// Text the agent map cuts short, shown whole: a background task's name, a truncated row on hover, a card's title, the
+// Shows in full what the agent map cuts short: a background task's name, a truncated row on hover, a card's title, the
 // command a shell task runs, and the report a subagent handed back.
 // Fragment of the in-page script - see README.md in this folder.
 
@@ -11,7 +11,7 @@
    *
    * The CLI names a shell task by the start of the description it was given, ending in "...", and that shortened name
    * is all the panel is told. The call itself carries the whole description and the command. The panel keeps the id of
-   * that call on the task (toolUseId) when it saw the task start; otherwise the call's result names the task's id.
+   * that call on the task (toolUseId) when it saw the task start; otherwise the task's id is found in the call's result.
    *
    * Once found, a call is kept for good, since its input does not change once the tool runs. A miss is kept only until
    * the messages change, so the map's repeated renders do not walk the conversation again.
@@ -87,7 +87,7 @@
   /*
    * The command a background task runs, in its card in the agent map: without output yet, nothing else in the card says
    * what it does. Built with the panel's element function `h` in the panel's
-   * own render; null when the starting call gave no command.
+   * own render.
    */
   window.__cceTaskCommand = function(h, task){
     try {
@@ -103,10 +103,10 @@
   };
 
   /*
-   * A subagent that hands its report back with SubagentHandback has it delivered as a message from it. In the old look
-   * the card then says only that the report went out as a message, to be read there.
-   * The hand-back message, from the agent's task, is among the conversation's messages and carries the report as the
-   * agent wrote it. Where the new look shows the report itself, this is not reached.
+   * A subagent that hands its report back with SubagentHandback sends it to the conversation as a message. In the old
+   * look the card then says only that the report went out as a message, to be read there. The hand-back message, from
+   * the agent's task, is among the conversation's messages and carries the report as the agent wrote it. Where the new
+   * look shows the report itself, this is not reached.
    */
   var HANDED_LINE = /^This agent's report was delivered to you as a message from "[\w-]{1,100}" \(its [^()\n]{1,80} call\)[^\n]*Read it there; it is not repeated here\.$/;
   var HANDED_FRAME = /^\[Subagent hand-back\]/;
@@ -183,8 +183,8 @@
   };
 
   /*
-   * The whole text of a row cut short, on hover, in the agent map and the cards it opens: a row's title (a subagent, a
-   * background task, the conversation's own row) and a line of a subagent's tool calls. Only a row whose text runs
+   * Shows on hover the whole text of a row that the agent map, or a card it opens, cuts short: a row's title (a
+   * subagent, a background task, the conversation's own row) or a line of a subagent's tool calls. Only a row whose text runs
    * past its box gets one. One listener on the document reads that when the pointer comes onto a row, so the sweeps do
    * nothing for it. The label is the page's own (05-page-setup.js), since the panel shows no native title.
    */

@@ -59,8 +59,8 @@ function instructionFor(channelId, address) {
     + 'until the receiving conversation\'s user approves it, so the message is not lost.';
 }
 
-/* The call can wait for its permission prompt before it runs and writes the request; Claude Code writes the call to the
-   transcript before it runs it. */
+/* The call can wait at its permission prompt before it runs and writes the request, and Claude Code records the call in
+   the transcript before running it. */
 const CALL_BEFORE_MS = 5 * 60e3;
 const CALL_AFTER_MS = 5000;
 /* Only the end of the transcript is read: the send is the conversation's newest call, or among the newest when other
