@@ -195,6 +195,21 @@ async function keep({ ids, times = {}, days, margin = MARGIN_DAYS, projectsDir: 
   return out;
 }
 
+/*
+ * Every window runs a pass every half hour, and one pass does for all of them. So the time a pass ended is kept beside
+ * the pins in PASS_FILE, with `key`, what it was asked to keep, and a window skips its pass while one with the same key
+ * ended less than `every` ago.
+ */
+const PASS_FILE = 'session-pins-pass.json';
+function passDue(dir, key, every, now = Date.now()) {
+  let d = null;
+  try { d = JSON.parse(fs.readFileSync(path.join(dir, PASS_FILE), 'utf8')); } catch (_) { return true; }
+  return !(d && d.key === key && Number.isFinite(d.at) && d.at <= now && now - d.at < every);
+}
+function passDone(dir, key, now = Date.now()) {
+  try { writeAtomic(path.join(dir, PASS_FILE), JSON.stringify({ at: now, key }) + '\n'); } catch (_) { /* the next window runs one */ }
+}
+
 /** Fold what a pass found into the pins file as it is now. Returns whether the file changed. */
 function applyPass(file, pass) {
   const data = read(file);
@@ -223,6 +238,6 @@ function pageData(data, days, margin = MARGIN_DAYS) {
 }
 
 module.exports = {
-  retentionDays, marginDays, keep, applyPass, read, write, setPinned, pageData, managedDir,
-  FILE, SESSION, MARGIN_DAYS, STEP_MS, WRITTEN_MS, DAY,
+  retentionDays, marginDays, keep, applyPass, read, write, setPinned, pageData, managedDir, passDue, passDone,
+  FILE, PASS_FILE, SESSION, MARGIN_DAYS, STEP_MS, WRITTEN_MS, DAY,
 };

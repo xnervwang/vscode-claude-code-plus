@@ -74,4 +74,24 @@ function prune(file, live) {
   return true;
 }
 
-module.exports = { FILE, NAMES, read, write, setColor, prune };
+/*
+ * read() of the file `file()` names, read again only when its size or modification time changes, and always while it
+ * changed within RACY_MS, since a change in the same step of the file system's clock leaves the time as it was.
+ */
+const RACY_MS = 3000;
+function reader(file) {
+  let key = null, colors = {};
+  return () => {
+    const f = typeof file === 'function' ? file() : file;
+    let st = null;
+    try { st = fs.statSync(f); } catch (_) { /* none yet */ }
+    const k = st ? `${f}\0${st.size}:${st.mtimeMs}` : `${f}\0`;
+    if (k !== key) {
+      colors = read(f);
+      key = !st || Date.now() - st.mtimeMs > RACY_MS ? k : null;
+    }
+    return colors;
+  };
+}
+
+module.exports = { FILE, NAMES, read, reader, write, setColor, prune };

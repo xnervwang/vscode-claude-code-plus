@@ -123,6 +123,8 @@ function readLine(line, ran, jobs, seen, workers, outputs) {
     }
     if (b.type !== 'tool_result' || !ran.has(b.tool_use_id)) continue;
     const call = ran.get(b.tool_use_id);
+    /* A call has one result, so its command is not kept past it. */
+    ran.delete(b.tool_use_id);
     const text = textOf(b);
     if (call.worker) {
       for (const m of text.matchAll(INIT_ID)) workers.add(m[1].toLowerCase());
@@ -141,7 +143,7 @@ function readLine(line, ran, jobs, seen, workers, outputs) {
     ID_ALONE.lastIndex = 0;
     while ((m = ID_ALONE.exec(text))) {
       named = true;
-      if (!seen.has(m[1]) && createdBetween(path.join(jobs, m[1], 'state.json'), call.at, at)) seen.add(m[1]);
+      if (!seen.has(m[1]) && createdBetween(jobs, m[1], call.at, at)) seen.add(m[1]);
     }
     if (!named) launchedBy(jobs, call, at, seen);
   }
@@ -161,19 +163,34 @@ function launchedBy(jobs, call, to, seen) {
   try { names = fs.readdirSync(jobs); } catch (_) { return; }
   for (const id of names) {
     if (!SHORT_ID.test(id) || seen.has(id)) continue;
-    let d;
-    try { d = JSON.parse(fs.readFileSync(path.join(jobs, id, 'state.json'), 'utf8')); } catch (_) { continue; }
-    const t = Date.parse(d && d.createdAt);
-    if (!isFinite(t) || t < call.at - DURING_SLACK_MS || t > to + DURING_SLACK_MS) continue;
-    const intent = squash(d.intent).slice(0, INTENT_CHARS);
+    const j = jobOf(jobs, id);
+    if (!j || !isFinite(j.createdAt) || j.createdAt < call.at - DURING_SLACK_MS || j.createdAt > to + DURING_SLACK_MS) continue;
+    const intent = squash(j.intent).slice(0, INTENT_CHARS);
     if (intent.length >= MIN_INTENT && command.includes(intent)) seen.add(id);
   }
 }
 
-function createdBetween(file, from, to) {
+/*
+ * When a session's record says it was created, and its first prompt: { createdAt, intent }, or null while the record
+ * cannot be read. Neither changes once written, so a record that has both is read once.
+ */
+const jobFacts = new Map();
+function jobOf(jobs, id) {
+  const key = path.join(jobs, id), hit = jobFacts.get(key);
+  if (hit) return hit;
+  let d;
+  try { d = JSON.parse(fs.readFileSync(path.join(key, 'state.json'), 'utf8')); } catch (_) { return null; }
+  const facts = { createdAt: Date.parse(d && d.createdAt), intent: d && d.intent };
+  if (isFinite(facts.createdAt) && typeof facts.intent === 'string') {
+    if (jobFacts.size > 5000) jobFacts.clear();
+    jobFacts.set(key, facts);
+  }
+  return facts;
+}
+
+function createdBetween(jobs, id, from, to) {
   if (!isFinite(from) || !isFinite(to)) return false;
-  let t;
-  try { t = Date.parse(JSON.parse(fs.readFileSync(file, 'utf8')).createdAt); } catch (_) { return false; }
+  const j = jobOf(jobs, id), t = j ? j.createdAt : NaN;
   return isFinite(t) && t >= from - DURING_SLACK_MS && t <= to + DURING_SLACK_MS;
 }
 
@@ -222,10 +239,8 @@ function writeLink(file, link) {
 function launchOf(ids, jobs) {
   let newest = 0;
   for (const id of ids) {
-    try {
-      const t = Date.parse(JSON.parse(fs.readFileSync(path.join(jobs, id, 'state.json'), 'utf8')).createdAt);
-      if (isFinite(t) && t > newest) newest = t;
-    } catch (_) { /* no record, or one being written */ }
+    const j = jobOf(jobs, id), t = j ? j.createdAt : NaN;
+    if (isFinite(t) && t > newest) newest = t;
   }
   return newest;
 }
@@ -422,7 +437,7 @@ function collect(opts = {}) {
   const dir = opts.dir || planDir();
   const jobs = opts.jobs || jobsDir();
   let names;
-  try { names = planNames.names(dir).filter((n) => LINK_FILE.test(n)); } catch (_) { return []; }
+  try { names = planNames.names(dir).filter((n) => n.endsWith(SUFFIX) && LINK_FILE.test(n)); } catch (_) { return []; }
   const files = [];
   for (const n of names) {
     const file = path.join(dir, n), link = readLink(file);
@@ -535,7 +550,7 @@ function readTasks(file) {
 function hookWork(dir, records) {
   const out = new Set();
   let names;
-  try { names = planNames.names(dir).filter((n) => TASKS_FILE.test(n)); } catch (_) { return out; }
+  try { names = planNames.names(dir).filter((n) => n.endsWith(TASKS_SUFFIX) && TASKS_FILE.test(n)); } catch (_) { return out; }
   for (const n of names) {
     const d = readTasks(path.join(dir, n));
     if (!d || !d.tasks.length || typeof d.at !== 'number') continue;
@@ -568,7 +583,7 @@ function working(opts = {}) {
   const out = new Set([...shells, ...hookWork(dir, records)]);
   for (const [w, l] of launchedBy) if (live.has(w)) out.add(l);
   let names;
-  try { names = planNames.names(dir).filter((n) => LINK_FILE.test(n)); } catch (_) { return out; }
+  try { names = planNames.names(dir).filter((n) => n.endsWith(SUFFIX) && LINK_FILE.test(n)); } catch (_) { return out; }
   for (const n of names) {
     const link = readLink(path.join(dir, n));
     if (link.ids.some((id) => busy.has(id)) || link.workers.some((w) => live.has(w) || shells.has(w))) {
@@ -662,7 +677,7 @@ const MAX_WORKER_ROWS = 20;
 function workerOwners(dir = planDir()) {
   const owners = new Map();
   let names = [];
-  try { names = planNames.names(dir).filter((n) => LINK_FILE.test(n)); } catch (_) { /* no plan folder */ }
+  try { names = planNames.names(dir).filter((n) => n.endsWith(SUFFIX) && LINK_FILE.test(n)); } catch (_) { /* no plan folder */ }
   for (const n of names) for (const w of readLink(path.join(dir, n)).workers) owners.set(w.toLowerCase(), n.slice(0, -SUFFIX.length).toLowerCase());
   return owners;
 }
@@ -716,8 +731,11 @@ async function workingNow(opts = {}) {
   return set;
 }
 
+/* How many of a conversation's calls that start background work are still waiting for their result here. */
+const pendingCalls = (session) => (commands.get(session) || new Map()).size;
+
 module.exports = {
-  alive, sameStart, scan, collect, readState, readLink, busyJobs, liveRecords, working, workingNow, jobsNow, workersNow, foreignNow, workerRows, jobRows, hookWork,
+  alive, sameStart, scan, pendingCalls, collect, readState, readLink, busyJobs, liveRecords, working, workingNow, jobsNow, workersNow, foreignNow, workerRows, jobRows, hookWork,
   isWorker, settle, checkedIn, SUFFIX, TASKS_SUFFIX, LINK_FILE, MAX_SESSIONS, MAX_PER_SESSION, MAX_ENTRIES, PERSIST_EVERY, SNAPSHOT_FILE, SHARE_MS,
   MAX_WORKER_ROWS,
 };

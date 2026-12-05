@@ -20,6 +20,7 @@ const cp = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { transcriptOf, writeAtomic } = require('./claude-files');
+const fileLock = require('./file-lock');
 const bgSessions = require('./bgsessions');
 const { firstPromptOf } = require('./claude-session-list');
 /* Real paths are compared, so a folder reached through a symbolic link still matches. */
@@ -47,17 +48,50 @@ function parseAgents(stdout) {
  * less than `ms` ago, and not before `notBefore`, is returned without running anything, with that window's `at`, and a
  * list fetched here is written there unless `write` is false. Runs in several windows overlap, and one that started
  * earlier can end later with an older list, so a run does not write its list over one from a run that started after it.
+ *
+ * A window that writes the list runs `claude agents` only while it holds the lock of `file` (src/file-lock.js
+ * tryLock). One that finds it held waits for the list the holder writes, looking every AGENTS_POLL_MS, and runs its own
+ * once the holder is done without one, or after AGENTS_WAIT_MS.
  */
+const AGENTS_POLL_MS = 250;
+const AGENTS_WAIT_MS = AGENTS_TIMEOUT_MS + 5000;
 function listAgents(bin, run = cp.execFile, share = null) {
-  const started = Date.now();
-  if (share && share.file) {
+  const shared = () => {
+    if (!share || !share.file) return null;
     try {
       const d = JSON.parse(fs.readFileSync(share.file, 'utf8')), now = Date.now();
       if (d.at <= now && d.at >= (Number(share.notBefore) || 0) && now - d.at < share.ms && Array.isArray(d.records)) {
-        return Promise.resolve({ records: d.records, error: '', at: d.at });
+        return { records: d.records, error: '', at: d.at };
       }
     } catch (_) { /* none yet, or caught mid-write */ }
-  }
+    return null;
+  };
+  const found = shared();
+  if (found) return Promise.resolve(found);
+  if (!bin || !share || !share.file || share.write === false) return runAgents(bin, run, share);
+  return new Promise((resolve) => {
+    const until = Date.now() + AGENTS_WAIT_MS;
+    const ours = (release) => {
+      const now = shared();
+      if (now) { release(); resolve(now); return; }
+      runAgents(bin, run, share).then((r) => { release(); resolve(r); },
+        (e) => { release(); resolve({ records: null, error: '`claude agents --json`: ' + ((e && e.message) || String(e)), at: Date.now() }); });
+    };
+    const attempt = () => {
+      const release = fileLock.tryLock(share.file);
+      if (release) { ours(release); return; }
+      const now = shared();
+      if (now) { resolve(now); return; }
+      if (Date.now() >= until) { ours(() => {}); return; }
+      setTimeout(attempt, AGENTS_POLL_MS);
+    };
+    attempt();
+  });
+}
+
+/* One run of `claude agents --json`, as listAgents describes it, writing the shared list unless share.write is false. */
+function runAgents(bin, run, share) {
+  const started = Date.now();
   return new Promise((resolve) => {
     if (!bin) { resolve({ records: null, error: 'Claude Code\'s command line was not found', at: started }); return; }
     run(bin, ['agents', '--json'], { timeout: AGENTS_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024, windowsHide: true },
@@ -78,6 +112,16 @@ function listAgents(bin, run = cp.execFile, share = null) {
         resolve({ records: null, error: '`claude agents --json`: ' + said, at: started });
       });
   });
+}
+
+/* `fn`, with a call made while an earlier one has not settled given that one's promise: a fresh list asked for twice at
+   once is read once. */
+function joined(fn) {
+  let running = null;
+  return (...a) => {
+    if (!running) running = Promise.resolve().then(() => fn(...a)).finally(() => { running = null; });
+    return running;
+  };
 }
 
 /* Claude Code's default name for a conversation: the folder name and two hex digits. */
@@ -228,5 +272,5 @@ function reader() {
 }
 
 module.exports = {
-  parseAgents, listAgents, isDefaultName, merge, pidsOf, folderTest, inFolders, foreground, transcriptTitles, lastReplyAt, reader,
+  parseAgents, listAgents, joined, AGENTS_POLL_MS, AGENTS_WAIT_MS, isDefaultName, merge, pidsOf, folderTest, inFolders, foreground, transcriptTitles, lastReplyAt, reader,
 };

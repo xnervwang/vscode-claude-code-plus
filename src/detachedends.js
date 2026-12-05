@@ -93,17 +93,30 @@ function update({ dir, jobs, foreign = [], now = Date.now(), claim = true, ran =
   return recorded;
 }
 
+/*
+ * The ends recorded under `sub`, by session. A record that was sent or dropped is not read again: from then on it is only
+ * ever removed, once MAX_KEEP_MS old, so what was read of it is kept here, per folder, while its file is listed.
+ */
+const settledEnds = new Map();
 function recorded(dir, sub = GONE_DIR) {
   const by = new Map();
+  const folder = path.join(dir, sub);
   let names = [];
-  try { names = fs.readdirSync(path.join(dir, sub)).filter((n) => n.endsWith('.json')); } catch (_) { return by; }
+  try { names = fs.readdirSync(folder).filter((n) => n.endsWith('.json')); } catch (_) { settledEnds.delete(folder); return by; }
+  const kept = settledEnds.get(folder) || new Map(), still = new Map();
   for (const n of names) {
-    const file = path.join(dir, sub, n);
-    const e = readJson(file);
-    if (!e || !SESSION.test(e.session || '') || !(e.goneAt > 0)) continue;
+    const file = path.join(folder, n);
+    let e = kept.get(file);
+    if (!e) {
+      const d = readJson(file);
+      if (!d || !SESSION.test(d.session || '') || !(d.goneAt > 0)) continue;
+      e = Object.assign({}, d, { file });
+    }
+    if (e.sentAt || e.dropped) still.set(file, e);
     if (!by.has(e.session)) by.set(e.session, []);
-    by.get(e.session).push(Object.assign({}, e, { file }));
+    by.get(e.session).push(Object.assign({}, e));
   }
+  if (still.size) settledEnds.set(folder, still); else settledEnds.delete(folder);
   return by;
 }
 
