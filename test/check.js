@@ -488,7 +488,7 @@ if (section('what the page costs, in a browser')) {
          the elements a sweep goes through, and the footer's anchors kept while they stay in the page. The page's timer
          follows the conversation with one such query and draws nothing out of sight; in sight it puts back a control
          taken away, and puts the controls back in order. */
-      const hid = harness.run(browser, { turns: 30, hidden: true, reorder: true, editNewest: true, tocFit: true });
+      const hid = harness.run(browser, { turns: 30, hidden: true, reorder: true, editNewest: true, tocFit: true, muteBack: true });
       const hd = hid.hidden || {}, ro = hid.reorder || {}, ticksIn = (ms) => Math.ceil(ms / 700);
       const docPer = (r) => r.growDoc / Math.max(1, r.growSweeps);
       if (!hid.error && docPer(short) <= 4 && docPer(long) <= 4 && short.idleDoc <= ticksIn(harness.DEFAULTS.idleMs)
@@ -497,6 +497,12 @@ if (section('what the page costs, in a browser')) {
           && JSON.stringify(ro.after) === JSON.stringify(ro.before)) {
         ok(`a sweep walks the whole page ${docPer(long)} times at four times the length, an idle tick once, and a tick out of sight draws nothing until the panel is in sight again; the footer controls go back in order`);
       } else bad('whole-page queries: ' + (hid.error || JSON.stringify({ perSweep: [docPer(short), docPer(long)], idle: short.idleDoc, hidden: hd, reorder: ro })));
+      /* The mute button is made by the page's timer alone, so it is put in its place in the same frame, also when a sweep
+         has just placed the other controls: put there a tick later, the move came once the page was idle. */
+      const mb = hid.muteBack || {}, inOrder = '["info","focus-btn","mute","view"]';
+      if (!hid.error && JSON.stringify(mb.atAdd) === inOrder && JSON.stringify(mb.after) === inOrder) {
+        ok('the mute button, made again right after a sweep, is in its place among the footer controls as it comes back');
+      } else bad('the mute button made again: ' + (hid.error || JSON.stringify(mb)));
       /* With the list of your messages open, the send button's place is read when the list opens, and not by the sweeps
          a growing reply starts; the size watch's first report may land among them. Under a virtual time budget the
          browser reports a size change only once, so the refit on a change is checked against a stand-in instead. */
@@ -506,11 +512,11 @@ if (section('what the page costs, in a browser')) {
       } else bad('the open list of your messages: ' + (hid.error || JSON.stringify(tf)));
       /* A prompt a timer fired, in the new look: not listed with your messages, though it still starts the turn its reply
          is timed from and carries its time; Claude Code's line at the top of its box takes the blue fill over its own
-         background. */
+         background. Browsers write the fill's colour in different forms, so only its alpha is compared. */
       const fired = harness.run(browser, { turns: 10, fired: true });
       const fd = fired.fired || {};
       if (!fired.error && fd.listed === 0 && fd.rows === 10 && /^\d\d:\d\d:\d\d$/.test(fd.mark || '') && /^\d\d:\d\d:\d\d  3s\b/.test(fd.reply || '')
-          && /^linear-gradient\(color\(srgb 0\.2\d* 0\.58\d* 1 \/ 0\.18\)[^)]*\), rgba\(0, 0, 0, 0\)\), linear-gradient\(rgb\(31, 31, 31\)/.test(fd.senderFill || '')) {
+          && /^linear-gradient\(\w+\([^)]*0\.18\)/.test(fd.senderFill || '') && /, linear-gradient\(rgb\(31, 31, 31\)/.test(fd.senderFill || '')) {
         ok('a prompt a timer fired is left out of the list of your messages, still starts its reply\'s turn and has its time, and the line at the top of its box is on the blue fill');
       } else bad('a prompt a timer fired: ' + (fired.error || JSON.stringify(fd)));
       /* The newest message of yours is read as text again only when something in it changes, which a reply growing

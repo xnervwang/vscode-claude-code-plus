@@ -4007,7 +4007,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const badged = (d) => !!d && d.boxes === 1 && d.fired && d.content === '"Scheduled wake-up"' && d.display === 'block' && d.lang === 'en'
         && d.border === 'rgb(107, 114, 128)' && d.fill === 'rgb(45, 47, 51)' && d.color === 'rgb(212, 212, 216)' && d.weight === '400' && d.round
         && /^(Scheduled task started|Loop woke up)$/.test(d.line || '') && d.below >= 16
-        && /^linear-gradient\([^)]*\/ 0\.18\)/.test(d.lineFill || '') && (d.lineFill.match(/linear-gradient/g) || []).length === 2 && d.listed === 0;
+        && /^linear-gradient\(\w+\([^)]*0\.18\)/.test(d.lineFill || '') && (d.lineFill.match(/linear-gradient/g) || []).length === 2 && d.listed === 0;
       const judge = async (frame, when) => {
         const shown = await until(() => replyShown(frame), 30000, 500);
         const d = await until(async () => { const x = await drawn(frame); return x && (x.look === 'old' ? x.boxes === 0 : badged(x)) && x; }, 20000, 500) || await drawn(frame);

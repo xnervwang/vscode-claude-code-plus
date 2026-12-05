@@ -721,7 +721,8 @@
       try { ensureMute(); } catch (e) {}
       if (!placed) { try { ensureInfo(); } catch (e) {} try { ensureFocusControl(false); } catch (e) {} }
       try { paintToolClock(); } catch (e) {}
-      if (!placed) { try { orderControls(); } catch (e) {} }
+      /* Always: the mute button is made only here, and put in its place in the same frame, before the page is idle. */
+      try { orderControls(); } catch (e) {}
       if (!fed) { try { ensurePlanBar(); } catch (e) {} try { peerSweep(); } catch (e) {} }
       tickMs += clock() - t0;
     };

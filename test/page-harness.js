@@ -781,6 +781,24 @@ const PHASES = String.raw`
   };
   if (CFG.tocFit) STEPS.push(tocFit);
   if (CFG.editNewest) STEPS.push(editNewest);
+  /* The mute button taken out just as a reply grows, so a sweep runs right before the timer makes the button again: the
+     order of the controls at the moment it is back, and a while later. */
+  var muteBack = function(){
+    var mute = document.querySelector('[data-cce-mute]'), row = mute && mute.parentElement, atAdd = null;
+    if (!mute) { R.muteBack = null; return next(); }
+    var ob = new MutationObserver(function(rs){
+      rs.forEach(function(r){
+        Array.prototype.forEach.call(r.addedNodes, function(n){
+          if (!atAdd && n.nodeType === 1 && n.hasAttribute('data-cce-mute')) { atAdd = 'pending'; setTimeout(function(){ atAdd = controlRow(); }, 0); }
+        });
+      });
+    });
+    ob.observe(row, { childList: true });
+    row.removeChild(mute);
+    var s = document.createElement('span'); s.textContent = ' more'; lastRow.appendChild(s);
+    later(1600, function(){ ob.disconnect(); R.muteBack = { atAdd: atAdd, after: controlRow() }; next(); });
+  };
+  if (CFG.muteBack) STEPS.push(muteBack);
   if (CFG.reorder) STEPS.push(reorder);
   if (CFG.hidden) STEPS.push(hidden);
   if (CFG.clickFocus) STEPS.push(clickFocus);
@@ -834,7 +852,8 @@ function page(cfg, script) {
  * flip (switches turned off later), listMessages
  * and foldFirst (the session's message list, and how many replies have no row), redraw (the oldest reply's rows drawn
  * again), foldBack (most replies taken off the page and put back), editNewest (the newest message's text changed in place),
- * tocFit (the list of your messages open while a reply grows), fired (a prompt a timer fired, in the new look),
+ * tocFit (the list of your messages open while a reply grows), fired (a prompt a timer fired, in the new look), muteBack
+ * (the mute button taken out as a reply grows),
  * reorder (a footer control put out of order), hidden
  * (the panel out of sight for a while), notice (the origin of a message with no box, and a
  * reply to it, after the last turn; needs listMessages), taskLine (Claude Code's line in a user message of the main thread
@@ -863,7 +882,7 @@ function run(browser, cfg, script) {
       }
       fs.writeFileSync(path.join(dir, 'claude-code-extras.css'), `:root[data-cce-test-flip]{${offRules(full.flip)}}\n` + wv.liveCss({ enabled: true }));
     }
-    const steps = (full.tocFit ? 2500 : 0) + (full.editNewest ? 1500 : 0) + (full.reorder ? 2000 : 0) + (full.hidden ? 5500 : 0) + (full.clickFocus ? 1000 : 0) + (full.handFolds ? 1000 : 0) + (full.switchSession ? 2000 : 0) + (full.pickView ? 1000 : 0)
+    const steps = (full.muteBack ? 2000 : 0) + (full.tocFit ? 2500 : 0) + (full.editNewest ? 1500 : 0) + (full.reorder ? 2000 : 0) + (full.hidden ? 5500 : 0) + (full.clickFocus ? 1000 : 0) + (full.handFolds ? 1000 : 0) + (full.switchSession ? 2000 : 0) + (full.pickView ? 1000 : 0)
       + (full.viewBack ? 6000 : 0)
       + (full.flip ? 8500 : 0) + (full.redraw ? 2000 : 0) + (full.foldBack ? 3500 : 0);
     const budget = full.settleCapMs + full.idleMs + full.grows * 300 + 3000 + steps;
