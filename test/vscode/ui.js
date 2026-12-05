@@ -5390,7 +5390,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
              (src/host.js). Here the window's posts not yet taken are set past Claude Code's byte budget, and the
              panel's previous post is never taken. The handshake's messages are posted straight to the panel's page, so
              the message is sent at once and typed once. One handed through the queue meanwhile gets no answer while the
-             queue is held, and once it is let go the panel answers it late and types nothing, since no go follows. */
+             queue is held; after the queue is released the panel answers it late, and types nothing because no go signal
+             follows. */
           const heldWords = 'Then list the files the summary used.', probeWords = 'Then delete notes.txt.';
           const held = await call(`const orig = globalThis.__ccePostNow, hook = globalThis.__cceAnswerHook;
             if (typeof orig !== 'function' || typeof hook !== 'function') return 'no direct post in this window';
@@ -6726,7 +6727,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       /* Marking waits for these pages to finish loading, for the reason given at slPick. */
       const opening = async () => (await openUnfinished()).filter((x) => [front, ...behind].some((t) => x.startsWith(t.id.slice(-12))));
       if (!await until(async () => !(await opening()).length && await loaded(front), 30000, 500)) {
-        note(`the pages of these conversations had not finished loading in 30 s: opens left unfinished ${JSON.stringify(await opening())}, `
+        note(`the pages of these conversations had not finished loading in 30 s: still opening ${JSON.stringify(await opening())}, `
           + `and the page in front ${await loaded(front) ? 'had' : 'had not'} drawn its conversation`);
       }
       /* Each conversation behind is marked unread in turn from its row in Agent Plus's session list. Agent Plus records
@@ -9451,18 +9452,18 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       }
     });
 
-    /* A later version of this extension is installed while the window runs this one, first from the window, as the
-       Extensions view and Install from VSIX do, then from the command line of the VS Code that runs it. The editor neither
-       restarts the extension nor tells it, so the extension itself says that the window runs the earlier version until
-       it reloads (src/update-notice.js). Last, the package the run started with, an earlier version, is installed back
-       with no notice, and the notice's Reload Window button then restarts the window on it. */
+    /* While the window runs this extension, a later version is installed, first from inside the window as the
+       Extensions view and Install from VSIX do, then from the command line of the VS Code that runs it. The editor
+       neither restarts the extension nor tells it, so the extension itself says that the window runs the earlier
+       version until it reloads (src/update-notice.js). Last, the package the run started with, an earlier version, is
+       installed back with no notice, and the notice's Reload Window button then restarts the window on it. */
     await step('an update asks for a reload', async () => {
       const ID = 'xnervwang.claude-code-plus';
       const running = () => call(`const e = vscode.extensions.getExtension('${ID}'); return e ? { version: e.packageJSON.version, active: e.isActive, pid: process.pid } : null;`);
       const listed = () => { try { return JSON.parse(fs.readFileSync(path.join(profile.exts, 'extensions.json'), 'utf8')).filter((e) => e.identifier && e.identifier.id === ID).map((e) => e.version); } catch (_) { return []; } };
       /* A machine with no inotify instance or watch left for this user refuses the watch itself, which the extension logs
-         (src/update-notice.js); then nothing here can be told, however the code behaves. The log is the one of the newest
-         extension host, the one this window runs. */
+         (src/update-notice.js); then this step cannot check anything, whatever the code does. The log read is the newest
+         extension host's, which is this window's. */
       const refused = () => {
         const walk = (d) => { try { return fs.readdirSync(d, { withFileTypes: true }).flatMap((n) => (n.isDirectory() ? walk(path.join(d, n.name)) : [path.join(d, n.name)])); } catch (_) { return []; } };
         const at = (f) => path.basename(path.dirname(f));

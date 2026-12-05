@@ -738,8 +738,8 @@ const PHASES = String.raw`
     var moved = controlRow();
     later(1500, function(){ R.reorder = { before: before, moved: moved, after: controlRow() }; next(); });
   };
-  /* The panel out of sight, as a tab behind another one is: no animation frames. The mute button is taken out of the
-     page meanwhile; it comes back only once the panel is in sight again. */
+  /* Puts the panel out of sight, as for a tab behind another one: no animation frames run. Meanwhile the mute button
+     is removed from the page; it comes back only once the panel is in sight again. */
   var hidden = function(){
     var real = window.requestAnimationFrame, held = [];
     window.requestAnimationFrame = function(cb){ held.push(cb); return held.length; };
