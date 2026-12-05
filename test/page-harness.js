@@ -180,8 +180,8 @@ const SETUP = String.raw`
       var holder = document.createElement('div');
       holder.setAttribute('data-transcript-message', '');
       if (CFG.panelStamp === 'time') holder.innerHTML = '<div data-message-stamp=""><time>12:13 PM</time></div>';
-      /* The new look's sticky turn header: a one-line copy of the message ahead of it, with the same class, drawn by a
-         component under the same message. */
+      /* The new look's sticky turn header: a copy of the message ahead of it, folded to two lines, with the same class,
+         drawn by a component under the same message. */
       if (CFG.newLook) {
         var copy = document.createElement('div');
         copy.className = 'userMessage_k3j2';

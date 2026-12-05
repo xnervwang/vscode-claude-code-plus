@@ -6640,7 +6640,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       /* Marking waits for these pages to finish loading, for the reason given at slPick. */
       const opening = async () => (await openUnfinished()).filter((x) => [front, ...behind].some((t) => x.startsWith(t.id.slice(-12))));
       if (!await until(async () => !(await opening()).length && await loaded(front), 30000, 500)) {
-        note(`the pages of these conversations had not finished loading in 30 s: ${JSON.stringify(await opening())}`);
+        note(`the pages of these conversations had not finished loading in 30 s: opens left unfinished ${JSON.stringify(await opening())}, `
+          + `and the page in front ${await loaded(front) ? 'had' : 'had not'} drawn its conversation`);
       }
       /* Each conversation behind is marked unread in turn from its row in Agent Plus's session list. Agent Plus records
          the mark and passes it to this extension (noteSeen), which sets the host's own; the next conversation is marked
