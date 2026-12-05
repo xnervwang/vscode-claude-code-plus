@@ -184,6 +184,35 @@ const undeclared = undeclaredCalls(webview.SCRIPT);
 if (!undeclared.length) ok('every function the injected script calls is declared in it');
 else bad(`the injected script calls ${undeclared.length} name(s) it never declares, which throw when reached: ${undeclared.join(', ')}`);
 
+/* The fragments in src/page share one scope, so a var or a function declared again in a later fragment replaces the
+   earlier one with no error, and every caller of the earlier one gets the later one. A fragment's own top-level names
+   are declared two spaces in; a fragment wrapped in a scope of its own (the files Agent Plus shares) declares only the
+   names at the start of a line. */
+function repeatedTopNames(fragments) {
+  const DECL = (indent) => new RegExp(`^${indent}(?:var|let|const|async\\s+function\\s*\\*?|function\\s*\\*?)\\s*([A-Za-z_$][\\w$]*)`);
+  const where = new Map();
+  for (const { name, code } of fragments) {
+    const lines = code.split('\n');
+    const own = lines.some((l) => DECL('').test(l));
+    lines.forEach((l, i) => {
+      const m = DECL(own ? '' : '  ').exec(l);
+      if (m) where.set(m[1], [...(where.get(m[1]) || []), `${name}:${i + 1}`]);
+    });
+  }
+  return [...where].filter(([, at]) => at.length > 1).map(([n, at]) => `${n} (${at.join(', ')})`);
+}
+{
+  const pageDir = path.join(__dirname, '..', 'src', 'page');
+  const frags = fs.readdirSync(pageDir).filter((f) => f.endsWith('.js')).sort()
+    .map((f) => ({ name: f, code: fs.readFileSync(path.join(pageDir, f), 'utf8') }));
+  const planted = repeatedTopNames([{ name: 'a.js', code: '  var sendNow = function(){};\n  function keep(){}' },
+    { name: 'b.js', code: '  var sendNow = function(){};' }, { name: 'kit.js', code: 'var kit = (function(){\n  function keep(){}\n})();' }]);
+  const repeated = repeatedTopNames(frags);
+  if (!repeated.length && planted.length === 1 && planted[0].startsWith('sendNow ')) {
+    ok('no top-level name is declared twice across the page fragments, where the later one would replace the earlier one unseen');
+  } else bad(`top-level names declared more than once across the page fragments: ${JSON.stringify(repeated)}; planted case gave ${JSON.stringify(planted)}`);
+}
+
 /* ── 2. the injected script must keep its early exit ──
    The loop that walks up the React fiber tree runs for every visible row on every refresh. Dropping the
    `!out.message` condition makes each element walk the full depth instead of three or four levels, which measured
