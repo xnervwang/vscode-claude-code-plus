@@ -75,6 +75,29 @@ function envOf(block, keys) {
 }
 const ENV_KEYS = ['TERM_PROGRAM', 'TMUX', 'TMUX_PANE', 'STY'];
 
+/* Each process on Windows as a line: its id, its parent's id, when it started as a Windows file time (0 when it has
+   none, as for the System process), and its name. */
+const WINDOWS_PROCESSES = 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId),$($_.ParentProcessId),'
+  + '$(if ($_.CreationDate) { $_.CreationDate.ToFileTimeUtc() } else { 0 }),$($_.Name)" }';
+
+function windowsProcesses(csv) {
+  const table = new Map();
+  for (const line of String(csv || '').split(/\r?\n/)) {
+    const m = /^(\d+),(\d+),(\d+),(.*)$/.exec(line.trim());
+    if (m) table.set(Number(m[1]), { parent: Number(m[2]), started: BigInt(m[3]), name: m[4] });
+  }
+  return table;
+}
+
+/* A process keeps its parent's id after the parent exits, and Windows may give that id to a process started later,
+   which is not its parent. */
+function windowsParent(table, pid) {
+  const e = table.get(pid);
+  if (!e) return 0;
+  const p = table.get(e.parent);
+  return p && p.started && e.started && p.started > e.started ? 0 : e.parent;
+}
+
 /* What can be read about processes on this machine. Every member may be replaced for a test. */
 function system(platform = process.platform) {
   const run = (cmd, args) => {
@@ -132,13 +155,7 @@ function system(platform = process.platform) {
        id before. */
     const read = (since = 0) => {
       if (!table || Date.now() - tableAt > TABLE_MS || tableAt < since) {
-        table = new Map();
-        const csv = run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
-          'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId),$($_.ParentProcessId),$($_.Name)" }']);
-        for (const line of csv.split(/\r?\n/)) {
-          const m = /^(\d+),(\d+),(.*)$/.exec(line.trim());
-          if (m) table.set(Number(m[1]), { parent: Number(m[2]), name: m[3] });
-        }
+        table = windowsProcesses(run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_PROCESSES]));
         tableAt = Date.now();
       }
       return table;
@@ -146,12 +163,12 @@ function system(platform = process.platform) {
     return {
       platform, alive, tmuxSession: () => '',
       startToken: () => null,
-      parentOf: (pid, since) => (read(since).get(pid) || {}).parent || 0,
+      parentOf: (pid, since) => windowsParent(read(since), pid),
       tty: () => '',
       env: () => ({}),
       names: (pid, since) => {
         const out = [], t = read(since);
-        for (let p = pid, n = 0; p && n < MAX_ANCESTORS; n++) { const e = t.get(p); if (!e) break; out.push(e.name); p = e.parent; }
+        for (let p = pid, n = 0; p && n < MAX_ANCESTORS; n++) { const e = t.get(p); if (!e) break; out.push(e.name); p = windowsParent(t, p); }
         return out;
       },
     };
@@ -279,4 +296,4 @@ function create({ dir = () => path.join(claudeDir(), 'sessions'), sys = system()
   };
 }
 
-module.exports = { classify, create, system, envOf, lasted, windowsTerminal, jobNameOf, MAX_PLACES, MAX_LABEL, MAX_DETAIL };
+module.exports = { classify, create, system, envOf, lasted, windowsTerminal, windowsProcesses, windowsParent, jobNameOf, MAX_PLACES, MAX_LABEL, MAX_DETAIL };
