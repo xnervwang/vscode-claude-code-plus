@@ -5383,6 +5383,68 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             'when every answer of the panel comes 15 seconds late, the first try keeps the message and tells the supervisor it is queued; a retry with longer waits delivers it unchanged, exactly once',
             { keptSaid, arrived: sentCount(keptWords) });
           await rowIs((r) => r.dot !== 'working');
+          /* A message while Claude Code's own queue holds what this window sends the panel, as in a window in the
+             background whose webviews take posts about once a minute, behind a conversation that prints a lot
+             (src/host.js): the window's posts not yet taken are put over Claude Code's budget, and the panel's previous
+             post is never taken. The handshake's messages are posted straight to the panel's page, so the message is
+             sent at once and typed once. One handed through the queue meanwhile gets no answer while the queue is held,
+             and once it is let go the panel answers it late and types nothing, since no go follows. */
+          const heldWords = 'Then list the files the summary used.', probeWords = 'Then delete notes.txt.';
+          const held = await call(`const orig = globalThis.__ccePostNow, hook = globalThis.__cceAnswerHook;
+            if (typeof orig !== 'function' || typeof hook !== 'function') return 'no direct post in this window';
+            const s = globalThis.__cceTestHeld = { posts: [], answers: [], release: null, orig, hook };
+            globalThis.__cceAnswerHook = (key, sent, reason, detail) => { s.answers.push(key); return hook(key, sent, reason, detail); };
+            globalThis.__ccePostNow = (c, m) => {
+              if (!s.release && c && c.constructor && typeof c.constructor.unansweredPostBytes === 'number' && 'lastPostAnswered' in c) {
+                let open, kept = c.lastPostAnswered;
+                const gate = new Promise((r) => { open = r; });
+                c.constructor.unansweredPostBytes += 1e12;
+                Object.defineProperty(c, 'lastPostAnswered', { configurable: true, enumerable: true, get: () => gate, set: (v) => { kept = v; } });
+                s.release = () => {
+                  c.constructor.unansweredPostBytes -= 1e12;
+                  Object.defineProperty(c, 'lastPostAnswered', { configurable: true, enumerable: true, writable: true, value: kept });
+                  open();
+                };
+              }
+              const direct = orig(c, m);
+              s.posts.push([m && m.type, direct]);
+              return direct;
+            };
+            return true;`);
+          let heldSaid = '', heldIn = false, probe = null, heldState = null;
+          try {
+            try {
+              heldSaid = held === true ? await act([target.id], heldWords) : '';
+              heldIn = /^Sent: /.test(heldSaid) ? await until(() => sentCount(heldWords) > 0, 30000, 500) : false;
+              if (heldIn) {
+                probe = { handed: await call(`return globalThis.__cceToPanel(arg, { type: 'cce_answer', sessionId: arg, text: ${JSON.stringify(probeWords)},
+                  id: 'cce-test-held', confirm: true, goWaitMs: 6000, sendMs: 8000 });`, target.id) };
+                await sleep(12000);
+                probe.whileHeld = await call('return globalThis.__cceTestHeld.answers.includes("cce-test-held");');
+              }
+            } finally {
+              heldState = await call(`const s = globalThis.__cceTestHeld;
+                if (!s) return null;
+                globalThis.__ccePostNow = s.orig;
+                const wasHeld = !!s.release;
+                if (wasHeld) s.release();
+                return { wasHeld, posts: s.posts };`);
+            }
+            if (probe) {
+              probe.late = await until(() => call('return globalThis.__cceTestHeld.answers.includes("cce-test-held");'), 30000, 500);
+              await sleep(10000);
+            }
+          } finally {
+            await call('const s = globalThis.__cceTestHeld; if (s) { globalThis.__cceAnswerHook = s.hook; delete globalThis.__cceTestHeld; } return true;');
+          }
+          check(held === true && !!heldState && heldState.wasHeld && heldState.posts.length >= 2 && heldState.posts.every((p) => p[1] === true)
+            && /^Sent: /.test(heldSaid) && !!heldIn && sentCount(heldWords) === 1,
+          'while Claude Code\'s queue holds what the window sends the panel, the supervisor\'s message is still sent at once, through posts straight to the panel\'s page, and typed once',
+          { held, heldSaid, heldState, arrived: sentCount(heldWords) });
+          check(!!probe && probe.handed === true && probe.whileHeld === false && !!probe.late && sentCount(probeWords) === 0,
+            'a message handed through the held queue gets no answer while it is held; let go, the panel answers it late and types nothing',
+            { probe, typed: sentCount(probeWords) });
+          await rowIs((r) => r.dot !== 'working');
           /* The user types in the managed conversation directly while the supervisor's plan names it: once that turn is
              over, the supervisor is told, with the first line of what the user typed and the reply's first lines. */
           if (process.platform !== 'win32') {

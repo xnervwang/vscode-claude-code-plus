@@ -66,8 +66,9 @@ const ANSWER_GO_MS = 12000;
 /*
  * The four waits again, for the retries of a message src/relay.js kept; no script is waiting for those. A VS Code
  * window left in the background on the user's machine runs its timers about once a minute, and VS Code sends what the
- * window's panels post to this host on such a timer: a panel's ready and result can each arrive up to a minute late,
- * while what this host sends reaches the panel at once.
+ * window's panels post to this host on such a timer: a panel's ready and result can each arrive up to a minute late.
+ * What this host sends them is posted straight to the panel's page (__cceToPanelNow in src/host.js): Claude Code's own
+ * queue in such a window can hold a busy panel's messages for many minutes, longer than any of these waits.
  */
 const PATIENT_TIMES = { ready: 75000, goWait: 80000, send: 85000, go: 90000 };
 
@@ -353,7 +354,7 @@ function createClaudeSource(deps) {
       const expire = () => {
         pending.delete(key);
         if (confirm && !went) {
-          resolve({ outcome: 'notReceived', reason: `the panel showing it did not answer within ${t.ready / 1000} seconds, as when its window has lost its connection, and it never types the text after that`, unanswered: true });
+          resolve({ outcome: 'notReceived', reason: `the panel showing it did not answer within ${t.ready / 1000} seconds, as when its window is in the background or has lost its connection, and it never types the text after that`, unanswered: true });
           return;
         }
         resolve(recheck(sessionId, text, since, { outcome: 'uncertain', reason: went

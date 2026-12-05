@@ -289,6 +289,12 @@ const EDITS = [
    * does). For a supervisor
    * (src/relay.js): renaming a conversation through the panel showing it, which tells its CLI too (__cceRename), and a
    * message to every panel of this window (__cceToAllPanels), which a new tab with no conversation yet can answer.
+   * The two also come in a form that posts straight to the panel's webview (__cceToPanelNow, __cceToAllPanelsNow), for
+   * the messages of that handshake. Claude Code's send() queues each panel's messages, and once the window's posts not
+   * yet taken by their webviews pass a byte budget, each panel waits for its previous post to be taken before the next.
+   * In a window in the background, whose webviews take posts about once a minute, a panel of a conversation that prints
+   * a lot can then hold a message for many minutes. The direct post is made only when send() is that plain post of the
+   * same envelope (__ccePostNow checks its source); otherwise, and when the post throws, the message goes through send().
    * For Agent Plus's session list, read once when it starts for this project: Claude Code's list of archived conversations
    * and its groups for this window's first folder (__cceOfficialLists), and a way to have the reopen shortcut's context key
    * worked out again (__cceLastClosedAgain).
@@ -314,6 +320,14 @@ const EDITS = [
       + 'globalThis.__cceToPanel=(cceId,cceMsg)=>{let cceP=this.sessionPanels.get(cceId),cceC=cceP?this.panelComms.get(cceP):void 0;'
       + 'if(!cceC&&this.sidebarComms&&this.sidebarChatShows?.()===cceId)cceC=this.sidebarComms;'
       + 'if(!cceC)return!1;cceC.send(cceMsg);return!0},'
+      + 'globalThis.__ccePostNow=(cceC,cceMsg)=>{let cceW=cceC.webview;'
+      + 'if(cceW&&typeof cceW.postMessage==="function"&&String(cceC.send).includes(\'.postMessage({type:"from-extension",message:\'))'
+      + 'try{Promise.resolve(cceW.postMessage({type:"from-extension",message:cceMsg})).catch(()=>{});return!0}catch(e){}'
+      + 'cceC.send(cceMsg);return!1},'
+      + 'globalThis.__cceToPanelNow=(cceId,cceMsg)=>{let cceP=this.sessionPanels.get(cceId),cceC=cceP?this.panelComms.get(cceP):void 0;'
+      + 'if(!cceC&&this.sidebarComms&&this.sidebarChatShows?.()===cceId)cceC=this.sidebarComms;'
+      + 'if(!cceC)return!1;globalThis.__ccePostNow(cceC,cceMsg);return!0},'
+      + 'globalThis.__cceToAllPanelsNow=(cceMsg)=>{let cceN=0;for(let cceC of this.allComms)try{globalThis.__ccePostNow(cceC,cceMsg),cceN++}catch(e){}return cceN},'
       + 'globalThis.__cceRename=(cceId,cceTitle)=>{let cceP=this.sessionPanels.get(cceId),cceC=cceP?this.panelComms.get(cceP):void 0;'
       + 'if(!cceC&&this.sidebarComms&&this.sidebarChatShows?.()===cceId)cceC=this.sidebarComms;'
       + 'if(!cceC||typeof cceC.renameSession!=="function")return null;return cceC.renameSession(cceId,cceTitle)},'
