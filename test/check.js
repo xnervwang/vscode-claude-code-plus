@@ -213,6 +213,14 @@ function repeatedTopNames(fragments) {
   } else bad(`top-level names declared more than once across the page fragments: ${JSON.stringify(repeated)}; planted case gave ${JSON.stringify(planted)}`);
 }
 
+/* A check of a watch on a folder cannot tell anything when the machine refuses the watch itself: with no inotify
+   instance or watch left for this user, fs.watch fails with EMFILE or ENOSPC however the code behaves. Returns that
+   code when the watch log says so for `dir`, or an empty string. */
+function watchRefused(logs, dir) {
+  const line = logs.find((l) => l.includes(`${dir} not started`) && /\b(?:EMFILE|ENOSPC)\b/.test(l));
+  return line ? /\b(EMFILE|ENOSPC)\b/.exec(line)[1] : '';
+}
+
 /* ── 2. the injected script must keep its early exit ──
    The loop that walks up the React fiber tree runs for every visible row on every refresh. Dropping the
    `!out.message` condition makes each element walk the full depth instead of three or four levels, which measured
@@ -21992,7 +22000,9 @@ const repo = path.join(__dirname, '..');
     w.watch([]);
     const dropped = await count(() => live({ background: work(30000) }));
     w.dispose();
-    eq([tokens, setting, efforts, other, dropped, watched, logs.filter((l) => l.includes('not started')).length],
+    const refused = watchRefused(logs, dir);
+    if (refused) note(`the revision image's watch was not checked: this machine refused to watch another folder (${refused})`);
+    else eq([tokens, setting, efforts, other, dropped, watched, logs.filter((l) => l.includes('not started')).length],
       [[A], ['all'], [B], [], [], [dir], 1],
       'a change of one conversation\'s work is told to its panels alone, a change of the settings to every panel once for a burst, '
       + 'a conversation\'s efforts to its own panels; another file is not told, a folder that cannot be watched is logged once, '
@@ -22019,8 +22029,9 @@ const repo = path.join(__dirname, '..');
     const jobs = (launcher) => [{ session: 'cccccccc-0000-4000-8000-00000000000c', launcher, pid: 4321, command: 'sleep 9' }];
     let reads = 0;
     const told = [];
+    const watchLogs = [];
     const w = rw.create({ name: wv.LIVE_REV, css: wv.LIVE_CSS, tellAll: () => told.push('all'), tellSession: (id, moved) => told.push([id, moved]),
-      read: (f) => { reads++; return fs.readFileSync(f, 'utf8'); }, settleMs: 200 });
+      read: (f) => { reads++; return fs.readFileSync(f, 'utf8'); }, log: (m) => watchLogs.push(m), settleMs: 200 });
     const sig = (id) => w.signature(dir, id);
     const pause = (ms) => new Promise((r) => setTimeout(r, ms));
     live({ background: work(1000, 5000) });
@@ -22053,7 +22064,9 @@ const repo = path.join(__dirname, '..');
     await pause(500);
     const afterWork = reads - watchStart;
     w.dispose();
-    eq([effortOnly, afterWork, told], [0, 1, [[B, false], [A, true]]],
+    const refused = watchRefused(watchLogs, dir);
+    if (refused) note(`the watch's reads of the stylesheet were not checked: this machine refused to watch another folder (${refused})`);
+    else eq([effortOnly, afterWork, told], [0, 1, [[B, false], [A, true]]],
       'a revision image that moved for efforts alone reads no stylesheet, and a conversation whose work moved is told so, one whose efforts did is not');
     fs.rmSync(dir, { recursive: true, force: true });
 
