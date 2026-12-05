@@ -1,5 +1,5 @@
 {
-  "core": "195686ce24e1047d912e325e5bbdcf4ff0892878",
+  "core": "fb2fa2f43b3b973a0657c1e554e9ad11f708f074",
   "files": [
     {
       "path": "build/sync-shared.js",
@@ -94,7 +94,7 @@
     {
       "path": "claude-plugin/agent-work-plan/hooks/messaging.py",
       "from": "shared/plugin/hooks/messaging.py",
-      "sha256": "9befa7eca23a0699f2e568b6b4234ba848a0af5040abe530ad2686a3efba2faa"
+      "sha256": "90121480be0d072e853e212313ef51b4925ff907ed781034ba79d4166d6d0b65"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/message.py",
@@ -202,7 +202,7 @@
     {
       "path": "src/message-line.js",
       "from": "src/message-line.js",
-      "sha256": "10cd446660edfeab7a385259f425e23b4ebd0624246380a633865afb2eba8d2b"
+      "sha256": "9b3837c835b894437dbf5ee5a35a5e044a42717811d06f029f34cc1699e762e7"
     },
     {
       "path": "src/text-width.js",
@@ -252,7 +252,7 @@
     {
       "path": "claude-plugin/agent-work-plan/hooks/messaging.py",
       "from": "shared/plugin/hooks/messaging.py",
-      "sha256": "9befa7eca23a0699f2e568b6b4234ba848a0af5040abe530ad2686a3efba2faa"
+      "sha256": "90121480be0d072e853e212313ef51b4925ff907ed781034ba79d4166d6d0b65"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/supervising.py",
@@ -267,7 +267,7 @@
     {
       "path": "claude-plugin/agent-work-plan/hooks/steward-send-guard.py",
       "from": "shared/plugin/claude/steward-send-guard.py",
-      "sha256": "14bb06a169826807109cf11ee882083b988e27c9d6b9d45b7e98cd374006fb86"
+      "sha256": "edb7540be1935a9ee27feb6403aef9c3c9eeebff033076df28ecdb8d345f5eb9"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/proc_alive.py",

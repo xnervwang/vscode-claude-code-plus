@@ -6174,7 +6174,7 @@ if (section('one copy of what the hooks share')) {
     ['parses a time of its own', /strptime\(/],
   ];
   /* Copies of Agent Plus's files (shared.json) that this repository takes as they are; the change belongs there. */
-  const AGENT_PLUS_OWN = ['messaging.py spells a side file suffix', 'steward-send-guard.py parses a time of its own', 'steward_table.py spells the session id pattern'];
+  const AGENT_PLUS_OWN = ['steward_table.py spells the session id pattern'];
   const found = [];
   for (const f of scripts) {
     const src = fs.readFileSync(path.join(hooks, f), 'utf8');
