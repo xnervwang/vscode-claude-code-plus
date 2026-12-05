@@ -3973,8 +3973,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
 
     /* A one-shot prompt set with CronCreate fires within about two minutes. Claude Code's new look draws it in the box of
        a user's message, under its own "Scheduled task started" line, and marks the message data-not-typed="fired"; the
-       page puts a grey badge at the top of that box (src/page/97-wake-badge.js). The old look draws no such prompt.
-       Both hold again once the tab is closed and opened, when the panel reads the prompt from the transcript. */
+       page puts a grey badge at the top of that box (src/page/97-wake-badge.js). Claude Code's line there has a background
+       of its own, which the blue fill of the box goes over, and the prompt is not listed with the user's own messages.
+       The old look draws no such prompt. All of it holds again once the tab is closed and opened, when the panel reads
+       the prompt from the transcript. */
     await step('a scheduled prompt that fired, drawn with its badge', async () => {
       if (!conv) throw new Error('the conversation did not open');
       const from = model.seen.length;
@@ -3996,12 +3998,16 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         return { look, boxes: boxes.length, fired: !!b.closest('[data-not-typed="fired"]'), content: pill.content, display: pill.display,
           border: pill.borderTopColor, fill: pill.backgroundColor, color: pill.color, weight: pill.fontWeight, round: parseFloat(pill.borderTopLeftRadius) >= 8,
           lang: sheet ? sheet.getAttribute('data-cce-wake-lang') : null, line: line ? line.textContent.trim() : null,
-          below: line ? Math.round(line.getBoundingClientRect().top - b.getBoundingClientRect().top) : null };
+          below: line ? Math.round(line.getBoundingClientRect().top - b.getBoundingClientRect().top) : null,
+          lineFill: line ? getComputedStyle(line).backgroundImage : null,
+          listed: (() => { const l = document.getElementById('cce-toc'), rows = l && l.children[1] ? [...l.children[1].children] : [];
+            return rows.filter((r) => (r.textContent || '').includes(words.slice(0, 20))).length; })() };
       }, WAKE_PROMPT).catch((e) => ({ error: String(e).slice(0, 200) }));
       const replyShown = (frame) => frame.evaluate((r) => document.body.innerText.includes(r), WAKE_REPLY).catch(() => false);
       const badged = (d) => !!d && d.boxes === 1 && d.fired && d.content === '"Scheduled wake-up"' && d.display === 'block' && d.lang === 'en'
         && d.border === 'rgb(107, 114, 128)' && d.fill === 'rgb(45, 47, 51)' && d.color === 'rgb(212, 212, 216)' && d.weight === '400' && d.round
-        && /^(Scheduled task started|Loop woke up)$/.test(d.line || '') && d.below >= 16;
+        && /^(Scheduled task started|Loop woke up)$/.test(d.line || '') && d.below >= 16
+        && /^linear-gradient\([^)]*\/ 0\.18\)/.test(d.lineFill || '') && (d.lineFill.match(/linear-gradient/g) || []).length === 2 && d.listed === 0;
       const judge = async (frame, when) => {
         const shown = await until(() => replyShown(frame), 30000, 500);
         const d = await until(async () => { const x = await drawn(frame); return x && (x.look === 'old' ? x.boxes === 0 : badged(x)) && x; }, 20000, 500) || await drawn(frame);
@@ -4009,7 +4015,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           check(!!shown && d.boxes === 0, `${when}, the old look draws the fired prompt in none of the boxes of your messages, and the reply to it follows`, { shown, d });
         } else {
           check(!!shown && badged(d), `${when}, the new look draws the fired prompt in a box of your messages, marked as fired, with a grey "Scheduled wake-up" `
-            + 'badge on a line of its own above Claude Code\'s "Scheduled task started", in English, the display language here', { shown, d });
+            + 'badge on a line of its own above Claude Code\'s "Scheduled task started", in English, the display language here; that line is on the box\'s blue '
+            + 'fill, and the prompt is not in the list of your messages', { shown, d });
         }
       };
       await judge(conv, 'while the tab stays open');
