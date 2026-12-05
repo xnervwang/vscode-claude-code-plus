@@ -670,6 +670,56 @@ const path = require('path');
       v.dispose();
       st.setLiveness(null);
     }
+
+    /* The same, with the end of the turn written to the whole second, as Codex writes it, and Agent Plus's time of the
+       message within that second: the lead is still told what was typed. A file whose latest typed message is older
+       than the one Agent Plus reports is from an earlier turn, and its message is not quoted. */
+    {
+      const d = fresh();
+      const CXM = `codex:${U(6)}`, OCM = 'opencode-plus:ses_Typed02x';
+      st.setManaged(CX(1), [CXM, OCM], { [CXM]: 'Port the lexer', [OCM]: 'Tidy the tests' },
+        { dir: d, now: Date.now() - 5000, paths: { [CXM]: path.join(plans, U(6) + '.json'), [OCM]: path.join(plans, 'ses_Typed02x.json') } });
+      fs.writeFileSync(path.join(plans, U(1) + '.json'), JSON.stringify({ nodes: [{ title: `Ship once ${U(6)} and ses_Typed02x are done`, state: 'doing' }] }));
+      const T = Date.now() + 3600000, typedAt = Math.floor((T - 60000) / 1000) * 1000 + 120;
+      fs.writeFileSync(path.join(plans, U(6) + '.reply.json'), JSON.stringify({ format: 1, at: typedAt - 120, lastUserAt: typedAt + 1,
+        said: [{ text: 'Please also look at the slow test.', at: typedAt + 1 }], reply: 'The slow test waits on a timer.' }));
+      fs.writeFileSync(path.join(plans, 'ses_Typed02x.reply.json'), JSON.stringify({ format: 1, at: typedAt + 5000, lastUserAt: typedAt - 5000,
+        said: [{ text: 'An earlier request.', at: typedAt - 5000 }], reply: 'Done earlier.' }));
+      const states = new Map([[CXM, { activity: 'working', unseen: false, lastUserAt: typedAt }],
+        [OCM, { activity: 'working', unseen: false, lastUserAt: typedAt }]]);
+      const delivered = [];
+      const listed = [{ sourceId: 'codex', label: 'Codex', sessionId: U(1), title: 'Codex lead', cwd: '/w/cx', lastActiveAt: Date.now(), supervises: true },
+        { sourceId: 'codex', label: 'Codex', sessionId: U(6), title: 'Port the lexer', cwd: '/w/cx', lastActiveAt: Date.now() },
+        { sourceId: 'opencode-plus', label: 'OpenCode Agent Plus', sessionId: 'ses_Typed02x', title: 'Tidy the tests', cwd: '/w/oc', lastActiveAt: Date.now() }];
+      const coreStub = { features: core.FEATURES.concat(['stewardList', 'confirmRequest']), allConversations: () => listed,
+        onDidChangeAllConversations: () => ({ dispose() {} }), planPathOf: (s, id) => path.join(plans, id + '.json'),
+        deliver: async (t) => { delivered.push(t); return { outcome: 'submitted', reason: '' }; },
+        stewardsOf: () => [{ sourceId: 'codex', sessionId: U(1), title: 'Codex lead', open: true, lead: true }], confirmRequest: async () => false };
+      let provider;
+      const vscode = { window: { registerWebviewViewProvider: (id, p) => { provider = p; return { dispose() {} }; }, showInformationMessage() {} } };
+      const sv = require('../src/steward-view');
+      const v = sv.create(vscode, { activeChat: () => S(1), freshAgents: async () => ({ records: [] }), readPlan: () => null, otherStates: () => states,
+        titles: () => ({ custom: '', ai: '' }), since: () => 0, live: () => new Map(), unread: () => new Set(), activity: () => 'stopped',
+        reveal: async () => true, shownHere: () => false, canWrite: () => true, canShare: () => true, enabled: () => true, log: () => {}, home: '/', dir: d,
+        records: () => [], post: async () => true, shownList: () => [], windowName: () => 'w', windowFolders: () => ['/w'],
+        alive: () => true, duplicates: () => new Map(), isBackground: () => false, transcriptOf: () => '', readState: () => null, otherFront: () => null });
+      const view = { visible: true, webview: { options: {}, html: '', onDidReceiveMessage() {}, postMessage() {} }, onDidChangeVisibility() {}, onDidDispose() {} };
+      v.attachCore(coreStub);
+      provider.resolveWebviewView(view);
+      const pass = async () => { await new Promise((r) => setTimeout(r, 20)); await v._pass(); };
+      await pass(); await pass();
+      for (const k of [CXM, OCM]) states.set(k, Object.assign({}, states.get(k), { activity: 'stopped', unseen: true }));
+      await pass();
+      await v._notify(T);
+      const told = delivered.map((x) => x.text).join('\n');
+      expect('a Codex conversation whose agent wrote the end of the turn to the whole second, before the time Agent Plus reports for '
+        + 'the message within that second, still has its lead told what was typed there; one whose latest typed message '
+        + 'is from an earlier turn is reported as finished, without quoting that message',
+      delivered.length === 1 && told.includes(`(${CXM}) finished a turn the user started by typing in it directly, not through you: "Please also look at the slow test."`)
+        && told.includes(`(${OCM}) finished its turn.`) && !told.includes('An earlier request.'), delivered);
+      v.dispose();
+      st.setLiveness(null);
+    }
   } catch (e) {
     expect('every check of other agents\' supervisors ran', false, String((e && e.stack) || e));
   }

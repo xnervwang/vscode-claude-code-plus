@@ -927,16 +927,19 @@ function create(vscode, deps) {
    * null. Agent Plus's attention files say when the user last typed there and whether the last turn began with it
    * (lastTurnByUser). Once the turn has ended, its agent writes the messages and the reply beside the plan (`said` and
    * `reply` in <session id>.reply.json): `text` is the latest of those messages that the user typed, and `reply` the
-   * reply's first lines.
+   * reply's first lines. Codex writes the turn's end (`at`) to the whole second, so the file counts as written after
+   * the message when its second is not earlier than the message's; a latest typed message more than a second older than
+   * the one Agent Plus reports belongs to an earlier turn, and the file is then not up to date yet.
    */
   const otherTyped = (id) => {
     const st = cached.otherStates().get(id);
     if (!st || !(st.lastUserAt > 0) || st.lastTurnByUser === false) return null;
     const d = otherReply(id);
-    if (!d || !(Number(d.at) >= st.lastUserAt) || !Array.isArray(d.said)) return null;
+    if (!d || !(Number(d.at) >= Math.floor(st.lastUserAt / 1000) * 1000) || !Array.isArray(d.said)) return null;
     for (let i = d.said.length - 1; i >= 0; i--) {
       const text = d.said[i] && typeof d.said[i].text === 'string' ? d.said[i].text.trim() : '';
       if (!text || stewards.senderOf(text) || relay.notTypedText(text)) continue;
+      if (Number(d.said[i].at) < st.lastUserAt - 1000) return null;
       return { at: st.lastUserAt, text, reply: watch.replyLines(d.reply) };
     }
     return null;
