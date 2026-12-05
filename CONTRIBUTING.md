@@ -202,7 +202,7 @@ NODE_PATH=<folder>/node_modules xvfb-run -a -s '-screen 0 3200x2000x24' node tes
 NODE_PATH=<folder>/node_modules xvfb-run -a -s '-screen 0 3200x2000x24' node test/vscode/ui-look.js --pack <demo pack> --vsix <the .vsix> --out <dir> [<step> ...]
 ```
 
-A full run takes the window through 189 steps on Linux, at least one for each feature in `test/vscode/ui-look-features.json` that can be shown in a window. The file lists 86 features and gives the reason for each of the nine that cannot be shown. To list the steps for each feature without opening a window, run `node test/vscode/ui-look.js --features`. It takes about 40 minutes once VS Code and Claude Code are in the cache.
+A full run takes the window through 195 steps on Linux, at least one for each feature in `test/vscode/ui-look-features.json` that can be shown in a window. The file lists 89 features and gives the reason for each of the nine that cannot be shown. To list the steps for each feature without opening a window, run `node test/vscode/ui-look.js --features`. It takes about 40 minutes once VS Code and Claude Code are in the cache.
 
 To run it at the same time as `readme-shots.js`, give each script its own `--cache` folder.
 
