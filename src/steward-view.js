@@ -1334,9 +1334,51 @@ function create(vscode, deps) {
     }
     return stewards.setManaged(steward, mine, titlesOf(mine), { dir: deps.dir, later: on, before: otherKeys(), paths: plansOf(mine), title: nameOf(steward) });
   };
+  /*
+   * A Codex thread id is a UUID, as a Claude Code session id is, so a bare one reads as a Claude Code conversation.
+   * othersWithId(given), for a session id given without its source id, is the keys of the other agents' conversations in
+   * this panel's latest list that have it; null when `given` is a key or a Claude Code conversation has it, in that list
+   * or as a transcript in a projects folder. bareRefusal() words the refusal of a request that names one that way.
+   */
+  const sameId = (a, b) => (keys.isClaude(a) && keys.isClaude(b) ? a.toLowerCase() === b.toLowerCase() : a === b);
+  const othersWithId = (given) => {
+    const g = String(given || '').trim();
+    if (!g || g.includes(':')) return null;
+    if (keys.isClaude(g)) {
+      const id = g.toLowerCase();
+      let file = '';
+      try { file = typeof deps.transcriptOf === 'function' ? deps.transcriptOf(id) : ''; } catch (_) { file = ''; }
+      if (last.has(id) || file) return null;
+    }
+    return [...last.keys()].filter((k) => keys.isOther(k) && sameId(keys.parse(k).sessionId, g));
+  };
+  const bareRefusal = (given, others) => {
+    const g = String(given || '').trim();
+    if (others.length === 1) {
+      const k = others[0], n = nameOf(k);
+      return `this conversation${n && n !== k ? ` ("${n}")` : ''} is in ${keys.labelOf(k)}, not in Claude Code; give ${k}`;
+    }
+    if (others.length) return `${others.length} conversations of other agents have the session id ${g}: ${others.join(', ')}; give the key of the one meant`;
+    return `no Claude Code conversation has the session id ${g}, and no other agent's conversation listed here has it either; give a Claude Code `
+      + `conversation's session id as it is, and another agent's conversation as <source id>:<session id>, such as codex:${g}`;
+  };
+  /* For a request other than a list change: the refusal when `id`, read as a Claude Code conversation, is another
+     agent's conversation named by its session id alone; '' otherwise. The window does not change the key itself, since
+     the script checked who leads the conversation under the key it was given. */
+  const misnamed = (id) => { const o = othersWithId(id); return o && o.length ? bareRefusal(id, o) : ''; };
   const named = (given, steward, table, onList) => {
     const g = String(given || '').trim(), key = keys.managedId(g);
     const t = table[steward] || { manages: [], names: {} };
+    if (onList) {
+      /* An untick finds the conversation under either way of naming its session id, so that one ticked under the wrong
+         one can be taken off. */
+      const id = key ? keys.parse(key).sessionId : g;
+      const hits = key && t.manages.includes(key) ? [key] : t.manages.filter((k) => sameId(keys.parse(k).sessionId, id));
+      if (hits.length === 1) return { key: hits[0] };
+    } else {
+      const others = othersWithId(g);
+      if (others && (others.length || keys.isClaude(g))) return { why: bareRefusal(g, others) };
+    }
     if (key) return { key };
     const titleOf = (id) => (last.get(id) && last.get(id).title) || (t && t.names[id]) || '';
     const pool = onList ? t.manages : [...new Set([...last.keys()].concat(t.manages))];
@@ -1597,6 +1639,7 @@ function create(vscode, deps) {
           return !!(after[steward] && after[steward].manages.includes(id));
         },
         list: listChange,
+        misnamed,
         archive: archiveFor,
         transfer: transferFor,
         pageAt: () => (deps.pageAt ? deps.pageAt() : 0),
@@ -1799,7 +1842,7 @@ function create(vscode, deps) {
     /* The title the panel uses for a conversation. */
     titleOf: (id) => nameOf(id),
     _gather: gather, _model: model, _notify: notify, _pass: pass, _onMessage: onMessage, _takeRequest: takeRequest, _syncEvery: syncEvery,
-    _takeRelays: takeRelays, _archive: archiveFor, _transfer: transferFor, _writes: writes, _last: () => last, _listening: () => link.listening(), _listChange: listChange,
+    _takeRelays: takeRelays, _archive: archiveFor, _transfer: transferFor, _writes: writes, _last: () => last, _listening: () => link.listening(), _listChange: listChange, _misnamed: misnamed,
     _takeOver: takeOver,
   };
 }

@@ -722,6 +722,115 @@ const path = require('path');
       v.dispose();
       st.setLiveness(null);
     }
+
+    /* A session id given without its source id. A Codex thread id is a UUID, as a Claude Code session id is, so a bare
+       one reads as a Claude Code conversation (src/steward-view.js othersWithId, src/relay.js misnamed). */
+    {
+      const d = fresh(), rdir = path.join(d, relay.RELAY_DIR);
+      fs.mkdirSync(rdir, { recursive: true });
+      const OCS = 'opencode-plus:ses_Lead07x', OCB = 'opencode-plus:ses_Bare07x';
+      st.setManaged(S(1), [S(2)], {}, { dir: d, now: Date.now() - 9000 });
+      st.setManaged(CX(1), [S(3)], {}, { dir: d, now: Date.now() - 8000 });
+      st.setManaged(OCS, [S(3)], {}, { dir: d, now: Date.now() - 7000 });
+      /* S(4) has a Codex thread id on its list without the source id, as an earlier build ticked it, and S(5) has the key
+         of a Codex conversation. */
+      st.setManaged(S(4), [U(5), OCB], {}, { dir: d, now: Date.now() - 6000 });
+      st.setManaged(S(5), [CX(6)], {}, { dir: d, now: Date.now() - 5000 });
+      const listed = [{ sourceId: 'codex', label: 'Codex', sessionId: U(1), title: 'Codex lead', cwd: '/w/cx', lastActiveAt: Date.now(), supervises: true },
+        { sourceId: 'codex', label: 'Codex', sessionId: U(5), title: 'Port the parser', cwd: '/w/cx', lastActiveAt: Date.now() },
+        { sourceId: 'codex', label: 'Codex', sessionId: U(6), title: 'Port the lexer', cwd: '/w/cx', lastActiveAt: Date.now() },
+        { sourceId: 'opencode-plus', label: 'OpenCode Agent Plus', sessionId: 'ses_Lead07x', title: 'OpenCode lead', cwd: '/w/oc', lastActiveAt: Date.now(), supervises: true },
+        { sourceId: 'opencode-plus', label: 'OpenCode Agent Plus', sessionId: 'ses_Bare07x', title: 'Tidy the docs', cwd: '/w/oc', lastActiveAt: Date.now() }];
+      const coreStub = { features: core.FEATURES.concat(['stewardList', 'confirmRequest']), allConversations: () => listed,
+        onDidChangeAllConversations: () => ({ dispose() {} }), planPathOf: (s, id) => path.join(plans, id + '.json'),
+        deliver: async () => ({ outcome: 'submitted', reason: '' }), stewardsOf: () => [], confirmRequest: async () => false };
+      const rec = (id) => ({ sessionId: id, kind: 'interactive', cwd: '/w', name: `Task ${id.slice(-2)}`, status: 'idle' });
+      let provider;
+      const vscode = { window: { registerWebviewViewProvider: (id, p) => { provider = p; return { dispose() {} }; }, showInformationMessage() {} } };
+      const sv = require('../src/steward-view');
+      /* S(7) is in no window's list, but its transcript is on disk. */
+      const v = sv.create(vscode, { activeChat: () => S(1), freshAgents: async () => ({ records: [S(1), S(2), S(3)].map(rec) }), readPlan: () => null,
+        titles: () => ({ custom: '', ai: '' }), since: () => 0, live: () => new Map(), unread: () => new Set(), activity: () => 'stopped',
+        reveal: async () => true, shownHere: (id) => id === S(1), canWrite: () => true, canShare: () => true, enabled: () => true, log: () => {}, home: '/', dir: d,
+        records: () => [], post: async () => true, shownList: () => [S(1), S(2), S(3)], windowName: () => 'w', windowFolders: () => ['/w'],
+        alive: () => true, duplicates: () => new Map(), isBackground: () => false, transcriptOf: (id) => (id === S(7) ? path.join(root, S(7) + '.jsonl') : ''),
+        readState: () => null, otherFront: () => null });
+      const view = { visible: true, webview: { options: {}, html: '', onDidReceiveMessage() {}, postMessage() {} }, onDidChangeVisibility() {}, onDidDispose() {} };
+      v.attachCore(coreStub);
+      provider.resolveWebviewView(view);
+      const pass = async () => { await new Promise((r) => setTimeout(r, 20)); await v._pass(); };
+      await pass(); await pass();
+      const L = (sup, a, t) => { const r = v._listChange(sup, a, t); return r.outcome + ': ' + r.reason; };
+
+      const refused = { codex: L(S(1), 'take', U(5)), upper: L(S(1), 'take', U(5).toUpperCase()), opencode: L(S(1), 'take', 'ses_Bare07x'),
+        nowhere: L(S(1), 'take', U(9)), byCodex: L(CX(1), 'take', U(5)), byOpenCode: L(OCS, 'take', U(6)) };
+      const t1 = st.read(d);
+      expect('a supervisor that ticks a Codex or OpenCode conversation by its session id alone is refused, and told the '
+        + 'key the other agent\'s list has for it, in any letter case and also when the supervisor is a Codex or OpenCode '
+        + 'conversation; one that no list has is refused with both ways of naming a conversation; nothing is ticked',
+      refused.codex === `refused: this conversation ("Port the parser") is in Codex, not in Claude Code; give ${CX(5)}` && refused.upper === refused.codex
+        && refused.opencode === `refused: this conversation ("Tidy the docs") is in OpenCode Agent Plus, not in Claude Code; give ${OCB}`
+        && refused.nowhere.startsWith(`refused: no Claude Code conversation has the session id ${U(9)},`) && refused.nowhere.includes('<source id>:<session id>')
+        && refused.nowhere.includes(`codex:${U(9)}`)
+        && refused.byCodex === refused.codex && refused.byOpenCode === `refused: this conversation ("Port the lexer") is in Codex, not in Claude Code; give ${CX(6)}`
+        && same(t1[S(1)].manages, [S(2)]) && same(t1[CX(1)].manages, [S(3)]) && same(t1[OCS].manages, [S(3)]), [refused, t1]);
+
+      const ticked = [L(S(1), 'take', S(3)), L(S(1), 'take', S(7)), L(S(1), 'take', CX(5))];
+      const t2 = st.read(d);
+      expect('a Claude Code conversation is still ticked by its session id, whether the panel lists it or only its '
+        + 'transcript is on disk, and a Codex conversation by its key',
+      ticked.every((x) => x.startsWith('submitted: ') && x.endsWith('is now ticked for this supervisor in the Supervisor panel'))
+        && same(t2[S(1)].manages, [S(2), S(3), S(7), CX(5)]), [ticked, t2[S(1)]]);
+
+      const dropped = [L(S(4), 'drop', CX(5)), L(S(4), 'drop', 'ses_Bare07x'), L(S(5), 'drop', U(6))];
+      const t3 = st.read(d);
+      expect('untick finds the conversation under the other way of naming its session id: the key takes off the bare id an '
+        + 'earlier build ticked, the bare id takes off the key, and an OpenCode session id alone takes off its key',
+      dropped.every((x) => x.startsWith('submitted: ') && x.endsWith('is no longer ticked for this supervisor in the Supervisor panel'))
+        && dropped[0].includes(U(5)) && dropped[1].includes(OCB) && dropped[2].includes(CX(6))
+        && !(t3[S(4)] && t3[S(4)].manages.length) && !(t3[S(5)] && t3[S(5)].manages.length), [dropped, t3[S(4)], t3[S(5)]]);
+
+      const kept = [L(S(1), 'drop', CX(8)), L(S(1), 'drop', U(8)), L(S(1), 'drop', 'ses_Gone07x')];
+      expect('untick of a conversation on the list under neither way of naming it is refused, and the list is unchanged',
+        kept[0] === `refused: "${CX(8)}" (${CX(8)}) is not on this supervisor's list` && kept[1] === `refused: "${U(8)}" (${U(8)}) is not on this supervisor's list`
+        && kept[2].startsWith('refused: no conversation on this supervisor\'s list has the title "ses_Gone07x"')
+        && same(st.read(d)[S(1)].manages, [S(2), S(3), S(7), CX(5)]), kept);
+
+      const mis = [U(5), U(5).toUpperCase(), S(3), S(7), U(9), CX(5)].map((x) => v._misnamed(x));
+      let n = 0;
+      const request = (o) => {
+        const id = `0ce1b000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
+        fs.writeFileSync(path.join(rdir, id + '.v4.json'), JSON.stringify(Object.assign({ id, at: Date.now(), seq: n }, o)));
+        return id;
+      };
+      const rq = { send: request({ steward: S(1), action: 'send', to: U(5), text: 'Run the tests.' }),
+        rename: request({ steward: S(1), action: 'rename', to: U(6), text: 'Lexer port' }),
+        byCodex: request({ steward: CX(1), caller: CX(1), via: 'tool', action: 'send', to: U(5).toUpperCase(), text: 'Run the tests.',
+          call: { tool: 'supervise_relay', text: 'Run the tests.', to: U(5).toUpperCase(), action: 'send', asked: false } }),
+        unknown: request({ steward: S(1), action: 'send', to: U(9), text: 'Run the tests.' }),
+        claude: request({ steward: S(1), action: 'send', to: S(2), text: 'Run the tests.' }) };
+      const sent = [];
+      const relayDeps = { stewards: () => st.read(d), leadState: () => st.state(d), update: (fn, o) => st.update(d, fn, o), transcriptOf: () => '',
+        deliver: (to, text) => { sent.push([to, text]); return Promise.resolve({ outcome: 'submitted', reason: '' }); },
+        deliverOther: (key, text) => { sent.push([key, text]); return Promise.resolve({ outcome: 'submitted', reason: '' }); },
+        titleOf: () => '', folders: () => ['/w'], windows: () => [], pid: process.pid, sleep: () => Promise.resolve(),
+        shownHere: (id) => id === S(1), hostsOther: () => false, showsOther: (k) => k === CX(1), misnamed: v._misnamed };
+      const got = [];
+      for (let i = 0; i < 4; i++) { got.push(...await relay.take(d, relayDeps)); await relay.settled(); }
+      const by = Object.fromEntries(got.map((r) => [r.id, r]));
+      const left = fs.readdirSync(rdir).filter((x) => x.endsWith('.v4.json')).sort();
+      expect('a message or a rename for a Codex conversation named by its thread id alone is taken by the window that '
+        + 'shows the supervisor, Claude Code\'s or Codex\'s, and refused with the key to give, without being sent; one '
+        + 'for a session id no list has, or for a Claude Code conversation that window does not show, is left for another window',
+      mis[0] === `this conversation ("Port the parser") is in Codex, not in Claude Code; give ${CX(5)}` && mis[1] === mis[0] && mis.slice(2).every((x) => x === '')
+        && by[rq.send] && by[rq.send].outcome === 'refused' && by[rq.send].reason === mis[0]
+        && by[rq.rename] && by[rq.rename].outcome === 'refused' && by[rq.rename].reason === `this conversation ("Port the lexer") is in Codex, not in Claude Code; give ${CX(6)}`
+        && by[rq.byCodex] && by[rq.byCodex].outcome === 'refused' && by[rq.byCodex].reason === mis[0]
+        && !by[rq.unknown] && !by[rq.claude] && same(left, [rq.unknown + '.v4.json', rq.claude + '.v4.json'].sort()) && sent.length === 0,
+      [mis, got.map((r) => [r.id, r.action, r.outcome, r.reason]), left, sent]);
+      v.dispose();
+      st.setLiveness(null);
+    }
   } catch (e) {
     expect('every check of other agents\' supervisors ran', false, String((e && e.stack) || e));
   }
