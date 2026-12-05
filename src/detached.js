@@ -70,10 +70,13 @@ async function readStat(file, slot) {
 /*
  * What the last scan of each /proc root found. Most of a machine's couple of thousand processes were already there
  * ten seconds ago, so their stat is reused. It is read again for a process whose parent is gone (it has been
- * reparented), for one in `fresh` (the caller needs its state now), and for all of them every FULL_EVERY-th scan, so a
- * reused pid or a name changed by exec is noticed within a minute.
+ * reparented), for one in `fresh` (the caller needs its state now), and for all of them every FULL_EVERY-th scan, or
+ * on the first scan more than FULL_AFTER after the last full one, so a reused pid or a name changed by exec is noticed
+ * within a minute. The count alone does not bound that: a window that mostly takes another window's shared snapshot
+ * scans rarely itself, and its reused stats would be as old as its last scan.
  */
 const FULL_EVERY = 6;
+const FULL_AFTER = 60000;
 const scans = new Map();
 
 /* pid -> { comm, state, ppid, session, start } for every process whose stat can be read; start is in clock ticks since
@@ -82,8 +85,9 @@ async function processes(proc, { fresh = new Set() } = {}) {
   const out = new Map();
   let names;
   try { names = (await fs.promises.readdir(proc)).filter((n) => /^\d+$/.test(n)); } catch (_) { return out; }
-  const last = scans.get(proc) || { count: 0, byPid: new Map() };
-  const full = last.count % FULL_EVERY === 0;
+  const now = Date.now();
+  const last = scans.get(proc) || { count: 0, byPid: new Map(), fullAt: 0 };
+  const full = last.count % FULL_EVERY === 0 || now - last.fullAt > FULL_AFTER;
   const listed = new Set(names.map(Number));
   const toRead = [];
   for (const n of names) {
@@ -99,7 +103,7 @@ async function processes(proc, { fresh = new Set() } = {}) {
     const f = s.slice(close + 2).split(' ');
     out.set(Number(n), { comm: s.slice(open + 1, close), state: f[0], ppid: Number(f[1]), session: Number(f[3]), start: f[19] });
   });
-  scans.set(proc, { count: last.count + 1, byPid: out });
+  scans.set(proc, { count: full ? 1 : last.count + 1, byPid: out, fullAt: full ? now : last.fullAt });
   return out;
 }
 

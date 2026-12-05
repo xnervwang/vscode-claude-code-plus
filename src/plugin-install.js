@@ -185,12 +185,15 @@ function run(bin, args) {
  */
 function digest(dir) {
   const h = crypto.createHash('sha256');
+  /* The bytecode Python leaves beside the hooks once one has run is not part of the plugin (src/build-digest.js leaves
+     it out too). Counted, it would make the staged copy differ from the one just staged, so every window would stage
+     it again, and a window that lost the race to stage the same copy would report a failure. */
   const walk = (rel) => {
     for (const name of fs.readdirSync(path.join(dir, rel)).sort()) {
       const child = rel ? path.join(rel, name) : name;
       const full = path.join(dir, child);
-      if (fs.statSync(full).isDirectory()) walk(child);
-      else h.update(child).update('\0').update(fs.readFileSync(full));
+      if (fs.statSync(full).isDirectory()) { if (name !== '__pycache__') walk(child); }
+      else if (!name.endsWith('.pyc')) h.update(child).update('\0').update(fs.readFileSync(full));
     }
   };
   try { walk(''); } catch (_) { return ''; }

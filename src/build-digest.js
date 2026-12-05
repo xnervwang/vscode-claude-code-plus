@@ -13,16 +13,38 @@ const path = require('path');
 const crypto = require('crypto');
 
 const SKIP_DIR = new Set(['__pycache__', 'node_modules']);
+const counted = (e) => (e.isDirectory() ? !SKIP_DIR.has(e.name) : e.isFile() && !e.name.endsWith('.pyc'));
 
 function files(root, rel = '') {
   let out = [];
   let names;
   try { names = fs.readdirSync(path.join(root, rel), { withFileTypes: true }); } catch (_) { return out; }
-  for (const e of names) {
+  for (const e of names.filter(counted)) {
     const r = rel ? rel + '/' + e.name : e.name;
-    if (e.isDirectory()) { if (!SKIP_DIR.has(e.name)) out = out.concat(files(root, r)); } else if (e.isFile() && !e.name.endsWith('.pyc')) out.push(r);
+    if (e.isDirectory()) out = out.concat(files(root, r)); else out.push(r);
   }
   return out;
+}
+
+async function filesAsync(root, rel = '') {
+  let out = [];
+  let names;
+  try { names = await fs.promises.readdir(path.join(root, rel), { withFileTypes: true }); } catch (_) { return out; }
+  for (const e of names.filter(counted)) {
+    const r = rel ? rel + '/' + e.name : e.name;
+    if (e.isDirectory()) out = out.concat(await filesAsync(root, r)); else out.push(r);
+  }
+  return out;
+}
+
+/* What the file at relative path `r` adds to the digest. */
+function add(h, r, body) {
+  if (r === 'package.json') {
+    const pkg = JSON.parse(body.toString('utf8'));
+    delete pkg.__metadata;
+    body = Buffer.from(JSON.stringify(pkg));
+  }
+  h.update(r).update('\0').update(String(body.length)).update('\0').update(body);
 }
 
 /** Hex digest, or '' when the folder cannot be read. */
@@ -31,17 +53,20 @@ function digest(root) {
   if (!list.length) return '';
   const h = crypto.createHash('sha256');
   try {
-    for (const r of list) {
-      let body = fs.readFileSync(path.join(root, r));
-      if (r === 'package.json') {
-        const pkg = JSON.parse(body.toString('utf8'));
-        delete pkg.__metadata;
-        body = Buffer.from(JSON.stringify(pkg));
-      }
-      h.update(r).update('\0').update(String(body.length)).update('\0').update(body);
-    }
+    for (const r of list) add(h, r, fs.readFileSync(path.join(root, r)));
   } catch (_) { return ''; }
   return h.digest('hex');
 }
 
-module.exports = { digest };
+/** The same digest, read without blocking the thread: for a window's start, where a whole read would hold the host up. */
+async function digestAsync(root) {
+  const list = (await filesAsync(root)).sort();
+  if (!list.length) return '';
+  const h = crypto.createHash('sha256');
+  try {
+    for (const r of list) add(h, r, await fs.promises.readFile(path.join(root, r)));
+  } catch (_) { return ''; }
+  return h.digest('hex');
+}
+
+module.exports = { digest, digestAsync };

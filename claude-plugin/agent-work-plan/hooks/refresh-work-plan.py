@@ -100,6 +100,16 @@ ATTACHMENT_HEAD = 1024 * 1024
 ATTACHMENT_TAIL = 3 * 1024 * 1024
 COST_STATE_MAX = 1024 * 1024
 
+# The keys of the lines on_1m_window reads, as they appear in the file. Bytes that contain none of them hold no such line,
+# so evidence_since can answer without decoding them.
+EVIDENCE_KEYS = (b'"marketingName"', b'"type":"model"', b'"modelUsage"')
+
+# Where the machine names a model outside the transcript: the variables the client takes model names from, which every
+# hook inherits from it, and the `model` of the user's and the project's settings (configured_models).
+MODEL_ENV = ("ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL",
+             "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_DEFAULT_FABLE_MODEL")
+PROJECT_SETTINGS = ("settings.json", "settings.local.json")
+
 # How many bytes of a tool result make a token, for results no model has been sent yet. About right for English and
 # code; an under-estimate for CJK text, which the marks before the compaction line leave room for.
 BYTES_PER_TOKEN = 4
@@ -260,9 +270,56 @@ def on_1m_window(tail, bare=None):
     return None
 
 
+def configured_models(project=None, env=None):
+    """Every model name the machine is configured with: the MODEL_ENV variables, then `model` in the user's settings and
+    in the project's. A file that cannot be read or parsed is skipped."""
+    env = os.environ if env is None else env
+    names = [env.get(k) for k in MODEL_ENV]
+    home = env.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+    files = [os.path.join(home, "settings.json")]
+    if project:
+        files += [os.path.join(project, ".claude", name) for name in PROJECT_SETTINGS]
+    for path in files:
+        try:
+            with open(path, encoding="utf-8") as fh:
+                body = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        if isinstance(body, dict):
+            names.append(body.get("model"))
+    return [n.strip() for n in names if isinstance(n, str) and n.strip()]
+
+
+def configured_1m(bare, names):
+    """Whether the configured `names` put `bare` on its 1M variant: one of them, normalised as decide_variant does, is
+    `bare` with the [1m] suffix, and none is `bare` itself. A configuration naming both variants cannot say which one
+    the session runs."""
+    normal = {n.rsplit(".", 1)[-1].lower() for n in names}
+    return bare.lower() + "[1m]" in normal and bare.lower() not in normal
+
+
+def bytes_from(tail, start):
+    """The transcript's bytes from `start` to the size `tail` was opened at, or None when they cannot be had.
+
+    They come through the tail's own cache, which stays the one reader of a transcript's end and is reused by the lines
+    read after this; plan_common.Tail offers no public way to hand them out, so this goes by its _reach, start and data.
+    Should those change, the answer is None and the caller reads line by line as before."""
+    try:
+        while tail.start > start and tail._reach(tail.size - start):
+            pass
+        return tail.data[start - tail.start:] if tail.start <= start else None
+    except Exception:
+        return None
+
+
 def evidence_since(tail, offset):
     """Whether anything on_1m_window reads (a model-identity attachment or a cost row) has been written since the
-    transcript was `offset` bytes long."""
+    transcript was `offset` bytes long.
+
+    The bytes written since are searched for EVIDENCE_KEYS first, and decoded into lines only when one is there."""
+    raw = bytes_from(tail, max(0, offset - 1))
+    if raw is not None and not any(key in raw for key in EVIDENCE_KEYS):
+        return False
     return any(attachment_model(line) or '"modelUsage"' in line for line in tail.lines(tail.size - offset + 1))
 
 
@@ -280,6 +337,21 @@ def window_of(tail, state):
     verdict = on_1m_window(tail, bare)
     state["window"] = (verdict, bare, tail.size)
     return verdict
+
+
+def judge_window(tail, state, project=None):
+    """(verdict, label): window_of, and then the configured model names.
+
+    The client records the bare name in the identity attachment and on the replies alike, so a 1M session reads as
+    standard in the transcript, and the suffix that tells the two apart is left in the configuration. A standard verdict
+    is checked against configured_1m and becomes 1M when it says so; the price is that a session moved to the standard
+    variant with /model while the configuration names the 1M one still reads as 1M, the one case that rule cannot see. An
+    undecided verdict stays undecided: the transcript naming both variants means the session moved between them, which
+    the configuration does not record. Only the transcript's verdict is cached, so the configuration is read afresh."""
+    verdict = window_of(tail, state)
+    if verdict is False and configured_1m(state["window"][1], configured_models(project)):
+        return True, "1M-by-config"
+    return verdict, VERDICTS[verdict]
 
 
 def state_path(plan):
@@ -329,10 +401,11 @@ def write_state(path, state, seen):
         "\n"
         "Written by the hook that watches this conversation's context size. `fired` are the marks that have already\n"
         "asked for the plan to be brought up to date, `asked-at` is when the most recent one asked, `nagged` the marks it\n"
-        "has said again at the end of a turn or will not, `context` the last context it measured, `window` what it decided\n"
-        "about the model's window and at what transcript size, and `last-checked` when it last changed any of these - its\n"
-        "presence is how you tell it is wired up while it has nothing to say. The marks reset when a compaction brings the\n"
-        "context back below one. Safe to delete.\n"
+        "has said again at the end of a turn or will not, `context` the last context it measured, `window` what the\n"
+        "transcript said about the model's window and at what size, and `last-checked` when it last changed any of these\n"
+        "- its presence is how you tell it is wired up while it has nothing to say, and its `window=` is the verdict once\n"
+        "the configured model names are counted too. The marks reset when a compaction brings the context back below one.\n"
+        "Safe to delete.\n"
         "\n"
         "- fired: %s\n" % marks(state["fired"])
         + ("- asked-at: %.3f\n" % state["asked_at"] if state["asked_at"] else "")
@@ -413,6 +486,10 @@ def main():
     event = payload.get("hook_event_name")
     if event not in ("Stop", "PostToolBatch"):
         return 0
+    # A sub-agent's batch carries the main conversation's transcript_path. Measuring it here would use up a mark the
+    # main thread then never hears, and put the request into the sub-agent's context instead.
+    if payload.get("agent_id"):
+        return 0
     limits = settings()
     if not limits["enabled"]:
         return 0
@@ -443,8 +520,7 @@ def main():
     if ctx > STANDARD_WINDOW_CEILING:
         window_1m, label = True, "1M-by-size"
     elif ctx_next >= min(standard):
-        window_1m = window_of(tail, state)
-        label = VERDICTS[window_1m]
+        window_1m, label = judge_window(tail, state, os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd"))
     else:
         window_1m, label = None, "not-needed"
     marks = one_m if window_1m else standard + one_m
@@ -507,7 +583,14 @@ def selftest():
     plan = os.path.join(data, sid + ".json")
     state = state_path(plan)
     transcript = os.path.join(root, sid + ".jsonl")
-    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE"}
+    # The machine's own model names and settings would decide windows here, so the hook gets none of them.
+    config = os.path.join(root, "config")
+    project = os.path.join(root, "project")
+    os.makedirs(os.path.join(project, ".claude"))
+    os.makedirs(config)
+    env = {k: v for k, v in os.environ.items()
+           if k not in ("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE", "CLAUDE_PROJECT_DIR") + MODEL_ENV}
+    env["CLAUDE_CONFIG_DIR"] = config
     me = [sys.executable, os.path.abspath(__file__), data]
 
     def write_plan(stale, state="doing"):
@@ -657,11 +740,55 @@ def selftest():
     check("malformed input fails open", r.returncode == 0 and r.stdout.strip() == "")
 
     # --- telling the window apart, inside the band where it matters ---
-    opus1m = dict(model="claude-opus-5", usage_keys=["claude-opus-5[1m]"])
-    check("1M window -> silent at the standard marks", run(181_000, reset=True, **opus1m) == "")
-    check("1M window -> asks at its own, naming the highest crossed", "970,000" in said(run(981_000, **opus1m)))
-    check("standard window -> keeps its marks",
-          "180,000" in said(run(181_000, reset=True, model="claude-sonnet-5", usage_keys=["claude-sonnet-5"])))
+    # The form the client writes: the identity carries a cross-region prefix, the replies the bare name, and neither
+    # has the suffix; only the configured names do.
+    def settings_file(path, model):
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump({"model": model}, fh)
+
+    opus = dict(model="claude-opus-5-5", attachment_id="global.anthropic.claude-opus-5-5")
+    opus1m_env = {"ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5-5[1m]"}
+    check("1M window -> silent at the standard marks", run(181_000, reset=True, extra_env=opus1m_env, **opus) == ""
+          and "window=1M-by-config" in state_text())
+    check("1M window -> asks at its own, naming the highest crossed",
+          "970,000" in said(run(981_000, extra_env=opus1m_env, **opus)))
+    check("the same transcript with no model configured keeps the standard marks",
+          "180,000" in said(run(181_000, reset=True, **opus)) and "window=standard" in state_text())
+    check("standard window -> keeps its marks", "180,000" in said(run(
+        181_000, reset=True, model="claude-sonnet-5-5", attachment_id="global.anthropic.claude-sonnet-5-5",
+        extra_env={"ANTHROPIC_DEFAULT_SONNET_MODEL": "claude-sonnet-5-5"})))
+    check("a 1M name configured for another model decides nothing", "180,000" in said(run(
+        181_000, reset=True, extra_env={"ANTHROPIC_DEFAULT_SONNET_MODEL": "claude-sonnet-5-5[1m]"}, **opus)))
+    check("a configuration naming both variants keeps the standard marks", "180,000" in said(run(
+        181_000, reset=True, extra_env=dict(opus1m_env, ANTHROPIC_MODEL="claude-opus-5-5"), **opus)))
+    check("configured names are normalised as the transcript's are",
+          configured_1m("claude-opus-5-5", ["us.anthropic.claude-opus-5-5[1M]"])
+          and not configured_1m("claude-opus-5-5", ["claude-opus-5-5[1m]", "global.anthropic.claude-opus-5-5"]))
+    settings_file(os.path.join(config, "settings.json"), "global.anthropic.claude-opus-5-5[1m]")
+    check("the user's settings name the 1M variant -> silent", run(181_000, reset=True, **opus) == ""
+          and "window=1M-by-config" in state_text())
+    settings_file(os.path.join(project, ".claude", "settings.local.json"), "claude-opus-5-5")
+    check("  unless the project's settings name the standard one",
+          "180,000" in said(run(181_000, reset=True, extra={"cwd": project}, **opus)))
+    check("  a project found through the directory the client names for hooks too",
+          "180,000" in said(run(181_000, reset=True, extra_env={"CLAUDE_PROJECT_DIR": project}, **opus)))
+    os.remove(os.path.join(config, "settings.json"))
+    settings_file(os.path.join(project, ".claude", "settings.json"), "claude-opus-5-5[1m]")
+    os.remove(os.path.join(project, ".claude", "settings.local.json"))
+    check("the project's settings alone name the 1M variant -> silent",
+          run(181_000, reset=True, extra={"cwd": project}, **opus) == "")
+    os.remove(os.path.join(project, ".claude", "settings.json"))
+    check("both variants among the identities stay undecided whatever is configured", "180,000" in said(run(
+        181_000, reset=True, extra_env=opus1m_env, model="claude-opus-5-5", attachment_id="claude-opus-5-5",
+        switched_to="claude-opus-5-5[1m]")) and "window=unknown" in state_text())
+    check("no identity naming the current model -> the configuration alone does not decide", "180,000" in said(run(
+        181_000, reset=True, extra_env=opus1m_env, model="claude-opus-5-5", attachment_id="claude-fable-5")))
+    run(171_000, reset=True, **opus)
+    check("a standard verdict kept from an earlier batch still gives way to the configuration",
+          run(181_000, extra_env=opus1m_env, **opus) == "" and "- window: standard claude-opus-5-5 " in state_text()
+          and "window=1M-by-config" in state_text())
+
+    # A transcript that carries the suffix itself decides without the configuration.
     check("both variants in the cost rows -> undecided, which keeps the standard marks", "180,000" in said(run(
         181_000, reset=True, model="claude-opus-5", usage_keys=["claude-opus-5", "claude-opus-5[1m]"]))
           and "window=unknown" in state_text())
@@ -761,6 +888,46 @@ def selftest():
     check("  end of turn does, while the plan is unwritten", "has not been written since" in said(run(182_000)))
     write_plan(stale=False)
     check("plan written -> both events quiet", run(184_000, event="PostToolBatch") == "" and run(184_000) == "")
+
+    # --- a sub-agent's batch, which names the main conversation's transcript ---
+    write_plan(stale=True)
+    check("a sub-agent's batch -> silent",
+          run(171_000, reset=True, event="PostToolBatch", extra={"agent_id": "a1b2c3"}) == "")
+    check("  measuring nothing, so no mark is used up", not os.path.exists(state))
+    check("  and the main thread's next batch is still asked", "170,000" in said(run(171_000, event="PostToolBatch")))
+
+    # --- the bytes written since a kept verdict are searched before any of them is decoded ---
+    def lines_read(offset):
+        """(evidence_since, the same question asked line by line, how many times the tail was split into lines)."""
+        t = open_tail(transcript)
+        whole = any(attachment_model(l) or '"modelUsage"' in l for l in open_tail(transcript).lines(t.size - offset + 1))
+        split = []
+        real = t.lines
+
+        def counted(*a):
+            split.append(a)
+            return real(*a)
+
+        t.lines = counted
+        return evidence_since(t, offset), whole, len(split)
+
+    quoted = {"type": "user", "message": {"content": [{"type": "tool_result", "content": 'a "modelUsage" key'}]}}
+    for label, rows, found in (
+            ("plain rows", [{"type": "user", "message": {"content": "p" * 50_000}}], False),
+            ("a key quoted inside a tool result", [quoted], False),
+            ("an identity", [identity("claude-opus-5")], True),
+            ("a cost row", [{"type": "cost-state", "modelUsage": {"claude-opus-5": {}}}], True)):
+        raw([identity("claude-opus-5[1m]"), call(181_000)])
+        since = os.path.getsize(transcript)
+        raw(rows, append=True)
+        new, old, split = lines_read(since)
+        check("evidence since a kept verdict, after %s: same answer as reading every line" % label,
+              new == old == found)
+        if not found:
+            check("  and the bytes are never split into lines", split == 0)
+    new, old, split = lines_read(os.path.getsize(transcript))
+    check("evidence written before the kept size is not counted, and nothing is split",
+          new is False and old is False and split == 0)
 
     shutil.rmtree(root, ignore_errors=True)
     print("\n%s" % ("all checks pass" if not bad else "%d checks FAILED" % bad))

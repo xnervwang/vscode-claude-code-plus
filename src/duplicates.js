@@ -248,6 +248,15 @@ function oldOne(group) {
   return group.find((p) => p.windowless) || group[0];
 }
 
+/* Where stop() records the stop of process `p`. */
+const stopFile = (dir, p) => path.join(dir, STOPPED_DIR, `${p.pid}-${p.procStart || 0}.json`);
+
+/* Whether a stop of this very process is recorded already, by this window or another. A process without a start time
+   cannot be told from an earlier one given the same pid, so for it the answer is no. */
+function stoppedAlready(dir, p) {
+  try { return !!(p && p.procStart) && fs.existsSync(stopFile(dir, p)); } catch (_) { return false; }
+}
+
 /*
  * Stops process `p` of conversation `id`, unless its pid now belongs to another process, and records the stop in
  * STOPPED_DIR for the supervisor's notices. Returns whether it was stopped.
@@ -258,7 +267,7 @@ function stop(id, p, how, { dir, proc = '/proc', kill = (pid) => process.kill(pi
   try { kill(p.pid); } catch (_) { return false; }
   try {
     fs.mkdirSync(path.join(dir, STOPPED_DIR), { recursive: true });
-    const file = path.join(dir, STOPPED_DIR, `${p.pid}-${p.procStart || 0}.json`);
+    const file = stopFile(dir, p);
     if (!fs.existsSync(file)) writeAtomic(file, JSON.stringify({ session: id, pid: p.pid, startedAt: p.startedAt, window: p.window,
       windowless: p.windowless, how, at: now }) + '\n');
   } catch (_) { /* stopped, but the supervisor is not told */ }
@@ -280,4 +289,4 @@ function stopped(dir, since, now = Date.now()) {
   return out.sort((a, b) => a.at - b.at);
 }
 
-module.exports = { find, autoStops, oldOne, stop, stopped, describe, hostOf, hostWindowless, newestBefore, ALIVE_MS, NO_PAGE_MS, IDLE_MS, STALE_GAP_MS, STOPPED_DIR };
+module.exports = { find, autoStops, oldOne, stop, stoppedAlready, stopped, describe, hostOf, hostWindowless, newestBefore, ALIVE_MS, NO_PAGE_MS, IDLE_MS, STALE_GAP_MS, STOPPED_DIR };

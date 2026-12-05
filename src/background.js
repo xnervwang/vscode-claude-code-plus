@@ -716,8 +716,27 @@ async function workingNow(opts = {}) {
   return set;
 }
 
+/*
+ * Writes `set`, the conversations with work running, to `file` for the supervisor hook (hooks/steward.py), which uses
+ * it only while the window that wrote it still runs. Every window finds the same set, so a window writes only when the
+ * file holds a different set or its writer has exited. A window with the additions switched off finds nothing, and its
+ * empty set would replace the one the other windows keep until their next scan: with `handOff` it writes only while it
+ * is the file's writer, so a set it wrote earlier does not stand for as long as it runs. Returns whether it wrote.
+ */
+function shareWorking(file, set, { handOff = false, pid = process.pid, isAlive = alive } = {}) {
+  const ids = [...set].sort();
+  let d = null;
+  try { d = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { /* none yet, or caught mid-write */ }
+  const writer = d && Number.isInteger(d.pid) ? d.pid : 0;
+  if (handOff && writer !== pid) return false;
+  if (writer && isAlive(writer) && Array.isArray(d.sessions) && JSON.stringify(d.sessions) === JSON.stringify(ids)) return false;
+  try { writeAtomic(file, JSON.stringify({ at: Date.now(), pid, sessions: ids }) + '\n'); return true; }
+  catch (_) { return false; /* the next scan */ }
+}
+
 module.exports = {
   alive, sameStart, scan, collect, readState, readLink, busyJobs, liveRecords, working, workingNow, jobsNow, workersNow, foreignNow, workerRows, jobRows, hookWork,
+  shareWorking,
   isWorker, settle, checkedIn, SUFFIX, TASKS_SUFFIX, LINK_FILE, MAX_SESSIONS, MAX_PER_SESSION, MAX_ENTRIES, PERSIST_EVERY, SNAPSHOT_FILE, SHARE_MS,
   MAX_WORKER_ROWS,
 };
