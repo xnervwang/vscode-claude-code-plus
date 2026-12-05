@@ -234,6 +234,18 @@ const MAX_DROPPED = 80;
  * space, or next to one of the operators ; & | ( ) < >, as in `--ask; echo done`.
  */
 const word = (w) => new RegExp(`(?:^|(?<=[\\s;&|()<>]))${w}(?=$|[\\s;&|()<>])`);
+/* The lines of shell command `c` without the bodies of its here-documents. */
+const commandLines = (c) => {
+  const out = [];
+  let end = null;
+  for (const l of c.split('\n')) {
+    if (end !== null) { if (l.replace(/^\t+/, '') === end) end = null; continue; }
+    out.push(l);
+    const m = /(?<!<)<<(?!<)-?\s*(['"]?)([A-Za-z_]\w*)\1/.exec(l);
+    if (m) end = m[2];
+  }
+  return out;
+};
 function ranBy(file, to, text, now = Date.now(), action = 'send', confirmed = false, found = {}, also = [], ask = null, temp = false, row = '') {
   const rowWord = row ? word(row.replace(/\./g, '\\.')) : null;
   let tail = '';
@@ -259,21 +271,25 @@ function ranBy(file, to, text, now = Date.now(), action = 'send', confirmed = fa
       const c = b && b.type === 'tool_use' && b.input && typeof b.input.command === 'string' ? b.input.command.replace(/\r\n/g, '\n') : '';
       if (!c.includes(SCRIPT) || !c.toLowerCase().includes(to.toLowerCase()) || !c.includes(text)) continue;
       if (also.some((x) => !c.toLowerCase().includes(x))) continue;
-      // Flags are read from the line that runs the script, not from the text after it.
-      const line = c.slice(c.lastIndexOf('\n', c.indexOf(SCRIPT)) + 1).split('\n')[0];
-      const wrong = (what) => { if (!found.flag && !r.isSidechain) found.flag = what; };
-      const own = FLAGS[action] ? word(FLAGS[action]).test(line) : true;
-      const extra = Object.entries(FLAGS).find(([a, flag]) => a !== action && word(flag).test(line));
-      if (!own) { wrong(`its line has no ${FLAGS[action]} of its own`); continue; }
-      if (extra) { wrong(`its line has ${extra[1]} as well`); continue; }
-      if (confirmed && !line.includes(CONFIRMED)) { wrong(`its line has no ${CONFIRMED}`); continue; }
-      if (temp && !word('--temp').test(line)) { wrong('its line has no --temp'); continue; }
-      if (rowWord && !rowWord.test(line)) { wrong(`its line does not name row ${row} as a word of its own`); continue; }
-      if (ask !== null && word(ASK).test(line) !== ask) { wrong(ask ? `its line has no ${ASK} of its own` : `its line has ${ASK}, which only asks the question`); continue; }
-      if (SWITCHES.includes(action) && !new RegExp(`(?:^|(?<=[\\s;&|()<>]))${FLAGS[action]}\\s+${to}(?=$|[\\s;&|()<>])`).test(line)) {
-        wrong(`its line does not have ${FLAGS[action]} ${to}`);
-        continue;
-      }
+      /* Flags are read from the command that runs the script, not from the text after it. One call can run the script
+         more than once, on its own line or joined by &&, || or ;, so each such command outside the here-documents is
+         checked and one that passes is enough;
+         `to` and the text are looked for in the whole call, since a here-document puts them on later lines. */
+      const misses = (line) => {
+        if (FLAGS[action] && !word(FLAGS[action]).test(line)) return `its line has no ${FLAGS[action]} of its own`;
+        const extra = Object.entries(FLAGS).find(([a, flag]) => a !== action && word(flag).test(line));
+        if (extra) return `its line has ${extra[1]} as well`;
+        if (confirmed && !line.includes(CONFIRMED)) return `its line has no ${CONFIRMED}`;
+        if (temp && !word('--temp').test(line)) return 'its line has no --temp';
+        if (rowWord && !rowWord.test(line)) return `its line does not name row ${row} as a word of its own`;
+        if (ask !== null && word(ASK).test(line) !== ask) return ask ? `its line has no ${ASK} of its own` : `its line has ${ASK}, which only asks the question`;
+        if (SWITCHES.includes(action) && !new RegExp(`(?:^|(?<=[\\s;&|()<>]))${FLAGS[action]}\\s+${to}(?=$|[\\s;&|()<>])`).test(line)) {
+          return `its line does not have ${FLAGS[action]} ${to}`;
+        }
+        return '';
+      };
+      const why = commandLines(c).flatMap((l) => l.split(/&&|\|\||;/)).filter((l) => l.includes(SCRIPT)).map(misses);
+      if (!why.includes('')) { if (!found.flag && !r.isSidechain) found.flag = why[0]; continue; }
       if (r.isSidechain) { found.sidechain = true; continue; }
       return { id: String(b.id || r.uuid || ''), at };
     }

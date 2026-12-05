@@ -19782,6 +19782,8 @@ if (section('a supervisor\'s request: its flags and who may act on it')) {
       call('toolu_asking', `${py} --take-lead ${S(7)} --asking`),
       call('toolu_take', `${py} --take ${S(8)}`),
       call('toolu_extra', `${py} --close ${S(9)} --rename`),
+      call('toolu_two', `${py} ${S('d')} <<'EOF'\nHello.\nEOF\n${py} --draft ${S('e')} 36 <<'EOF'\nA suggested answer.\nEOF`),
+      call('toolu_none', `${py} ${S('f')} <<'EOF'\nRun ${py} --draft ${S('f')} 36 later.\nEOF\n${py} --close ${S('f')} && ${py} --rename ${S('f')} x`),
     ].join('\n') + '\n');
     const by = (to, action, ask = null) => { const found = {}; const c = relay.ranBy(file, to, '', now, action, false, found, [], ask); return c ? c.id : found.flag || null; };
     same([by(S(2), 'take-lead', true), by(S(3), 'take-lead', true), by(S(4), 'close'), by(S(5), 'close'), by(S(6), 'take-lead', true)],
@@ -19791,6 +19793,9 @@ if (section('a supervisor\'s request: its flags and who may act on it')) {
       ['its line has no --ask of its own', 'its line has no --take-lead of its own', 'its line has --rename as well', 'its line has --ask, which only asks the question'],
       'a command that names the conversation but has a flag missing, or one too many, says which, and --asking is not --ask');
     same(by(S(1), 'close'), null, 'for a conversation no command names, no wrong flag is reported');
+    same([by(S('e'), 'draft'), by(S('f'), 'draft')], ['toolu_two', 'its line has no --draft of its own'],
+      'a call that runs the script twice is read command by command, so a --draft after a plain relay counts; a call where '
+        + 'no command has --draft, and only a here-document\'s text mentions it, is refused');
   } catch (e) { bad(`reading a supervisor's flags threw: ${(e && e.stack) || e}`); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 
   try {
