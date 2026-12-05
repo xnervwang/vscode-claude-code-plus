@@ -2492,9 +2492,11 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           .map((b) => (b.matches('[data-task-command]')
             ? { own: false, text: [...b.childNodes].filter((n) => !(n.nodeType === 1 && n.getAttribute('aria-hidden'))).map((n) => n.textContent).join('') }
             : { own: true, text: (b.querySelector('[data-cce-task-cmd-text]') || {}).textContent || '' }));
+        /* A line is cut when its text runs past its width, or past the lines it is clamped to (the new look's call). */
+        const runsPast = (e) => e.scrollWidth > e.clientWidth || (/^\d/.test(getComputedStyle(e).webkitLineClamp) && e.scrollHeight > e.clientHeight);
         return { title: span.textContent.trim(), wraps: span.getBoundingClientRect().height > size * 1.8, cut: span.scrollWidth > span.clientWidth,
           command: cmd ? cmd.textContent : null, blocks, text: d.innerText.slice(0, 3000),
-          calls: [...d.querySelectorAll('li[class*="toolCall_"]')].map((li) => ({ text: li.textContent.trim(), cut: [...li.querySelectorAll('*')].some((e) => e.scrollWidth > e.clientWidth) })) };
+          calls: [...d.querySelectorAll('li[class*="toolCall_"]')].map((li) => ({ text: li.textContent.trim(), cut: [li, ...li.querySelectorAll('*')].some(runsPast) })) };
       });
       const openMapNow = async () => { await closeAll(); await conv.locator('button[data-agents-dot]').first().click({ timeout: 5000 }); };
 
@@ -2548,7 +2550,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const callRow = agentCard && agentCard.calls.find((c) => c.text.includes(REVIEW_CALL.description));
       check(!!callRow, 'its tool call is listed with its whole description', agentCard && agentCard.calls);
       await conv.locator('[role="dialog"] li[class*="toolCall_"]').filter({ hasText: REVIEW_CALL.description.slice(0, 24) }).first().hover({ timeout: 5000 }).catch(() => {});
-      /* The old look cuts the line short; the new look wraps it. */
+      /* The old look cuts the line short; the new look wraps it and cuts it after two lines, which a narrow window
+         reaches. */
       if (callRow && callRow.cut) {
         const callTip = await until(async () => { const x = await tipNow(); return x.includes(REVIEW_CALL.description) && x; }, 4000, 200);
         check(!!callTip, 'cut short on screen, the call shows its whole description on hover', { tip: await tipNow() });
@@ -2968,7 +2971,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const b = document.querySelector('button[data-agents-dot]');
         if (!b) return null;
         const dot = b.querySelector('[data-status-dot]');
-        return { dot: b.getAttribute('data-agents-dot'), label: b.getAttribute('aria-label') || '', colour: dot ? getComputedStyle(dot).backgroundColor : '' };
+        return { dot: b.getAttribute('data-agents-dot'), label: b.getAttribute('aria-label') || '', title: b.getAttribute('title') || '',
+          colour: dot ? getComputedStyle(dot).backgroundColor : '' };
       });
       const map = () => conv.evaluate(() => {
         const own = document.querySelector('[class*="rowMain_"] [data-status-dot]'), s = own && getComputedStyle(own);
@@ -3020,6 +3024,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       }, started + SECONDS * 1000 - Date.now() + 120000, 1000);
       check(!!done && done.f.colour !== GREEN, 'once it has finished, the agents button says 1 bg done and its dot is grey, and the tab\'s dot is gone',
         { pill: await pill(), dots: await dotsOn(t.label), status: sessionStatus(tab0.id) });
+      /* The new look names an idle button by its hover alone, so the hover says it too. */
+      if (process.env.CLAUDE_CODE_PLUS_UI_NEW_LOOK === '1') {
+        check(!!done && /^1 bg done · /.test(done.f.title), 'and its hover starts with 1 bg done, as the label says', done ? done.f : await pill());
+      }
       if (process.platform === 'win32') note(`on native Windows the conversation is not told that the session ended: ${model.seen.slice(before).some((x) => notice.test(x.ask || '')) ? 'it was told' : 'it was not told'}`);
       await shot('agents-button-bg-done');
       if (done) {

@@ -2642,6 +2642,21 @@ if (section('background sessions')) {
     if (JSON.stringify(got) === JSON.stringify(['1 bg done', '2 agents · 1 bg done', '2 agents'])) {
       ok('a finished session is named only while no agent runs, even when the new look counts finished agents too');
     } else bad(`a finished session on the button: ${JSON.stringify(got)}`);
+    /* From 2.1.336 the new look gives an idle button its hover text alone as its accessible name, so the hover names
+       the finished session too; otherwise the hover is left as it was. */
+    const IDLE = 'No agents are working · Click to open the agent map';
+    const hovers = [env.window.__cceAgentsTitle(IDLE, 'idle', 'idle', 1, undefined, true),
+      env.window.__cceAgentsTitle(IDLE, 'idle', 'idle', 1, undefined, false),
+      env.window.__cceAgentsTitle('Click to open the agent map', 'idle', 'idle', 0),
+      env.window.__cceAgentsTitle('Agents are working · Click to open the agent map', 'running', 'running', 2, undefined, false)];
+    const offEnv = Object.assign({}, env, { window: {}, isOff: (k) => k === 'backgroundSessions' });
+    new vm.Script(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '82-scheduled-tasks.js'), 'utf8')}})()`,
+      { filename: '82-scheduled-tasks.js' }).runInNewContext(offEnv);
+    hovers.push(offEnv.window.__cceAgentsTitle(IDLE, 'idle', 'idle', 1, undefined, true));
+    const wantHovers = ['1 bg done · ' + IDLE, IDLE, 'Click to open the agent map', 'Agents are working · Click to open the agent map', IDLE];
+    if (JSON.stringify(hovers) === JSON.stringify(wantHovers)) {
+      ok('while the new look shows the button idle its hover names the finished session as the label does, and not otherwise or with the sessions switched off');
+    } else bad(`the hover with a finished session: got ${JSON.stringify(hovers)}, want ${JSON.stringify(wantHovers)}`);
   }
   if (api.__cceScheduleCount() >= 2) ok('the sessions open the button even with no agent running');
   else bad('the button would stay hidden with only background sessions');
@@ -3026,7 +3041,7 @@ if (section('workers in the agent map, and the dots that follow background work'
     newButton.out && run(newButton.out, `szn({count:2,dot:"idle",onOpen:null,words:${words}})`, {}),
     newButton.out && run(newButton.out, 'szn({count:2,dot:"idle",onOpen:null})', {}),
     button.out && run(button.out, 'szn({count:3,dot:"idle",onOpen:null})', record).label],
-  [null, { dot: 'running', title: JSON.stringify(['T', 'running', 'idle', 3, { label: '1 task', tooltip: 'T' }]),
+  [null, { dot: 'running', title: JSON.stringify(['T', 'running', 'idle', 3, { label: '1 task', tooltip: 'T' }, null]),
     label: JSON.stringify(['1 task', 3, { label: '1 task', tooltip: 'T' }, 'idle']) },
   { dot: 'idle', title: 'T', label: '1 task' }, { dot: 'idle', title: 'says idle', label: '2 agents' },
   JSON.stringify(['3 agents', 3, null, 'idle'])],
@@ -3039,15 +3054,18 @@ if (section('workers in the agent map, and the dots that follow background work'
   const button336 = applyEdits(src336, pick('agent button label and dot'));
   const older = pick('agent button label and dot').map((e) => ({ name: e.name, ...(e.shapes || [e])[(e.shapes || [e]).length - 1] }));
   const run336 = (call, win) => vm.runInNewContext(`${button336.out};${call}`, { window: win, w: () => true, OAe: (n) => `${n} agents`, azn: (d) => `says ${d}` });
+  const keepsIdle = Object.assign({}, record, { __cceAgentsDot: (d) => d });
   same([button336.error || null, applyEdits(src336, older).error ? 'refused' : 'taken',
     button336.out && run336('szn({count:2,dot:"idle",onOpen:null})', record),
+    button336.out && run336('szn({count:2,dot:"idle",onOpen:null})', keepsIdle).title,
     button336.out && run336('szn({count:2,dot:"idle",onOpen:null,failedEarlier:1})', {}),
     button336.out && run336('szn({count:1,dot:"running",onOpen:null})', {})],
-  [null, 'refused', { dot: 'running', title: JSON.stringify(['says running', 'running', 'idle', 2, null]),
+  [null, 'refused', { dot: 'running', title: JSON.stringify(['says running', 'running', 'idle', 2, null, false]),
     label: JSON.stringify(['2 agents', 2, null, 'idle']), idle: false },
+  JSON.stringify(['2 agents, none working · says idle', 'idle', 'idle', 2, null, true]),
   { dot: 'idle', title: '1 failed earlier · 2 agents, none working · says idle', label: 'Agents', idle: true },
   { dot: 'running', title: 'says running', label: '1 agents', idle: false }],
-  'from 2.1.336 the page is given the label and the hover text that follow the idle test, which is made from the dot the page gave; without the page they are Claude Code\'s, and the older shape does not take the idle test for the label');
+  'from 2.1.336 the page is given the label and the hover text that follow the idle test, which is made from the dot the page gave, and the hover text is also given that test; without the page they are Claude Code\'s, and the older shape does not take the idle test for the label');
   /* The size of a conversation's transcript, which the info box shows: kept by the panel itself through 2.1.335, and
      from 2.1.336 by the patched panel from the session list entry. */
   const take = (body) => `function tk(o,e){if(o.isExplicit.value=!0,${body}o.archived.value=e.archived===!0,e.x)o.y=1;return o}`;
