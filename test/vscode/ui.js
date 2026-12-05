@@ -9849,7 +9849,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
      * reads the newest notice in its transcript. A Codex conversation, here a stand-in registered as Codex, named by its
      * thread id alone is refused with its key (src/steward-view.js), and named by its key it takes a message. A Claude
      * Code conversation the harness opens and the supervisor leads waits on a permission prompt after waitOnPermission(),
-     * the supervisor is told of it, and endPermission() denies the prompt.
+     * the supervisor is told of it with the Supervisor panel closed, and endPermission() denies the prompt. The
+     * conversation is new enough that `claude agents --json` may list it only once it is already waiting.
      */
     await step('a Claude Code supervisor in the peer harness', async () => {
       const H = require('./peer-harness');
@@ -9878,7 +9879,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         return { accepted: r.accepted };`, { dir: cxDir, sep: path.sep, CXM });
       const got = () => call('return globalThis.__cceHarnessLead ? globalThis.__cceHarnessLead.got : [];');
       const said = (p) => p.catch((e) => `threw: ${(e && e.message) || e}`);
-      let held = false, panel = false;
+      let held = false;
       try {
         check(!!reg && reg.accepted, 'a stand-in with Codex Plus\'s id registers with Agent Plus', reg);
         if (!reg || !reg.accepted) return;
@@ -9914,10 +9915,6 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const t1 = sv.table() || {}, lead = ((t1.leads || {})[lid] || {}).lead;
         check(!err && lead === front.id, 'supervise() makes it the lead of a Claude Code conversation the harness opened', { err, lead });
         const prior = await H.lastNotice(page, h, supKey);
-        /* With the Supervisor panel open, as in the step "the steward panel". */
-        await exec('workbench.view.extension.claudeCodePlusSteward').catch(() => {});
-        panel = true;
-        await sleep(2000);
         const waited = await said(H.waitOnPermission(page, h, lKey).then(() => ''));
         held = !waited;
         /* A supervisor gets at most one notice per NOTICE_GAP_MS, so the wait covers a whole gap. Native Windows has no
@@ -9937,7 +9934,6 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             + 'and endPermission() denies the prompt and returns once the turn is over', { waited, prior, notice, ended, why, front: front.id, leads: (sv.table() || {}).leads });
       } finally {
         if (held) await H.endPermission(page, h, lKey).catch(() => {});
-        if (panel) await exec('workbench.action.closePanel').catch(() => {});
         await call('const g = globalThis.__cceHarnessLead; if (g) { for (const r of g.regs) { try { r.dispose(); } catch (_) {} } for (const e of g.emitters) e.dispose(); } delete globalThis.__cceHarnessLead; return true;').catch(() => {});
         if (saved !== null) { try { sv.edit((d) => { for (const k of Object.keys(d)) if (k !== 'rev') delete d[k]; Object.assign(d, JSON.parse(saved)); }); } catch (_) { /* left as the step made it */ } }
         try { fs.unlinkSync(path.join(cxDir, 'windows', `${hostPid}.json`)); } catch (_) { /* gone */ }

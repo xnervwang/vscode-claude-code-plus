@@ -6,9 +6,10 @@
 /* Checks of what a pass of the Supervisor panel (src/steward-view.js) reads and writes, and when it runs: the supervisors
    table read once per change of the file (src/stewards.js), the lock taken only to write, the other windows' entries read
    once in a pass, the end of a transcript read back to the message that began the turn (src/sent-check.js, src/relay.js),
-   the stopped conversations kept while the plan directory keeps the same plans (src/plan-names.js), and the time a
-   conversation was out of every window. Run by test/check.js in a process of its own, since some checks wait on
-   timers and replace functions of fs: prints one JSON array of [what, passed, detail]. */
+   the stopped conversations kept while the plan directory keeps the same plans (src/plan-names.js), the time a
+   conversation was out of every window, and a wait for the user in a conversation seen first while it waits. Run by
+   test/check.js in a process of its own, since some checks wait on timers and replace functions of fs: prints one JSON
+   array of [what, passed, detail]. */
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -271,6 +272,40 @@ const path = require('path');
       expect('a conversation the window\'s supervisor leads is not read while it works, a supervisor no window here shows has '
         + 'none of its conversations read, and the turn\'s end reaches the lead once',
       whileWorking === 0 && (read.get(tfile(S(4))) || 0) === 0 && other === 0 && ended === 1 && again === 1, { whileWorking, other, ended, again, posts: posts.length });
+    }
+
+    /* A wait seen first while it waits. */
+    {
+      const d = fresh(), now0 = Date.now();
+      st.setManaged(S(1), [S(3), S(4)], {}, { dir: d, now: 5 });
+      fs.writeFileSync(tfile(S(4)), user('Old question', now0 - 3600e3));
+      fs.utimesSync(tfile(S(4)), (now0 - 3600e3) / 1000, (now0 - 3600e3) / 1000);
+      let records = [rec(S(1))];
+      const acts = { [S(4)]: 'waiting' };
+      const { v, posts } = view(d, { records: () => records, shown: [S(1)], acts });
+      await v._pass();
+      fs.writeFileSync(tfile(S(3)), user('Run it', Date.now()));
+      acts[S(3)] = 'waiting';
+      records = [rec(S(1)), rec(S(3)), rec(S(4))];
+      await v._pass();
+      const told = posts.splice(0);
+      records = [rec(S(1)), rec(S(4))];
+      await v._pass();
+      records = [rec(S(1)), rec(S(3)), rec(S(4))];
+      await v._pass();
+      await v._notify(Date.now() + 120000);
+      const back = posts.splice(0);
+      v.dispose();
+      const { v: w, posts: atStart } = view(d, { records: () => [rec(S(1)), rec(S(3)), rec(S(4))], shown: [S(1)], acts });
+      await w._pass();
+      await w._notify(Date.now() + 120000);
+      w.dispose();
+      const of = (list, id) => list.filter(([a, t]) => a === 'uds:/s01' && t.includes(`(${id}) is waiting for the user.`)).length;
+      expect('a conversation the supervisor leads that is first listed while it waits for the user, with its transcript written '
+        + 'since the window\'s first look, is told to the lead once; one waiting since before that is not, nor one left out of '
+        + 'a pass and listed again, nor anything at a window\'s first look',
+      told.length === 1 && of(told, S(3)) === 1 && of(told, S(4)) === 0 && of(back, S(3)) === 0 && of(atStart, S(3)) === 0 && of(atStart, S(4)) === 0,
+      { told, back, atStart });
     }
 
     /* "All, including new ones": a conversation dropped from the list is forgotten there too. */

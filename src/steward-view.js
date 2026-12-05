@@ -1104,10 +1104,39 @@ function create(vscode, deps) {
   };
   /* The later of two marks of closed rows; at the same time, the titles of both. */
   const laterMark = (a, b) => (b.at > a.at ? b : b.at < a.at ? a : { at: a.at, titles: [...new Set(a.titles.concat(b.titles))] });
+  /*
+   * A Claude Code conversation is listed once `claude agents --json` reports it, which is read at most every half minute,
+   * so one just opened can be waiting for the user when a pass first sees it; stewards.changes() reports nothing for a
+   * conversation seen for the first time. newWaits() gives the Claude Code conversations in `after` that this window sees
+   * for the first time waiting for the user, when it has looked before and the conversation's transcript was written
+   * since its first look: a wait older than the window is not news. Each conversation seen is kept for SEEN_MS after it
+   * was last seen, so that one left out of a pass or two, as when a read of the list fails, is not new when it is back.
+   * A file's times come from a coarser clock than Date.now(), so one written just after the first look can be stamped a
+   * little before it; FILE_CLOCK_MS allows for that.
+   */
+  const SEEN_MS = 30 * 60000, FILE_CLOCK_MS = 1000;
+  const seenAt = new Map();
+  let firstLookAt = 0;
+  const newWaits = (after, now) => {
+    const out = new Set();
+    for (const [id, s] of after) {
+      if (firstLookAt && s === 'prompt' && keys.isClaude(id) && !seenAt.has(id)) {
+        const file = deps.transcriptOf(id);
+        let stat = null;
+        try { stat = file ? fs.statSync(file) : null; } catch (_) { stat = null; }
+        if (stat && stat.mtimeMs >= firstLookAt - FILE_CLOCK_MS) out.add(id);
+      }
+      seenAt.set(id, now);
+    }
+    if (!firstLookAt) firstLookAt = now;
+    for (const [id, at] of seenAt) if (now - at > SEEN_MS) seenAt.delete(id);
+    return out;
+  };
   const actingFor = new Map();
   const notify = async (now = Date.now()) => {
     const st = stewards.state(deps.dir), table = st.table;
     const after = settled(now);
+    const waits = newWaits(after, now);
     const quick = quickTurns(new Set(Object.keys(table).filter((s) => actsFor(s, table)).flatMap((s) => table[s].manages)), after, now);
     let records = null;
     const live = () => records || (records = deps.records());
@@ -1141,6 +1170,7 @@ function create(vscode, deps) {
       const waited = waitedOn(readPlan(steward), manages, table[steward].names);
       const changed = stewards.changes(states, after, manages);
       for (const id of manages) if (quick.has(id) && !changed.some((c) => c.id === id)) changed.push({ id, what: 'done' });
+      for (const id of manages) if (waits.has(id) && !changed.some((c) => c.id === id)) changed.push({ id, what: 'waiting' });
       let list = changed
         .filter((c) => (c.what === 'waiting' && ownerOf(c.id) === steward) || more(c.id) || untold(c.id) || waited.has(c.id)
           || (c.what === 'done' && starterOf(c.id) === steward));

@@ -15255,7 +15255,7 @@ if (section('the Supervisor panel')) {
 }
 
 /* What a pass of the Supervisor panel reads and when it runs (test/supervisor-pass-check.js): the table, the lock, the
-   other windows' entries, the end of a transcript and the stopped conversations. */
+   other windows' entries, the end of a transcript, the stopped conversations, and a wait seen first while it waits. */
 if (section('the Supervisor panel: what a pass reads, and when')) {
   const r = cp.spawnSync(process.execPath, [path.join(__dirname, 'supervisor-pass-check.js')], { encoding: 'utf8', timeout: 120000 });
   let cases = null;
