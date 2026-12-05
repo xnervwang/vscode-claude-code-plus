@@ -47,7 +47,7 @@ const replyFigures = require('./src/reply-figures');
 const modelMemory = require('./src/model-memory');
 const efforts = require('./src/efforts');
 const { sweepOrphans, planDir, readPlan } = require('./src/workplan');
-const { transcriptOf, projectsDir, projectFolders, claudeDir, writeAtomic } = require('./src/claude-files');
+const { transcriptOf, projectsDir, projectFolders, claudeDir } = require('./src/claude-files');
 const planInjections = require('./src/plan-injections');
 const tokenMode = require('./src/token-mode');
 const noticeTime = require('./src/notice-time');
@@ -392,7 +392,14 @@ function start(context, log, renamed, handing = false) {
    * file differs from what this window loaded, the window adopts the new install stamp and carries on.
    */
   let loadedStamp = removal.installStamp(context.extensionPath);
-  const loadedCode = buildDigest.digest(context.extensionPath);
+  /* The digest of the code this window loaded, read after activation so the read does not hold the host up; '' until
+     then, which both its users take as not knowing. An install over this copy before the read ends would put another
+     build's files under the path, so a digest finished under a different install stamp is not kept. */
+  let loadedCode = '';
+  const stampAtLoad = loadedStamp;
+  buildDigest.digestAsync(context.extensionPath).then((code) => {
+    if (code && removal.installStamp(context.extensionPath) === stampAtLoad) loadedCode = code;
+  }, () => { /* left unknown */ });
   let comparedStamp = 0;
   const standing = perTick(() => {
     const root = path.dirname(context.extensionPath), marked = markedIn(root);
@@ -1705,10 +1712,13 @@ function start(context, log, renamed, handing = false) {
   let bgReading = false;
   /* Stops the processes src/duplicates.js allows to be stopped without asking. All windows do this from the same data;
      stop() skips a process that another window has already stopped. */
-  /* Read before the stop: the work ends with the process (src/stoppedwork.js). */
+  /* Read before the stop: the work ends with the process (src/stoppedwork.js). Not read again for a process another
+     window has stopped already: that window read it, and only the first notice of a stop is written. */
   function stopProcess(id, p, how) {
     let work = [];
-    try { if (endNoticesOn()) work = stoppedWork.lost({ session: id, p, dir: planDir() }); } catch (_) { /* stopped without the notice */ }
+    try {
+      if (endNoticesOn() && !duplicates.stoppedAlready(planDir(), p)) work = stoppedWork.lost({ session: id, p, dir: planDir() });
+    } catch (_) { /* stopped without the notice */ }
     if (!duplicates.stop(id, p, how, { dir: planDir() })) return false;
     if (work.length && stoppedWork.record({ dir: planDir(), session: id, p, work })) {
       log.appendLine(`background work that stopped with process ${p.pid} of conversation ${id}: ${work.map((w) => w.id).join(', ')}`);
@@ -1735,19 +1745,10 @@ function start(context, log, renamed, handing = false) {
   /* catchUpDue is set further down, where the helpers it needs are defined. */
   const catchUps = catchUp.tracker();
   let catchUpDue = () => {};
-  /* The supervisor hook (hooks/steward.py) cannot ask the editor, so the set is written to a file for it. Every window
-     finds the same set, so a window writes the file only when it holds a different set or its writer has exited. */
+  /* The supervisor hook (hooks/steward.py) cannot ask the editor, so the set is written to a file for it
+     (background.shareWorking). claudeCodePlus.enabled can be off in one window only, and that window finds nothing. */
   const WORKING_FILE = 'working.json';
-  const shareWorking = (set) => {
-    const file = path.join(planDir(), WORKING_FILE), ids = [...set].sort();
-    let d = null;
-    try { d = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { /* none yet, or caught mid-write */ }
-    const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return !!(e && e.code === 'EPERM'); } };
-    if (d && Number.isInteger(d.pid) && alive(d.pid) && Array.isArray(d.sessions)
-        && JSON.stringify(d.sessions) === JSON.stringify(ids)) return;
-    try { writeAtomic(file, JSON.stringify({ at: Date.now(), pid: process.pid, sessions: ids }) + '\n'); }
-    catch (_) { /* the next scan */ }
-  };
+  const shareWorking = (set) => background.shareWorking(path.join(planDir(), WORKING_FILE), set, { handOff: !enabled() });
   /* The notice that a detached command has stopped (src/detachedends.js) adds to the agent's context, so the token mode
      decides whether it is sent. */
   const DETACHED_NOTICES = PREFIX + 'detachedEndNotices';
@@ -1828,7 +1829,8 @@ function start(context, log, renamed, handing = false) {
     } finally { bgReading = false; }
     if (Date.now() - began > SLOW_SCAN_MS) log.appendLine(`work running: a scan took ${Math.round((Date.now() - began) / 1000)} s`);
     if (keepsWork()) shareWorking(next);
-    if (keepsWork()) noteDetached();
+    /* Off in this window: the notices and the stylesheet's job lists are left to the windows that have it on. */
+    if (keepsWork() && enabled()) noteDetached();
     if (next.size === bgWorking.size && [...next].every((id) => bgWorking.has(id))) return;
     log.appendLine('work running: ' + ([...next].map((id) => id.slice(0, 8)).join(', ') || 'none'));
     bgWorking = next;

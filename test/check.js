@@ -5343,6 +5343,48 @@ if (section('switched off, the work plan costs nothing and keeps nothing')) {
       && !says(long, 'needs a row of its own')) {
       ok('a direct write is refused for a row that asks several questions, as for an over-long description, and each says why');
     } else bad(`guard: two ${JSON.stringify(two.slice(0, 120))}, one ${JSON.stringify(one)}, long ${JSON.stringify(long.slice(0, 120))}`);
+
+    /* Nearly every Write and Edit is to some other file, and for those the guard stops before it imports the library
+       its checks need. A link with any name that resolves to the plan still reaches them, since the name compared is
+       the one the real path ends in. */
+    {
+      const probe = path.join(on.dir, 'probe.py');
+      fs.writeFileSync(probe, [
+        'import runpy, sys',
+        'script = sys.argv.pop(1)',
+        'sys.argv[0] = script',
+        'try:',
+        '    runpy.run_path(script, run_name="__main__")',
+        'except SystemExit:',
+        '    pass',
+        'sys.stderr.write("CCE-LOADED %d\\n" % ("plan_path" in sys.modules))',
+      ].join('\n') + '\n');
+      const tooLong = JSON.stringify({ nodes: [{ title: 'long', state: 'todo', detail: 'x'.repeat(901) }] });
+      const guard = (file, tool) => {
+        const tool_input = tool === 'Edit'
+          ? { file_path: file, old_string: '"detail":"short"', new_string: `"detail":"${'x'.repeat(901)}"` }
+          : { file_path: file, content: tooLong };
+        const r = cp.spawnSync('python3', [probe, path.join(hooks, 'guard-work-plan.py'), on.dir], {
+          encoding: 'utf8', input: JSON.stringify({ tool_name: tool, hook_event_name: 'PreToolUse', tool_input }) });
+        const m = /CCE-LOADED (\d)/.exec(r.stderr || '');
+        return { said: (r.stdout || '').trim(), loaded: m ? m[1] === '1' : null };
+      };
+      const planFile = path.join(on.dir, session + '.json');
+      const elsewhere = guard(path.join(on.dir, 'notes.txt'), 'Write');
+      const otherJson = guard(path.join(on.dir, 'package.json'), 'Write');
+      const plan = guard(planFile, 'Write');
+      fs.writeFileSync(planFile, JSON.stringify({ nodes: [{ title: 'a row', state: 'todo', detail: 'short' }] }));
+      const edit = guard(planFile, 'Edit');
+      const link = path.join(on.dir, 'plan-link.txt');
+      let linked = null;
+      try { fs.symlinkSync(planFile, link); } catch (_) { /* Windows without the right to make links */ }
+      if (fs.existsSync(link)) linked = guard(link, 'Write');
+      if (!elsewhere.said && elsewhere.loaded === false && !otherJson.said && otherJson.loaded === true
+        && says(plan.said, 'limited to 12 lines') && says(edit.said, 'limited to 12 lines')
+        && (linked === null || (says(linked.said, 'limited to 12 lines') && linked.loaded === true))) {
+        ok(`the guard leaves a write to a file not named .json before importing anything of its own, and still refuses one to the plan, by Write, by Edit${linked ? ' or through a link' : ''}`);
+      } else bad(`guard pre-check: elsewhere ${JSON.stringify(elsewhere)}, other json ${JSON.stringify(otherJson)}, plan ${JSON.stringify(plan.said.slice(0, 60))}, edit ${JSON.stringify(edit.said.slice(0, 60))}, link ${JSON.stringify(linked)}`);
+    }
     fs.rmSync(on.dir, { recursive: true, force: true });
 
     /* A write somewhere else is none of this plugin's business, switched off or on. */
@@ -6467,6 +6509,45 @@ if (section('the work plan plugin after an uninstall and a reinstall')) {
     if (got === want) ok(what);
     else bad(`${what}: said ${got}`);
     fs.rmSync(h, { recursive: true, force: true });
+  }
+  /* Once a hook has run, Python's bytecode sits in the staged copy. It is not part of the plugin, so the copy still
+     reads as the one staged: otherwise every window that starts stages the plugin again, and one that loses the race
+     to stage the same copy as another reports the copy as failed. */
+  {
+    const h = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-pyc-'));
+    try {
+      const from = path.join(h, 'from'), to = path.join(h, 'to');
+      fs.mkdirSync(path.join(from, 'hooks'), { recursive: true });
+      fs.writeFileSync(path.join(from, 'hooks', 'plan_path.py'), 'X = 1\n');
+      fs.writeFileSync(path.join(from, 'hooks', 'hooks.json'), '{}\n');
+      pi.stage(from, to);
+      const staged = pi.digest(to);
+      fs.mkdirSync(path.join(to, 'hooks', '__pycache__'));
+      fs.writeFileSync(path.join(to, 'hooks', '__pycache__', 'plan_path.cpython-312.pyc'), 'bytecode');
+      fs.writeFileSync(path.join(to, 'hooks', 'plan_path.pyc'), 'bytecode');
+      const withBytecode = pi.digest(to);
+      fs.writeFileSync(path.join(to, 'hooks', 'plan_path.py'), 'X = 2\n');
+      const edited = pi.digest(to);
+      fs.writeFileSync(path.join(to, 'hooks', 'plan_path.py'), 'X = 1\n');
+      /* Another window moves in the same copy, bytecode and all, just before this one renames its own into place. */
+      const rename = fs.renameSync;
+      let raced = false;
+      fs.renameSync = function (a, b) {
+        if (!raced && b === to && String(a).endsWith('.new')) {
+          raced = true;
+          fs.cpSync(from, to, { recursive: true });
+          fs.mkdirSync(path.join(to, 'hooks', '__pycache__'), { recursive: true });
+          fs.writeFileSync(path.join(to, 'hooks', '__pycache__', 'plan_path.cpython-312.pyc'), 'bytecode');
+          const e = new Error('exists'); e.code = 'ENOTEMPTY'; throw e;
+        }
+        return rename.apply(fs, arguments);
+      };
+      let raceError = '';
+      try { pi.stage(from, to); } catch (e) { raceError = e.message; } finally { fs.renameSync = rename; }
+      if (staged && withBytecode === staged && edited !== staged && raced && !raceError && pi.digest(to) === staged) {
+        ok('the staged plugin\'s digest leaves out Python\'s bytecode, so a staged copy a hook has run from still reads as staged, and a window that loses the race to stage the same copy is not told it failed');
+      } else bad(`bytecode in the staged copy: staged ${staged}, with bytecode ${withBytecode}, edited ${edited}, raced ${raced}, error ${JSON.stringify(raceError)}`);
+    } finally { fs.rmSync(h, { recursive: true, force: true }); }
   }
   {
     const h = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-stray-')));
@@ -8059,15 +8140,26 @@ if (section('a window whose install was replaced by a rebuild of the same versio
     const again = digest(copy);
     put('src/a.js', 'b\n');
     const rebuilt = digest(copy);
+    /* A window reads its own copy's digest after it has activated, without blocking, and gets the same answer. */
+    const { digestAsync } = require('../src/build-digest');
+    const repo = path.join(__dirname, '..'), tree = path.join(repo, 'src');
+    const asyncDigests = cp.execFileSync(process.execPath, ['-e', `
+      const b = require(${JSON.stringify(path.join(repo, 'src', 'build-digest.js'))});
+      Promise.all([b.digestAsync(${JSON.stringify(copy)}), b.digestAsync(${JSON.stringify(tree)}), b.digestAsync(${JSON.stringify(path.join(copy, 'gone'))})])
+        .then((r) => process.stdout.write(JSON.stringify(r)));`], { encoding: 'utf8', timeout: 60000 });
+    const [asyncCopy, asyncRepo, asyncGone] = JSON.parse(asyncDigests);
+    const sameAsync = typeof digestAsync === 'function' && asyncCopy === rebuilt && asyncRepo === digest(tree) && asyncGone === '';
     fs.rmSync(copy, { recursive: true, force: true });
-    if (first && first === again && rebuilt !== first && digest(path.join(copy, 'gone')) === '') {
-      ok('an install of the same package digests the same whatever its install stamp; a rebuild with a file changed does not');
-    } else bad(`install digests: ${JSON.stringify([first, again, rebuilt])}`);
+    if (first && first === again && rebuilt !== first && digest(path.join(copy, 'gone')) === '' && sameAsync) {
+      ok('an install of the same package digests the same whatever its install stamp; a rebuild with a file changed does not; read without blocking, the digest is the same');
+    } else bad(`install digests: ${JSON.stringify([first, again, rebuilt, asyncCopy, asyncRepo, asyncGone])}`);
     const extSrc = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
-    if (/const loadedCode = buildDigest\.digest\(context\.extensionPath\);/.test(extSrc)
+    if (/let loadedCode = '';\s*const stampAtLoad = loadedStamp;\s*buildDigest\.digestAsync\(context\.extensionPath\)\.then\(\(code\) => \{\s*if \(code && removal\.installStamp\(context\.extensionPath\) === stampAtLoad\) loadedCode = code;/.test(extSrc)
+        && !/buildDigest\.digest\(context\.extensionPath\);/.test(extSrc)
+        && /if \(s !== 'replaced' \|\| marked\[path\.basename\(context\.extensionPath\)\] === true \|\| !loadedCode\) return s;/.test(extSrc)
         && /if \(buildDigest\.digest\(context\.extensionPath\) !== loadedCode\) return s;[\s\S]{0,200}loadedStamp = now;\s*return '';/.test(extSrc)) {
-      ok('a window whose copy was installed again with the same code takes the new install as its own, and stays replaced otherwise');
-    } else bad('extension.js no longer compares the code of a copy installed again over it');
+      ok('a window whose copy was installed again with the same code takes the new install as its own, and stays replaced otherwise, also while its own digest is still being read after activation, or was read across an install');
+    } else bad('extension.js no longer compares the code of a copy installed again over it, or reads its own digest during activation');
   }
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
   const guarded = [
@@ -10690,12 +10782,23 @@ if (section('conversations whose background sessions are busy')) {
         const third = await take();
         await take(); await take(); await take();
         const seventh = await take();
-        process.stdout.write(JSON.stringify({ all, first: first.read.length, second: second.read, third: third.read, seventh: seventh.read.length, shells: second.shells }));
+        const eighth = await take();
+        // A window that took other windows' snapshots for a while scans again a minute after its last full reading.
+        const now = Date.now, later = now() + 61000;
+        Date.now = () => later;
+        const late = await take();
+        const after = await take();
+        Date.now = now;
+        const allNow = fs.readdirSync(proc).filter((n) => /^\\d+$/.test(n)).length;
+        process.stdout.write(JSON.stringify({ all, first: first.read.length, second: second.read, third: third.read, seventh: seventh.read.length,
+          eighth: eighth.read, late: late.read.length, after: after.read, allNow, shells: second.shells }));
       })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack })));`], { encoding: 'utf8', timeout: 60000 }));
     // 102, 400 and 500 are the shells counted by now; 101 to 103 lose their parent when 100 goes, and 800 is new.
     if (statRun.first === statRun.all && JSON.stringify(statRun.second) === '[102,400,500]'
-        && JSON.stringify(statRun.third) === '[101,102,103,400,500,800]' && statRun.seventh === statRun.all) {
-      ok('a /proc snapshot reads every stat on the first and every sixth one after; otherwise only new processes, reparented ones and those counted as running shells');
+        && JSON.stringify(statRun.third) === '[101,102,103,400,500,800]' && statRun.seventh === statRun.all
+        && statRun.eighth.length < statRun.allNow && statRun.late === statRun.allNow
+        && JSON.stringify(statRun.after) === JSON.stringify(statRun.eighth)) {
+      ok('a /proc snapshot reads every stat on the first, every sixth one after, and the first one more than a minute after the last full reading; otherwise only new processes, reparented ones and those counted as running shells');
     } else bad(`stat files read by each snapshot: ${JSON.stringify(statRun)}`);
   } finally { fs.rmSync(root3, { recursive: true, force: true }); }
   /* A program started with setsid leads a session of its own; outside every claude process it counts too, and the
@@ -11417,7 +11520,7 @@ if (section('the Supervisor panel')) {
         const extEnds = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
         const gate = (/const keepsWork = \(\) => ([^;]*);/.exec(extEnds) || [])[1] || '';
         const uses = ['const write = keepsWork();\n    background.scan(id, { write })', 'background.workingNow({ write: keepsWork(), transcriptOf: transcriptNow })',
-          'if (keepsWork()) shareWorking(next);', 'if (keepsWork()) noteDetached();', 'keepsShared = () => steward.keepsShared();'];
+          'if (keepsWork()) shareWorking(next);', 'if (keepsWork() && enabled()) noteDetached();', 'keepsShared = () => steward.keepsShared();'];
         const missing = uses.filter((u) => !extEnds.includes(u));
         if (JSON.stringify(out2.keeps) === JSON.stringify([true, false, true]) && /keepsShared\(\)/.test(gate) && /!replaced\(\) \|\|/.test(gate)
             && !missing.length && !/if \(!replaced\(\)[^\n]*\) (noteDetached|shareWorking)\(/.test(extEnds)) {
@@ -14549,6 +14652,7 @@ if (section('the Supervisor panel')) {
           } else bad(`copies too close to tell: ${JSON.stringify([near, notice])}`);
         }
         const killed = [];
+        const before = dup.stoppedAlready(ddir, g[0]);
         const done = dup.stop(A, g[0], 'auto', { dir: ddir, proc, kill: (pid) => killed.push(pid), now });
         const moved = dup.stop(A, Object.assign({}, g[1], { procStart: '999' }), 'button', { dir: ddir, proc, kill: (pid) => killed.push(pid), now });
         const told = dup.stopped(ddir, 0, now);
@@ -14556,6 +14660,19 @@ if (section('the Supervisor panel')) {
             && dup.stopped(ddir, told[0].at, now).length === 0) {
           ok('a process is stopped only while its pid still names the same process, and the stop is recorded for the supervisor once');
         } else bad(`stopping: ${JSON.stringify([done, moved, killed, told])}`);
+        /* The windows that see the process alive in the seconds before it exits each go to stop it; the work it loses
+           is read only by one that finds no stop of that process recorded. */
+        const after = dup.stoppedAlready(ddir, g[0]);
+        const reused = dup.stoppedAlready(ddir, Object.assign({}, g[0], { procStart: '999' }));
+        const startless = path.join(ddir, dup.STOPPED_DIR, `${g[0].pid}-0.json`);
+        fs.writeFileSync(startless, '{}');
+        const unknown = dup.stoppedAlready(ddir, Object.assign({}, g[0], { procStart: '' }));
+        fs.rmSync(startless, { force: true });
+        const extStop = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
+        if (!before && after && !reused && !unknown
+            && /endNoticesOn\(\) && !duplicates\.stoppedAlready\(planDir\(\), p\)\) work = stoppedWork\.lost\(/.test(extStop)) {
+          ok('a window reads what a duplicate process takes with it only when no stop of that very process is recorded yet');
+        } else bad(`a stop recorded already: before ${before}, after ${after}, reused pid ${reused}, no start time ${unknown}, or stopProcess reads the work anyway`);
         const page = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '99-sweep.js'), 'utf8');
         if (new RegExp('var ALIVE_MS = ' + dup.ALIVE_MS + ';').test(page)) ok('a panel page says it is there as often as src/duplicates.js counts on');
         else bad('the page and src/duplicates.js disagree on how often a page says it is there');
@@ -14709,9 +14826,36 @@ if (section('the Supervisor panel')) {
     } else bad(`with background work the list said ${JSON.stringify([c7, c8])}`);
     const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
     if (/const WORKING_FILE = 'working\.json';/.test(ext) && /WORKING_FILE = "working\.json"/.test(fs.readFileSync(path.join(hooks, 'steward.py'), 'utf8'))
-        && /if \(keepsWork\(\)\) shareWorking\(next\);/.test(ext)) {
+        && /if \(keepsWork\(\)\) shareWorking\(next\);/.test(ext)
+        && /background\.shareWorking\(path\.join\(planDir\(\), WORKING_FILE\), set, \{ handOff: !enabled\(\) \}\)/.test(ext)) {
       ok('every scan of the windows shares that set under the name the hook reads');
     } else bad('extension.js does not share the background-work set where steward.py reads it');
+    /* claudeCodePlus.enabled can be off in one window. That window finds nothing, and writing its empty set would undo
+       the others' every scan; it hands the file over once if it wrote it, and otherwise leaves it alone. */
+    {
+      const bgm = require('../src/background');
+      const wf = path.join(data, 'working.json');
+      const isAlive = (p) => p === 11 || p === 22;
+      const read = () => { const d = JSON.parse(fs.readFileSync(wf, 'utf8')); return [d.pid, d.sessions]; };
+      fs.rmSync(wf, { force: true });
+      const got = {};
+      got.first = bgm.shareWorking(wf, new Set([S(2)]), { pid: 11, isAlive });
+      got.same = bgm.shareWorking(wf, new Set([S(2)]), { pid: 22, isAlive });
+      got.offElsewhere = bgm.shareWorking(wf, new Set(), { handOff: true, pid: 22, isAlive });
+      got.kept = read();
+      got.offOwn = bgm.shareWorking(wf, new Set(), { handOff: true, pid: 11, isAlive });
+      got.handed = read();
+      got.offAgain = bgm.shareWorking(wf, new Set(), { handOff: true, pid: 11, isAlive });
+      got.back = bgm.shareWorking(wf, new Set([S(2)]), { pid: 22, isAlive });
+      got.writerGone = bgm.shareWorking(wf, new Set([S(2)]), { pid: 33, isAlive: (p) => p === 33 });
+      got.last = read();
+      fs.rmSync(wf, { force: true });
+      const want = { first: true, same: false, offElsewhere: false, kept: [11, [S(2)]], offOwn: true, handed: [11, []], offAgain: false,
+        back: true, writerGone: true, last: [33, [S(2)]] };
+      if (JSON.stringify(got) === JSON.stringify(want)) {
+        ok('a window with the additions off leaves the shared set of running work to the others, and empties it once only if it wrote it');
+      } else bad(`sharing the set with the additions off: ${JSON.stringify(got)}`);
+    }
     fs.mkdirSync(path.join(conf, 'projects', '-w'), { recursive: true });
     const rows = [
       { type: 'user', message: { content: 'earlier question' } },

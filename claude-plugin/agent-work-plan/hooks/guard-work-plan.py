@@ -17,6 +17,10 @@ is rejected here is precisely what would have been cut there.
 What it does not cover: a plan file written through Bash - a heredoc, python -c, sed. Finding a JSON payload inside a
 shell command is not something that can be done reliably, and a gate that half-reads shell would refuse legitimate
 commands while still missing the ones that mattered. The tools that actually write this file are Write and Edit.
+
+It runs before every Write and Edit, and nearly all of them are to some other file. Importing plan_path is most of what
+the hook costs, so the event is read and the path judged with the standard library first (may_be_plan), and plan_path is
+imported only for a write that could be to a plan.
 """
 import json
 import os
@@ -29,11 +33,31 @@ sys.dont_write_bytecode = True
 # The script's folder on the import path: see inject-work-plan.py.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from plan_path import MAX_DETAIL_CHARS, MAX_DETAIL_LINES, PLAN_NAME, data_dir, questions_in, read_payload, settings
-from plan_path import detail_over as over
-
 # Enough of a title to recognise the row by; a rejection has to say which description, not merely that there was one.
 TITLE_SHOWN = 60
+
+
+def load_plan_path():
+    """Bind what this hook uses from plan_path, once a write may be to a plan."""
+    global MAX_DETAIL_CHARS, MAX_DETAIL_LINES, PLAN_NAME, data_dir, questions_in, settings, over
+    from plan_path import MAX_DETAIL_CHARS, MAX_DETAIL_LINES, PLAN_NAME, data_dir, questions_in, settings
+    from plan_path import detail_over as over
+
+
+def read_event():
+    """The hook's event from standard input as UTF-8, as plan_path.read_payload reads it, which cannot be imported yet."""
+    return json.loads(sys.stdin.buffer.read().decode("utf-8"))
+
+
+def may_be_plan(path):
+    """Whether `path` could be a plan by guarded()'s test, which compares the name the real path ends in: only a name
+    ending in .json, or a symbolic link that may resolve to one, can pass it."""
+    if not isinstance(path, str) or not path:
+        return False
+    try:
+        return path.endswith(".json") or os.path.islink(path)
+    except Exception:
+        return False
 
 
 def several(question):
@@ -125,7 +149,7 @@ def guarded(path):
 
 def main():
     try:
-        payload = read_payload()
+        payload = read_event()
     except Exception:
         return 0
     # Valid JSON that is not an object parses without complaint, so the guard above does not cover it. A hook that ends
@@ -137,6 +161,9 @@ def main():
     if tool not in ("Write", "Edit") or not isinstance(tool_input, dict):
         return 0
     path = tool_input.get("file_path")
+    if not may_be_plan(path):
+        return 0
+    load_plan_path()
     if not guarded(path):
         return 0
 
