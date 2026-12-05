@@ -15,10 +15,10 @@ Agent Plus install as dependencies.
 If you have Work Plan for Claude Code (`xnervwang.claude-code-extras`), update it to its last version, which installs Claude Code Plus (`xnervwang.claude-code-plus`); you can then uninstall the old extension. While an earlier version of the old extension is installed, Claude Code Plus does nothing except show a warning when you run a command, because both extensions would patch the same Claude Code files. If you uninstall an earlier version of the old extension, VS Code runs its uninstall step on the next start: it copies plans to `~/.claude/agent-work-plan-plans-<time>/`, then unregisters the plugin. Within half a minute, Claude Code Plus registers the plugin again and copies the plans back. On its first start, Claude Code Plus copies `claudeCodeWorkPlan.*` and `claudeCodeExtras.*` settings to `claudeCodePlus.*`, except those kept in a remote machine's own settings file, which you rename by hand. Once no earlier version of the old extension is installed, Claude Code Plus copies whichever files that record your [session-list pins and title text colors](docs/features.md#in-the-session-list) are missing from its own storage folder at each start, using the copies in the old extension's storage folder. Install Claude Code Plus before uninstalling the old extension, since VS Code deletes that storage when it finishes removing the old extension at its next start.
 
 The extension works by editing files inside the installed Claude Code extension. After a first
-install, reload the VS Code window once, when the extension asks. After an update, a notice names
-the installed version. Select Reload Window in the notice to switch from the earlier version to
-the one just installed. Claude Code Plus then asks for one more reload only if the new version
-patches Claude Code's files differently from the earlier version.
+install, reload the VS Code window once, when Claude Code Plus asks. After an update of Claude
+Code Plus, a notice names the installed version. Select Reload Window in the notice to switch from
+the earlier version to the one just installed. Claude Code Plus then asks for one more reload only
+if the new version patches Claude Code's files differently from the earlier version.
 Run `Claude Code Plus: Show Status` for the patch status. In a Remote SSH window, install on the
 remote.
 
@@ -104,7 +104,7 @@ In the VS Code panel, Agent Plus's Conversations tab lists running Claude Code c
 
 ### Supervisor
 
-Tick other Claude Code, Codex or OpenCode Agent Plus conversations in the Supervisor panel to make the current Claude Code conversation their supervisor. When a managed conversation needs you, the supervisor gets a notification and relays that conversation's questions to you word for word. The supervisor also gets a notification if a managed conversation stops after a message from the supervisor or stops while an open row in the supervisor's own work plan names that conversation. A Codex or OpenCode Agent Plus conversation can be the supervisor too: choose it under Supervisor at the top of the panel, then tick the conversations it should manage.
+Tick other Claude Code, Codex or OpenCode Agent Plus conversations in the Supervisor panel to make the current Claude Code conversation their supervisor. When a managed conversation needs you, the supervisor gets a notification and relays that conversation's questions to you word for word. The supervisor also gets a notification if a managed conversation [stops](docs/steward.md#when-a-turn-ends) after a turn that the supervisor started by sending it a message, or while an open row in the supervisor's own work plan has that conversation's title or session id in it. A Codex or OpenCode Agent Plus conversation can be the supervisor too: choose it under Supervisor at the top of the panel, then tick the conversations it should manage.
 
 Start a message to the supervisor with `@` and a conversation's name, or ask it to message that conversation. Claude Code Plus sends the message the supervisor writes to the conversation. There, the message has a badge with the supervisor's name and a link to the supervisor's conversation. For a Codex or OpenCode Agent Plus conversation, Claude Code Plus passes the message to Agent Plus, which sends it to the conversation.
 

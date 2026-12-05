@@ -20,7 +20,7 @@ Open `Claude Code Plus: Settings` for all 38 settings. Most take effect without 
 
 | What | How |
 | --- | --- |
-| Timestamps, reply figures and sub-agent tags | Set `claudeCodePlus.enabled` to off. This turns off only the timestamps, the line on each reply showing its duration, context share, estimated cost and model, and the sub-agent name tags. Most other additions each have their own `claudeCodePlus.show.*` setting. For additions without one, use the switches in the rows below. The patch stays and its scripts keep running. |
+| Timestamps, reply figures and sub-agent tags | Set `claudeCodePlus.enabled` to off. This turns off only the timestamps, the line on each reply showing its duration, the share of the context window in use, the conversation's estimated cost so far and the model, and the sub-agent name tags. Most other additions each have their own `claudeCodePlus.show.*` setting. For additions without one, use the switches in the rows below. The patch stays and its scripts keep running. |
 | Everything added to Claude's context | Choose Interface features in Agent Plus's token mode entry in the status bar. |
 | Your time zone in Claude's context | Choose a token mode without it, or in Custom set `claudeCodePlus.tellClaudeYourTimeZone` to off. |
 | Work plan plugin, skill description included | Run `Claude Code Plus: Stop Loading the Work Plan Plugin`. |
