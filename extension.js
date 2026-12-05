@@ -80,6 +80,7 @@ const AS_FULL_EDITOR = true;
 const loadMarks = require('./src/load-marks');
 const duplicates = require('./src/duplicates');
 const deleteSession = require('./src/deletesession');
+const windowEntries = require('./src/window-entries');
 const ADAPTERS = require('./src/adapters');
 const removal = require('./src/removal');
 const buildDigest = require('./src/build-digest');
@@ -988,7 +989,9 @@ function start(context, log, renamed, handing = false) {
     lastUserAt: (file) => lastUser.at(file),
     hasPlan: (id) => planNames.has(planDir(), id + '.json'),
     elsewhere: () => {
-      try { claimed = deleteSession.shownElsewhere(planDir()); } catch (_) { claimed = new Map(); }
+      /* The list reads the other windows' entries on every build, so a window that may share its own removes the dead ones here. */
+      const dropAfter = !removed() && !uninstalling() ? windowEntries.DROP_MS : 0;
+      try { claimed = deleteSession.shownElsewhere(planDir(), { dropAfter }); } catch (_) { claimed = new Map(); }
       return places.scan();
     },
     isSteward: (id) => enabled() && !removed() && stewardMarks.stewardIds(stewardTable()).includes(String(id).toLowerCase()),

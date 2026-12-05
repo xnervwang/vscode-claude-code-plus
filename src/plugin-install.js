@@ -230,15 +230,24 @@ function stage(from, to, fit = () => {}) {
   }
 }
 
+/* The folder in the plugin's data directory where hooks/hook_runner.py has Python keep the hooks' bytecode. */
+const BYTECODE_DIR = 'pycache';
+/* The bytecode there is of the copy just replaced. It goes with it, so none is kept of a script the new copy dropped.
+   Returns whether nothing is left of it. */
+function dropBytecode(data = dataPath()) {
+  try { fs.rmSync(path.join(data, BYTECODE_DIR), { recursive: true, force: true }); return true; } catch (_) { return false; }
+}
+
 /**
  * Put the plugin where it will keep working, and register it. Returns what to record and what to show.
  *
  * Both commands are idempotent - a second marketplace add says "already on disk", a second install says "already
  * installed" - and both exit zero, so a retry after a partial failure needs no special case.
  */
-async function install({ claudeBin, from, to, refreshOnly, python }) {
+async function install({ claudeBin, from, to, refreshOnly, python, data = dataPath() }) {
   try { stage(from, to, (dir) => fitHooks(dir, python)); }
   catch (e) { return { ok: false, step: 'copying the plugin to ' + to, said: e.message }; }
+  dropBytecode(data);
   if (refreshOnly) return { ok: true, step: '', said: 'refreshed the staged copy' };
   const added = await run(claudeBin, ['plugin', 'marketplace', 'add', to]);
   if (!added.ok) return { ok: false, step: 'claude plugin marketplace add', said: added.said };
@@ -386,6 +395,6 @@ function listed(dir = configDir()) {
 
 module.exports = {
   install, disable, enable, enabledIn, followTokenMode, UNLOADED_MARKER, removeSync, rescuePlans, listed, RESCUE_PREFIX, findClaude, findPython, fitHooks, digest, stage, registrationGone, registeredAt, strayRegistration, MARKETPLACE,
-  PLUGIN, REF, BINARY, PYTHONS, SKILL_RUN,
+  PLUGIN, REF, BINARY, PYTHONS, SKILL_RUN, BYTECODE_DIR, dropBytecode,
   DATA_DIR,
 };

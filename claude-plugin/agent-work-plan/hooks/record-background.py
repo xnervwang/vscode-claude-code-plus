@@ -20,6 +20,8 @@ import os
 import sys
 import time
 
+# Set before the import below: see inject-work-plan.py.
+sys.dont_write_bytecode = not getattr(sys, "pycache_prefix", None)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from plan_common import data_dir, plan_file, read_payload, side_file, write_quietly  # noqa: E402
@@ -46,7 +48,7 @@ def entries(items, keys):
     return out
 
 
-def main():
+def record():
     payload = read_payload()
     plan = plan_file(payload, data_dir()) if isinstance(payload, dict) else None
     if not plan:
@@ -71,8 +73,13 @@ def main():
     }, ensure_ascii=False) + "\n")
 
 
-try:
-    main()
-except Exception:
-    pass
-sys.exit(0)
+def main():
+    try:
+        record()
+    except Exception:
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
