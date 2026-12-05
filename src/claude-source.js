@@ -39,6 +39,7 @@ const titleMarks = require('./title-marks');
 const waitingFor = require('./waiting-for');
 const { FEATURES: LIST_FEATURES } = require('./claude-session-list');
 const stewardKeys = require('./steward-keys');
+const supLine = require('./supervisor-line');
 
 /* The protocol major this source implements; package.json repeats it under "agentPlus". */
 const PROTOCOL = 1;
@@ -334,6 +335,41 @@ function createClaudeSource(deps) {
     if (!is) return null;
     try { return messages.inbound(sessionId) || { action: 'hold', why: '' }; } catch (_) { return { action: 'hold', why: '' }; }
   };
+  const stateNow = (sessionId) => {
+    if (runningAt !== agentsAt) {
+      runningNow = agentsLast.records ? waiting.merge(agentsLast.records) : new Map();
+      runningAt = agentsAt;
+    }
+    const id = typeof sessionId === 'string' ? sessionId : '';
+    let s = runningNow.get(id);
+    if (!s) {
+      if (!SESSION.test(id) || !yes('canDeliver', id)) return null;
+      s = { sessionId: id, id: '', kind: '', cwd: '', name: '', waitingFor: '', busy: false, processes: 1 };
+    }
+    const out = { activity: activityOf(id) };
+    if (out.activity === 'waiting') { const why = reasonOf(s); if (why) out.waitingFor = why; }
+    return out;
+  };
+  /* A message from another conversation, or from a supervisor, is not typed into a conversation that waits for its user
+     to approve a tool, answer a question or close a dialog (protocol, When a message does not get there): Claude Code
+     would keep it until the user has answered, while its sender took it as received. An answer the user gave in Agent
+     Plus is typed as before. */
+  const WAITS = {
+    permission: (w) => `it is waiting in its window for the user to approve ${w.tool || 'a tool'}`,
+    question: () => 'it is waiting in its window for the user to answer its question',
+    plan: () => 'it is waiting in its window for the user to approve its plan',
+    choice: () => 'it is waiting in its window for the user to answer a dialog',
+  };
+  const waitRefusal = (sessionId, text, rule) => {
+    let fromOther = !!rule;
+    if (!fromOther) { try { fromOther = !!supLine.senderOf(text); } catch (_) { fromOther = false; } }
+    if (!fromOther) return '';
+    let st = null;
+    try { st = stateNow(sessionId); } catch (_) { st = null; }
+    if (!st || st.activity !== 'waiting') return '';
+    const w = st.waitingFor || {};
+    return Object.prototype.hasOwnProperty.call(WAITS, w.kind) ? WAITS[w.kind](w) : 'it is waiting in its window for the user';
+  };
   const deliver = (sessionId, text, opts) => {
     const t = opts && opts.patient === true ? PATIENT_TIMES
       : { ready: ANSWER_READY_MS, goWait: ANSWER_GO_WAIT_MS, send: ANSWER_SEND_MS, go: ANSWER_GO_MS };
@@ -341,6 +377,8 @@ function createClaudeSource(deps) {
     const since = Date.now();
     const rule = ruleFor(sessionId, text);
     if (rule && rule.action === 'refuse') return Promise.resolve({ outcome: 'notReceived', reason: rule.why });
+    const waits = waitRefusal(sessionId, text, rule);
+    if (waits) return Promise.resolve({ outcome: 'notReceived', reason: waits });
     let handed = false;
     const confirm = yes('confirms', sessionId);
     if (rule && !confirm) {
@@ -723,21 +761,7 @@ function createClaudeSource(deps) {
      * `claude agents` list and what this window's panels report, or null for one that none has open. A conversation a panel
      * here shows that the list does not have yet counts as open.
      */
-    stateOf(sessionId) {
-      if (runningAt !== agentsAt) {
-        runningNow = agentsLast.records ? waiting.merge(agentsLast.records) : new Map();
-        runningAt = agentsAt;
-      }
-      const id = typeof sessionId === 'string' ? sessionId : '';
-      let s = runningNow.get(id);
-      if (!s) {
-        if (!SESSION.test(id) || !yes('canDeliver', id)) return null;
-        s = { sessionId: id, id: '', kind: '', cwd: '', name: '', waitingFor: '', busy: false, processes: 1 };
-      }
-      const out = { activity: activityOf(id) };
-      if (out.activity === 'waiting') { const why = reasonOf(s); if (why) out.waitingFor = why; }
-      return out;
-    },
+    stateOf(sessionId) { return stateNow(sessionId); },
     stewardsChanged() { stewardsChanged.fire(); },
     /* `next` is { title, description, detail, command, arguments } or null. */
     setNotice(next) {
