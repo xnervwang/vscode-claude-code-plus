@@ -8457,12 +8457,20 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       };
       /* Answers No on the permission prompt in `frame` and waits for the prompt to go. A notice at the bottom right can
          lie over the panel's buttons, so the caller clears them first. */
-      /* Playwright can find the button and then never complete the click, as on a macOS window without the focus. */
+      /* Playwright can find the button and then never complete the click, as on a macOS window without the focus. It can
+         also press the button and then report a timeout, once the prompt it was in has gone: the prompt being gone is
+         what this waits for, so that counts as answered. */
       const refuse = async (frame) => {
         const no = frame.locator('button, [role="button"]').filter({ hasText: /^\s*3\s*No\s*$/ }).first();
+        const asking = () => frame.evaluate((re) => new RegExp(re).test(document.body.innerText), ASK_TEXT.source).catch(() => true);
         await no.click({ timeout: 5000 }).catch(async (e) => {
-          if (!await no.evaluate((b) => { b.click(); return true; }, undefined, { timeout: 5000 }).catch(() => false)) throw e;
-          note(`No on the permission prompt was clicked in the page because Playwright's click did not complete: ${String(e.message).split('\n')[0]}`);
+          const why = String(e.message).split('\n')[0];
+          if (!await asking()) { note(`the permission prompt had gone when Playwright's click on No gave up: ${why}`); return; }
+          if (!await no.evaluate((b) => { b.click(); return true; }, undefined, { timeout: 5000 }).catch(() => false)) {
+            if (!await asking()) { note(`the permission prompt had gone when Playwright's click on No gave up: ${why}`); return; }
+            throw e;
+          }
+          note(`No on the permission prompt was clicked in the page because Playwright's click did not complete: ${why}`);
         });
         return until(() => frame.evaluate((re) => !new RegExp(re).test(document.body.innerText), ASK_TEXT.source), 15000, 500);
       };
