@@ -10164,7 +10164,12 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       } finally {
         if (held) await H.endPermission(page, h, lKey).catch(() => {});
         await call('const g = globalThis.__cceHarnessLead; if (g) { for (const r of g.regs) { try { r.dispose(); } catch (_) {} } for (const e of g.emitters) e.dispose(); } delete globalThis.__cceHarnessLead; return true;').catch(() => {});
-        if (saved !== null) { try { sv.edit((d) => { for (const k of Object.keys(d)) if (k !== 'rev') delete d[k]; Object.assign(d, JSON.parse(saved)); }); } catch (_) { /* left as the step made it */ } }
+        /* With no table before the step, the one it made is emptied again, so that no conversation stays a supervisor for
+           the steps after it. */
+        try {
+          const before = saved !== null ? JSON.parse(saved) : { version: 5, stewards: {}, leads: {}, tickets: {} };
+          sv.edit((d) => { for (const k of Object.keys(d)) if (k !== 'rev') delete d[k]; Object.assign(d, before); });
+        } catch (_) { /* left as the step made it */ }
         try { fs.unlinkSync(path.join(cxDir, 'windows', `${hostPid}.json`)); } catch (_) { /* gone */ }
         if (lKey) {
           await call(`const t = vscode.window.tabGroups.all.flatMap((g) => g.tabs).find((x) => x.input && x.input.viewType === ${JSON.stringify(PANEL_VIEW)} && x.label.startsWith(arg));
