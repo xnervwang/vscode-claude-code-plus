@@ -386,14 +386,17 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
   /* A tab's label as Claude Code shortens it: the title's first characters and an ellipsis. */
   const titled = (label, title) => !!label && title.startsWith(label.replace(/…$/, '')) && label.length >= 12;
   /* Run in a panel on element `e`: whether `e`, or something inside it, is on top at every point along the middle of
-     each of its line boxes, 3 pixels apart. If not, the first point where it is not, with what is there and the
-     rectangles of that line box and of the actions button of the message `e` is in. */
+     each of its line boxes, 3 pixels apart and a pixel in from either end, where a fractional edge may hit the element
+     beside it. If not, the first point where it is not, with what is there and the rectangles of that line box and of
+     the actions button of the message `e` is in. */
   const clearAlong = (e) => {
     const box = (n) => [n.left, n.top, n.right, n.bottom].map(Math.round);
-    const rects = [...e.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+    const rects = [...e.getClientRects()].filter((r) => r.width > 2 && r.height > 0);
     for (const r of rects) {
-      const y = r.top + r.height / 2;
-      for (let x = r.left + 1; x < r.right; x += 3) {
+      const y = r.top + r.height / 2, xs = [];
+      for (let x = r.left + 1; x < r.right - 1; x += 3) xs.push(x);
+      xs.push(r.right - 1);
+      for (const x of xs) {
         const at = document.elementFromPoint(x, y);
         if (at && (at === e || e.contains(at))) continue;
         const row = e.closest('[class*="userMessage_"]'), button = row && row.parentElement && row.parentElement.querySelector(':scope > [class*="container_"] > button');
