@@ -227,8 +227,8 @@
   var CC_EMPTY = /^Agents and tasks show here while they run\.$/;
   var CC_HEAD_SEL = '[role="dialog"] [class*="subtitle_"], [role="dialog"] [class*="tasksHeader_"]';
   var CC_HEAD_IN = '[class*="subtitle_"], [class*="tasksHeader_"]';
-  /* The element this page's part of the map was last drawn as, which the headings are looked for around: in the map's
-     dialog, rather than in the whole page. React hands it to mapRef, which only keeps it. */
+  /* The element last drawn for this page's part of the map. The headings are searched for in the map's dialog around it
+     rather than in the whole page. React hands it to mapRef, which only keeps it. */
   var mapEl = null;
   var mapRef = function(el){ if (el) mapEl = el; };
   var setAttr = function(el, name, value){ if (el.getAttribute(name) !== value) el.setAttribute(name, value); };
@@ -700,7 +700,7 @@
   var WORK_RUNS_TITLE = 'Background work is running · Click to open the agent map';
   var ARMED_TITLE = 'A scheduled prompt is waiting for its time · Click to open the agent map';
   /* `count` is as for runningAgents and `words` as for __cceAgentsLabel. When the label sums some kinds of work as "N
-     more", the hover lists every kind first. `idle` is the new look's test that the button shows idle (from 2.1.336):
+     more", the hover lists every kind first. `idle` (from 2.1.336) is true when the new look shows the button as idle:
      such a button's accessible name is its hover text alone, so the hover then starts with what this page added to the
      label. */
   window.__cceAgentsTitle = function(text, dot, was, count, words, idle){

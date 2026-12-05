@@ -176,10 +176,10 @@ const STAMP_CSS = `[${ATTR}]::before{content:attr(${ATTR});display:inline-block;
  */
 const USER_TINT = (alpha) => `rgb(from var(--vscode-charts-blue, #3794ff) r g b / calc(${alpha} * var(--cce-edge, 1) * var(--cce-on, 1)))`;
 const USER_FILL = (alpha) => `box-shadow:inset 0 0 0 100vmax ${USER_TINT(alpha)} !important;`;
-/* The line Claude Code's new look draws at the top of a box it did not take from your typing, such as "Scheduled task
-   started" on a prompt a timer fired ([data-sender]), has a background of its own in the panel's colour, so that while
-   it sticks to the top of the list the text under it is covered. On the blue fill that background showed as a band, so
-   the blue goes over it too, fading out at its foot as the panel's does. */
+/* In Claude Code's new look, a box whose text the user did not type, such as a prompt a timer fired, starts with a
+   line ([data-sender]) like "Scheduled task started". That line has a background of its own in the panel's colour, so
+   that while it sticks to the top of the list it covers the text under it. On the blue fill that background showed as
+   a band, so the blue goes over it too, fading out at its foot as the panel's does. */
 const SENDER_FILL = (alpha) => `${USER_SELECTOR}>[data-sender]{background:linear-gradient(${USER_TINT(alpha)} calc(100% - 1px - var(--blur, 0px)),transparent),`
   + 'linear-gradient(var(--prompt-fill) calc(100% - 1px - var(--blur, 0px)),transparent) !important;}';
 const EDGE_CSS = `${USER_SELECTOR}{`
@@ -450,10 +450,10 @@ const FOLD_PX = '(typeof window.__cceFoldPx==="function"?window.__cceFoldPx():60
 /* Whether that height is the page's own (05-page-setup.js); in Claude Code's new look the decision whether to fold
    then goes by it too. */
 const FOLD_OWN = '(typeof window.__cceFoldOwn==="function"&&window.__cceFoldOwn()===!0)';
-/* The start of the agent button's component with its dot, label and hover text given to the page (the edit "agent
-   button label and dot"); `first` is a declaration the build makes ahead of the label, kept as it is. When `first` is
-   the new look's idle test, the page is also given its result: the button then takes its hover text alone as its
-   accessible name. */
+/* The start of the agent button's component, with its dot, label and hover text handed to the page (the edit "agent
+   button label and dot"). `first` is a declaration the build makes before the label, which the patch reproduces. When
+   `first` is the new look's idle test, the page also gets its result, because the button then takes its hover text
+   alone as its accessible name. */
 const agentsButton = (fn, count, dot, onOpen, rest, first, label, made, title, said, next) => {
   const words = (/(?:^|,)words:([\w$]+)/.exec(rest) || [])[1] || 'void 0';
   const idle = (/^([\w$]+)=/.exec(first) || [])[1] || 'void 0';
@@ -763,10 +763,10 @@ const EDITS = [
        agent runs, `count` is every agent of the map, so the page also gets the button's dot as Claude Code drew it.
        From 2.1.336 the component first declares whether the new look shows the button idle, then the label and the hover
        text; the hover text can hold a comma in a template, so it ends where the count of agents that failed earlier
-       begins. The idle test is worked out from the dot the page gave, so the button the page marks as running is not
-       labelled idle. An idle button's accessible name is then its hover text alone, so the page is given the idle
-       test too, to name in the hover what it added to the label. The older shape does not take a first declaration
-       of that kind, so that the label is never read from it. */
+       begins. The idle test is worked out from the dot the page gave, so a button the page marks as running is not
+       labelled idle. An idle button's accessible name is its hover text alone, so the page also gets the idle test
+       and uses it to say in the hover text what it added to the label. The older shape takes no such first
+       declaration, so the label is never read from one. */
     name: 'agent button label and dot',
     shapes: [
       {

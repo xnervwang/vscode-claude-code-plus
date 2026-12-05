@@ -67,7 +67,7 @@ function findAll(ids, { root = claudeDir(), planDir, extra = () => [], scratch =
   return out;
 }
 
-/* The paths of each of `want` under Claude Code's folder `root`, as findAll() lists them. */
+/* For each id in `want`, its paths under Claude Code's folder `root`, as findAll() lists them. */
 function claudePaths(want, root) {
   const out = new Map(want.map((id) => [id, []]));
   if (!want.length) return out;
@@ -111,8 +111,8 @@ function ownPaths(id, add, { planDir, extra = () => [], scratch = () => [] }) {
   for (const p of scratch(id) || []) add(id, p, 'scratch folder');
 }
 
-/* The job records of the sessions conversation `id` started with `claude --bg`, each { id, name, sessionId, bytes } with
-   `bytes` the job record's size alone. */
+/* The job records of the background sessions conversation `id` started, in the shape startedBackground() returns,
+   except that `bytes` counts the job record alone. */
 function jobsOf(id, planDir, root) {
   if (!planDir || typeof id !== 'string' || !SESSION.test(id)) return [];
   const out = [];
@@ -127,7 +127,7 @@ function jobsOf(id, planDir, root) {
   }
   return out;
 }
-/* A job of jobsOf() with the size of its session's paths in `paths` (claudePaths) added. */
+/* `job` from jobsOf(), with `bytes` raised by the size of its session's files in `paths` (from claudePaths). */
 const withPaths = (job, paths) => Object.assign({}, job, { bytes: job.bytes + (paths.get(job.sessionId) || []).reduce((n, f) => n + f.bytes, 0) });
 
 /*
@@ -142,9 +142,9 @@ function startedBackground(id, { planDir, root = claudeDir() } = {}) {
 }
 
 /*
- * For each of `ids`, { sessionId, found, started }: what findAll() and startedBackground() give for it, from one walk of
- * the project folders for all of them and the background sessions they started, where calling those for each would walk
- * them once per conversation and once more per background session.
+ * For each of `ids`, { sessionId, found, started }: what findAll() and startedBackground() give for it, from a single
+ * walk of the project folders for all of them and their background sessions. Calling the two for each id would walk
+ * the folders once per conversation and again for each background session.
  */
 function describeAll(ids, { root = claudeDir(), planDir, extra = () => [], scratch = () => [] } = {}) {
   const want = idsOf(ids);

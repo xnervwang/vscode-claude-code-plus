@@ -666,10 +666,11 @@ function create(vscode, deps) {
     return plan;
   };
   /*
-   * The stopped conversations with open plan rows (conversations.stoppedWithOpenRows), kept while `claude agents` gives
-   * the same list, which it reads at most every half minute, and while the same plan files are in the plan directory
-   * (planNames.version). A stopped conversation whose plan gets its first open row, or loses its last, is listed or
-   * left out once that list is read again; the rows of the ones listed are read every pass (gather).
+   * The stopped conversations with open plan rows (conversations.stoppedWithOpenRows). The list is kept while `claude
+   * agents`, read at most every half minute, gives the same list and the plan directory holds the same plan files
+   * (planNames.version). A stopped conversation whose plan gets its first open row, or loses its last, joins or leaves
+   * the list only when `claude agents` is read again. The rows of the listed conversations are read on every pass
+   * (gather).
    */
   let stoppedKept = null;
   const stoppedOf = (records, roots, running) => {
@@ -784,8 +785,8 @@ function create(vscode, deps) {
   };
   /*
    * The other windows' entries, with the conversations they show. During a pass, which asks for them many times (the
-   * leads of every managed conversation among them, under the table's lock), they are read once and kept for at most
-   * OTHERS_MS, and read again once the windows folder changes or this window has written its own entry.
+   * leads of every managed conversation among them, under the table's lock), the entries are read once and reused for
+   * up to OTHERS_MS, or until the windows folder changes or this window writes its own entry.
    */
   const OTHERS_MS = 1000;
   let passing = 0, othersKept = null;
@@ -798,8 +799,8 @@ function create(vscode, deps) {
     return got;
   };
   const forgetOthers = () => { othersKept = null; };
-  /* The windows on this machine, this one included, from their entries. A window that shares its own entry also removes
-     those that windows killed long ago left behind (otherWindows). */
+  /* Lists the windows on this machine, this one included, from their entries. A window that shares its own entry also
+     removes the entries left behind by windows killed long ago (otherWindows). */
   const windows = () => [{ pid: process.pid, name: deps.windowName(), folders: deps.windowFolders(), sessions: deps.shownList() }]
     .concat(otherWindows().list.map((w) => ({ pid: w.pid, name: w.name, folders: w.folders, sessions: w.sessions })));
   const writes = () => writesTable({ canWrite: deps.canWrite(), replaced: deps.replaced(), build: (deps.build() || {}).code || '' },
@@ -1005,13 +1006,14 @@ function create(vscode, deps) {
   const CLOSE_CHECKED = new Set(['idle', 'unread', 'background']);
   /*
    * The Claude Code conversations among `ids` that ran a whole turn between two passes, as a short reply to a
-   * supervisor's message can: no pass saw them working, so stewards.changes() never sees that turn end. One counts once
-   * its transcript shows a turn begun after the last one accounted for and it has been stopped for activity.STABLE_MS.
-   * The first look at a conversation accounts for the turn it holds, unless the window lists it for the first time after
-   * its own first look (`fresh`, firstSeen() below): a conversation just opened can run a whole turn before `claude
-   * agents --json` lists it, so the turns it began since that first look still count. When a pass does see the turn
-   * working, stewards.changes() reports its end and this leaves it alone: its transcript is not read while it works,
-   * and is read once in the pass after, which accounts for that turn. Only the conversations of the supervisors this
+   * supervisor's message can: no pass saw them working, so stewards.changes() never sees that turn end. A conversation
+   * counts once its transcript shows a turn that began after the last one accounted for, and the conversation has been
+   * stopped for activity.STABLE_MS. The first look at a conversation accounts for the turn it holds, unless the
+   * conversation first appeared after this window's first look (`fresh`, firstSeen() below): a conversation just opened
+   * can run a whole turn before `claude agents --json` lists it, so the turns it began since that first look still
+   * count. When a pass does see the turn working, stewards.changes() reports its end and quickTurns() skips it: the
+   * transcript is not read while the conversation works, and is read once in the pass after, which accounts for that
+   * turn. Only the conversations of the supervisors this
    * window sends notices for are looked at.
    */
   const begun = new Map();
@@ -1112,10 +1114,10 @@ function create(vscode, deps) {
    * A Claude Code conversation is listed once `claude agents --json` reports it, which is read at most every half minute,
    * so one just opened can be waiting for the user, or done with a whole turn, when a pass first sees it;
    * stewards.changes() reports nothing for a conversation seen for the first time. firstSeen() gives the Claude Code
-   * conversations in `after` that this window sees for the first time after its own first look (`fresh`, which
-   * quickTurns() takes), and those of them waiting for the user whose transcript was written since that first look
-   * (`waits`): a wait older than the window is not news. Each conversation seen is kept for SEEN_MS after it was last
-   * seen, so that one left out of a pass or two, as when a read of the list fails, is not new when it is back. A file's
+   * conversations in `after` that first appear after this window's first look (`fresh`, which quickTurns() takes), and,
+   * among those, the ones waiting for the user whose transcript was written after that first look (`waits`): a wait
+   * older than the window is not news. Each conversation seen is kept for SEEN_MS after it was last seen, so one that
+   * drops out of a pass or two, for example when a read of the list fails, is not new when it comes back. A file's
    * times come from a coarser clock than Date.now(), so one written just after the first look can be stamped a little
    * before it; FILE_CLOCK_MS allows for that.
    */
@@ -1564,10 +1566,10 @@ function create(vscode, deps) {
   const DEAD_AFTER_MS = Number(process.env.CLAUDE_CODE_PLUS_LEAD_DEAD_MS) > 0 ? Number(process.env.CLAUDE_CODE_PLUS_LEAD_DEAD_MS) : 10 * 60 * 1000;
   const shownNow = () => new Set(deps.shownList().concat([...otherWindows().sessions]));
   /*
-   * Whether a VS Code window shows supervisor `id`, another agent's conversation: Agent Plus says so in the `open` of its
-   * stewardsOf() (docs/protocol.md), asked about a conversation the supervisor manages. Without that, or without such a
-   * conversation, it counts as shown, so that nothing is reassigned on a guess. `table` is the supervisors table, when the
-   * caller has read it already.
+   * Whether a VS Code window shows supervisor `id` when that supervisor is another agent's conversation. Agent Plus
+   * reports it in the `open` field of its stewardsOf() (docs/protocol.md) when asked about a conversation the
+   * supervisor manages. Without that answer, or without such a conversation, the supervisor counts as shown, so that
+   * nothing is reassigned on a guess. `table` is the supervisors table, when the caller has read it already.
    */
   const otherOpen = (id, table = stewards.read(deps.dir)) => {
     const c = core(), t = table[id], k = t && t.manages[0], me = keys.parse(id), p = k ? keys.parse(k) : null;
@@ -1756,9 +1758,9 @@ function create(vscode, deps) {
    */
   const MISSING_AFTER_MS = 3600e3, MISSING_EVERY_MS = 5 * 60e3;
   let missingAt = 0;
-  /* The cached search (src/claude-files.js) finds most transcripts with one stat; every project folder is looked in
-     only when it finds none. `listing()` gives the projects folder's entries, read once per pass, or null when it cannot
-     be read. */
+  /* The cached search (src/claude-files.js) finds most transcripts with one stat; only when it finds none does this
+     look in every project folder. `listing()` gives the projects folder's entries, read once per pass, or null when it
+     cannot be read. */
   const onDisk = (id, root, listing) => {
     if (transcriptOf(id, root)) return true;
     const dirs = listing();
@@ -1792,9 +1794,9 @@ function create(vscode, deps) {
     try { await passOnce(); } finally { if (--passing === 0) forgetOthers(); }
   };
   /*
-   * Agent Plus says its list changed (link above) many times while another agent's conversation works. Each burst of
-   * such changes gets one pass, CHANGED_MS after its last change but at most CHANGED_MAX_MS after its first, and never
-   * sooner than CHANGED_GAP_MS after the pass before; the pass every REFRESH_MS runs as well.
+   * Agent Plus reports a change to its list (link above) many times while another agent's conversation runs a turn.
+   * Each burst of such changes gets one pass, CHANGED_MS after its last change but at most CHANGED_MAX_MS after its
+   * first, and never sooner than CHANGED_GAP_MS after the previous pass. The regular pass every REFRESH_MS still runs.
    */
   const CHANGED_MS = 1000, CHANGED_MAX_MS = 3000, CHANGED_GAP_MS = 2000;
   let changedTimer = 0, burstAt = 0;

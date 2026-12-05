@@ -46,7 +46,7 @@
      no-break space, so a part such as "ctx 21%" stays on one line. A hyphen is a place to wrap as well, so each one is
      followed by a word joiner, which shows nothing and keeps "opus-5-5" whole. */
   var NBSP = String.fromCharCode(160), DOT = String.fromCharCode(183), JOIN = String.fromCharCode(8288);
-  /* Kept by its input: every mark on the page is passed through this on every sweep, and most never change. */
+  /* Cached per input: every mark on the page is passed through this on every sweep, and most never change. */
   var BREAKABLE = new Map();
   var breakable = function(v){
     var got = BREAKABLE.get(v);

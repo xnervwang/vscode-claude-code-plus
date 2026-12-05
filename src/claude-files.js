@@ -68,9 +68,8 @@ const found = new Map();
 const missed = new Map();
 
 /* projectFolders() for one projects folder, kept until that folder's modification time changes, which it does when a
-   project folder is added or removed. A file system stamps that time from a clock that moves in steps, so a folder
-   added in the same step as the listing leaves the time as it was; a listing made within RACY_MS of the last change is
-   therefore not kept. */
+   project folder is added or removed. File system timestamps are coarse, so a folder added in the same tick as the
+   listing leaves the time as it was; a listing made within RACY_MS of the last change is therefore not kept. */
 const RACY_MS = 3000;
 let foldersKey = '', foldersList = null;
 function knownFolders(projects) {
@@ -93,8 +92,8 @@ function folderName(cwd) {
 /**
  * The transcript of one conversation, or '' when there is none. A conversation continued from another working directory
  * has a transcript in each of their folders; only the newest is still written. `cwd`, the working directory of a process
- * that runs the conversation now, names the folder that process writes to, which is looked in first; it may be given as
- * a function, called only when the transcript's place is not known yet.
+ * that runs the conversation now, names the folder that process writes to, and that folder is searched first. It may
+ * be given as a function, called only when the transcript's place is not known yet.
  */
 function transcriptOf(session, projects = projectsDir(), now = Date.now(), cwd = '') {
   if (!SESSION.test(String(session || ''))) return '';
@@ -117,7 +116,7 @@ function transcriptOf(session, projects = projectsDir(), now = Date.now(), cwd =
   return settled(key, best, miss, now);
 }
 
-/* Keeps what a search for `key` found, or when to search again after it found nothing. */
+/* Records the result of a search for `key`: the path it found, or, when it found nothing, when to search again. */
 function settled(key, best, miss, now) {
   if (best) { missed.delete(key); found.set(key, best); return best; }
   if (missed.size > 500) missed.clear();
@@ -127,7 +126,7 @@ function settled(key, best, miss, now) {
 
 /**
  * transcriptOf() for several conversations at once, as a Map of session id to path or ''. With more than a couple to
- * search for, each project folder is listed once instead of a file being looked up in every folder for each of them.
+ * search for, listing each project folder once is cheaper than looking for each transcript in every folder.
  */
 function transcriptsOf(sessions, projects = projectsDir(), now = Date.now()) {
   const out = new Map(), todo = [];
@@ -170,8 +169,8 @@ function transcriptsOf(sessions, projects = projectsDir(), now = Date.now()) {
 }
 
 /*
- * The project folders under `projects` whose names `test` accepts, kept under `key` until the projects folder's
- * modification time changes, as knownFolders() keeps the list they are picked from; null when it cannot be read.
+ * The project folders under `projects` whose names `test` accepts, or null when `projects` cannot be read. Kept under
+ * `key` until the projects folder's modification time changes, as knownFolders() keeps its list.
  */
 const picked = new Map();
 function foldersMatching(projects, key, test) {
@@ -276,9 +275,9 @@ const BACK_CHUNK = 64 * 1024;
  * it before decoding it, since most lines of a transcript are tool results it has no use for.
  *
  * The lines visited are those src/sent-check.js tail(file, bytes) returns: every non-empty line that starts after the
- * last `bytes` bytes begin, the one being written included, so a caller that looked through such a tail from its end
- * finds the same line. With `whole`, a line that starts right at that first byte counts too, as for a tail decoded as it
- * is. Once that tail has been visited in full, more(bytes, size) may give a larger one to go on into, or anything else
+ * last `bytes` bytes begin, the one being written included; searching that tail from its end finds the same line as
+ * this walk. With `whole`, a line that starts right at that first byte counts too, as for a tail decoded as it is. Once
+ * that tail has been visited in full, more(bytes, size) returns a larger byte count to keep walking, or any other value
  * to stop; `size` is the file's size the walk goes by.
  * A line that starts before `floor` is not visited.
  *
@@ -292,7 +291,7 @@ function backLines(file, visit, { bytes = Infinity, more = () => 0, whole = fals
     const size = fs.fstatSync(fd).size;
     let window = bytes, end = -1;
     const inside = (start) => window >= size || (whole ? start >= size - window : start > size - window);
-    /* Widens the window until a line that starts at `start` is inside it; false when it is not to be. */
+    /* Widens the window until a line that starts at `start` is inside it; false when more() gives no larger window. */
     const reach = (start) => {
       while (!inside(start)) {
         const next = more(window, size);

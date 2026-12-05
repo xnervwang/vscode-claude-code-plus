@@ -76,8 +76,8 @@
   var panelOpen = function(){ return !!(PANEL && PANEL.style.display === 'block'); };
   // The list grows from the top of the window, so on a long conversation it would reach down over the composer row
   // and swallow clicks meant for the send - or stop - button. Its height is capped just above that row instead.
-  /* Measured when the list opens, and again only when the input's form or what holds it changes size, or the window
-     does: the sweep used to measure on every pass with the list open, laying the page out in the middle of its writes. */
+  /* Measured when the list opens, and again only when the input's form, what holds it, or the window changes size:
+     measuring lays the page out, and a sweep that measured on every pass would do so in the middle of its writes. */
   var fitStale = true, fitWatch = null, fitWatched = null, fitWired = false;
   var fitLater = function(){ if (panelOpen()) fitPanel(); else fitStale = true; };
   var watchFit = function(send){
@@ -101,8 +101,8 @@
     watchFit(send);
     if (!fitWired) { fitWired = true; window.addEventListener('resize', fitLater); }
   };
-  /* Whether the list's height has to be worked out again: marked so, with no size watch (it always does then, as before),
-     or with the input's form drawn anew. */
+  /* Whether the list's height has to be worked out again: when it is marked stale, when there is no size watch, or when
+     the input's form has been drawn anew. */
   var fitDue = function(){
     if (fitStale || !fitWatch) return true;
     var send = sendButton();

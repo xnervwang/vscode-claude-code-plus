@@ -232,8 +232,8 @@ function stage(from, to, fit = () => {}) {
 
 /* The folder in the plugin's data directory where hooks/hook_runner.py has Python keep the hooks' bytecode. */
 const BYTECODE_DIR = 'pycache';
-/* The bytecode there is of the copy just replaced. It goes with it, so none is kept of a script the new copy dropped.
-   Returns whether nothing is left of it. */
+/* The bytecode there is of the copy just replaced and is removed with it, so no bytecode stays for a script the new
+   copy dropped. Returns true when none is left. */
 function dropBytecode(data = dataPath()) {
   try { fs.rmSync(path.join(data, BYTECODE_DIR), { recursive: true, force: true }); return true; } catch (_) { return false; }
 }

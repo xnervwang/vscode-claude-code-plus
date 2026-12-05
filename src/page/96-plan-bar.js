@@ -18,7 +18,7 @@
   var PLANBAR = null, planBarSession = '', planBarSummary = null, planBarHas = '', planBarAsks = 0, planBarAskedAt = 0, planBarWired = false;
   var planBarWasOff = false;
   /* The summary the bar was last handed. The bar draws from nothing else, so handing it the same object again on every
-     sweep and tick could only draw the same thing; a new bar has been handed nothing. */
+     sweep and tick could only draw the same thing. */
   var planBarFed = undefined;
   var feedPlanBar = function(s){
     if (s === planBarFed) return;

@@ -4,9 +4,9 @@
 
 'use strict';
 /*
- * Memoize `read()` for the current turn of the event loop. A timer or event handler asks for the same value several
- * times while it runs, and it is computed once per turn. forget() drops the value at once, for code that has just
- * changed something it is computed from and asks again in the same turn.
+ * Memoize `read()` for the current turn of the event loop: a timer or event handler that asks for the value several
+ * times while it runs gets one computation. forget() drops the value, for code that has just changed one of its inputs
+ * and asks again in the same turn.
  */
 function perTick(read) {
   let value, have = false, turn = 0;

@@ -45,8 +45,8 @@ function method({ env = {}, settings = {}, config = {} } = {}) {
 
 /*
  * What method() reads from a JSON file, read again only when the file's size or modification time changes, and always
- * while the file changed within RACY_MS: its time is stamped from a clock that moves in steps, so a change made in
- * the same step as the read would go unseen. With `keys`, only those top-level keys are wanted: ~/.claude.json is large
+ * while the file changed within RACY_MS: its timestamps are coarse, so a change made in the same tick as the read
+ * would go unseen. With `keys`, only those top-level keys are wanted: ~/.claude.json is large
  * and rewritten often, so it is parsed only when one of them is written in it, which as JSON means the key in quotes.
  */
 const RACY_MS = 3000;

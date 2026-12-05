@@ -89,7 +89,7 @@ function listAgents(bin, run = cp.execFile, share = null) {
   });
 }
 
-/* One run of `claude agents --json`, as listAgents describes it, writing the shared list unless share.write is false. */
+/* One run of `claude agents --json` for listAgents(). */
 function runAgents(bin, run, share) {
   const started = Date.now();
   return new Promise((resolve) => {
@@ -114,8 +114,8 @@ function runAgents(bin, run, share) {
   });
 }
 
-/* `fn`, with a call made while an earlier one has not settled given that one's promise: a fresh list asked for twice at
-   once is read once. */
+/* Wraps `fn` so that a call made while an earlier one is still pending gets the earlier call's promise: a fresh list
+   asked for twice at once is read once. */
 function joined(fn) {
   let running = null;
   return (...a) => {
@@ -193,7 +193,7 @@ const CUSTOM = '"type":"custom-title"', AI = '"type":"ai-title"';
 
 /*
  * The titles and the time of the last reply shown in the last TAIL_BYTES of `file`, read from its end and only as far as
- * it takes: { titles: { custom, ai }, at }. A line is decoded only when it has a word that what is asked for looks at.
+ * it takes: { titles: { custom, ai }, at }. A line is decoded only when it holds a word that an asked-for fact needs.
  */
 function tailFacts(file, { titles: wantTitles = true, reply: wantReply = true } = {}) {
   const titles = { custom: '', ai: '' };

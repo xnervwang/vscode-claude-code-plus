@@ -21,7 +21,7 @@ const squash = (s) => String(s || '').replace(/[\s\u200b]+/g, '');
 const textOf = (c) => (typeof c === 'string' ? c
   : Array.isArray(c) ? c.filter((p) => p && p.type === 'text').map((p) => String(p.text || '')).join('\n') : '');
 
-/* What one transcript line says for seen(): 'sent', 'queued' or ''. `want` is the text squashed. */
+/* Classifies one transcript line for seen(): 'sent', 'queued' or ''. `want` is the text squashed. */
 function entry(line, want, since) {
   let d;
   try { d = JSON.parse(line); } catch (_) { return ''; }
@@ -89,8 +89,8 @@ function tail(file, bytes = TAIL_BYTES) {
 }
 
 /*
- * The lines tail(file, bytes) gives, last first, handed one at a time to `visit` until it returns something other than
- * undefined, which is returned; undefined when no line gives anything. The file is read backwards in CHUNK_BYTES, so
+ * Hands the lines tail(file, bytes) gives to `visit` one at a time, last first, and returns the first value other than
+ * undefined that `visit` returns; undefined when there is none. The file is read backwards in CHUNK_BYTES, so
  * a line found near the end costs only the chunks that hold it.
  */
 const CHUNK_BYTES = 64 * 1024;

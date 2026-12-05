@@ -174,8 +174,8 @@ const stampIn = (buf) => {
   }
   return undefined;
 };
-/* The time of the first line that has one among the lines of `file` that start after offset `from` and before `size`,
-   read forwards; null when none has. Only asked where the part read back is widened, a few times at most. */
+/* The first time found reading forwards through the lines of `file` that start after offset `from` and before `size`;
+   null when none of them has one. Only asked where the part read back is widened, a few times at most. */
 function firstStamp(file, from, size) {
   let fd;
   try { fd = fs.openSync(file, 'r'); } catch (_) { return null; }
@@ -989,7 +989,7 @@ function turnsSince(file, since, planDir, now = Date.now()) {
  * The newest row of transcript `file` that is the tool call `callId`, then each row before it, newest first: rows(r,
  * line) gets each, parsed, or null for a line that does not parse, and stops the walk by returning true. Lines without
  * one of `words` are not parsed and come as SKIPPED. Returns the call's row, or null when it is not among the lines
- * visited; onCall(row) is told of it as soon as it is found. The read is backLines() with `opts`.
+ * visited; onCall(row) is called as soon as it is found. `opts` go to backLines().
  */
 const SKIPPED = Object.freeze({ type: '' });
 const parseLine = (l) => { try { return JSON.parse(l); } catch (_) { return null; } };
@@ -1010,8 +1010,8 @@ function beforeCall(file, callId, words, rows, opts, onCall = () => {}) {
   return call;
 }
 /* The words a line needs for typedBefore() to parse it: a user row, an attachment or the compaction's boundary; and for
-   saidBefore(), a user row or a queued message. Any other row is neither a message nor a queued one: both pass over it,
-   and typedBefore() stops at it after a row Claude Code wrote. */
+   saidBefore(), a user row or a queued message. Both pass over any other row, and typedBefore() stops at one after a
+   row Claude Code wrote. */
 const TYPED_WORDS = ['"user"', '"attachment"', 'compact_boundary'];
 const SAID_WORDS = ['"user"', 'queued_command'];
 
@@ -1088,7 +1088,7 @@ function saidBefore(file, callId, at, planDir, now = Date.now()) {
   const opts = { bytes: TAIL_BYTES, more: sinceMore(file, now - SAID_MS - 60000) };
   const call = file ? beforeCall(file, callId, SAID_WORDS, rows, opts, (r) => { callAt = Date.parse(r.timestamp) || now; }) : null;
   if (!call) return { at: 0, text: '', why: 'Its call was not found in the supervisor conversation\'s transcript.' };
-  return out || { at: 0, text: '', why: want ? 'No message the user typed there has the time it names, in the part of the transcript read.'
+  return out || { at: 0, text: '', why: want ? 'The part of the transcript read has no message the user typed there at the time the call gives.'
     : `No message the user typed there was found before the call${other ? `; the latest one before it does not count: ${other}` : ''}.` };
 }
 

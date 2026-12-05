@@ -74,8 +74,8 @@ const openSeen = new Map();
 
 /**
  * Stopped conversations in `folders` with a plan written in the last CLOSED_DAYS that has open rows, as merge() records.
- * Their transcripts are looked for together, `findAll(ids)` giving a Map of id to path; a `find(id)` given alone is asked
- * for each.
+ * Their transcripts are looked up together with `findAll(ids)`, which gives a Map of id to path; when only `find(id)`
+ * is given, it is called for each.
  */
 function stoppedWithOpenRows(folders, running, { dir = planDir(), now = Date.now(), readPlan, find = null, findAll = null } = {}) {
   const out = new Map();

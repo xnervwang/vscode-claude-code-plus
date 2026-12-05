@@ -10,13 +10,13 @@
  * it: the window goes on running the earlier build until someone reloads it. vscode.extensions.onDidChange does not fire
  * in that window either, whether the update comes from the Extensions view (or Install from VSIX) or from the command
  * line's --install-extension, and getExtension goes on describing the build that runs. What does change is the editor's
- * list of installed extensions, extensions.json: its entry for this extension names the version installed now.
+ * list of installed extensions, extensions.json, where this extension's entry names the version now installed.
  *
  * So that one file is watched, and read again whenever it changes. The editor writes it by replacing it, and a watch on
  * a file stays with the file it was set on, so each replacement sets the watch again on the new one. Nothing is polled.
  *
- * The list is the one of the profile the window runs: a profile other than the default one keeps its extensions.json
- * and the global storage of its extensions in its own folder; the default profile's list is beside the installs.
+ * The window reads the list of the profile it runs in. A profile other than the default one keeps its extensions.json
+ * and its extensions' global storage in its own folder; the default profile's list is beside the installed ones.
  */
 const fs = require('fs');
 const path = require('path');
@@ -25,7 +25,7 @@ const path = require('path');
 const SETTLE_MS = 300;
 const VERSION = /^\d+(\.\d+)*$/;
 
-/** Whether version a is behind version b, comparing dot-separated numbers; false when either is not of that form. */
+/** True when version a is older than b, compared as dot-separated numbers; false when either is not in that form. */
 function older(a, b) {
   if (!VERSION.test(String(a)) || !VERSION.test(String(b))) return false;
   const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);
@@ -36,7 +36,7 @@ function older(a, b) {
   return false;
 }
 
-/** The highest version of `id` that `list`, the parsed extensions.json, says is installed, or '' for none. */
+/** `list` is the parsed extensions.json. Returns the highest version of `id` it lists as installed, or '' for none. */
 function installedVersion(list, id) {
   if (!Array.isArray(list)) return '';
   const want = String(id).toLowerCase();
@@ -50,8 +50,8 @@ function installedVersion(list, id) {
 
 /**
  * The version to tell the window about: the installed one when it is later than `running` and has not been told yet,
- * otherwise ''. An uninstall leaves no entry, and a downgrade or the same version installed again an entry that is not
- * later, so none of them is told.
+ * otherwise ''. An uninstall leaves no entry, and a downgrade or the same version installed again leaves an entry that
+ * is not later, so the window hears about none of them.
  */
 function toTell(list, id, running, told) {
   const v = installedVersion(list, id);
@@ -68,7 +68,7 @@ function listFile(extensionPath, globalStorage) {
   return path.join(path.dirname(extensionPath), 'extensions.json');
 }
 
-/* Times a watch is set again when the file that replaced the watched one is not there yet, each a settle apart. */
+/* How many times the watch is set again, SETTLE_MS apart, while the file that replaced the watched one is missing. */
 const REARM_TRIES = 5;
 
 /*
@@ -93,7 +93,7 @@ function create({ file, id, running, offer, log = () => {}, watch = fs.watch, re
     return v;
   };
   const stop = () => { if (watcher) { try { watcher.close(); } catch (_) { /* gone */ } watcher = null; } };
-  /* A burst that replaced the file leaves the watch on the file that was replaced, so it is set again before reading. */
+  /* After a burst of changes that replaced the file, the watch is still on the old file, so it is set again first. */
   const settle = () => {
     timer = null;
     if (replaced) { replaced = false; tries = 0; arm(true); }
@@ -113,7 +113,7 @@ function create({ file, id, running, offer, log = () => {}, watch = fs.watch, re
     } catch (e) {
       watcher = null;
       if (again && e && e.code === 'ENOENT' && tries < REARM_TRIES) { tries++; timer = later(() => { timer = null; if (arm(true)) check(); }, settleMs); return false; }
-      log(`watching ${file}: ${(e && (e.code || e.message)) || e}; a later version installed while this window runs is not told`);
+      log(`watching ${file}: ${(e && (e.code || e.message)) || e}; this window will not hear of a later version installed while it runs`);
       return false;
     }
   };

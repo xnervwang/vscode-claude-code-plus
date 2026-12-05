@@ -290,8 +290,8 @@ function updateOnce(dir, change, { now = Date.now(), opened = {} } = {}) {
 }
 
 /*
- * What update() makes of the parsed file `d`, without touching the file: the state it returns, with `text`, the file
- * to write, when something changed, and '' otherwise. `d` itself is left as it is.
+ * Works out what update() would do with the parsed file `d`, without touching the file. Returns the new state, with
+ * `text` set to the file to write when something changed and to '' otherwise. `d` itself is not modified.
  */
 function updated(d, change, { now, opened }) {
   const later = d && typeof d.version === 'number' && d.version > VERSION;
@@ -444,8 +444,8 @@ function former(dir = planDir()) {
 }
 
 /** Writes the settled table back when it differs from what the file holds, and gives each managed conversation that
-    has none a lead. Returns true when it wrote the file. Only a window allowed to save the table calls it. It works this
-    out from the file as read first, and takes the lock only when there is something to write. */
+    has none a lead. Returns true when it wrote the file; only a window allowed to save the table calls it. It checks
+    the cached copy of the file first and takes the lock only when there is something to write. */
 function migrate(dir = planDir(), { now = Date.now() } = {}) {
   const d = snapshot(dir).d;
   if (!d || !updated(d, () => {}, { now, opened: {} }).wrote) return false;
@@ -558,8 +558,8 @@ function setIn(all, id, list, names, { now, every, ticked, paths, title, later, 
   return all;
 }
 
-/** Refreshes the saved titles, the supervisors' own among them. The table as read is checked first, and the file is
-    locked only when a title differs. */
+/** Refreshes the saved titles, including the supervisors' own. It compares them with the cached table first and locks
+    the file only when one differs. */
 function rename(names, { dir = planDir() } = {}) {
   const retitle = (all, apply) => {
     let changed = false;

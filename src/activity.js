@@ -188,7 +188,7 @@ const ANSWERS_MARK = Buffer.from('"answers"');
 const USER_MARK = Buffer.from('"type":"user"');
 const RESULT_MARK = Buffer.from('"toolUseResult":');
 
-/* The start of each line of `buf` from `from` on that contains `needle`, once per line. */
+/* Offsets of the lines of `buf` that contain `needle`, searching from `from`; each line is listed once. */
 function linesWith(buf, needle, from) {
   const out = [];
   for (let at = buf.indexOf(needle, from); at >= 0;) {

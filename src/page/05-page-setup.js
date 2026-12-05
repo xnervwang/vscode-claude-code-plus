@@ -33,7 +33,7 @@
   var USAGE = 'button[class*="usageButtonV2"]';
   /* The send button and the usage meter, each found once and kept while it is still in the document and still matches:
      several steps of every sweep and tick look for them, and selectors like these walk the whole page each time. When
-     React draws either one anew, the old element leaves the document and the next call finds the new one. */
+     React redraws either one, the old element leaves the document and the next call finds the new one. */
   var sendEl = null, usageEl = null;
   var sendButton = function(){
     if (!(sendEl && sendEl.isConnected && sendEl.matches(SEND))) sendEl = document.querySelector(SEND);
@@ -257,11 +257,12 @@
   };
   /* The first revision heard loads the stylesheet again as well: the one loaded at the start may be older than it, and
      a panel is told only of changes that are for it, so nothing else would bring the newer one.
-     After that, a revision that comes with `s`, the signature of what this panel reads from the stylesheet (the settings
-     and its own conversation's work, src/rev-watch.js), equal to that of the stylesheet loaded is not loaded: the
-     stylesheet holds every conversation's work, and the revision moved for another's. One that comes with `c`, sent
-     because this conversation's work changed, is loaded all the same: a load that began just before such a change can
-     hold the newer stylesheet under the older signature. A message from an earlier build has neither. */
+     After that, a revision is skipped when it comes with `s`, the signature of what this panel reads from the
+     stylesheet (the settings and its own conversation's work, src/rev-watch.js), and `s` equals the signature of the
+     stylesheet already loaded: the stylesheet holds every conversation's work, and the revision moved for another's.
+     One that comes with `c`, sent because this conversation's work changed, is loaded anyway: a load that began just
+     before such a change can hold the newer stylesheet under the older signature. A message from an earlier build has
+     neither. */
   var loadedSig = '';
   var heardRevs = function(w, h, s, c){
     revsHeard++;

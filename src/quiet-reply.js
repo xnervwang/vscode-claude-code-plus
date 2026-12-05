@@ -28,8 +28,8 @@ const startsTurnFor = (rec) => !!((rec.origin && typeof rec.origin.kind === 'str
 const REPLY_WORDS = ['"type":"assistant"', '"type":"user"'];
 
 /*
- * lastShownReplyAt() a line at a time, from the newest: take(line) is given each line and returns true once the answer
- * is known, which result() then gives.
+ * lastShownReplyAt() a line at a time, from the newest: take(line) gets each line and returns true once the answer is
+ * known; result() gives the answer.
  */
 function shownReplyScan() {
   let latest = 0, open = true, texts = 0, loud = false, done = false;

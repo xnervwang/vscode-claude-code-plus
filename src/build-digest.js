@@ -58,7 +58,8 @@ function digest(root) {
   return h.digest('hex');
 }
 
-/** The same digest, read without blocking the thread: for a window's start, where a whole read would hold the host up. */
+/** The same digest, read without blocking the thread. A window's start uses it, since a synchronous read would hold
+    the host up. */
 async function digestAsync(root) {
   const list = (await filesAsync(root)).sort();
   if (!list.length) return '';

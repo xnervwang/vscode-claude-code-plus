@@ -75,8 +75,9 @@ function prune(file, live) {
 }
 
 /*
- * read() of the file `file()` names, read again only when its size or modification time changes, and always while it
- * changed within RACY_MS, since a change in the same step of the file system's clock leaves the time as it was.
+ * A read() for the file that `file()` names. It reads the file again only when its size or modification time changes,
+ * and always while it changed within RACY_MS, since two writes within one tick of the file system's clock leave the
+ * same modification time.
  */
 const RACY_MS = 3000;
 function reader(file) {

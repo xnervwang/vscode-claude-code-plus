@@ -38,14 +38,15 @@ TITLE_SHOWN = 60
 
 
 def load_plan_path():
-    """Bind what this hook uses from plan_path, once a write may be to a plan."""
+    """Import the names this hook uses from plan_path; called only once a write may be to a plan."""
     global MAX_DETAIL_CHARS, MAX_DETAIL_LINES, PLAN_NAME, data_dir, questions_in, settings, over
     from plan_path import MAX_DETAIL_CHARS, MAX_DETAIL_LINES, PLAN_NAME, data_dir, questions_in, settings
     from plan_path import detail_over as over
 
 
 def read_event():
-    """The hook's event from standard input as UTF-8, as plan_path.read_payload reads it, which cannot be imported yet."""
+    """Reads the hook's event from standard input as UTF-8, as plan_path.read_payload does; plan_path is not imported
+    yet at this point."""
     return json.loads(sys.stdin.buffer.read().decode("utf-8"))
 
 

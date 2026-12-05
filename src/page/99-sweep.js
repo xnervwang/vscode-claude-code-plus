@@ -22,8 +22,8 @@
   /* The uuid of the message each new-look copy (PINNED) stands for, kept once found so that later sweeps skip the walk
      up React's tree (ctxOf). */
   var COPY_OF = new WeakMap();
-  /* The text of the newest block of yours, which is read in full on every sweep only while something inside it changes:
-     onMutations marks it to be read again when a change lands in it. */
+  /* The text of your newest block. onMutations marks it to be read again when a change lands in it, so a sweep reads
+     the text in full only while it is changing. */
   var LIVE_TEXT = { el: null, line: '', sup: false, stale: true };
 
   // A line that begins with what used to follow the time: the tag's or the figures' own leading space goes with it.
@@ -57,8 +57,8 @@
    * conversation, the panel draws tool rows again after their replies have settled. So a change of structure inside a
    * reply unsettles it.
    */
-  /* A reply is unsettled once a batch: a second change in it changes nothing, so only a change in a reply not met yet
-     in this batch is asked whether it is one of ours. */
+  /* A reply is unsettled at most once per batch, since unsettling it again does nothing; so only a change in a reply
+     not yet seen in this batch is checked for whether it is one of ours. */
   var unsettleRedrawn = function(records){
     var met = null;
     for (var i = 0; i < records.length; i++) {
@@ -99,8 +99,8 @@
 
   /*
    * The elements a sweep goes through, from one walk of the page: your messages, their pinned copies, the replies, the
-   * panel's lines in user messages and the compaction blocks. Each selector used to be a walk of its own, and none of
-   * them has a fast path. The tests below are the selectors' own, an element may pass more than one, and each list keeps
+   * panel's lines in user messages and the compaction blocks. One walk serves all of them, since none of the selectors
+   * has a fast path. The tests below are the selectors' own, an element may pass more than one, and each list keeps
    * document order, which turnStartFor's binary search depends on.
    */
   var PAGE_PARTS = [USER, PINNED, ASSIST, META, COMPACT].join(',');
@@ -177,7 +177,7 @@
           // its mark from the block below. `null` until built, since an empty mark is valid and must not be rebuilt
           // every sweep. The message is kept for grouping the blocks; syncMap adds the time shown in the contents list.
           /* A box Claude Code drew for a message nobody typed, such as a prompt a timer fired, marks its message
-             data-not-typed. It starts a turn like your own, but it is not one of yours to list. */
+             data-not-typed. It starts a turn as a typed message does, but it is not listed as one of yours. */
           var untyped = !!(b.closest && b.closest('[data-not-typed]'));
           row = { node: b, top: b, ts: m.timestamp, text: line, sup: sup, mark: null, message: m, when: null, untyped: untyped };
           if (!live) PROMPT_OF.set(b, row);
@@ -500,7 +500,7 @@
     if (!send) return;
     var mode = send.previousElementSibling;
     if (!mode || !mode.parentElement) return;
-    // Each fragment holds its control, and a control taken out of the page is no longer in it.
+    // Each fragment keeps a reference to its control, which may have been taken out of the page since.
     var ORDER = [INFO, FOCUSBTN, MUTE, VIEWBTN], want = [];
     for (var i = 0; i < ORDER.length; i++) {
       var el = ORDER[i];
@@ -709,9 +709,9 @@
      *
      * The signals are followed on the timer itself, seen or not: the conversation, the chime, the meter's window, the
      * efforts and the model kept for the conversation, which a panel out of sight needs as well when a message is
-     * delivered to it. What draws - the meter's arc and outline, the footer controls, the tool clock, the plan bar and
-     * the boxes of messages from other conversations - waits for an animation frame, which a panel out of sight does
-     * not get, and leaves alone what a sweep in the last tick did.
+     * delivered to it. The drawing waits for an animation frame, which a panel out of sight does not get, and leaves
+     * alone what a sweep in the last tick did. It covers the meter's arc and outline, the footer controls, the tool
+     * clock, the plan bar and the boxes of messages from other conversations.
      */
     var TICK_MS = 700, drawQueued = false;
     var drawTick = function(){

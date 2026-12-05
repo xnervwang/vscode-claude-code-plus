@@ -386,7 +386,7 @@ function start(context, log, renamed, handing = false) {
    */
   let loadedStamp = removal.installStamp(context.extensionPath);
   /* The digest of the code this window loaded, read after activation so the read does not hold the host up; '' until
-     then, which both its users take as not knowing. An install over this copy before the read ends would put another
+     then, and both callers treat '' as unknown. An install over this copy before the read ends would put another
      build's files under the path, so a digest finished under a different install stamp is not kept. */
   let loadedCode = '';
   const stampAtLoad = loadedStamp;
@@ -463,7 +463,7 @@ function start(context, log, renamed, handing = false) {
   /* The message carries the two revisions, read from the revision image of the Claude Code install this window's panels
      load from, so that a panel learns them without loading anything (src/page/05-page-setup.js says why it cannot).
      One for the panels of a single conversation also carries `s`, the stylesheet's signature for that conversation
-     (src/rev-watch.js), and `c` when that conversation's own work in it has just changed. */
+     (src/rev-watch.js), and `c` when the part of the stylesheet for that conversation's work has just changed. */
   const styleRev = (sessionId, moved) => {
     const dir = installs(webview)[0];
     const r = dir ? webview.readRev(webview.liveFiles(dir).rev) : { w: 0, h: 0 };
@@ -850,9 +850,9 @@ function start(context, log, renamed, handing = false) {
     accountKey = key;
     try { sessionList.accountChanged(); } catch (_) { /* the list is not set up yet */ }
   };
-  /* The dots of the conversations with one, by session id, as the session list's rows draw them. Worked out once per
-     turn of the event loop, since a broadcast of the states asks for them once for every panel; the states, the panels'
-     reports and the work running, which they are made of, forget them when they change. */
+  /* Session id -> the dot the session list draws on that conversation's row, for each conversation that has one.
+     Worked out once per turn of the event loop, since a broadcast of the states asks for them once for every panel;
+     the states, the panels' reports and the work running, which they are made of, forget them when they change. */
   const marksNow = perTick(() => {
     const ids = new Set([...hostStates().keys(), ...bgWorking]);
     const a = claude.agentsNow();
@@ -1070,10 +1070,10 @@ function start(context, log, renamed, handing = false) {
     state: context.globalState, pick, hide: () => cfg().update(HIDE_OFFICIAL_LIST_SETTING, true, vscode.ConfigurationTarget.Global),
   }).then((r) => { log.appendLine(`official session list question: ${r}`); sessionList.noticeChanged(); },
     (e) => log.appendLine('official session list question: ' + ((e && e.message) || e)))));
-  /* The folders the list's rows come from, and Claude Code's session registry, watched for the list's changes. A project
-     folder that appears later, as one does with the first conversation in a folder, is picked up within a minute. A
-     transcript created or removed is passed on as it comes; one appended to, which Linux reports on every write, is
-     passed on at most every few seconds (appended() in src/claude-session-list.js). In the registry only the processes'
+  /* Watches the folders the session list reads its rows from, and Claude Code's session registry. A project folder that
+     appears later, as one does with the first conversation in a folder, is picked up within a minute. A transcript that
+     is created or removed is passed on at once. Linux reports every write to a transcript, so one that grows is passed
+     on at most every few seconds (appended() in src/claude-session-list.js). In the registry only the processes'
      records count. */
   const listWatches = new Map();
   let listWatchTimer = 0;
@@ -1359,7 +1359,7 @@ function start(context, log, renamed, handing = false) {
   const steward = stewardView.create(vscode, {
     makeTemporary: (id) => temporary.register(id, 'supervisor'),
     activeChat, freshAgents: () => claude.freshAgents(), readPlan, titles: readTitles.titles, since: readTitles.since,
-    /* Asked before a supervisor's request opens a conversation; requests that come together share one run. */
+    /* Called before a supervisor's request opens a conversation. Requests that arrive together share one run. */
     agentsFresh: waiting.joined(() => waiting.listAgents(pluginInstall.findClaude(claudeFolders()))), resume: resumeConversation,
     live: () => hostStates(), unread: () => unreadKeys, reveal: (sessionId) => claude.source.reveal(sessionId), shownHere,
     activity: (id) => activityFor(id), question: (id) => freshQuestionOf(id),
@@ -1749,8 +1749,9 @@ function start(context, log, renamed, handing = false) {
   let bgReading = false;
   /* Stops the processes src/duplicates.js allows to be stopped without asking. All windows do this from the same data;
      stop() skips a process that another window has already stopped. */
-  /* Read before the stop: the work ends with the process (src/stoppedwork.js). Not read again for a process another
-     window has stopped already: that window read it, and only the first notice of a stop is written. */
+  /* The work is read before the stop, since it ends with the process (src/stoppedwork.js). A process that another
+     window has already stopped is skipped: that window read its work, and only the first notice of a stop is
+     written. */
   function stopProcess(id, p, how) {
     let work = [];
     try {
@@ -1796,8 +1797,8 @@ function start(context, log, renamed, handing = false) {
       && !/^sdk-/.test(r.entrypoint || '') && !avoid.includes(r.pid));
     return rec ? rec.messagingSocketPath : null;
   };
-  /* The project folder for the working directory of the process that runs the conversation is looked in first: that is
-     where it writes, it takes one stat, and the cached search of every folder can miss a transcript written since. */
+  /* Look first in the project folder of the process's working directory: the process writes its transcript there, the
+     check costs one stat, and the cached search of every folder can miss a transcript written since. */
   const transcriptNow = (id) => transcriptOf(id, projectsDir(), Date.now(), () => {
     const rec = liveNow().find((r) => r && r.sessionId === id && typeof r.cwd === 'string');
     return rec ? rec.cwd : '';
@@ -2059,8 +2060,8 @@ function start(context, log, renamed, handing = false) {
     try { if (Array.isArray(agentCore.features) && agentCore.features.includes('sessionList')) due = agentCore.sessionDeletionDue(claude.source.id); } catch (_) { due = null; }
     return claudeSessionList.keepsFor(due, { soonMs: sessionPins.marginDays(days, pinMargin()) * sessionPins.DAY });
   };
-  /* A pass that another window ran for the same pins within this long stands for this window's; `force`, after a change
-     of the margin, runs one regardless. */
+  /* If another window ran a pass for the same pins within PIN_PASS_MS, this window skips its own; `force`, after the
+     margin changes, runs one anyway. */
   const PIN_PASS_MS = 25 * 60000;
   const keepPinned = async (force = false) => {
     if (keeping) return;
@@ -2580,8 +2581,8 @@ function start(context, log, renamed, handing = false) {
       return;
     }
     scanBackground();
-    /* The sub-agents' transcripts are read on the watch of their folder while it holds; this pass then reads only the
-       conversation's own, and all of them when the watch is gone. */
+    /* While the watch on the sub-agents' folder lasts, it reads their transcripts, so this pass reads only the
+       conversation's own; once the watch is gone, the pass reads all of them. */
     scanEffort(effortWatch.sub && effortWatch.id === activeChat() ? { subagents: false } : undefined);
     watchEffort();
     /* The 10-second scan of running work is due at the same time as this timer and runs right after it. Until it ends,
