@@ -971,7 +971,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       return { theirs, me: e.hasAttribute('data-cce-map-me'), label: theirs ? e.getAttribute('data-cce-map-cc') : (e.getAttribute('data-cce-map-head') || e.textContent.trim()),
         count: theirs ? e.getAttribute('data-cce-map-count') : ((e.querySelector('.cce-map-count') || {}).textContent || null),
         size: px(label.fontSize), weight: Number(label.fontWeight) || 400, upper: label.textTransform === 'uppercase',
-        border: px(getComputedStyle(e).borderTopWidth), hint: e.getAttribute('aria-label') || '', ...rect(e) };
+        border: px(getComputedStyle(e).borderTopWidth), hint: e.getAttribute('aria-label') || '', words: e.textContent.replace(/\s+/g, ' ').trim(), ...rect(e) };
     }).sort((x, y) => x.top - y.top);
     const cards = [...dialog.querySelectorAll('.cce-map-card')].map((c) => {
       const dot = c.querySelector('[data-cce-map-dot]'), title = c.querySelector('.cce-map-text'), meta = c.querySelector('.cce-map-meta');
@@ -2388,8 +2388,13 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         check(rest.length === 3 && rest.every((x) => x.upper && x.weight >= 600 && x.size > 0 && x.size < bodySize && x.border >= 1),
           'every section heading is in capitals, bold and smaller than a card\'s title, with a thin line above it', { rest, bodySize });
         const sub = look && look.heads.find((x) => x.label === 'Subagents'), tasks = look && look.heads.find((x) => x.label === 'Background tasks');
-        check(!!sub && !!tasks && sub.hint === 'Click an agent for details.' && tasks.hint === 'Click a task for details.' && rest.every((x) => !!x.hint),
-          'the "click ... for details" of Claude Code\'s headings is their hover text, and every heading has one', rest.map((x) => [x.label, x.hint.slice(0, 60)]));
+        /* The old look ends Claude Code's headings in "click ... for details"; from 2.1.336 the new look leaves those words
+           out, and a heading without them has no hover text. */
+        const hintIn = (x) => { const m = / · (click an? \w+ for details)$/.exec(x.words); return m ? m[1].charAt(0).toUpperCase() + m[1].slice(1) + '.' : ''; };
+        check(!!sub && !!tasks && (process.env.CLAUDE_CODE_PLUS_UI_NEW_LOOK === '1' || (sub.hint === 'Click an agent for details.' && tasks.hint === 'Click a task for details.'))
+          && [sub, tasks].every((x) => x.hint === hintIn(x)) && rest.filter((x) => !x.theirs).every((x) => !!x.hint),
+          'the "click ... for details" of Claude Code\'s headings, wherever it draws one, is their hover text, and the page\'s own heading has one',
+          rest.map((x) => [x.label, x.words, x.hint.slice(0, 60)]));
         check(!!look && !!look.main && look.heads[0].top < look.main.top && rest.every((x) => x.top > look.main.top + look.main.height),
           'the conversation\'s own row comes first, under its heading, and every section after it', look && { main: look.main, heads: look.heads.map((x) => [x.label, x.top]) });
         const helperRow = look && look.rows.find((r) => r.text.includes('Look through the notes'));
@@ -2435,11 +2440,12 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         check(!!tip && !!tipGone, 'a map card\'s hover text shows while the pointer is on it, and goes when the map is closed with the pointer still there',
           { opens, hovered, tip, left: await tipNow(), map: !!(await mapLook()) });
       } finally { model.releaseHelper(); fs.rmSync(file, { force: true }); }
-      /* Claude Code's new look counts every agent the map holds, finished ones too, and shows none as running. */
+      /* Claude Code's new look counts every agent the map holds, finished ones too, and says none is working: "None is
+         working" through 2.1.335, "2 agents, none working" from 2.1.336. */
       const cleared = await until(async () => {
         const f = await footer(), d = await dotsOn(t.label);
         return status() === 'idle' && d && d.running === 0 && (!f || !/\b[1-9]\d* (task|timer)s?\b/.test(f.label)
-          && (!/\b[1-9]\d* agents?\b/.test(f.label) || /\bNone is working\b/.test(f.label))) && { f, d };
+          && (!/\b[1-9]\d* agents?\b/.test(f.label) || /\b[Nn]one (?:is )?working\b/.test(f.label))) && { f, d };
       }, 120000, 1000);
       check(!!cleared, 'once the helper has finished and the conversation has answered, nothing is counted any more', { footer: await footer(), dots: await dotsOn(t.label), status: status() });
     });
@@ -2562,11 +2568,12 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       }
       await shot('agent-map-agent-card');
       await closeAll();
-      /* Claude Code's new look counts every agent the map holds, finished ones too, and shows none as running. */
+      /* Claude Code's new look counts every agent the map holds, finished ones too, and says none is working: "None is
+         working" through 2.1.335, "2 agents, none working" from 2.1.336. */
       const cleared = await until(async () => {
         const f = await footer();
         return status() === 'idle' && (!f || !/\b[1-9]\d* (task|timer)s?\b/.test(f.label)
-          && (!/\b[1-9]\d* agents?\b/.test(f.label) || /\bNone is working\b/.test(f.label))) && { f };
+          && (!/\b[1-9]\d* agents?\b/.test(f.label) || /\b[Nn]one (?:is )?working\b/.test(f.label))) && { f };
       }, 120000, 1000);
       check(!!cleared, 'once the command is stopped and the reviewer has finished, nothing is counted any more', { footer: await footer(), status: status() });
     });
