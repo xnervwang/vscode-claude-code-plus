@@ -53,12 +53,12 @@
    *
    * The window comes first from the conversation's latest report from its CLI, which the host has whenever the
    * conversation ran in this window (src/session-totals.js, handed over by 77-kept-figures.js): the window that report
-   * gives for the model the panel would have looked up is the one the message closing the turn would have brought. A
+   * gives for the model the panel looks up is the one the message closing the turn would have brought. A
    * report that says less than 1M while a [1m] model is picked is from before that pick and is not used.
    *
    * Without such a report, two sizes, told apart by the [1m] marker on the model that was picked. A table like that goes
    * stale without saying so, and some models have a large window without the marker; it is acceptable here only because
-   * it is shown until the first turn closes and no longer, and a share worked out against it is not kept on disk
+   * it is shown until the first turn closes and no longer, and a share computed from it is not kept on disk
    * (windowGuessed). Over 200,000 tokens already settles it whatever the model says: a standard window cannot hold that
    * many.
    *
@@ -110,7 +110,7 @@
     }
     return null;
   };
-  /* Whether the panel holds a window this page guessed, so that a share worked out against it is not kept. */
+  /* Whether the panel holds a window this page guessed; a share computed from it is not kept. */
   var windowGuessed = function(){
     var sig = sessionRef && sessionRef.usageData, u = sig && sig.value;
     return !!(winMine && winMine.rough && u && winMine.sig === sig && u.contextWindow === winMine.win && u.totalCost === winMine.cost);

@@ -14,8 +14,8 @@
  *
  * So that one file is watched, and read again whenever it changes. The editor writes it by replacing it, and a watch on
  * a file stays with the file it was set on, so each replacement sets the watch again on the new one. On macOS a watch on
- * a file is not told that another file was renamed over it, so there the folder that holds the list is watched, and
- * only its events for that name are taken. Nothing is polled.
+ * a file is not told that another file was renamed over it, so there the list's folder is watched instead, and only
+ * events naming the list are taken. Nothing is polled.
  *
  * The list is the one of the profile the window runs: a profile other than the default one keeps its extensions.json
  * and the global storage of its extensions in its own folder; the default profile's list is beside the installs.

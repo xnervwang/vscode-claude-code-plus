@@ -350,10 +350,10 @@ function createClaudeSource(deps) {
     if (out.activity === 'waiting') { const why = reasonOf(s); if (why) out.waitingFor = why; }
     return out;
   };
-  /* A message from another conversation, or from a supervisor, is not typed into a conversation that waits for its user
-     to approve a tool, answer a question or close a dialog (protocol, When a message does not get there): Claude Code
-     would keep it until the user has answered, while its sender took it as received. An answer the user gave in Agent
-     Plus is typed as before. */
+  /* A message from another conversation, or from a supervisor, is not typed into a conversation while it waits for its
+     user to approve a tool, answer a question or close a dialog (protocol, When a message does not get there): Claude
+     Code would keep it until the user has answered, while its sender took it as received. An answer the user gave in
+     Agent Plus is typed as before. */
   const WAITS = {
     permission: (w) => `it is waiting in its window for the user to approve ${w.tool || 'a tool'}`,
     question: () => 'it is waiting in its window for the user to answer its question',
