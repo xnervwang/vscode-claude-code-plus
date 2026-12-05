@@ -927,9 +927,9 @@ function create(vscode, deps) {
    * null. Agent Plus's attention files say when the user last typed there and whether the last turn began with it
    * (lastTurnByUser). Once the turn has ended, its agent writes the messages and the reply beside the plan (`said` and
    * `reply` in <session id>.reply.json): `text` is the latest of those messages that the user typed, and `reply` the
-   * reply's first lines. Codex writes the turn's end (`at`) to the whole second, so the file counts as written after
-   * the message when its second is not earlier than the message's; a latest typed message more than a second older than
-   * the one Agent Plus reports belongs to an earlier turn, and the file is then not up to date yet.
+   * reply's first lines. Codex writes the turn's end (`at`) to the whole second. If the newest message in the file that
+   * the user typed is more than a second older than the one Agent Plus reports, it is from an earlier turn and the file
+   * is not up to date yet.
    */
   const otherTyped = (id) => {
     const st = cached.otherStates().get(id);

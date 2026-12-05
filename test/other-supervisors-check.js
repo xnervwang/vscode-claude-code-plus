@@ -671,9 +671,7 @@ const path = require('path');
       st.setLiveness(null);
     }
 
-    /* The same, with the end of the turn written to the whole second, as Codex writes it, and Agent Plus's time of the
-       message within that second: the lead is still told what was typed. A file whose latest typed message is older
-       than the one Agent Plus reports is from an earlier turn, and its message is not quoted. */
+    /* The same, but with the end of the turn in whole seconds as Codex writes it. */
     {
       const d = fresh();
       const CXM = `codex:${U(6)}`, OCM = 'opencode-plus:ses_Typed02x';
@@ -712,9 +710,9 @@ const path = require('path');
       await pass();
       await v._notify(T);
       const told = delivered.map((x) => x.text).join('\n');
-      expect('a Codex conversation whose agent wrote the end of the turn to the whole second, before the time Agent Plus reports for '
-        + 'the message within that second, still has its lead told what was typed there; one whose latest typed message '
-        + 'is from an earlier turn is reported as finished, without quoting that message',
+      expect('the lead is told what the user typed in a Codex conversation whose agent wrote the end of the turn to the '
+        + 'whole second, earlier than Agent Plus\'s time of the message within that second; a conversation whose latest '
+        + 'typed message is from an earlier turn is reported as finished, without quoting that message',
       delivered.length === 1 && told.includes(`(${CXM}) finished a turn the user started by typing in it directly, not through you: "Please also look at the slow test."`)
         && told.includes(`(${OCM}) finished its turn.`) && !told.includes('An earlier request.'), delivered);
       v.dispose();
