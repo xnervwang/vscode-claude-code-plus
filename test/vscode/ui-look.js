@@ -588,7 +588,7 @@ function transcriptFile(d, id) {
   return '';
 }
 /* A conversation of its own whose last turn began when a prompt set with CronCreate fired. The prompt is recorded as
-   Claude Code 2.1.337 records it, with the fields that make the new look draw it as a fired prompt. */
+   Claude Code 2.1.337 records it. */
 const WAKE_THREAD = { id: LOOK_ID(16), title: 'Watch the nightly build',
   turns: [['Wake me up in two minutes to check the nightly build.', 'I will look at the nightly build in two minutes.']] };
 function writeWakeConvo(d) {
@@ -1346,9 +1346,9 @@ const STEPS = [
     name: 'wake-badge', features: ['wake-badge'],
     expect: NEW_LOOK
       ? 'The conversation "Watch the nightly build" in a tab: your message "Wake me up in two minutes to check the nightly build." and '
-        + 'its reply, then a box drawn like your own messages, with the blue bar down its left edge and the blue fill. At the top of '
-        + 'that box, on a line of its own, is a small rounded grey pill with a grey border and light grey text that reads only "Scheduled '
-        + 'wake-up", not bold and without an icon. Below it is Claude Code\'s own line: a clock icon, the time and "Scheduled task '
+        + 'its reply, then a box drawn like your own messages, with the blue bar down its left edge and the blue fill. A small rounded '
+        + 'pill with a dark grey fill and a mid grey border sits on its own line at the top of the box. It shows only "Scheduled '
+        + 'wake-up" in light grey, regular-weight text and has no icon. Below it is Claude Code\'s own line: a clock icon, the time and "Scheduled task '
         + 'started"; then the prompt "Wake-up check: see whether the nightly build has finished." The reply "The nightly build finished '
         + 'with no failures." follows. The pill does not cover the clock line or the prompt, and nothing in the box is cut off.'
       : 'The conversation "Watch the nightly build" in a tab: you see your message "Wake me up in two minutes to check the nightly '
@@ -1375,8 +1375,9 @@ const STEPS = [
       ? 'The same conversation in the light theme. The pill at the top of the fired prompt\'s box is a very light grey with a mid grey '
         + 'border and dark grey text, "Scheduled wake-up", readable on the light background and set apart from the blue fill of the box; '
         + 'Claude Code\'s clock line and the prompt below it are as before.'
-      : 'The same conversation in the light theme: your message, its reply and the reply "The nightly build finished with no '
-        + 'failures.", with no box for the prompt that fired and no "Scheduled wake-up" pill.',
+      : 'In Claude Code\'s old look, the same conversation in the light theme shows your message and its reply, followed by "The '
+        + 'nightly build finished with no failures." There is no box for the timer prompt that this second reply answers and no '
+        + '"Scheduled wake-up" pill.',
     unchanged: 'The messages and the layout, apart from the colours.',
     act: async (d) => {
       await theme(d, 'Default Light Modern');

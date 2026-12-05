@@ -272,8 +272,8 @@ function ranBy(file, to, text, now = Date.now(), action = 'send', confirmed = fa
       if (!c.includes(SCRIPT) || !c.toLowerCase().includes(to.toLowerCase()) || !c.includes(text)) continue;
       if (also.some((x) => !c.toLowerCase().includes(x))) continue;
       /* Flags are read from the command that runs the script, not from the text after it. One call can run the script
-         more than once, on lines of their own or joined by &&, || or ;. Each of those commands outside the
-         here-documents is checked, and the call counts if one of them passes. `to` and the text are looked for in the
+         more than once. Each of those commands outside the here-documents is checked, and the call counts if one of
+         them passes. `to` and the text are looked for in the
          whole call, since a here-document puts them on later lines. */
       const misses = (line) => {
         if (FLAGS[action] && !word(FLAGS[action]).test(line)) return `its line has no ${FLAGS[action]} of its own`;
@@ -740,7 +740,7 @@ function takesHere(action, to, deps, req) {
   }
   if (action === 'take-lead') return showsSupervisor(asker, deps);
   /* Another agent's conversation named by its session id alone looks like a Claude Code conversation that no window
-     shows. The window that shows the supervisor takes such a request so that it can refuse it. */
+     shows. */
   if (!USER_ONLY.includes(action) && SESSION.test(to) && misnamed(to, deps) && showsSupervisor(asker, deps)) return true;
   if (action === 'hand-over') {
     if (keys.isOther(to)) return keys.allowed(to) && showsSupervisor(asker, deps);

@@ -30,8 +30,8 @@
  * Bash call of PAUSE_RUN, which Claude Code runs without asking; a message typed while the turn runs is taken into the
  * turn after that call's result. COMMAND_REQUEST(command) gets a Bash call of that command, and the turn that brings its
  * result back gets "It printed:" and the whole output as its reply. PEER_SEND_REQUEST(to, message) gets a SendMessage call
- * to that address with that message. ASK_FOR_WAKE gets a one-shot CronCreate call of WAKE_PROMPT, and the turn that prompt
- * starts when it fires gets WAKE_REPLY.
+ * to that address with that message. ASK_FOR_WAKE gets a one-shot CronCreate call of WAKE_PROMPT; when the prompt fires,
+ * the turn it starts gets WAKE_REPLY.
  *
  * If a turn asks for "a link to conversation <id>" (LINK_ASK), the reply is a supervisor link to that conversation. If it
  * asks to "show me the picture at <path>" (IMAGE_ASK), the reply links that file as an image, and an image at a web

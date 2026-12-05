@@ -1336,10 +1336,6 @@ function create(vscode, deps) {
   };
   /*
    * A Codex thread id is a UUID, as a Claude Code session id is, so a bare one reads as a Claude Code conversation.
-   * othersWithId(given) returns the keys of the other agents' conversations in this panel's latest list whose session id
-   * is `given`, an id passed without its source id. It returns null when `given` is a key, or when a Claude Code
-   * conversation has that id, in that list or as a transcript in a projects folder. bareRefusal() builds the refusal for
-   * a request that names a conversation by a bare id.
    */
   const sameId = (a, b) => (keys.isClaude(a) && keys.isClaude(b) ? a.toLowerCase() === b.toLowerCase() : a === b);
   const othersWithId = (given) => {

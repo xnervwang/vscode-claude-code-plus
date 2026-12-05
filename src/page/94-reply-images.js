@@ -111,8 +111,7 @@
     catch (e) { delete imgWaiting[id]; imgKeep(src, { state: 'error', reason: 'The extension could not be asked for it.' }); }
     return imgFound[src];
   };
-  /* On a slow machine the id can arrive after those tries. The first sweep that finds the id asks again for each image
-     that gave up waiting for it. */
+  /* On a slow machine the id can arrive after those tries. */
   var imgFollowSession = function(){
     if (!imgGaveUp || !sigValue('sessionId')) return;
     imgGaveUp = false;

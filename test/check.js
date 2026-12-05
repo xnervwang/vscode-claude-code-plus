@@ -20436,7 +20436,7 @@ if (section('a scheduled prompt that fired, drawn with a badge')) {
         else bad(`${path.basename(install)}: the panel draws fired prompts without data-not-typed="fired", so they get no badge`);
       }
     }
-    if (!seen) note('no Claude Code install here, so the mark on a fired prompt was not looked for');
+    if (!seen) note('no Claude Code install here');
   } catch (e) { bad(`the checks of a fired prompt's badge threw: ${(e && e.stack) || e}`); }
 }
 

@@ -11,8 +11,7 @@
    * data-not-typed="fired". The blue bar and fill this extension gives your own messages (EDGE_CSS in src/webview.js) go
    * on that box too, so it reads as something you said. This fragment puts a grey badge at the top of the box, on a line
    * of its own above Claude Code's. The badge is the box's ::before content, so nothing is added inside the panel's
-   * nodes and the panel has nothing to redraw. Its words are in the stylesheet, which is rewritten when the display
-   * language changes. The old look draws no such prompt.
+   * nodes and the panel has nothing to redraw. The old look draws no such prompt.
    *
    * The words are Chinese when VS Code's display language starts with zh, in either script, and English otherwise, the
    * same as Codex Plus's badge. src/l10n would give a zh-TW display language its traditional set, so the words are kept

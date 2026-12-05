@@ -572,7 +572,7 @@ async function say(page, handle, key, text) {
   }
 }
 
-/* Has the model of supervisor `supKey` run the work plan plugin's `script` with `args`, and with `input`, if any, in a
+/* Has the model of supervisor `supKey` run the work plan plugin's `script` with `args`, and with `input` in a
    here-document, and resolves to what the script printed. run() asks for the call by typing a message, since the window
    carries a request out only if the call is in the supervisor's transcript and the user typed the message before it
    (src/relay.js). For another agent's conversation, the script waits up to 110 s for the window's answer. */
@@ -598,7 +598,7 @@ async function manage(page, handle, supKey, key, op) {
 const relay = (page, handle, supKey, key, text) => asSupervisor(page, handle, supKey, 'steward-relay.py', [key], text);
 const peek = (page, handle, supKey, key) => asSupervisor(page, handle, supKey, 'steward-peek.py', [key]);
 
-/* A notice or a hand-off in the text of a transcript row, from its first line to the end. */
+/* A notice or a hand-off in the text of a transcript row. */
 const NOTICE_START = /(?:^|\n)((?:Supervisor notice from |Handoff from )[\s\S]*)/;
 
 /* The newest notice or hand-off to supervisor `supKey`, from its first line on. Claude Code Plus posts both to the
@@ -649,8 +649,8 @@ async function waitOnPermission(page, handle, key) {
   if (!listed) throw new Error(`Agent Plus did not report ${key} as waiting on a permission within 85 s: ${JSON.stringify(reported(handle, id).items)}`);
 }
 
-/* Denies the prompt waitOnPermission() left open, with the prompt's No, which ends the turn; Escape in the page
-   stops it if the button is not there. Resolves once the transcript has the denied call's result and Agent Plus reports
+/* Clicks No on the prompt waitOnPermission() left open, which denies the call and ends the turn; if the button is
+   not there, Escape in the page stops the turn. Resolves once the transcript has the denied call's result and Agent Plus reports
    the conversation as neither working nor waiting. */
 async function endPermission(page, handle, key) {
   const id = idOf(key);

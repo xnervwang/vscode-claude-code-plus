@@ -822,7 +822,7 @@ const path = require('path');
       const by = Object.fromEntries(got.map((r) => [r.id, r]));
       const left = fs.readdirSync(rdir).filter((x) => x.endsWith('.v4.json')).sort();
       expect('the window that shows the supervisor, Claude Code\'s or Codex\'s, takes a message or a rename for a Codex '
-        + 'conversation named by its thread id alone and refuses it with the key to give, sending nothing. A request for a '
+        + 'conversation named by its thread id alone and refuses it with the key to give. A request for a '
         + 'session id no list has, or for a Claude Code conversation that window does not show, is left for another window',
       mis[0] === `this conversation ("Port the parser") is in Codex, not in Claude Code; give ${CX(5)}` && mis[1] === mis[0] && mis.slice(2).every((x) => x === '')
         && by[rq.send] && by[rq.send].outcome === 'refused' && by[rq.send].reason === mis[0]
