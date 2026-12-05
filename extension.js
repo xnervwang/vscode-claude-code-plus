@@ -1144,15 +1144,21 @@ function start(context, log, renamed, handing = false) {
       return { light: file, dark: file };
     },
     canDeliver: (sessionId) => panelHolds(sessionId),
-    hand: (sessionId, text, key, confirm, times, extra) => (confirm && typeof globalThis.__cceToPanel === 'function'
-      ? globalThis.__cceToPanel(sessionId, Object.assign({ type: 'cce_answer', sessionId, text, id: key, confirm: true,
-        goWaitMs: (times && times.goWaitMs) || ANSWER_GO_WAIT_MS, sendMs: (times && times.sendMs) || ANSWER_SEND_MS },
-      extra && extra.message === true ? { message: true } : {})) === true
-      : globalThis.__cceAnswer(sessionId, text, key) === true),
+    /* The handshake's two messages skip Claude Code's send queue where the patch can (src/host.js says why). */
+    hand: (sessionId, text, key, confirm, times, extra) => {
+      const toPanel = typeof globalThis.__cceToPanelNow === 'function' ? globalThis.__cceToPanelNow : globalThis.__cceToPanel;
+      return confirm && typeof toPanel === 'function'
+        ? toPanel(sessionId, Object.assign({ type: 'cce_answer', sessionId, text, id: key, confirm: true,
+          goWaitMs: (times && times.goWaitMs) || ANSWER_GO_WAIT_MS, sendMs: (times && times.sendMs) || ANSWER_SEND_MS },
+        extra && extra.message === true ? { message: true } : {})) === true
+        : globalThis.__cceAnswer(sessionId, text, key) === true;
+    },
     confirms: (sessionId) => confirming.has(sessionId),
     /* Every panel: only the one holding the answer acts on it, and the conversation may have moved to another panel. */
-    go: (key, draft) => typeof globalThis.__cceToAllPanels === 'function'
-      && globalThis.__cceToAllPanels(Object.assign({ type: 'cce_answer_go', id: key }, draft === true ? { draft: true } : {})) > 0,
+    go: (key, draft) => {
+      const toAll = typeof globalThis.__cceToAllPanelsNow === 'function' ? globalThis.__cceToAllPanelsNow : globalThis.__cceToAllPanels;
+      return typeof toAll === 'function' && toAll(Object.assign({ type: 'cce_answer_go', id: key }, draft === true ? { draft: true } : {})) > 0;
+    },
     /* Messages between conversations through Agent Plus: the live session records name a conversation for SendMessage,
        its transcript shows whether it ran message.py send, and its settings and this window's
        claudeCode.allowDangerouslySkipPermissions say whether a message waits for its user. */

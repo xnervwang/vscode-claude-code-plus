@@ -14477,7 +14477,7 @@ if (section('the Supervisor panel')) {
           fs.writeFileSync(T(S(2)), '');
           const delivered = [], posted = [], patient = [];
           const ANSWERS = {
-            unanswered: { outcome: 'notReceived', reason: 'the panel showing it did not answer within 10 seconds, as when its window has lost its connection, and it never types the text after that', unanswered: true },
+            unanswered: { outcome: 'notReceived', reason: 'the panel showing it did not answer within 10 seconds, as when its window is in the background or has lost its connection, and it never types the text after that', unanswered: true },
             draft: { outcome: 'notReceived', reason: 'the message input already had text in it' },
             submitted: { outcome: 'submitted' },
             uncertain: { outcome: 'uncertain', reason: 'the panel was told to type it but did not report back within 12 seconds' },
@@ -14605,7 +14605,7 @@ if (section('the Supervisor panel')) {
         const head = require('../src/stewards').NOTICE_HEAD + ', not a message from the user: ';
         const sixth = (q.postedSixth || [])[0];
         if (!q.error && q.first && q.first.outcome === 'queued'
-            && /^the panel showing it did not answer within 10 seconds, as when its window has lost its connection, so nothing was typed\. Claude Code Plus has queued the message: it sends it as it is once that panel answers again, unless you send this conversation a newer message first, which replaces it, or you no longer lead it by then\. If it is still not sent 30 minutes from now, a notice tells you; do not send it again meanwhile\.$/.test(q.first.reason)
+            && /^the panel showing it did not answer within 10 seconds, as when its window is in the background or has lost its connection, so nothing was typed\. Claude Code Plus has queued the message: it sends it as it is once that panel answers again, unless you send this conversation a newer message first, which replaces it, or you no longer lead it by then\. If it is still not sent 30 minutes from now, a notice tells you; do not send it again meanwhile\.$/.test(q.first.reason)
             && eqj(q.keptFirst, [QR(1) + '.json']) && eqj(q.early, []) && eqj(q.quiet, []) && q.again.length === 1 && q.again[0][1] === 'kept' && q.triesAfter === 2
             && q.sent.length === 1 && q.sent[0][1] === 'submitted' && eqj(q.keptAfterSent, []) && eqj(q.sends, ['First note']) && q.sameText && eqj(q.patient, [false, true, true])) {
           ok('a message the panel did not answer is kept and steward-relay.py reports it as queued; it is tried again at most once a minute, and only after a panel of the window has sent '
@@ -14618,7 +14618,7 @@ if (section('the Supervisor panel')) {
             + 'a message the panel refused, as for text already in the input, is not kept');
         } else bad(`replacing a kept message: ${JSON.stringify([q.second, q.third, q.keptThird, q.fourth, q.keptFourth, q.fifth, q.keptFifth])}`);
         if (!q.error && q.gaveUp.length === 1 && q.gaveUp[0][1] === 'gaveUp' && q.triedAtEnd === 1 && eqj(q.keptGaveUp, []) && (q.postedSixth || []).length === 1 && sixth[0] === '/run/s1.sock'
-            && new RegExp('^' + head.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + `the message you sent "Two" \\(${QS(2)}\\), queued at \\d\\d:\\d\\d UTC because the panel showing it did not answer, was not sent: it could not be sent for 30 minutes; the last try said that the panel showing it did not answer within 10 seconds, as when its window has lost its connection\\. Claude`).test(sixth[1])
+            && new RegExp('^' + head.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + `the message you sent "Two" \\(${QS(2)}\\), queued at \\d\\d:\\d\\d UTC because the panel showing it did not answer, was not sent: it could not be sent for 30 minutes; the last try said that the panel showing it did not answer within 10 seconds, as when its window is in the background or has lost its connection\\. Claude`).test(sixth[1])
             && sixth[1].includes('Claude Code Plus no longer tries to send it; send it again if it still applies.') && sixth[1].endsWith('The message was:\nSixth note')
             && require('../src/stewards').isNotice(sixth[1]) && eqj(q.once, [])
             && q.notTold.length === 1 && q.notTold[0][1] === 'kept' && /^its supervisor was not told that it was given up/.test(q.notTold[0][2]) && eqj(q.keptNotTold, [QR(7) + '.json'])
@@ -16803,6 +16803,108 @@ if (section('answering from the Conversations tab')) {
       && JSON.stringify(sentTo) === JSON.stringify([['tab', { type: 'cce_process', pids: [1] }], ['sidebar', { type: 'cce_process', pids: [] }]])) {
       ok('__cceToPanel sends only to the tab or sidebar showing the conversation');
     } else bad(`host process hand-off: ${JSON.stringify([!!p, said, sentTo])}`);
+
+    /* A panel channel written like Claude Code's: send() queues each post behind the previous one being taken, which
+       here never happens, as in a window in the background behind a busy conversation. */
+    class Queued {
+      constructor() {
+        const self = this;
+        this.sent = []; this.posted = [];
+        this.sendQueue = Promise.resolve(); this.lastPostAnswered = new Promise(() => {});
+        this.webview = { postMessage(m) { self.posted.push(m); return Promise.resolve(true); } };
+      }
+      send(e){this.sent.push(e);this.sendQueue=this.sendQueue.then(async()=>{await this.lastPostAnswered;Promise.resolve(this.webview.postMessage({type:"from-extension",message:e}))})}
+    }
+    const other = (withWebview) => {
+      const c = { sent: [], posted: [], send(m) { c.sent.push(m); } };
+      if (withWebview) c.webview = { postMessage(m) { c.posted.push(m); return Promise.resolve(true); } };
+      return c;
+    };
+    const qTab = new Queued(), qSide = new Queued(), plain = other(true), bare = other(false);
+    const broken = { send() { throw new Error('gone'); } };
+    const tabC = {}, tabD = {}, tabE = {};
+    const fake2 = { sessionPanels: new Map([['A', tabC], ['D', tabD], ['E', tabE]]),
+      panelComms: new Map([[tabC, qTab], [tabD, plain], [tabE, bare]]), sidebarComms: qSide, sidebarChatShows: () => 'B',
+      allComms: new Set([qTab, qSide, plain, bare, broken]), reconcileRememberedTabSessions() {} };
+    const env2 = { settings: {}, fake2 };
+    vm.createContext(env2);
+    let ran = '';
+    try { vm.runInContext('(function(){' + code + '}).call(fake2)', env2); } catch (e) { ran = String(e); }
+    const say = (n) => ({ type: 'cce_answer', sessionId: 'A', text: 't' + n, id: 'k' + n, confirm: true });
+    const now = !ran && typeof env2.__cceToPanelNow === 'function'
+      ? [env2.__cceToPanelNow('A', say(1)), env2.__cceToPanelNow('B', say(2)), env2.__cceToPanelNow('D', say(3)),
+        env2.__cceToPanelNow('E', say(4)), env2.__cceToPanelNow('C', say(5))] : [];
+    const env = (m) => ({ type: 'from-extension', message: m });
+    if (JSON.stringify(now) === '[true,true,true,true,false]'
+      && JSON.stringify(qTab.posted) === JSON.stringify([env(say(1))]) && qTab.sent.length === 0
+      && JSON.stringify(qSide.posted) === JSON.stringify([env(say(2))]) && qSide.sent.length === 0
+      && JSON.stringify(plain.sent) === JSON.stringify([say(3)]) && plain.posted.length === 0
+      && JSON.stringify(bare.sent) === JSON.stringify([say(4)])) {
+      ok('__cceToPanelNow posts the envelope Claude Code\'s send() would post straight to the webview, and uses send() when that is not what send() does');
+    } else bad(`direct hand-off: ${JSON.stringify([ran, now, qTab, qSide, plain.sent, plain.posted, bare.sent])}`);
+
+    if (!ran && typeof env2.__cceToPanel === 'function') env2.__cceToPanel('A', say(6));
+    const ordinary = JSON.stringify(qTab.sent) === JSON.stringify([say(6)]) && qTab.posted.length === 1;
+    const go = { type: 'cce_answer_go', id: 'k1' };
+    const all = !ran && typeof env2.__cceToAllPanelsNow === 'function' ? env2.__cceToAllPanelsNow(go) : -1;
+    if (ordinary && all === 4 && JSON.stringify(qTab.posted.slice(1)) === JSON.stringify([env(go)])
+      && JSON.stringify(qSide.posted.slice(1)) === JSON.stringify([env(go)]) && qTab.sent.length === 1 && qSide.sent.length === 0
+      && JSON.stringify(plain.sent.slice(1)) === JSON.stringify([go]) && JSON.stringify(bare.sent.slice(1)) === JSON.stringify([go])) {
+      ok('while send() holds a panel\'s posts, __cceToAllPanelsNow still gives the go to every panel at once and counts the ones it reached');
+    } else bad(`direct go: ${JSON.stringify([ran, ordinary, all, qTab, qSide, plain.sent, bare.sent])}`);
+
+    /* A webview that refuses the post, or is gone. */
+    const script = `
+      const vm = require('vm'), host = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'host'))});
+      const code = host.EDITS.find((e) => e.name === 'tab record at start').to('', 'settings');
+      const out = { unhandled: 0 };
+      process.on('unhandledRejection', () => { out.unhandled++; });
+      const refusing = { webview: { postMessage: () => Promise.reject(new Error('disposed')) },
+        send(e){this.sendQueue=this.sendQueue.then(async()=>{await this.lastPostAnswered;this.webview.postMessage({type:"from-extension",message:e})})} };
+      const throwing = { dead: true, webview: { postMessage: () => { throw new Error('disposed'); } },
+        send(e){if(this.dead)return void(out.sent=e.type);this.webview.postMessage({type:"from-extension",message:e})} };
+      const a = {}, b = {};
+      const env = { settings: {}, fake: { sessionPanels: new Map([['A', a], ['B', b]]), panelComms: new Map([[a, refusing], [b, throwing]]),
+        allComms: new Set([refusing, throwing]), reconcileRememberedTabSessions() {} } };
+      vm.createContext(env);
+      vm.runInContext('(function(){' + code + '}).call(fake)', env);
+      out.r = [env.__cceToPanelNow('A', { type: 'x' }), env.__cceToPanelNow('B', { type: 'y' }), env.__cceToAllPanelsNow({ type: 'z' })];
+      setTimeout(() => process.stdout.write(JSON.stringify(out)), 50);`;
+    let refused;
+    try { refused = JSON.parse(cp.execFileSync(process.execPath, ['-e', script], { encoding: 'utf8' })); } catch (e) { refused = String(e); }
+    if (JSON.stringify(refused) === JSON.stringify({ unhandled: 0, sent: 'z', r: [true, true, 2] })) {
+      ok('a direct post the webview refuses is not an unhandled rejection, and one that throws goes through send() as before');
+    } else bad(`refused direct post: ${JSON.stringify(refused)}`);
+  }
+
+  /* extension.js hands the answer with confirm, and gives the go, through the direct post when the patch has it. */
+  {
+    const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
+    const handSrc = (/\n    hand: (\(sessionId, text, key, confirm, times, extra\) => \{[\s\S]*?\n    \}),\n/.exec(ext) || [])[1];
+    const goSrc = (/\n    go: (\(key, draft\) => \{[\s\S]*?\n    \}),\n/.exec(ext) || [])[1];
+    const run = (withNow) => {
+      const calls = [];
+      const g = { ANSWER_GO_WAIT_MS: 6000, ANSWER_SEND_MS: 8000,
+        __cceAnswer: (...a) => { calls.push(['answer', a[0]]); return true; },
+        __cceToPanel: (id, m) => { calls.push(['toPanel', id, m.type]); return true; },
+        __cceToAllPanels: (m) => { calls.push(['toAll', m.type]); return 2; } };
+      if (withNow) {
+        g.__cceToPanelNow = (id, m) => { calls.push(['toPanelNow', id, m.type, m.confirm, m.goWaitMs]); return true; };
+        g.__cceToAllPanelsNow = (m) => { calls.push(['toAllNow', m.type, m.draft === true]); return 2; };
+      }
+      vm.createContext(g);
+      const hand = vm.runInContext('(' + handSrc + ')', g), go = vm.runInContext('(' + goSrc + ')', g);
+      const r = [hand('S', 'hi', 'k', true, null, null), go('k', true), hand('S', 'hi', 'k', false)];
+      return { r, calls };
+    };
+    let withNow, without;
+    try { withNow = handSrc && goSrc ? run(true) : null; without = handSrc && goSrc ? run(false) : null; } catch (e) { withNow = String(e); }
+    if (withNow && without && JSON.stringify(withNow) === JSON.stringify({ r: [true, true, true],
+      calls: [['toPanelNow', 'S', 'cce_answer', true, 6000], ['toAllNow', 'cce_answer_go', true], ['answer', 'S']] })
+      && JSON.stringify(without) === JSON.stringify({ r: [true, true, true],
+        calls: [['toPanel', 'S', 'cce_answer'], ['toAll', 'cce_answer_go'], ['answer', 'S']] })) {
+      ok('the host hands a confirmed answer and its go through the direct post when the patch has it, and through the panel channel otherwise');
+    } else bad(`hand and go: ${JSON.stringify([!!handSrc, !!goSrc, withNow, without])}`);
   }
 
   {
