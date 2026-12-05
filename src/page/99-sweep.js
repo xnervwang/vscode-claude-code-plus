@@ -472,7 +472,6 @@
     if (queued) return; queued = true;
     setTimeout(function(){ requestAnimationFrame(run); }, Math.max(0, 250 - (Date.now() - last)));
   };
-  /* Runs a sweep that was asked for and has not run, as when no animation frames come to a panel behind another tab. */
   var sweepUnlessDrawn = function(){ if (queued) run(); };
 
   /*

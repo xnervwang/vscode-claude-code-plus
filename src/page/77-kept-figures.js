@@ -69,10 +69,10 @@
      behind: the replies on the page are not theirs. */
   var figuresOff = function(){ return isOff('contextShare') && isOff('cost'); };
   /*
-   * A sweep waits for an animation frame, and a panel whose tab is behind another one gets none. A reply that was the
-   * newest only while the tab was in the background then had no figures worked out, and kept none when the next reply
-   * took its place. So a change of the conversation's usage or of its busy state asks for a sweep, and a second later
-   * runs it if no frame has come.
+   * A sweep runs on an animation frame, and Chromium gives none to a panel whose tab is behind another one. A reply that
+   * was the newest only while its tab was hidden never had its share and cost worked out or kept. So the page subscribes
+   * to the conversation's usage and busy state: when either changes, it asks for a sweep, and if no frame has come a
+   * second later it runs the sweep itself.
    */
   var FIGURES_SWEEP_MS = 1000;
   var figRef = null, figSubs = [];
