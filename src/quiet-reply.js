@@ -24,39 +24,53 @@ const opensTurn = (rec) => blocksOf(rec).some((b) => b && b.type !== 'tool_resul
    and stay part of the turn they are in. */
 const startsTurnFor = (rec) => !!((rec.origin && typeof rec.origin.kind === 'string') || typeof rec.turnOrigin === 'string');
 
-/**
- * The time in milliseconds of the last reply the page shows in the main conversation of transcript lines
- * `lines`, or 0.
+/* Only lines with one of these can move lastShownReplyAt(). */
+const REPLY_WORDS = ['"type":"assistant"', '"type":"user"'];
+
+/*
+ * lastShownReplyAt() a line at a time, from the newest: take(line) is given each line and returns true once the answer
+ * is known, which result() then gives.
  */
-function lastShownReplyAt(lines) {
-  let latest = 0, open = true, texts = 0, loud = false;
+function shownReplyScan() {
+  let latest = 0, open = true, texts = 0, loud = false, done = false;
   const shown = () => latest > 0 && !(texts > 0 && !loud);
-  for (let i = lines.length - 1; i >= 0; i--) {
-    const l = lines[i];
-    if (!l || l[0] !== '{') continue;
+  const take = (l) => {
+    if (done) return true;
+    if (!l || l[0] !== '{') return false;
     const agent = l.includes('"type":"assistant"');
-    if (!agent && !l.includes('"type":"user"')) continue;
-    if (l.includes('"isSidechain":true')) continue;
+    if (!agent && !l.includes('"type":"user"')) return false;
+    if (l.includes('"isSidechain":true')) return false;
     const rec = parse(l);
-    if (!rec || rec.isSidechain === true || (rec.type !== 'assistant' && rec.type !== 'user')) continue;
-    if (rec.isMeta && !(rec.type === 'user' && startsTurnFor(rec))) continue;
+    if (!rec || rec.isSidechain === true || (rec.type !== 'assistant' && rec.type !== 'user')) return false;
+    if (rec.isMeta && !(rec.type === 'user' && startsTurnFor(rec))) return false;
     if (rec.type === 'assistant') {
       const t = Date.parse(rec.timestamp);
       if (!latest && t > 0) latest = t;
-      if (!open) continue;
+      if (!open) return false;
       for (const b of blocksOf(rec)) {
         if (!b) continue;
         if (b.type === 'text') { if (QUIET_REPLY.test(String(b.text || ''))) texts++; else loud = true; }
         else if (b.type !== 'thinking' && b.type !== 'redacted_thinking') loud = true;
       }
-      continue;
+      return false;
     }
     open = false;
-    if (!opensTurn(rec)) continue;
-    if (shown()) return latest;
+    if (!opensTurn(rec)) return false;
+    if (shown()) { done = true; return true; }
     latest = 0; open = true; texts = 0; loud = false;
-  }
-  return shown() ? latest : 0;
+    return false;
+  };
+  return { take, result: () => (shown() ? latest : 0) };
 }
 
-module.exports = { QUIET_REPLY, lastShownReplyAt };
+/**
+ * The time in milliseconds of the last reply the page shows in the main conversation of transcript lines
+ * `lines`, or 0.
+ */
+function lastShownReplyAt(lines) {
+  const scan = shownReplyScan();
+  for (let i = lines.length - 1; i >= 0; i--) if (scan.take(lines[i])) break;
+  return scan.result();
+}
+
+module.exports = { QUIET_REPLY, REPLY_WORDS, lastShownReplyAt, shownReplyScan };

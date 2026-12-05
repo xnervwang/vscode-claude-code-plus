@@ -106,7 +106,7 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { SESSION, writeAtomic, filedUnder } = require('./claude-files');
+const { SESSION, writeAtomic, filedUnder, backLines, BACK_CHUNK } = require('./claude-files');
 const { realPath } = require('./folders');
 const os = require('os');
 const sentCheck = require('./sent-check');
@@ -157,20 +157,51 @@ const SAID_MS = 30 * 60000;
 /* How far back saidBefore may read: a busy supervisor's transcript can grow by more than TAIL_BYTES within SAID_MS. */
 const SAID_BYTES = 64 * 1024 * 1024;
 
-/* The complete lines at the end of transcript `file`, read back from TAIL_BYTES, doubling, until the first of them is
-   older than `since`, the whole file is read, or SAID_BYTES have been read. */
-function tailSince(file, since) {
-  let size = 0;
-  try { size = fs.statSync(file).size; } catch (_) { return []; }
-  for (let bytes = TAIL_BYTES; ; bytes *= 2) {
-    const lines = sentCheck.tail(file, bytes);
-    if (bytes >= size || bytes >= SAID_BYTES) return lines;
-    for (const l of lines) {
-      const m = /"timestamp":"([^"]+)"/.exec(l);
-      if (!m) continue;
-      if (Date.parse(m[1]) < since) return lines;
-      break;
+/* For backLines(): the end of transcript `file` read back from TAIL_BYTES, doubling, until the first of its lines that
+   has a time is older than `since`, the whole file is read, or SAID_BYTES have been read. */
+const sinceMore = (file, since) => (bytes, size) => {
+  if (bytes >= SAID_BYTES) return 0;
+  const t = firstStamp(file, size - bytes, size);
+  return t !== null && t < since ? 0 : bytes * 2;
+};
+const STAMP = Buffer.from('"timestamp":"');
+/* The time in line `buf`, as /"timestamp":"([^"]+)"/ finds it, parsed; undefined when there is none. */
+const stampIn = (buf) => {
+  for (let i = buf.indexOf(STAMP); i !== -1; i = buf.indexOf(STAMP, i + 1)) {
+    const from = i + STAMP.length, q = buf.indexOf(0x22, from);
+    if (q === -1) return undefined;
+    if (q > from) return Date.parse(buf.toString('utf8', from, q));
+  }
+  return undefined;
+};
+/* The time of the first line that has one among the lines of `file` that start after offset `from` and before `size`,
+   read forwards; null when none has. Only asked where the part read back is widened, a few times at most. */
+function firstStamp(file, from, size) {
+  let fd;
+  try { fd = fs.openSync(file, 'r'); } catch (_) { return null; }
+  try {
+    let pos = from, carry = null, first = true;
+    while (pos < size) {
+      const n = Math.min(BACK_CHUNK, size - pos), buf = Buffer.alloc(n);
+      const got = fs.readSync(fd, buf, 0, n, pos);
+      if (!got) break;
+      pos += got;
+      const data = carry ? Buffer.concat([carry, buf.subarray(0, got)]) : buf.subarray(0, got);
+      let start = 0;
+      for (let nl = data.indexOf(0x0a); nl !== -1; nl = data.indexOf(0x0a, start)) {
+        /* The bytes up to the first newline end a line that starts before `from`. */
+        if (!first) { const t = stampIn(data.subarray(start, nl)); if (t !== undefined) return t; }
+        first = false;
+        start = nl + 1;
+      }
+      carry = data.subarray(start);
     }
+    if (!first && carry && carry.length) { const t = stampIn(carry); if (t !== undefined) return t; }
+    return null;
+  } catch (_) {
+    return null;
+  } finally {
+    try { fs.closeSync(fd); } catch (_) { /* closed */ }
   }
 }
 const SWITCHES = ['all', 'new'];
@@ -957,45 +988,74 @@ function turnsSince(file, since, planDir, now = Date.now()) {
 }
 
 /*
+ * The newest row of transcript `file` that is the tool call `callId`, then each row before it, newest first: rows(r,
+ * line) gets each, parsed, or null for a line that does not parse, and stops the walk by returning true. Lines without
+ * one of `words` are not parsed and come as SKIPPED. Returns the call's row, or null when it is not among the lines
+ * visited; onCall(row) is told of it as soon as it is found. The read is backLines() with `opts`.
+ */
+const SKIPPED = Object.freeze({ type: '' });
+const parseLine = (l) => { try { return JSON.parse(l); } catch (_) { return null; } };
+const isCall = (r, callId) => !!r && r.type === 'assistant' && !r.isSidechain && blocksOf(r).some((b) => b && b.type === 'tool_use' && String(b.id) === callId);
+function beforeCall(file, callId, words, rows, opts, onCall = () => {}) {
+  let call = null;
+  backLines(file, (buf) => {
+    if (!call) {
+      if (!buf.includes(callId)) return false;
+      const r = parseLine(buf.toString('utf8'));
+      if (isCall(r, callId)) { call = r; onCall(r); }
+      return false;
+    }
+    if (!words.some((w) => buf.includes(w))) return rows(SKIPPED, '') === true;
+    const line = buf.toString('utf8');
+    return rows(parseLine(line), line) === true;
+  }, opts);
+  return call;
+}
+/* The words a line needs for typedBefore() to parse it: a user row, an attachment or the compaction's boundary; and for
+   saidBefore(), a user row or a queued message. Any other row is neither a message nor a queued one: both pass over it,
+   and typedBefore() stops at it after a row Claude Code wrote. */
+const TYPED_WORDS = ['"user"', '"attachment"', 'compact_boundary'];
+const SAID_WORDS = ['"user"', 'queued_command'];
+
+/*
  * '' if the user, typing in the conversation of transcript `file`, asked for the tool call `callId`; else the reason.
  * The message that counts is the latest one before the call: the row that started the turn, or a message queued while
  * it ran. A row Claude Code wrote right after the user's message, as for an attached image, belongs to that message; a
  * skill's text is part of the turn's work.
  */
+
 function typedBefore(file, callId, planDir, now = Date.now(), found = {}) {
-  const lines = file ? sentCheck.tail(file, TAIL_BYTES) : [];
-  const rows = lines.map((l) => { try { return JSON.parse(l); } catch (_) { return null; } });
-  let i = rows.length - 1;
-  for (; i >= 0; i--) {
-    const r = rows[i];
-    if (r && r.type === 'assistant' && !r.isSidechain && blocksOf(r).some((b) => b && b.type === 'tool_use' && String(b.id) === callId)) break;
-  }
-  if (i < 0) return 'its call was not found in the supervisor conversation\'s transcript';
-  for (let j = i - 1; j >= 0; j--) {
-    const r = rows[j];
-    if (!r || r.isSidechain) continue;
-    if (r.type === 'system' && r.subtype === 'compact_boundary') break;
+  let why = 'there is no message before it in the turn';
+  /* After a row Claude Code wrote at the start of the turn: the user's message it was written for, if that is the next
+     row before it other than attachments, as for an attached image. */
+  let afterMeta = false;
+  const rows = (r, line) => {
+    if (afterMeta) {
+      if (r && r.type === 'attachment') return false;
+      afterMeta = false;
+      if (!(r && r.type === 'user' && !r.isMeta && !r.isSidechain && !isToolResult(r))) { why = 'the turn was started by text Claude Code wrote'; return true; }
+    }
+    if (!r || r.isSidechain) return false;
+    if (r.type === 'system' && r.subtype === 'compact_boundary') return true;
     if (r.type === 'attachment') {
       const a = r.attachment;
-      if (a && a.type === 'queued_command') return notTyped(lines[j], textOf(a.prompt).trim(), planDir, now);
-      continue;
+      if (a && a.type === 'queued_command') { why = notTyped(line, textOf(a.prompt).trim(), planDir, now); return true; }
+      return false;
     }
-    if (r.type !== 'user' || isToolResult(r)) continue;
-    if (r.isCompactSummary) break;
+    if (r.type !== 'user' || isToolResult(r)) return false;
+    if (r.isCompactSummary) return true;
     const text = textOf(r.message && r.message.content).trim();
     if (r.isMeta) {
-      if (isSkillText(r)) continue;
-      let k = j - 1;
-      while (k >= 0 && rows[k] && rows[k].type === 'attachment') k--;
-      const before = k >= 0 ? rows[k] : null;
-      if (before && before.type === 'user' && !before.isMeta && !before.isSidechain && !isToolResult(before)) { j = k + 1; continue; }
-      return 'the turn was started by text Claude Code wrote';
+      if (!isSkillText(r)) afterMeta = true;
+      return false;
     }
-    if (!text || text.startsWith('[Request interrupted')) continue;
+    if (!text || text.startsWith('[Request interrupted')) return false;
     found.at = Date.parse(r.timestamp) || 0;
-    return notTyped(lines[j], text, planDir, now);
-  }
-  return 'there is no message before it in the turn';
+    why = notTyped(line, text, planDir, now);
+    return true;
+  };
+  if (!file || !beforeCall(file, callId, TYPED_WORDS, rows, { bytes: TAIL_BYTES })) return 'its call was not found in the supervisor conversation\'s transcript';
+  return afterMeta ? 'the turn was started by text Claude Code wrote' : why;
 }
 
 /*
@@ -1006,38 +1066,31 @@ function typedBefore(file, callId, planDir, now = Date.now(), found = {}) {
  * why not.
  */
 function saidBefore(file, callId, at, planDir, now = Date.now()) {
-  const lines = file ? tailSince(file, now - SAID_MS - 60000) : [];
-  const rows = lines.map((l) => { try { return JSON.parse(l); } catch (_) { return null; } });
-  let i = rows.length - 1;
-  for (; i >= 0; i--) {
-    const r = rows[i];
-    if (r && r.type === 'assistant' && !r.isSidechain && blocksOf(r).some((b) => b && b.type === 'tool_use' && String(b.id) === callId)) break;
-  }
-  if (i < 0) return { at: 0, text: '', why: 'Its call was not found in the supervisor conversation\'s transcript.' };
-  const callAt = Date.parse(rows[i].timestamp) || now;
   const want = Number(at) > 0 ? Math.floor(Number(at) / 1000) : 0;
-  let other = '';
-  for (let j = i - 1; j >= 0; j--) {
-    const r = rows[j];
-    if (!r || r.isSidechain || r.isMeta || r.isCompactSummary) continue;
+  let other = '', callAt = now, out = null;
+  const rows = (r, line) => {
+    if (!r || r.isSidechain || r.isMeta || r.isCompactSummary) return false;
     let text = '';
     if (r.type === 'user' && !isToolResult(r)) text = textOf(r.message && r.message.content).trim();
     else if (r.type === 'attachment' && r.attachment && r.attachment.type === 'queued_command') text = textOf(r.attachment.prompt).trim();
-    if (!text || text.startsWith('[Request interrupted')) continue;
+    if (!text || text.startsWith('[Request interrupted')) return false;
     const ts = Date.parse(r.timestamp) || 0;
-    if (want && Math.floor(ts / 1000) !== want) continue;
-    const not = notTyped(lines[j], text, planDir, now);
+    if (want && Math.floor(ts / 1000) !== want) return false;
+    const not = notTyped(line, text, planDir, now);
     if (not) {
-      if (want) return { at: ts, text: '', why: `The message at that time does not count: ${not}.` };
+      if (want) { out = { at: ts, text: '', why: `The message at that time does not count: ${not}.` }; return true; }
       if (!other) other = not;
-      continue;
+      return false;
     }
     if (callAt - ts > SAID_MS) {
-      return { at: ts, text: '', why: `The ${want ? 'message it names' : 'latest message the user typed there'} is more than 30 minutes older than the call.` };
-    }
-    return { at: ts, text: text.replace(/\s+/g, ' ').slice(0, MAX_SAID), why: '' };
-  }
-  return { at: 0, text: '', why: want ? 'No message the user typed there has the time it names, in the part of the transcript read.'
+      out = { at: ts, text: '', why: `The ${want ? 'message it names' : 'latest message the user typed there'} is more than 30 minutes older than the call.` };
+    } else out = { at: ts, text: text.replace(/\s+/g, ' ').slice(0, MAX_SAID), why: '' };
+    return true;
+  };
+  const opts = { bytes: TAIL_BYTES, more: sinceMore(file, now - SAID_MS - 60000) };
+  const call = file ? beforeCall(file, callId, SAID_WORDS, rows, opts, (r) => { callAt = Date.parse(r.timestamp) || now; }) : null;
+  if (!call) return { at: 0, text: '', why: 'Its call was not found in the supervisor conversation\'s transcript.' };
+  return out || { at: 0, text: '', why: want ? 'No message the user typed there has the time it names, in the part of the transcript read.'
     : `No message the user typed there was found before the call${other ? `; the latest one before it does not count: ${other}` : ''}.` };
 }
 

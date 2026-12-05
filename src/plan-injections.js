@@ -24,14 +24,28 @@ const CHUNK = 1 << 20;
 const COMPACT = Buffer.from('"compact_boundary"'), USAGE = Buffer.from('"usage"'), HOOK = Buffer.from('"hook_additional_context"');
 const injected = (s) => typeof s === 'string' && (s.startsWith(MARK) || (s.startsWith(PERSISTED) && s.includes('\n' + MARK)));
 
-/**
- * Reads `file` backwards to its latest compaction, or to its start, but no more than `maxBytes`. Resolves to
- * { count, chars, context, since } - since is 'compaction', 'start' or 'limit', and context is 0 when no reply carried a
- * usage - or null when the file cannot be read.
+/* The context a main-thread reply's usage gives, or 0. */
+const contextOf = (r) => {
+  const u = r && r.type === 'assistant' && !r.isSidechain && r.message && r.message.usage;
+  return u ? (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) : 0;
+};
+/* Adds an injection record's plan injections to `out`, once per record. */
+const countIn = (r, out, seen) => {
+  const a = r.type === 'attachment' ? r.attachment : null;
+  if (!(a && a.type === 'hook_additional_context' && a.hookEvent === 'UserPromptSubmit' && Array.isArray(a.content))) return;
+  if (r.uuid && seen.has(r.uuid)) return;
+  if (r.uuid) seen.add(r.uuid);
+  for (const s of a.content) if (injected(s)) { out.count++; out.chars += s.length; }
+};
+const isCompaction = (r) => r.type === 'system' && r.subtype === 'compact_boundary';
+
+/*
+ * Reads `fh`, of `size` bytes, backwards to its latest compaction, or to its start, but no more than `maxBytes`, taking
+ * in the lines that end with a newline. { out, seen, from, end, trail }: `from` is where the compaction's line starts,
+ * 0 for the start, -1 when the limit was reached; `end` the offset past the last newline, and `trail` what follows it,
+ * a line not finished yet (withTrail).
  */
-async function measure(file, maxBytes = MAX_BYTES) {
-  let fh;
-  try { fh = await fs.promises.open(file, 'r'); } catch (_) { return null; }
+async function measureBack(fh, size, maxBytes) {
   const out = { count: 0, chars: 0, context: 0, since: 'start' };
   const seen = new Set();
   /* True at the compaction record. Each line is searched for the markers as bytes first, since most lines have none. */
@@ -40,42 +54,134 @@ async function measure(file, maxBytes = MAX_BYTES) {
     let r;
     try { r = JSON.parse(buf.toString('utf8')); } catch (_) { return false; }
     if (!r || typeof r !== 'object') return false;
-    if (r.type === 'system' && r.subtype === 'compact_boundary') return true;
-    if (r.type === 'assistant' && !r.isSidechain && !out.context) {
-      const u = r.message && r.message.usage;
-      if (u) out.context = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
-    }
-    const a = r.type === 'attachment' ? r.attachment : null;
-    if (a && a.type === 'hook_additional_context' && a.hookEvent === 'UserPromptSubmit' && Array.isArray(a.content)) {
-      if (r.uuid && seen.has(r.uuid)) return false;
-      if (r.uuid) seen.add(r.uuid);
-      for (const s of a.content) if (injected(s)) { out.count++; out.chars += s.length; }
-    }
+    if (isCompaction(r)) return true;
+    if (!out.context) out.context = contextOf(r);
+    countIn(r, out, seen);
     return false;
   };
-  try {
-    const size = (await fh.stat()).size;
-    const floor = Math.max(0, size - maxBytes);
-    let pos = size, tail = Buffer.alloc(0);
-    while (pos > floor) {
-      const n = Math.min(CHUNK, pos - floor);
-      pos -= n;
-      const buf = Buffer.alloc(n);
-      const { bytesRead } = await fh.read(buf, 0, n, pos);
-      let data = tail.length ? Buffer.concat([buf.subarray(0, bytesRead), tail]) : buf.subarray(0, bytesRead);
-      let end = data.length;
-      for (let i = data.lastIndexOf(0x0a, end - 1); i !== -1; i = data.lastIndexOf(0x0a, end - 1)) {
-        if (end > i + 1 && line(data.subarray(i + 1, end))) { out.since = 'compaction'; return out; }
-        end = i;
-        if (i === 0) break;
-      }
-      tail = Buffer.from(data.subarray(0, end));
-      data = null;
+  const floor = Math.max(0, size - maxBytes);
+  let pos = size, tail = Buffer.alloc(0), last = -1, trail = null;
+  while (pos > floor) {
+    const n = Math.min(CHUNK, pos - floor);
+    pos -= n;
+    const buf = Buffer.alloc(n);
+    const { bytesRead } = await fh.read(buf, 0, n, pos);
+    let data = tail.length ? Buffer.concat([buf.subarray(0, bytesRead), tail]) : buf.subarray(0, bytesRead);
+    let end = data.length;
+    while (end > 0) {
+      const i = data.lastIndexOf(0x0a, end - 1);
+      if (i === -1) break;
+      if (last < 0) { last = pos + i + 1; trail = Buffer.from(data.subarray(i + 1, end)); }
+      else if (end > i + 1 && line(data.subarray(i + 1, end))) { out.since = 'compaction'; return { out, seen, from: pos + i + 1, end: last, trail }; }
+      end = i;
     }
-    if (floor > 0) out.since = 'limit';
-    else if (tail.length && line(tail)) out.since = 'compaction';
-    return out;
+    tail = Buffer.from(data.subarray(0, end));
+    data = null;
+  }
+  if (floor > 0) out.since = 'limit';
+  else if (last < 0) trail = tail;
+  else if (tail.length && line(tail)) out.since = 'compaction';
+  return { out, seen, from: floor > 0 ? -1 : 0, end: Math.max(last, 0), trail };
+}
+
+/*
+ * The measurement `m` with its trail, the line after the last newline, taken in as the walk back takes it first: a
+ * compaction starts the count again, a reply's usage is the latest, and an injection not counted yet is added. Not kept
+ * in `m`, since the rest of that line may still change what it is.
+ */
+const withTrail = (m, trail) => {
+  const out = Object.assign({}, m.out);
+  if (!trail || !trail.length || (trail.indexOf(COMPACT) === -1 && trail.indexOf(HOOK) === -1 && trail.indexOf(USAGE) === -1)) return out;
+  let r;
+  try { r = JSON.parse(trail.toString('utf8')); } catch (_) { return out; }
+  if (!r || typeof r !== 'object') return out;
+  if (isCompaction(r)) return { count: 0, chars: 0, context: 0, since: 'compaction' };
+  out.context = contextOf(r) || out.context;
+  countIn(r, out, { has: (u) => m.seen.has(u), add: () => {} });
+  return out;
+};
+
+/* Reads `fh` forwards from `at` to `size`, taking each line that ends with a newline into the measurement `m`
+   (measureBack's), as if the file had been read back to its latest compaction then. Moves m.end past the last of them,
+   and returns what follows it. */
+async function measureOn(fh, at, size, m) {
+  let pos = at, carry = null;
+  while (pos < size) {
+    const n = Math.min(CHUNK, size - pos), buf = Buffer.alloc(n);
+    const { bytesRead } = await fh.read(buf, 0, n, pos);
+    if (!bytesRead) break;
+    const data = carry ? Buffer.concat([carry, buf.subarray(0, bytesRead)]) : buf.subarray(0, bytesRead);
+    const base = pos - (carry ? carry.length : 0);
+    pos += bytesRead;
+    let start = 0;
+    for (let nl = data.indexOf(0x0a); nl !== -1; nl = data.indexOf(0x0a, start)) {
+      const l = data.subarray(start, nl);
+      if (l.indexOf(COMPACT) !== -1 || l.indexOf(HOOK) !== -1 || l.indexOf(USAGE) !== -1) {
+        let r = null;
+        try { r = JSON.parse(l.toString('utf8')); } catch (_) { r = null; }
+        if (r && typeof r === 'object') {
+          if (isCompaction(r)) {
+            m.out = { count: 0, chars: 0, context: 0, since: 'compaction' };
+            m.seen = new Set();
+            m.from = base + start;
+          } else {
+            m.out.context = contextOf(r) || m.out.context;
+            countIn(r, m.out, m.seen);
+          }
+        }
+      }
+      start = nl + 1;
+      m.end = base + start;
+    }
+    carry = Buffer.from(data.subarray(start));
+  }
+  return carry;
+}
+
+/*
+ * The measurement of each file as last made, and the stat it was made at, so that hovering again reads only what was
+ * written since: what the walk back to the latest compaction would find again is the same, and a line written after it
+ * either adds to it or, a compaction, starts it again. A file that got shorter or was replaced is read back again, and
+ * so is one whose part since its compaction outgrew `maxBytes`, where the walk back would now stop short of it.
+ */
+const kept = new Map();
+const KEEP_FILES = 64;
+
+/**
+ * Reads `file` backwards to its latest compaction, or to its start, but no more than `maxBytes`. Resolves to
+ * { count, chars, context, since } - since is 'compaction', 'start' or 'limit', and context is 0 when no reply carried a
+ * usage - or null when the file cannot be read.
+ */
+async function measure(file, maxBytes = MAX_BYTES) {
+  const key = file + '\0' + maxBytes;
+  let entry = kept.get(key);
+  if (!entry) {
+    entry = { done: Promise.resolve(), m: null, ino: 0 };
+    kept.set(key, entry);
+    for (const k of kept.keys()) { if (kept.size <= KEEP_FILES) break; if (k !== key) kept.delete(k); }
+  }
+  /* One measurement of a file at a time, each starting from what the one before left. */
+  const run = entry.done.then(() => measureNow(file, maxBytes, entry));
+  entry.done = run.then(() => {}, () => {});
+  return run;
+}
+async function measureNow(file, maxBytes, entry) {
+  let fh;
+  try { fh = await fs.promises.open(file, 'r'); } catch (_) { entry.m = null; return null; }
+  try {
+    const st = await fh.stat(), size = st.size;
+    /* Whether the walk back from the end would still reach the measurement's compaction, or the start. */
+    const fits = (x) => !!x && x.from >= 0 && (x.from > size - maxBytes || (x.from === 0 && size <= maxBytes));
+    let m = entry.m && st.ino && entry.ino === st.ino && size >= entry.m.end && fits(entry.m) ? entry.m : null;
+    entry.m = null;
+    let trail = m ? await measureOn(fh, m.end, size, m) : null;
+    if (!fits(m)) { m = await measureBack(fh, size, maxBytes); trail = m.trail; }
+    m.trail = null;
+    entry.m = m;
+    entry.ino = st.ino;
+    return withTrail(m, trail);
   } catch (_) {
+    entry.m = null;
     return null;
   } finally {
     await fh.close();

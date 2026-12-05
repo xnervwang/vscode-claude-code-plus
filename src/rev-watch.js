@@ -17,7 +17,13 @@
  *
  * The folder is watched rather than the files: they are replaced by a rename, and a watch on a file itself would stay on
  * the old one. Changes that come close together are passed on in one message.
+ *
+ * The message to a conversation's panels also carries a signature of what those panels read from the stylesheet: the
+ * settings and that conversation's own work (signature()). The panels also ask for the revisions when they get the
+ * focus, and on a busy machine the revision has almost always moved by then, for other conversations' work; a panel
+ * whose stylesheet has the signature it is told does not load it again.
  */
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
@@ -60,26 +66,50 @@ function changedFor(was, now) {
   return out;
 }
 
+const hash = (text) => crypto.createHash('sha1').update(text).digest('hex').slice(0, 16);
+
+/* What a file's stat says about its text, or '' when it says nothing. Every writer of these files replaces them by a
+   rename (src/webview.js), which gives the file a new inode, so the same inode, size and modification time is the same
+   text; a file system that reports no inode is read every time. */
+const statKey = (st) => (st && st.ino ? `${st.ino}:${st.size}:${st.mtimeMs}` : '');
+
 /**
  * `name`: the revision image's file name, and `css` the live stylesheet's. tellAll() is called when the settings may have
- * changed, tellSession(id) when only the work or efforts of conversation id changed. watch(dirs) watches each of
- * `dirs` and drops those no longer given; a folder that cannot be watched is logged once, and its changes reach the
- * panels when they next ask.
+ * changed, tellSession(id, moved) when only the work or efforts of conversation id changed, with `moved` true when its
+ * work in the stylesheet did. watch(dirs) watches each of `dirs` and drops those no longer given; a folder that cannot
+ * be watched is logged once, and its changes reach the panels when they next ask. signature(dir, id) is the signature
+ * of the stylesheet in `dir` for the panels of conversation id, or '' when there is none to give.
  */
 function create({ name, css, tellAll, tellSession, log = () => {}, settleMs = SETTLE_MS, watchDir = fs.watch,
-  read = (f) => fs.readFileSync(f, 'utf8') }) {
+  read = (f) => fs.readFileSync(f, 'utf8'), stat = (f) => fs.statSync(f) }) {
   const watchers = new Map(), seen = new Map();
   /* Folders whose watch could not start: each is logged once, not again on every write. */
   const failed = new Set();
   let timer = null, all = false;
-  const sessions = new Set();
+  const sessions = new Set(), moved = new Set();
+  /* The stylesheet of each folder as last read, by statKey: the revision image also moves when only a conversation's
+     efforts change, and every panel's question about the revisions asks for a signature. */
+  const parsed = new Map();
+  const entry = (dir) => {
+    const f = path.join(dir, css);
+    let st;
+    try { st = stat(f); } catch (_) { parsed.delete(dir); return null; }
+    const key = statKey(st), hit = parsed.get(dir);
+    if (key && hit && hit.key === key) return hit;
+    let text;
+    try { text = read(f); } catch (_) { parsed.delete(dir); return null; }
+    const e = { key, summary: summary(text), restHash: null };
+    if (key) parsed.set(dir, e); else parsed.delete(dir);
+    return e;
+  };
+  const load = (dir) => { const e = entry(dir); return e ? e.summary : null; };
   const flush = () => {
     timer = null;
-    const everyone = all, ids = [...sessions];
-    all = false; sessions.clear();
+    const everyone = all, ids = [...sessions], work = new Set(moved);
+    all = false; sessions.clear(); moved.clear();
     try {
       if (everyone) tellAll();
-      else for (const id of ids) tellSession(id);
+      else for (const id of ids) tellSession(id, work.has(id));
     } catch (e) { log(`revision watch: ${e.message}`); }
   };
   const soon = () => {
@@ -88,19 +118,27 @@ function create({ name, css, tellAll, tellSession, log = () => {}, settleMs = SE
     if (timer.unref) timer.unref();
   };
   const stylesheet = (dir) => {
-    let text = null;
-    try { text = read(path.join(dir, css)); } catch (_) { /* missing for now: every panel is told */ }
-    const now = text === null ? null : summary(text);
+    /* Missing for now: every panel is told. */
+    const now = load(dir);
     const was = seen.get(dir);
     seen.set(dir, now);
     const to = now ? changedFor(was, now) : 'all';
-    if (to === 'all') all = true; else for (const id of to) sessions.add(id);
+    if (to === 'all') all = true; else for (const id of to) { sessions.add(id); moved.add(id); }
     soon();
+  };
+  /* The settings and the conversation's own entries, which is all its panels read from the stylesheet
+     (src/page/82-scheduled-tasks.js keeps an entry whose session or launcher is the conversation). */
+  const signature = (dir, id) => {
+    const e = dir ? entry(dir) : null;
+    if (!e || !e.summary.by) return '';
+    if (e.restHash === null) e.restHash = hash(e.summary.rest);
+    return hash(e.restHash + '\n' + (e.summary.by.get(String(id || '').toLowerCase()) || ''));
   };
   const close = (dir) => {
     const w = watchers.get(dir);
     watchers.delete(dir);
     seen.delete(dir);
+    parsed.delete(dir);
     try { if (w) w.close(); } catch (_) { /* already closed */ }
   };
   const watch = (dirs) => {
@@ -119,7 +157,7 @@ function create({ name, css, tellAll, tellSession, log = () => {}, settleMs = SE
         });
         if (w.on) w.on('error', (e) => { log(`revision watch on ${dir} stopped: ${e.message}`); close(dir); });
         watchers.set(dir, w);
-        try { seen.set(dir, summary(read(path.join(dir, css)))); } catch (_) { seen.set(dir, null); }
+        seen.set(dir, load(dir));
         failed.delete(dir);
       } catch (e) {
         if (!failed.has(dir)) log(`revision watch on ${dir} not started: ${e.message}`);
@@ -131,7 +169,7 @@ function create({ name, css, tellAll, tellSession, log = () => {}, settleMs = SE
     for (const dir of [...watchers.keys()]) close(dir);
     if (timer) { clearTimeout(timer); timer = null; }
   };
-  return { watch, dispose, watched: () => [...watchers.keys()] };
+  return { watch, dispose, signature, watched: () => [...watchers.keys()] };
 }
 
-module.exports = { create, summary, changedFor, SETTLE_MS, ACTIVITY };
+module.exports = { create, summary, changedFor, statKey, SETTLE_MS, ACTIVITY };

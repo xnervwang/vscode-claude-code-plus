@@ -81,16 +81,27 @@ function knownFolders(projects) {
   return foldersList;
 }
 
+/* Claude Code's folder name for a working directory; one longer than 200 characters gets a hash it computes itself. */
+function folderName(cwd) {
+  const name = String(cwd || '').replace(/[^a-zA-Z0-9]/g, '-');
+  return name && name.length <= 200 ? name : '';
+}
+
 /**
  * The transcript of one conversation, or '' when there is none. A conversation continued from another working directory
- * has a transcript in each of their folders; only the newest is still written.
+ * has a transcript in each of their folders; only the newest is still written. `cwd`, the working directory of a process
+ * that runs the conversation now, names the folder that process writes to, which is looked in first; it may be given as
+ * a function, called only when the transcript's place is not known yet.
  */
-function transcriptOf(session, projects = projectsDir(), now = Date.now()) {
+function transcriptOf(session, projects = projectsDir(), now = Date.now(), cwd = '') {
   if (!SESSION.test(String(session || ''))) return '';
   const key = projects + '\0' + session;
   const known = found.get(key);
   if (known && fs.existsSync(known)) return known;
   found.delete(key);
+  const folder = folderName(typeof cwd === 'function' ? cwd() : cwd);
+  const hinted = folder ? path.join(projects, folder, session + '.jsonl') : '';
+  if (hinted && fs.existsSync(hinted)) { missed.delete(key); found.set(key, hinted); return hinted; }
   const miss = missed.get(key);
   if (miss && now - miss.at < miss.wait) return '';
   let best = '', at = -1;
@@ -188,6 +199,73 @@ async function pass(file, readers) {
   return true;
 }
 
+const BACK_CHUNK = 64 * 1024;
+
+/**
+ * Visits the lines at the end of `file`, newest first, reading it backwards BACK_CHUNK bytes at a time, so a caller that
+ * finds what it looks for near the end reads only that far. A line cut by the start of a chunk is completed from the
+ * next one. visit(line) gets each line as a Buffer and stops the walk by returning true; a caller can look for words in
+ * it before decoding it, since most lines of a transcript are tool results it has no use for.
+ *
+ * The lines visited are those src/sent-check.js tail(file, bytes) returns: every non-empty line that starts after the
+ * last `bytes` bytes begin, the one being written included, so a caller that looked through such a tail from its end
+ * finds the same line. With `whole`, a line that starts right at that first byte counts too, as for a tail decoded as it
+ * is. Once that tail has been visited in full, more(bytes, size) may give a larger one to go on into, or anything else
+ * to stop; `size` is the file's size the walk goes by.
+ * A line that starts before `floor` is not visited.
+ *
+ * Returns { size, end }: the file's size when it was opened and the offset just past its last newline, 0 when the walk
+ * reached none; null when the file cannot be read.
+ */
+function backLines(file, visit, { bytes = Infinity, more = () => 0, whole = false, floor = 0, chunk = BACK_CHUNK } = {}) {
+  let fd;
+  try { fd = fs.openSync(file, 'r'); } catch (_) { return null; }
+  try {
+    const size = fs.fstatSync(fd).size;
+    let window = bytes, end = -1;
+    const inside = (start) => window >= size || (whole ? start >= size - window : start > size - window);
+    /* Widens the window until a line that starts at `start` is inside it; false when it is not to be. */
+    const reach = (start) => {
+      while (!inside(start)) {
+        const next = more(window, size);
+        if (!(next > window)) return false;
+        window = next;
+      }
+      return true;
+    };
+    const offer = (line, start) => {
+      if (!line.length) return false;
+      if (start < floor || !reach(start)) return true;
+      return visit(line) === true;
+    };
+    let pos = size, carry = null;
+    while (pos > 0) {
+      /* The line in `carry` starts at or before pos: below the floor, or before the window, it is not visited. */
+      if (carry && (pos < floor || !reach(pos))) return { size, end: Math.max(end, 0) };
+      const n = Math.min(chunk, pos);
+      pos -= n;
+      const buf = Buffer.alloc(n);
+      const got = fs.readSync(fd, buf, 0, n, pos);
+      const data = carry ? Buffer.concat([buf.subarray(0, got), carry]) : buf.subarray(0, got);
+      let stop = data.length;
+      while (stop > 0) {
+        const i = data.lastIndexOf(0x0a, stop - 1);
+        if (i === -1) break;
+        if (end < 0) end = pos + i + 1;
+        if (offer(data.subarray(i + 1, stop), pos + i + 1)) return { size, end };
+        stop = i;
+      }
+      carry = data.subarray(0, stop);
+    }
+    if (carry) offer(carry, 0);
+    return { size, end: Math.max(end, 0) };
+  } catch (_) {
+    return null;
+  } finally {
+    try { fs.closeSync(fd); } catch (_) { /* closed */ }
+  }
+}
+
 /**
  * `run(key, opts)`, one at a time per key, with no request lost.
  *
@@ -232,6 +310,6 @@ function filedUnder(dir, folder) {
 }
 
 module.exports = {
-  claudeDir, projectsDir, planDir, dataRoot, PLAN_DIR, SESSION, projectFolders, transcriptOf, liveSessions,
-  readLines, oneAtATime, writeAtomic, filedUnder, MISS_MS, CHUNK,
+  claudeDir, projectsDir, planDir, dataRoot, PLAN_DIR, SESSION, projectFolders, transcriptOf, liveSessions, folderName,
+  readLines, backLines, oneAtATime, writeAtomic, filedUnder, MISS_MS, CHUNK, BACK_CHUNK,
 };

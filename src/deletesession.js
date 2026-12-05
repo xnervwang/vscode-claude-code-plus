@@ -52,15 +52,26 @@ function measure(p) {
   return { files, bytes };
 }
 
+const idsOf = (ids) => [...new Set((Array.isArray(ids) ? ids : []).filter((id) => typeof id === 'string' && SESSION.test(id)))];
+const adder = (out) => (id, p, kind) => { const m = measure(p); if (m) out.get(id).push({ path: p, kind, files: m.files, bytes: m.bytes }); };
+
 /*
  * The paths a delete would remove, per ID, with their kind and size. One walk of the project folders covers all the
  * IDs. `extra(id)` lists this extension's other files for a conversation, and `scratch(id)` its scratch session folders.
  */
 function findAll(ids, { root = claudeDir(), planDir, extra = () => [], scratch = () => [] } = {}) {
-  const want = [...new Set((Array.isArray(ids) ? ids : []).filter((id) => typeof id === 'string' && SESSION.test(id)))];
+  const want = idsOf(ids);
+  const out = claudePaths(want, root);
+  const add = adder(out);
+  for (const id of want) ownPaths(id, add, { planDir, extra, scratch });
+  return out;
+}
+
+/* The paths of each of `want` under Claude Code's folder `root`, as findAll() lists them. */
+function claudePaths(want, root) {
   const out = new Map(want.map((id) => [id, []]));
   if (!want.length) return out;
-  const add = (id, p, kind) => { const m = measure(p); if (m) out.get(id).push({ path: p, kind, files: m.files, bytes: m.bytes }); };
+  const add = adder(out);
   for (const project of projectFolders(path.join(root, 'projects')) || []) {
     const names = new Set(list(project));
     for (const id of want) {
@@ -85,23 +96,24 @@ function findAll(ids, { root = claudeDir(), planDir, extra = () => [], scratch =
     add(id, path.join(root, 'session-env', id), 'session data');
     add(id, path.join(root, 'debug', id + '.txt'), 'debug log');
     for (const name of todos) if (name.startsWith(id + '-') && name.endsWith('.json')) add(id, path.join(root, 'todos', name), 'session data');
-    if (planDir) {
-      for (const suffix of SIDE_SUFFIXES) add(id, path.join(planDir, id + suffix), suffix === '.json' ? 'work plan' : 'work plan data');
-      add(id, path.join(planDir, CLOSED_DIR, id + '.json'), 'work plan');
-      add(id, path.join(planDir, id + '.json.lock'), 'work plan data');
-    }
-    for (const p of extra(id) || []) add(id, p, 'extension data');
-    for (const p of scratch(id) || []) add(id, p, 'scratch folder');
   }
   return out;
 }
 
-/*
- * The sessions conversation `id` started with `claude --bg`, as recorded beside its plan in `planDir`
- * (src/background.js), each { id, name, sessionId, bytes }, with `id` the job's short id and `bytes` the space its job
- * record, transcripts and session data take on disk. A session whose job record is gone is left out.
- */
-function startedBackground(id, { planDir, root = claudeDir() } = {}) {
+/* This extension's files for conversation `id`, as findAll() lists them after Claude Code's. */
+function ownPaths(id, add, { planDir, extra = () => [], scratch = () => [] }) {
+  if (planDir) {
+    for (const suffix of SIDE_SUFFIXES) add(id, path.join(planDir, id + suffix), suffix === '.json' ? 'work plan' : 'work plan data');
+    add(id, path.join(planDir, CLOSED_DIR, id + '.json'), 'work plan');
+    add(id, path.join(planDir, id + '.json.lock'), 'work plan data');
+  }
+  for (const p of extra(id) || []) add(id, p, 'extension data');
+  for (const p of scratch(id) || []) add(id, p, 'scratch folder');
+}
+
+/* The job records of the sessions conversation `id` started with `claude --bg`, each { id, name, sessionId, bytes } with
+   `bytes` the job record's size alone. */
+function jobsOf(id, planDir, root) {
   if (!planDir || typeof id !== 'string' || !SESSION.test(id)) return [];
   const out = [];
   for (const short of background.readLink(path.join(planDir, id + background.SUFFIX)).ids) {
@@ -110,12 +122,39 @@ function startedBackground(id, { planDir, root = claudeDir() } = {}) {
     try { d = JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8')); } catch (_) { d = null; }
     if (!d || typeof d !== 'object') continue;
     const sessionId = typeof d.sessionId === 'string' && SESSION.test(d.sessionId) ? d.sessionId : '';
-    const own = sessionId ? findAll([sessionId], { root }).get(sessionId) || [] : [];
     const job = measure(dir);
-    out.push({ id: short, name: typeof d.name === 'string' ? d.name.slice(0, 80) : '', sessionId,
-      bytes: (job ? job.bytes : 0) + own.reduce((n, f) => n + f.bytes, 0) });
+    out.push({ id: short, name: typeof d.name === 'string' ? d.name.slice(0, 80) : '', sessionId, bytes: job ? job.bytes : 0 });
   }
   return out;
+}
+/* A job of jobsOf() with the size of its session's paths in `paths` (claudePaths) added. */
+const withPaths = (job, paths) => Object.assign({}, job, { bytes: job.bytes + (paths.get(job.sessionId) || []).reduce((n, f) => n + f.bytes, 0) });
+
+/*
+ * The sessions conversation `id` started with `claude --bg`, as recorded beside its plan in `planDir`
+ * (src/background.js), each { id, name, sessionId, bytes }, with `id` the job's short id and `bytes` the space its job
+ * record, transcripts and session data take on disk. A session whose job record is gone is left out.
+ */
+function startedBackground(id, { planDir, root = claudeDir() } = {}) {
+  const jobs = jobsOf(id, planDir, root);
+  const paths = claudePaths(idsOf(jobs.map((j) => j.sessionId)), root);
+  return jobs.map((j) => withPaths(j, paths));
+}
+
+/*
+ * For each of `ids`, { sessionId, found, started }: what findAll() and startedBackground() give for it, from one walk of
+ * the project folders for all of them and the background sessions they started, where calling those for each would walk
+ * them once per conversation and once more per background session.
+ */
+function describeAll(ids, { root = claudeDir(), planDir, extra = () => [], scratch = () => [] } = {}) {
+  const want = idsOf(ids);
+  const jobs = new Map(want.map((id) => [id, jobsOf(id, planDir, root)]));
+  const paths = claudePaths(idsOf([...want, ...[...jobs.values()].flat().map((j) => j.sessionId)]), root);
+  return want.map((id) => {
+    const found = new Map([[id, paths.get(id).slice()]]);
+    ownPaths(id, adder(found), { planDir, extra, scratch });
+    return { sessionId: id, found: found.get(id), started: jobs.get(id).map((j) => withPaths(j, paths)) };
+  });
 }
 
 /** findAll() for a single conversation. */
@@ -185,4 +224,4 @@ function remove(found) {
   return failed;
 }
 
-module.exports = { find, findAll, startedBackground, runningSessions, shownElsewhere, describe, remove, size, SESSION, WINDOW_STALE_MS };
+module.exports = { find, findAll, startedBackground, describeAll, runningSessions, shownElsewhere, describe, remove, size, SESSION, WINDOW_STALE_MS };

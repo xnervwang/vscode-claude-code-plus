@@ -1682,17 +1682,26 @@ function create(vscode, deps) {
    */
   const MISSING_AFTER_MS = 3600e3, MISSING_EVERY_MS = 5 * 60e3;
   let missingAt = 0;
-  const onDisk = (id) => {
-    const root = deps.projectsDir();
-    let dirs;
-    try { dirs = fs.readdirSync(root); } catch (_) { return true; }
+  /* The cached search (src/claude-files.js) finds most transcripts with one stat; every project folder is looked in
+     only when it finds none. `listing()` gives the projects folder's entries, read once per pass, or null when it cannot
+     be read. */
+  const onDisk = (id, root, listing) => {
+    if (transcriptOf(id, root)) return true;
+    const dirs = listing();
+    if (!dirs) return true;
     return dirs.some((d) => { try { return fs.existsSync(path.join(root, d, id + '.jsonl')); } catch (_) { return true; } });
   };
   const forgetMissing = (now = Date.now()) => {
     if (typeof deps.projectsDir !== 'function' || now - missingAt < MISSING_EVERY_MS) return;
     missingAt = now;
+    const root = deps.projectsDir();
+    let dirs;
+    const listing = () => {
+      if (dirs === undefined) { try { dirs = fs.readdirSync(root); } catch (_) { dirs = null; } }
+      return dirs;
+    };
     const gone = Object.entries(stewards.read(deps.dir))
-      .filter(([id, t]) => keys.isClaude(id) && now - (t.at || 0) > MISSING_AFTER_MS && !aliveNow(id) && !last.has(id) && !onDisk(id))
+      .filter(([id, t]) => keys.isClaude(id) && now - (t.at || 0) > MISSING_AFTER_MS && !aliveNow(id) && !last.has(id) && !onDisk(id, root, listing))
       .map(([id]) => id);
     if (!gone.length) return;
     stewards.forget(deps.dir, gone, { now });
