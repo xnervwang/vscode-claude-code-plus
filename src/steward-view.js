@@ -784,9 +784,9 @@ function create(vscode, deps) {
     if (deps.canShare() && writeEntry(now)) { published = true; forgetOthers(); }
   };
   /*
-   * Reads the other windows' entries, with the conversations they show. During a pass, which asks for them many times
-   * (the leads of every managed conversation among them, under the table's lock), the entries are read once and reused
-   * for up to OTHERS_MS, or until the windows folder changes or this window writes its own entry.
+   * Reads the other windows' entries, with the conversations they show. A pass asks for them many times, for instance
+   * once for the lead of each managed conversation while it holds the table's lock; during a pass the entries are read
+   * once and reused for up to OTHERS_MS, or until the windows folder changes or this window writes its own entry.
    */
   const OTHERS_MS = 1000;
   let passing = 0, othersKept = null;
@@ -1013,8 +1013,7 @@ function create(vscode, deps) {
    * can run a whole turn before `claude agents --json` lists it, so the turns it began since that first look still
    * count. When a pass does see the turn working, stewards.changes() reports its end and quickTurns() skips it: the
    * transcript is not read while the conversation works, and is read once in the pass after, which accounts for that
-   * turn. Only the conversations of the supervisors this
-   * window sends notices for are looked at.
+   * turn. Only the conversations of the supervisors this window sends notices for are looked at.
    */
   const begun = new Map();
   const quickTurns = (ids, after, now, fresh = new Set()) => {

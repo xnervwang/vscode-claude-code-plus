@@ -180,8 +180,8 @@ function userAt(line) {
 
 /*
  * typedLine can give a time only for these lines, which are found as bytes before anything is decoded: a message marked
- * as the user's carries "kind":"human", an answer on a question card "answers", and a user record of a build that marks
- * no origin is one unless it carries a tool's result. JSON escapes every quote inside a string, so a quoted key found
+ * as the user's carries "kind":"human", an answer on a question card "answers", and in a build that marks no origin,
+ * every user record without a tool's result counts too. JSON escapes every quote inside a string, so a quoted key found
  * in the raw line is part of the record's structure, or at worst a line that is decoded for nothing.
  */
 const HUMAN_MARK = Buffer.from('"kind":"human"');

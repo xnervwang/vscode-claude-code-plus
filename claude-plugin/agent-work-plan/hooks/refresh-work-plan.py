@@ -290,9 +290,8 @@ def configured_models(project=None, env=None):
 
 
 def configured_1m(bare, names):
-    """Whether the configured `names` put `bare` on its 1M variant: normalised as decide_variant does, one of them is
-    `bare` with the [1m] suffix and none is `bare` itself. A configuration naming both variants cannot say which one
-    the session runs."""
+    """Whether the configured `names`, normalised as decide_variant does, put `bare` on its 1M variant. A configuration
+    naming both variants cannot say which one the session runs."""
     normal = {n.rsplit(".", 1)[-1].lower() for n in names}
     return bare.lower() + "[1m]" in normal and bare.lower() not in normal
 

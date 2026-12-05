@@ -118,8 +118,7 @@
   };
 
   // Same anchor as the other footer controls: the send button's previous sibling is the permission-mode selector, and
-  // React may replace that row, so this is re-checked on the timer rather than wired once. `again` is false from the
-  // timer, which takes the folds opened by hand from the last sweep.
+  // React may replace that row, so this is re-checked on the timer rather than wired once.
   var ensureFocusControl = function(again){
     if (isOff('footerPlainView')) { FOCUSBTN = dropControl(FOCUSBTN); return; }
     var ctx = panelContext();

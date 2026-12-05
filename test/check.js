@@ -57,9 +57,6 @@ const runEventTable = () => {
   }
   return runEventTableRead;
 };
-/* Lists by name, in order, the scripts that hooks.json runs on `event` with the data directory as their argument (only
-   in the group with `matcher`, if one is given): scripts registered directly, and for a run-event.py command the
-   scripts in its TABLE. */
 const hookScripts = (event, matcher) => {
   const out = [];
   for (const g of JSON.parse(fs.readFileSync(path.join(PLUGIN_HOOKS, 'hooks.json'), 'utf8')).hooks[event] || []) {
@@ -589,7 +586,7 @@ if (section('what the page costs, in a browser')) {
       if (!hid.error && short.growUserText === 0 && long.growUserText === 0 && /question 30 about the hooks$/.test(ed.before)
           && /question changed where it stands$/.test(ed.after)) {
         ok('while a reply grows your newest message is not read again, and an in-place edit of its text shows in the list of your messages one sweep later');
-      } else bad('the newest message of yours: ' + (hid.error || JSON.stringify({ grow: [short.growUserText, long.growUserText], edit: ed })));
+      } else bad('your newest message: ' + (hid.error || JSON.stringify({ grow: [short.growUserText, long.growUserText], edit: ed })));
       /* Each of your messages costs one walk up the React tree and one time format; later sweeps reuse the cached
          result, so neither grows with the conversation. Formatting is counted by Date objects created. */
       const datesPer = (r) => r.growDates / Math.max(1, r.growSweeps);
@@ -828,8 +825,7 @@ if (section('what the hooks read of a transcript')) {
 
 /* ── 2e. whether a patched file is read whole ──
    Each time a window starts, it checks whether the three patched files carry this version's patch, and the panel's
-   file is several megabytes. Each target reads the part of the file where its patch puts the mark, and the whole file only when the
-   mark is not there. Whatever the file holds, the answer must match a read of the whole file. */
+   file is several megabytes. */
 if (section('whether a patched file is read whole')) {
   const manifest = require('../src/manifest');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-quick-patched-'));
@@ -1434,7 +1430,7 @@ if (section('where a stamp may wrap, and where a tool call\'s goes')) {
   new vm.Script(`(function(){${fragment}\n;out.set = set; out.breakable = breakable;})()`, { filename: '35-marks.js' }).runInNewContext(box);
   {
     const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
-    /* Worked out once for each mark: every mark on the page goes through it on every sweep. */
+    /* Every mark on the page goes through breakable() on every sweep. */
     const v = '11/09 04:05:06  40s · ctx 10% · opus-5-5 high #helper';
     const once = box.out.breakable(v);
     vm.runInContext('var __splits = 0, __split = String.prototype.split; String.prototype.split = function(){ __splits++; return __split.apply(this, arguments); };', box);
@@ -1571,8 +1567,6 @@ if (section('the usage meter, kept on screen or left to Claude Code')) {
   if (drawn[0] && drawn[1] && drawn[2] === true && !left[0] && !left[1] && left[2] === false) {
     ok('switched off, the page says the meter is not kept and takes off the trim and outline it drew');
   } else bad(`the meter on and then off: ${JSON.stringify(drawn)} -> ${JSON.stringify(left)}`);
-  /* The arc is measured once for its outline: trimming it again to the same figure, after the trim was taken off, or to
-     another figure measures nothing, and a new outline is measured again. */
   {
     off = false;
     measured = 0;
@@ -2333,8 +2327,6 @@ console.log("\nClaude Code's directory, read the same way everywhere");
       ok('a missing transcript is searched for again after 10 s, then 20 s, and so on; the project folder list is read once until it changes');
     } else bad(`looking for a missing transcript gave ${JSON.stringify(got)}`);
 
-    /* Looking for several transcripts at once lists each project folder a single time, and compares copies only for a
-       conversation found in more than one folder, as transcriptOf() does. */
     {
       const match = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
       const many = path.join(root, 'many-projects');
@@ -2523,8 +2515,9 @@ console.log("\nClaude Code's directory, read the same way everywhere");
    that waits for it and prints what it saw - this suite is synchronous to the end. */
 if (section('background sessions')) {
   const bg = require('../src/background');
-  /* A launch whose output names no session is matched by its prompt against the sessions' records: each record is read
-     once, since its creation time and its prompt never change, and a call's command is dropped once its result is in. */
+  /* A launch whose output names no session is matched by its prompt against the sessions' records: each record is
+     read once, since its creation time and its prompt never change, and a call's command is dropped once its result
+     is in. */
   {
     const r2 = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-bg-facts-'));
     try {
@@ -2554,7 +2547,7 @@ if (section('background sessions')) {
           .then((r) => process.stdout.write(JSON.stringify([r.added, reads, bg.pendingCalls(${JSON.stringify(S2)})])));`;
       let got;
       try { got = JSON.parse(cp.execFileSync(process.execPath, ['-e', script], { encoding: 'utf8', timeout: 30000 })); } catch (e) { got = String(e && e.message); }
-      if (JSON.stringify(got) === JSON.stringify([1, 3, 1])) ok('a launch named only by its prompt is found reading each session\'s record once, and only the call still without a result is kept');
+      if (JSON.stringify(got) === JSON.stringify([1, 3, 1])) ok('a launch named only by its prompt is found with one read of each session\'s record, and only the call still without a result is kept');
       else bad(`a launch named only by its prompt: ${JSON.stringify(got)}`);
     } finally { fs.rmSync(r2, { recursive: true, force: true }); }
   }
@@ -3619,8 +3612,6 @@ if (section('the agent map: headings, sections and cards')) {
       [['Subagents', '2', 'Click an agent for details.'], ['Background tasks', '1', 'Click a task for details.'], ['Subagents', '0', 'Click an agent for details.'],
         [null, null, null], [null, null, null], [null, null, null], [null, null, null], ['Subagents', '1', null], ['Background tasks', '3', null]],
       'Claude Code\'s headings get a label and a count from their own words, the hint as hover text, and without the hint as the new look draws them from 2.1.336; worded otherwise they are left as they are');
-    /* After React gives the page the dialog's element, the page looks for the headings only in the map's dialog, and
-       goes back to the whole page once that element is gone. */
     {
       const pageWide = [], inDialog = [];
       const box = { querySelectorAll: (sel) => { inDialog.push(sel); return heads.slice(0, 2); } };
@@ -4013,9 +4004,6 @@ if (section('images in replies, the page')) {
   same([JSON.stringify(stillOff).includes('no conversation yet'), tickAfter > tickBefore, never.posted.length, never.posted[0] && never.posted[0].sessionId],
     [true, true, 1, 'abcdef01-0000-4000-8000-000000000011'],
     'once the conversation is known, the first sweep asks again, once, for an image that gave up waiting for it');
-  /* More images on screen than there is room for. An image drawn in this render pass or the one before is kept whatever
-     it takes, so none is asked for again; once some images stop being drawn, those drawn longest ago are dropped
-     first. */
   {
     const many = make(false), pics = Array.from({ length: 100 }, (_, n) => `/tmp/many${n}.png`);
     pics.forEach((src) => many.api.__cceImage(h, src, ''));
@@ -5865,8 +5853,8 @@ if (section('switched off, the work plan costs nothing and keeps nothing')) {
     } else bad(`guard: two ${JSON.stringify(two.slice(0, 120))}, one ${JSON.stringify(one)}, long ${JSON.stringify(long.slice(0, 120))}`);
 
     /* Nearly every Write and Edit is to some other file, and for those the guard stops before it imports the library
-       its checks need. A link with any name that resolves to the plan still reaches them, since the name compared is
-       the one the real path ends in. */
+       its checks need. A link with any name that resolves to the plan still reaches them, since the guard compares the
+       last part of the real path. */
     {
       const probe = path.join(on.dir, 'probe.py');
       fs.writeFileSync(probe, [
@@ -7183,7 +7171,7 @@ if (section('the work plan plugin after an uninstall and a reinstall')) {
     fs.rmSync(h, { recursive: true, force: true });
   }
   /* Once a hook has run, Python's bytecode sits in the staged copy. It is not part of the plugin, so the copy still
-     reads as the one staged: otherwise every window that starts stages the plugin again, and one that loses the race
+     matches the one staged: otherwise every window that starts copies the plugin again, and one that loses the race
      to stage the same copy as another reports the copy as failed. */
   {
     const h = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-pyc-'));
@@ -8897,8 +8885,8 @@ if (section('one pass over the pinned conversations does for every window')) {
     const wired = [/if \(force !== true && !sessionPins\.passDue\(path\.dirname\(file\), key, PIN_PASS_MS\)\) return;/.test(body),
       /sessionPins\.passDone\(path\.dirname\(file\), key\);/.test(body), /keepSoon = 0; keepPinned\(true\);/.test(ext)];
     if (JSON.stringify([got, wired]) === JSON.stringify([[true, false, true, true, true], [true, true, true]])) {
-      ok('a window skips its pass over the pinned conversations while another window made one for the same pins in the last 25 minutes, '
-        + 'and a change of the margin runs one at once');
+      ok('a window skips its pass over the pinned conversations when another window ran one for the same pins in the last 25 minutes, '
+        + 'and changing the margin runs a pass at once');
     } else bad(`one pass for every window: ${JSON.stringify([got, wired])}`);
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 }
@@ -9995,7 +9983,7 @@ if (section('the date on a message or reply from before today')) {
     if (got === exp) ok('message dates: ' + label);
     else bad(`message dates, ${label}: got "${got}", expected "${exp}"`);
   }
-  /* A time already written is not written again while the day is the same, and the day is read at most once a second:
+  /* A time already written is written again only when the day changes, and the day is read at most once a second:
      one Date then, rather than two for every time on the page on every sweep. */
   {
     let clock = new Date(2026, 9, 16, 23, 59, 59, 500).getTime(), made = 0;
@@ -13048,8 +13036,8 @@ if (section('the Supervisor panel')) {
         const want = ['', 'And the weekly one.', '', 'No message the user typed there was found before the call; the latest one before it does not count: it is a task notification.',
           true, true, true, true];
         if (JSON.stringify(got) === JSON.stringify(want)) {
-          ok('the checks of a supervisor\'s request read its transcript from the end and stop at the user\'s message, a block or two for a call right after it, '
-            + 'and the end of a transcript with no such message only once');
+          ok('the checks of a supervisor\'s request read its transcript from the end and stop at the user\'s message: a call right after it reads a block or two, '
+            + 'and one on a transcript with no such message reads the end only once');
         } else bad(`reading a supervisor's transcript for its request: ${JSON.stringify({ got, read: [r1, r2, r3], sizeFar })}`);
       }
 
@@ -15634,8 +15622,7 @@ if (section('the Supervisor panel')) {
             && dup.stopped(ddir, told[0].at, now).length === 0) {
           ok('a process is stopped only while its pid still names the same process, and the stop is recorded for the supervisor once');
         } else bad(`stopping: ${JSON.stringify([done, moved, killed, told])}`);
-        /* The windows that see the process alive in the seconds before it exits each go to stop it; only a window that
-           finds no recorded stop of that process reads the work it loses. */
+        /* The windows that see the process alive in the seconds before it exits each go to stop it. */
         const after = dup.stoppedAlready(ddir, g[0]);
         const reused = dup.stoppedAlready(ddir, Object.assign({}, g[0], { procStart: '999' }));
         const startless = path.join(ddir, dup.STOPPED_DIR, `${g[0].pid}-0.json`);
@@ -16379,7 +16366,7 @@ if (section('the Supervisor panel: what a pass reads, and when')) {
   const r = cp.spawnSync(process.execPath, [path.join(__dirname, 'supervisor-pass-check.js')], { encoding: 'utf8', timeout: 120000 });
   let cases = null;
   try { cases = JSON.parse(r.stdout); } catch (_) { cases = null; }
-  if (!Array.isArray(cases)) bad(`the checks of a Supervisor panel pass gave no result: ${String(r.stdout || '').slice(0, 300)} ${String(r.stderr || '').slice(0, 600)}`);
+  if (!Array.isArray(cases)) bad(`test/supervisor-pass-check.js printed no result: ${String(r.stdout || '').slice(0, 300)} ${String(r.stderr || '').slice(0, 600)}`);
   else for (const [what, pass, detail] of cases) {
     if (pass) ok(what);
     else bad(`${what}: ${JSON.stringify(detail).slice(0, 600)}`);
@@ -17096,8 +17083,8 @@ if (section('answering from the Conversations tab')) {
       same([still, moved, p.tick()], [t0, t0 + 1, t0 + 1], 'the reply is drawn again when the panel\'s conversation changes, and not for the same list sent twice');
       /* A list that differs only in what no link shows - processes, supervisors, a colour, when a conversation was last
          active - moves the list's revision and nothing else: no redraw and no new index, and a block rendered again
-         keeps the same links. The hover label still has the latest times. A title, or which of two conversations with
-         one title was active last, redraws. */
+         keeps the same links. The hover label still has the latest times. A change of title, or of which of two
+         conversations with one title was active last, does redraw. */
       {
         const DUP = '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e6f3';
         const base = [...known, { sourceId: 'claude-code', label: 'Claude Code', sessionId: DUP, title: 'Fix the login redirect', lastActiveAt: 1 }];
@@ -21615,9 +21602,8 @@ let supervisorSends = Promise.resolve();
       && read('45-toc.js').includes("if (sup && typeof supIconEl === 'function') {")) {
     ok('each sweep shades the supervisor\'s sentences and redraws badges in a new language with the marks off too; the time goes on the badge\'s row, and the list of your messages shows the text that follows the supervisor\'s line, behind the drawn compass');
   } else bad('99-sweep.js does not reach the supervisor rows as expected');
-  /* The shading over several sweeps, against stand-ins for the page's nodes: a message other than the newest has its
-     text read once, the newest on every sweep, and one whose text nodes were redrawn is read again. The badges'
-     stylesheet is rebuilt only when the language or its wording changes. */
+  /* The shading over several sweeps, against stand-ins for the page's nodes. The badges' stylesheet is rebuilt only
+     when the language or its wording changes. */
   {
     const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
     const reads = new Map();
@@ -22645,8 +22631,8 @@ const repo = path.join(__dirname, '..');
      A panel asks for the revisions when it gets the focus, and on a busy machine the revision has moved by then for
      other conversations' work. The answer carries a signature of what that panel reads from the stylesheet (the
      settings and its own conversation's work, src/rev-watch.js), and a panel whose stylesheet already has that
-     signature does not load it again (src/page/05-page-setup.js). Neither the watch nor a window's write reads the
-     stylesheet again while its stat is unchanged (src/webview.js). */
+     signature does not load it again (src/page/05-page-setup.js). The stylesheet is not read again while its stat is
+     unchanged, whether the watch fires or a window writes it (src/webview.js). */
   if (section('the stylesheet\'s signature for a conversation\'s panels')) {
     const rw = require('../src/rev-watch');
     const wv = require('../src/webview');
@@ -23528,8 +23514,7 @@ const repo = path.join(__dirname, '..');
         'and found in ~/.claude.json, the env of ~/.claude/settings.json and the setting claudeCode.environmentVariables');
       {
         /* ~/.claude.json is parsed only when it contains one of the two keys this reads, and a file not changed since
-           is not read again; one changed a moment ago is read again, since its modification time may not have moved
-           yet. */
+           is not read again unless it changed a moment ago, since its modification time may not have moved yet. */
         const d = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-login-kept-'));
         const f = path.join(d, '.claude.json'), old = new Date(Date.now() - 60000);
         const put = (o) => { fs.writeFileSync(f, JSON.stringify(o)); fs.utimesSync(f, old, old); };

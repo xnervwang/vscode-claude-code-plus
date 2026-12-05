@@ -22,7 +22,7 @@
 const fs = require('fs');
 const path = require('path');
 
-/* Changes that come close together are read once, after the last of them. */
+/* A burst of changes to the file is read once, after the last of them. */
 const SETTLE_MS = 300;
 const VERSION = /^\d+(\.\d+)*$/;
 
@@ -73,9 +73,9 @@ function listFile(extensionPath, globalStorage) {
 const REARM_TRIES = 5;
 
 /*
- * Watches `file` and calls offer(version) once for each later version of `id` it comes to list. `running` is the version
- * this window runs. `watch` and `read` stand in for fs.watch and reading the file in the tests. A file that cannot be
- * watched is logged and left alone, and the window is not told; nothing else depends on it.
+ * Watches `file` and calls offer(version) once for each later version of `id` that the file comes to list. `running` is
+ * the version this window runs. `watch` and `read` stand in for fs.watch and reading the file in the tests. A file that
+ * cannot be watched is logged and left alone without telling the window, since nothing else depends on the watch.
  */
 function create({ file, id, running, offer, log = () => {}, watch = fs.watch, read = (f) => fs.readFileSync(f, 'utf8'),
   settleMs = SETTLE_MS, later = setTimeout, cancel = clearTimeout }) {

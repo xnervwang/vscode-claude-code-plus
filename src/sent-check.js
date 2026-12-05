@@ -90,8 +90,8 @@ function tail(file, bytes = TAIL_BYTES) {
 
 /*
  * Hands the lines tail(file, bytes) gives to `visit` one at a time, last first, and returns the first value other than
- * undefined that `visit` returns; undefined when there is none. The file is read backwards in CHUNK_BYTES, so
- * a line found near the end costs only the chunks that hold it.
+ * undefined that `visit` returns; undefined when there is none. The file is read backwards in CHUNK_BYTES, so a line
+ * found near the end costs only the chunks that hold it.
  */
 const CHUNK_BYTES = 64 * 1024;
 function lastOf(file, visit, bytes = TAIL_BYTES, chunk = CHUNK_BYTES) {

@@ -732,7 +732,7 @@ async function workingNow(opts = {}) {
 }
 
 /*
- * Writes `set`, the conversations with work running, to `file` for the supervisor hook (hooks/steward.py), which uses
+ * Writes the conversations with work running (`set`) to `file` for the supervisor hook (hooks/steward.py), which uses
  * it only while the window that wrote it still runs. Every window finds the same set, so a window writes only when the
  * file holds a different set or its writer has exited. A window with the additions switched off finds nothing, and its
  * empty set would replace the one the other windows keep until their next scan. With `handOff` it writes only while it

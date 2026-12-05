@@ -235,7 +235,7 @@ function withLock(file, fn, opts = {}) {
 /**
  * Takes the lock of `file` without waiting, for work that goes on across awaits, and returns the function that releases
  * it; null while another process holds it. A holder that is gone, or has held it for STALE_MS, is taken over as
- * withLock() does. When the lock cannot be made for another reason, such as a folder that cannot be written, the work
+ * withLock() does. When taking the lock fails for another reason, such as a folder that is not writable, the work
  * goes ahead unlocked and the function releases nothing. writeLocked works only inside withLock, so work under this
  * lock does not use it.
  */

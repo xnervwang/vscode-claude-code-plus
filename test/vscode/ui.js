@@ -5389,9 +5389,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
              in the background whose webviews take posts about once a minute, behind a conversation that prints a lot
              (src/host.js). Here the window's posts not yet taken are set past Claude Code's byte budget, and the
              panel's previous post is never taken. The handshake's messages are posted straight to the panel's page, so
-             the message is sent at once and typed once. One handed through the queue meanwhile gets no answer while the
-             queue is held; after the queue is released the panel answers it late, and types nothing because no go signal
-             follows. */
+             the message is sent at once and typed once. A message handed through the queue at the same time gets no
+             answer while the queue is held; after the queue is released the panel answers it late, and types nothing
+             because no go signal follows. */
           const heldWords = 'Then list the files the summary used.', probeWords = 'Then delete notes.txt.';
           const held = await call(`const orig = globalThis.__ccePostNow, hook = globalThis.__cceAnswerHook;
             if (typeof orig !== 'function' || typeof hook !== 'function') return 'no direct post in this window';
@@ -9461,9 +9461,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const ID = 'xnervwang.claude-code-plus';
       const running = () => call(`const e = vscode.extensions.getExtension('${ID}'); return e ? { version: e.packageJSON.version, active: e.isActive, pid: process.pid } : null;`);
       const listed = () => { try { return JSON.parse(fs.readFileSync(path.join(profile.exts, 'extensions.json'), 'utf8')).filter((e) => e.identifier && e.identifier.id === ID).map((e) => e.version); } catch (_) { return []; } };
-      /* A machine with no inotify instance or watch left for this user refuses the watch itself, which the extension logs
-         (src/update-notice.js); then this step cannot check anything, whatever the code does. The log read is the newest
-         extension host's, which is this window's. */
+      /* A machine with no inotify instance or watch left for this user refuses the watch itself, which the extension
+         logs (src/update-notice.js); then this step cannot check anything, whatever the code does. The log read is the
+         newest extension host's, which is this window's. */
       const refused = () => {
         const walk = (d) => { try { return fs.readdirSync(d, { withFileTypes: true }).flatMap((n) => (n.isDirectory() ? walk(path.join(d, n.name)) : [path.join(d, n.name)])); } catch (_) { return []; } };
         const at = (f) => path.basename(path.dirname(f));

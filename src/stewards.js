@@ -183,7 +183,7 @@ const deepFreeze = (o) => {
 /*
  * The file's text and what read() and state() make of it are kept per directory while the file has the same inode, size
  * and modification time: a window reads the table many times in a pass, and a write replaces the file (writeLocked), so
- * its inode changes. Only a file that parsed is kept, and what is handed out is frozen, since every caller shares it.
+ * its inode changes. Only a file that parsed is kept. Every caller gets the same objects, so they are frozen.
  */
 const SNAPSHOTS_MAX = 50;
 const snapshots = new Map();

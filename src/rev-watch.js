@@ -18,9 +18,9 @@
  * The folder is watched rather than the files: they are replaced by a rename, and a watch on a file itself would stay on
  * the old one. Changes that come close together are passed on in one message.
  *
- * The message to a conversation's panels also carries a signature of what those panels read from the stylesheet: the
- * settings and that conversation's own work (signature()). When a panel gets the focus and asks for the revisions, on
- * a busy machine the revision has almost always moved, for other conversations' work; a panel whose stylesheet has the
+ * The message to a conversation's panels also carries a signature of what they read from the stylesheet: the settings
+ * and that conversation's own work (signature()). When a panel gets the focus and asks for the revisions, on a busy
+ * machine the revision has almost always moved, for other conversations' work; a panel whose stylesheet has the
  * signature it is told does not load it again.
  */
 const crypto = require('crypto');

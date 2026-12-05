@@ -849,16 +849,14 @@ function page(cfg, script) {
 
 /**
  * Run one simulated panel to completion. `cfg`: turns, compactEvery, focus, focusCtx, clickFocus, handFolds, subagent,
- * subagentTurn, switchSession, offSwitches (off from the start), pickView, viewBack,
- * flip (switches turned off later), listMessages
- * and foldFirst (the session's message list, and how many replies have no row), redraw (the oldest reply's rows drawn
- * again), foldBack (most replies taken off the page and put back), editNewest (the newest message's text changed in place),
- * tocFit (the list of your messages open while a reply grows), fired (a prompt fired by a timer, in the new look),
- * muteBack (the mute button taken out as a reply grows),
- * reorder (a footer control put out of order), hidden
- * (the panel out of sight for a while), notice (the origin of a message with no box, and a
- * reply to it, after the last turn; needs listMessages), taskLine (Claude Code's line in a user message of the main thread
- * that a background command has ended), and the phase lengths. Resolves to the page's counts or { error }.
+ * subagentTurn, switchSession, offSwitches (off from the start), pickView, viewBack, flip (switches turned off later),
+ * listMessages and foldFirst (the session's message list, and how many replies have no row), redraw (the oldest reply's
+ * rows drawn again), foldBack (most replies taken off the page and put back), editNewest (the newest message's text
+ * changed in place), tocFit (the list of your messages open while a reply grows), fired (a prompt fired by a timer, in
+ * the new look), muteBack (the mute button taken out as a reply grows), reorder (a footer control put out of order),
+ * hidden (the panel out of sight for a while), notice (the origin of a message with no box, and a reply to it, after
+ * the last turn; needs listMessages), taskLine (Claude Code's line in a user message of the main thread that a
+ * background command has ended), and the phase lengths. Resolves to the page's counts or { error }.
  */
 const DEFAULTS = { turns: 100, compactEvery: 20, focus: true, subagent: true, settleCapMs: 6000, idleMs: 3000, grows: 8 };
 

@@ -704,8 +704,8 @@
     alive();
     setInterval(alive, ALIVE_MS);
     /*
-     * The page's own timer, for what must not wait for the page to change: a turn can end without any further mutation,
-     * which would leave the last sweep observing a still-busy state.
+     * A timer as well as the mutation observer: a turn can end without any further mutation, which would leave the last
+     * sweep observing a still-busy state.
      *
      * The timer itself follows these signals whether or not the panel is in sight: the conversation, the chime, the
      * meter's window, the efforts and the model kept for the conversation, which a panel out of sight needs as well
