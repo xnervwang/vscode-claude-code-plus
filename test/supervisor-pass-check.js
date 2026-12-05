@@ -3,11 +3,12 @@
 // All rights reserved.
 
 'use strict';
-/* Checks of what a pass of the Supervisor panel (src/steward-view.js) reads and writes, and when it runs: the supervisors
-   table read once per change of the file (src/stewards.js), the lock taken only to write, the other windows' entries read
-   once in a pass, the end of a transcript read back to the message that began the turn (src/sent-check.js, src/relay.js),
-   the stopped conversations kept while the plan directory keeps the same plans (src/plan-names.js), the time a
-   conversation was out of every window, and a wait for the user or a whole turn in a conversation seen first after it.
+/* Checks of what a pass of the Supervisor panel (src/steward-view.js) reads and writes, and when it runs. The
+   supervisors table is read once per change of its file and locked only to write (src/stewards.js); the other windows'
+   entries are read once per pass; a transcript is read back from its end only as far as the message that began the turn
+   (src/sent-check.js, src/relay.js); the stopped conversations are kept while the plan directory holds the same plans
+   (src/plan-names.js). The rest cover how long a conversation was out of every window, and what the lead is told about
+   a conversation first listed while it waits for the user or after it ran a whole turn.
    Run by test/check.js in a process of its own, since some checks wait on timers and replace functions of fs: prints
    one JSON array of [what, passed, detail]. */
 const fs = require('fs');
@@ -17,7 +18,7 @@ const path = require('path');
 (async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-svpass-'));
   process.env.CLAUDE_CONFIG_DIR = path.join(root, 'claude');
-  /* The panel's own timer would start passes of its own while a check counts them. */
+  /* The panel's timer is stubbed out: it would start extra passes while a check counts them. */
   const realInterval = global.setInterval;
   global.setInterval = () => 0;
   const st = require('../src/stewards'), sv = require('../src/steward-view'), relay = require('../src/relay');
@@ -57,7 +58,7 @@ const path = require('path');
   };
   const rec = (id) => ({ sessionId: id, kind: 'interactive', cwd: '/w/' + id.slice(-2), name: 'Conversation ' + id.slice(-2), status: 'idle', messagingSocketPath: 'uds:/s' + id.slice(-2) });
   try {
-    /* The table, read once per version of its file. */
+    /* The table is read once per version of its file. */
     {
       const d = fresh(), file = path.join(d, st.FILE);
       st.setManaged(S(1), [S(2), S(3)], { [S(2)]: 'Two' }, { dir: d, now: 5 });
@@ -65,8 +66,8 @@ const path = require('path');
       const want = st.settle(st.entriesOf(JSON.parse(fs.readFileSync(file, 'utf8'))));
       let threw = false;
       try { a[S(1)].manages.push(S(4)); } catch (_) { threw = true; }
-      expect('the supervisors table read twice from an unchanged file is the same frozen object, read() and state() share it, '
-        + 'and it holds what reading the file afresh gives',
+      expect('reading the supervisors table twice from an unchanged file gives the same frozen object, which read() '
+        + 'and state() share and which matches a fresh parse of the file',
       a === b && s1 === s2 && s1.table === a && same(a, want) && threw && Object.isFrozen(s1.leads) && st.read(d)[S(1)].manages.length === 2,
       { a, want, threw });
       st.setManaged(S(1), [S(2)], {}, { dir: d, now: 6 });
@@ -75,11 +76,11 @@ const path = require('path');
       edited.stewards[S(1)].names[S(2)] = 'Two, edited by hand';
       fs.writeFileSync(file, JSON.stringify(edited));
       const e = st.read(d);
-      expect('a write through the table, and an edit of the file in place, are read at the next read',
+      expect('the next read sees both a write through the table and an edit made to the file directly',
         c !== a && same(c[S(1)].manages, [S(2)]) && e[S(1)].names[S(2)] === 'Two, edited by hand' && st.state(d).table === e, { c, e });
     }
 
-    /* The lock, taken only when there is something to write. */
+    /* The lock is taken only when there is something to write. */
     {
       const d = fresh(), file = path.join(d, st.FILE);
       st.setManaged(S(1), [S(2)], { [S(2)]: 'Two' }, { dir: d, now: 5 });
@@ -93,14 +94,14 @@ const path = require('path');
       const after = fs.statSync(file);
       fs.writeFileSync(file, JSON.stringify({ version: 4, stewards: { [S(1)]: { manages: [S(2)], names: {}, at: 1 } } }));
       const m2 = st.migrate(d), f2 = JSON.parse(fs.readFileSync(file, 'utf8'));
-      expect('migrate() and rename() of a table that needs nothing written take no lock and leave the file as it was; a new '
-        + 'title takes it and is written, and a version 4 table is still migrated',
+      expect('migrate() and rename() take no lock and leave the file as it was when the table needs no write; a new '
+        + 'title takes the lock and is written, and a version 4 table is still migrated',
       m1 === false && r1 === false && quiet === 0 && mid.ino === before.ino && mid.mtimeMs === before.mtimeMs && r2 === true && renamed === 1
         && title === 'Two, renamed' && after.ino !== before.ino && m2 === true && f2.version === 5 && f2.leads[S(2)].lead === S(1),
       { m1, r1, quiet, r2, renamed, title, m2, f2 });
     }
 
-    /* The other windows' entries, read once in a pass however many leads are looked at. */
+    /* The other windows' entries are read once per pass, however many leads are looked at. */
     {
       const d = fresh();
       const managed = [3, 4, 5, 6, 7, 8].map(S);
@@ -120,8 +121,9 @@ const path = require('path');
       lists.undo();
       v.dispose();
       const leads = st.state(d).leads;
-      expect('a pass that works out the leads of six conversations, led by a supervisor shown in another window, lists the '
-        + 'windows folder once and keeps those leads; outside a pass a window entry written a moment ago is read at once',
+      expect('a pass that works out the leads of six conversations whose supervisor is shown in another window lists '
+        + 'the windows folder once and keeps those leads; outside a pass, a window entry written a moment ago is read '
+        + 'at once',
       inPass === 1 && managed.every((id) => leads[id].lead === S(2)) && shownElsewhere === 'sent' && opened === 'sent' && outside === 2,
       { inPass, outside, shownElsewhere, opened, leads });
     }
@@ -152,12 +154,12 @@ const path = require('path');
       await sleep(Math.max(0, 1500 - (Date.now() - t1)));
       const later = asked - first - burst;
       v.dispose();
-      expect('five changes from Agent Plus in a row give one pass, not sooner than two seconds after the pass before; three '
-        + 'more, once that time is past, give one pass a second after the last of them',
+      expect('five changes from Agent Plus in a row give one pass, at least two seconds after the previous pass; three '
+        + 'more after that give one pass, a second after the last of them',
       !!fire === false && first === 1 && early === 0 && burst === 1 && trailing === 0 && later === 1, { first, early, burst, trailing, later });
     }
 
-    /* The end of a transcript, read back to the message that began the turn. */
+    /* A transcript is read back from its end only as far as the message that began the turn. */
     {
       const file = path.join(root, 'long.jsonl');
       const at = Date.parse('2026-01-01T00:00:00Z');
@@ -167,7 +169,8 @@ const path = require('path');
       text += row({ type: 'user', timestamp: new Date(at + 1001).toISOString(), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content: 'ok' }] } });
       text += reply('Done.', at + 1002);
       fs.writeFileSync(file, text);
-      /* turnBegan() as it read the whole window before: the last line of tail() that turnBegan() takes, alone in a file. */
+      /* The answer from reading the whole window: the last line of tail() that turnBegan() accepts on its own in a
+         file. */
       const one = path.join(root, 'one.jsonl');
       const old = (f) => {
         const lines = sc.tail(f, 2 * 1024 * 1024);
@@ -199,13 +202,14 @@ const path = require('path');
         fs.writeFileSync(f, s);
         if (!same(relay.turnBegan(f), old(f))) mixed++;
       }
-      expect('the message that began the turn is found reading back from the end, only as far as it, and is the one reading '
-        + 'the whole window gave, also when there is none or it lies before the window, in 200 transcripts of every shape',
+      expect('reading back from the end stops at the message that began the turn and finds the same one as reading the '
+        + 'whole window, also when there is none or it lies before the window, in 200 random transcripts with broken '
+        + 'lines',
       same(got, old(file)) && got.text.endsWith('Run the tests') && bytes.n <= 128 * 1024 && relay.turnBegan(none) === null && old(none) === null
         && relay.turnBegan(cut) === null && old(cut) === null && mixed === 0, { got, bytes: bytes.n, mixed });
     }
 
-    /* The stopped conversations with open rows, kept while the list and the plans stay the same. */
+    /* The stopped conversations with open rows are kept while the list and the plans stay the same. */
     {
       const d = fresh();
       const plan = (id) => path.join(d, id + '.json');
@@ -236,12 +240,13 @@ const path = require('path');
       const unwatched = calls;
       conversations.stoppedWithOpenRows = real;
       v.dispose();
-      expect('the stopped conversations with open rows are worked out again only when claude agents gave a new list or a plan '
-        + 'joined the plan directory, and every pass without a watch on it; the ones kept stay listed',
+      expect('the stopped conversations with open rows are worked out again only when claude agents gives a new list '
+        + 'or a plan is added to the plan directory, or on every pass while that directory has no watch; the kept ones '
+        + 'stay listed',
       kept === 1 && listed && newPlan === 2 && newList === 3 && unwatched === 5, { kept, listed, newPlan, newList, unwatched });
     }
 
-    /* The Claude Code conversations a quick turn is looked for in: those of the supervisors this window acts for, not read
+    /* A quick turn is looked for only in the Claude Code conversations of the supervisors this window acts for, and not
        while they work. */
     {
       const d = fresh(), now0 = Date.now();
@@ -269,12 +274,12 @@ const path = require('path');
       const again = posts.filter(([a, t]) => a === 'uds:/s01' && t.includes(`(${S(3)}) finished its turn.`)).length;
       relay.turnBegan = real;
       v.dispose();
-      expect('a conversation the window\'s supervisor leads is not read while it works, a supervisor no window here shows has '
-        + 'none of its conversations read, and the turn\'s end reaches the lead once',
+      expect('a conversation the window\'s supervisor leads is not read while it works, a supervisor no window here '
+        + 'shows has none of its conversations read, and the turn\'s end reaches the lead once',
       whileWorking === 0 && (read.get(tfile(S(4))) || 0) === 0 && other === 0 && ended === 1 && again === 1, { whileWorking, other, ended, again, posts: posts.length });
     }
 
-    /* A wait seen first while it waits. */
+    /* A conversation first seen while it waits for the user. */
     {
       const d = fresh(), now0 = Date.now();
       st.setManaged(S(1), [S(3), S(4)], {}, { dir: d, now: 5 });
@@ -301,14 +306,14 @@ const path = require('path');
       await w._notify(Date.now() + 120000);
       w.dispose();
       const of = (list, id) => list.filter(([a, t]) => a === 'uds:/s01' && t.includes(`(${id}) is waiting for the user.`)).length;
-      expect('a conversation the supervisor leads that is first listed while it waits for the user, with its transcript written '
-        + 'since the window\'s first look, is told to the lead once; one waiting since before that is not, nor one left out of '
-        + 'a pass and listed again, nor anything at a window\'s first look',
+      expect('when a conversation first appears in the list while it waits for the user, and its transcript was '
+        + 'written after the window\'s first look, its lead is told once; the lead is not told of one already waiting '
+        + 'before that look, of one left out of a pass and listed again, or of anything at a window\'s first look',
       told.length === 1 && of(told, S(3)) === 1 && of(told, S(4)) === 0 && of(back, S(3)) === 0 && of(atStart, S(3)) === 0 && of(atStart, S(4)) === 0,
       { told, back, atStart });
     }
 
-    /* A whole turn run before the conversation is first listed. */
+    /* A conversation that ran a whole turn before it was first listed. */
     {
       const d = fresh(), now0 = Date.now();
       st.setManaged(S(1), [S(3), S(4)], {}, { dir: d, now: 5 });
@@ -327,8 +332,9 @@ const path = require('path');
       const again = posts.splice(0);
       v.dispose();
       const of = (list, id) => list.filter(([a, t]) => a === 'uds:/s01' && t.includes(`(${id}) finished its turn.`)).length;
-      expect('a conversation first listed after it ran a whole turn its supervisor started, since the window\'s first look, '
-        + 'is told to that supervisor once; one whose last turn is older than that first look is not',
+      expect('a whole turn started by the supervisor and run after the window\'s first look, by a conversation listed '
+        + 'only afterwards, reaches that supervisor once; a conversation whose last turn is older than that look is '
+        + 'not reported',
       of(told, S(3)) === 1 && of(told, S(4)) === 0 && of(again, S(3)) === 0 && of(again, S(4)) === 0, { told, again });
     }
 
@@ -347,8 +353,8 @@ const path = require('path');
       v._syncEvery(t0 + 10 * 60000 + 1);
       const gone = v._absentSince().size, list = st.read(d)[S(1)].manages;
       v.dispose();
-      expect('a conversation that has been out of every window long enough leaves the list of a supervisor of all, and its '
-        + 'time out of them is forgotten', absent === 1 && gone === 0 && !list.includes(S(3)), { absent, gone, list });
+      expect('a conversation that has been out of every window long enough is removed from the list of a supervisor '
+        + 'set to "All, including new ones", and its absence is no longer tracked', absent === 1 && gone === 0 && !list.includes(S(3)), { absent, gone, list });
     }
   } catch (e) {
     cases.push(['the checks of a pass ran to the end', false, String((e && e.stack) || e)]);

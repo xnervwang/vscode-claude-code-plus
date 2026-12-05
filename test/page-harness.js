@@ -60,8 +60,8 @@ const SETUP = String.raw`
   window.requestAnimationFrame = function(cb){ return setTimeout(function(){ cb(performance.now()); }, 16); };
   /* doc counts the queries over the whole page, querySelector and querySelectorAll alike: the ones that walk every
      element of a long conversation, where a query on an element walks only what is under it. */
-  /* userText counts the reads of a message of yours as text, which take its whole subtree. */
-  /* ours counts the asks whether a changed node is one this script added (99-sweep.js OWN_NODES). */
+  /* userText counts the text reads of your messages; each one takes the message's whole subtree. */
+  /* ours counts the checks of whether a changed node is one this script added (99-sweep.js OWN_NODES). */
   var COUNT = { cdp: 0, qsa: 0, doc: 0, text: 0, userText: 0, ours: 0, dates: 0, gcs: 0 };
   var OBSERVED = [];
   /* Counts Date objects created (formatting a time creates one), to tell a sweep that formats only new messages from
@@ -274,9 +274,9 @@ const SETUP = String.raw`
     for (var k = 0; k < 3; k++) reply(ts + 1000 * (k + 1), CFG.subagent && i === agentAt && k === 1 ? SUB : '');
   };
   for (var i = 0; i < CFG.turns; i++) turn(i);
-  /* With fired, a prompt a timer fired five minutes after the last turn, as Claude Code's new look draws one: a box of a
-     user's message under a message marked data-not-typed="fired", its first line Claude Code's own "Scheduled task
-     started", and a reply 3 s later. */
+  /* With fired, a prompt fired by a timer five minutes after the last turn, drawn as Claude Code's new look draws it: a
+     box of a user's message under a message marked data-not-typed="fired", its first line Claude Code's own "Scheduled
+     task started", and a reply 3 s later. */
   var firedBox = null;
   if (CFG.fired) {
     var tsf = t0 + (CFG.turns - 1) * 600000 + 300000;
@@ -730,7 +730,8 @@ const PHASES = String.raw`
     }
     return out;
   };
-  /* The info button moved to the end of the row, as the panel drawing its row again can leave it, then a tick later. */
+  /* The info button is moved to the end of the row, where a redraw of the panel's row can leave it, and the row is read
+     again 1.5 s later. */
   var reorder = function(){
     var before = controlRow(), info = document.querySelector('[data-cce-info]'), mode = document.querySelector('button[type="submit"]').previousElementSibling;
     if (info && mode) mode.parentElement.insertBefore(info, mode);
@@ -753,14 +754,14 @@ const PHASES = String.raw`
       later(1500, function(){ R.hidden.muteBack = !!document.querySelector('[data-cce-mute]'); next(); });
     });
   };
-  /* The newest message of yours has its text changed where it stands, then a sweep later. */
+  /* The text of your newest message is changed in place, and the list is read again 1.2 s later. */
   var editNewest = function(){
     var rows = tocRows(), us = document.querySelectorAll('[class*="userMessage_"]:not([data-pinned-line]) span'), last = us[us.length - 1];
     if (last && last.firstChild) last.firstChild.nodeValue = 'question changed where it stands';
     later(1200, function(){ var after = tocRows(); R.editNewest = { before: rows[rows.length - 1] || '', after: after[after.length - 1] || '' }; next(); });
   };
-  /* The list of your messages opened and a reply growing under it. Counts the reads of the send button's position, which
-     lay the page out. */
+  /* Opens the list of your messages and grows a reply under it, counting the reads of the send button's position, each
+     of which lays the page out. */
   var tocFit = function(){
     var send = document.querySelector('button[type="submit"]'), real = send.getBoundingClientRect, reads = 0;
     send.getBoundingClientRect = function(){ reads++; return real.call(this); };
@@ -781,8 +782,8 @@ const PHASES = String.raw`
   };
   if (CFG.tocFit) STEPS.push(tocFit);
   if (CFG.editNewest) STEPS.push(editNewest);
-  /* The mute button taken out just as a reply grows, so a sweep runs right before the timer makes the button again: the
-     order of the controls at the moment it is back, and a while later. */
+  /* Takes the mute button out just as a reply grows, so that a sweep runs right before the timer adds it again, and
+     records the order of the controls when it is back and a while later. */
   var muteBack = function(){
     var mute = document.querySelector('[data-cce-mute]'), row = mute && mute.parentElement, atAdd = null;
     if (!mute) { R.muteBack = null; return next(); }
@@ -852,8 +853,8 @@ function page(cfg, script) {
  * flip (switches turned off later), listMessages
  * and foldFirst (the session's message list, and how many replies have no row), redraw (the oldest reply's rows drawn
  * again), foldBack (most replies taken off the page and put back), editNewest (the newest message's text changed in place),
- * tocFit (the list of your messages open while a reply grows), fired (a prompt a timer fired, in the new look), muteBack
- * (the mute button taken out as a reply grows),
+ * tocFit (the list of your messages open while a reply grows), fired (a prompt fired by a timer, in the new look),
+ * muteBack (the mute button taken out as a reply grows),
  * reorder (a footer control put out of order), hidden
  * (the panel out of sight for a while), notice (the origin of a message with no box, and a
  * reply to it, after the last turn; needs listMessages), taskLine (Claude Code's line in a user message of the main thread

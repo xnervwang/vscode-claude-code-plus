@@ -2393,7 +2393,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const hintIn = (x) => { const m = / · (click an? \w+ for details)$/.exec(x.words); return m ? m[1].charAt(0).toUpperCase() + m[1].slice(1) + '.' : ''; };
         check(!!sub && !!tasks && (process.env.CLAUDE_CODE_PLUS_UI_NEW_LOOK === '1' || (sub.hint === 'Click an agent for details.' && tasks.hint === 'Click a task for details.'))
           && [sub, tasks].every((x) => x.hint === hintIn(x)) && rest.filter((x) => !x.theirs).every((x) => !!x.hint),
-          'the "click ... for details" of Claude Code\'s headings, wherever it draws one, is their hover text, and the page\'s own heading has one',
+          'where Claude Code ends a heading in "click ... for details", those words are the heading\'s hover text, and the page\'s own heading has hover text too',
           rest.map((x) => [x.label, x.words, x.hint.slice(0, 60)]));
         check(!!look && !!look.main && look.heads[0].top < look.main.top && rest.every((x) => x.top > look.main.top + look.main.height),
           'the conversation\'s own row comes first, under its heading, and every section after it', look && { main: look.main, heads: look.heads.map((x) => [x.label, x.top]) });
@@ -2498,7 +2498,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           .map((b) => (b.matches('[data-task-command]')
             ? { own: false, text: [...b.childNodes].filter((n) => !(n.nodeType === 1 && n.getAttribute('aria-hidden'))).map((n) => n.textContent).join('') }
             : { own: true, text: (b.querySelector('[data-cce-task-cmd-text]') || {}).textContent || '' }));
-        /* A line is cut when its text runs past its width, or past the lines it is clamped to (the new look's call). */
+        /* A line counts as cut when its text is wider than the line, or taller than the lines it is clamped to (the new
+           look's call line). */
         const runsPast = (e) => e.scrollWidth > e.clientWidth || (/^\d/.test(getComputedStyle(e).webkitLineClamp) && e.scrollHeight > e.clientHeight);
         return { title: span.textContent.trim(), wraps: span.getBoundingClientRect().height > size * 1.8, cut: span.scrollWidth > span.clientWidth,
           command: cmd ? cmd.textContent : null, blocks, text: d.innerText.slice(0, 3000),
@@ -2556,8 +2557,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const callRow = agentCard && agentCard.calls.find((c) => c.text.includes(REVIEW_CALL.description));
       check(!!callRow, 'its tool call is listed with its whole description', agentCard && agentCard.calls);
       await conv.locator('[role="dialog"] li[class*="toolCall_"]').filter({ hasText: REVIEW_CALL.description.slice(0, 24) }).first().hover({ timeout: 5000 }).catch(() => {});
-      /* The old look cuts the line short; the new look wraps it and cuts it after two lines, which a narrow window
-         reaches. */
+      /* Whether the call's line is cut depends on the look (after one line in the old, after two in the new) and on the
+         window's width. */
       if (callRow && callRow.cut) {
         const callTip = await until(async () => { const x = await tipNow(); return x.includes(REVIEW_CALL.description) && x; }, 4000, 200);
         check(!!callTip, 'cut short on screen, the call shows its whole description on hover', { tip: await tipNow() });
@@ -3032,9 +3033,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       }, started + SECONDS * 1000 - Date.now() + 120000, 1000);
       check(!!done && done.f.colour !== GREEN, 'once it has finished, the agents button says 1 bg done and its dot is grey, and the tab\'s dot is gone',
         { pill: await pill(), dots: await dotsOn(t.label), status: sessionStatus(tab0.id) });
-      /* The new look names an idle button by its hover alone, so the hover says it too. */
+      /* The new look shows an idle button's name only in its hover text, so that text has to start with 1 bg done
+         too. */
       if (process.env.CLAUDE_CODE_PLUS_UI_NEW_LOOK === '1') {
-        check(!!done && /^1 bg done · /.test(done.f.title), 'and its hover starts with 1 bg done, as the label says', done ? done.f : await pill());
+        check(!!done && /^1 bg done · /.test(done.f.title), 'and its hover text starts with 1 bg done', done ? done.f : await pill());
       }
       if (process.platform === 'win32') note(`on native Windows the conversation is not told that the session ended: ${model.seen.slice(before).some((x) => notice.test(x.ask || '')) ? 'it was told' : 'it was not told'}`);
       await shot('agents-button-bg-done');
@@ -5383,12 +5385,12 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             'when every answer of the panel comes 15 seconds late, the first try keeps the message and tells the supervisor it is queued; a retry with longer waits delivers it unchanged, exactly once',
             { keptSaid, arrived: sentCount(keptWords) });
           await rowIs((r) => r.dot !== 'working');
-          /* A message while Claude Code's own queue holds what this window sends the panel, as in a window in the
-             background whose webviews take posts about once a minute, behind a conversation that prints a lot
-             (src/host.js): the window's posts not yet taken are put over Claude Code's budget, and the panel's previous
-             post is never taken. The handshake's messages are posted straight to the panel's page, so the message is
-             sent at once and typed once. One handed through the queue meanwhile gets no answer while the queue is held,
-             and once it is let go the panel answers it late and types nothing, since no go follows. */
+          /* A message sent while Claude Code's own queue holds what this window sends the panel, as happens in a window
+             in the background whose webviews take posts about once a minute, behind a conversation that prints a lot
+             (src/host.js). Here the window's posts not yet taken are set past Claude Code's byte budget, and the
+             panel's previous post is never taken. The handshake's messages are posted straight to the panel's page, so
+             the message is sent at once and typed once. One handed through the queue meanwhile gets no answer while the
+             queue is held, and once it is let go the panel answers it late and types nothing, since no go follows. */
           const heldWords = 'Then list the files the summary used.', probeWords = 'Then delete notes.txt.';
           const held = await call(`const orig = globalThis.__ccePostNow, hook = globalThis.__cceAnswerHook;
             if (typeof orig !== 'function' || typeof hook !== 'function') return 'no direct post in this window';
@@ -8543,8 +8545,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       /* Answers No on the permission prompt in `frame` and waits for the prompt to go. A notice at the bottom right can
          lie over the panel's buttons, so the caller clears them first. */
       /* Playwright can find the button and then never complete the click, as on a macOS window without the focus. It can
-         also press the button and then report a timeout, once the prompt it was in has gone: the prompt being gone is
-         what this waits for, so that counts as answered. */
+         also press the button and then report a timeout after the prompt has gone; this waits for the prompt to go, so
+         that counts as answered. */
       const refuse = async (frame) => {
         const no = frame.locator('button, [role="button"]').filter({ hasText: /^\s*3\s*No\s*$/ }).first();
         const asking = () => frame.evaluate((re) => new RegExp(re).test(document.body.innerText), ASK_TEXT.source).catch(() => true);
@@ -8555,7 +8557,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             if (!await asking()) { note(`the permission prompt had gone when Playwright's click on No gave up: ${why}`); return; }
             throw e;
           }
-          note(`No on the permission prompt was clicked in the page because Playwright's click did not complete: ${why}`);
+          note(`Playwright's click on No did not complete, so the page's own script clicked it: ${why}`);
         });
         return until(() => frame.evaluate((re) => !new RegExp(re).test(document.body.innerText), ASK_TEXT.source), 15000, 500);
       };
@@ -9451,9 +9453,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
 
     /* A later version of this extension is installed while the window runs this one, first from the window, as the
        Extensions view and Install from VSIX do, then from the command line of the VS Code that runs it. The editor neither
-       restarts the extension nor tells it, so the window says itself that it runs the earlier version until it reloads
-       (src/update-notice.js). The package the run started with goes back in last, an earlier version, which says nothing,
-       and the notice's Reload Window button then starts the window again on it. */
+       restarts the extension nor tells it, so the extension itself says that the window runs the earlier version until
+       it reloads (src/update-notice.js). Last, the package the run started with, an earlier version, is installed back
+       with no notice, and the notice's Reload Window button then restarts the window on it. */
     await step('an update asks for a reload', async () => {
       const ID = 'xnervwang.claude-code-plus';
       const running = () => call(`const e = vscode.extensions.getExtension('${ID}'); return e ? { version: e.packageJSON.version, active: e.isActive, pid: process.pid } : null;`);
@@ -9479,7 +9481,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const was = await running();
       check(!!was && was.active && listed().includes(was.version), 'the window runs the version of this extension that is installed', { running: was, listed: listed() });
       if (!was || !was.active) return;
-      if (refused()) { note(`a later version installed while the window runs is not checked: this machine refused to watch extensions.json (${refused()})`); return; }
+      if (refused()) { note(`the update notice is not checked: this machine refused to watch extensions.json (${refused()})`); return; }
       const bump = (n) => was.version.split('.').map((x, i, a) => (i === a.length - 1 ? String(Number(x) + n) : x)).join('.');
       const later = [bump(1), bump(2)];
 
@@ -9504,7 +9506,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         return r.status === 0 ? { file: dst } : { error: `${r.status} ${(r.stderr || '').slice(0, 300)}` };
       };
       const packed = later.map(repack);
-      check(packed.every((p) => p.file), `the package is made again as ${later.join(' and ')}`, packed);
+      check(packed.every((p) => p.file), `the package is rebuilt as ${later.join(' and ')}`, packed);
       if (!packed.every((p) => p.file)) return;
 
       const [tool] = require('@vscode/test-electron').resolveCliArgsFromVSCodeExecutablePath(exe, { reuseMachineInstall: true });
@@ -9546,7 +9548,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           { install: fromCli.said, listed: listed(), notices: await shown(), running: r2 });
         await shot('update-notice-cli');
 
-        /* 3: the run's own package back, an earlier version than the one installed: nothing more is said. */
+        /* 3: the run's own package, an earlier version, installed back over the later one: no further notice. */
         const back = cli(vsix, true);
         const listed3 = back.ok && await until(() => { const l = listed(); return l.includes(was.version) && !l.includes(later[1]); }, 30000, 300);
         await sleep(3000);
@@ -9557,7 +9559,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           && !all3.some((n) => n.text.startsWith(`Claude Code Plus ${was.version} is installed.`)),
           `with ${was.version} installed back over ${later[1]}, nothing more is said`, { install: back.said, listed: listed(), notices: all3 });
 
-        /* 4: Reload Window on the notice of the last version told. */
+        /* 4: Reload Window on the notice for the last version announced. */
         const before = Date.now();
         const clicked = await page.evaluate((text) => {
           const n = [...document.querySelectorAll('.notification-list-item')].find((e) => e.offsetParent && e.innerText.includes(text));
@@ -10072,7 +10074,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     /*
      * The members of test/vscode/peer-harness.js that Agent Plus's runner calls when the supervisor is a Claude Code
      * conversation. The Supervisor panel stays closed, and the conversation the harness opens is new enough that
-     * `claude agents --json` may list it only once it is already waiting on its permission prompt.
+     * `claude agents --json` may not list it until it is already waiting on its permission prompt.
      */
     await step('a Claude Code supervisor in the peer harness', async () => {
       const H = require('./peer-harness');
