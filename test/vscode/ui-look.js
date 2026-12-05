@@ -1376,7 +1376,7 @@ const STEPS = [
         + 'border and dark grey text, "Scheduled wake-up", readable on the light background and set apart from the blue fill of the box; '
         + 'Claude Code\'s clock line and the prompt below it are as before.'
       : 'In Claude Code\'s old look, the same conversation in the light theme shows your message and its reply, followed by "The '
-        + 'nightly build finished with no failures." There is no box for the timer prompt that this second reply answers and no '
+        + 'nightly build finished with no failures." There is no box for the timer prompt and no '
         + '"Scheduled wake-up" pill.',
     unchanged: 'The messages and the layout, apart from the colours.',
     act: async (d) => {

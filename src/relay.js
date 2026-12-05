@@ -454,8 +454,8 @@ function waitingBehind(dir, names, req, id, now) {
  * records, error }> from `claude agents --json`, records() -> the live session records and post(address, text) for a
  * handoff, deliverOther(key, text) -> Promise<{ outcome, reason }> for another agent's conversation, draft(key, row, text,
  * from) -> Promise<{ outcome, reason }> for a draft, `from` being the supervisor's title, later(result),
- * called when such a send has its result, titleOf(id), misnamed(id) -> why a session id given without its source id
- * names another agent's conversation, or '', pid, now(), and sleep(ms) for tests. Returns the results it
+ * called when such a send has its result, titleOf(id), misnamed(id) -> the refusal when `id`, a session id given without
+ * its source id, names another agent's conversation ('' otherwise), pid, now(), and sleep(ms) for tests. Returns the results it
  * wrote; a send to another agent's conversation reports to later() instead.
  */
 function take(planDir, deps) {

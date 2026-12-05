@@ -144,8 +144,7 @@ const ASK_FOR_CHOICE = 'ask me which config to change';
 const CHOICE = { question: 'Which config should I change?', header: 'Config', options: ['Staging', 'Production'] };
 const ASK_TO_PAUSE = 'pause for two seconds';
 const PAUSE_RUN = 'sleep 2';
-/* wakeCron() pins the CronCreate call to the local minute that starts 70 to 130 seconds from now; Claude Code fires the
-   prompt when that minute comes. */
+/* wakeCron() pins the CronCreate call to the local minute that starts 70 to 130 seconds from now. */
 const ASK_FOR_WAKE = 'wake me up in a minute';
 const WAKE_PROMPT = 'Wake-up check: see whether the nightly build has finished.';
 const WAKE_REPLY = 'The nightly build finished with no failures.';

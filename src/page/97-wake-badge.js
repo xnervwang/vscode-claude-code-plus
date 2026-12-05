@@ -15,8 +15,8 @@
    *
    * The words are Chinese when VS Code's display language starts with zh, in either script, and English otherwise, the
    * same as Codex Plus's badge. src/l10n would give a zh-TW display language its traditional set, so the words are kept
-   * here. The display language comes with the supervisor badge's in the live stylesheet (--cce-supervisor,
-   * 97-supervisor-rows.js supLive), and the page's own language stands in until that arrives.
+   * here. The display language is read from the live stylesheet property the supervisor badge uses (--cce-supervisor,
+   * 97-supervisor-rows.js supLive); the page's own language stands in until that arrives.
    */
   var WAKE_EN = 'Scheduled wake-up';
   /* The escapes spell the Chinese for "scheduled wake-up". */

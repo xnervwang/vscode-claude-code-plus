@@ -572,8 +572,8 @@ async function say(page, handle, key, text) {
   }
 }
 
-/* Has the model of supervisor `supKey` run the work plan plugin's `script` with `args`, and with `input` in a
-   here-document, and resolves to what the script printed. run() asks for the call by typing a message, since the window
+/* Has the model of supervisor `supKey` run the work plan plugin's `script` with `args`, and resolves to what the
+   script printed. run() asks for the call by typing a message, since the window
    carries a request out only if the call is in the supervisor's transcript and the user typed the message before it
    (src/relay.js). For another agent's conversation, the script waits up to 110 s for the window's answer. */
 async function asSupervisor(page, handle, supKey, script, args, input) {
@@ -583,7 +583,7 @@ async function asSupervisor(page, handle, supKey, script, args, input) {
   if (!file) throw new Error(`the work plan plugin's ${script} is not installed under the shared home`);
   const frame = await front(page, handle, id);
   if (!frame) throw new Error(`the page of ${supKey} was not found`);
-  /* The window looks for the flag, such as --take, as a word of its own in the command line, so it is not quoted. */
+  /* Flags such as --take stay unquoted: the window looks for each one as a word of its own in the command line. */
   const line = `${python()} ${quote(file)} ${args.map((a) => (/^--[a-z-]+$/.test(a) ? a : quote(String(a)))).join(' ')}` + (input ? ` <<'EOF'\n${input}\nEOF` : '');
   /* Claude Code puts "Exit code 1" before the output of a command that failed. */
   const said = (await run(page, handle, id, frame, line, 170000)).replace(/^Exit code \d+\n/, '');
@@ -598,7 +598,6 @@ async function manage(page, handle, supKey, key, op) {
 const relay = (page, handle, supKey, key, text) => asSupervisor(page, handle, supKey, 'steward-relay.py', [key], text);
 const peek = (page, handle, supKey, key) => asSupervisor(page, handle, supKey, 'steward-peek.py', [key]);
 
-/* A notice or a hand-off in the text of a transcript row. */
 const NOTICE_START = /(?:^|\n)((?:Supervisor notice from |Handoff from )[\s\S]*)/;
 
 /* The newest notice or hand-off to supervisor `supKey`, from its first line on. Claude Code Plus posts both to the
@@ -629,7 +628,7 @@ const reported = (handle, id) => {
 };
 
 const ASKED = /Allow this [\w ]+\?/;
-/* A command Claude Code asks about: it runs a read-only one such as echo without asking. */
+/* Claude Code asks before it runs this command; it runs a read-only one such as echo without asking. */
 const HOLD = () => `${python()} -c "print('waiting for approval')"`;
 
 /* The model of conversation `key` asks to run a Bash command, and the permission prompt for it stays open; the window

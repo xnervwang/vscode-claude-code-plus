@@ -3981,7 +3981,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       await conv.locator('[contenteditable][role="textbox"]').first().click();
       await page.keyboard.type(`Please ${ASK_FOR_WAKE} to check the nightly build.`);
       await page.keyboard.press('Enter');
-      if (!await until(() => model.seen.slice(from).find((x) => x.wake), 30000, 300)) throw new Error('the request to be woken got no CronCreate call in 30 s');
+      if (!await until(() => model.seen.slice(from).find((x) => x.wake), 30000, 300)) throw new Error('no CronCreate call within 30 s of the request for a wake-up');
       const fired = await until(() => model.seen.slice(from).find((x) => x.stream && (x.ask || '').includes(WAKE_PROMPT)), 200000, 1000);
       check(!!fired, 'Claude Code fires the prompt CronCreate set, within about two minutes', model.seen.slice(from).map((x) => (x.ask || '').slice(0, 60)));
       if (!fired) return;
@@ -9843,8 +9843,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
 
     /*
      * The members of test/vscode/peer-harness.js that Agent Plus's runner calls when the supervisor is a Claude Code
-     * conversation. The Codex conversation the supervisor leads is a stand-in registered with Agent Plus under Codex
-     * Plus's source id.
+     * conversation.
      */
     await step('a Claude Code supervisor in the peer harness', async () => {
       const H = require('./peer-harness');
@@ -9883,7 +9882,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         let err = '';
         await H.supervise(page, h, supKey, cxm).catch((e) => { err += String((e && e.message) || e); });
         const t0 = sv.table() || {}, mine = (t0.stewards || {})[front.id];
-        check(!err && !!mine && mine.manages.includes(cxm), 'supervise() makes the first conversation the lead of a Codex conversation', { err, table: t0 });
+        check(!err && !!mine && mine.manages.includes(cxm), 'supervise() makes the first conversation lead the Codex conversation', { err, table: t0 });
 
         const bare = await said(H.manage(page, h, supKey, CXM, 'take'));
         const list = (((sv.table() || {}).stewards || {})[front.id] || {}).manages || [];
@@ -9900,13 +9899,13 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           { sent, there: there || await got() });
         const seen = await said(H.peek(page, h, supKey, cxm));
         check(typeof seen === 'string' && !/^Not done/.test(seen) && seen.includes('"Port the lexer"'),
-          'peek() returns steward-peek.py\'s report on the Codex conversation, which names it by its title', seen);
+          'peek() returns steward-peek.py\'s report on the Codex conversation', seen);
 
         lKey = await H.open(page, h, 'Harness looked after: wait for the supervisor.');
         const lid = lKey.slice(H.SOURCE.length + 1);
         await H.supervise(page, h, supKey, lKey).catch((e) => { err += String((e && e.message) || e); });
         const t1 = sv.table() || {}, lead = ((t1.leads || {})[lid] || {}).lead;
-        check(!err && lead === front.id, 'supervise() makes it the lead of a Claude Code conversation the harness opened', { err, lead });
+        check(!err && lead === front.id, 'supervise() makes the first conversation lead a Claude Code conversation the harness opened', { err, lead });
         const prior = await H.lastNotice(page, h, supKey);
         /* With the Supervisor panel open, as in the step "the steward panel". */
         await exec('workbench.view.extension.claudeCodePlusSteward').catch(() => {});
