@@ -637,7 +637,7 @@ function create(vscode, deps) {
   let subject = '';
   const frontKey = () => { const o = deps.otherFront(); return subject + '|' + (o ? 'other:' + o.agent + ':' + o.title : deps.activeChat()); };
   const states = new Map();
-  const link = stewardCore.link({ changed: () => { changedSoon(); }, log: deps.log });
+  const link = stewardCore.link({ changed: () => { pass(); }, log: deps.log });
   const core = () => link.core();
   /* Plan paths the supervisors table records for other agents' conversations, read once per pass. */
   let recorded = {};

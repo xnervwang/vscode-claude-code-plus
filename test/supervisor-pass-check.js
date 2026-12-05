@@ -126,37 +126,6 @@ const path = require('path');
       { inPass, outside, shownElsewhere, opened, leads });
     }
 
-    /* Agent Plus's change events: one pass for a burst, no sooner than allowed. */
-    {
-      const d = fresh();
-      st.setManaged(S(1), [S(2)], {}, { dir: d, now: 5 });
-      let asked = 0, fire = null;
-      const records = [rec(S(1)), rec(S(2))];
-      const { v } = view(d, { records: () => records, shown: [S(1)], deps: { freshAgents: async () => { asked++; return { records }; } } });
-      const core = { features: ['allConversations', 'deliver', 'planPathOf'], allConversations: () => [], deliver: async () => ({ outcome: 'submitted' }), planPathOf: () => '',
-        onDidChangeAllConversations: (fn) => { fire = fn; return { dispose() { fire = null; } }; } };
-      v.attachCore(core);
-      const t0 = Date.now();
-      await v._pass();
-      const first = asked;
-      for (let i = 0; i < 5; i++) { if (fire) fire(); await sleep(20); }
-      await sleep(1800 - (Date.now() - t0));
-      const early = asked - first;
-      await sleep(2500 - (Date.now() - t0));
-      const burst = asked - first;
-      await sleep(4300 - (Date.now() - t0));
-      for (let i = 0; i < 3; i++) { if (i) await sleep(250); if (fire) fire(); }
-      const t1 = Date.now();
-      await sleep(700);
-      const trailing = asked - first - burst;
-      await sleep(Math.max(0, 1500 - (Date.now() - t1)));
-      const later = asked - first - burst;
-      v.dispose();
-      expect('five changes from Agent Plus in a row give one pass, not sooner than two seconds after the pass before; three '
-        + 'more, once that time is past, give one pass a second after the last of them',
-      !!fire === false && first === 1 && early === 0 && burst === 1 && trailing === 0 && later === 1, { first, early, burst, trailing, later });
-    }
-
     /* The end of a transcript, read back to the message that began the turn. */
     {
       const file = path.join(root, 'long.jsonl');
