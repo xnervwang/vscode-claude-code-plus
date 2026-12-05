@@ -20,7 +20,7 @@ Open `Claude Code Plus: Settings` for all 38 settings. Most take effect without 
 
 | What | How |
 | --- | --- |
-| Timestamps, reply figures and sub-agent tags | Set `claudeCodePlus.enabled` to off. Every other addition has its own `claudeCodePlus.show.*` setting. The patch stays and its scripts keep running. |
+| Timestamps, reply figures and sub-agent tags | Set `claudeCodePlus.enabled` to off. Many other additions have their own `claudeCodePlus.show.*` setting, and the rows below give a few other switches. The patch stays and its scripts keep running. |
 | Everything added to Claude's context | Choose Interface features in Agent Plus's token mode entry in the status bar. |
 | Your time zone in Claude's context | Choose a token mode without it, or in Custom set `claudeCodePlus.tellClaudeYourTimeZone` to off. |
 | Work plan plugin, skill description included | Run `Claude Code Plus: Stop Loading the Work Plan Plugin`. |

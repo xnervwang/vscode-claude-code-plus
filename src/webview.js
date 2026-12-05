@@ -949,9 +949,9 @@ const EDITS = [
     },
   },
   {
-    /* Claude Code's new look keeps a one-line copy of a message in its turn's sticky header. For a supervisor's message
-       the copy is drawn without the line naming the supervisor, as the message itself is. Through 2.1.332 there is no
-       such copy; there this edit matches the end of the badge edit's render code above and leaves it unchanged. */
+    /* Claude Code's new look keeps a copy of a message, folded to two lines, in its turn's sticky header. For a
+       supervisor's message the copy is drawn without the line naming the supervisor, as the message itself is. Through
+       2.1.332 there is no such copy; there this edit matches the end of the badge edit's render code above and leaves it unchanged. */
     name: 'pinned copy of a supervisor message without its line',
     shapes: [
       {

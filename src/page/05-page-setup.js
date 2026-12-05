@@ -16,8 +16,8 @@
    */
   var WALK = { fiber: 0, text: 0 };
 
-  /* In Claude Code's new look (claudeCode.newLook) each turn's sticky header holds a one-line copy of the message,
-     drawn with the same class and marked data-pinned-line; it is not a message of its own. */
+  /* In Claude Code's new look (claudeCode.newLook) each turn's sticky header holds a copy of the message folded to two
+     lines, drawn with the same class and marked data-pinned-line; it is not a message of its own. */
   var USER = '[class*="userMessage_"]:not([data-pinned-line])', ASSIST = '[data-testid="assistant-message"]';
   /* The copy stands in for a pinned message, so it carries the message's time and follows the view filter with it, but
      it gets no row in the contents list. */
