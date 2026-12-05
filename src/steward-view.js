@@ -1038,6 +1038,42 @@ function create(vscode, deps) {
     for (const id of begun.keys()) if (!ids.has(id)) begun.delete(id);
     return out;
   };
+  /*
+   * See quickTurns() for turns missed between passes. It uses the start time from the Claude Code transcript. For Codex
+   * and OpenCode, `ids` holds only conversations managed by supervisors this window sends notices for. Beside the plan,
+   * <session id>.reply.json records only the latest turn end (`at`, in epoch milliseconds). OpenCode Agent Plus writes
+   * it at turn end. Codex Plus writes it from a later worker snapshot; Codex rounds `at` down to a whole second. Use
+   * pass time as the cutoff on first look and for ends stewards.changes() reports. A late snapshot for an end already
+   * seen has `at` at or before that cutoff, so it cannot cause a second notice.
+   */
+  const ends = new Map(), replyMarks = new Map();
+  const replyEnd = (id) => {
+    const plan = planFile(id), file = plan ? plan.replace(/\.json$/, '.reply.json') : '';
+    let stat;
+    try { stat = file ? fs.statSync(file) : null; } catch (_) { stat = null; }
+    if (!stat) { replyMarks.delete(id); return null; }
+    const mark = stat.size + ':' + stat.mtimeMs, hit = replyMarks.get(id);
+    if (hit && hit.mark === mark) return hit;
+    let at = 0;
+    try { at = Number(JSON.parse(fs.readFileSync(file, 'utf8')).at) || 0; } catch (_) { at = 0; }
+    const got = { mark, at, mtimeMs: stat.mtimeMs };
+    replyMarks.set(id, got);
+    return got;
+  };
+  const otherQuickTurns = (ids, after, now) => {
+    const out = new Set();
+    for (const id of ids) {
+      if (!keys.isOther(id) || !last.has(id) || BUSY.has(after.get(id))) continue;
+      const r = replyEnd(id), at = r ? r.at : 0, was = ends.get(id);
+      if (was === undefined || BUSY.has(states.get(id))) { ends.set(id, Math.max(at, was || 0, now)); continue; }
+      if (!r || at <= was || !STOPPED.has(after.get(id)) || now - r.mtimeMs < activity.STABLE_MS) continue;
+      ends.set(id, at);
+      out.add(id);
+    }
+    for (const id of ends.keys()) if (!ids.has(id)) ends.delete(id);
+    for (const id of replyMarks.keys()) if (!ids.has(id)) replyMarks.delete(id);
+    return out;
+  };
   const stallOf = (id, after, t, now) => {
     const c = last.get(id);
     if (!c || !c.running || !STOPPED.has(c.state) || !STOPPED.has(after.get(id)) || c.questions || !(c.doingAt || []).length) return null;
@@ -1144,7 +1180,9 @@ function create(vscode, deps) {
     const st = stewards.state(deps.dir), table = st.table;
     const after = settled(now);
     const { fresh, waits } = firstSeen(after, now);
-    const quick = quickTurns(new Set(Object.keys(table).filter((s) => actsFor(s, table)).flatMap((s) => table[s].manages)), after, now, fresh);
+    const sending = new Set(Object.keys(table).filter((s) => actsFor(s, table)).flatMap((s) => table[s].manages));
+    const quick = quickTurns(sending, after, now, fresh);
+    for (const id of otherQuickTurns(sending, after, now)) quick.add(id);
     let records = null;
     const live = () => records || (records = deps.records());
     const starters = new Map();
