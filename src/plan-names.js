@@ -47,7 +47,7 @@ function names(dir, now = Date.now()) {
   return set ? [...set] : fs.readdirSync(dir);
 }
 
-/** Whether `dir` has the entry `name`, from the kept names while the directory is watched. */
+/** Whether `dir` has the entry `name`, answered from the cached names while the directory is watched. */
 function has(dir, name, now = Date.now()) {
   let set = null;
   try { set = kept(dir, now); } catch (_) { return false; }

@@ -1784,7 +1784,8 @@ function start(context, log, renamed, handing = false) {
   const catchUps = catchUp.tracker();
   let catchUpDue = () => {};
   /* The supervisor hook (hooks/steward.py) cannot ask the editor, so the set is written to a file for it
-     (background.shareWorking). claudeCodePlus.enabled can be off in one window only, and that window finds nothing. */
+     (background.shareWorking). claudeCodePlus.enabled can be off in just one window, and that window's scan finds no
+     work. */
   const WORKING_FILE = 'working.json';
   const shareWorking = (set) => background.shareWorking(path.join(planDir(), WORKING_FILE), set, { handOff: !enabled() });
   /* The notice that a detached command has stopped (src/detachedends.js) adds to the agent's context, so the token mode
@@ -1863,7 +1864,8 @@ function start(context, log, renamed, handing = false) {
     } finally { bgReading = false; }
     if (Date.now() - began > SLOW_SCAN_MS) log.appendLine(`work running: a scan took ${Math.round((Date.now() - began) / 1000)} s`);
     if (keepsWork()) shareWorking(next);
-    /* Off in this window: the notices and the stylesheet's job lists are left to the windows that have it on. */
+    /* With claudeCodePlus.enabled off here, the notices and the stylesheet's job lists are left to the windows that
+       have it on. */
     if (keepsWork() && enabled()) noteDetached();
     if (next.size === bgWorking.size && [...next].every((id) => bgWorking.has(id))) return;
     log.appendLine('work running: ' + ([...next].map((id) => id.slice(0, 8)).join(', ') || 'none'));

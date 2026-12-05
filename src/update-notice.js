@@ -9,11 +9,12 @@
  * VS Code does not restart an extension that is running when another version of it is installed, and says nothing about
  * it: the window goes on running the earlier build until someone reloads it. vscode.extensions.onDidChange does not fire
  * in that window either, whether the update comes from the Extensions view (or Install from VSIX) or from the command
- * line's --install-extension, and getExtension goes on describing the build that runs. What does change is the editor's
+ * line's --install-extension, and getExtension still reports the running build. What does change is the editor's
  * list of installed extensions, extensions.json, where this extension's entry names the version now installed.
  *
- * So that one file is watched, and read again whenever it changes. The editor writes it by replacing it, and a watch on
- * a file stays with the file it was set on, so each replacement sets the watch again on the new one. Nothing is polled.
+ * So that one file is watched, and read again whenever it changes. The editor writes it by replacing it, and a watch
+ * follows the file it was set on, not its name, so after each replacement the new file is watched again. Nothing is
+ * polled.
  *
  * The window reads the list of the profile it runs in. A profile other than the default one keeps its extensions.json
  * and its extensions' global storage in its own folder; the default profile's list is beside the installed ones.
@@ -49,9 +50,9 @@ function installedVersion(list, id) {
 }
 
 /**
- * The version to tell the window about: the installed one when it is later than `running` and has not been told yet,
- * otherwise ''. An uninstall leaves no entry, and a downgrade or the same version installed again leaves an entry that
- * is not later, so the window hears about none of them.
+ * The version to tell the window about: the installed one when it is later than `running` and the window has not been
+ * told about it yet, otherwise ''. An uninstall leaves no entry, and a downgrade or the same version installed again
+ * leaves an entry that is not later, so the window hears about none of them.
  */
 function toTell(list, id, running, told) {
   const v = installedVersion(list, id);
@@ -83,7 +84,7 @@ function create({ file, id, running, offer, log = () => {}, watch = fs.watch, re
   const check = () => {
     if (closed) return '';
     let list;
-    /* Unreadable, or read halfway through a write: the write's own change reads it again. */
+    /* Unreadable, or read halfway through a write: the change event of that write triggers another read. */
     try { list = JSON.parse(read(file)); } catch (_) { return ''; }
     const v = toTell(list, id, running, told);
     if (!v) return '';

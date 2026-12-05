@@ -35,7 +35,7 @@
   };
   var IMG_DIM = 'var(--app-secondary-foreground, var(--vscode-descriptionForeground, #9aa))';
   var imgFound = {}, imgOrder = [], imgWaiting = {}, imgSeq = 0, imgWired = false;
-  /* imgPass counts the render passes: it moves when a render reads a value of the signal that the one before did not.
+  /* imgPass counts render passes: it goes up when a render reads a signal value that the previous render did not.
      Several answers that arrive before the panel renders again are one pass. imgSeenIn holds the pass each image was
      last drawn in. */
   var imgChars = 0, imgPass = 0, imgPassAt = null, imgSeenIn = {};

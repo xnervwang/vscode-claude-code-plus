@@ -31,9 +31,9 @@
   // the conversation has anything in it.
   var SEND = 'button[type="submit"][data-permission-mode]';
   var USAGE = 'button[class*="usageButtonV2"]';
-  /* The send button and the usage meter, each found once and kept while it is still in the document and still matches:
-     several steps of every sweep and tick look for them, and selectors like these walk the whole page each time. When
-     React redraws either one, the old element leaves the document and the next call finds the new one. */
+  /* The send button and the usage meter are each looked up once and reused while they are still in the document and
+     still match: several steps of every sweep and tick look for them, and selectors like these walk the whole page each
+     time. When React redraws either one, the old element leaves the document and the next call finds the new one. */
   var sendEl = null, usageEl = null;
   var sendButton = function(){
     if (!(sendEl && sendEl.isConnected && sendEl.matches(SEND))) sendEl = document.querySelector(SEND);

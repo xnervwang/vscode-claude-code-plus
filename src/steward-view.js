@@ -784,9 +784,9 @@ function create(vscode, deps) {
     if (deps.canShare() && writeEntry(now)) { published = true; forgetOthers(); }
   };
   /*
-   * The other windows' entries, with the conversations they show. During a pass, which asks for them many times (the
-   * leads of every managed conversation among them, under the table's lock), the entries are read once and reused for
-   * up to OTHERS_MS, or until the windows folder changes or this window writes its own entry.
+   * Reads the other windows' entries, with the conversations they show. During a pass, which asks for them many times
+   * (the leads of every managed conversation among them, under the table's lock), the entries are read once and reused
+   * for up to OTHERS_MS, or until the windows folder changes or this window writes its own entry.
    */
   const OTHERS_MS = 1000;
   let passing = 0, othersKept = null;

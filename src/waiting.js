@@ -50,8 +50,8 @@ function parseAgents(stdout) {
  * earlier can end later with an older list, so a run does not write its list over one from a run that started after it.
  *
  * A window that writes the list runs `claude agents` only while it holds the lock of `file` (src/file-lock.js
- * tryLock). One that finds it held waits for the list the holder writes, looking every AGENTS_POLL_MS, and runs its own
- * once the holder is done without one, or after AGENTS_WAIT_MS.
+ * tryLock). A window that finds the lock held waits for the list the holder writes, checking every AGENTS_POLL_MS; it
+ * runs its own if the holder finishes without writing one, or after AGENTS_WAIT_MS.
  */
 const AGENTS_POLL_MS = 250;
 const AGENTS_WAIT_MS = AGENTS_TIMEOUT_MS + 5000;

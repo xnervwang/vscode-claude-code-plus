@@ -307,7 +307,8 @@ function backLines(file, visit, { bytes = Infinity, more = () => 0, whole = fals
     };
     let pos = size, carry = null;
     while (pos > 0) {
-      /* The line in `carry` starts at or before pos: below the floor, or before the window, it is not visited. */
+      /* The line in `carry` starts at or before pos, so once pos is below the floor or before the window, the walk
+         stops. */
       if (carry && (pos < floor || !reach(pos))) return { size, end: Math.max(end, 0) };
       const n = Math.min(chunk, pos);
       pos -= n;

@@ -22,7 +22,7 @@
   var effortFor = '', effortRev = -1, effortLink = null, effortCarrier = null, effortRaw = null;
   // The uuids of a reply's rows, kept when it is worked out in full, so a settled reply can still move its owner's run.
   var UUIDS_OF = new WeakMap();
-  /* The same uuids without their dashes and with a run of one uuid kept once, as a settled reply hands them to
+  /* The same uuids without their dashes, with a run of the same uuid kept only once, as a settled reply hands them to
      effortAtHex on every sweep: a uuid repeated in a row gives the same result as one. */
   var HEX_OF = new WeakMap();
   var hexRun = function(uuids){

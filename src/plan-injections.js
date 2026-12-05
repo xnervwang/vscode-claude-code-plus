@@ -24,7 +24,7 @@ const CHUNK = 1 << 20;
 const COMPACT = Buffer.from('"compact_boundary"'), USAGE = Buffer.from('"usage"'), HOOK = Buffer.from('"hook_additional_context"');
 const injected = (s) => typeof s === 'string' && (s.startsWith(MARK) || (s.startsWith(PERSISTED) && s.includes('\n' + MARK)));
 
-/* The context a main-thread reply's usage gives, or 0. */
+/* The context size a main-thread reply's usage reports, or 0 for any other row. */
 const contextOf = (r) => {
   const u = r && r.type === 'assistant' && !r.isSidechain && r.message && r.message.usage;
   return u ? (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) : 0;
@@ -85,8 +85,9 @@ async function measureBack(fh, size, maxBytes) {
 }
 
 /*
- * The measurement `m` with its trail (the line after the last newline) counted as the first line of the walk back: a
- * compaction starts the count again, a reply's usage is the latest, and an injection not counted yet is added. Not kept
+ * The measurement `m` with its trail (the line after the last newline) counted as the first line of the walk back: if
+ * that line is a compaction the count starts again, if it is a reply its usage is the latest, and if it is an injection
+ * not yet counted it is added. Not kept
  * in `m`, since the rest of that line may still change what it is.
  */
 const withTrail = (m, trail) => {
@@ -170,7 +171,8 @@ async function measureNow(file, maxBytes, entry) {
   try { fh = await fs.promises.open(file, 'r'); } catch (_) { entry.m = null; return null; }
   try {
     const st = await fh.stat(), size = st.size;
-    /* Whether the walk back from the end would still reach the measurement's compaction, or the start. */
+    /* Whether a walk back of at most maxBytes from the end would still reach where the measurement starts (its
+       compaction, or the start of the file). */
     const fits = (x) => !!x && x.from >= 0 && (x.from > size - maxBytes || (x.from === 0 && size <= maxBytes));
     let m = entry.m && st.ino && entry.ino === st.ino && size >= entry.m.end && fits(entry.m) ? entry.m : null;
     entry.m = null;

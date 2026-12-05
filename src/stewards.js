@@ -181,7 +181,7 @@ const deepFreeze = (o) => {
   return o;
 };
 /*
- * The file as read, with what read() and state() make of it, kept per directory while the file has the same inode, size
+ * The file's text and what read() and state() make of it are kept per directory while the file has the same inode, size
  * and modification time: a window reads the table many times in a pass, and a write replaces the file (writeLocked), so
  * its inode changes. Only a file that parsed is kept, and what is handed out is frozen, since every caller shares it.
  */

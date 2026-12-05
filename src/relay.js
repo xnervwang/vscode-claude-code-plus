@@ -157,15 +157,15 @@ const SAID_MS = 30 * 60000;
 /* How far back saidBefore may read: a busy supervisor's transcript can grow by more than TAIL_BYTES within SAID_MS. */
 const SAID_BYTES = 64 * 1024 * 1024;
 
-/* For backLines(): the end of transcript `file` read back from TAIL_BYTES, doubling, until the first of its lines that
-   has a time is older than `since`, the whole file is read, or SAID_BYTES have been read. */
+/* For backLines(): how far back to read transcript `file`, starting at TAIL_BYTES and doubling, until the first of its
+   lines that has a time is older than `since`, the whole file is read, or SAID_BYTES have been read. */
 const sinceMore = (file, since) => (bytes, size) => {
   if (bytes >= SAID_BYTES) return 0;
   const t = firstStamp(file, size - bytes, size);
   return t !== null && t < since ? 0 : bytes * 2;
 };
 const STAMP = Buffer.from('"timestamp":"');
-/* The time in line `buf`, as /"timestamp":"([^"]+)"/ finds it, parsed; undefined when there is none. */
+/* The parsed time in line `buf`, as /"timestamp":"([^"]+)"/ finds it, or undefined when there is none. */
 const stampIn = (buf) => {
   for (let i = buf.indexOf(STAMP); i !== -1; i = buf.indexOf(STAMP, i + 1)) {
     const from = i + STAMP.length, q = buf.indexOf(0x22, from);
@@ -987,9 +987,9 @@ function turnsSince(file, since, planDir, now = Date.now()) {
 
 /*
  * The newest row of transcript `file` that is the tool call `callId`, then each row before it, newest first: rows(r,
- * line) gets each, parsed, or null for a line that does not parse, and stops the walk by returning true. Lines without
- * one of `words` are not parsed and come as SKIPPED. Returns the call's row, or null when it is not among the lines
- * visited; onCall(row) is called as soon as it is found. `opts` go to backLines().
+ * line) is called with each row parsed (null for a line that does not parse) and stops the walk by returning true.
+ * Lines without one of `words` are not parsed and come as SKIPPED. Returns the call's row, or null when it is not among
+ * the lines visited; onCall(row) is called as soon as it is found. `opts` go to backLines().
  */
 const SKIPPED = Object.freeze({ type: '' });
 const parseLine = (l) => { try { return JSON.parse(l); } catch (_) { return null; } };
@@ -1025,7 +1025,7 @@ const SAID_WORDS = ['"user"', 'queued_command'];
 function typedBefore(file, callId, planDir, now = Date.now(), found = {}) {
   let why = 'there is no message before it in the turn';
   /* After a row Claude Code wrote at the start of the turn: the user's message it was written for, if that is the next
-     row before it other than attachments, as for an attached image. */
+     row before it, skipping attachment rows such as an attached image. */
   let afterMeta = false;
   const rows = (r, line) => {
     if (afterMeta) {

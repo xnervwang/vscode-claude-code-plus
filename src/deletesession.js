@@ -177,8 +177,9 @@ function runningSessions(root = claudeDir(), alive = undefined, proc = undefined
 const WINDOW_STALE_MS = windowEntries.STALE_MS;
 
 /*
- * Session id -> the names of the other windows that show that conversation. Each window's Supervisor view writes an entry
- * in `planDir`/windows (src/steward-view.js). `dropAfter`, as window-entries takes it, removes those of windows killed long ago.
+ * Session id -> the names of the other windows that show that conversation. Each window's Supervisor view writes an
+ * entry in `planDir`/windows (src/steward-view.js). `dropAfter` is passed on to window-entries, which then removes the
+ * entries of windows killed long ago.
  */
 const shownElsewhere = (planDir, { self, now, alive, dropAfter } = {}) => windowEntries.shownElsewhere(planDir, { self, now, alive, id: SESSION, dropAfter });
 

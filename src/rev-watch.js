@@ -68,9 +68,9 @@ function changedFor(was, now) {
 
 const hash = (text) => crypto.createHash('sha1').update(text).digest('hex').slice(0, 16);
 
-/* What a file's stat says about its text, or '' when it says nothing. Every writer of these files replaces them by a
-   rename (src/webview.js), which gives the file a new inode, so the same inode, size and modification time is the same
-   text; a file system that reports no inode is read every time. */
+/* A key for a file's text built from its stat, or '' when the stat cannot identify it. Every writer of these files
+   replaces them by a rename (src/webview.js), which gives the file a new inode, so the same inode, size and
+   modification time is the same text; a file system that reports no inode is read every time. */
 const statKey = (st) => (st && st.ino ? `${st.ino}:${st.size}:${st.mtimeMs}` : '');
 
 /**

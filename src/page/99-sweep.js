@@ -176,8 +176,8 @@
           // An attachment or image has no text line and gets no row; a message that is only an attachment still gets
           // its mark from the block below. `null` until built, since an empty mark is valid and must not be rebuilt
           // every sweep. The message is kept for grouping the blocks; syncMap adds the time shown in the contents list.
-          /* A box Claude Code drew for a message nobody typed, such as a prompt a timer fired, marks its message
-             data-not-typed. It starts a turn as a typed message does, but it is not listed as one of yours. */
+          /* Claude Code draws the box of a message nobody typed, such as a prompt fired by a timer, with
+             data-not-typed. Such a message starts a turn as a typed one does, but it is not listed as one of yours. */
           var untyped = !!(b.closest && b.closest('[data-not-typed]'));
           row = { node: b, top: b, ts: m.timestamp, text: line, sup: sup, mark: null, message: m, when: null, untyped: untyped };
           if (!live) PROMPT_OF.set(b, row);
@@ -707,11 +707,11 @@
      * The page's own timer, for what must not wait for the page to change: a turn can end without any further mutation,
      * which would leave the last sweep observing a still-busy state.
      *
-     * The signals are followed on the timer itself, seen or not: the conversation, the chime, the meter's window, the
-     * efforts and the model kept for the conversation, which a panel out of sight needs as well when a message is
-     * delivered to it. The drawing waits for an animation frame, which a panel out of sight does not get, and leaves
-     * alone what a sweep in the last tick did. It covers the meter's arc and outline, the footer controls, the tool
-     * clock, the plan bar and the boxes of messages from other conversations.
+     * The timer itself follows these signals whether or not the panel is in sight: the conversation, the chime, the
+     * meter's window, the efforts and the model kept for the conversation, which a panel out of sight needs as well
+     * when a message is delivered to it. The drawing waits for an animation frame, which a panel out of sight does not
+     * get, and leaves alone what a sweep in the last tick did. It covers the meter's arc and outline, the footer
+     * controls, the tool clock, the plan bar and the boxes of messages from other conversations.
      */
     var TICK_MS = 700, drawQueued = false;
     var drawTick = function(){

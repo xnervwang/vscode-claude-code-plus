@@ -109,7 +109,7 @@ function summarize(file, kept = null) {
         if (isMessage(r)) out.messages = true;
         if (!out.firstPrompt && isTyped(r)) out.firstPrompt = promptOf(r);
       }
-      /* Not kept when the head ends in a line with no newline yet, which what is written next may still change. */
+      /* Not kept when the head ends in a line with no newline yet, since the next write may still change that line. */
       if (kept) {
         kept.ino = st.ino;
         kept.size = size;
@@ -212,8 +212,8 @@ const projectDirs = (projects, folder) => foldersMatching(projects, 'session lis
  *   here(sessionId)               optional: whether a panel of this window shows that conversation
  *   lastUserAt(file)              optional: when the user last wrote in transcript `file`, answers on a question card and
  *                                 messages typed while a turn ran included (src/activity.js), or 0
- *   hasPlan(sessionId)            optional: whether the conversation has a work plan; lastUserAt is then asked only for
- *                                 those that have one
+ *   hasPlan(sessionId)            optional: whether the conversation has a work plan; when given, lastUserAt is called
+ *                                 only for conversations that have one
  *   elsewhere()                   Map of session id to { elsewhere, processes } (src/claude-elsewhere.js)
  *   isSteward(sessionId)
  *   stewardIds()                  optional: the supervisors' session ids in lower case, read once for a listing in place
@@ -332,7 +332,7 @@ function create(deps) {
     return s;
   };
   const projectIds = (folder) => new Set(transcripts(folder).keys());
-  /* What the first page of a listing found, for the pages after it: their cursor names the listing. */
+  /* Kept from the first page of a listing for the pages after it, whose cursor names that listing. */
   let listing = null, listings = 0;
   const listingFor = (folder, cursor) => {
     const named = String(cursor || '').split(':')[1];
@@ -373,7 +373,7 @@ function create(deps) {
     onDidChangeSessions: event(listeners),
     /* For the source: a transcript, a state or a place changed; changed(true) tells the core at once. */
     changed: (now) => fire(now === true),
-    /* For the source: a transcript was appended to. That moves a row's times or its title, never adds or removes one,
+    /* For the source, when a transcript grows. That moves a row's times or its title, never adds or removes one,
        so during a run of appends the core is told at most once every APPEND_MS, the first time as soon as changed(). */
     appended() {
       const t = Date.now(), wait = appendMs - (t - appendAt);

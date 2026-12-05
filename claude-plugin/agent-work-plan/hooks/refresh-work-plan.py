@@ -100,8 +100,8 @@ ATTACHMENT_HEAD = 1024 * 1024
 ATTACHMENT_TAIL = 3 * 1024 * 1024
 COST_STATE_MAX = 1024 * 1024
 
-# The keys of the lines on_1m_window reads, as they appear in the file. Bytes that contain none of them hold no such line,
-# so evidence_since can answer without decoding them.
+# The keys of the lines on_1m_window reads, as they appear in the file. evidence_since decodes a stretch of bytes only
+# if it contains one of them.
 EVIDENCE_KEYS = (b'"marketingName"', b'"type":"model"', b'"modelUsage"')
 
 # The variables the client takes model names from; every hook inherits them from it (configured_models).
@@ -290,8 +290,8 @@ def configured_models(project=None, env=None):
 
 
 def configured_1m(bare, names):
-    """Whether the configured `names` put `bare` on its 1M variant: one of them, normalised as decide_variant does, is
-    `bare` with the [1m] suffix, and none is `bare` itself. A configuration naming both variants cannot say which one
+    """Whether the configured `names` put `bare` on its 1M variant: normalised as decide_variant does, one of them is
+    `bare` with the [1m] suffix and none is `bare` itself. A configuration naming both variants cannot say which one
     the session runs."""
     normal = {n.rsplit(".", 1)[-1].lower() for n in names}
     return bare.lower() + "[1m]" in normal and bare.lower() not in normal
@@ -332,11 +332,10 @@ def judge_window(tail, state, project=None):
 
     The client records the bare name in the identity attachment and on the replies alike, so a 1M session reads as
     standard in the transcript, and the suffix that tells the two apart is left in the configuration. A standard verdict
-    is checked against configured_1m and becomes 1M when it says so; the price is that a session moved to the standard
-    variant with /model while the configuration names the 1M one still reads as 1M, the one case that rule cannot see. An
-    undecided verdict is returned as it is: the transcript naming both variants means the session moved between them,
-    which the configuration does not record. Only the transcript's verdict is cached, so the configuration is read
-    afresh."""
+    becomes 1M when configured_1m returns true; the price is that a session moved to the standard variant with /model
+    while the configuration names the 1M one still reads as 1M, the one case that rule cannot see. An undecided verdict
+    is returned as it is: the transcript naming both variants means the session moved between them, which the
+    configuration does not record. Only the transcript's verdict is cached, so the configuration is read afresh."""
     verdict = window_of(tail, state)
     if verdict is False and configured_1m(state["window"][1], configured_models(project)):
         return True, "1M-by-config"
@@ -746,7 +745,7 @@ def selftest():
     check("standard window -> keeps its marks", "180,000" in said(run(
         181_000, reset=True, model="claude-sonnet-5-5", attachment_id="global.anthropic.claude-sonnet-5-5",
         extra_env={"ANTHROPIC_DEFAULT_SONNET_MODEL": "claude-sonnet-5-5"})))
-    check("a 1M name configured for another model decides nothing", "180,000" in said(run(
+    check("a 1M name configured for another model has no effect", "180,000" in said(run(
         181_000, reset=True, extra_env={"ANTHROPIC_DEFAULT_SONNET_MODEL": "claude-sonnet-5-5[1m]"}, **opus)))
     check("a configuration naming both variants keeps the standard marks", "180,000" in said(run(
         181_000, reset=True, extra_env=dict(opus1m_env, ANTHROPIC_MODEL="claude-opus-5-5"), **opus)))
@@ -777,7 +776,7 @@ def selftest():
           run(181_000, extra_env=opus1m_env, **opus) == "" and "- window: standard claude-opus-5-5 " in state_text()
           and "window=1M-by-config" in state_text())
 
-    # A transcript that carries the suffix itself decides without the configuration.
+    # When the transcript itself has the suffix, the configuration is not consulted.
     check("both variants in the cost rows -> undecided, which keeps the standard marks", "180,000" in said(run(
         181_000, reset=True, model="claude-opus-5", usage_keys=["claude-opus-5", "claude-opus-5[1m]"]))
           and "window=unknown" in state_text())
@@ -886,9 +885,9 @@ def selftest():
     check("  and the main thread's next batch still gets the request",
           "170,000" in said(run(171_000, event="PostToolBatch")))
 
-    # --- the bytes written since a kept verdict are searched before any of them is decoded ---
+    # --- after a kept verdict, the new bytes are searched before any line is decoded ---
     def lines_read(offset):
-        """(evidence_since, the same question asked line by line, how many times the tail was split into lines)."""
+        """(evidence_since's answer, the answer from reading line by line, how many times the tail was split into lines)."""
         t = open_tail(transcript)
         whole = any(attachment_model(l) or '"modelUsage"' in l for l in open_tail(transcript).lines(t.size - offset + 1))
         split = []

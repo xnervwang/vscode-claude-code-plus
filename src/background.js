@@ -750,7 +750,7 @@ function shareWorking(file, set, { handOff = false, pid = process.pid, isAlive =
   catch (_) { return false; /* the next scan */ }
 }
 
-/* How many of a conversation's calls that start background work are still waiting for their result here. */
+/* Counts a conversation's calls that start background work and are still waiting here for their result. */
 const pendingCalls = (session) => (commands.get(session) || new Map()).size;
 
 module.exports = {
