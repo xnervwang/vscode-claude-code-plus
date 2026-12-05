@@ -7,9 +7,9 @@
    table read once per change of the file (src/stewards.js), the lock taken only to write, the other windows' entries read
    once in a pass, the end of a transcript read back to the message that began the turn (src/sent-check.js, src/relay.js),
    the stopped conversations kept while the plan directory keeps the same plans (src/plan-names.js), the time a
-   conversation was out of every window, and a wait for the user in a conversation seen first while it waits. Run by
-   test/check.js in a process of its own, since some checks wait on timers and replace functions of fs: prints one JSON
-   array of [what, passed, detail]. */
+   conversation was out of every window, and a wait for the user or a whole turn in a conversation seen first after it.
+   Run by test/check.js in a process of its own, since some checks wait on timers and replace functions of fs: prints
+   one JSON array of [what, passed, detail]. */
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -306,6 +306,30 @@ const path = require('path');
         + 'a pass and listed again, nor anything at a window\'s first look',
       told.length === 1 && of(told, S(3)) === 1 && of(told, S(4)) === 0 && of(back, S(3)) === 0 && of(atStart, S(3)) === 0 && of(atStart, S(4)) === 0,
       { told, back, atStart });
+    }
+
+    /* A whole turn run before the conversation is first listed. */
+    {
+      const d = fresh(), now0 = Date.now();
+      st.setManaged(S(1), [S(3), S(4)], {}, { dir: d, now: 5 });
+      fs.writeFileSync(tfile(S(3)), user('Earlier', now0 - 3600e3) + reply('ok', now0 - 3599e3));
+      fs.writeFileSync(tfile(S(4)), user(st.withFrom(S(1), 'Lead', 'Old work'), now0 - 3600e3) + reply('ok', now0 - 3599e3));
+      let records = [rec(S(1))];
+      const { v, posts } = view(d, { records: () => records, shown: [S(1)] });
+      await v._pass();
+      const t1 = Date.now() + 5;
+      fs.appendFileSync(tfile(S(3)), user(st.withFrom(S(1), 'Lead', 'Run the tests'), t1) + reply('Done.', t1 + 10));
+      records = [rec(S(1)), rec(S(3)), rec(S(4))];
+      await v._pass();
+      await v._notify(Date.now() + activity.STABLE_MS + 10);
+      const told = posts.splice(0);
+      await v._notify(Date.now() + 120000);
+      const again = posts.splice(0);
+      v.dispose();
+      const of = (list, id) => list.filter(([a, t]) => a === 'uds:/s01' && t.includes(`(${id}) finished its turn.`)).length;
+      expect('a conversation first listed after it ran a whole turn its supervisor started, since the window\'s first look, '
+        + 'is told to that supervisor once; one whose last turn is older than that first look is not',
+      of(told, S(3)) === 1 && of(told, S(4)) === 0 && of(again, S(3)) === 0 && of(again, S(4)) === 0, { told, again });
     }
 
     /* "All, including new ones": a conversation dropped from the list is forgotten there too. */
