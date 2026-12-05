@@ -53,7 +53,12 @@
      * clamp that used to hide how far past the compaction point a conversation had gone is gone with it.
      */
     var win = u.contextWindow || 0;
-    return figuresOf(win > 0 ? Math.round(u.totalTokens / win * 100) : null, u.totalCost);
+    /* The panel has a cost once a turn closes while it is open. Before that, the conversation's latest report gives the
+       cost the message closing the turn would have brought (77-kept-figures.js). */
+    var use = typeof u.totalCost === 'number' ? null : usageHere();
+    var f = figuresOf(win > 0 ? Math.round(u.totalTokens / win * 100) : null, use ? use.usd : u.totalCost);
+    if (f && f.pct !== null && windowGuessed()) f.rough = true;
+    return f;
   };
   var figuresText = function(f){
     if (!f) return '';
