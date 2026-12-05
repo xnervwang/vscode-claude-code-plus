@@ -88,6 +88,43 @@ function tail(file, bytes = TAIL_BYTES) {
   }
 }
 
+/*
+ * The lines tail(file, bytes) gives, last first, handed one at a time to `visit` until it returns something other than
+ * undefined, which is returned; undefined when no line gives anything. The file is read backwards in CHUNK_BYTES, so
+ * a line found near the end costs only the chunks that hold it.
+ */
+const CHUNK_BYTES = 64 * 1024;
+function lastOf(file, visit, bytes = TAIL_BYTES, chunk = CHUNK_BYTES) {
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r');
+    const size = fs.fstatSync(fd).size, start = Math.max(0, size - bytes);
+    let end = size, rest = Buffer.alloc(0);
+    while (end > start) {
+      const from = Math.max(start, end - chunk), buf = Buffer.alloc(end - from);
+      fs.readSync(fd, buf, 0, buf.length, from);
+      const all = rest.length ? Buffer.concat([buf, rest]) : buf;
+      end = from;
+      let stop = all.length;
+      for (let i = all.lastIndexOf(10, stop - 1); i >= 0; i = stop > 0 ? all.lastIndexOf(10, stop - 1) : -1) {
+        if (stop > i + 1) {
+          const got = visit(all.toString('utf8', i + 1, stop));
+          if (got !== undefined) return got;
+        }
+        stop = i;
+      }
+      rest = all.subarray(0, stop);
+    }
+    // The first line read is whole only when the read began at the start of the file.
+    if (start === 0 && rest.length) return visit(rest.toString('utf8'));
+    return undefined;
+  } catch (_) {
+    return undefined;
+  } finally {
+    if (fd !== undefined) { try { fs.closeSync(fd); } catch (_) { /* closed */ } }
+  }
+}
+
 /* Runs seen() on the transcript, and again after each wait, until it returns 'sent'. */
 async function sentSince(file, text, since, { waits = WAITS_MS, sleep } = {}) {
   const pause = sleep || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
@@ -100,4 +137,4 @@ async function sentSince(file, text, since, { waits = WAITS_MS, sleep } = {}) {
   return got;
 }
 
-module.exports = { seen, seenIn, tail, sentSince, TAIL_BYTES, WAITS_MS };
+module.exports = { seen, seenIn, tail, lastOf, sentSince, TAIL_BYTES, WAITS_MS };

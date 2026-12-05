@@ -901,16 +901,16 @@ const metaStart = (r) => !!r.isMeta && (typeof r.turnOrigin === 'string' || !!(r
  * has none.
  */
 function turnBegan(file) {
-  const lines = file ? sentCheck.tail(file, TAIL_BYTES) : [];
-  for (let i = lines.length - 1; i >= 0; i--) {
-    if (lines[i].indexOf('"user"') === -1) continue;
+  if (!file) return null;
+  const got = sentCheck.lastOf(file, (line) => {
+    if (line.indexOf('"user"') === -1) return undefined;
     let r;
-    try { r = JSON.parse(lines[i]); } catch (_) { continue; }
-    if (!r || r.type !== 'user' || r.isSidechain || (r.isMeta && !metaStart(r)) || r.isCompactSummary || isToolResult(r)) continue;
+    try { r = JSON.parse(line); } catch (_) { return undefined; }
+    if (!r || r.type !== 'user' || r.isSidechain || (r.isMeta && !metaStart(r)) || r.isCompactSummary || isToolResult(r)) return undefined;
     const text = ownText(r.message && r.message.content).trim();
-    if (text && !text.startsWith('[Request interrupted')) return { at: Date.parse(r.timestamp) || 0, text };
-  }
-  return null;
+    return text && !text.startsWith('[Request interrupted') ? { at: Date.parse(r.timestamp) || 0, text } : undefined;
+  }, TAIL_BYTES);
+  return got || null;
 }
 
 /* turnBegan()'s text, or ''. */
