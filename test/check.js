@@ -6837,7 +6837,8 @@ if (section('one hook command per event')) {
       files[event] = [JSON.stringify(filesOf(alone.data)) === JSON.stringify(filesOf(merged.data)), merged];
     }
     const talked = Object.values(said).reduce((n, s) => n + s[1], 0);
-    if (Object.values(said).every((s) => s[0] && !s[2]) && said.UserPromptSubmit[1] >= 2) {
+    /* Python on Windows has no time.tzset, so the time-zone script says nothing there and one script speaks on a message. */
+    if (Object.values(said).every((s) => s[0] && !s[2]) && said.UserPromptSubmit[1] >= (process.platform === 'win32' ? 1 : 2)) {
       ok(`run-event.py answers with what its scripts say on their own, in their order and a blank line apart, for every event (${talked} of them spoke)`);
     } else bad(`run-event.py's answer is not its scripts' answers merged: ${JSON.stringify(said)}`);
     const tasks = (() => { try { return JSON.parse(fs.readFileSync(path.join(files.Stop[1].data, SID + '.tasks'), 'utf8')); } catch (_) { return null; } })();
@@ -18345,6 +18346,27 @@ if (section('Claude Code\'s own source')) {
           L.changed();
           out.sessionList.changed = fake.changedN;
           L.dispose();
+          /* A message from another conversation or a supervisor is refused while the conversation waits for its user. */
+          const W1 = 'efefefef-2222-4222-8333-444444444441', W2 = 'efefefef-2222-4222-8333-444444444442', W3 = 'efefefef-2222-4222-8333-444444444443';
+          const acts = { [W1]: 'waiting', [W2]: 'waiting', [W3]: 'working' };
+          const tools = { [W1]: { tool: 'Bash' }, [W2]: { tool: 'AskUserQuestion' } };
+          const handedTo = [];
+          const M = C.createClaudeSource({ planDir: () => '/plans', enabled: () => true, timeZone: () => '',
+            listAgents: async () => ({ records: [] }), folders: () => ['/w'], readPlan: () => null, titles: () => ({ custom: '', ai: '' }), since: () => 0,
+            live: () => new Map(), unread: () => new Set(), activeChat: () => '', logo: () => null, canDeliver: () => true, reveal: async () => false,
+            hand: (id, text) => { handedTo.push([id, text.split('\\n')[0].slice(0, 12)]); return false; }, confirms: () => true, go: () => true,
+            messages: { isMessage: (t) => /^Message from /.test(t), inbound: () => ({ action: 'send', why: '' }) },
+            activity: (id) => acts[id] || 'stopped', waitingFor: (id) => tools[id] || null });
+          const sup = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'supervisor-line.js'))}).firstLine({ title: 'Lead', key: 'claude-code:abababab-1111-4222-8333-444444444444' }) + '\\nGo on.';
+          const peer = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'message-line.js'))}).firstLine({ title: 'Nightly export', sourceId: 'codex', sessionId: '0199a1b2-c3d4' }) + '\\nRebase.';
+          const tries = [[W1, sup], [W1, peer], [W1, 'yes'], [W2, sup], [W3, sup]];
+          out.waitRefusals = [];
+          for (const [id, text] of tries) {
+            const r = await M.source.deliverAnswer(id, text, {});
+            out.waitRefusals.push([r.outcome, r.reason]);
+          }
+          out.waitHanded = handedTo.map(([id, head]) => [id.slice(-1), head]);
+          M.dispose();
         }
         process.stdout.write(JSON.stringify(out));
       })().catch((e) => process.stdout.write(JSON.stringify({ threw: String(e && e.stack) })));`;
@@ -18374,6 +18396,13 @@ if (section('Claude Code\'s own source')) {
       eq([l.before, l.states, l.changed], [[null, { activity: 'working' }],
         [{ activity: 'waiting', waitingFor: { kind: 'permission', tool: 'Bash' } }, { activity: 'working' }, null, null], 1],
         'a row\'s state is what runs by the latest list of running conversations, or a panel here that shows it, and nothing for one that does not run; the list is told when the states change');
+      const none = 'no Claude Code panel in this window shows the conversation';
+      eq([o.waitRefusals, o.waitHanded], [[['notReceived', 'it is waiting in its window for the user to approve Bash'],
+        ['notReceived', 'it is waiting in its window for the user to approve Bash'], ['notReceived', none],
+        ['notReceived', 'it is waiting in its window for the user to answer its question'], ['notReceived', none]],
+      [['1', 'yes'], ['3', 'Sent by the ']]],
+      'a supervisor\'s message or a message from another conversation is not handed to a conversation waiting for its user to approve a tool or '
+        + 'answer a question, and the reason says which; an answer the user gave is handed to it, and so is a message to a conversation at work');
     }
     {
       const A = { sourceId: 'claude-code', sessionId: 'cdcdcdcd-1111-4222-8333-444444444444' }, B = { sourceId: 'claude-code', sessionId: 'cdcdcdcd-1111-4222-8333-444444444445' };
@@ -22678,7 +22707,7 @@ const repo = path.join(__dirname, '..');
     fs.rmSync(root, { recursive: true, force: true });
 
     /* The watch and its reads, with the file system and the clock stood in for. */
-    const stand = () => {
+    const stand = (folder = false) => {
       const s = { armed: [], closed: 0, reads: 0, offered: [], logs: [], timers: [], text: '[]', refuse: '' };
       s.watch = (file, opts, fn) => {
         if (s.refuse) { const e = new Error(`${s.refuse}: refused`); e.code = s.refuse; throw e; }
@@ -22695,12 +22724,32 @@ const repo = path.join(__dirname, '..');
         return s.text;
       };
       s.fire = (...events) => { const w = s.armed[s.armed.length - 1]; for (const e of events) w.fn(e, 'extensions.json'); };
+      s.fireOther = (event, name) => { const w = s.armed[s.armed.length - 1]; w.fn(event, name); };
       s.settle = () => { for (const f of s.timers.splice(0)) f(); };
       s.set = (...versions) => { s.text = JSON.stringify(versions.map((v) => entry(v))); };
       s.make = (running = '1.23.0') => un.create({ file: '/x/User/extensions.json', id: ID, running, offer: (v) => s.offered.push(v),
-        log: (m) => s.logs.push(m), watch: s.watch, read: s.read, later: s.later, cancel: s.cancel });
+        log: (m) => s.logs.push(m), watch: s.watch, read: s.read, later: s.later, cancel: s.cancel, folder });
       return s;
     };
+    /* On macOS the folder holding the list is watched, and only its events for the list are taken. */
+    {
+      const d = stand(true);
+      d.set('1.23.0');
+      d.make();
+      const target = d.armed.length === 1 ? d.armed[0].file : null;
+      d.set('1.23.1');
+      d.fireOther('change', 'xnervwang.claude-code-plus-1.23.1');
+      d.settle();
+      const afterOther = d.offered.slice();
+      d.fireOther('rename', 'extensions.json');
+      d.settle();
+      d.set('1.23.2');
+      d.fireOther('change', null);
+      d.settle();
+      eq([target, afterOther, d.armed.length, d.offered], ['/x/User', [], 1, ['1.23.1', '1.23.2']],
+        'watching the folder, an event for another name is not read, the list replaced is read without setting the watch again, '
+          + 'and an event that names nothing is read');
+    }
     const s = stand();
     s.set('1.23.0');
     const n = s.make();
@@ -22762,8 +22811,11 @@ const repo = path.join(__dirname, '..');
     'a watch the machine refuses is logged once and the list is still read at the start; a replaced file not back yet is watched again a moment '
       + 'later, and after five tries the watch is given up with one line in the log');
 
-    /* The same with fs.watch on a real file: replaced twice by a rename, as the editor writes it, and once written in place. */
-    {
+    /* The same with fs.watch on a real file: replaced twice by a rename, as the editor writes it, and once written in place;
+       watching the file itself, and watching its folder as on macOS. On macOS a watch on the file is not told of a
+       replacement, which is why the folder is watched there. */
+    for (const folder of [false, true]) {
+      if (!folder && process.platform === 'darwin') { note('a watch on extensions.json itself is not checked on macOS, where the folder is watched'); continue; }
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-update-watch-'));
       const file = path.join(dir, 'extensions.json');
       const put = (version, inPlace) => {
@@ -22775,18 +22827,18 @@ const repo = path.join(__dirname, '..');
       const pause = (ms) => new Promise((res) => setTimeout(res, ms));
       put('1.23.0');
       const offered = [], logs = [];
-      const w = un.create({ file, id: ID, running: '1.23.0', offer: (v) => offered.push(v), log: (m) => logs.push(m), settleMs: 100 });
+      const w = un.create({ file, id: ID, running: '1.23.0', offer: (v) => offered.push(v), log: (m) => logs.push(m), settleMs: 100, folder });
       const steps = [];
       for (const [v, inPlace] of [['1.23.1'], ['1.23.2'], ['1.23.2', true], ['1.24.0', true], ['1.22.9']]) {
         put(v, inPlace);
-        await pause(700);
+        await pause(process.platform === 'darwin' ? 1500 : 700);
         steps.push(offered.join(' '));
       }
       w.dispose();
       const refused = (logs.find((l) => /\b(?:EMFILE|ENOSPC)\b/.test(l)) || '').match(/\b(?:EMFILE|ENOSPC)\b/);
       if (refused) note(`the watch on extensions.json was not checked with a real file: this machine refused to watch another file (${refused[0]})`);
       else eq(steps, ['1.23.1', '1.23.1 1.23.2', '1.23.1 1.23.2', '1.23.1 1.23.2 1.24.0', '1.23.1 1.23.2 1.24.0'],
-        'on a real file, each later version is offered once, also after the file was replaced twice and when it is written in place; an earlier one is not');
+        `on a real file, watching ${folder ? 'its folder' : 'the file'}, each later version is offered once, also after the file was replaced twice and when it is written in place; an earlier one is not`);
       fs.rmSync(dir, { recursive: true, force: true });
     }
 

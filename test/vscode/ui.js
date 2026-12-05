@@ -10148,6 +10148,12 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const why = told ? null : await call(`const f = (n) => (typeof globalThis[n] === 'function' ? globalThis[n]() : null);
           return { shown: f('__cceSessionsShown'), elsewhere: f('__cceSessionsElsewhere'),
             parts: typeof globalThis.__cceActivityParts === 'function' ? globalThis.__cceActivityParts(arg) : null };`, lid).catch((e) => String(e));
+        /* The protocol: a message to a conversation waiting for its user is not received, with a reason. */
+        const heldBack = waited ? null : await said(H.relay(page, h, supKey, lKey, 'From the Claude Code lead: carry on with the next file.'));
+        if (!waited) {
+          check(typeof heldBack === 'string' && /^Not sent\b/.test(heldBack) && /waiting in its window for the user to approve/.test(heldBack),
+            'relay() to that conversation while it waits on the permission prompt is not sent, and the answer says it waits for the user to approve a tool', heldBack);
+        }
         const ended = await said(H.endPermission(page, h, lKey).then(() => ''));
         held = held && !!ended;
         check(!waited && !!told && !ended,

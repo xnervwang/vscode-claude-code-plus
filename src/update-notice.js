@@ -13,7 +13,9 @@
  * list of installed extensions, extensions.json: its entry for this extension names the version installed now.
  *
  * So that one file is watched, and read again whenever it changes. The editor writes it by replacing it, and a watch on
- * a file stays with the file it was set on, so each replacement sets the watch again on the new one. Nothing is polled.
+ * a file stays with the file it was set on, so each replacement sets the watch again on the new one. On macOS a watch on
+ * a file is not told that another file was renamed over it, so there the folder that holds the list is watched, and
+ * only its events for that name are taken. Nothing is polled.
  *
  * The list is the one of the profile the window runs: a profile other than the default one keeps its extensions.json
  * and the global storage of its extensions in its own folder; the default profile's list is beside the installs.
@@ -77,8 +79,9 @@ const REARM_TRIES = 5;
  * watched is logged and left alone, and the window is not told; nothing else depends on it.
  */
 function create({ file, id, running, offer, log = () => {}, watch = fs.watch, read = (f) => fs.readFileSync(f, 'utf8'),
-  settleMs = SETTLE_MS, later = setTimeout, cancel = clearTimeout }) {
+  settleMs = SETTLE_MS, later = setTimeout, cancel = clearTimeout, folder = process.platform === 'darwin' }) {
   const told = new Set();
+  const name = path.basename(file), target = folder ? path.dirname(file) : file;
   let watcher = null, timer = null, closed = false, replaced = false, tries = 0;
   const check = () => {
     if (closed) return '';
@@ -103,17 +106,17 @@ function create({ file, id, running, offer, log = () => {}, watch = fs.watch, re
     stop();
     if (closed) return false;
     try {
-      watcher = watch(file, { persistent: false }, (event) => {
-        if (event === 'rename') replaced = true;
+      watcher = watch(target, { persistent: false }, (event, changed) => {
+        if (folder) { if (changed && String(changed) !== name) return; } else if (event === 'rename') replaced = true;
         if (timer) cancel(timer);
         timer = later(settle, settleMs);
       });
-      if (watcher && typeof watcher.on === 'function') watcher.on('error', (e) => { log(`watching ${file}: ${e.message}`); stop(); });
+      if (watcher && typeof watcher.on === 'function') watcher.on('error', (e) => { log(`watching ${target}: ${e.message}`); stop(); });
       return true;
     } catch (e) {
       watcher = null;
       if (again && e && e.code === 'ENOENT' && tries < REARM_TRIES) { tries++; timer = later(() => { timer = null; if (arm(true)) check(); }, settleMs); return false; }
-      log(`watching ${file}: ${(e && (e.code || e.message)) || e}; a later version installed while this window runs is not told`);
+      log(`watching ${target}: ${(e && (e.code || e.message)) || e}; a later version installed while this window runs is not told`);
       return false;
     }
   };
