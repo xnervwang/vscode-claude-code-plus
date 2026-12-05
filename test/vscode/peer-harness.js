@@ -632,8 +632,8 @@ const ASKED = /Allow this [\w ]+\?/;
 const HOLD = () => `${python()} -c "print('waiting for approval')"`;
 
 /* The model of conversation `key` asks to run a Bash command, and the permission prompt for it stays open; the window
-   starts conversations in the default mode, in which Claude Code asks before it runs HOLD(). Resolves once Agent Plus
-   reports the conversation as waiting on a permission. */
+   starts conversations in the default mode. Resolves once Agent Plus reports the conversation as waiting on a
+   permission. */
 async function waitOnPermission(page, handle, key) {
   const id = idOf(key);
   if (!id) throw new Error(`${key} is not a Claude Code conversation`);

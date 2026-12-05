@@ -272,9 +272,8 @@ function ranBy(file, to, text, now = Date.now(), action = 'send', confirmed = fa
       if (!c.includes(SCRIPT) || !c.toLowerCase().includes(to.toLowerCase()) || !c.includes(text)) continue;
       if (also.some((x) => !c.toLowerCase().includes(x))) continue;
       /* Flags are read from the command that runs the script, not from the text after it. One call can run the script
-         more than once. Each of those commands outside the here-documents is checked, and the call counts if one of
-         them passes. `to` and the text are looked for in the
-         whole call, since a here-document puts them on later lines. */
+         more than once. `to` and the text are looked for in the whole call, since a here-document puts them on later
+         lines. */
       const misses = (line) => {
         if (FLAGS[action] && !word(FLAGS[action]).test(line)) return `its line has no ${FLAGS[action]} of its own`;
         const extra = Object.entries(FLAGS).find(([a, flag]) => a !== action && word(flag).test(line));
@@ -726,7 +725,6 @@ const showsSupervisor = (s, deps) => {
 const unshown = (asker) => `no VS Code window shows this supervisor conversation in ${keys.labelOf(asker)}, so ${keys.labelOf(asker)} cannot confirm `
   + 'that it made the request; the user opens it in a VS Code window with Agent Plus and Claude Code Plus, and then the tool can be called again';
 
-/* deps.misnamed(id): the refusal when session id `id` is another agent's conversation rather than a Claude Code one. */
 const misnamed = (id, deps) => (typeof deps.misnamed === 'function' ? deps.misnamed(id) || '' : '');
 
 /* Whether this window is the one to carry out a request for `action` to `to`. */

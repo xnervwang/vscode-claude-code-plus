@@ -3983,7 +3983,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       await page.keyboard.press('Enter');
       if (!await until(() => model.seen.slice(from).find((x) => x.wake), 30000, 300)) throw new Error('no CronCreate call within 30 s of the request for a wake-up');
       const fired = await until(() => model.seen.slice(from).find((x) => x.stream && (x.ask || '').includes(WAKE_PROMPT)), 200000, 1000);
-      check(!!fired, 'Claude Code fires the prompt CronCreate set, within about two minutes', model.seen.slice(from).map((x) => (x.ask || '').slice(0, 60)));
+      check(!!fired, 'Claude Code fires the CronCreate prompt within about two minutes', model.seen.slice(from).map((x) => (x.ask || '').slice(0, 60)));
       if (!fired) return;
       const drawn = (frame) => frame.evaluate((words) => {
         const boxes = [...document.querySelectorAll('[class*="userMessage_"]')].filter((b) => (b.innerText || '').includes(words));
