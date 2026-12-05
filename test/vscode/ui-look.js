@@ -3183,6 +3183,38 @@ const STEPS = [
     area: async (d) => { const frame = await live(d); await toBottom(frame); await d.sleep(600); return d.editor(); },
   },
   {
+    name: 'view-filter-helper-focus', features: ['view-filter', 'focus-view'],
+    expect: 'Focus view is on, and the footer filter shows the start of the helper\'s task as its name. Nothing of the main '
+      + 'thread is drawn in the conversation: no message and no folded row such as "Ran an agent" or "1 tool call", only the '
+      + 'note near the top that no messages are loaded for this agent.',
+    unchanged: 'The tab bar, side bar and message box are as before, and the filter control is back in the footer.',
+    act: async (d) => {
+      const frame = await live(d);
+      await focusIn(d, frame, true);
+      const menuOpen = () => frame.evaluate(() => { const m = document.getElementById('cce-view-menu'); return !!m && m.style.display !== 'none' && !!m.offsetParent; });
+      const item = frame.locator('#cce-view-menu').getByText('Look through the notes', { exact: false }).last();
+      let picked = false;
+      for (let attempt = 0; attempt < 3 && !picked; attempt++) {
+        if (!await menuOpen()) await frame.locator('[data-cce-view]').first().click();
+        await d.until(menuOpen, 4000, 200);
+        if (!await item.count()) throw new Error('the filter menu has no entry for the helper');
+        picked = await item.click({ timeout: 5000 }).then(() => true, () => false);
+      }
+      if (!picked) throw new Error('the helper\'s entry in the filter menu could not be clicked');
+      await d.sleep(1500);
+      await d.away();
+      return d.editor();
+    },
+    undo: async (d) => {
+      const frame = await live(d);
+      await frame.locator('[data-cce-view]').first().click().catch(() => {});
+      await frame.locator('#cce-view-menu').getByText('All', { exact: true }).first().click({ timeout: 5000 }).catch(() => {});
+      await d.sleep(800);
+      await focusIn(d, frame, false);
+      await d.sleep(800);
+    },
+  },
+  {
     name: 'live-images', features: ['reply-images'],
     expect: 'A reply that was asked to show the picture at a local path: it draws that chart at a moderate size, and below it '
       + 'the image at a web address is not drawn but shown as a link or as text with its address.',

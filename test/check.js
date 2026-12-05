@@ -417,7 +417,7 @@ if (section('what the page costs, in a browser')) {
       } else bad('with the view filter off: ' + (noFilter.error || `${noFilter.full} of ${noFilter.msgs} replies worked out, button ${noFilter.viewButton}`));
       /* Turned off while the page is open, as the extension does it (a new live stylesheet the revision probe notices):
          the elements each addition already put on the page must be removed. */
-      const offLive = harness.run(browser, { turns: SHORT, pickView: true, taskLine: true,
+      const offLive = harness.run(browser, { turns: SHORT, pickView: true, taskLine: true, holders: true, ownFolds: true,
         flip: ['footerViewFilter', 'footerInfo', 'footerMute', 'footerPlainView'] });
       if (!offLive.error && offLive.picked && offLive.hiddenInView > 0 && offLive.controlsBeforeFlip.length === 4
           && offLive.hiddenAfterFlip === 0 && !offLive.controlsAfterFlip.length) {
@@ -428,6 +428,12 @@ if (section('what the page costs, in a browser')) {
         ok('a sub-agent view hides the line Claude Code draws in a main-thread message when a background command ends, and shows it again once the filter is off');
       } else bad('the main thread\'s line that a background command ended, in a sub-agent view and after the filter went off: '
         + (offLive.error || JSON.stringify([offLive.taskLineInView, offLive.taskLineAfterFlip])));
+      const flipRoom = offLive.roomAfterFlip || {}, viewRoom = offLive.roomInView || {};
+      if (!offLive.error && viewRoom.holdersDrawn === 0 && JSON.stringify(viewRoom.folds) === '["main:hidden","sub:shown"]'
+          && flipRoom.holders > 0 && flipRoom.holdersDrawn === flipRoom.holders && JSON.stringify(flipRoom.folds) === '["main:shown","sub:shown"]') {
+        ok('and the message containers and the fold row that the view hid are shown again too');
+      } else bad('the containers and fold rows a sub-agent view hid, after the filter went off: '
+        + (offLive.error || JSON.stringify({ view: viewRoom, after: flipRoom })));
       /* Marks are cached, so a switch that changes their content must update every message and reply, not only the
          newest and the last sixty. */
       const marksLive = harness.run(browser, { turns: SHORT, subagentTurn: 5, flip: ['timestamps', 'subAgentTags'] });
@@ -460,6 +466,18 @@ if (section('what the page costs, in a browser')) {
       if (!copyView.error && copyView.picked && cv.all > 0 && cv.hidden === cv.all) {
         ok(`in the new look a sub-agent's view hides the ${cv.all} copies in the turns' headers along with their messages`);
       } else bad('the new look\'s copies in a sub-agent\'s view: ' + (copyView.error || JSON.stringify({ picked: copyView.picked, copies: cv })));
+      /* Claude Code pads a container around each of your messages and around each of its lines in a user message, so a
+         box hidden alone leaves a gap; Focus view's fold rows belong to the thread whose messages they fold. */
+      const room = harness.run(browser, { turns: 30, pickView: true, taskLine: true, holders: true, ownFolds: true, otherViews: true });
+      const rv = room.roomInView || {}, rm = room.roomInMain || {}, ra = room.roomInAll || {};
+      if (!room.error && room.picked && rv.holders > 0 && rv.holdersDrawn === 0 && rm.holdersDrawn === rm.holders && ra.holdersDrawn === ra.holders) {
+        ok(`a sub-agent's view also hides the ${rv.holders} padded containers of the main thread's messages and lines, so they leave no gap; Main and All show them`);
+      } else bad('the containers of the main thread\'s messages in a sub-agent\'s view: ' + (room.error || JSON.stringify({ picked: room.picked, view: rv, main: rm, all: ra })));
+      const foldsIn = (v) => JSON.stringify(v.folds || []);
+      if (!room.error && room.picked && foldsIn(rv) === '["main:hidden","sub:shown"]' && foldsIn(rm) === '["main:shown","sub:shown"]'
+          && foldsIn(ra) === '["main:shown","sub:shown"]') {
+        ok('a sub-agent\'s view hides the main thread\'s Focus view fold rows and keeps its own; Main and All show every fold row');
+      } else bad('Focus view fold rows in each view: ' + (room.error || JSON.stringify({ picked: room.picked, view: rv.folds, main: rm.folds, all: ra.folds })));
       /* A write the page answers with a sweep that makes the write again keeps an idle page sweeping four times a second.
          Such a page never holds still long enough to count as settled, and changes things while idle. */
       const restless = runs.filter(([, r]) => !(r.settledAfter < harness.DEFAULTS.settleCapMs && r.idleSweeps === 0

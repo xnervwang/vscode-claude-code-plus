@@ -2784,6 +2784,32 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         await sleep(800);
         const midView = await viewTo(true), midBack = await viewTo(false);
         check(!!midBack && Math.abs(midBack.top - mid) <= 6, 'and one left half way down goes back there too', { mid, midView, midBack });
+        /* The helper ran in the background, so none of its messages are on the page and its view should draw nothing of
+           the main thread: not the padded container around each message, and in Focus view not the fold rows either. */
+        const drawnIn = () => conv.evaluate(() => {
+          const of = (sel) => [...document.querySelectorAll(sel)], drawn = (sel) => of(sel).filter((e) => e.getClientRects().length > 0).length;
+          return { held: drawn('[data-transcript-message]'), messages: of('[data-transcript-message]').length,
+            folds: drawn('[data-testid="focus-fold-row"]'), foldRows: of('[data-testid="focus-fold-row"]').length };
+        });
+        await viewTo(true);
+        const plainView = await drawnIn();
+        check(!!plainView && plainView.messages > 0 && plainView.held === 0, 'in the helper\'s view no container of a main-thread message is drawn, so none leaves a gap', plainView);
+        await viewTo(false);
+        const focus = conv.locator('[data-cce-focus-btn]').first();
+        const wasOn = await focus.getAttribute('data-cce-fold') === 'folded';
+        if (!wasOn) await focus.click();
+        const allFolded = await until(async () => { const d = await drawnIn(); return d && d.folds > 0 && d; }, 15000, 500);
+        check(!!allFolded, 'with Focus view on, All draws the main thread\'s fold rows', await drawnIn());
+        if (allFolded) {
+          await viewTo(true);
+          const helperFolded = await until(async () => { const d = await drawnIn(); return d && d.foldRows > 0 && d.folds === 0 && d; }, 10000, 500);
+          check(!!helperFolded, 'and the helper\'s view draws none of them', await drawnIn());
+          await viewTo(false);
+          const backFolded = await until(async () => { const d = await drawnIn(); return d && d.folds === allFolded.folds && d; }, 10000, 500);
+          check(!!backFolded, 'and back on All draws the same ones again', { before: allFolded, now: await drawnIn() });
+        }
+        if (!wasOn) await focus.click();
+        await sleep(800);
       }
     });
 
