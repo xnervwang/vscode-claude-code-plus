@@ -170,6 +170,7 @@ const { ASK_TO_RUN, RUN, ASK_TO_BACKGROUND, BG_RUN, ASK_TO_BACKGROUND_LONG, BG_L
   ASK_FOR_WORKER, WORKER_NAME, WORKER_SCRIPT, ASK_FOR_CHOICE, CHOICE } = require('./lib/fake-model');
 const { ASK_FOR_BG_SESSION, BG_SESSION_NAME, BG_SESSION_SCRIPT, ASK_FOR_BG_OUTPUT } = require('./lib/fake-model');
 const { ECHO_REQUEST, ASK_TO_PAUSE, PAUSE_RUN } = require('./lib/fake-model');
+const { ASK_FOR_WAKE, WAKE_PROMPT, WAKE_REPLY } = require('./lib/fake-model');
 const { ASK_TO_BACKGROUND_WORDY, WORDY_RUN, WORDY_DESCRIPTION, ASK_FOR_REVIEWER, REVIEW_CALL, REVIEW_REPORT } = require('./lib/fake-model');
 /* An 8x8 red PNG. */
 const SQUARE_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR42mO4YGCAFTEMLQkA2ntMAZZ5tYQAAAAASUVORK5CYII=';
@@ -3968,6 +3969,57 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       fs.rmSync(file, { force: true });
       const gone = await until(async () => !(await button.isVisible().catch(() => false)), 60000, 500);
       check(!!gone, 'once the file is gone the count goes too, with nothing else redrawing the panel', await conv.evaluate(() => document.body.innerText.slice(-400)));
+    });
+
+    /* A one-shot prompt set with CronCreate fires within about two minutes. Claude Code's new look draws it in the box of
+       a user's message, under its own "Scheduled task started" line, and marks the message data-not-typed="fired"; the
+       page puts a grey badge at the top of that box (src/page/97-wake-badge.js). The old look draws no such prompt.
+       Both hold again once the tab is closed and opened, when the panel reads the prompt from the transcript. */
+    await step('a scheduled prompt that fired, drawn with its badge', async () => {
+      if (!conv) throw new Error('the conversation did not open');
+      const from = model.seen.length;
+      await conv.locator('[contenteditable][role="textbox"]').first().click();
+      await page.keyboard.type(`Please ${ASK_FOR_WAKE} to check the nightly build.`);
+      await page.keyboard.press('Enter');
+      if (!await until(() => model.seen.slice(from).find((x) => x.wake), 30000, 300)) throw new Error('the request to be woken got no CronCreate call in 30 s');
+      const fired = await until(() => model.seen.slice(from).find((x) => x.stream && (x.ask || '').includes(WAKE_PROMPT)), 200000, 1000);
+      check(!!fired, 'Claude Code fires the prompt CronCreate set, within about two minutes', model.seen.slice(from).map((x) => (x.ask || '').slice(0, 60)));
+      if (!fired) return;
+      /* The box that holds the prompt's words, if any, with its badge as the browser resolves it, Claude Code's line in it
+         and how far below the box's top that line starts. */
+      const drawn = (frame) => frame.evaluate((words) => {
+        const boxes = [...document.querySelectorAll('[class*="userMessage_"]')].filter((b) => (b.innerText || '').includes(words));
+        const look = document.body.getAttribute('data-look') === 'new' ? 'new' : 'old';
+        if (!boxes.length) return { look, boxes: 0 };
+        const b = boxes[0], pill = getComputedStyle(b, '::before'), line = b.querySelector('[data-sender]');
+        const sheet = document.querySelector('style[data-cce-wake]');
+        return { look, boxes: boxes.length, fired: !!b.closest('[data-not-typed="fired"]'), content: pill.content, display: pill.display,
+          border: pill.borderTopColor, fill: pill.backgroundColor, color: pill.color, weight: pill.fontWeight, round: parseFloat(pill.borderTopLeftRadius) >= 8,
+          lang: sheet ? sheet.getAttribute('data-cce-wake-lang') : null, line: line ? line.textContent.trim() : null,
+          below: line ? Math.round(line.getBoundingClientRect().top - b.getBoundingClientRect().top) : null };
+      }, WAKE_PROMPT).catch((e) => ({ error: String(e).slice(0, 200) }));
+      const replyShown = (frame) => frame.evaluate((r) => document.body.innerText.includes(r), WAKE_REPLY).catch(() => false);
+      const badged = (d) => !!d && d.boxes === 1 && d.fired && d.content === '"Scheduled wake-up"' && d.display === 'block' && d.lang === 'en'
+        && d.border === 'rgb(107, 114, 128)' && d.fill === 'rgb(45, 47, 51)' && d.color === 'rgb(212, 212, 216)' && d.weight === '400' && d.round
+        && /^(Scheduled task started|Loop woke up)$/.test(d.line || '') && d.below >= 16;
+      const judge = async (frame, when) => {
+        const shown = await until(() => replyShown(frame), 30000, 500);
+        const d = await until(async () => { const x = await drawn(frame); return x && (x.look === 'old' ? x.boxes === 0 : badged(x)) && x; }, 20000, 500) || await drawn(frame);
+        if (d && d.look === 'old') {
+          check(!!shown && d.boxes === 0, `${when}, the old look draws the fired prompt in none of the boxes of your messages, and the reply to it follows`, { shown, d });
+        } else {
+          check(!!shown && badged(d), `${when}, the new look draws the fired prompt in a box of your messages, marked as fired, with a grey "Scheduled wake-up" `
+            + 'badge on a line of its own above Claude Code\'s "Scheduled task started", in English, the display language here', { shown, d });
+        }
+      };
+      await judge(conv, 'while the tab stays open');
+      await shot('wake-badge');
+      if (!await closeTabTitled(tab0.title)) throw new Error('the conversation\'s tab is gone');
+      await sleep(1500);
+      await exec('claude-vscode.editor.open', tab0.id);
+      conv = await conversation(tab0, 60000) || conv;
+      await judge(conv, 'once the tab is closed and opened again');
+      await shot('wake-badge-reopened');
     });
 
     await step('a closed tab', async () => {

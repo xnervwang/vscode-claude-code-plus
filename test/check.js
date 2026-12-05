@@ -20312,6 +20312,84 @@ if (section('a message from another conversation drawn as a message of its own')
   } catch (e) { bad(`the checks of a message from another conversation threw: ${(e && e.stack) || e}`); }
 }
 
+/* ── a scheduled prompt that fired, drawn with a badge ──
+   src/page/97-wake-badge.js gives the box Claude Code's new look draws a fired CronCreate or ScheduleWakeup prompt in a
+   grey badge, as the box's generated content, keyed on the data-not-typed="fired" Claude Code puts on that message. */
+if (section('a scheduled prompt that fired, drawn with a badge')) {
+  const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
+  try {
+    const read = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', 'page', f), 'utf8');
+    const words = require('../src/supervisor-badge').words();
+    /* 97-supervisor-rows.js, for the display language and the quoting, and 97-wake-badge.js in a context of their own,
+       with stand-ins for the live stylesheet and the page. `fired` says whether the page shows a fired prompt. */
+    const page = (opts = {}) => {
+      const style = { attrs: {}, writes: 0, setAttribute(k, v) { this.attrs[k] = v; } };
+      let text = '';
+      Object.defineProperty(style, 'textContent', { get() { return text; }, set(v) { style.writes++; text = v; } });
+      const state = { fired: !!opts.fired, made: 0, asked: [] };
+      const ctx = { window: { addEventListener() {} }, navigator: { language: opts.page || 'en-US' }, console,
+        document: { createElement: () => { state.made++; return style; }, head: { appendChild() {} },
+          querySelector: (sel) => { state.asked.push(sel); return state.fired ? {} : null; } },
+        readProp: (name) => (name === '--cce-supervisor' && opts.ui !== undefined ? [opts.choice || 'auto', opts.ui, words] : []) };
+      vm.createContext(ctx);
+      vm.runInContext(read('97-supervisor-rows.js') + '\n' + read('97-wake-badge.js'), ctx);
+      return { ctx, style, state };
+    };
+    const lang = (opts) => { const p = page(opts); return [p.ctx.wakeLang(), /content:"([^"]*)"/.exec(p.ctx.wakeCssOf(p.ctx.wakeLang()))[1]]; };
+    const ZH = '定时唤醒', EN = 'Scheduled wake-up';
+    same([lang({ ui: 'en' }), lang({ ui: 'zh-cn' }), lang({ ui: 'zh-tw' }), lang({ ui: 'zh-hant' }), lang({ ui: 'ja' }), lang({ ui: 'en', choice: 'zh' }),
+      lang({ ui: 'zh-cn', choice: 'en' }), lang({ page: 'zh-CN' }), lang({ page: 'de-DE' })],
+    [['en', EN], ['zh', ZH], ['zh', ZH], ['zh', ZH], ['en', EN], ['en', EN], ['zh', ZH], ['zh', ZH], ['en', EN]],
+    'the badge reads "Scheduled wake-up", or its Chinese whenever VS Code\'s display language starts with zh, in either script; '
+      + 'claudeCodePlus.supervisorBadgeLanguage does not change it, and the page\'s own language stands in before the live stylesheet arrives');
+    const p = page({ ui: 'en' });
+    p.ctx.wakeSweep();
+    const before = [p.state.made, p.style.writes];
+    p.state.fired = true;
+    p.ctx.wakeSweep();
+    const first = [p.state.made, p.style.writes, p.style.attrs['data-cce-wake'], p.style.attrs['data-cce-wake-lang']];
+    p.state.fired = false;
+    p.ctx.wakeSweep();
+    const again = p.style.writes;
+    p.ctx.readProp = () => ['auto', 'zh-cn', words];
+    p.ctx.wakeSweep();
+    same([before, first, again, p.style.writes, p.style.attrs['data-cce-wake-lang'], [...new Set(p.state.asked)]],
+      [[0, 0], [1, 1, '1', 'en'], 1, 2, 'zh', ['[data-not-typed="fired"] [class*="userMessage_"]']],
+      'nothing is written while no fired prompt is on the page; the first one gets the stylesheet, which is written again only when '
+        + 'the language changes, and stays once written');
+    const css = p.ctx.wakeCssOf('en'), pill = '[data-not-typed="fired"] [class*="userMessage_"]::before';
+    const rule = (prefix) => { const at = css.indexOf(prefix + pill + '{'); return at < 0 ? null : css.slice(at + prefix.length + pill.length + 1, css.indexOf('}', at)); };
+    const dark = rule('') || '', light = rule('body.vscode-light ') || '';
+    same([/(^|;)display:block;/.test(dark), /width:fit-content;/.test(dark), /font-size:\.85em;/.test(dark), /line-height:1\.6;/.test(dark),
+      /padding:0 9px;/.test(dark), /border-radius:9999px;/.test(dark), /border:1px solid #6b7280;/.test(dark), /background:#2d2f33;/.test(dark),
+      /color:#d4d4d8;/.test(dark), /font-weight:normal;/.test(dark), light, css.includes('body.vscode-high-contrast ' + pill + ',body.vscode-high-contrast-light ' + pill
+        + '{border-color:var(--vscode-contrastBorder);background:transparent;color:var(--vscode-foreground);}'),
+      css.includes(pill + '{content:"Scheduled wake-up";}'), /url\(|attr\(/.test(css)],
+    [true, true, true, true, true, true, true, true, true, true, 'border-color:#9ca3af;background:#eef0f3;color:#374151;', true, true, false],
+    'the badge is a grey pill on a line of its own at the top of the box, not bold and without an icon: grey on dark, a lighter grey on a light '
+      + 'theme, and no fill with the theme\'s contrast border in high contrast');
+    const sweepSrc = read('99-sweep.js');
+    same(/try \{ wakeSweep\(\); \} catch \(e\) \{\}[^]{0,300}?if \(!isOn\(\)\) \{ sweep\(\); return; \}/.test(sweepSrc), true,
+      'each sweep keeps the badge\'s stylesheet, with the main switch off too, as it does the supervisor badge\'s');
+    /* The badge needs the mark Claude Code puts on a fired prompt's message; a build that fires prompts without it would
+       leave the box with only the blue of your own messages. */
+    let seen = 0;
+    const adapter = ADAPTERS.find((a) => a.name === 'Claude Code panel');
+    for (const dir of Array.from(new Set(extensionsDirs()))) {
+      for (const install of webview.findInstalls(dir)) {
+        const pr = adapter ? pristine(adapter.targetFile(install), adapter) : null;
+        if (!pr || pr.foreign) continue;
+        seen++;
+        const fires = /\.isFired=!0/.test(pr.src), marks = /"data-not-typed":[\w$]+\.isFired\?"fired":""/.test(pr.src);
+        if (!fires) ok(`${path.basename(install)}: the panel draws no fired prompt, so there is nothing to badge`);
+        else if (marks) ok(`${path.basename(install)}: the panel marks a fired prompt's message data-not-typed="fired", which the badge keys on`);
+        else bad(`${path.basename(install)}: the panel draws fired prompts without data-not-typed="fired", so they get no badge`);
+      }
+    }
+    if (!seen) note('no Claude Code install here to look for the mark on a fired prompt in');
+  } catch (e) { bad(`the checks of a fired prompt's badge threw: ${(e && e.stack) || e}`); }
+}
+
 /* ── messages between conversations through Agent Plus ──
    Agent Plus's docs/protocol.md, "Messages between conversations": src/conversation-messages.js works out a
    conversation's SendMessage address and the sentence that tells a sender to use it, checks that a conversation itself
