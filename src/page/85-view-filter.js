@@ -43,12 +43,67 @@
     if (VIEW === 'main') return owner === 'main';
     return owner === VIEW;
   };
+  /*
+   * A box of yours, its pinned copy and a line the panel draws in a user message each sit inside a container of their
+   * message that Claude Code pads (a reply is that container itself). Hiding only the box left that padding behind as
+   * a gap in the list, one for each message hidden. So the container is hidden too, by an attribute with a rule of its
+   * own, which nothing that writes the container's inline style can undo. A container that is a reply is left alone:
+   * a helper's rows can be drawn inside a reply of the main thread.
+   */
+  var HIDDEN_ATTR = 'data-cce-view-hidden', HOLDER = '[data-transcript-message]';
+  var HOLDER_OF = new WeakMap(), hiddenStyle = null;
+  var viewHide = function(el, hide){
+    if (hide === el.hasAttribute(HIDDEN_ATTR)) return;
+    if (!hide) { el.removeAttribute(HIDDEN_ATTR); return; }
+    if (!(hiddenStyle && hiddenStyle.isConnected)) {
+      hiddenStyle = document.createElement('style');
+      hiddenStyle.textContent = '[' + HIDDEN_ATTR + ']{display:none !important}';
+      (document.head || document.documentElement).appendChild(hiddenStyle);
+    }
+    el.setAttribute(HIDDEN_ATTR, '');
+  };
+  var holderOf = function(el){
+    var h = HOLDER_OF.get(el);
+    if (h === undefined) {
+      h = el.closest ? el.closest(HOLDER) : null;
+      if (h === el || (h && h.matches(ASSIST))) h = null;
+      HOLDER_OF.set(el, h);
+    }
+    return h;
+  };
   // Set even with the filter off: 99-sweep.js skips settled replies only when they carry an owner.
   var applyOwner = function(el, owner){
     if (el.getAttribute(OWNER_ATTR) !== owner) el.setAttribute(OWNER_ATTR, owner);
     if (isOff('footerViewFilter')) return;
-    var want = ownerVisible(owner) ? '' : 'none';
+    var show = ownerVisible(owner), want = show ? '' : 'none';
     if (el.style.display !== want) el.style.display = want;
+    var h = holderOf(el);
+    if (h) viewHide(h, !show);
+  };
+  /*
+   * Focus view's fold rows ("1 tool call", "Ran an agent"), owned like the messages folded into them, which the fold's
+   * component holds (foldOf, 99-sweep.js). They are looked up only in a sub-agent's view, which is where one of another
+   * owner is hidden, and on the sweep after it, to show them again; All and Main leave them as they are and pay nothing.
+   * The owner is kept per row, as a fold holds the messages of one thread only.
+   */
+  var FOLD_OWNER = new WeakMap(), foldsHidden = false;
+  var foldsFollowView = function(){
+    var agentView = VIEW !== 'all' && VIEW !== 'main';
+    if (!agentView && !foldsHidden) return;
+    var rows = document.querySelectorAll(FOLD_ROW), hid = false;
+    for (var i = 0; i < rows.length; i++) {
+      var own = FOLD_OWNER.get(rows[i]);
+      if (own === undefined) {
+        var fold = foldOf(rows[i]), first = fold && fold.messages[0];
+        if (!first || !first.msg) continue;
+        own = agentOf(first.msg) || 'main';
+        FOLD_OWNER.set(rows[i], own);
+      }
+      var hide = agentView && own !== VIEW;
+      viewHide(rows[i], hide);
+      if (hide) hid = true;
+    }
+    foldsHidden = hid;
   };
   /* Hiding the other messages can leave the list shorter than the panel, so the browser scrolls it to the top and does
      not scroll it back when they show again. Back on All, the list is put where it was left, or at its end, past any
@@ -74,6 +129,9 @@
       VIEW = 'all'; SIG = '';
       var hid = document.querySelectorAll('[' + OWNER_ATTR + ']');
       for (var i = 0; i < hid.length; i++) if (hid[i].style.display === 'none') hid[i].style.display = '';
+      var held = document.querySelectorAll('[' + HIDDEN_ATTR + ']');
+      for (var k = 0; k < held.length; k++) held[k].removeAttribute(HIDDEN_ATTR);
+      foldsHidden = false;
       backToPlace();
     }
     return true;

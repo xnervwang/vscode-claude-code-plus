@@ -184,9 +184,11 @@ const SETUP = String.raw`
     hang(u, { content: { type: 'text', text: 'question ' + i } }, said);
     if (CFG.listMessages) session.messages.value.push(Object.assign({ type: 'user' }, said));
     // Claude Code's own time on a prompt sits in the message's container, ahead of the box this script marks.
-    if (CFG.panelStamp === 'time' || CFG.newLook) {
+    /* With holders, that container is padded as Claude Code pads a turn's header, so the box hidden alone leaves room. */
+    if (CFG.panelStamp === 'time' || CFG.newLook || CFG.holders) {
       var holder = document.createElement('div');
       holder.setAttribute('data-transcript-message', '');
+      if (CFG.holders) { holder.setAttribute('data-harness-holder', ''); holder.style.padding = '10px 0'; }
       if (CFG.panelStamp === 'time') holder.innerHTML = '<div data-message-stamp=""><time>12:13 PM</time></div>';
       /* The new look's sticky turn header: a copy of the message ahead of it, folded to two lines, with the same class,
          drawn by a component under the same message. */
@@ -301,6 +303,11 @@ const SETUP = String.raw`
   if (CFG.taskLine) {
     var told = document.createElement('div');
     told.className = 'userMessageContainer_u7';
+    if (CFG.holders) {
+      told.setAttribute('data-transcript-message', '');
+      told.setAttribute('data-harness-holder', '');
+      told.style.padding = '8px 0';
+    }
     taskLine = document.createElement('div');
     taskLine.className = 'metaMessage_m4';
     taskLine.innerHTML = '<span data-task-line="">Command "Start the long job" Finished</span>';
@@ -363,6 +370,21 @@ const SETUP = String.raw`
       row.addEventListener('click', props.onToggleExpanded);
       list.appendChild(row);
       handRows.push(row);
+    });
+  }
+  /* With ownFolds, two fold rows as Claude Code draws them in Focus view, among the turns: one folding a main-thread
+     reply, one folding the sub-agent's. The fold's component, with the folded messages, sits one fiber above the row. */
+  if (CFG.ownFolds) {
+    [['main', null], ['sub', SUB]].forEach(function(o, n){
+      var row = document.createElement('div');
+      row.setAttribute('data-testid', 'focus-fold-row');
+      row.setAttribute('data-harness-fold', o[0]);
+      row.setAttribute('role', 'button');
+      row.textContent = n ? 'Ran an agent' : '1 tool call';
+      var folded = { type: 'assistant', uuid: 'folded-' + n, timestamp: t0 + n * 1000, parentToolUseId: o[1] };
+      row[FIBER] = { memoizedProps: { role: 'button' }, return: { memoizedProps: { fold: { key: 'fold-own-' + n,
+        messages: [{ idx: n, msg: folded }], progress: 'settled' }, isExpanded: false }, return: sessionFiber } };
+      list.insertBefore(row, list.children[2 + n * 4] || null);
     });
   }
   var addTurn = function(){ turn(CFG.turns); };
@@ -602,6 +624,16 @@ const PHASES = String.raw`
     var p = document.getElementById('cce-toc'), l = p && p.children[1];
     return l ? Array.prototype.map.call(l.children, function(r){ return r.textContent; }) : [];
   };
+  /* What a view leaves on the page of the padded containers (holders) and the fold rows (ownFolds): how many of the
+     containers take room, and for each fold row whose it is and whether it is drawn. */
+  var drawn = function(e){ return e.getClientRects().length > 0; };
+  var roomIn = function(){
+    var hs = document.querySelectorAll('[data-harness-holder]');
+    return { holders: hs.length, holdersDrawn: Array.prototype.filter.call(hs, drawn).length,
+      folds: Array.prototype.map.call(document.querySelectorAll('[data-harness-fold]'), function(e){
+        return e.getAttribute('data-harness-fold') + ':' + (drawn(e) ? 'shown' : 'hidden');
+      }) };
+  };
   /* One sub-agent picked in the view filter as a person does it: the button, then the agent's row in its menu. */
   var pickView = function(){
     var btn = document.querySelector('[data-cce-view]');
@@ -615,7 +647,17 @@ const PHASES = String.raw`
       var copies = document.querySelectorAll('[data-pinned-line]');
       R.copiesInView = { all: copies.length, hidden: Array.prototype.filter.call(copies, function(c){ return c.style.display === 'none'; }).length };
       R.taskLineInView = taskLine ? taskLine.style.display : null;
+      R.roomInView = roomIn();
       next();
+    });
+  };
+  /* After pickView, Main and then All picked, each read as the sub-agent's view is. */
+  var otherViews = function(){
+    pickRow('Main');
+    later(600, function(){
+      R.roomInMain = roomIn();
+      pickRow('All');
+      later(600, function(){ R.roomInAll = roomIn(); next(); });
     });
   };
   /* All picked again after the sub-agent's view: once from the end of the list, with a turn arriving while the view is
@@ -680,6 +722,7 @@ const PHASES = String.raw`
           readTimes('AfterFlip'); R.tagsAfterFlip = tags();
           R.hiddenAfterFlip = countHidden(); R.railAfterFlip = railShown(); R.controlsAfterFlip = controls();
           R.taskLineAfterFlip = taskLine ? taskLine.style.display : null;
+          R.roomAfterFlip = roomIn();
           pressNext(function(movedAfter){ R.keyMovedAfterFlip = movedAfter; next(); });
         });
       });
@@ -808,6 +851,7 @@ const PHASES = String.raw`
   if (CFG.foldBack) STEPS.push(foldedBack);
   if (CFG.switchSession) STEPS.push(switched);
   if (CFG.pickView) STEPS.push(pickView);
+  if (CFG.otherViews) STEPS.push(otherViews);
   if (CFG.viewBack) STEPS.push(viewBack);
   if (CFG.flip) STEPS.push(flipped);
   later(500, function(){ settle(-1, 0, 500); });
@@ -856,7 +900,9 @@ function page(cfg, script) {
  * the new look), muteBack (the mute button taken out as a reply grows), reorder (a footer control put out of order),
  * hidden (the panel out of sight for a while), notice (the origin of a message with no box, and a reply to it, after
  * the last turn; needs listMessages), taskLine (Claude Code's line in a user message of the main thread that a
- * background command has ended), and the phase lengths. Resolves to the page's counts or { error }.
+ * background command has ended), holders (each of your messages and that line in a padded container of its message),
+ * ownFolds (a fold row of the main thread and one of the sub-agent), otherViews (Main and All picked after pickView),
+ * and the phase lengths. Resolves to the page's counts or { error }.
  */
 const DEFAULTS = { turns: 100, compactEvery: 20, focus: true, subagent: true, settleCapMs: 6000, idleMs: 3000, grows: 8 };
 
@@ -881,7 +927,7 @@ function run(browser, cfg, script) {
       }
       fs.writeFileSync(path.join(dir, 'claude-code-extras.css'), `:root[data-cce-test-flip]{${offRules(full.flip)}}\n` + wv.liveCss({ enabled: true }));
     }
-    const steps = (full.muteBack ? 2000 : 0) + (full.tocFit ? 2500 : 0) + (full.editNewest ? 1500 : 0) + (full.reorder ? 2000 : 0) + (full.hidden ? 5500 : 0) + (full.clickFocus ? 1000 : 0) + (full.handFolds ? 1000 : 0) + (full.switchSession ? 2000 : 0) + (full.pickView ? 1000 : 0)
+    const steps = (full.muteBack ? 2000 : 0) + (full.tocFit ? 2500 : 0) + (full.editNewest ? 1500 : 0) + (full.reorder ? 2000 : 0) + (full.hidden ? 5500 : 0) + (full.clickFocus ? 1000 : 0) + (full.handFolds ? 1000 : 0) + (full.switchSession ? 2000 : 0) + (full.pickView ? 1000 : 0) + (full.otherViews ? 1500 : 0)
       + (full.viewBack ? 6000 : 0)
       + (full.flip ? 8500 : 0) + (full.redraw ? 2000 : 0) + (full.foldBack ? 3500 : 0);
     const budget = full.settleCapMs + full.idleMs + full.grows * 300 + 3000 + steps;

@@ -357,6 +357,7 @@
       applyOwner(copies[pq], 'main');
       if (markOf[cu]) set(copies[pq], markOf[cu]);
     }
+    if (!isOff('footerViewFilter')) foldsFollowView();
     SEEN = seen;
     showNote(VIEW !== 'all' && VIEW !== 'main' && shownRows === 0);
     sweptElements = bubbles.length + msgs.length;
