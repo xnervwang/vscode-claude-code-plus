@@ -129,7 +129,7 @@
         "claudeCodePlus.enabled": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "Turns on most panel additions and the background work behind them: message timestamps, reply figures and sub-agent tags, the work plan bar, the footer buttons and chimes, coloured dots, full card text, `claude --bg` rows and stop controls in the agent map, images in replies, supervisors, tab dots, and reopening dropped tabs. Turning this setting off disables these features immediately, without reloading the window. With it off, Claude Code Plus's changes to Claude Code's files remain in effect. The hooks it installed and the work plan plugin still work. Claude Code's conversations still appear in the Agent Plus companion extension, and each `claudeCodePlus.show.*` setting keeps its value."
+          "markdownDescription": "Turns on most panel additions and the background work behind them: message timestamps, reply figures and sub-agent tags, the work plan bar, the footer buttons and chimes, coloured dots, full card text, `claude --bg` rows and stop controls in the agent map, images in replies, supervisors, tab dots, and reopening dropped tabs. Turning this setting off disables these features immediately, without reloading the window. Claude Code Plus's changes to Claude Code's files remain in effect. The hooks it installed and the work plan plugin still work. Claude Code's conversations still appear in the Agent Plus companion extension, and each `claudeCodePlus.show.*` setting keeps its value."
         },
         "claudeCodePlus.userMessageColor": {
           "type": "string",

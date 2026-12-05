@@ -77,7 +77,7 @@ function windows(totals) {
 const REPLY = Buffer.from('"type":"assistant"'), COST = Buffer.from('"type":"cost-state"');
 
 /*
- * When a transcript's newest reply was written, in ms, and the cost on the cost-state row after it: { at, usd }, each
+ * { at, usd }: when a transcript's newest reply was written, in ms, and the cost on the cost-state row after it; each
  * null when there is none.
  */
 function afterLastReply(file, back = backLines) {

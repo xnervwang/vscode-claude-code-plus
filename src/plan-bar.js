@@ -75,7 +75,7 @@ function create({ on, sendTo, sendAll, run, log = () => {} }) {
     /* Sends every followed conversation's summary again, for when this extension's work plan stops or starts. Agent
        Plus builds a summary from the source's current plan path each time it is asked, but it reports a change only
        once it reads the plans again: on a file event in the plan folder, which a folder outside the
-       workspace does not always get, or on its tick. Until then the panels would keep the bar they were last sent. */
+       workspace does not always get, or on its tick. */
     refresh() {
       if (closed || !on()) return;
       for (const id of followed) post(id);
