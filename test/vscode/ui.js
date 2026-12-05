@@ -2971,7 +2971,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const b = document.querySelector('button[data-agents-dot]');
         if (!b) return null;
         const dot = b.querySelector('[data-status-dot]');
-        return { dot: b.getAttribute('data-agents-dot'), label: b.getAttribute('aria-label') || '', title: b.getAttribute('title') || '',
+        /* While its hover label shows, the new look moves the button's title to data-tip. */
+        return { dot: b.getAttribute('data-agents-dot'), label: b.getAttribute('aria-label') || '', title: b.getAttribute('title') || b.getAttribute('data-tip') || '',
           colour: dot ? getComputedStyle(dot).backgroundColor : '' };
       });
       const map = () => conv.evaluate(() => {
