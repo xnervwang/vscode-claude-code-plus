@@ -26,6 +26,8 @@ const hostLoaded = require('./src/host-loaded');
 const { safeColor } = webview;
 const { readTasks, taskDirs } = require('./src/tasks');
 const background = require('./src/background');
+/* A value read once per turn of the event loop. */
+const { perTick } = require('./src/per-tick');
 const { createMapStop } = require('./src/map-stop');
 const planNames = require('./src/plan-names');
 const stewardView = require('./src/steward-view');
@@ -47,7 +49,7 @@ const replyFigures = require('./src/reply-figures');
 const modelMemory = require('./src/model-memory');
 const efforts = require('./src/efforts');
 const { sweepOrphans, planDir, readPlan } = require('./src/workplan');
-const { transcriptOf, projectsDir, projectFolders, claudeDir } = require('./src/claude-files');
+const { transcriptOf, projectsDir, claudeDir } = require('./src/claude-files');
 const planInjections = require('./src/plan-injections');
 const tokenMode = require('./src/token-mode');
 const noticeTime = require('./src/notice-time');
@@ -141,17 +143,6 @@ const HOOK_SETTINGS = {
   brief: BRIEF_SETTING,
 };
 
-/*
- * Memoize `read()` for the current turn of the event loop. A timer or event handler asks for the same value several
- * times while it runs, and it is computed once per turn.
- */
-function perTick(read) {
-  let value, have = false;
-  return () => {
-    if (!have) { value = read(); have = true; setImmediate(() => { have = false; }); }
-    return value;
-  };
-}
 
 /* Which folders of an extensions directory the editor has marked for deletion, read once per turn of the event loop. */
 const marks = new Map();
@@ -844,9 +835,21 @@ function start(context, log, renamed, handing = false) {
     accountKey = key;
     try { sessionList.accountChanged(); } catch (_) { /* the list is not set up yet */ }
   };
+  /* The dots of the conversations with one, by session id, as the session list's rows draw them. Worked out once per
+     turn of the event loop, since a broadcast of the states asks for them once for every panel; the states, the panels'
+     reports and the work running, which they are made of, forget them when they change. */
+  const marksNow = perTick(() => {
+    const ids = new Set([...hostStates().keys(), ...bgWorking]);
+    const a = claude.agentsNow();
+    if (a.records && Date.now() - a.at <= AGENTS_TRUST_MS) for (const r of a.records) if (r && typeof r.sessionId === 'string') ids.add(r.sessionId);
+    const out = {};
+    for (const id of [...ids].sort()) { const dot = dotFor(id); if (dot) out[id] = dot; }
+    return out;
+  });
   /* A panel reports 'waiting_input'; the rest of this extension calls it 'waiting'. */
   globalThis.__cceStatesHook = (states, active, open, unread) => {
     try {
+      marksNow.forget();
       const next = new Map((Array.isArray(states) ? states : [])
         .filter((s) => s && typeof s.sessionId === 'string').map((s) => [s.sessionId, s.state === 'waiting_input' ? 'waiting' : s.state]));
       /* A wait that begins or ends changes Agent Plus's count of the conversations that need the user. That count follows
@@ -901,6 +904,7 @@ function start(context, log, renamed, handing = false) {
   };
   globalThis.__cceTurnHook = (sessionId, busy, bg, farewell, wait, quiet) => {
     try {
+      marksNow.forget();
       noteWait(sessionId, wait, farewell);
       const r = turns.report(sessionId, busy, bg, farewell);
       if (!r.changed) return;
@@ -976,11 +980,13 @@ function start(context, log, renamed, handing = false) {
     state: (id) => claude.stateOf(id),
     here: (id) => shownList().includes(id),
     lastUserAt: (file) => lastUser.at(file),
+    hasPlan: (id) => planNames.has(planDir(), id + '.json'),
     elsewhere: () => {
       try { claimed = deleteSession.shownElsewhere(planDir()); } catch (_) { claimed = new Map(); }
       return places.scan();
     },
     isSteward: (id) => enabled() && !removed() && stewardMarks.stewardIds(stewardTable()).includes(String(id).toLowerCase()),
+    stewardIds: () => (enabled() && !removed() ? stewardMarks.stewardIds(stewardTable()) : []),
     open: (id, where) => vscode.commands.executeCommand('claude-vscode.editor.open', id, undefined, undefined, undefined, AS_FULL_EDITOR,
       { programmatic: where === 'sidebar' ? 'cce-pin-to-sidebar' : 'pin-to-panel' }),
     /* A new conversation has no id until its first message is sent, so the core is answered without one. A temporary
@@ -1049,19 +1055,26 @@ function start(context, log, renamed, handing = false) {
   }).then((r) => { log.appendLine(`official session list question: ${r}`); sessionList.noticeChanged(); },
     (e) => log.appendLine('official session list question: ' + ((e && e.message) || e)))));
   /* The folders the list's rows come from, and Claude Code's session registry, watched for the list's changes. A project
-     folder that appears later, as one does with the first conversation in a folder, is picked up within a minute. */
+     folder that appears later, as one does with the first conversation in a folder, is picked up within a minute. A
+     transcript created or removed is passed on as it comes; one appended to, which Linux reports on every write, is
+     passed on at most every few seconds (appended() in src/claude-session-list.js). In the registry only the processes'
+     records count. */
   const listWatches = new Map();
   let listWatchTimer = 0;
   const watchList = () => {
     if (removed()) return;
     const folder = ((vscode.workspace.workspaceFolders || [])[0] || { uri: { fsPath: '' } }).uri.fsPath;
-    const want = new Set([path.join(claudeDir(), 'sessions')]);
-    if (folder) for (const dir of projectFolders(projectsDir()) || []) if (claudeSessionList.projectOf(path.basename(dir), folder)) want.add(dir);
+    const registry = path.join(claudeDir(), 'sessions');
+    const want = new Set([registry]);
+    if (folder) for (const dir of claudeSessionList.projectDirs(projectsDir(), folder) || []) want.add(dir);
     for (const [dir, w] of listWatches) if (!want.has(dir)) { try { w.close(); } catch (_) { /* closed */ } listWatches.delete(dir); }
     for (const dir of want) {
       if (listWatches.has(dir)) continue;
+      const seen = dir === registry
+        ? (type, name) => { if (!name || /^\d+\.json$/.test(String(name))) sessionList.changed(); }
+        : (type) => { if (type === 'change') sessionList.appended(); else sessionList.changed(); };
       try {
-        const w = fs.watch(dir, { persistent: false }, () => { sessionList.changed(); });
+        const w = fs.watch(dir, { persistent: false }, seen);
         w.on('error', () => { try { w.close(); } catch (_) { /* closed */ } listWatches.delete(dir); });
         listWatches.set(dir, w);
       } catch (_) { /* not there yet */ }
@@ -1325,7 +1338,8 @@ function start(context, log, renamed, handing = false) {
   const steward = stewardView.create(vscode, {
     makeTemporary: (id) => temporary.register(id, 'supervisor'),
     activeChat, freshAgents: () => claude.freshAgents(), readPlan, titles: readTitles.titles, since: readTitles.since,
-    agentsFresh: () => waiting.listAgents(pluginInstall.findClaude(claudeFolders())), resume: resumeConversation,
+    /* Asked before a supervisor's request opens a conversation; requests that come together share one run. */
+    agentsFresh: waiting.joined(() => waiting.listAgents(pluginInstall.findClaude(claudeFolders()))), resume: resumeConversation,
     live: () => hostStates(), unread: () => unreadKeys, reveal: (sessionId) => claude.source.reveal(sessionId), shownHere,
     activity: (id) => activityFor(id), question: (id) => freshQuestionOf(id),
     canWrite: () => !removed() && !replaced() && !uninstalling(), canShare: () => !removed() && !uninstalling(),
@@ -1338,6 +1352,7 @@ function start(context, log, renamed, handing = false) {
     deliver: (sessionId, text, opts) => claude.source.deliverAnswer(sessionId, text, Object.assign({}, opts)),
     listens: (sessionId) => answersReady.has(sessionId),
     pageAt: () => pageAt, windowless, duplicates: () => dupGroups, rereadDuplicates: () => readDuplicates(), stopDuplicate, otherFront: () => otherFront,
+    records: () => liveNow(),
     rename: (sessionId, title, how = {}) => {
       renamedByOthers.add(sessionId);
       return recorded(sessionId, title, { by: how.by || 'supervisor', steward: how.steward || '' }, () => renameConversation(sessionId, title));
@@ -1388,6 +1403,7 @@ function start(context, log, renamed, handing = false) {
   const openOwnConversation = (id) => steward.open(id).then((r) => {
     if (r === 'nowhere') noticeTime.info(vscode, 'That conversation is not open in any VS Code window on this machine.');
   }, (e) => log.appendLine('supervisor panel: ' + ((e && e.message) || e)));
+  const linksTable = stewardMarks.tableReader(planDir()), linksColors = sessionColors.reader(() => colorsFile());
   const links = conversationLinks.create({
     on: () => !removed() && !uninstalling() && !switchedOff().includes('conversationLinks'),
     own: async () => {
@@ -1399,10 +1415,11 @@ function start(context, log, renamed, handing = false) {
     open: (target) => Promise.resolve(vscode.commands.executeCommand('agentPlus.openConversation', target))
       .catch((e) => log.appendLine('conversation links: ' + ((e && e.message) || e))),
     openOwn: openOwnConversation,
-    /* For the label on a message another conversation sent (src/page/98-peer-messages.js). */
+    /* For the label on a message another conversation sent (src/page/98-peer-messages.js); each file is read again only
+       once it changed. */
     extra: () => {
-      const table = stewards.read(planDir());
-      return { colors: sessionColors.read(colorsFile()), supervisorsOf: (id) => stewards.stewardsOf(table, id) };
+      const table = linksTable();
+      return { colors: linksColors(), supervisorsOf: (id) => stewards.stewardsOf(table, id) };
     },
     log: (m) => log.appendLine(m),
   });
@@ -1427,7 +1444,7 @@ function start(context, log, renamed, handing = false) {
   globalThis.__cceOpenConversationHook = (sourceId, id) => { links.open(sourceId, id).catch((e) => log.appendLine('conversation links: ' + ((e && e.message) || e))); };
   globalThis.__cceConversationsAskHook = () => { links.ask(); };
   context.subscriptions.push({ dispose: () => { delete globalThis.__cceOpenConversationHook; delete globalThis.__cceConversationsAskHook; } });
-  context.subscriptions.push(claude.source.onDidChangeConversations(() => links.refresh()));
+  context.subscriptions.push(claude.source.onDidChangeConversations(() => links.sourceChanged()));
   /* A panel asks for its conversation's plan summary for the bar above its input box (src/plan-bar.js) and is sent it
      again whenever Agent Plus says it changed; a click on the bar opens Agent Plus's Work plan view, one on its red
      part the Answer view. */
@@ -1728,7 +1745,7 @@ function start(context, log, renamed, handing = false) {
     try {
       /* The panels also match the processes in these records with the process a message from another conversation
          came from (src/conversation-links.js). */
-      const records = removed() || (!enabled() && switchedOff().includes('conversationLinks')) ? [] : background.liveRecords();
+      const records = removed() || (!enabled() && switchedOff().includes('conversationLinks')) ? [] : liveNow();
       try { links.processes(records); } catch (e) { log.appendLine('conversation links: ' + ((e && e.message) || e)); }
       dupGroups = removed() || !enabled() ? new Map() : duplicates.find({ records, dir: planDir() });
       if (!replaced() && !uninstalling() && !removed()) {
@@ -1754,7 +1771,7 @@ function start(context, log, renamed, handing = false) {
   const endNoticesOn = () => !!runs(DETACHED_NOTICES);
   /* A `claude -p` worker is left out: it would take the notice for its next task. So is a process in `avoid`. */
   const inboxOf = (id, avoid = []) => {
-    const rec = background.liveRecords().find((r) => r && r.sessionId === id && typeof r.messagingSocketPath === 'string'
+    const rec = liveNow().find((r) => r && r.sessionId === id && typeof r.messagingSocketPath === 'string'
       && !/^sdk-/.test(r.entrypoint || '') && !avoid.includes(r.pid));
     return rec ? rec.messagingSocketPath : null;
   };
@@ -1763,7 +1780,7 @@ function start(context, log, renamed, handing = false) {
   const transcriptNow = (id) => {
     const found = transcriptOf(id);
     if (found) return found;
-    const rec = background.liveRecords().find((r) => r && r.sessionId === id && typeof r.cwd === 'string');
+    const rec = liveNow().find((r) => r && r.sessionId === id && typeof r.cwd === 'string');
     const folder = rec ? bgSessions.folderName(rec.cwd) : '';
     const file = folder ? path.join(projectsDir(), folder, id + '.jsonl') : '';
     return file && fs.existsSync(file) ? file : '';
@@ -1793,7 +1810,7 @@ function start(context, log, renamed, handing = false) {
       if (listed !== detachedListed) { detachedListed = listed; writeLiveNow(); }
       try { detachedEnds.update({ dir: planDir(), jobs, foreign: background.foreignNow() || [], claim: on, ran: (id, command, at) => detachedEnds.ranBy(transcriptNow(id), command, at) }); } catch (e) { log.appendLine('detached commands: ' + ((e && e.message) || e)); }
     }
-    try { bgEnds.update({ dir: planDir(), records: background.liveRecords(), claim: on }); }
+    try { bgEnds.update({ dir: planDir(), records: liveNow(), claim: on }); }
     catch (e) { log.appendLine('background sessions: ' + ((e && e.message) || e)); }
     if (!on || delivering) return;
     delivering = true;
@@ -1833,6 +1850,7 @@ function start(context, log, renamed, handing = false) {
     if (next.size === bgWorking.size && [...next].every((id) => bgWorking.has(id))) return;
     log.appendLine('work running: ' + ([...next].map((id) => id.slice(0, 8)).join(', ') || 'none'));
     bgWorking = next;
+    marksNow.forget();
     try { if (typeof globalThis.__cceRefreshTabIcons === 'function') globalThis.__cceRefreshTabIcons(); } catch (_) { /* next change */ }
     try { if (typeof globalThis.__cceSendSessionStates === 'function') globalThis.__cceSendSessionStates(); } catch (_) { /* next change */ }
   };
@@ -1925,24 +1943,17 @@ function start(context, log, renamed, handing = false) {
     const act = activityFor(id, host);
     return activity.dotOf(act, act !== 'working' && act !== 'waiting' && freshQuestionOf(id));
   };
-  /* The dots of the conversations with one, by session id, as the session list's rows draw them. */
-  const marksNow = () => {
-    const ids = new Set([...hostStates().keys(), ...bgWorking]);
-    const a = claude.agentsNow();
-    if (a.records && Date.now() - a.at <= AGENTS_TRUST_MS) for (const r of a.records) if (r && typeof r.sessionId === 'string') ids.add(r.sessionId);
-    const out = {};
-    for (const id of [...ids].sort()) { const dot = dotFor(id); if (dot) out[id] = dot; }
-    return out;
-  };
   /* Each change of the dots is logged, like the set of work running, so that a wrong dot can be put down either to what
      was worked out here or to the drawing. */
   /* A name typed into a rename box, or prefilled in one, without this extension's marks (src/host.js). */
   globalThis.__cceCleanTitle = (title) => (typeof title === 'string' ? titleMarks.withoutMarks(title) : title);
-  let marksSent = '', marksLogged = '';
+  let marksSent = '', marksLogged = '', marksMade = null;
   globalThis.__cceActivityMap = () => {
     try {
       if (!enabled() || removed()) return undefined;
       const m = marksNow();
+      if (m === marksMade) return m;
+      marksMade = m;
       marksSent = JSON.stringify(m);
       if (marksSent !== marksLogged) {
         marksLogged = marksSent;
@@ -1955,7 +1966,8 @@ function start(context, log, renamed, handing = false) {
   const refreshMarks = () => {
     try {
       if (!enabled() || removed()) return;
-      if (JSON.stringify(marksNow()) !== marksSent && typeof globalThis.__cceSendSessionStates === 'function') globalThis.__cceSendSessionStates();
+      const m = marksNow();
+      if (m !== marksMade && JSON.stringify(m) !== marksSent && typeof globalThis.__cceSendSessionStates === 'function') globalThis.__cceSendSessionStates();
       if (typeof globalThis.__cceRefreshTabIcons === 'function') globalThis.__cceRefreshTabIcons();
     } catch (e) { log.appendLine('conversation dots: ' + ((e && e.message) || e)); }
   };
@@ -2030,14 +2042,19 @@ function start(context, log, renamed, handing = false) {
     try { if (Array.isArray(agentCore.features) && agentCore.features.includes('sessionList')) due = agentCore.sessionDeletionDue(claude.source.id); } catch (_) { due = null; }
     return claudeSessionList.keepsFor(due, { soonMs: sessionPins.marginDays(days, pinMargin()) * sessionPins.DAY });
   };
-  const keepPinned = async () => {
+  /* A pass that another window ran for the same pins within this long stands for this window's; `force`, after a change
+     of the margin, runs one regardless. */
+  const PIN_PASS_MS = 25 * 60000;
+  const keepPinned = async (force = false) => {
     if (keeping) return;
     const days = sessionPins.retentionDays(), keeps = listKeeps(days);
     if (!pinsOn() && !keeps) return;
+    const file = pinsFile();
+    const now = pinsOn() ? sessionPins.read(file) : { pinned: [], times: {} };
+    const key = JSON.stringify([now.pinned.slice().sort(), days, pinMargin(), !!keeps]);
+    if (force !== true && !sessionPins.passDue(path.dirname(file), key, PIN_PASS_MS)) return;
     keeping = true;
     try {
-      const file = pinsFile();
-      const now = pinsOn() ? sessionPins.read(file) : { pinned: [], times: {} };
       const r = await sessionPins.keep({ ids: new Set(now.pinned), times: now.times, days, margin: pinMargin(), keeps });
       const changed = pinsOn() && sessionPins.applyPass(file, r);
       if (r.touched || r.errors || r.gone.length) {
@@ -2045,6 +2062,7 @@ function start(context, log, renamed, handing = false) {
           + `modification time to stay ahead of the transcript cleanup (${r.kept} for the session list), ${r.gone.length} no longer on disk, ${r.errors} error(s)`);
       }
       if (changed) writeLiveNow();
+      sessionPins.passDone(path.dirname(file), key);
     } catch (e) {
       log.appendLine('pinned conversations: ' + ((e && e.message) || e));
     } finally { keeping = false; }
@@ -2080,8 +2098,8 @@ function start(context, log, renamed, handing = false) {
     }
     return kept;
   };
-  const keepFirst = setTimeout(keepPinned, 60000);
-  const keepTimer = setInterval(keepPinned, 30 * 60000);
+  const keepFirst = setTimeout(() => keepPinned(), 60000);
+  const keepTimer = setInterval(() => keepPinned(), 30 * 60000);
   context.subscriptions.push({ dispose: () => {
     clearTimeout(keepFirst); clearInterval(keepTimer); if (keepSoon) clearTimeout(keepSoon);
     if (globalThis.__cceListedSessions) delete globalThis.__cceListedSessions;
@@ -2545,7 +2563,9 @@ function start(context, log, renamed, handing = false) {
       return;
     }
     scanBackground();
-    scanEffort();
+    /* The sub-agents' transcripts are read on the watch of their folder while it holds; this pass then reads only the
+       conversation's own, and all of them when the watch is gone. */
+    scanEffort(effortWatch.sub && effortWatch.id === activeChat() ? { subagents: false } : undefined);
     watchEffort();
     /* The 10-second scan of running work is due at the same time as this timer and runs right after it. Until it ends,
        the detached commands held here come from the scan before, and another window may already have written newer
@@ -2583,7 +2603,7 @@ function start(context, log, renamed, handing = false) {
         || e.affectsConfiguration(PREFIX + 'show.replyImages')) writeHookSettings();
     if (e.affectsConfiguration(LATENCY_ON_SETTING)) loadWatchOff();
     /* A wider margin moves kept files forward on the next pass, so that pass is not left waiting half an hour. */
-    if (e.affectsConfiguration(PIN_MARGIN_SETTING) && !keepSoon) keepSoon = setTimeout(() => { keepSoon = 0; keepPinned(); }, 5000);
+    if (e.affectsConfiguration(PIN_MARGIN_SETTING) && !keepSoon) keepSoon = setTimeout(() => { keepSoon = 0; keepPinned(true); }, 5000);
     const modeChanged = e.affectsConfiguration(tokenMode.SETTING);
     if (modeChanged) writeHookSettings();
     if (modeChanged || e.affectsConfiguration(WORK_PLAN_SETTING)) {

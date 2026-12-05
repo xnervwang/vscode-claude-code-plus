@@ -233,6 +233,40 @@ function withLock(file, fn, opts = {}) {
 }
 
 /**
+ * Takes the lock of `file` without waiting, for work that goes on across awaits, and returns the function that releases
+ * it; null while another process holds it. A holder that is gone, or has held it for STALE_MS, is taken over as
+ * withLock() does. When the lock cannot be made for another reason, such as a folder that cannot be written, the work
+ * goes ahead unlocked and the function releases nothing. Nothing is written under it with writeLocked.
+ */
+function tryLock(file, opts = {}) {
+  const dir = path.resolve(file) + '.lock';
+  const log = (line) => {
+    try { if (typeof opts.log === 'function') opts.log(line); } catch (_) { /* it must not keep the lock */ }
+  };
+  const token = random(8), start = startOf(process.pid);
+  for (let tries = 0; tries < 3; tries++) {
+    let got;
+    try { got = acquire(dir, token, start); } catch (_) { return () => {}; }
+    if (got) {
+      let held = true;
+      return () => {
+        if (!held) return;
+        held = false;
+        const o = readOwner(dir);
+        if (o && o.token === token) drop(dir, { owner: o }, log);
+      };
+    }
+    const seen = look(dir);
+    if (!seen) continue;
+    const reason = why(seen, Date.now());
+    if (!reason || !drop(dir, seen, log)) return null;
+    log(`took over ${dir}: ${reason}`);
+    sweep(dir, Date.now());
+  }
+  return null;
+}
+
+/**
  * Writes `text` to `file` whole, from inside withLock(file, ...), by renaming a temporary file over it, but only while
  * this process still holds the lock. If it was taken over, throws LockLost and leaves the file as the new holder wrote
  * it.
@@ -278,4 +312,4 @@ function readWhole(file) {
   }
 }
 
-module.exports = { withLock, writeLocked, readWhole, LockLost, LockTimeout, STALE_MS, READ_WAIT_MS };
+module.exports = { withLock, tryLock, writeLocked, readWhole, LockLost, LockTimeout, STALE_MS, READ_WAIT_MS };

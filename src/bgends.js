@@ -41,12 +41,26 @@ const time = (v) => { const t = typeof v === 'string' ? Date.parse(v) : NaN; ret
 const str = (v) => (typeof v === 'string' ? v : '');
 const clip = (s, n = NOTICE_TEXT) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 3) + '...' : t; };
 
-/* A session's record, read again only when the file has changed. */
+/* A session's record, read again only when the file has changed. A link file names only sessions whose record was there
+   when it was written, so a record that is gone was removed with its session, which does not come back: it is not
+   looked for again for MISSING_MS. */
 const cache = new Map();
-function stateOf(jobs, id) {
+const missing = new Map();
+const MISSING_MS = 3600e3;
+function stateOf(jobs, id, now = Date.now()) {
   const file = path.join(jobs, id, 'state.json');
+  const gone = missing.get(file);
+  if (gone !== undefined && now >= gone && now - gone < MISSING_MS) return null;
   let st;
-  try { st = fs.statSync(file); } catch (_) { cache.delete(id); return null; }
+  try { st = fs.statSync(file); } catch (e) {
+    cache.delete(id);
+    if (e && e.code === 'ENOENT') {
+      if (missing.size > 5000) missing.clear();
+      missing.set(file, now);
+    }
+    return null;
+  }
+  missing.delete(file);
   const was = cache.get(id);
   if (was && was.mtimeMs === st.mtimeMs && was.size === st.size) return was.entry;
   const d = readJson(file);
@@ -75,7 +89,7 @@ function update({ dir, records, jobs = path.join(claudeDir(), 'jobs'), now = Dat
   const live = new Set();
   for (const r of records || []) if (r && r.kind === 'bg' && typeof r.jobId === 'string') live.add(r.jobId);
   let names = [];
-  try { names = planNames.names(dir).filter((n) => background.LINK_FILE.test(n)); } catch (_) { return []; }
+  try { names = planNames.names(dir).filter((n) => n.endsWith(background.SUFFIX) && background.LINK_FILE.test(n)); } catch (_) { return []; }
   const seenFile = path.join(dir, SEEN_FILE);
   const was = readJson(seenFile);
   const before = was && was.jobs && typeof was.jobs === 'object' ? was.jobs : null;
@@ -83,7 +97,7 @@ function update({ dir, records, jobs = path.join(claudeDir(), 'jobs'), now = Dat
   for (const n of names) {
     const session = n.slice(0, -background.SUFFIX.length);
     for (const id of background.readLink(path.join(dir, n)).ids) {
-      const e = stateOf(jobs, id);
+      const e = stateOf(jobs, id, now);
       if (!e) continue;
       const sig = signature(e, live.has(id), now);
       cur[id] = sig || e.state;
@@ -138,4 +152,4 @@ function noticeText(ends, { who = WHO } = {}) {
     + 'answers one that is waiting.';
 }
 
-module.exports = { update, noticeText, signature, SEEN_FILE, ENDS_DIR, DEAD_AFTER_MS };
+module.exports = { update, noticeText, signature, stateOf, SEEN_FILE, ENDS_DIR, DEAD_AFTER_MS, MISSING_MS };

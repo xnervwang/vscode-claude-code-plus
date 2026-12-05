@@ -270,7 +270,8 @@ function create({ dir = () => path.join(claudeDir(), 'sessions'), sys = system()
         row.processes++;
         out.set(r.sessionId, row);
         const where = classify(r);
-        if (where === 'vscode' && (under(r.pid, ownPid, sys, written) || claimed(r.sessionId) || windowless(r.pid))) continue;
+        /* The table of claimed conversations is in memory; under() reads /proc a step at a time. */
+        if (where === 'vscode' && (claimed(r.sessionId) || under(r.pid, ownPid, sys, written) || windowless(r.pid))) continue;
         if (row.elsewhere.length < MAX_PLACES) row.elsewhere.push(place(r, t, written));
       }
       return out;

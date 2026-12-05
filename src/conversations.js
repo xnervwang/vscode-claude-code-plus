@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const waiting = require('./waiting');
 const planNames = require('./plan-names');
-const { planDir, transcriptOf, filedUnder } = require('./claude-files');
+const { planDir, transcriptsOf, filedUnder } = require('./claude-files');
 const { OPEN_STATES } = require('./workplan');
 
 /* Stopped conversations are listed only while their plan was written within this many days. */
@@ -72,12 +72,17 @@ function transcriptCwd(file) {
    that has not changed is not read again. */
 const openSeen = new Map();
 
-/** Stopped conversations in `folders` with a plan written in the last CLOSED_DAYS that has open rows, as merge() records. */
-function stoppedWithOpenRows(folders, running, { dir = planDir(), now = Date.now(), readPlan, find = transcriptOf } = {}) {
+/**
+ * Stopped conversations in `folders` with a plan written in the last CLOSED_DAYS that has open rows, as merge() records.
+ * Their transcripts are looked for together, `findAll(ids)` giving a Map of id to path; a `find(id)` given alone is asked
+ * for each.
+ */
+function stoppedWithOpenRows(folders, running, { dir = planDir(), now = Date.now(), readPlan, find = null, findAll = null } = {}) {
   const out = new Map();
   let names = [];
-  try { names = planNames.names(dir).filter((n) => /^[0-9a-f-]{36}\.json$/i.test(n)); } catch (_) { return out; }
+  try { names = planNames.names(dir).filter((n) => n.endsWith('.json') && /^[0-9a-f-]{36}\.json$/i.test(n)); } catch (_) { return out; }
   if (openSeen.size > 4 * names.length + 100) openSeen.clear();
+  const open = [];
   for (const name of names) {
     const id = name.slice(0, -5);
     if (running.has(id)) continue;
@@ -92,8 +97,11 @@ function stoppedWithOpenRows(folders, running, { dir = planDir(), now = Date.now
       seen = { key, open: !!(plan && openCount(plan.nodes)) };
       openSeen.set(file, seen);
     }
-    if (!seen.open) continue;
-    const transcript = find(id);
+    if (seen.open) open.push(id);
+  }
+  const located = findAll ? findAll(open) : find ? new Map(open.map((id) => [id, find(id)])) : transcriptsOf(open);
+  for (const id of open) {
+    const transcript = located.get(id) || '';
     const cwd = transcript ? transcriptCwd(transcript) : '';
     if (!cwd) continue;
     const s = { sessionId: id, id: '', kind: 'interactive', cwd, name: '', waitingFor: '', busy: false, processes: 0 };

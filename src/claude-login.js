@@ -27,6 +27,8 @@ const LABELS = { bedrock: 'Amazon Bedrock', vertex: 'Google Vertex AI', foundry:
 const on = (v) => /^(1|true|yes|on)$/i.test(String(v === undefined || v === null ? '' : v).trim());
 const set = (v) => typeof v === 'string' && v.trim() !== '';
 const MAX_ANCESTORS = 32;
+/* The keys of ~/.claude.json that method() reads. */
+const CONFIG_KEYS = ['primaryApiKey', 'oauthAccount'];
 
 /* `env`: the variables the CLI gets, each source overriding the ones before it; `settings`: ~/.claude/settings.json;
    `config`: ~/.claude.json. */
@@ -41,7 +43,31 @@ function method({ env = {}, settings = {}, config = {} } = {}) {
   return pick('none');
 }
 
-const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { return {}; } };
+/*
+ * What method() reads from a JSON file, read again only when the file's size or modification time changes, and always
+ * while the file changed within RACY_MS: its time is stamped from a clock that moves in steps, so a change made in
+ * the same step as the read would go unseen. With `keys`, only those top-level keys are wanted: ~/.claude.json is large
+ * and rewritten often, so it is parsed only when one of them is written in it, which as JSON means the key in quotes.
+ */
+const RACY_MS = 3000;
+const seenFiles = new Map();
+function readKept(file, keys = null) {
+  let st;
+  try { st = fs.statSync(file); } catch (_) { seenFiles.delete(file); return {}; }
+  const stamp = st.size + ':' + st.mtimeMs, hit = seenFiles.get(file);
+  if (hit && hit.stamp === stamp) return hit.value;
+  let value = {};
+  try {
+    const text = fs.readFileSync(file, 'utf8');
+    if (!keys || keys.some((k) => text.includes(`"${k}"`))) {
+      const d = JSON.parse(text);
+      value = !keys ? d : d && typeof d === 'object' ? Object.fromEntries(keys.filter((k) => k in d).map((k) => [k, d[k]])) : {};
+    }
+  } catch (_) { value = {}; }
+  if (seenFiles.size > 50) seenFiles.clear();
+  if (Date.now() - st.mtimeMs > RACY_MS) seenFiles.set(file, { stamp, value }); else seenFiles.delete(file);
+  return value;
+}
 
 function parseEnviron(block) {
   const out = {};
@@ -101,8 +127,8 @@ function reader({ extra = () => [], wrapper = () => '', env = process.env, home 
   proc = '/proc', ownPid = process.pid, isAlive } = {}) {
   let at = 0, last = null, lastKey = '';
   const dirOf = (e) => e.CLAUDE_CONFIG_DIR || path.join(home, '.claude');
-  const filesOf = (e) => ({ settings: readJson(path.join(dirOf(e), 'settings.json')),
-    config: readJson(e.CLAUDE_CONFIG_DIR ? path.join(e.CLAUDE_CONFIG_DIR, '.claude.json') : path.join(home, '.claude.json')) });
+  const filesOf = (e) => ({ settings: readKept(path.join(dirOf(e), 'settings.json')),
+    config: readKept(e.CLAUDE_CONFIG_DIR ? path.join(e.CLAUDE_CONFIG_DIR, '.claude.json') : path.join(home, '.claude.json'), CONFIG_KEYS) });
   const withSettings = (base, settings) => (settings && settings.env && typeof settings.env === 'object' ? Object.assign({}, base, settings.env) : base);
   return (sessionId = '') => {
     let list = [], w = '';
@@ -137,4 +163,4 @@ function reader({ extra = () => [], wrapper = () => '', env = process.env, home 
   };
 }
 
-module.exports = { method, reader, windowProcess, parseEnviron, LABELS };
+module.exports = { method, reader, readKept, windowProcess, parseEnviron, LABELS, CONFIG_KEYS };

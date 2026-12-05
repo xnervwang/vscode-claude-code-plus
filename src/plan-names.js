@@ -30,12 +30,24 @@ function changed(dir, name) {
   else cache.names.delete(name);
 }
 
-/** The entries of `dir`, as fs.readdirSync gives them; throws as it does. */
-function names(dir, now = Date.now()) {
-  if (watched && watched === dir && cache && cache.dir === dir && now - cache.at < LIST_MS) return [...cache.names];
-  const list = fs.readdirSync(dir);
-  if (watched && watched === dir) cache = { dir, names: new Set(list), at: now };
-  return list;
+/* The kept names of the watched `dir`, listed again when LIST_MS old; null when `dir` is not watched. */
+function kept(dir, now) {
+  if (!watched || watched !== dir) return null;
+  if (!cache || cache.dir !== dir || now - cache.at >= LIST_MS) cache = { dir, names: new Set(fs.readdirSync(dir)), at: now };
+  return cache.names;
 }
 
-module.exports = { names, changed, watching, LIST_MS };
+/** The entries of `dir`, as fs.readdirSync gives them; throws as it does. */
+function names(dir, now = Date.now()) {
+  const set = kept(dir, now);
+  return set ? [...set] : fs.readdirSync(dir);
+}
+
+/** Whether `dir` has the entry `name`, from the kept names while the directory is watched. */
+function has(dir, name, now = Date.now()) {
+  let set = null;
+  try { set = kept(dir, now); } catch (_) { return false; }
+  return set ? set.has(name) : fs.existsSync(path.join(dir, name));
+}
+
+module.exports = { names, has, changed, watching, LIST_MS };

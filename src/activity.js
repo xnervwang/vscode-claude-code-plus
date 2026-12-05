@@ -29,7 +29,7 @@ const messageLine = require('./message-line');
    ran starts the next turn within a quarter of a second of that turn's end, so most of this is slack for the panel and
    the host passing the change on. */
 const STABLE_MS = 2000;
-/* The end of a transcript read for the user's last message, doubled up to MAX_BACK when it is not there. */
+/* A transcript is read back from its end in blocks of TAIL_BYTES for the user's last message, at most MAX_BACK. */
 const TAIL_BYTES = 256 * 1024;
 const MAX_BACK = 16 * 1024 * 1024;
 
@@ -177,22 +177,48 @@ function userAt(line) {
   return t && !notTypedText(t.text.trim()) ? t.at : 0;
 }
 
+/*
+ * The only lines typedLine can give a time for, found as bytes before anything is decoded: a message marked as the
+ * user's carries "kind":"human", an answer on a question card "answers", and a user record of a build that marks no
+ * origin is one unless it carries a tool's result. JSON escapes every quote inside a string, so a quoted key found in
+ * the raw line is part of the record's structure, or at worst a line that is decoded for nothing.
+ */
+const HUMAN_MARK = Buffer.from('"kind":"human"');
+const ANSWERS_MARK = Buffer.from('"answers"');
+const USER_MARK = Buffer.from('"type":"user"');
+const RESULT_MARK = Buffer.from('"toolUseResult":');
+
+/* The start of each line of `buf` from `from` on that contains `needle`, once per line. */
+function linesWith(buf, needle, from) {
+  const out = [];
+  for (let at = buf.indexOf(needle, from); at >= 0;) {
+    out.push(buf.lastIndexOf(10, at) + 1);
+    const nl = buf.indexOf(10, at);
+    if (nl < 0) break;
+    at = buf.indexOf(needle, nl + 1);
+  }
+  return out;
+}
+
 /* The latest userAt among the complete lines of `buf`; the first is skipped when it may have been cut. */
 function scanLines(buf, fromStart) {
-  let at = 0, start = 0;
+  let from = 0;
   if (!fromStart) {
     const nl = buf.indexOf(10);
     if (nl < 0) return 0;
-    start = nl + 1;
+    from = nl + 1;
   }
-  while (start < buf.length) {
+  const results = new Set(linesWith(buf, RESULT_MARK, from));
+  const starts = new Set([...linesWith(buf, HUMAN_MARK, from), ...linesWith(buf, ANSWERS_MARK, from)]);
+  for (const s of linesWith(buf, USER_MARK, from)) if (!results.has(s)) starts.add(s);
+  let at = 0;
+  for (const start of starts) {
     let end = buf.indexOf(10, start);
     if (end < 0) end = buf.length;
     if (end > start) {
       const t = userAt(buf.toString('utf8', start, end));
       if (t > at) at = t;
     }
-    start = end + 1;
   }
   return at;
 }
@@ -208,11 +234,22 @@ function lastUserReader({ fsx = fs } = {}) {
     const n = fsx.readSync(fd, buf, 0, len, pos);
     return n < len ? buf.subarray(0, n) : buf;
   };
+  /* Back from the end a block at a time, each byte read once: the line cut at the start of a block is read whole with
+     the block before it. The newest block with a message the user typed gives the answer. */
   const fromEnd = (fd, size) => {
-    for (let len = Math.min(size, TAIL_BYTES); ; len = Math.min(size, len * 2)) {
-      const at = scanLines(read(fd, size - len, len), len === size);
-      if (at || len === size || len >= MAX_BACK) return at;
+    const floor = Math.max(0, size - MAX_BACK);
+    let end = size, cut = null;
+    while (end > floor) {
+      const start = Math.max(floor, end - TAIL_BYTES);
+      const block = read(fd, start, end - start);
+      const buf = cut ? Buffer.concat([block, cut]) : block;
+      const at = scanLines(buf, start === 0);
+      if (at || start === floor) return at;
+      const nl = buf.indexOf(10);
+      cut = nl < 0 ? buf : buf.subarray(0, nl);
+      end = start;
     }
+    return 0;
   };
   return {
     at(file) {

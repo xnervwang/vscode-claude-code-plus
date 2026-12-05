@@ -68,7 +68,10 @@ const found = new Map();
 const missed = new Map();
 
 /* projectFolders() for one projects folder, kept until that folder's modification time changes, which it does when a
-   project folder is added or removed. */
+   project folder is added or removed. A file system stamps that time from a clock that moves in steps, so a folder
+   added in the same step as the listing leaves the time as it was; a listing made within RACY_MS of the last change is
+   therefore not kept. */
+const RACY_MS = 3000;
 let foldersKey = '', foldersList = null;
 function knownFolders(projects) {
   let st;
@@ -76,7 +79,7 @@ function knownFolders(projects) {
   const key = projects + '\0' + st.mtimeMs;
   if (key !== foldersKey) {
     foldersList = projectFolders(projects);
-    foldersKey = foldersList ? key : '';
+    foldersKey = foldersList && Date.now() - st.mtimeMs > RACY_MS ? key : '';
   }
   return foldersList;
 }
@@ -100,10 +103,75 @@ function transcriptOf(session, projects = projectsDir(), now = Date.now()) {
     try { t = fs.statSync(file).mtimeMs; } catch (_) { continue; }
     if (t > at) { best = file; at = t; }
   }
+  return settled(key, best, miss, now);
+}
+
+/* Keeps what a search for `key` found, or when to search again after it found nothing. */
+function settled(key, best, miss, now) {
   if (best) { missed.delete(key); found.set(key, best); return best; }
   if (missed.size > 500) missed.clear();
   missed.set(key, { at: now, wait: miss ? Math.min(miss.wait * 2, MISS_MAX_MS) : MISS_MS });
   return '';
+}
+
+/**
+ * transcriptOf() for several conversations at once, as a Map of session id to path or ''. With more than a couple to
+ * search for, each project folder is listed once instead of a file being looked up in every folder for each of them.
+ */
+function transcriptsOf(sessions, projects = projectsDir(), now = Date.now()) {
+  const out = new Map(), todo = [];
+  for (const session of sessions) {
+    if (out.has(session)) continue;
+    if (!SESSION.test(String(session || ''))) { out.set(session, ''); continue; }
+    const key = projects + '\0' + session, known = found.get(key);
+    if (known && fs.existsSync(known)) { out.set(session, known); continue; }
+    found.delete(key);
+    const miss = missed.get(key);
+    if (miss && now - miss.at < miss.wait) { out.set(session, ''); continue; }
+    todo.push(session);
+  }
+  if (todo.length <= 2) {
+    for (const session of todo) out.set(session, transcriptOf(session, projects, now));
+    return out;
+  }
+  const want = new Map(todo.map((s) => [s + '.jsonl', s])), hits = new Map();
+  for (const dir of knownFolders(projects) || []) {
+    let names;
+    try { names = fs.readdirSync(dir); } catch (_) { continue; }
+    for (const n of names) {
+      const session = want.get(n);
+      if (session) (hits.get(session) || hits.set(session, []).get(session)).push(path.join(dir, n));
+    }
+  }
+  for (const session of todo) {
+    const key = projects + '\0' + session, files = hits.get(session) || [];
+    let best = files.length === 1 ? files[0] : '', at = -1;
+    if (files.length > 1) {
+      for (const file of files) {
+        let t;
+        try { t = fs.statSync(file).mtimeMs; } catch (_) { continue; }
+        if (t > at) { best = file; at = t; }
+      }
+    }
+    out.set(session, settled(key, best, missed.get(key), now));
+  }
+  return out;
+}
+
+/*
+ * The project folders under `projects` whose names `test` accepts, kept under `key` until the projects folder's
+ * modification time changes, as knownFolders() keeps the list they are picked from; null when it cannot be read.
+ */
+const picked = new Map();
+function foldersMatching(projects, key, test) {
+  const all = knownFolders(projects);
+  if (!all) return null;
+  const k = projects + '\0' + key, hit = picked.get(k);
+  if (hit && hit.of === all) return hit.dirs;
+  const dirs = all.filter((dir) => test(path.basename(dir)));
+  if (picked.size > 50) picked.clear();
+  picked.set(k, { of: all, dirs });
+  return dirs;
 }
 
 /**
@@ -232,6 +300,6 @@ function filedUnder(dir, folder) {
 }
 
 module.exports = {
-  claudeDir, projectsDir, planDir, dataRoot, PLAN_DIR, SESSION, projectFolders, transcriptOf, liveSessions,
+  claudeDir, projectsDir, planDir, dataRoot, PLAN_DIR, SESSION, projectFolders, foldersMatching, transcriptOf, transcriptsOf, liveSessions,
   readLines, oneAtATime, writeAtomic, filedUnder, MISS_MS, CHUNK,
 };
