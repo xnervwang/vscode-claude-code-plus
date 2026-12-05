@@ -3971,10 +3971,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       check(!!gone, 'once the file is gone the count goes too, with nothing else redrawing the panel', await conv.evaluate(() => document.body.innerText.slice(-400)));
     });
 
-    /* A one-shot prompt set with CronCreate fires within about two minutes. Claude Code's new look draws it in the box of
-       a user's message, under its own "Scheduled task started" line, and marks the message data-not-typed="fired"; the
-       page puts a grey badge at the top of that box (src/page/97-wake-badge.js). The old look draws no such prompt.
-       Both hold again once the tab is closed and opened, when the panel reads the prompt from the transcript. */
+    /* Claude Code's new look draws a fired CronCreate prompt in the box of a user's message, under its own "Scheduled
+       task started" line, and marks the message data-not-typed="fired"; the page puts a grey badge at the top of that
+       box (src/page/97-wake-badge.js). The old look draws no such prompt. Both hold again once the tab is closed and
+       opened, when the panel reads the prompt from the transcript. */
     await step('a scheduled prompt that fired, drawn with its badge', async () => {
       if (!conv) throw new Error('the conversation did not open');
       const from = model.seen.length;
@@ -3985,8 +3985,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const fired = await until(() => model.seen.slice(from).find((x) => x.stream && (x.ask || '').includes(WAKE_PROMPT)), 200000, 1000);
       check(!!fired, 'Claude Code fires the prompt CronCreate set, within about two minutes', model.seen.slice(from).map((x) => (x.ask || '').slice(0, 60)));
       if (!fired) return;
-      /* The box that holds the prompt's words, if any, with its badge as the browser resolves it, Claude Code's line in it
-         and how far below the box's top that line starts. */
+      /* Finds the box that holds the prompt's words, if any, and reads its badge as the browser resolves it, Claude Code's
+         line in the box and how far below the box's top that line starts. */
       const drawn = (frame) => frame.evaluate((words) => {
         const boxes = [...document.querySelectorAll('[class*="userMessage_"]')].filter((b) => (b.innerText || '').includes(words));
         const look = document.body.getAttribute('data-look') === 'new' ? 'new' : 'old';
@@ -4006,10 +4006,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const shown = await until(() => replyShown(frame), 30000, 500);
         const d = await until(async () => { const x = await drawn(frame); return x && (x.look === 'old' ? x.boxes === 0 : badged(x)) && x; }, 20000, 500) || await drawn(frame);
         if (d && d.look === 'old') {
-          check(!!shown && d.boxes === 0, `${when}, the old look draws the fired prompt in none of the boxes of your messages, and the reply to it follows`, { shown, d });
+          check(!!shown && d.boxes === 0, `${when}, the old look draws no box for the fired prompt, and the reply to it follows`, { shown, d });
         } else {
           check(!!shown && badged(d), `${when}, the new look draws the fired prompt in a box of your messages, marked as fired, with a grey "Scheduled wake-up" `
-            + 'badge on a line of its own above Claude Code\'s "Scheduled task started", in English, the display language here', { shown, d });
+            + 'badge on a line of its own above Claude Code\'s "Scheduled task started", in English', { shown, d });
         }
       };
       await judge(conv, 'while the tab stays open');
@@ -9844,12 +9844,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     });
 
     /*
-     * test/vscode/peer-harness.js for a Claude Code supervisor, with the members Agent Plus's runner calls for one.
-     * manage(), relay() and peek() have the supervisor's model run steward-relay.py and steward-peek.py, and lastNotice()
-     * reads the newest notice in its transcript. A Codex conversation, here a stand-in registered as Codex, named by its
-     * thread id alone is refused with its key (src/steward-view.js), and named by its key it takes a message. A Claude
-     * Code conversation the harness opens and the supervisor leads waits on a permission prompt after waitOnPermission(),
-     * the supervisor is told of it, and endPermission() denies the prompt.
+     * The members of test/vscode/peer-harness.js that Agent Plus's runner calls when the supervisor is a Claude Code
+     * conversation. The Codex conversation the supervisor leads is a stand-in registered with Agent Plus under Codex
+     * Plus's source id; the Claude Code conversation it leads is one the harness opens.
      */
     await step('a Claude Code supervisor in the peer harness', async () => {
       const H = require('./peer-harness');
@@ -9894,7 +9891,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const list = (((sv.table() || {}).stewards || {})[front.id] || {}).manages || [];
         const byKey = await said(H.manage(page, h, supKey, cxm, 'take'));
         check(typeof bare === 'string' && !/^Done: /.test(bare) && bare.includes(cxm) && !list.includes(CXM) && /^Done: /.test(byKey),
-          'manage() with the Codex conversation\'s thread id alone is refused, naming its key, and ticks nothing; with its key it answers done',
+          'manage() with the Codex conversation\'s thread id alone gets a refusal that names its key and ticks nothing; with the key it answers Done',
           { bare, byKey, list });
 
         const text = 'From the Claude Code lead: run the lexer tests again.';
@@ -9905,9 +9902,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           { sent, there: there || await got() });
         const seen = await said(H.peek(page, h, supKey, cxm));
         check(typeof seen === 'string' && !/^Not done/.test(seen) && seen.includes('"Port the lexer"'),
-          'peek() gives what steward-peek.py prints of the Codex conversation, naming it by its title', seen);
+          'peek() returns steward-peek.py\'s report on the Codex conversation, which names it by its title', seen);
 
-        /* The Claude Code conversation it leads is opened as Agent Plus's runner opens one. */
+        /* A Claude Code conversation for it to lead, opened with open(), as Agent Plus's runner does. */
         lKey = await H.open(page, h, 'Harness looked after: wait for the supervisor.');
         const lid = lKey.slice(H.SOURCE.length + 1);
         await H.supervise(page, h, supKey, lKey).catch((e) => { err += String((e && e.message) || e); });

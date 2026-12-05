@@ -5,10 +5,10 @@
 'use strict';
 /*
  * Whether the Claude Code running in this window loaded its host before the host file was patched. Another window can
- * patch the file while this window's Claude Code is starting; this window then finds it patched and writes nothing, so
- * it asks for no reload, yet its Claude Code keeps the code it loaded until the window reloads. The patched host sets
- * __cceSessionsShown on globalThis while Claude Code activates (the edit "tab record at start" in src/host.js), so
- * Claude Code active without it, check after check, runs the code from before the patch.
+ * patch the file while this window's Claude Code is starting. This window then has nothing to write and asks for no
+ * reload, but its Claude Code runs the old code until the window reloads. The patched host sets __cceSessionsShown on
+ * globalThis while Claude Code activates (the edit "tab record at start" in src/host.js), so Claude Code active
+ * without it, check after check, runs the code from before the patch.
  *
  * `active` and `hooked` are read on each check; `onStale` is called at most once. Returns a function that stops the
  * checks.

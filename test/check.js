@@ -3524,7 +3524,7 @@ if (section('images in replies, the page')) {
   never.api.__cceImage(h, '/tmp/none.png', '');
   same([JSON.stringify(stillOff).includes('no conversation yet'), tickAfter > tickBefore, never.posted.length, never.posted[0] && never.posted[0].sessionId],
     [true, true, 1, 'abcdef01-0000-4000-8000-000000000011'],
-    'an image given up on for want of the conversation is asked for again, once, on the first sweep after the conversation is known');
+    'once the conversation is known, the first sweep asks again, once, for an image that gave up waiting for it');
   /* After a reload the host can drop the first answer (its panel is not registered yet). A request that gets no answer
      is sent again and the retry gets through; if none of the tries gets an answer, the image shows an error instead of
      loading forever. */
@@ -3732,7 +3732,8 @@ if (section('a Claude Code host loaded before its file was patched')) {
   const A = { active: true, hooked: false }, H = { active: true, hooked: true }, N = { active: false, hooked: false };
   const runs = [run([A]), run([H]), run([A, A, H]), run([N, N, A, A, A]), run([N])];
   if (JSON.stringify(runs) === JSON.stringify([[1, 3], [0, 1], [0, 3], [1, 5], [0, 30]])) {
-    ok('Claude Code active without the patched host\'s functions three checks in a row asks for a reload once; with them, or never active, it does not');
+    ok('a reload is asked for once when Claude Code is active without the patched host\'s functions for three checks in a row; checks while it '
+      + 'is inactive do not count, and none is asked for once the functions appear or when it never activates in 30 checks');
   } else bad(`stale host checks (reloads asked, checks made): ${JSON.stringify(runs)}`);
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
   if (/adapter === host && !r\.changed && r\.current && dir === \(vscode\.extensions\.getExtension\(host\.id\) \|\| \{\}\)\.extensionPath\) hostPatchedBefore = true;/.test(ext)
@@ -20361,15 +20362,16 @@ if (section('a message from another conversation drawn as a message of its own')
 }
 
 /* ── a scheduled prompt that fired, drawn with a badge ──
-   src/page/97-wake-badge.js gives the box Claude Code's new look draws a fired CronCreate or ScheduleWakeup prompt in a
-   grey badge, as the box's generated content, keyed on the data-not-typed="fired" Claude Code puts on that message. */
+   Claude Code's new look draws a fired CronCreate or ScheduleWakeup prompt in a box like your own messages and marks the
+   message data-not-typed="fired". src/page/97-wake-badge.js keys on that mark and gives the box a grey badge as its
+   generated content. */
 if (section('a scheduled prompt that fired, drawn with a badge')) {
   const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
   try {
     const read = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', 'page', f), 'utf8');
     const words = require('../src/supervisor-badge').words();
     /* 97-supervisor-rows.js, for the display language and the quoting, and 97-wake-badge.js in a context of their own,
-       with stand-ins for the live stylesheet and the page. `fired` says whether the page shows a fired prompt. */
+       with stand-ins for the live stylesheet and the page. */
     const page = (opts = {}) => {
       const style = { attrs: {}, writes: 0, setAttribute(k, v) { this.attrs[k] = v; } };
       let text = '';
@@ -20403,8 +20405,8 @@ if (section('a scheduled prompt that fired, drawn with a badge')) {
     p.ctx.wakeSweep();
     same([before, first, again, p.style.writes, p.style.attrs['data-cce-wake-lang'], [...new Set(p.state.asked)]],
       [[0, 0], [1, 1, '1', 'en'], 1, 2, 'zh', ['[data-not-typed="fired"] [class*="userMessage_"]']],
-      'nothing is written while no fired prompt is on the page; the first one gets the stylesheet, which is written again only when '
-        + 'the language changes, and stays once written');
+      'nothing is written while no fired prompt is on the page; the first one gets the stylesheet, which stays after the prompt is '
+        + 'gone and is written again only when the language changes');
     const css = p.ctx.wakeCssOf('en'), pill = '[data-not-typed="fired"] [class*="userMessage_"]::before';
     const rule = (prefix) => { const at = css.indexOf(prefix + pill + '{'); return at < 0 ? null : css.slice(at + prefix.length + pill.length + 1, css.indexOf('}', at)); };
     const dark = rule('') || '', light = rule('body.vscode-light ') || '';
@@ -20429,12 +20431,12 @@ if (section('a scheduled prompt that fired, drawn with a badge')) {
         if (!pr || pr.foreign) continue;
         seen++;
         const fires = /\.isFired=!0/.test(pr.src), marks = /"data-not-typed":[\w$]+\.isFired\?"fired":""/.test(pr.src);
-        if (!fires) ok(`${path.basename(install)}: the panel draws no fired prompt, so there is nothing to badge`);
+        if (!fires) ok(`${path.basename(install)}: the panel draws no fired prompt`);
         else if (marks) ok(`${path.basename(install)}: the panel marks a fired prompt's message data-not-typed="fired", which the badge keys on`);
         else bad(`${path.basename(install)}: the panel draws fired prompts without data-not-typed="fired", so they get no badge`);
       }
     }
-    if (!seen) note('no Claude Code install here to look for the mark on a fired prompt in');
+    if (!seen) note('no Claude Code install here, so the mark on a fired prompt was not looked for');
   } catch (e) { bad(`the checks of a fired prompt's badge threw: ${(e && e.stack) || e}`); }
 }
 

@@ -538,7 +538,7 @@ function start(context, log, renamed, handing = false) {
 
   /* Set when a sync here has patched or restored Claude Code's files; either asks for a reload. */
   let reloadOffered = false;
-  /* Set by a sync that found the host file of the Claude Code this window runs already patched by this build. */
+  /* Set when a sync finds the host file of this window's own Claude Code already patched by this build. */
   let hostPatchedBefore = false;
   /* Bring every install in line with the current settings. Only installing, upgrading or removing the patch itself
      asks for a reload; on and off and the color are picked up by an open panel within a couple of seconds. */
@@ -2617,7 +2617,7 @@ function start(context, log, renamed, handing = false) {
         if (reloadOffered) return;
         reloadOffered = true;
         log.appendLine('Claude Code host: this window runs the code it loaded before the file was patched');
-        offerReload('Claude Code started in this window before Claude Code Plus was installed in it. Reload the window once to start.');
+        offerReload('Claude Code in this window was already running when Claude Code Plus was installed in it. Reload the window once to start.');
       },
     });
     context.subscriptions.push({ dispose: stop });

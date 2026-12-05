@@ -10,14 +10,14 @@
    * box of a user's message, under a line of its own ("Scheduled task started" or "Loop woke up"), and marks the message
    * data-not-typed="fired". The blue bar and fill this extension gives your own messages (EDGE_CSS in src/webview.js) go
    * on that box too, so it reads as something you said. This fragment puts a grey badge at the top of the box, on a line
-   * of its own above Claude Code's. The badge is the box's generated content, so nothing goes inside the panel's nodes
-   * and the panel redraws nothing; its words are in the stylesheet, which a change of display language rewrites. The old
-   * look draws no such prompt.
+   * of its own above Claude Code's. The badge is the box's ::before content, so nothing is added inside the panel's
+   * nodes and the panel has nothing to redraw. Its words are in the stylesheet, which is rewritten when the display
+   * language changes. The old look draws no such prompt.
    *
-   * The words are Chinese when VS Code's display language starts with zh, in either script, and English otherwise, as
-   * Codex Plus words the same badge; so they are kept here rather than in src/l10n, which has a traditional set. The
-   * display language comes with the supervisor badge's in the live stylesheet (--cce-supervisor, 97-supervisor-rows.js
-   * supLive), and the page's own language stands in until that arrives.
+   * The words are Chinese when VS Code's display language starts with zh, in either script, and English otherwise, the
+   * same as Codex Plus's badge. src/l10n would give a zh-TW display language its traditional set, so the words are kept
+   * here. The display language comes with the supervisor badge's in the live stylesheet (--cce-supervisor,
+   * 97-supervisor-rows.js supLive), and the page's own language stands in until that arrives.
    */
   var WAKE_EN = 'Scheduled wake-up';
   /* The escapes spell the Chinese for "scheduled wake-up". */
@@ -33,7 +33,6 @@
       + '{border-color:var(--vscode-contrastBorder);background:transparent;color:var(--vscode-foreground);}',
   ].join('\n');
 
-  /* 'zh' or 'en', from the display language. */
   var wakeLang = function(){
     var live = typeof supLive === 'function' ? supLive() : { ui: '' };
     var ui = String(live.ui || (typeof navigator === 'object' && navigator && navigator.language) || '').toLowerCase();

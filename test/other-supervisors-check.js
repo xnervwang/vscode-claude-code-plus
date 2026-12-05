@@ -765,12 +765,13 @@ const path = require('path');
       const refused = { codex: L(S(1), 'take', U(5)), upper: L(S(1), 'take', U(5).toUpperCase()), opencode: L(S(1), 'take', 'ses_Bare07x'),
         nowhere: L(S(1), 'take', U(9)), byCodex: L(CX(1), 'take', U(5)), byOpenCode: L(OCS, 'take', U(6)) };
       const t1 = st.read(d);
-      expect('a supervisor that ticks a Codex or OpenCode conversation by its session id alone is refused, and told the '
-        + 'key the other agent\'s list has for it, in any letter case and also when the supervisor is a Codex or OpenCode '
-        + 'conversation; one that no list has is refused with both ways of naming a conversation; nothing is ticked',
+      expect('a supervisor that ticks a Codex or OpenCode conversation by its session id alone is refused and told the key '
+        + 'the other agent\'s list has for it, in any letter case, and also when the supervisor is a Codex or OpenCode '
+        + 'conversation. A session id no list has gets a refusal that shows both ways of naming a conversation, and none of '
+        + 'these ticks anything',
       refused.codex === `refused: this conversation ("Port the parser") is in Codex, not in Claude Code; give ${CX(5)}` && refused.upper === refused.codex
         && refused.opencode === `refused: this conversation ("Tidy the docs") is in OpenCode Agent Plus, not in Claude Code; give ${OCB}`
-        && refused.nowhere.startsWith(`refused: no Claude Code conversation has the session id ${U(9)},`) && refused.nowhere.includes('<source id>:<session id>')
+        && refused.nowhere.startsWith(`refused: neither a Claude Code conversation nor another agent's conversation listed here has the session id ${U(9)};`) && refused.nowhere.includes('<source id>:<session id>')
         && refused.nowhere.includes(`codex:${U(9)}`)
         && refused.byCodex === refused.codex && refused.byOpenCode === `refused: this conversation ("Port the lexer") is in Codex, not in Claude Code; give ${CX(6)}`
         && same(t1[S(1)].manages, [S(2)]) && same(t1[CX(1)].manages, [S(3)]) && same(t1[OCS].manages, [S(3)]), [refused, t1]);
@@ -784,14 +785,15 @@ const path = require('path');
 
       const dropped = [L(S(4), 'drop', CX(5)), L(S(4), 'drop', 'ses_Bare07x'), L(S(5), 'drop', U(6))];
       const t3 = st.read(d);
-      expect('untick finds the conversation under the other way of naming its session id: the key takes off the bare id an '
-        + 'earlier build ticked, the bare id takes off the key, and an OpenCode session id alone takes off its key',
+      expect('untick finds the conversation under the other way of naming its session id: a key removes the bare id an '
+        + 'earlier build ticked, and a Codex or OpenCode session id alone removes the key',
       dropped.every((x) => x.startsWith('submitted: ') && x.endsWith('is no longer ticked for this supervisor in the Supervisor panel'))
         && dropped[0].includes(U(5)) && dropped[1].includes(OCB) && dropped[2].includes(CX(6))
         && !(t3[S(4)] && t3[S(4)].manages.length) && !(t3[S(5)] && t3[S(5)].manages.length), [dropped, t3[S(4)], t3[S(5)]]);
 
       const kept = [L(S(1), 'drop', CX(8)), L(S(1), 'drop', U(8)), L(S(1), 'drop', 'ses_Gone07x')];
-      expect('untick of a conversation on the list under neither way of naming it is refused, and the list is unchanged',
+      expect('an untick is refused, and the list left as it was, when the list has the conversation under neither its key nor '
+        + 'its bare session id',
         kept[0] === `refused: "${CX(8)}" (${CX(8)}) is not on this supervisor's list` && kept[1] === `refused: "${U(8)}" (${U(8)}) is not on this supervisor's list`
         && kept[2].startsWith('refused: no conversation on this supervisor\'s list has the title "ses_Gone07x"')
         && same(st.read(d)[S(1)].manages, [S(2), S(3), S(7), CX(5)]), kept);
@@ -819,9 +821,9 @@ const path = require('path');
       for (let i = 0; i < 4; i++) { got.push(...await relay.take(d, relayDeps)); await relay.settled(); }
       const by = Object.fromEntries(got.map((r) => [r.id, r]));
       const left = fs.readdirSync(rdir).filter((x) => x.endsWith('.v4.json')).sort();
-      expect('a message or a rename for a Codex conversation named by its thread id alone is taken by the window that '
-        + 'shows the supervisor, Claude Code\'s or Codex\'s, and refused with the key to give, without being sent; one '
-        + 'for a session id no list has, or for a Claude Code conversation that window does not show, is left for another window',
+      expect('the window that shows the supervisor, Claude Code\'s or Codex\'s, takes a message or a rename for a Codex '
+        + 'conversation named by its thread id alone and refuses it with the key to give, sending nothing. A request for a '
+        + 'session id no list has, or for a Claude Code conversation that window does not show, is left for another window',
       mis[0] === `this conversation ("Port the parser") is in Codex, not in Claude Code; give ${CX(5)}` && mis[1] === mis[0] && mis.slice(2).every((x) => x === '')
         && by[rq.send] && by[rq.send].outcome === 'refused' && by[rq.send].reason === mis[0]
         && by[rq.rename] && by[rq.rename].outcome === 'refused' && by[rq.rename].reason === `this conversation ("Port the lexer") is in Codex, not in Claude Code; give ${CX(6)}`

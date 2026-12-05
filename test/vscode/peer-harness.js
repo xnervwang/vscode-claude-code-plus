@@ -45,8 +45,8 @@
  *                                             message, waiting at most 150 s. key is a Claude Code conversation
  *   supervisesAnyAgent                        true: supervise() takes a supervisor of any agent
  *
- * For a Claude Code conversation supKey acting as a supervisor, the model runs the work plan plugin's scripts, and each
- * of the first three gives what the script printed:
+ * When supKey is a Claude Code conversation acting as a supervisor, its model runs the work plan plugin's scripts for
+ * these, and each of the first three gives what the script printed:
  *
  *   manage(page, handle, supKey, key, op)     steward-relay.py --take or --drop with `key`, or --all or --new with `key`
  *                                             'on' or 'off'
@@ -572,10 +572,10 @@ async function say(page, handle, key, text) {
   }
 }
 
-/* The model of supervisor `supKey` runs the work plan plugin's `script` with `args`, `input` in a here-document, and
-   this resolves to what the script printed. The window carries a request out only if the call is in the supervisor's
-   transcript and the user typed the message before it (src/relay.js), which is how run() asks for it. For another
-   agent's conversation, the script waits up to 110 s for the window's answer. */
+/* Has the model of supervisor `supKey` run the work plan plugin's `script` with `args`, and with `input`, if any, in a
+   here-document, and resolves to what the script printed. run() asks for the call by typing a message, since the window
+   carries a request out only if the call is in the supervisor's transcript and the user typed the message before it
+   (src/relay.js). For another agent's conversation, the script waits up to 110 s for the window's answer. */
 async function asSupervisor(page, handle, supKey, script, args, input) {
   const id = idOf(supKey);
   if (!id) throw new Error(`${supKey} is not a Claude Code conversation`);
@@ -598,12 +598,12 @@ async function manage(page, handle, supKey, key, op) {
 const relay = (page, handle, supKey, key, text) => asSupervisor(page, handle, supKey, 'steward-relay.py', [key], text);
 const peek = (page, handle, supKey, key) => asSupervisor(page, handle, supKey, 'steward-peek.py', [key]);
 
-/* Where a notice or a hand-off starts in what a transcript row carries. */
+/* A notice or a hand-off in the text of a transcript row, from its first line to the end. */
 const NOTICE_START = /(?:^|\n)((?:Supervisor notice from |Handoff from )[\s\S]*)/;
 
 /* The newest notice or hand-off to supervisor `supKey`, from its first line on. Claude Code Plus posts both to the
-   conversation's inbox, and Claude Code writes what comes in there into the transcript as a queued message, or as a
-   user row in which it follows a line of Claude Code's own. Native Windows has no such inbox. */
+   conversation's inbox. Claude Code records a message from the inbox in the transcript as a queued message, or as a user
+   row in which it follows a line of Claude Code's own. Native Windows has no such inbox. */
 async function lastNotice(page, handle, supKey) {
   const id = idOf(supKey);
   if (!id) throw new Error(`${supKey} is not a Claude Code conversation`);
@@ -618,9 +618,9 @@ async function lastNotice(page, handle, supKey) {
   return null;
 }
 
-/* What the attention files of Agent Plus's windows report of conversation `id` (Agent Plus's docs/protocol.md,
-   Notifications, Shared): `permission` when one has it waiting on a permission prompt, `busy` when one has it working
-   or waiting. allConversations() leaves both out. */
+/* Conversation `id` as the attention files of Agent Plus's windows report it (Agent Plus's docs/protocol.md,
+   Notifications, Shared): `permission` is true when a window has it waiting on a permission prompt, and `busy` when a
+   window has it working or waiting. allConversations() leaves both out. */
 const reported = (handle, id) => {
   const items = attentionOf(handle, id);
   return { items: items.map((it) => ({ state: it.state, activity: it.activity, waitingFor: it.waitingFor || null })),
@@ -632,9 +632,9 @@ const ASKED = /Allow this [\w ]+\?/;
 /* A command Claude Code asks about: it runs a read-only one such as echo without asking. */
 const HOLD = () => `${python()} -c "print('waiting for approval')"`;
 
-/* The model of conversation `key` asks to run a Bash command, and the prompt that asks the user to allow it stays
-   open; the window starts conversations in the default mode, in which Bash asks. Resolves once Agent Plus reports the
-   conversation as waiting on a permission. */
+/* The model of conversation `key` asks to run a Bash command, and the permission prompt for it stays open; the window
+   starts conversations in the default mode, in which Claude Code asks before it runs HOLD(). Resolves once Agent Plus
+   reports the conversation as waiting on a permission. */
 async function waitOnPermission(page, handle, key) {
   const id = idOf(key);
   if (!id) throw new Error(`${key} is not a Claude Code conversation`);

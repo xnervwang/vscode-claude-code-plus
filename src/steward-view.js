@@ -1336,9 +1336,10 @@ function create(vscode, deps) {
   };
   /*
    * A Codex thread id is a UUID, as a Claude Code session id is, so a bare one reads as a Claude Code conversation.
-   * othersWithId(given), for a session id given without its source id, is the keys of the other agents' conversations in
-   * this panel's latest list that have it; null when `given` is a key or a Claude Code conversation has it, in that list
-   * or as a transcript in a projects folder. bareRefusal() words the refusal of a request that names one that way.
+   * othersWithId(given) returns the keys of the other agents' conversations in this panel's latest list whose session id
+   * is `given`, an id passed without its source id. It returns null when `given` is a key, or when a Claude Code
+   * conversation has that id, in that list or as a transcript in a projects folder. bareRefusal() builds the refusal for
+   * a request that names a conversation by a bare id.
    */
   const sameId = (a, b) => (keys.isClaude(a) && keys.isClaude(b) ? a.toLowerCase() === b.toLowerCase() : a === b);
   const othersWithId = (given) => {
@@ -1359,7 +1360,7 @@ function create(vscode, deps) {
       return `this conversation${n && n !== k ? ` ("${n}")` : ''} is in ${keys.labelOf(k)}, not in Claude Code; give ${k}`;
     }
     if (others.length) return `${others.length} conversations of other agents have the session id ${g}: ${others.join(', ')}; give the key of the one meant`;
-    return `no Claude Code conversation has the session id ${g}, and no other agent's conversation listed here has it either; give a Claude Code `
+    return `neither a Claude Code conversation nor another agent's conversation listed here has the session id ${g}; give a Claude Code `
       + `conversation's session id as it is, and another agent's conversation as <source id>:<session id>, such as codex:${g}`;
   };
   /* For a request other than a list change: the refusal when `id`, read as a Claude Code conversation, is another

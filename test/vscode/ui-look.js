@@ -587,8 +587,8 @@ function transcriptFile(d, id) {
   }
   return '';
 }
-/* A conversation of its own whose last turn a prompt set with CronCreate started when it fired: the prompt is recorded as
-   Claude Code 2.1.337 records it, with the fields that make its panel draw the prompt as fired in the new look. */
+/* A conversation of its own whose last turn began when a prompt set with CronCreate fired. The prompt is recorded as
+   Claude Code 2.1.337 records it, with the fields that make the new look draw it as a fired prompt. */
 const WAKE_THREAD = { id: LOOK_ID(16), title: 'Watch the nightly build',
   turns: [['Wake me up in two minutes to check the nightly build.', 'I will look at the nightly build in two minutes.']] };
 function writeWakeConvo(d) {
@@ -617,7 +617,8 @@ function writeWakeConvo(d) {
   fs.writeFileSync(file, records.map((r) => JSON.stringify(r)).join('\n') + '\n');
   return file;
 }
-/* Closes that conversation and removes it, once no Claude Code process has it open, which would write it again. */
+/* Closes that conversation and, once no Claude Code process has it open, removes its transcript; a process that still
+   had it open would write it again. */
 async function dropWakeConvo(d) {
   await closeTab(d, WAKE_THREAD);
   await d.until(() => !liveOf(d, WAKE_THREAD.id).length, 15000, 500);
@@ -1340,7 +1341,7 @@ const STEPS = [
     },
     undo: async (d) => { const frame = await thread(d, d.threads[2]); await focusIn(d, frame, false); await closeTab(d, d.threads[2]); },
   },
-  /* A prompt that fired, in a conversation of its own (WAKE_THREAD), first in the dark theme and then in the light one. */
+  /* WAKE_THREAD, first in the dark theme and then in the light one. */
   {
     name: 'wake-badge', features: ['wake-badge'],
     expect: NEW_LOOK
@@ -1350,10 +1351,10 @@ const STEPS = [
         + 'wake-up", not bold and without an icon. Below it is Claude Code\'s own line: a clock icon, the time and "Scheduled task '
         + 'started"; then the prompt "Wake-up check: see whether the nightly build has finished." The reply "The nightly build finished '
         + 'with no failures." follows. The pill does not cover the clock line or the prompt, and nothing in the box is cut off.'
-      : 'The conversation "Watch the nightly build" in a tab: your message "Wake me up in two minutes to check the nightly build." and '
-        + 'its reply, then the reply "The nightly build finished with no failures." The old look draws no box for the prompt that a '
-        + 'timer fired between them, so there is no box with "Wake-up check: see whether the nightly build has finished." and no '
-        + 'grey "Scheduled wake-up" pill anywhere.',
+      : 'The conversation "Watch the nightly build" in a tab: you see your message "Wake me up in two minutes to check the nightly '
+        + 'build." and the reply to it. The next reply answers the timer prompt: "The nightly build finished with no failures." In '
+        + 'Claude Code\'s old look, neither a prompt box nor the text "Wake-up check: see whether the nightly build has finished." '
+        + 'appears between the replies. No grey "Scheduled wake-up" pill appears anywhere.',
     unchanged: null,
     act: async (d) => {
       writeWakeConvo(d);
