@@ -82,6 +82,7 @@ const duplicates = require('./src/duplicates');
 const deleteSession = require('./src/deletesession');
 const ADAPTERS = require('./src/adapters');
 const removal = require('./src/removal');
+const updateNotice = require('./src/update-notice');
 const buildDigest = require('./src/build-digest');
 const carryover = require('./src/carryover');
 const unsupported = require('./src/unsupported');
@@ -676,6 +677,13 @@ function start(context, log, renamed, handing = false) {
     // A Claude Code update arrives as a new folder, so patch it as soon as that folder appears.
     vscode.extensions.onDidChange(() => sync()),
   );
+  /* A later version of this extension installed while this window runs this one: the editor says nothing, and the
+     window goes on running this build until it is reloaded (src/update-notice.js). */
+  context.subscriptions.push(updateNotice.create({
+    file: updateNotice.listFile(context.extensionPath, context.globalStorageUri.fsPath), id: ID, running: PACKAGE.version,
+    offer: (version) => offerReload(`Claude Code Plus ${version} is installed. Reload the window once to start it; until then this window runs ${PACKAGE.version}.`),
+    log: (m) => log.appendLine(m),
+  }));
 
   const REFRESH_MS = 30000;
 

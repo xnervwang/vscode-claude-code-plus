@@ -132,6 +132,7 @@ The window checks these steps in order:
 - The session list has New in tab and New in sidebar, a pin and dates on each row, Resume in tab, Resume in sidebar and Text color in the right-click menu, and hover text for a row.
 - A conversation resumed in a tab has times on every message and reply, a bar on your own messages, the rail and its list, footer buttons and their hover text, and the information box. At the top of the session list, OPEN SESSIONS lists the conversation while its tab is open, and RECENTLY CLOSED lists it once the tab is closed. The times disappear and return when this extension is turned off and on.
 - The tab's logo has a green dot while a turn runs; when the reply lands with the tab in the background, the dot disappears, the tab title ends in an envelope, and its row in Open sessions shows the envelope and no dot. The dot is red while Claude Code waits for permission to run a command, and an idle conversation's tab has no dot and no envelope.
+- A later version of Claude Code Plus, installed from the window and then from the command line while the window runs the earlier one, brings a notice naming it with a Reload Window button; installing the earlier version back says nothing, and the button reloads the window.
 - Delete session… asks for confirmation on an archived conversation. The window also checks Show Status, Settings, and the confirmation for Stop Loading the Work Plan Plugin.
 - Not covered by the window stage: the footer's filter for the main thread or one sub-agent, which only appears in a conversation that ran sub-agents; the sound of the chimes.
 
@@ -202,7 +203,7 @@ NODE_PATH=<folder>/node_modules xvfb-run -a -s '-screen 0 3200x2000x24' node tes
 NODE_PATH=<folder>/node_modules xvfb-run -a -s '-screen 0 3200x2000x24' node test/vscode/ui-look.js --pack <demo pack> --vsix <the .vsix> --out <dir> [<step> ...]
 ```
 
-A full run takes the window through 195 steps on Linux, at least one for each feature in `test/vscode/ui-look-features.json` that can be shown in a window. The file lists 89 features and gives the reason for each of the nine that cannot be shown. To list the steps for each feature without opening a window, run `node test/vscode/ui-look.js --features`. It takes about 40 minutes once VS Code and Claude Code are in the cache.
+A full run takes the window through 195 steps on Linux, at least one for each feature in `test/vscode/ui-look-features.json` that can be shown in a window. The file lists 90 features and gives the reason for each of the ten that cannot be shown. To list the steps for each feature without opening a window, run `node test/vscode/ui-look.js --features`. It takes about 40 minutes once VS Code and Claude Code are in the cache.
 
 To run it at the same time as `readme-shots.js`, give each script its own `--cache` folder.
 
