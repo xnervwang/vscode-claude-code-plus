@@ -236,11 +236,11 @@ const path = require('path');
       watch.save(d, 'Codex:bad', state);
       const names = fs.readdirSync(path.join(d, watch.NOTICES_DIR)).sort();
       const loaded = [CX(1), OC(1), S(1), 'Codex:bad', 'opencode-plus:ses_abc1xyz'].map((k) => watch.load(d, k).stoppedAt);
-      // macOS and Windows open a file by a name in other letter case.
+      // macOS and Windows ignore letter case in file names by default.
       const caseless = fs.existsSync(path.join(d, watch.NOTICES_DIR, 'OPENCODE-PLUS__SES_ABC1XYZ.json'));
       expect('what a supervisor has been told is kept in a file named after its key, with two underscores in place of '
-        + 'the colon, and read back under the same key; a malformed key keeps none, and an OpenCode id in other letter case '
-        + 'is another conversation where the file system tells case apart',
+        + 'the colon, and read back under the same key; a malformed key keeps none; an OpenCode id that differs only '
+        + 'in letter case is another conversation on a case-sensitive file system',
         same(names, [`${S(1)}.json`, `codex__${U(1)}.json`, 'opencode-plus__ses_AbC1xYz.json'].sort()) && same(loaded, [7, 8, 9, 0, caseless ? 8 : 0]),
         [names, loaded, caseless]);
       fs.writeFileSync(path.join(d, watch.GIVEN_FILE), JSON.stringify({ [S(2)]: { '1\nWhich one?': { steward: OC(1), at: 5 }, 'wait\nx': { steward: 'Codex:bad', at: 5 },

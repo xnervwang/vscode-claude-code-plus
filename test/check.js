@@ -748,9 +748,8 @@ const { pristine, extensionsDirs } = supported;
 const shapeUse = new Map();
 const shapeKey = (adapter, edit, i) => [adapter.name, edit.name, i].join('\u0000');
 
-/* An edit may keep a shape that leaves its match as it is, for builds without the code it changes. In the newest build
-   every edit changes something, so an edit that fits only such a shape there has stopped working, and the check of
-   each edit's shapes alone passes. */
+/* An edit may keep a shape that changes nothing, for builds that lack the code it edits. The newest build has that code
+   for every edit, so an edit that changes nothing there misses it. */
 function changesNothing(src, picked) {
   const here = new RegExp(picked.shape.re.source, picked.shape.re.flags.replace(/[gy]/g, '') + 'y');
   here.lastIndex = picked.at;
@@ -769,7 +768,7 @@ function checkEdits(adapter, src, label, newest = false) {
     const which = picked.total > 1
       ? ` (shape ${picked.index + 1} of ${picked.total}${picked.note ? ': ' + picked.note : ''})`
       : '';
-    if (newest && changesNothing(src, picked)) bad(`${label}: "${e.name}" fits only a shape that changes nothing${which}, in the newest build`);
+    if (newest && changesNothing(src, picked)) bad(`${label}: "${e.name}" changes nothing in the newest build${which}`);
     else ok(`${label}: "${e.name}" matches once${which}`);
   }
   const r = adapter.patchSource(src);
@@ -944,7 +943,7 @@ if (explicit.length) {
     if (!fs.existsSync(arg)) { bad(`${arg}: not found`); continue; }
     const src = fs.readFileSync(arg, 'utf8');
     if (src.includes(adapter.ANY_MARK)) { bad(`${arg}: already carries our marker, so it is not pristine`); continue; }
-    // The upstream check names the build the marketplace ships now.
+    // A bundle named here counts as the newest build: test/against-latest.js passes the one the marketplace ships now.
     checkEdits(adapter, src, `${adapter.name} <- ${arg}`, true);
   }
 } else {
@@ -20244,7 +20243,7 @@ if (section('a message from another conversation drawn as a message of its own')
     const fold = webview.EDITS.find((e) => e.name === 'Focus view leaves a message from another conversation unfolded');
     const drawn = webview.EDITS.find((e) => e.name === 'a message from another conversation drawn with its sender');
     const group = 'function G(t,n,o){let S=[],y=[];for(let A=n;A<o;A++){let D=t[A],P=D.type==="user"?yu(D)||lh(D):qft(D)||D.type==="assistant"&&aw(D);if(S.push(P),!P)y.push({idx:A,msg:D})}return S}';
-    // From 2.1.337 the loop reads each message through a function.
+    // The loop as 2.1.337 writes it.
     const groupRead = group.replace('let D=t[A]', 'let D=ae(t,A)');
     const runGroup = (src, win) => new Function('window', 'yu', 'lh', 'qft', 'aw', 'ae', `${src};return G([{type:"user",origin:${JSON.stringify(origins.other)}},{type:"assistant"},{type:"user",origin:{kind:"human"}}],0,3);`)(
       win, (m) => !!(m.origin && m.origin.kind === 'human'), () => false, () => false, () => false, (t, i) => t[i]);
@@ -20270,7 +20269,7 @@ if (section('a message from another conversation drawn as a message of its own')
     [[[0, [true, false, true], [false, false, true]], [0, [true, false, true], [false, false, true]]],
       [[0, 'div', 'Release notes', 'it', true, 'it'], [0, 'div', 'Release notes', 'O', true, 'O']], [1, true], [1, true]],
     'patched, Focus view gives a message from another conversation a row of its own when the page says so and folds it as before without the page, '
-      + 'whether the loop reads each message by its index or, as from 2.1.337, through a function; its row '
+      + 'whether the loop reads each message by its index or through a function; its row '
       + 'goes through the page in builds with and without braces around the case, and is drawn as it was without the page; a build whose grouping or row has '
       + 'another shape is patched with nothing changed there');
     /* What src/conversation-links.js adds to each Claude Code conversation's entry, and when it sends the list again. */

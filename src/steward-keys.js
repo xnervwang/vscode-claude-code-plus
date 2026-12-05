@@ -12,8 +12,8 @@
  * A Windows file name cannot contain a colon. The plan of another agent's conversation is the path its source gives
  * (planPathOf in src/steward-core.js), and the table keeps that path. A file named after a supervisor, such as what it
  * has been told (src/steward-watch.js), takes fileNameOf(key): the colon becomes two underscores. A source id has no
- * underscore, so the name cannot stand for two keys, except that on a file system that ignores letter case, as macOS
- * and Windows do by default, two OpenCode ids that differ only in case share one file. Nothing reads a key back from it.
+ * underscore, so the name cannot stand for two keys; nothing reads a key back from it. On macOS and Windows, whose file
+ * systems ignore letter case by default, two OpenCode ids that differ only in case still share one file.
  *
  * The table keeps every well-formed key, including keys of sources this build does not know, so that a later build's
  * ticks survive this one rewriting the table; OTHER_SOURCES says which sources the panel lists and the relay passes

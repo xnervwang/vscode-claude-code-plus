@@ -893,7 +893,7 @@ const EDITS = [
     name: 'Focus view leaves a message from another conversation unfolded',
     shapes: [
       {
-        note: '2.1.328 and later: each message of a turn is either its own row or folded; from 2.1.337 a function reads the message',
+        note: '2.1.328 and later: each message of a turn is either its own row or folded; from 2.1.337 it is read through a function, not by index',
         re: /(for\(let ([\w$]+)=[\w$]+;\2<[\w$]+;\2\+\+\)\{let ([\w$]+)=(?:[\w$]+\[\2\]|[\w$]+\([\w$]+,\2\)),([\w$]+)=\3\.type==="user"\?)([\w$]+\(\3\)(?:\|\|[\w$]+\(\3\))*)(:[^;]*;if\([\w$]+\.push\(\4\),!\4\)[\w$]+\.push\(\{idx:\2,msg:\3\}\)\})/g,
         to: (m, head, i, msg, own, user, tail) => `${head}${user}||${PEER_OWN_ROW(msg)}${tail}`,
       },
