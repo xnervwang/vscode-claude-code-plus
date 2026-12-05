@@ -18752,8 +18752,8 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
         out.cwd = (await c.source.listConversations()).find((x) => x.sessionId === NEW).cwd;
         const before = reads;
         records = records.concat([{ sessionId: NEW, cwd: '/w', status: 'idle' }]);
-        c.distrust();
         const at = Date.now();
+        c.distrust();
         readAt = at - 1000;
         out.listedOnce = (await running()).filter((id) => id === NEW).length;
         await c.source.listConversations();
