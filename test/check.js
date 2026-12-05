@@ -1289,9 +1289,10 @@ if (section('a reopened conversation')) {
   /* Nothing kept on disk here (77-kept-figures.js has its own section): the newest reply shows what was worked out, an
      older one what it had. */
   const box = { out: {}, window: {}, sessionRef: null, isOn: () => true, isOff: () => false,
-    keptLive: (m, fig) => fig, keptOf: () => null };
+    keptLive: (m, fig) => fig, keptOf: () => null, host: null };
+  box.usageHere = () => box.host;
   new vm.Script(`(function(){${read('70-meter.js')}\n${read('75-turn-stats.js')}\n;` +
-    'out.fillWindow = fillWindow; out.statAt = statAt;})()', { filename: 'reopened' }).runInNewContext(box);
+    'out.fillWindow = fillWindow; out.statAt = statAt; out.guessed = windowGuessed;})()', { filename: 'reopened' }).runInNewContext(box);
   const session = (usage, pick) => ({
     usageData: { value: Object.assign({ totalTokens: 0, totalCost: 0, contextWindow: 0, maxOutputTokens: 0 }, usage) },
     currentModelInfo: { value: pick === undefined ? undefined : { resolvedModel: pick } },
@@ -1378,6 +1379,76 @@ if (section('a reopened conversation')) {
       + 'shows the standard window again; once a turn closes under the [1m] pick, the panel keeps its own large window after a standard pick';
     if (got === JSON.stringify([[[200000, 32000], [1000000, 32000], [200000, 32000], [1000000, 32000]], [[1000000, 32000], [1000000, 32000]], [200000, 1000000, 200000]])) ok(what);
     else bad(`${what}: got ${got}`);
+  }
+
+  /* A conversation that ran in this window has a report from its CLI (src/session-totals.js, 77-kept-figures.js). The
+     window it gives for the model the panel looks up comes before the guess, with its reserve; a window the page
+     guessed is marked, so that a share worked out against it is not kept. */
+  {
+    const S = 'claude-sonnet-5-5', MAX = Number.MAX_SAFE_INTEGER;
+    const at = (usage, pick, main) => {
+      const s = session(usage, pick);
+      if (main) s.currentMainLoopModel = { value: main };
+      box.sessionRef = s;
+      box.out.fillWindow();
+      return [s.usageData.value.contextWindow, s.usageData.value.maxOutputTokens, box.out.guessed()];
+    };
+    const got = {}, want = {
+      pick: [1000000, 128000, false], main: [1000000, 128000, false], prefixed: [1000000, 128000, false], other: [200000, MAX, true],
+      twoMatch: [200000, MAX, true], beforeOneMillion: [1000000, MAX, true], tooSmall: [1000000, MAX, true], none: [200000, MAX, true],
+    };
+    box.host = { usd: null, windows: { [S]: { win: 1000000, out: 128000 }, 'claude-haiku-5-5': { win: 200000, out: 64000 } } };
+    got.pick = at({ totalTokens: 41200 }, S);
+    got.main = at({ totalTokens: 41200 }, undefined, S);
+    got.prefixed = at({ totalTokens: 41200 }, 'global.anthropic.' + S);
+    got.other = at({ totalTokens: 41200 }, 'claude-opus-5-5');
+    box.host = { usd: null, windows: { 'claude-opus-5-5': { win: 200000, out: 32000 }, 'us.anthropic.claude-opus-5-5': { win: 1000000, out: 32000 } } };
+    got.twoMatch = at({ totalTokens: 41200 }, 'global.anthropic.claude-opus-5-5');
+    box.host = { usd: null, windows: { 'claude-opus-5-5': { win: 200000, out: 32000 } } };
+    got.beforeOneMillion = at({ totalTokens: 41200 }, 'claude-opus-5-5[1m]');
+    got.tooSmall = at({ totalTokens: 300000 }, 'claude-opus-5-5');
+    box.host = null;
+    got.none = at({ totalTokens: 41200 }, S);
+    const what = 'the reported window for the model the panel looks up - by its own key, by the pick, or by the pick without a provider prefix - '
+      + 'is used with its reserve; with none that fits (another model, two that match, a standard one under a [1m] pick, one smaller than the '
+      + 'tokens held, or no report) the window is guessed and marked as guessed';
+    if (JSON.stringify(got) === JSON.stringify(want)) ok(what);
+    else bad(`${what}: got ${JSON.stringify(got)}`);
+
+    const s = session({ totalTokens: 41200 }, 'claude-haiku-5-5');
+    box.sessionRef = s;
+    box.out.fillWindow();
+    const first = [s.usageData.value.contextWindow, s.usageData.value.maxOutputTokens, box.out.guessed()];
+    box.host = { usd: null, windows: { 'claude-haiku-5-5': { win: 200000, out: 64000 } } };
+    box.out.fillWindow();
+    const reported = [s.usageData.value.contextWindow, s.usageData.value.maxOutputTokens, box.out.guessed()];
+    box.host = null;
+    box.out.fillWindow();
+    s.usageData.value = Object.assign({}, s.usageData.value, { totalCost: 0.4, contextWindow: 200000 });
+    const closed = box.out.guessed();
+    const what2 = 'a report that arrives after the guess replaces it, the same size included, and is no longer a guess; once the panel closes a turn its window is its own';
+    if (JSON.stringify([first, reported, closed]) === JSON.stringify([[200000, MAX, true], [200000, 64000, false], false])) ok(what2);
+    else bad(`${what2}: got ${JSON.stringify([first, reported, closed])}`);
+
+    /* The cost: the report's until the panel has its own. */
+    box.host = { usd: 0.0612, windows: { [S]: { win: 1000000, out: 128000 } } };
+    const r = session({ totalTokens: 41200 }, S);
+    delete r.usageData.value.totalCost;
+    box.sessionRef = r;
+    box.out.fillWindow();
+    const before = box.out.statAt({ id: 'a', model: S }, true, '');
+    r.usageData.value = Object.assign({}, r.usageData.value, { totalCost: 0.068 });
+    const own = box.out.statAt({ id: 'b', model: S }, true, '');
+    box.host = { usd: null, windows: {} };
+    const n = session({ totalTokens: 41200 }, S);
+    delete n.usageData.value.totalCost;
+    box.sessionRef = n;
+    box.out.fillWindow();
+    const nothing = box.out.statAt({ id: 'c', model: S }, true, '');
+    box.host = null;
+    const what3 = 'before the panel has a cost of its own the newest reply shows the report\'s cost, and the panel\'s own once it has one; a report without a cost shows none';
+    if (JSON.stringify([before, own, nothing]) === JSON.stringify(['ctx 4% · cost $0.061 · sonnet-5-5', 'ctx 4% · cost $0.068 · sonnet-5-5', 'ctx 21% · sonnet-5-5'])) ok(what3);
+    else bad(`${what3}: got ${JSON.stringify([before, own, nothing])}`);
   }
 
   box.sessionRef = session({ totalTokens: 500000 }, 'x[1m]');
@@ -2131,6 +2202,18 @@ if (process.argv.includes('--without-version-record')) {
       bad(`the manifest has ${want[0]} settings and ${want[1]} commands; docs/settings.md says ${settings[1]}`
         + (commands ? ` and ${commands[1]}` : ''));
     } else ok(`docs/settings.md counts the settings the manifest has (${want[0]})` + (commands ? ` and its ${want[1]} commands` : ''));
+    /* The page lists, by name, the settings that claudeCodePlus.enabled overrides; a renamed one would leave the list
+       naming a setting nobody can find. `claudeCodePlus.show.*` stands for a family. */
+    const known = new Set(Object.keys(c.configuration.properties).concat(c.commands.map((x) => x.command)));
+    const unknown = [...new Set(text.match(/claudeCodePlus\.[A-Za-z][A-Za-z0-9.]*/g) || [])]
+      .map((s) => s.replace(/\.$/, '')).filter((s) => s !== 'claudeCodePlus.show' && !known.has(s));
+    const slug = (h) => h.toLowerCase().replace(/[^a-z0-9 -]/g, '').replace(/ /g, '-');
+    const heads = new Set((text.match(/^#+ .*$/gm) || []).map((h) => slug(h.replace(/^#+ /, ''))));
+    const dangling = [...text.matchAll(/\]\(#([^)]+)\)/g)].map((m) => m[1]).filter((a) => !heads.has(a));
+    if (unknown.length || dangling.length) {
+      bad(`docs/settings.md names ${unknown.length ? 'settings or commands the manifest lacks: ' + unknown.join(', ') : 'no unknown setting'}`
+        + (dangling.length ? `; its links to #${dangling.join(', #')} match no heading` : ''));
+    } else ok('docs/settings.md names only settings and commands the manifest has, and each link within the page finds its heading');
   }
 
   const sentence = supported.readmeClaims();
@@ -8164,6 +8247,54 @@ if (section('the figures of a conversation running here, for the Account & usage
   if (kept.of('s0') === null && kept.of('s2') === null && kept.of('s1') && kept.of('s1').costUsd === 3 && kept.of('s201') && kept.rows('s3').length === 4) {
     ok('at most 200 conversations\' figures are kept; past that, the one reported longest ago is dropped first');
   } else bad('the figures kept past 200 conversations');
+
+  /* The same report carries what a panel takes from the message closing a turn: the cost so far and each model's window.
+     A panel that missed that message is sent these (src/page/77-kept-figures.js). */
+  const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
+  const report = (usd, mu) => Object.assign({}, four, { total_cost_usd: usd, model_usage: mu });
+  const mu = { 'claude-sonnet-5-5': { inputTokens: 1, contextWindow: 1000000, maxOutputTokens: 128000 }, 'claude-haiku-5-5': { contextWindow: 200000 },
+    odd: { contextWindow: -1 }, half: { contextWindow: 1.5 }, none: null };
+  const mw = { 'claude-sonnet-5-5': { win: 1000000, out: 128000 }, 'claude-haiku-5-5': { win: 200000, out: 0 } };
+  same(st.windows(report(0.1, mu)), mw, 'each model\'s window and reserve are read from a report, and an entry without a whole positive window is left out');
+  same([st.windows(four), st.windows(null)], [{}, {}], 'a report without model usage gives no windows');
+  let clock = 1000;
+  const told = [];
+  const u = st.create({ usageChanged: (id) => told.push(id), now: () => clock });
+  u.note('a', report(0.1, mu));
+  u.note('a', report(0.1, mu));
+  clock = 2000;
+  u.note('a', report(0.2, mu));
+  same(told, ['a', 'a'], 'a change of cost or windows is told, and the same report again is not');
+  same(u.pushed('a'), { type: 'cce_usage', sessionId: 'a', usd: 0.2, windows: mw }, 'the message for the panel carries the latest cost and windows');
+  same(u.asked('a', () => ({ at: 1500, usd: 0.15 })), { type: 'cce_usage', sessionId: 'a', usd: 0.2, windows: mw },
+    'asked, a report noted after the transcript\'s newest reply answers');
+  same(u.asked('a', () => ({ at: 2500, usd: 0.25 })), { type: 'cce_usage', sessionId: 'a', usd: 0.25, windows: {} },
+    'a report from before that reply gives way to the cost recorded after it, with no windows');
+  same([u.asked('a', () => ({ at: 2500, usd: null })), u.asked('b', () => ({ at: null, usd: null })), u.asked('b', () => { throw new Error('x'); })],
+    [null, null, null], 'with neither a report after the newest reply nor a cost after it, or a transcript that cannot be read, there is no answer');
+  same(u.asked('b', () => ({ at: null, usd: 0.3 })), null, 'a cost with no reply before it is no reply\'s cost');
+  u.note('a', null);
+  same([told.slice(-1), u.pushed('a'), u.asked('a')], [['a'], { type: 'cce_usage', sessionId: 'a', usd: null, windows: {} }, null],
+    'a report of nothing drops them, and the panel is told so');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-usage-'));
+  try {
+    const f = path.join(dir, 't.jsonl'), L = (o) => JSON.stringify(o), t0 = '2026-12-05T12:00:00.000Z', t1 = '2026-12-05T12:10:00.000Z';
+    fs.writeFileSync(f, [L({ type: 'cost-state', totalCostUSD: 0.01 }), L({ type: 'assistant', timestamp: t0, message: { role: 'assistant' } }),
+      L({ type: 'assistant', isSidechain: true, timestamp: t1 }), L({ type: 'system' }), L({ type: 'cost-state', totalCostUSD: 0.0408 }),
+      L({ type: 'last-prompt' })].join('\n') + '\n');
+    same(st.afterLastReply(f), { at: Date.parse(t0), usd: 0.0408 },
+      'the newest reply\'s time is read from the transcript\'s end with the cost on the cost-state row after it, and a side chain\'s reply is passed over');
+    fs.appendFileSync(f, L({ type: 'assistant', timestamp: t1 }) + '\n');
+    same(st.afterLastReply(f), { at: Date.parse(t1), usd: null }, 'a cost-state row from before the newest reply is not its cost');
+    fs.writeFileSync(f, L({ type: 'cost-state', totalCostUSD: 0.5 }) + '\n');
+    same([st.afterLastReply(f), st.afterLastReply(path.join(dir, 'missing.jsonl')), st.afterLastReply('')],
+      [{ at: null, usd: null }, { at: null, usd: null }, { at: null, usd: null }], 'with no reply in it, or no transcript, there is nothing');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
+  same([/usageChanged: \(id\) => \{ if \(pushUsage\) pushUsage\(id\); \}/.test(ext), /pushUsage = \(id\) => \{[^]*?toPanel\(id, sessionTotals\.pushed\(id\)\)/.test(ext),
+    /__cceFiguresAskHook = \(id\) => \{ keptFigures\.ask\(id\); askUsage\(id\); \}/.test(ext),
+    /sessionTotals\.asked\(id, \(\) => sessionTotalsOf\.afterLastReply\(transcriptOf\(id\)\)\)/.test(ext)], [true, true, true, true],
+    'a new report goes to the panel showing the conversation, and a panel asking for its kept figures is answered with the report or the transcript\'s cost');
 }
 
 /* The editor gives each extension id its own global storage folder, so the pins and colors chosen under the old id are in
@@ -19067,8 +19198,8 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
         out.cwd = (await c.source.listConversations()).find((x) => x.sessionId === NEW).cwd;
         const before = reads;
         records = records.concat([{ sessionId: NEW, cwd: '/w', status: 'idle' }]);
-        c.distrust();
         const at = Date.now();
+        c.distrust();
         readAt = at - 1000;
         out.listedOnce = (await running()).filter((id) => id === NEW).length;
         await c.source.listConversations();
@@ -20350,6 +20481,21 @@ if (section('the token mode')) {
   const unnamed = [/work plan/, /time-zone note/, /conversation brief/, /detached-command notices/].filter((re) => !re.test(row));
   if (row && !unnamed.length) ok('the feature table in docs/features.md says the token mode decides all four: work plan, time-zone note, brief and detached-command notices');
   else bad(`the Token mode row in docs/features.md does not name ${unnamed.map(String).join(', ')}: ${row.slice(0, 300)}`);
+  /* The plugin's skill descriptions that every call carries, against its SKILL.md files: a sync from Agent Plus can
+     change their number or length. Tokens are estimated at 5.2 characters each, rounded to 10. */
+  const skillDir = path.join(__dirname, '..', 'claude-plugin', 'agent-work-plan', 'skills');
+  const skills = fs.readdirSync(skillDir).filter((n) => fs.existsSync(path.join(skillDir, n, 'SKILL.md'))).map((n) => {
+    const m = /^description: (.*)$/m.exec(fs.readFileSync(path.join(skillDir, n, 'SKILL.md'), 'utf8'));
+    return { name: n, chars: m ? m[1].length : 0 };
+  });
+  const about = (chars) => Math.round(chars / 5.2 / 10) * 10;
+  const total = about(skills.reduce((s, k) => s + k.chars, 0));
+  const skillRow = lines.find((l) => l.startsWith('| The work plan plugin\'s ')) || '';
+  const plan = fs.readFileSync(path.join(__dirname, '..', 'docs', 'work-plan.md'), 'utf8');
+  const wrong = skills.filter((k) => !new RegExp(`\\b${k.name} ${k.chars}\\b[^,]*\\((?:about )?${about(k.chars)}\\b`).test(skillRow));
+  if (skills.length === 4 && !wrong.length && skillRow.includes(`about ${total} tokens together`) && plan.includes(`about ${total} tokens together`)) {
+    ok(`docs/token-costs.md and docs/work-plan.md give the four skill descriptions' lengths and about ${total} tokens together`);
+  } else bad(`skill descriptions ${JSON.stringify(skills)} (about ${total} tokens) disagree with docs: ${wrong.map((k) => k.name).join(', ')} | ${skillRow.slice(0, 300)}`);
 }
 
 /* Every mode in turn, All, Essential, Interface, Custom with two features off, and All again, as one window sees them:
@@ -20789,9 +20935,10 @@ if (section('each reply\'s figures, kept for when its conversation is opened aga
       sigValue: (name) => (name === 'sessionId' ? state.sid : undefined), sigOn: (name) => (name === 'busy' ? state.busy : false),
       ASSIST: 'assist', UUIDS_OF: new WeakMap(), unsettle: (el) => state.unsettled.push(el), schedule: () => { state.scheduled++; },
       isOn: () => true, isOff: () => false, sessionRef: null, Date, Map, Set, WeakMap, JSON, Array, String, Math,
+      windowGuessed: () => state.guessed === true,
     };
     new vm.Script(`(function(){${read('75-turn-stats.js')}\n${read('77-kept-figures.js')}\n;`
-      + 'out.statAt = statAt; out.follow = keptFollow;})()', { filename: 'kept figures' }).runInNewContext(box);
+      + 'out.statAt = statAt; out.follow = keptFollow; out.usageHere = usageHere;})()', { filename: 'kept figures' }).runInNewContext(box);
     const usage = (tokens, cost) => { box.sessionRef = { usageData: { value: { totalTokens: tokens, totalCost: cost, contextWindow: 200000, maxOutputTokens: 0 } } }; };
     const reply = (n) => ({ uuid: U(n), model: 'claude-opus-5-5', timestamp: n });
     const answer = (sid, replies) => listeners.forEach((fn) => fn({ data: { type: 'from-extension', message: { type: 'cce_figures', sessionId: sid, replies } } }));
@@ -20890,6 +21037,42 @@ if (section('each reply\'s figures, kept for when its conversation is opened aga
     box.out.follow();
     box.isOff = () => false;
     same(posts.slice(n), [], 'with the share and the cost both switched off, no figures are kept and none are asked for');
+
+    // A share worked out against a window the page guessed (70-meter.js) is shown, but only the cost is kept.
+    state.sid = '55555555-5555-4555-8555-555555555555';
+    box.out.follow();
+    answer(state.sid, []);
+    const g = keeps().length;
+    state.guessed = true;
+    usage(41200, 0.07);
+    same(box.out.statAt(reply(30), true, '', 1), 'ctx 21% · cost $0.070 · opus-5-5', 'a share worked out against a guessed window is still shown');
+    usage(41200, 0);
+    box.out.statAt(reply(31), true, '', 1);
+    state.guessed = false;
+    box.out.statAt(reply(32), true, '', 1);
+    same(keeps().slice(g), [[state.sid, [[U(30), null, 0.07]]], [state.sid, [[U(32), 21, null]]]],
+      'only its cost goes to the file, a reply with nothing else to keep sends nothing, and a share against a window that was not guessed is kept');
+
+    // The conversation's latest report, for the conversation shown only.
+    const report = (sid, m) => listeners.forEach((fn) => fn({ data: { type: 'from-extension', message: Object.assign({ type: 'cce_usage', sessionId: sid }, m) } }));
+    const sched = state.scheduled;
+    report(S1, { usd: 9, windows: {} });
+    const other = box.out.usageHere();
+    report(state.sid, { usd: 0.0612, windows: { 'claude-sonnet-5-5': { win: 1000000, out: 128000 } } });
+    const mine = box.out.usageHere();
+    same([other, mine && mine.usd, mine && mine.windows['claude-sonnet-5-5'], state.scheduled > sched], [null, 0.0612, { win: 1000000, out: 128000 }, true],
+      'a report for another conversation is ignored, and one for the conversation shown is kept and the replies are swept again');
+    report(state.sid, { usd: 'x', windows: 5 });
+    const odd = box.out.usageHere();
+    same(odd && [odd.usd, odd.windows], [null, {}], 'a report with a cost or windows of the wrong kind carries neither');
+    report(state.sid, { usd: 0.0612, windows: {} });
+    box.sessionRef = { usageData: { value: { totalTokens: 41200, contextWindow: 1000000, maxOutputTokens: 128000 } } };
+    const k2 = keeps().length;
+    same(box.out.statAt(reply(33), true, '', 1), 'ctx 4% · cost $0.061 · opus-5-5', 'before the panel has a cost of its own, the newest reply shows the report\'s');
+    same(keeps().slice(k2), [[state.sid, [[U(33), 4, 0.0612]]]], 'and is kept with it');
+    state.sid = '66666666-6666-4666-8666-666666666666';
+    box.out.follow();
+    same(box.out.usageHere(), null, 'a panel moving to another conversation drops the report of the one it showed');
   } catch (e) { bad(`the kept figures in a page threw: ${(e && e.stack) || e}`); }
 }
 
@@ -23964,6 +24147,22 @@ const repo = path.join(__dirname, '..');
       b.settingChanged();
       b.ask('S1');
       eq([subs, toPanel.length - n], [2, 1], 'on again it listens and answers');
+      /* The work plan stops: Agent Plus would now work out no summary for either conversation, but says nothing. */
+      const stopped = { ...summaries };
+      summaries.S1 = null;
+      const r0 = toPanel.length;
+      b.refresh();
+      eq(toPanel.slice(r0).sort((x, y) => x[0].localeCompare(y[0])), [['S1', { type: 'cce_plan_bar', sessionId: 'S1', summary: null }], ['S2', { type: 'cce_plan_bar', sessionId: 'S2', summary: null }]],
+        'when the work plan stops, every panel it follows is sent its summary again without waiting for Agent Plus to report a change, so the bar goes at once');
+      summaries.S1 = stopped.S1;
+      on = false;
+      const r1 = toPanel.length;
+      b.refresh();
+      on = true;
+      eq(toPanel.length - r1, 0, 'with claudeCodePlus.show.planBar off a refresh sends nothing');
+      const extBar = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
+      eq(/if \(modeChanged \|\| e\.affectsConfiguration\(WORK_PLAN_SETTING\)\) \{[^}]*\bplanBar\.refresh\(\);/.test(extBar), true,
+        'a change of token mode or of claudeCodePlus.workPlan sends the plan bars their summaries again');
       const oldAll = [];
       const old = bars.create({ on: () => true, sendTo: (id, m) => { toPanel.push([id, m]); return true; }, sendAll: (m) => oldAll.push(m.type), run: async (c) => ran.push([c]) });
       old.attach({ features: ['allConversations'], allConversations: () => [] });
@@ -23981,6 +24180,9 @@ const repo = path.join(__dirname, '..');
       for (let i = 0; i < bars.MAX_FOLLOWED + 5; i++) many.ask(`s-${i}`);
       eq([many.followed().length, many.followed()[0]], [bars.MAX_FOLLOWED, 's-5'], 'it follows the 200 conversations asked about most recently');
       b.dispose();
+      const r2 = toPanel.length;
+      b.refresh();
+      eq(toPanel.length - r2, 0, 'once disposed a refresh sends nothing');
     } catch (e) { bad(`the check of the plan bar's summaries threw: ${(e && e.stack) || e}`); }
   }
 

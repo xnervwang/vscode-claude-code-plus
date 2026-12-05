@@ -1461,10 +1461,20 @@ const STEPS = [
     expect: 'The mute button is back. In the reply where the chart was, there is no picture: a box shows the image\'s text and '
       + 'its file path instead (or Claude Code\'s own "[Image]" placeholder), readable and inside the column.',
     unchanged: 'The tab bar and side bar are as before, and so is the footer except for the Focus view button, now on: the test '
-      + 'turns Focus view on and scrolls to your last message to bring the reply with the chart into view.',
+      + 'turns Focus view on and scrolls the box that took the chart\'s place to the middle of the conversation.',
     area: async (d) => {
       await demoAt(d, '', { focus: true });
-      await d.conv.evaluate(() => { const m = [...document.querySelectorAll('[class*="userMessage_"]:not([data-pinned-line])')].pop(); if (m) m.scrollIntoView({ block: 'start' }); });
+      /* Scrolling to your last message is not enough: the replies after it can be tall enough to put the box under the
+         plan bar and the message box, which sit over the bottom of the conversation. */
+      const boxShown = () => d.conv.evaluate(() => {
+        const box = [...document.querySelectorAll('span[title]')].filter((e) => /\.(png|jpe?g|gif|webp|svg)$/i.test(e.title)).pop()
+          || [...document.querySelectorAll('span, div, p')].filter((e) => !e.childElementCount && e.textContent.trim() === '[Image]').pop();
+        if (box) box.scrollIntoView({ block: 'center' });
+        return !!box;
+      });
+      if (!await d.until(boxShown, 10000, 500)) {
+        await d.conv.evaluate(() => { const m = [...document.querySelectorAll('[class*="userMessage_"]:not([data-pinned-line])')].pop(); if (m) m.scrollIntoView({ block: 'start' }); });
+      }
       await d.sleep(800);
       return d.editor();
     },

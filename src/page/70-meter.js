@@ -51,9 +51,16 @@
    * A panel that starts another conversation keeps the last one's window until the new one's first turn closes. When
    * the tokens already exceed that window it cannot be this conversation's, and it is replaced the same way.
    *
-   * Two sizes, told apart by the [1m] marker on the model that was picked. A table like that goes stale without saying
-   * so; it is acceptable here only because it is shown until the first turn closes and no longer. Over 200,000 tokens
-   * already settles it whatever the model says: a standard window cannot hold that many.
+   * The window comes first from the conversation's latest report from its CLI, which the host has whenever the
+   * conversation ran in this window (src/session-totals.js, handed over by 77-kept-figures.js): the window that report
+   * gives for the model the panel would have looked up is the one the message closing the turn would have brought. A
+   * report that says less than 1M while a [1m] model is picked is from before that pick and is not used.
+   *
+   * Without such a report, two sizes, told apart by the [1m] marker on the model that was picked. A table like that goes
+   * stale without saying so, and some models have a large window without the marker; it is acceptable here only because
+   * it is shown until the first turn closes and no longer, and a share worked out against it is not kept on disk
+   * (windowGuessed). Over 200,000 tokens already settles it whatever the model says: a standard window cannot hold that
+   * many.
    *
    * After a pick of a [1m] model that follows a standard one, the panel keeps the standard window until the first turn
    * on the new model closes, so the meter and the share of the window in use shown on that turn's tool calls are
@@ -66,24 +73,48 @@
    * replaced, and a [1m] pick taken back before the turn closes gets the panel's window back.
    *
    * The reserved output is filled too. The meter divides by the window less min(reserve, cap) less a margin, so a reserve
-   * left at 0 would read low and then jump when the first reply lands. Any value at or above the cap gives the panel's
-   * own figure without this file holding a copy of the cap, and nothing else in the panel reads that field.
+   * left at 0 would read low and then jump when the first reply lands. The report's own reserve goes with its window;
+   * otherwise any value at or above the cap gives the panel's own figure without this file holding a copy of the cap,
+   * and nothing else in the panel reads that field.
    *
    * Nothing is written while the token count is 0. If the replay did not recover it, a meter reading 0% on a
    * conversation that may hold most of a million tokens says something false, which is worse than saying nothing.
    *
-   * The cost is NOT restored, on purpose. The only cost figure on disk is the transcript's cost-state row, and the panel
-   * is never sent that row - neither the panel bundle nor the host bundle mentions it. Restoring it would mean this
-   * extension's host reading the transcript and carrying the figure to the page through the shared live stylesheet,
-   * keyed by session: the channel whose races between windows once made settings flicker. That is a lot of machinery
-   * for a number that appears by itself as soon as the first reply closes its turn.
+   * The cost is not written into the panel: the panel sets it only when a turn closes, and this file tells its own
+   * window from the panel's by that. 75-turn-stats.js shows the report's cost until the panel has one.
    */
   var STANDARD_WINDOW = 200000, LARGE_WINDOW = 1000000;
   /* The panel's own window last seen here, and the model picked when the panel set it. */
   var winSeen = -1, pickAtWin = '';
   /* What this page wrote and still holds: the signal, the window it wrote, the panel's window and reserve that window
-     replaced, and the cost at the time. */
+     replaced, the cost at the time, and whether the window was guessed rather than reported. */
   var winMine = null;
+  /* The window and reserve the latest report gives for the model the panel would look up - by the panel's own key, then
+     by the pick, each as it is and then without the 1M marker or a provider prefix, where only one reported model
+     matches - or null. */
+  var reportedWindow = function(pick){
+    var use = usageHere(), w = use && use.windows;
+    if (!w || typeof w !== 'object') return null;
+    var main = sessionRef.currentMainLoopModel && sessionRef.currentMainLoopModel.value;
+    var keys = [sessionRef.turnFallbackModel, main, pick].filter(function(k){ return typeof k === 'string' && k; });
+    var fit = function(e){
+      return e && typeof e === 'object' && Number.isInteger(e.win) && e.win > 0
+        ? { win: e.win, out: Number.isInteger(e.out) && e.out > 0 ? e.out : 0 } : null;
+    };
+    var base = function(x){ return String(x).replace(/\[1m\]$/i, '').replace(/^(?:[a-z]+\.)?anthropic\./i, ''); };
+    var names = Object.keys(w), i, hit;
+    for (i = 0; i < keys.length; i++) if (Object.prototype.hasOwnProperty.call(w, keys[i]) && (hit = fit(w[keys[i]]))) return hit;
+    for (i = 0; i < keys.length; i++) {
+      var k = base(keys[i]), same = names.filter(function(n){ return base(n) === k; });
+      if (same.length === 1 && (hit = fit(w[same[0]]))) return hit;
+    }
+    return null;
+  };
+  /* Whether the panel holds a window this page guessed, so that a share worked out against it is not kept. */
+  var windowGuessed = function(){
+    var sig = sessionRef && sessionRef.usageData, u = sig && sig.value;
+    return !!(winMine && winMine.rough && u && winMine.sig === sig && u.contextWindow === winMine.win && u.totalCost === winMine.cost);
+  };
   var fillWindow = function(){
     if (!isOn() || (isOff('contextMeter') && isOff('contextShare'))) return;
     var sig = sessionRef && sessionRef.usageData, u = sig && sig.value;
@@ -96,18 +127,18 @@
     if (own !== winSeen) { winSeen = own; pickAtWin = pick; }
     var behind = large && own > 0 && own < LARGE_WINDOW && pickAtWin !== pick;
     if (!(u.totalTokens > 0)) return;
-    var win = own;
+    var known = reportedWindow(pick);
+    if (known && (known.win < u.totalTokens || (large && known.win < LARGE_WINDOW))) known = null;
+    var win = own, rough = false;
     if (!(own > 0 && u.totalTokens <= own && !behind)) {
-      var fill = u.totalTokens > STANDARD_WINDOW || large ? LARGE_WINDOW : pick ? STANDARD_WINDOW : 0;
-      if (fill && fill >= u.totalTokens) win = fill;
+      var fill = known ? known.win : u.totalTokens > STANDARD_WINDOW || large ? LARGE_WINDOW : pick ? STANDARD_WINDOW : 0;
+      if (fill && fill >= u.totalTokens) { win = fill; rough = !known; }
     }
-    if (win === u.contextWindow) return;
     var out = winMine ? winMine.out : u.maxOutputTokens;
-    sig.value = Object.assign({}, u, {
-      contextWindow: win,
-      maxOutputTokens: win === own ? out : out > 0 ? out : Number.MAX_SAFE_INTEGER,
-    });
-    winMine = win === own ? null : { sig: sig, win: win, own: own, out: out, cost: u.totalCost };
+    var reserve = win === own ? out : known && known.out > 0 ? known.out : out > 0 ? out : Number.MAX_SAFE_INTEGER;
+    if (win === u.contextWindow && reserve === u.maxOutputTokens) { if (winMine) winMine.rough = rough; return; }
+    sig.value = Object.assign({}, u, { contextWindow: win, maxOutputTokens: reserve });
+    winMine = win === own ? null : { sig: sig, win: win, own: own, out: out, cost: u.totalCost, rough: rough };
   };
   /*
    * Whether the meter is kept on screen. The two meter patches in src/webview.js (see EDITS there) call this from the

@@ -26,10 +26,22 @@
    * the next turn starts: the usage moves with the new reply's first message, and a sweep can see that a moment before
    * the new reply is drawn, while the old one is still the newest. The row count moves alone when Claude Code redraws a
    * fold.
+   *
+   * A share worked out against a window the page guessed (70-meter.js) is shown but not kept: only the cost of such a
+   * reply goes to the file.
+   *
+   * The answer to the same question also brings what the conversation's latest report from its CLI says (cce_usage,
+   * src/session-totals.js): the session's cost so far and each model's window. A panel opened after the message that
+   * closed the turn has neither until its next turn closes; 70-meter.js and 75-turn-stats.js use these until then. A
+   * new report is sent to the panel showing the conversation as it comes.
    */
   var KEPT = new Map(), FROM_DISK = new Set(), GREW = new Set(), keptSent = new Map();
   var keptFor = '', keptHas = '', keptAsks = 0, keptAskedAt = 0, keptWired = false;
   var liveUuid = '', liveLast = null, liveBase = null;
+  /* The latest report for keptFor: { sid, usd, windows }. */
+  var hostUse = null;
+  /* That report, when it is for the conversation shown. */
+  var usageHere = function(){ return hostUse && keptFor && hostUse.sid === keptFor ? hostUse : null; };
   var keptPost = function(m){ try { acquireVsCodeApi().postMessage(m); } catch (e) { /* asked or sent again later */ } };
   var keyOf = function(f){ return f ? f.pct + '|' + f.usd : ''; };
 
@@ -39,10 +51,11 @@
     return id ? (KEPT.get(id) || null) : null;
   };
   var keepOne = function(id, f){
-    if (!keptFor || !f || keptSent.get(id) === keyOf(f)) return;
-    keptSent.set(id, keyOf(f));
+    var pct = f && !f.rough ? f.pct : null, usd = f ? f.usd : null;
+    if (!keptFor || !f || (pct === null && usd === null) || keptSent.get(id) === pct + '|' + usd) return;
+    keptSent.set(id, pct + '|' + usd);
     KEPT.set(id, f);
-    keptPost({ type: 'cce_figures_keep', sessionId: keptFor, replies: [[id, f.pct, f.usd]] });
+    keptPost({ type: 'cce_figures_keep', sessionId: keptFor, replies: [[id, pct, usd]] });
   };
   /* Whether the page keeps what it shows for a reply: not before the file's figures have arrived, and not for one that
      came with them unless it has grown since. */
@@ -62,12 +75,18 @@
     if (sid !== keptFor) {
       KEPT = new Map(); FROM_DISK = new Set(); GREW = new Set(); keptSent = new Map();
       keptFor = sid; keptHas = ''; keptAsks = 0; keptAskedAt = 0;
-      liveUuid = ''; liveLast = null; liveBase = null;
+      liveUuid = ''; liveLast = null; liveBase = null; hostUse = null;
     }
     if (!keptWired) {
       keptWired = true;
       window.addEventListener('message', function(ev){
         var d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
+        if (m && m.type === 'cce_usage' && typeof m.sessionId === 'string' && m.sessionId === keptFor) {
+          hostUse = { sid: keptFor, usd: typeof m.usd === 'number' && m.usd >= 0 ? m.usd : null,
+            windows: m.windows && typeof m.windows === 'object' ? m.windows : {} };
+          schedule();
+          return;
+        }
         if (!m || m.type !== 'cce_figures' || typeof m.sessionId !== 'string' || m.sessionId !== keptFor || !Array.isArray(m.replies)) return;
         if (keptHas === keptFor) return;
         try { keptArrived(m.replies); } catch (e) { /* asked again on a later sweep */ }

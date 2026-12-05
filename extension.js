@@ -962,7 +962,10 @@ function start(context, log, renamed, handing = false) {
   let claimed = new Map();
   const places = claudeElsewhere.create({ ownPid: process.pid, claimed: (id) => claimed.has(id),
     windowless: (pid) => duplicates.hostWindowless(pid, { dir: planDir() }) });
-  const sessionTotals = sessionTotalsOf.create({ changed: () => { sessionList.accountChanged(); } });
+  /* Set once the panels can be written to, further down; a report that comes before then is sent when a panel asks. */
+  let pushUsage = null;
+  const sessionTotals = sessionTotalsOf.create({ changed: () => { sessionList.accountChanged(); },
+    usageChanged: (id) => { if (pushUsage) pushUsage(id); } });
   globalThis.__cceSessionTotalsHook = (id, totals) => { try { sessionTotals.note(id, totals); } catch (_) { /* the next report */ } };
   const effortFiles = (id) => installs(webview, true).map((d) => path.join(d, 'webview', webview.EFFORT_PREFIX + id + '.css'));
   /* Temporary conversations (src/temporary.js). Agent Plus's exports arrive once it registers this extension's source. */
@@ -1490,9 +1493,24 @@ function start(context, log, renamed, handing = false) {
     sendAll: (m) => { if (typeof globalThis.__cceToAllPanels === 'function') globalThis.__cceToAllPanels(m); },
     log: (m) => log.appendLine(m),
   });
+  /* The cost and windows of a conversation's latest report (src/session-totals.js), for a panel that missed the message
+     closing the turn: sent with its kept figures when it asks, and to the panel showing it when a new report differs. */
+  const usageHere = () => !removed() && !uninstalling();
+  const toPanel = (id, m) => typeof globalThis.__cceToPanel === 'function' && globalThis.__cceToPanel(id, m) === true;
+  pushUsage = (id) => {
+    if (!usageHere()) return;
+    try { toPanel(id, sessionTotals.pushed(id)); } catch (e) { log.appendLine('session usage: ' + ((e && e.message) || e)); }
+  };
+  const askUsage = (id) => {
+    if (!usageHere()) return;
+    try {
+      const m = sessionTotals.asked(id, () => sessionTotalsOf.afterLastReply(transcriptOf(id)));
+      if (m && !toPanel(id, m) && typeof globalThis.__cceToAllPanels === 'function') globalThis.__cceToAllPanels(m);
+    } catch (e) { log.appendLine('session usage: ' + ((e && e.message) || e)); }
+  };
   globalThis.__cceFiguresKeepHook = (id, rows) => { keptFigures.keep(id, rows); };
-  globalThis.__cceFiguresAskHook = (id) => { keptFigures.ask(id); };
-  context.subscriptions.push({ dispose: () => { delete globalThis.__cceFiguresKeepHook; delete globalThis.__cceFiguresAskHook; } });
+  globalThis.__cceFiguresAskHook = (id) => { keptFigures.ask(id); askUsage(id); };
+  context.subscriptions.push({ dispose: () => { pushUsage = null; delete globalThis.__cceFiguresKeepHook; delete globalThis.__cceFiguresAskHook; } });
   /* Each conversation's own model (src/model-memory.js, src/page/96-model-memory.js). claudeCodePlus.enabled does not
      turn it off; its own setting does. */
   const modelsHere = () => !removed() && !uninstalling() && cfg().get(MODEL_SETTING, true) === true;
@@ -2625,6 +2643,7 @@ function start(context, log, renamed, handing = false) {
     if (modeChanged) writeHookSettings();
     if (modeChanged || e.affectsConfiguration(WORK_PLAN_SETTING)) {
       listAgain();
+      planBar.refresh();
       /* A page keeps the mode and the work plan's figures it was last sent, for its information box and its context
          meter, and asks again only when one of them opens. */
       if (!removed() && enabled()) for (const id of shownList()) sendPlan(id);

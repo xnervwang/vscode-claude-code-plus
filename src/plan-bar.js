@@ -72,6 +72,14 @@ function create({ on, sendTo, sendAll, run, log = () => {} }) {
       if (usesCore()) { try { sendAll({ type: 'cce_plan_bar_ready' }); } catch (e) { log(`plan bar: ${(e && e.message) || e}`); } }
     },
     settingChanged() { follow(); },
+    /* Sends every followed conversation's summary again, for when this extension's work plan stops or starts. Agent
+       Plus works a summary out afresh, from the plan path the source gives now, whenever it is asked, but it reports a
+       change only once it reads the plans again: on a file event in the plan folder, which a folder outside the
+       workspace does not always get, or on its tick. Until then the panels would keep the bar they were last sent. */
+    refresh() {
+      if (closed || !on()) return;
+      for (const id of followed) post(id);
+    },
     ask(sessionId) {
       if (closed || !usable(sessionId) || !on()) return;
       remember(sessionId);
