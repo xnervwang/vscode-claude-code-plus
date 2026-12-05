@@ -2083,6 +2083,9 @@ console.log("\nClaude Code's directory, read the same way everywhere");
        a file in every project folder. */
     const projects = path.join(cfg, 'projects');
     const missing = 'cdcdcdcd-1111-4222-8333-444444444444';
+    /* Changed long enough ago for its listing to be kept (a change within a few seconds may share its time stamp). */
+    const settledAgo = new Date(Date.now() - 60000);
+    fs.utimesSync(projects, settledAgo, settledAgo);
     let walks = 0, searches = 0;
     const realReaddir = fs.readdirSync, realStat = fs.statSync;
     fs.readdirSync = function (p, ...rest) { if (String(p) === projects) walks++; return realReaddir.call(fs, p, ...rest); };
@@ -2096,6 +2099,56 @@ console.log("\nClaude Code's directory, read the same way everywhere");
     if (JSON.stringify(got) === JSON.stringify([1, 1, 2, 2, 3, 1])) {
       ok('a missing transcript is searched for again after 10 s, then 20 s, and so on; the project folder list is read once until it changes');
     } else bad(`looking for a missing transcript gave ${JSON.stringify(got)}`);
+
+    /* Several transcripts looked for at once: each project folder is listed once, and only a conversation found in more
+       than one folder has its copies compared, as transcriptOf() would. */
+    {
+      const match = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
+      const many = path.join(root, 'many-projects');
+      const X = (n) => `${String(n).padStart(8, '0')}-1111-4222-8333-444444444444`;
+      const dirs = Array.from({ length: 30 }, (_, i) => path.join(many, `-p${i}`));
+      for (const d of dirs) fs.mkdirSync(d, { recursive: true });
+      const put = (d, id, ms) => { const f = path.join(d, id + '.jsonl'); fs.writeFileSync(f, '{}\n'); fs.utimesSync(f, new Date(ms), new Date(ms)); return f; };
+      const t0 = Date.parse('2026-11-20T10:00:00.000Z');
+      const want = { [X(1)]: put(dirs[3], X(1), t0), [X(2)]: put(dirs[9], X(2), t0 + 5000), [X(3)]: '', [X(4)]: put(dirs[1], X(4), t0), [X(5)]: put(dirs[20], X(5), t0) };
+      put(dirs[5], X(2), t0);
+      let lists = 0, stats = 0;
+      const realReaddir2 = fs.readdirSync, realStat2 = fs.statSync;
+      fs.readdirSync = function (p, ...rest) { if (path.dirname(String(p)) === many) lists++; return realReaddir2.call(fs, p, ...rest); };
+      fs.statSync = function (p, ...rest) { if (String(p).endsWith('.jsonl')) stats++; return realStat2.call(fs, p, ...rest); };
+      let first, second, firstCost, secondLists;
+      try {
+        first = cf.transcriptsOf([X(1), X(2), X(3), X(4), X(5), 'not-an-id'], many, Date.now());
+        firstCost = [lists, stats];
+        lists = 0;
+        second = cf.transcriptsOf([X(1), X(2), X(3), X(4), X(5)], many, Date.now());
+        secondLists = lists;
+      } finally { fs.readdirSync = realReaddir2; fs.statSync = realStat2; }
+      const one = (m) => Object.fromEntries([X(1), X(2), X(3), X(4), X(5)].map((id) => [id, m.get(id)]));
+      match([one(first), first.get('not-an-id'), one(second), firstCost, secondLists, cf.transcriptOf(X(2), many)],
+        [want, '', want, [dirs.length, 2], 0, want[X(2)]],
+        'several transcripts are found by listing each project folder once, the newest copy of one in two folders is taken, '
+          + 'and what was found, or not found just now, is not searched for again');
+      /* The project folders a working directory's conversations are filed in, worked out again only once one is added. */
+      let tests = 0;
+      const test = (name) => { tests++; return name.endsWith('1'); };
+      fs.utimesSync(many, settledAgo, settledAgo);
+      const a = cf.foldersMatching(many, 'k', test), testsA = tests;
+      const b = cf.foldersMatching(many, 'k', test), testsB = tests - testsA;
+      fs.mkdirSync(path.join(many, '-p31'));
+      const c = cf.foldersMatching(many, 'k', test), testsC = tests - testsA - testsB;
+      match([a.map((d) => path.basename(d)).sort(), b === a, testsB, testsC, c.map((d) => path.basename(d)).sort()],
+        [['-p1', '-p11', '-p21'], true, 0, dirs.length + 1, ['-p1', '-p11', '-p21', '-p31']],
+        'the project folders picked for a working directory are kept until the projects folder changes, then picked again');
+      /* A folder added in the same tick of the file system's clock as a listing leaves the folder's time as it was. */
+      const tick = fs.statSync(many).mtime;
+      const d = cf.foldersMatching(many, 'k', test);
+      fs.mkdirSync(path.join(many, '-p41'));
+      fs.utimesSync(many, tick, tick);
+      const e = cf.foldersMatching(many, 'k', test);
+      match([d.length, e.map((x) => path.basename(x)).includes('-p41')], [4, true],
+        'a listing made just after the projects folder changed is not kept, so a folder added within the same tick of its clock is still found');
+    }
 
     /* One project folder that cannot be listed would make every conversation in it look gone, and their plans would be
        deleted as abandoned. */
@@ -7270,6 +7323,16 @@ if (section('where else a Claude Code conversation is open')) {
     if (JSON.stringify(after) === JSON.stringify([[1, []], [1, ['terminal']]])) {
       ok('a VS Code panel\'s process under an extension host with no window, as after a reload, is counted but not named as another VS Code window; a terminal\'s process is named whatever windowless() says of it');
     } else bad(`a panel's process under a host with no window: ${JSON.stringify(after)}`);
+    /* A conversation some window's file lists is known without walking its process's parents. */
+    {
+      const walked = [];
+      const traced = Object.assign({}, sys, { parentOf: (pid, at) => { walked.push(pid); return sys.parentOf(pid, at); } });
+      const again = el.create({ dir, sys: traced, ownPid: 4000, claimed: (id) => id === S(8), now: () => t0 }).scan();
+      const same = [S(7), S(8), S(9)].map((id) => [again.get(id).processes, again.get(id).elsewhere.length]);
+      if (JSON.stringify(same) === JSON.stringify([[1, 0], [1, 0], [1, 1]]) && !walked.includes(108) && walked.includes(107)) {
+        ok('a VS Code panel\'s conversation that a window\'s file lists is left out before its process\'s parents are read, with the same result');
+      } else bad(`a listed conversation and its parents: ${JSON.stringify([same, walked])}`);
+    }
     fs.writeFileSync(path.join(dir, '400.json'), JSON.stringify({ pid: 400, sessionId: S(40), entrypoint: 'cli', kind: 'interactive', cwd: '/' + 'x'.repeat(120), procStart: '4000' }));
     const long = el.create({ dir, sys, ownPid: 4000, now: () => t0 }).scan().get(S(40)).elsewhere[0];
     if (long.label === 'a terminal' && long.detail.every((l) => l.length <= el.MAX_DETAIL) && el.lasted(3 * 86400e3 + 4 * 3600e3) === '3d 4h' && el.lasted(40e3) === '40s') {
@@ -8027,6 +8090,24 @@ if (section('the plan directory\'s names, kept from a watch')) {
       && later === 'b.json,c.json,d.json' && unnamed === 'b.json,c.json,d.json,e.json' && after.endsWith('f.json')) {
     ok('the plan directory is listed once while watched, changes are taken by name, and it is listed again after 5 minutes, after a change without a name, or once the watch is gone');
   } else bad(`plan directory names: ${JSON.stringify({ unwatched, first, cached, told, later, unnamed, after })}`);
+  /* Whether one entry is there, from the kept names while watched and from the disk otherwise. */
+  {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-names-has-'));
+    fs.writeFileSync(path.join(d, 'a.json'), '{}');
+    const t1 = 5000000;
+    const plain = [names.has(d, 'a.json', t1), names.has(d, 'b.json', t1)];
+    names.watching(d);
+    const kept = names.has(d, 'a.json', t1);
+    fs.writeFileSync(path.join(d, 'b.json'), '{}');
+    const unseen = names.has(d, 'b.json', t1 + 1000);
+    names.changed(d, 'b.json');
+    const seen = names.has(d, 'b.json', t1 + 2000);
+    names.watching('');
+    fs.rmSync(d, { recursive: true, force: true });
+    if (JSON.stringify([plain, kept, unseen, seen, names.has(d, 'a.json')]) === JSON.stringify([[true, false], true, false, true, false])) {
+      ok('whether a plan file is there is answered from the names kept while the directory is watched, without copying them, and from the disk when it is not');
+    } else bad(`plan directory has: ${JSON.stringify([plain, kept, unseen, seen])}`);
+  }
 }
 
 if (section('a window whose install was replaced by a rebuild of the same version')) {
@@ -15396,6 +15477,13 @@ if (section('conversations')) {
     if (unchanged === 0 && reads === 1 && [...again.keys()].join() === S(21) && [...later.keys()].sort().join() === [S(21), S(24)].sort().join()) {
       ok('a rescan skips plans whose file is unchanged and reads the one that was rewritten');
     } else bad(`rescanning read ${unchanged} then ${reads} plans and listed ${[...later.keys()]}`);
+    /* The transcripts are looked for once, together, and only for the plans that still list a conversation. */
+    const asked = [];
+    const together = conv.stoppedWithOpenRows([ws], new Set([S(25)]), { dir, readPlan,
+      findAll: (ids) => { asked.push(ids.slice().sort()); return new Map(ids.map((id) => [id, transcripts[id] || ''])); } });
+    const match = (g, w, msg) => (JSON.stringify(g) === JSON.stringify(w) ? ok(msg) : bad(`${msg}: got ${JSON.stringify(g)}, want ${JSON.stringify(w)}`));
+    match([asked, [...together.keys()].sort()], [[[S(21), S(22), S(24)].sort()], [S(21), S(24)].sort()],
+      'the transcripts of the stopped conversations with open rows are looked for in one go, and none for a closed, old or running one');
     fs.rmSync(root, { recursive: true, force: true });
   }
 
@@ -17845,6 +17933,70 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
         ok('a plan\'s question answered on a question card in the same turn is not fresh any more, and one not answered still is');
       } else bad('a plan question answered on a card in the same turn, or one left unanswered, was judged wrongly');
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  }
+
+  /* The reader goes back from the end a block at a time and decodes only the lines that can be typed messages. It finds
+     what reading every line of a window doubled from the end finds, with each byte read once. */
+  {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-last-user-blocks-'));
+    try {
+      /* The earlier reader: every complete line of a window from the end, doubled until one is typed. */
+      const lineByLine = (buf) => {
+        for (let len = Math.min(buf.length, act.TAIL_BYTES); ; len = Math.min(buf.length, len * 2)) {
+          const lines = buf.subarray(buf.length - len).toString('utf8').split('\n');
+          if (len < buf.length) lines.shift();
+          const at = Math.max(0, ...lines.filter(Boolean).map((l) => act.userAt(l)));
+          if (at || len === buf.length || len >= act.MAX_BACK) return at;
+        }
+      };
+      let seed = 7;
+      const rand = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+      let clock = Date.parse('2026-11-20T10:00:00.000Z');
+      const stamp = () => new Date(clock += 1000).toISOString();
+      const pad = (n) => 'x'.repeat(n);
+      const kinds = [
+        () => ({ type: 'user', timestamp: stamp(), origin: { kind: 'human' }, message: { role: 'user', content: 'typed ' + pad(rand(400)) } }),
+        () => ({ type: 'attachment', timestamp: stamp(), attachment: { type: 'queued_command', commandMode: 'prompt', origin: { kind: 'human' }, prompt: 'queued' } }),
+        () => ({ type: 'user', timestamp: stamp(), message: { content: [{ type: 'text', text: 'an older build, typed' }] } }),
+        () => ({ type: 'user', timestamp: stamp(), message: { content: [{ type: 'tool_result', content: 'a' }] },
+          toolUseResult: { questions: [{ question: 'Which?' }], answers: { 'Which?': 'this one' } } }),
+        () => ({ type: 'user', timestamp: stamp(), message: { role: 'user', content: [{ type: 'tool_result', content: 'say "answers" and "kind":"human" ' + pad(rand(90000)) }] },
+          toolUseResult: { stdout: '"type":"user"' } }),
+        () => ({ type: 'user', timestamp: stamp(), message: { content: [{ type: 'tool_result', content: 'x' }] }, toolUseResult: 'User rejected tool use' }),
+        () => ({ type: 'assistant', timestamp: stamp(), message: { role: 'assistant', content: [{ type: 'text', text: 'the "type":"user" record ' + pad(rand(120000)) }] } }),
+        () => ({ type: 'user', timestamp: stamp(), origin: { kind: 'task-notification' }, message: { content: '<task-notification>done</task-notification>' } }),
+        () => ({ type: 'user', timestamp: stamp(), isMeta: true, message: { content: 'skill text ' + pad(rand(30000)) } }),
+        () => ({ type: 'user', timestamp: stamp(), origin: { kind: 'human' }, message: { content: 'Claude Code Plus notice, not a message from the user: news.' } }),
+      ];
+      const files = [];
+      for (let k = 0; k < 40; k++) {
+        const rows = [];
+        const n = 5 + rand(60), typedEvery = [1, 4, 30, 1000][k % 4];
+        for (let i = 0; i < n; i++) rows.push(JSON.stringify(rand(typedEvery) === 0 ? kinds[rand(4)]() : kinds[4 + rand(kinds.length - 4)]()));
+        if (k % 5 === 0) rows.push(JSON.stringify(kinds[6]()).replace('the', pad(act.TAIL_BYTES + 5000)));
+        const f = path.join(dir, `t${k}.jsonl`);
+        fs.writeFileSync(f, rows.join('\n') + (k % 3 ? '\n' : ''));
+        files.push(f);
+      }
+      const both = files.map((f) => [act.lastUserReader().at(f), lineByLine(fs.readFileSync(f))]);
+      const found = both.filter(([a]) => a > 0).length;
+      eqWait([both.every(([a, b]) => a === b), found > 10 && found < files.length],
+        [true, true], 'reading back a block at a time, decoding only the lines that can be typed, finds the same last message as reading every line of a doubling window, also across cut lines and with none typed');
+      /* Each byte read once, and no line decoded that cannot be typed. */
+      const big = path.join(dir, 'big.jsonl');
+      const filler = JSON.stringify(kinds[4]()), assistant = JSON.stringify(kinds[6]());
+      const lines = [JSON.stringify(kinds[0]())];
+      while (lines.join('\n').length < 3 * act.TAIL_BYTES) lines.push(filler, assistant);
+      fs.writeFileSync(big, lines.join('\n') + '\n');
+      let readBytes = 0, parses = 0;
+      const fsx = Object.assign({}, fs, { readSync: (...a) => { const got = fs.readSync(...a); readBytes += got; return got; } });
+      const parse = JSON.parse;
+      JSON.parse = (...a) => { parses++; return parse(...a); };
+      let got;
+      try { got = act.lastUserReader({ fsx }).at(big); } finally { JSON.parse = parse; }
+      eqWait([got === lineByLine(fs.readFileSync(big)) && got > 0, readBytes <= fs.statSync(big).size + 1, parses], [true, true, 1],
+        'a message typed three blocks back is found reading each byte once, with only its own line decoded');
+    } catch (e) { bad(`reading back in blocks threw: ${(e && e.stack) || e}`); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
 
   /* A question the plan put to the user since the user last wrote makes the dot red; an old one does not. */
@@ -21475,6 +21627,15 @@ const repo = path.join(__dirname, '..');
       /* The text of the list's create({ ... }) call in extension.js, up to the }); that closes it. */
       const listDeps = (() => { const a = extSrc.indexOf('claudeSessionList.create({'); return a < 0 ? '' : extSrc.slice(a, extSrc.indexOf('\n  });\n', a)); })();
       (/\n\s+lastUserAt: \(file\) => lastUser\.at\(file\),/.test(listDeps) ? ok : bad)('and the window gives the list that reader');
+      ((/\n\s+hasPlan: \(id\) => planNames\.has\(planDir\(\), id \+ '\.json'\),/.test(listDeps) && /\n\s+stewardIds: \(\) => /.test(listDeps)) ? ok : bad)(
+        'and it tells the list which conversations have a plan, and the supervisors once for a listing');
+      {
+        /* watchList in extension.js, up to the end of its body. */
+        const a = extSrc.indexOf('const watchList = () => {'), body = a < 0 ? '' : extSrc.slice(a, extSrc.indexOf('\n  };\n', a));
+        ((/\(type\) => \{ if \(type === 'change'\) sessionList\.appended\(\); else sessionList\.changed\(\); \}/.test(body)
+          && /\/\^\\d\+\\\.json\$\/\.test\(String\(name\)\)/.test(body) && /claudeSessionList\.projectDirs\(projectsDir\(\), folder\)/.test(body)) ? ok : bad)(
+          'the window passes an append to a transcript through the list\'s throttle and a transcript made or removed at once, and of the session registry only the processes\' records');
+      }
       const marked = csl.create(Object.assign({}, deps, { unseen: (id) => id === S(2) }));
       const seen = new Map((await marked.listSessions({ folders: [folder] })).sessions.map((x) => [x.sessionId, x]));
       eq([seen.get(S(2)).unseen, 'unseen' in seen.get(S(1)), 'unseen' in rows.get(S(2))], [true, false, false],
@@ -21487,6 +21648,66 @@ const repo = path.join(__dirname, '..');
           && /claude\.changed\(\); noteAccount\(\);/.test(extSrc)) ? ok : bad)(
           'the window tells the list the account part changed when the conversation in front, or which conversations run here, changes, not only when the figures do');
       }
+    }
+    {
+      /* Only a conversation with a plan can have a plan question, so only its row asks the tab dot's reader, and the
+         answer is kept with the transcript's summary until the transcript changes; the other rows give the summary's
+         own time. */
+      const f42 = put(name, S(42), [user(50, 'Plan this.'), agent(51, 'Planned.')]);
+      const asked = [];
+      const planned = csl.create(Object.assign({}, deps, { lastUserAt: (file) => { asked.push(path.basename(file, '.jsonl')); return 7; },
+        hasPlan: (id) => id === S(42) || id === S(2) }));
+      const rowsOf = async () => new Map((await planned.listSessions({ folders: [folder] })).sessions.map((x) => [x.sessionId, x.lastUserAt]));
+      const first = await rowsOf(), firstAsked = asked.slice().sort();
+      await rowsOf();
+      const again = asked.length - firstAsked.length;
+      fs.appendFileSync(f42, line(user(52, 'And this.')));
+      const third = await rowsOf(), thirdAsked = asked.slice(firstAsked.length + again);
+      eq([first.get(S(42)), first.get(S(2)), first.get(S(3)), first.get(S(1)), firstAsked, again, thirdAsked, third.get(S(42))],
+        [7, 7, Date.parse(T(12)), Date.parse(T(30)), [S(2), S(42)].sort(), 0, [S(42)], 7],
+        'only the rows of conversations with a plan ask the tab dot\'s reader for the user\'s last message, once per version of the transcript; the others give the summary\'s');
+      /* The pages of one listing share what its first page read once: the places conversations are open elsewhere and
+         the supervisors. */
+      let scans = 0, reads = 0;
+      const paged = csl.create(Object.assign({}, deps, { elsewhere: () => { scans++; return elsewhere; },
+        stewardIds: () => { reads++; return [S(2).toUpperCase()]; }, isSteward: () => false }));
+      const rows = [];
+      let cursor = null, pages = 0;
+      do { const page = await paged.listSessions({ folders: [folder], cursor, limit: 2 }); rows.push(...page.sessions); cursor = page.cursor; pages++; } while (cursor && pages < 20);
+      const one = [scans, reads];
+      await paged.listSessions({ folders: [folder], limit: 2 });
+      const r2 = rows.find((x) => x.sessionId === S(2)) || {};
+      eq([pages > 2, one, [scans, reads], rows.filter((x) => x.steward).map((x) => x.sessionId), new Set(rows.map((x) => x.sessionId)).size === rows.length, r2.processes],
+        [true, [1, 1], [2, 2], [S(2)], true, 2],
+        'the pages of one listing share the places found elsewhere and the supervisors read for its first page, and the next listing reads them again');
+      /* A page whose rows take long lets the extension host's other work run between them. */
+      const order = [];
+      const slow = csl.create(Object.assign({}, deps, { hasPlan: () => true,
+        lastUserAt: () => { const t = Date.now(); while (Date.now() - t < csl.SLICE_MS + 5) { /* a slow read */ } order.push('row'); return 0; } }));
+      setImmediate(() => order.push('other'));
+      await slow.listSessions({ folders: [folder] });
+      eq([order.indexOf('other') > 0, order.indexOf('other') < order.lastIndexOf('row')], [true, true],
+        'a page whose rows take long gives the extension host\'s other work a turn between them');
+      fs.rmSync(f42, { force: true });
+      /* Appends to a transcript reach the core at most once every appendMs, the first as soon as any change; a change
+         told at once still is. */
+      const told = [], appendMs = 600;
+      const quick = csl.create(Object.assign({}, deps, { appendMs }));
+      quick.onDidChangeSessions(() => told.push(Date.now()));
+      const t0 = Date.now();
+      const beat = setInterval(() => quick.appended(), 20);
+      await new Promise((resolve) => setTimeout(resolve, 1400));
+      clearInterval(beat);
+      const lastAppend = Date.now();
+      const before = told.length;
+      quick.changed(true);
+      const atOnce = told.length - before;
+      await new Promise((resolve) => setTimeout(resolve, appendMs + csl.SETTLE_MS + 300));
+      quick.dispose();
+      const gaps = told.slice(1).map((t, i) => t - told[i]).filter((_, i) => i + 1 !== before && i !== before);
+      eq([told[0] - t0 <= csl.SETTLE_MS + 350, gaps.every((g) => g >= appendMs - 150), atOnce, told.slice(before + 1).some((t) => t > lastAppend + 50)],
+        [true, true, 1, true],
+        'while a transcript is appended to, the core hears of it soon, then at most once every appendMs and once more after the last append; a change told at once is told at once');
     }
 
     const run = async (...a) => (await list.runSessionAction(...a)).results.map((x) => [x.sessionId, x.outcome, x.reason]);

@@ -47,7 +47,7 @@ const replyFigures = require('./src/reply-figures');
 const modelMemory = require('./src/model-memory');
 const efforts = require('./src/efforts');
 const { sweepOrphans, planDir, readPlan } = require('./src/workplan');
-const { transcriptOf, projectsDir, projectFolders, claudeDir, writeAtomic } = require('./src/claude-files');
+const { transcriptOf, projectsDir, claudeDir, writeAtomic } = require('./src/claude-files');
 const planInjections = require('./src/plan-injections');
 const tokenMode = require('./src/token-mode');
 const noticeTime = require('./src/notice-time');
@@ -970,11 +970,13 @@ function start(context, log, renamed, handing = false) {
     state: (id) => claude.stateOf(id),
     here: (id) => shownList().includes(id),
     lastUserAt: (file) => lastUser.at(file),
+    hasPlan: (id) => planNames.has(planDir(), id + '.json'),
     elsewhere: () => {
       try { claimed = deleteSession.shownElsewhere(planDir()); } catch (_) { claimed = new Map(); }
       return places.scan();
     },
     isSteward: (id) => enabled() && !removed() && stewardMarks.stewardIds(stewardTable()).includes(String(id).toLowerCase()),
+    stewardIds: () => (enabled() && !removed() ? stewardMarks.stewardIds(stewardTable()) : []),
     open: (id, where) => vscode.commands.executeCommand('claude-vscode.editor.open', id, undefined, undefined, undefined, AS_FULL_EDITOR,
       { programmatic: where === 'sidebar' ? 'cce-pin-to-sidebar' : 'pin-to-panel' }),
     /* A new conversation has no id until its first message is sent, so the core is answered without one. A temporary
@@ -1043,19 +1045,26 @@ function start(context, log, renamed, handing = false) {
   }).then((r) => { log.appendLine(`official session list question: ${r}`); sessionList.noticeChanged(); },
     (e) => log.appendLine('official session list question: ' + ((e && e.message) || e)))));
   /* The folders the list's rows come from, and Claude Code's session registry, watched for the list's changes. A project
-     folder that appears later, as one does with the first conversation in a folder, is picked up within a minute. */
+     folder that appears later, as one does with the first conversation in a folder, is picked up within a minute. A
+     transcript created or removed is passed on as it comes; one appended to, which Linux reports on every write, is
+     passed on at most every few seconds (appended() in src/claude-session-list.js). In the registry only the processes'
+     records count. */
   const listWatches = new Map();
   let listWatchTimer = 0;
   const watchList = () => {
     if (removed()) return;
     const folder = ((vscode.workspace.workspaceFolders || [])[0] || { uri: { fsPath: '' } }).uri.fsPath;
-    const want = new Set([path.join(claudeDir(), 'sessions')]);
-    if (folder) for (const dir of projectFolders(projectsDir()) || []) if (claudeSessionList.projectOf(path.basename(dir), folder)) want.add(dir);
+    const registry = path.join(claudeDir(), 'sessions');
+    const want = new Set([registry]);
+    if (folder) for (const dir of claudeSessionList.projectDirs(projectsDir(), folder) || []) want.add(dir);
     for (const [dir, w] of listWatches) if (!want.has(dir)) { try { w.close(); } catch (_) { /* closed */ } listWatches.delete(dir); }
     for (const dir of want) {
       if (listWatches.has(dir)) continue;
+      const seen = dir === registry
+        ? (type, name) => { if (!name || /^\d+\.json$/.test(String(name))) sessionList.changed(); }
+        : (type) => { if (type === 'change') sessionList.appended(); else sessionList.changed(); };
       try {
-        const w = fs.watch(dir, { persistent: false }, () => { sessionList.changed(); });
+        const w = fs.watch(dir, { persistent: false }, seen);
         w.on('error', () => { try { w.close(); } catch (_) { /* closed */ } listWatches.delete(dir); });
         listWatches.set(dir, w);
       } catch (_) { /* not there yet */ }
