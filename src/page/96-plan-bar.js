@@ -17,6 +17,14 @@
    */
   var PLANBAR = null, planBarSession = '', planBarSummary = null, planBarHas = '', planBarAsks = 0, planBarAskedAt = 0, planBarWired = false;
   var planBarWasOff = false;
+  /* The summary the bar was last handed. The bar draws from nothing else, so handing it the same object again on every
+     sweep and tick could only draw the same thing; a new bar has been handed nothing. */
+  var planBarFed = undefined;
+  var feedPlanBar = function(s){
+    if (s === planBarFed) return;
+    planBarFed = s;
+    PLANBAR.update(s);
+  };
   var planBarPost = function(m){ try { acquireVsCodeApi().postMessage(m); } catch (e) { /* asked again on a later sweep */ } };
   var planBarSelf = function(){ var s = sigValue('sessionId'); return typeof s === 'string' ? s : ''; };
   /* Asked once, then once a second five times, and after that every ten seconds until an answer comes. It is also asked
@@ -48,6 +56,7 @@
   };
   var dropPlanBar = function(){
     if (PLANBAR) { PLANBAR.destroy(); PLANBAR = null; }
+    planBarFed = undefined;
   };
   var ensurePlanBar = function(){
     if (!isOn() || isOff('planBar')) { dropPlanBar(); planBarWasOff = true; return; }
@@ -57,9 +66,10 @@
       planBarSession = self; planBarSummary = null; planBarHas = ''; planBarAsks = 0; planBarAskedAt = 0; planBarWasOff = false;
     }
     if (self) askPlanBar(self);
-    var send = document.querySelector(SEND), form = send && send.closest ? send.closest('form') : null;
-    if (!self || !form || !form.parentElement) { if (PLANBAR) PLANBAR.update(null); return; }
+    var send = sendButton(), form = send && send.closest ? send.closest('form') : null;
+    if (!self || !form || !form.parentElement) { if (PLANBAR) feedPlanBar(null); return; }
     if (!PLANBAR) {
+      planBarFed = undefined;
       PLANBAR = agentPlusPlanBar.create(document, {
         onOpen: function(){ planBarPost({ type: 'cce_plan_bar_open', sessionId: planBarSession, part: 'plan' }); },
         onAnswer: function(){ planBarPost({ type: 'cce_plan_bar_open', sessionId: planBarSession, part: 'answer' }); },
@@ -71,5 +81,5 @@
       form.parentElement.insertBefore(PLANBAR.el, form);
       PLANBAR.fit(form.getBoundingClientRect().width);
     }
-    PLANBAR.update(planBarSummary);
+    feedPlanBar(planBarSummary);
   };

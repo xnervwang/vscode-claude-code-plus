@@ -186,11 +186,8 @@
   /* peerSender for a message from Agent Plus, by source and session id; `said` is the title its first line gives. Only a
      Claude Code conversation can be one of this conversation's supervisors. */
   var msgSender = function(sourceId, sessionId, said){
-    var ix = peerIndex(), id = String(sessionId || '').toLowerCase(), e = null;
-    for (var i = 0; i < mentionKnown.length && !e; i++) {
-      var x = mentionKnown[i];
-      if (x && x.sourceId === sourceId && typeof x.sessionId === 'string' && x.sessionId.toLowerCase() === id) e = x;
-    }
+    var ix = peerIndex(), id = String(sessionId || '').toLowerCase(), by = mentionByKey(), k = String(sourceId) + '\n' + id;
+    var e = typeof sourceId === 'string' && Object.prototype.hasOwnProperty.call(by, k) ? by[k] : null;
     var title = e ? String(e.title || '').replace(TITLE_MARKS, '').replace(/\s+/g, ' ').trim() : '';
     return {
       title: title || String(said || '').trim() || String(sessionId || ''),

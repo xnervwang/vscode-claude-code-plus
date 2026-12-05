@@ -30,6 +30,19 @@
   // control this extension adds is placed against it, and it is the one element of the panel that is present before
   // the conversation has anything in it.
   var SEND = 'button[type="submit"][data-permission-mode]';
+  var USAGE = 'button[class*="usageButtonV2"]';
+  /* The send button and the usage meter, each found once and kept while it is still in the document and still matches:
+     several steps of every sweep and tick look for them, and selectors like these walk the whole page each time. When
+     React draws either one anew, the old element leaves the document and the next call finds the new one. */
+  var sendEl = null, usageEl = null;
+  var sendButton = function(){
+    if (!(sendEl && sendEl.isConnected && sendEl.matches(SEND))) sendEl = document.querySelector(SEND);
+    return sendEl;
+  };
+  var usageButton = function(){
+    if (!(usageEl && usageEl.isConnected && usageEl.matches(USAGE))) usageEl = document.querySelector(USAGE);
+    return usageEl;
+  };
   var head = document.head || document.documentElement;
 
   /* The bar on your own messages, put in once and never touched again. It is here rather than in the live stylesheet

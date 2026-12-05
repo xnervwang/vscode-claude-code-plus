@@ -173,7 +173,14 @@ const STAMP_CSS = `[${ATTR}]::before{content:attr(${ATTR});display:inline-block;
  * Which leaves the switch, and the switch is a multiplier: an absent custom property counts as 1, so the bar is on unless
  * the stylesheet says otherwise, and a stylesheet written by a build that knows nothing about it cannot turn it off.
  */
-const USER_FILL = (alpha) => `box-shadow:inset 0 0 0 100vmax rgb(from var(--vscode-charts-blue, #3794ff) r g b / calc(${alpha} * var(--cce-edge, 1) * var(--cce-on, 1))) !important;`;
+const USER_TINT = (alpha) => `rgb(from var(--vscode-charts-blue, #3794ff) r g b / calc(${alpha} * var(--cce-edge, 1) * var(--cce-on, 1)))`;
+const USER_FILL = (alpha) => `box-shadow:inset 0 0 0 100vmax ${USER_TINT(alpha)} !important;`;
+/* The line Claude Code's new look draws at the top of a box it did not take from your typing, such as "Scheduled task
+   started" on a prompt a timer fired ([data-sender]), has a background of its own in the panel's colour, so that while
+   it sticks to the top of the list the text under it is covered. On the blue fill that background showed as a band, so
+   the blue goes over it too, fading out at its foot as the panel's does. */
+const SENDER_FILL = (alpha) => `${USER_SELECTOR}>[data-sender]{background:linear-gradient(${USER_TINT(alpha)} calc(100% - 1px - var(--blur, 0px)),transparent),`
+  + 'linear-gradient(var(--prompt-fill) calc(100% - 1px - var(--blur, 0px)),transparent) !important;}';
 const EDGE_CSS = `${USER_SELECTOR}{`
   + 'border-left:calc(3px * var(--cce-edge, 1) * var(--cce-on, 1)) solid '
   + 'var(--vscode-focusBorder, var(--vscode-textLink-foreground)) !important;'
@@ -181,6 +188,9 @@ const EDGE_CSS = `${USER_SELECTOR}{`
   + `${USER_FILL(0.18)}}`
   + `body.vscode-light ${USER_SELECTOR}{${USER_FILL(0.12)}}`
   + `body.vscode-high-contrast ${USER_SELECTOR},body.vscode-high-contrast-light ${USER_SELECTOR}{box-shadow:none !important;}`
+  + SENDER_FILL(0.18) + `body.vscode-light ${SENDER_FILL(0.12)}`
+  + `body.vscode-high-contrast ${USER_SELECTOR}>[data-sender],body.vscode-high-contrast-light ${USER_SELECTOR}>[data-sender]`
+  + '{background:linear-gradient(var(--prompt-fill) calc(100% - 1px - var(--blur, 0px)),transparent) !important;}'
   /* The pinned copy paints its arrow button with the panel's grey, which would leave a square on the fill. */
   + `${USER_SELECTOR}[data-pinned-line]>button{--app-input-background:transparent;}`;
 

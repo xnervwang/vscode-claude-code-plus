@@ -17,7 +17,13 @@
   var IMG_DATA = /^data:image\/(?:png|jpeg|jpg|gif|webp|svg\+xml)[;,]/i;
   var IMG_LOCAL = /^(?:file:\/\/|\/|[A-Za-z]:[\\/])/;
   var IMG_WEB = /^https?:\/\//i;
-  var IMG_KEEP = 80;
+  /*
+   * What is kept of the images asked for, in characters of their data: URLs, and at least IMG_MIN_CHARS for each entry,
+   * so that notes and errors are bounded too. Over the limit, the images drawn longest ago go first. An image drawn in
+   * the latest render pass or the one before it is never taken out, so the images on screen stay in however much room
+   * they take: taking one out would ask for it again, and its answer would take out the next.
+   */
+  var IMG_KEEP_CHARS = 64 * 1024 * 1024, IMG_MIN_CHARS = 1024;
   /* Matplotlib's default figure is 640 by 480 px at 100 dpi, so a chart saved at a higher dpi shrinks to that size with
      its text still readable. */
   var IMG_STYLE = { maxWidth: 'min(100%, 640px)', maxHeight: 'min(480px, 70vh)', width: 'auto', height: 'auto', display: 'block',
@@ -29,11 +35,17 @@
   };
   var IMG_DIM = 'var(--app-secondary-foreground, var(--vscode-descriptionForeground, #9aa))';
   var imgFound = {}, imgOrder = [], imgWaiting = {}, imgSeq = 0, imgWired = false;
+  /* imgPass counts the render passes: it moves when a render reads a value of the signal that the one before did not.
+     Several answers that arrive before the panel renders again are one pass. imgSeenIn holds the pass each image was
+     last drawn in. */
+  var imgChars = 0, imgPass = 0, imgPassAt = null, imgSeenIn = {};
   /* Each render reads this signal; bumping it when the host answers redraws the image. */
   var imgTick = null;
   var imgRenders = function(){
     if (!imgTick && typeof window.__cceSignal === 'function') imgTick = window.__cceSignal(0);
-    return imgTick ? imgTick.value : 0;
+    var v = imgTick ? imgTick.value : 0;
+    if (v !== imgPassAt) { imgPassAt = v; imgPass++; }
+    return v;
   };
   var imgRedraw = function(){ if (imgTick) imgTick.value = imgTick.value + 1; };
   /* The switch is read from the stylesheet, which no render is subscribed to, so an image already drawn stayed after it
@@ -45,10 +57,28 @@
     if (imgSwitch !== null && off !== imgSwitch) imgRedraw();
     imgSwitch = off;
   };
+  var imgSize = function(got){ return Math.max(IMG_MIN_CHARS, got && typeof got.url === 'string' ? got.url.length : 0); };
+  var imgDrop = function(src){
+    if (!Object.prototype.hasOwnProperty.call(imgFound, src)) return;
+    imgChars -= imgSize(imgFound[src]);
+    delete imgFound[src];
+    delete imgSeenIn[src];
+  };
   var imgKeep = function(src, got){
-    if (!Object.prototype.hasOwnProperty.call(imgFound, src)) imgOrder.push(src);
+    if (Object.prototype.hasOwnProperty.call(imgFound, src)) imgChars -= imgSize(imgFound[src]);
+    else imgOrder.push(src);
     imgFound[src] = got;
-    while (imgOrder.length > IMG_KEEP) delete imgFound[imgOrder.shift()];
+    imgChars += imgSize(got);
+    if (imgChars <= IMG_KEEP_CHARS) return;
+    var out = [];
+    for (var i = 0; i < imgOrder.length; i++) {
+      var o = imgOrder[i], seen = Object.prototype.hasOwnProperty.call(imgSeenIn, o) ? imgSeenIn[o] : 0;
+      if (o !== src && seen < imgPass - 1) out.push({ src: o, seen: seen, at: i });
+    }
+    out.sort(function(a, b){ return a.seen - b.seen || a.at - b.at; });
+    var gone = {};
+    for (var k = 0; k < out.length && imgChars > IMG_KEEP_CHARS; k++) { imgDrop(out[k].src); gone[out[k].src] = 1; }
+    if (k) imgOrder = imgOrder.filter(function(o){ return !gone[o]; });
   };
   var imgWire = function(){
     if (imgWired) return;
@@ -77,7 +107,15 @@
   /* After a reload the panel draws the replies before it knows which conversation they belong to, and the host needs that
      id to send the image back. The image is drawn again every IMG_SID_WAIT ms until the id arrives, up to IMG_SID_TRIES
      times. */
-  var IMG_SID_WAIT = 250, IMG_SID_TRIES = 40, imgNoSid = {}, imgGaveUp = false;
+  var IMG_SID_WAIT = 250, IMG_SID_TRIES = 40, imgGaveUp = false;
+  /* One timer for all the images waiting, and the waits counted in its rounds rather than in renders: each render of each
+     image used to count a try and start a timer of its own, so with several images the ten seconds ran out in less than
+     one. */
+  var imgSidTimer = 0, imgSidRounds = 0;
+  var imgSidWait = function(){
+    if (imgSidTimer) return;
+    imgSidTimer = setTimeout(function(){ imgSidTimer = 0; imgSidRounds++; imgRedraw(); }, IMG_SID_WAIT) || 1;
+  };
   /* A reload also races the host. The page reads its sessionId from the panel's own fiber tree, and can do so before
      Claude Code has registered the restored panel; the host then has no panel to send the image to and drops the
      answer. So an unanswered request is sent again a few times; by then the panel is registered. Each try uses a new
@@ -88,13 +126,12 @@
   var imgAsk = function(src, tries){
     var sid = sigValue('sessionId');
     if (!sid) {
-      imgNoSid[src] = (imgNoSid[src] || 0) + 1;
-      if (imgNoSid[src] <= IMG_SID_TRIES) { setTimeout(imgRedraw, IMG_SID_WAIT); return { state: 'loading' }; }
+      if (imgSidRounds < IMG_SID_TRIES) { imgSidWait(); return { state: 'loading' }; }
       imgKeep(src, { state: 'error', reason: 'This panel has no conversation yet.', noSid: true });
       imgGaveUp = true;
       return imgFound[src];
     }
-    delete imgNoSid[src];
+    imgSidRounds = 0;
     imgWire();
     var id = 'img' + (++imgSeq);
     imgWaiting[id] = src;
@@ -115,9 +152,10 @@
   var imgFollowSession = function(){
     if (!imgGaveUp || !sigValue('sessionId')) return;
     imgGaveUp = false;
+    imgSidRounds = 0;
     for (var i = imgOrder.length - 1; i >= 0; i--) {
       var src = imgOrder[i], got = imgFound[src];
-      if (got && got.noSid) { delete imgFound[src]; delete imgNoSid[src]; imgOrder.splice(i, 1); }
+      if (got && got.noSid) { imgDrop(src); imgOrder.splice(i, 1); }
     }
     imgRedraw();
   };
@@ -128,8 +166,9 @@
     var changed = false;
     for (var i = imgOrder.length - 1; i >= 0; i--) {
       var src = imgOrder[i], got = imgFound[src];
-      if (got && (got.state === 'loading' || got.state === 'error')) { delete imgFound[src]; imgOrder.splice(i, 1); changed = true; }
+      if (got && (got.state === 'loading' || got.state === 'error')) { imgDrop(src); imgOrder.splice(i, 1); changed = true; }
     }
+    imgSidRounds = 0;
     for (var id in imgWaiting) if (Object.prototype.hasOwnProperty.call(imgWaiting, id)) delete imgWaiting[id];
     if (changed) imgRedraw();
   };
@@ -209,6 +248,7 @@
       if (isOff('replyImages')) return IMG_DATA.test(src) || IMG_LOCAL.test(src) ? imgText(h, src, label) : null;
       if (IMG_DATA.test(src)) return imgDrawn(h, src, label, void 0);
       if (!IMG_LOCAL.test(src)) return null;
+      imgSeenIn[src] = imgPass;
       var got = imgFound[src];
       if (!got) got = imgAsk(src);
       if (got.state === 'ok') return imgDrawn(h, got.url, label, label || src);

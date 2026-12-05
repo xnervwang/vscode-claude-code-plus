@@ -13,11 +13,14 @@
    * is all the panel is told. The call itself carries the whole description and the command. The panel keeps the id of
    * that call on the task (toolUseId) when it saw the task start; otherwise the task's id is found in the call's result.
    *
-   * Once found, a call is kept for good, since its input does not change once the tool runs. A miss is kept only until
-   * the messages change, so the map's repeated renders do not walk the conversation again.
+   * Once found, a call is kept for good, since its input does not change once the tool runs. A miss is kept with how far
+   * the messages were looked through and the last of them then. While that message is still in its place, the messages
+   * after it are new and are the ones looked through, with the FULL_BACK before them, where a call's result can land
+   * after the call was looked at; the same list of the same length is not looked through at all. Otherwise all of it is
+   * looked through again.
    */
-  var FULL_TASK_ID = /^[\w-]{1,64}$/;
-  var fullFound = {}, fullFoundN = 0, fullMiss = { list: null, n: -1, keys: {} };
+  var FULL_TASK_ID = /^[\w-]{1,64}$/, FULL_BACK = 40;
+  var fullFound = {}, fullFoundN = 0, fullMiss = {}, fullMissN = 0;
   var fullBlocks = function(m){ return m && Array.isArray(m.content) ? m.content : []; };
   /* The text of a tool result, which is a string or a list of blocks. */
   var fullResultText = function(b){
@@ -28,12 +31,13 @@
     for (var i = 0; i < c.length; i++) if (c[i] && typeof c[i].text === 'string') out += c[i].text + '\n';
     return out;
   };
-  /* Finds, newest first, the tool_use content of the call in `msgs` that started `task`; null when there is none. */
-  var findTaskCall = function(msgs, task){
+  /* Finds, newest first from msgs[from] on, the tool_use content of the call in `msgs` that started `task`; null when
+     there is none. */
+  var findTaskCall = function(msgs, task, from){
     var use = typeof task.toolUseId === 'string' && task.toolUseId ? task.toolUseId : '';
     var id = String(task.taskId || ''), named = !use && FULL_TASK_ID.test(id) ? new RegExp('\\bID: ' + id.replace(/-/g, '\\-') + '\\b') : null;
     if (!use && !named) return null;
-    for (var i = msgs.length - 1; i >= 0; i--) {
+    for (var i = msgs.length - 1; i >= (from || 0); i--) {
       var bs = fullBlocks(msgs[i]);
       for (var k = 0; k < bs.length; k++) {
         var c = bs[k] && bs[k].content;
@@ -49,10 +53,18 @@
     if (!Array.isArray(msgs)) return null;
     var key = typeof task.toolUseId === 'string' && task.toolUseId ? 'u:' + task.toolUseId : 't:' + String(task.taskId || '');
     if (Object.prototype.hasOwnProperty.call(fullFound, key)) return fullFound[key];
-    if (fullMiss.list !== msgs || fullMiss.n !== msgs.length) fullMiss = { list: msgs, n: msgs.length, keys: {} };
-    if (fullMiss.keys[key]) return null;
-    var call = findTaskCall(msgs, task);
-    if (!call) { fullMiss.keys[key] = true; return null; }
+    var miss = Object.prototype.hasOwnProperty.call(fullMiss, key) ? fullMiss[key] : null, from = 0;
+    if (miss && miss.n <= msgs.length && (!miss.n || msgs[miss.n - 1] === miss.last)) {
+      if (miss.list === msgs && miss.n === msgs.length) return null;
+      from = Math.max(0, miss.n - FULL_BACK);
+    }
+    var call = findTaskCall(msgs, task, from);
+    if (!call) {
+      if (!miss && ++fullMissN > 500) { fullMiss = {}; fullMissN = 1; }
+      fullMiss[key] = { list: msgs, n: msgs.length, last: msgs.length ? msgs[msgs.length - 1] : null };
+      return null;
+    }
+    if (miss) { delete fullMiss[key]; fullMissN--; }
     if (++fullFoundN > 500) { fullFound = {}; fullFoundN = 1; }
     fullFound[key] = call;
     return call;

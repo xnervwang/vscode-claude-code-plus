@@ -1349,7 +1349,7 @@ const STEPS = [
         + 'its reply, then a box drawn like your own messages, with the blue bar down its left edge and the blue fill. A small rounded '
         + 'pill with a dark grey fill and a mid grey border sits on its own line at the top of the box. It shows only "Scheduled '
         + 'wake-up" in light grey, regular-weight text and has no icon. Below it is Claude Code\'s own line: a clock icon, the time and "Scheduled task '
-        + 'started"; then the prompt "Wake-up check: see whether the nightly build has finished." The reply "The nightly build finished '
+        + 'started", on the same blue fill as the rest of the box with no darker band behind it; then the prompt "Wake-up check: see whether the nightly build has finished." The reply "The nightly build finished '
         + 'with no failures." follows. The pill does not cover the clock line or the prompt, and nothing in the box is cut off.'
       : 'The conversation "Watch the nightly build" in a tab: you see your message "Wake me up in two minutes to check the nightly '
         + 'build." and the reply to it. The next reply answers the timer prompt: "The nightly build finished with no failures." In '
@@ -1364,6 +1364,11 @@ const STEPS = [
         const b = document.querySelector('[data-not-typed="fired"] [class*="userMessage_"]');
         return !!b && getComputedStyle(b, '::before').content !== 'none';
       }), 15000, 300)) throw new Error('the fired prompt was drawn without its badge');
+      /* The prompt is not one the user typed, so the list of their messages has no row for it. */
+      if (NEW_LOOK && await frame.evaluate(() => {
+        const list = document.getElementById('cce-toc'), rows = list && list.children[1] ? Array.from(list.children[1].children) : [];
+        return rows.some((r) => /Wake-up check/.test(r.textContent));
+      })) throw new Error('the fired prompt is listed with the user\'s messages');
       await toBottom(frame);
       await d.away();
       return NEW_LOOK ? around(d, frame, '[data-not-typed="fired"]', 240, 120) : d.editor();
@@ -1374,7 +1379,7 @@ const STEPS = [
     expect: NEW_LOOK
       ? 'The same conversation in the light theme. The pill at the top of the fired prompt\'s box is a very light grey with a mid grey '
         + 'border and dark grey text, "Scheduled wake-up", readable on the light background and set apart from the blue fill of the box; '
-        + 'Claude Code\'s clock line and the prompt below it are as before.'
+        + 'Claude Code\'s clock line and the prompt below it are as before, the clock line on the box\'s light blue fill with no white band behind it.'
       : 'In Claude Code\'s old look, the same conversation in the light theme shows your message and its reply, followed by "The '
         + 'nightly build finished with no failures." There is no box for the timer prompt and no '
         + '"Scheduled wake-up" pill.',

@@ -226,10 +226,16 @@
   };
   var CC_EMPTY = /^Agents and tasks show here while they run\.$/;
   var CC_HEAD_SEL = '[role="dialog"] [class*="subtitle_"], [role="dialog"] [class*="tasksHeader_"]';
+  var CC_HEAD_IN = '[class*="subtitle_"], [class*="tasksHeader_"]';
+  /* The element this page's part of the map was last drawn as, which the headings are looked for around: in the map's
+     dialog, rather than in the whole page. React hands it to mapRef, which only keeps it. */
+  var mapEl = null;
+  var mapRef = function(el){ if (el) mapEl = el; };
   var setAttr = function(el, name, value){ if (el.getAttribute(name) !== value) el.setAttribute(name, value); };
   var tagHeads = function(){
     try {
-      var els = document.querySelectorAll(CC_HEAD_SEL);
+      var box = mapEl && mapEl.isConnected && mapEl.closest ? mapEl.closest('[role="dialog"]') : null;
+      var els = box ? box.querySelectorAll(CC_HEAD_IN) : document.querySelectorAll(CC_HEAD_SEL);
       for (var i = 0; i < els.length; i++) {
         var el = els[i], words = String(el.textContent || '').replace(/\s+/g, ' ').trim(), got = ccHead(words);
         if (CC_EMPTY.test(words)) setAttr(el, 'data-cce-map-empty', '1');
@@ -573,7 +579,7 @@
       if (ws.length) parts.push(workerSection(h, ws));
       var bgs = myBackground();
       if (bgs.length) parts.push(bgSection(h, bgs));
-      return h('div', { 'data-cce-map': '1', children: parts });
+      return h('div', { 'data-cce-map': '1', ref: mapRef, children: parts });
     } catch (e) { return null; }
   };
 

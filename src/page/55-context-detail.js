@@ -300,7 +300,7 @@
     uncoverTip();
   };
   var wireCtxButton = function(){
-    var btn = document.querySelector('button[class*="usageButtonV2"]');
+    var btn = usageButton();
     if (!btn) return;
     if (ctxWired) { if (ctxWired.has(btn)) return; ctxWired.add(btn); }
     else if (btn.getAttribute('data-cce-ctx') === '1') return;

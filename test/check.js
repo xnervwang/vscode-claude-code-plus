@@ -231,6 +231,35 @@ else bad('the injected script carries code marked TEMPORARY, which belongs to an
   if (settled > 0 && compared > settled && sync.includes('while (lo < hi)')) {
     ok('compaction rules are placed only when the contents list is rebuilt, by halving');
   } else bad('compaction rules are placed before the signature check, or by walking every prompt');
+  /* The open list's height is fitted above the send button when it opens, and again when the input's form or what holds
+     it changes size, the window does, or the form is drawn anew; a sweep with none of these measures nothing. Without
+     a size watch, every sweep measures, as before. */
+  {
+    const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
+    const fit = (withWatch) => {
+      let top = 500, reads = 0, observed = [], onSize = null, onResize = null;
+      const form = { parentElement: { id: 'holder' } }, other = { parentElement: { id: 'holder' } };
+      let send = { closest: () => form, getBoundingClientRect: () => { reads++; return { top }; } };
+      const env = { out: {}, window: { innerHeight: 900, addEventListener: (t, f) => { if (t === 'resize') onResize = f; } },
+        sendButton: () => send, document: {}, head: {} };
+      if (withWatch) env.ResizeObserver = class { constructor(f) { onSize = f; } observe(t) { observed.push(t); } disconnect() {} };
+      new vm.Script(`(function(){${toc}\n;PANEL = { style: { display: 'block' } }; out.fit = fitPanel; out.due = fitDue; out.panel = function(){ return PANEL; };})()`,
+        { filename: '45-toc.js' }).runInNewContext(env);
+      const o = env.out, h = () => o.panel().style.maxHeight;
+      o.fit();
+      const opened = [reads, h(), o.due()];
+      top = 400; if (onSize) onSize();
+      const grew = [reads, h()];
+      top = 350; if (onResize) onResize();
+      const resized = [reads, h()];
+      send = { closest: () => other, getBoundingClientRect: send.getBoundingClientRect };
+      return { opened, grew, resized, redrawn: o.due(), watched: observed.length };
+    };
+    const w = fit(true), nw = fit(false);
+    same([w.opened, w.grew, w.resized, w.redrawn, w.watched, nw.opened[2]],
+      [[1, '480px', false], [2, '380px'], [3, '330px'], true, 2, true],
+      'the open list of your messages is fitted above the input when it opens and when the input, what holds it or the window changes size, and not by a sweep in between');
+  }
 }
 
 /* ── 2b. what the page costs, run in a browser ──
@@ -455,6 +484,48 @@ if (section('what the page costs, in a browser')) {
         ok(`four times the conversation: ${(long.fiber / short.fiber).toFixed(1)}x the walking, the same queries, at most 64 replies worked out`);
       } else bad(`four times the conversation: walking ${short.fiber} -> ${long.fiber}, queries per sweep ${perSweep(short)} -> `
         + `${perSweep(long)}, replies worked out ${short.full} -> ${long.full}`);
+      /* A query over the whole page walks every element of the conversation, so the counts are of those: one walk for
+         the elements a sweep goes through, and the footer's anchors kept while they stay in the page. The page's timer
+         follows the conversation with one such query and draws nothing out of sight; in sight it puts back a control
+         taken away, and puts the controls back in order. */
+      const hid = harness.run(browser, { turns: 30, hidden: true, reorder: true, editNewest: true, tocFit: true, muteBack: true });
+      const hd = hid.hidden || {}, ro = hid.reorder || {}, ticksIn = (ms) => Math.ceil(ms / 700);
+      const docPer = (r) => r.growDoc / Math.max(1, r.growSweeps);
+      if (!hid.error && docPer(short) <= 4 && docPer(long) <= 4 && short.idleDoc <= ticksIn(harness.DEFAULTS.idleMs)
+          && hd.doc <= ticksIn(3500) && hd.sweeps === 0 && hd.mute === false && hd.muteBack === true
+          && JSON.stringify(ro.before) === '["info","focus-btn","mute","view"]' && JSON.stringify(ro.moved) !== JSON.stringify(ro.before)
+          && JSON.stringify(ro.after) === JSON.stringify(ro.before)) {
+        ok(`a sweep walks the whole page ${docPer(long)} times at four times the length, an idle tick once, and a tick out of sight draws nothing until the panel is in sight again; the footer controls go back in order`);
+      } else bad('whole-page queries: ' + (hid.error || JSON.stringify({ perSweep: [docPer(short), docPer(long)], idle: short.idleDoc, hidden: hd, reorder: ro })));
+      /* The mute button is made by the page's timer alone, so it is put in its place in the same frame, also when a sweep
+         has just placed the other controls: put there a tick later, the move came once the page was idle. */
+      const mb = hid.muteBack || {}, inOrder = '["info","focus-btn","mute","view"]';
+      if (!hid.error && JSON.stringify(mb.atAdd) === inOrder && JSON.stringify(mb.after) === inOrder) {
+        ok('the mute button, made again right after a sweep, is in its place among the footer controls as it comes back');
+      } else bad('the mute button made again: ' + (hid.error || JSON.stringify(mb)));
+      /* With the list of your messages open, the send button's place is read when the list opens, and not by the sweeps
+         a growing reply starts; the size watch's first report may land among them. Under a virtual time budget the
+         browser reports a size change only once, so the refit on a change is checked against a stand-in instead. */
+      const tf = hid.tocFit || {};
+      if (!hid.error && tf.opened === 'block' && tf.atOpen >= 1 && tf.sweptReads <= 1 && tf.height) {
+        ok(`the open list of your messages is fitted above the input when it opens, and the sweeps of a growing reply read the input's place ${tf.sweptReads} times`);
+      } else bad('the open list of your messages: ' + (hid.error || JSON.stringify(tf)));
+      /* A prompt a timer fired, in the new look: not listed with your messages, though it still starts the turn its reply
+         is timed from and carries its time; Claude Code's line at the top of its box takes the blue fill over its own
+         background. Browsers write the fill's colour in different forms, so only its alpha is compared. */
+      const fired = harness.run(browser, { turns: 10, fired: true });
+      const fd = fired.fired || {};
+      if (!fired.error && fd.listed === 0 && fd.rows === 10 && /^\d\d:\d\d:\d\d$/.test(fd.mark || '') && /^\d\d:\d\d:\d\d  3s\b/.test(fd.reply || '')
+          && /^linear-gradient\(\w+\([^)]*0\.18\)/.test(fd.senderFill || '') && /, linear-gradient\(rgb\(31, 31, 31\)/.test(fd.senderFill || '')) {
+        ok('a prompt a timer fired is left out of the list of your messages, still starts its reply\'s turn and has its time, and the line at the top of its box is on the blue fill');
+      } else bad('a prompt a timer fired: ' + (fired.error || JSON.stringify(fd)));
+      /* The newest message of yours is read as text again only when something in it changes, which a reply growing
+         does not. */
+      const ed = hid.editNewest || {};
+      if (!hid.error && short.growUserText === 0 && long.growUserText === 0 && /question 30 about the hooks$/.test(ed.before)
+          && /question changed where it stands$/.test(ed.after)) {
+        ok('while a reply grows your newest message is not read again, and a change to its text where it stands is in the list of your messages a sweep later');
+      } else bad('the newest message of yours: ' + (hid.error || JSON.stringify({ grow: [short.growUserText, long.growUserText], edit: ed })));
       /* Each of your messages costs one walk up the React tree and one time format; later sweeps reuse the cached
          result, so neither grows with the conversation. Formatting is counted by Date objects created. */
       const datesPer = (r) => r.growDates / Math.max(1, r.growSweeps);
@@ -1248,7 +1319,17 @@ if (section('a reopened conversation')) {
 if (section('where a stamp may wrap, and where a tool call\'s goes')) {
   const fragment = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '35-marks.js'), 'utf8');
   const box = { out: {}, ATTR: 'data-cce-ts', WALK: { text: 0 }, WeakMap, Set };
-  new vm.Script(`(function(){${fragment}\n;out.set = set;})()`, { filename: '35-marks.js' }).runInNewContext(box);
+  new vm.Script(`(function(){${fragment}\n;out.set = set; out.breakable = breakable;})()`, { filename: '35-marks.js' }).runInNewContext(box);
+  {
+    const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
+    /* Worked out once for each mark: every mark on the page goes through it on every sweep. */
+    const v = '11/09 04:05:06  40s · ctx 10% · opus-5-5 high #helper';
+    const once = box.out.breakable(v);
+    vm.runInContext('var __splits = 0, __split = String.prototype.split; String.prototype.split = function(){ __splits++; return __split.apply(this, arguments); };', box);
+    let again, splits;
+    try { again = [box.out.breakable(v), box.out.breakable(v)]; } finally { splits = vm.runInContext('String.prototype.split = __split; __splits', box); }
+    same([again.every((x) => x === once), splits], [true, 0], 'a mark is made breakable once, and the same mark again is not worked out again');
+  }
   const el = (kids = [], text = '') => ({ attrs: {}, className: '', tagName: 'DIV', isConnected: true, children: kids,
     childNodes: text ? [{ nodeType: 3, nodeValue: text }] : [], contains: () => true,
     getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }, setAttribute(k, v) { this.attrs[k] = v; } });
@@ -1362,10 +1443,11 @@ if (section('the usage meter, kept on screen or left to Claude Code')) {
     } else bad(`the meter kept, not kept and with no page to ask gave ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`);
   }
   let off = false;
-  const arc = { style: {}, getTotalLength: () => 100 };
+  let measured = 0, outline = 'M0 0 A10 10 0 0 1 10 10';
+  const arc = { style: {}, getTotalLength: () => { measured++; return 100; }, getAttribute: (k) => (k === 'd' ? outline : null) };
   const btn = { style: {}, getAttribute: () => '90% of context used', querySelector: () => arc, querySelectorAll: () => [arc] };
   const env = { window: {}, isOff: (k) => off && k === 'contextMeter', isOn: () => true, fiber: () => null,
-    document: { querySelector: () => btn }, sessionRef: null };
+    document: { querySelector: () => btn }, usageButton: () => btn, sessionRef: null };
   vm.createContext(env);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '70-meter.js'), 'utf8'), env);
   const kept = () => (typeof env.window.__cceMeterKept === 'function' ? env.window.__cceMeterKept() : 'not asked');
@@ -1377,6 +1459,22 @@ if (section('the usage meter, kept on screen or left to Claude Code')) {
   if (drawn[0] && drawn[1] && drawn[2] === true && !left[0] && !left[1] && left[2] === false) {
     ok('switched off, the page says the meter is not kept and takes off the trim and outline it drew');
   } else bad(`the meter on and then off: ${JSON.stringify(drawn)} -> ${JSON.stringify(left)}`);
+  /* The arc is measured once for its outline: trimming it again to the same figure, after the trim was taken off, or to
+     another figure measures nothing, and a new outline is measured again. */
+  {
+    off = false;
+    measured = 0;
+    vm.runInContext('markCtxLow(); markCtxLow(); markCtxLow();', env);
+    const same3 = [measured, arc.style.strokeDasharray];
+    btn.getAttribute = () => '50% of context used';
+    vm.runInContext('markCtxLow()', env);
+    const moved = [measured, arc.style.strokeDasharray];
+    outline = 'M0 0 A12 12 0 0 1 12 12';
+    vm.runInContext('markCtxLow()', env);
+    if (same3[0] === 0 && same3[1] === '90.91 101.00' && moved[0] === 0 && moved[1] === '100.00 101.00' && measured === 1) {
+      ok('the meter\'s arc is measured once for each outline, however often it is trimmed');
+    } else bad(`the meter's arc measured: ${JSON.stringify({ same3, moved, measured })}`);
+  }
 }
 
 /* Hovering the usage meter shows the panel's tooltip unchanged. After two seconds the breakdown replaces it; the
@@ -1414,7 +1512,7 @@ if (section('the context breakdown on the usage meter')) {
   const unmount = () => { btn.parentElement.children.splice(1); };
   const env = { out: {}, sessionRef: null, WeakSet, Date, window: { innerHeight: 800, innerWidth: 400 },
     setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout: () => {},
-    document: { querySelector: () => btn, createElement: el, body },
+    document: { querySelector: () => btn, createElement: el, body }, usageButton: () => btn,
     // From src/page/80-session-info.js, which this fragment is assembled with.
     PLANS: {}, sigValue: (k) => (k === 'sessionId' ? 'S1' : undefined), askPlan: (sid) => asked.push(sid) };
   new vm.Script(`(function(){${KIT}\n${fragment}\n;out.wire = wireCtxButton; out.arrived = planArrived; out.watch = ctxTipWatch;`
@@ -1535,10 +1633,25 @@ if (section('reply efforts')) {
   /* The page's half: runs carried through the replies in order, owner by owner, and nothing past the last one read. */
   const fragment = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '76-effort.js'), 'utf8');
   const box = { out: {} };
-  new vm.Script(`(function(){${fragment}\n;out.effortAt = effortAt;`
+  new vm.Script(`(function(){${fragment}\n;out.effortAt = effortAt; out.effortAtHex = effortAtHex; out.hexRun = hexRun;`
     + 'out.set = function(raw){ var g = parseEfforts(raw); EFFORT_RUNS = g.runs; EFFORT_LASTS = g.lasts; };})()',
   { filename: '76-effort.js' }).runInNewContext(box);
   box.out.set(`${H(1)}=max,${H(3)}=high!${H(4)};${H(11)}=low!${H(12)}`);
+  {
+    const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
+    /* A settled reply hands its uuids to effortAtHex as hexRun keeps them: without dashes, a run of one uuid once. Going
+       over a reply's rows that way leaves each owner's run as going over them one by one does. */
+    const rowsOf = [[1, 1, 1], [2, 2], [3, 3, 2, 3], [4, 4], [5], [11, 11], [12, 12, 12], [13]].map((r) => r.map(U));
+    const owners = ['main', 'main', 'main', 'main', 'main', 'sub', 'sub', 'sub'];
+    const byRow = {}, byRun = {}, a = [], b = [];
+    rowsOf.forEach((uus, i) => {
+      uus.forEach((u) => box.out.effortAt(byRow, owners[i], u));
+      box.out.hexRun(uus).forEach((h) => box.out.effortAtHex(byRun, owners[i], h));
+      a.push(JSON.stringify(byRow)); b.push(JSON.stringify(byRun));
+    });
+    same([JSON.stringify(a) === JSON.stringify(b), box.out.hexRun([U(3), U(3), U(2), U(3)])], [true, [H(3), H(2), H(3)]],
+      'a settled reply\'s uuids, kept without dashes and with each run of one uuid once, carry its owner\'s run of efforts as its rows do one by one');
+  }
   {
     /* Most loads bring back what the page already has, since the revision moves for any conversation. */
     let sweeps = 0, raw = '"a=max!a"';
@@ -1823,8 +1936,8 @@ if (section('reply efforts')) {
     const rd = redrawn.redrawn;
     if (redrawn.error) bad('the page with a redrawn reply did not run: ' + redrawn.error);
     else if (rd && rd.settled === '1' && rd.before.length === 3 && rd.before.every((l) => /\d\d:\d\d:\d\d/.test(l))
-        && JSON.stringify(rd.after) === JSON.stringify(rd.before)) {
-      ok('a settled reply whose rows are drawn again gets the same marks on its new rows');
+        && JSON.stringify(rd.after) === JSON.stringify(rd.before) && rd.ours <= 4) {
+      ok(`a settled reply whose rows are drawn again gets the same marks on its new rows, its three rows asked about as one reply (${rd.ours} asks whether a node is ours)`);
     } else bad(`a settled reply drawn again: ${JSON.stringify(rd)}`);
     /* Focus view takes most replies off the page and leaves the rest, which are then among the newest and worked out
        again; once it is off they are back among the settled ones, and keep their marks. */
@@ -3371,6 +3484,28 @@ if (section('the agent map: headings, sections and cards')) {
       [['Subagents', '2', 'Click an agent for details.'], ['Background tasks', '1', 'Click a task for details.'], ['Subagents', '0', 'Click an agent for details.'],
         [null, null, null], [null, null, null], [null, null, null], [null, null, null], ['Subagents', '1', null], ['Background tasks', '3', null]],
       'Claude Code\'s headings get a label and a count from their own words, the hint as hover text, and without the hint as the new look draws them from 2.1.336; worded otherwise they are left as they are');
+    /* Once React has handed the page its element, the headings are looked for in the map's dialog only, and in the
+       whole page again once that element has left it. */
+    {
+      const pageWide = [], inDialog = [];
+      const box = { querySelectorAll: (sel) => { inDialog.push(sel); return heads.slice(0, 2); } };
+      const placed = { isConnected: true, closest: (sel) => (sel === '[role="dialog"]' ? box : null) };
+      const api2 = make(sheet);
+      const drawn = api2.__cceSchedule(h);
+      const before = heads.map((e) => Object.assign({}, e.attrs));
+      heads.forEach((e) => { Object.keys(e.attrs).forEach((k) => { delete e.attrs[k]; }); });
+      if (drawn && typeof drawn.props.ref === 'function') drawn.props.ref(placed);
+      api2.__cceSchedule(h);
+      while (queued.length) queued.shift()();
+      const firstTwo = heads.slice(0, 2).map((e) => e.attrs['data-cce-map-cc'] || null), restLeft = heads.slice(2).every((e) => !e.attrs['data-cce-map-cc']);
+      placed.isConnected = false;
+      api2.__cceSchedule(h);
+      while (queued.length) queued.shift()();
+      const back = heads.map((e) => Object.assign({}, e.attrs));
+      same([typeof (drawn && drawn.props.ref), inDialog, firstTwo, restLeft, JSON.stringify(back) === JSON.stringify(before)],
+        ['function', ['[class*="subtitle_"], [class*="tasksHeader_"]'], ['Subagents', 'Background tasks'], true, true],
+        'with the map\'s element known, Claude Code\'s headings are read in its dialog alone, and in the whole page once that element is gone');
+    }
     const css = styles.map((e) => e.textContent || '').join('\n');
     same([heads.map((e) => e.attrs['data-cce-map-empty'] || null), /\[data-cce-map-empty\]\{display:none !important\}/.test(css)],
       [[null, null, null, null, null, '1', null, null, null], true],
@@ -3455,7 +3590,7 @@ if (section('hover labels left behind')) {
     'a label stays while its element is in the document and is taken down once the element has left it with no leave event, as a map card does when '
     + 'the map closes, a footer button\'s label too; a label that has since been shown for another control is left alone');
   const sweep = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '99-sweep.js'), 'utf8');
-  const tickEnd = sweep.indexOf('}, 700);'), tick = tickEnd > 0 ? sweep.slice(sweep.lastIndexOf('setInterval(function(){', tickEnd), tickEnd) : '';
+  const tickEnd = sweep.indexOf('}, TICK_MS);'), tick = tickEnd > 0 ? sweep.slice(sweep.lastIndexOf('setInterval(function(){', tickEnd), tickEnd) : '';
   same([tick.includes('labelFollow()'), /try \{ labelFollow\(\); \} catch \(e\) \{\}\n    marksFollowSwitches\(\);/.test(sweep)],
     [true, true], 'the page\'s timer and each sweep look at the label, so it goes without waiting for the page to change');
 }
@@ -3518,6 +3653,38 @@ if (section('the agent map\'s text in full')) {
   msgs.push(said('Still going.'));
   w.__cceTaskName({ taskId: 'nosuch999', taskType: 'local_bash', description: SHORT });
   same([idle, walks > idle], [0, true], 'a call found is kept and a miss is not looked for again until a message arrives, so the map\'s renders do not walk the conversation');
+  /* After a miss, a message added at the end is looked through with the 40 before it, where a call's result can arrive
+     late; a list drawn anew with the same last message likewise. One whose messages changed before that is looked
+     through whole. */
+  {
+    const long = Array.from({ length: 200 }, (_, i) => counted(said('step ' + i)));
+    const late = { taskId: 'blate0001', taskType: 'local_bash', description: SHORT };
+    env.sessionRef = { messages: { value: long } };
+    walks = 0;
+    w.__cceTaskName(late);
+    const whole = walks;
+    walks = 0; long.push(counted(said('more'))); w.__cceTaskName(late);
+    const added = walks;
+    const lateCall = { type: 'assistant', content: [call('toolu_late', { command: CMD, description: FULL, run_in_background: true }, 'Command running in background with ID: blate0001.')] };
+    long[195] = lateCall;
+    long.push(counted(said('more')));
+    walks = 0;
+    const foundLate = w.__cceTaskName(late), afterLate = walks;
+    const other = { taskId: 'bnone0002', taskType: 'local_bash', description: SHORT };
+    w.__cceTaskName(other);
+    const anew = long.slice();
+    env.sessionRef = { messages: { value: anew } };
+    walks = 0; w.__cceTaskName(other);
+    const redrawn = walks;
+    anew[0] = counted(said('rewritten'));
+    anew.push(counted(said('and one more')));
+    anew[anew.length - 2] = counted(said('changed'));
+    walks = 0; w.__cceTaskName(other);
+    /* Each message looked through reads its blocks twice. */
+    same([whole / 2, added / 2 <= 41, foundLate, afterLate / 2 <= 42, redrawn / 2 <= 40, walks / 2], [200, true, FULL, true, true, 202],
+      'after a miss, a new message is looked through with the 40 before it, which finds a call whose result came late; a list drawn anew is looked through as far back, one changed before its end in full');
+    env.sessionRef = { messages: { value: msgs } };
+  }
 
   const made = [];
   const h = (type, props) => { const n = { type, props }; made.push(n); return n; };
@@ -3629,7 +3796,7 @@ if (section('the agent map\'s text in full')) {
    answer, a web address left a link, and with the option off, each one as its text. */
 if (section('images in replies, the page')) {
   const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
-  const make = (off, sid = { v: 'abcdef01-0000-4000-8000-000000000009' }, doc = {}) => {
+  const make = (off, sid = { v: 'abcdef01-0000-4000-8000-000000000009' }, doc = {}, extra = '') => {
     const posted = [], listeners = [], timers = [], keys = [], body = [];
     let signal = null;
     const node = (tag) => { const n = { tag, style: {}, children: [], on: {} }; n.appendChild = (c) => { n.children.push(c); n.firstChild = n.children[0]; };
@@ -3642,7 +3809,8 @@ if (section('images in replies, the page')) {
       isOff: (k) => off && k === 'replyImages', console, setTimeout: (fn) => timers.push(fn),
     };
     env.window.__cceSignal = (v) => (signal = { value: v });
-    new vm.Script(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '94-reply-images.js'), 'utf8')}\n;window.__testFollowSession = imgFollowSession;})()`,
+    new vm.Script(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '94-reply-images.js'), 'utf8')}\n;window.__testFollowSession = imgFollowSession;`
+      + `window.__testRedraw = imgRedraw; window.__testChars = function(){ return imgChars; };${extra}})()`,
       { filename: '94-reply-images.js' }).runInNewContext(env);
     const answer = (m) => listeners.forEach((fn) => fn({ data: { type: 'from-extension', message: m } }));
     return { api: env.window, posted, answer, tick: () => (signal ? signal.value : null), timers, keys, body };
@@ -3675,12 +3843,28 @@ if (section('images in replies, the page')) {
   sid.v = 'abcdef01-0000-4000-8000-000000000010';
   late.api.__cceImage(h, '/tmp/late.png', 'chart');
   const neverSid = { v: undefined }, never = make(false, neverSid);
-  for (let i = 0; i < 41; i++) never.api.__cceImage(h, '/tmp/none.png', '');
+  for (let i = 0; i < 41; i++) { never.api.__cceImage(h, '/tmp/none.png', ''); never.timers.splice(0).forEach((fn) => fn()); }
   const gaveUp = never.api.__cceImage(h, '/tmp/none.png', '');
   same([early.type, JSON.stringify(early).includes('Loading'), waited, late.tick() > 0, late.posted.length, late.posted[0] && late.posted[0].sessionId,
     never.posted.length, JSON.stringify(gaveUp).includes('no conversation yet')],
     ['span', true, 1, true, 1, 'abcdef01-0000-4000-8000-000000000010', 0, true],
     'an image drawn before the panel has its conversation waits and is asked for once the conversation is known, and gives up after about ten seconds');
+  /* Five images waiting for the conversation, each drawn again for every redraw, as React does for each move of the
+     signal: one timer for all of them, and the ten seconds counted in its rounds. */
+  {
+    const five = make(false, { v: undefined }), srcs = [1, 2, 3, 4, 5].map((n) => `/tmp/wait${n}.png`);
+    const pass = () => srcs.map((src) => five.api.__cceImage(h, src, ''));
+    let most = 0, fired = 0, givenUp = 0;
+    pass();
+    while (five.timers.length && fired < 100) {
+      most = Math.max(most, five.timers.length);
+      five.timers.shift()();
+      fired++;
+      if (pass().every((d) => JSON.stringify(d).includes('no conversation yet'))) { givenUp = fired; break; }
+    }
+    same([most, givenUp, five.tick()], [1, 40, 40],
+      'five images drawn before the panel has its conversation wait on one timer, redraw once a round, and give up after its fortieth round');
+  }
   /* A slow machine: the conversation is known only after that. */
   const tickBefore = never.tick();
   never.api.__testFollowSession();
@@ -3694,6 +3878,36 @@ if (section('images in replies, the page')) {
   same([JSON.stringify(stillOff).includes('no conversation yet'), tickAfter > tickBefore, never.posted.length, never.posted[0] && never.posted[0].sessionId],
     [true, true, 1, 'abcdef01-0000-4000-8000-000000000011'],
     'once the conversation is known, the first sweep asks again, once, for an image that gave up waiting for it');
+  /* More images on screen than there is room for. An image drawn in this render pass or the one before is kept whatever
+     it takes, so none is asked for again; once some are no longer drawn, the ones drawn longest ago go first. */
+  {
+    const many = make(false), pics = Array.from({ length: 100 }, (_, n) => `/tmp/many${n}.png`);
+    pics.forEach((src) => many.api.__cceImage(h, src, ''));
+    const asked = many.posted.length;
+    many.posted.slice().forEach((m) => many.answer({ type: 'cce_image', id: m.id, ok: true, dataUrl: png }));
+    const shown = pics.map((src) => many.api.__cceImage(h, src, '').type);
+    pics.forEach((src) => many.api.__cceImage(h, src, ''));
+    same([asked, many.posted.length, shown.every((t) => t === 'img')], [100, 100, true],
+      'a hundred images on screen are each asked for once and all drawn from what was kept, without asking again');
+    const big = 'data:image/png;base64,' + 'A'.repeat(1478);
+    const tight = make(false, undefined, {}, 'IMG_KEEP_CHARS = 4096;'), six = [1, 2, 3, 4, 5, 6].map((n) => `/tmp/six${n}.png`);
+    const answerAll = (from) => tight.posted.slice(from).forEach((m) => tight.answer({ type: 'cce_image', id: m.id, ok: true, dataUrl: big }));
+    six.forEach((src) => tight.api.__cceImage(h, src, ''));
+    answerAll(0);
+    const onScreen = six.map((src) => tight.api.__cceImage(h, src, '').type), keptOver = tight.api.__testChars();
+    tight.api.__testRedraw();
+    tight.api.__cceImage(h, '/tmp/seven.png', '');
+    answerAll(6);
+    const afterOne = tight.api.__testChars();
+    tight.api.__cceImage(h, '/tmp/seven.png', '');
+    tight.api.__cceImage(h, '/tmp/eight.png', '');
+    const afterTwo = tight.api.__testChars(), postedNow = tight.posted.length;
+    const sixth = tight.api.__cceImage(h, six[5], '').type, first = tight.api.__cceImage(h, six[0], '').type;
+    same([onScreen.every((t) => t === 'img'), keptOver, afterOne, afterTwo <= 4096, postedNow, sixth, first, tight.posted.length - postedNow],
+      [true, 6 * 1500, 7 * 1500, true, 8, 'img', 'span', 1],
+      'over its room, what is kept holds the images drawn in the last two render passes, and the ones not drawn since go first, oldest first, until it fits; '
+        + 'one taken out is asked for again when it is drawn');
+  }
   /* After a reload the host can drop the first answer (its panel is not registered yet). A request that gets no answer
      is sent again and the retry gets through; if none of the tries gets an answer, the image shows an error instead of
      loading forever. */
@@ -8274,9 +8488,12 @@ if (section('the latest tool call, on the working line while Focus view folds th
   expect(find() === rowB && searches === 2, true, 'a new turn draws a new indicator in the same row, found without searching the page');
 
   const sweep = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '99-sweep.js'), 'utf8');
-  const tick = /setInterval\(function\(\)\{((?:(?!setInterval)[\s\S])*?)\}, 700\)/.exec(sweep);
-  if (tick && tick[1].includes('try { paintToolClock(); } catch (e) {}')) ok('the label is repainted on the 700ms timer');
-  else bad('99-sweep.js no longer calls paintToolClock from its timer, so the label is never drawn');
+  /* The timer asks for an animation frame, which a panel out of sight does not get, and the frame repaints the label. */
+  const tick = /setInterval\(function\(\)\{((?:(?!setInterval)[\s\S])*?)\}, TICK_MS\)/.exec(sweep);
+  const frame = /var drawTick = function\(\)\{((?:(?!setInterval)[\s\S])*?)\n    \};/.exec(sweep);
+  if (tick && tick[1].includes('requestAnimationFrame(drawTick)') && frame && frame[1].includes('try { paintToolClock(); } catch (e) {}')) {
+    ok('the label is repainted on the 700ms timer, in an animation frame');
+  } else bad('99-sweep.js no longer calls paintToolClock from its timer, so the label is never drawn');
 }
 
 if (section('the heartbeat carries the panel process\'s heap and what the script spent')) {
@@ -9460,6 +9677,24 @@ if (section('the date on a message or reply from before today')) {
     const got = env.fmt(ms);
     if (got === exp) ok('message dates: ' + label);
     else bad(`message dates, ${label}: got "${got}", expected "${exp}"`);
+  }
+  /* A time already written is not written again while the day is the same, and the day is read at most once a second:
+     one Date then, rather than two for every time on the page on every sweep. */
+  {
+    let clock = new Date(2026, 9, 16, 23, 59, 59, 500).getTime(), made = 0;
+    class Clock extends Date { constructor(...a) { if (a.length) super(...a); else super(clock); made++; } static now() { return clock; } }
+    const cenv = { Date: Clock, window: {}, isOff: () => false };
+    vm.createContext(cenv);
+    vm.runInContext(KIT + '\n' + fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '15-format.js'), 'utf8') + ';this.fmt = fmt;', cenv);
+    const late = new Date(2026, 9, 16, 23, 0, 0).getTime();
+    const first = cenv.fmt(late);
+    made = 0;
+    const again = [cenv.fmt(late), cenv.fmt(late), cenv.fmt(late)], madeAgain = made;
+    clock += 1100;
+    const nextDay = cenv.fmt(late);
+    if (first === '23:00:00' && again.every((t) => t === first) && madeAgain === 0 && nextDay === '10/16 23:00:00') {
+      ok('message dates: a time already written is kept while the day lasts, and takes its date within a second of midnight');
+    } else bad(`message dates kept: ${JSON.stringify({ first, again, madeAgain, nextDay })}`);
   }
   const sweep = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '99-sweep.js'), 'utf8');
   const lit = /fmt\(cx\.block\.cceResultAt\)\.replace\((\/.+?\/), ''\)/.exec(sweep);
@@ -14657,10 +14892,10 @@ if (section('the Supervisor panel')) {
         ok('a page says so again each time it finds the conversation it shows');
       } else bad('src/page/25-session.js does not say the page listens when it finds its conversation');
       const sweepPage = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '99-sweep.js'), 'utf8');
-      const tickAt = sweepPage.indexOf('}, 700);');
+      const tickAt = sweepPage.indexOf('}, TICK_MS);');
       const pageTick = tickAt > 0 ? sweepPage.slice(sweepPage.lastIndexOf('setInterval(function(){', tickAt), tickAt) : '';
       if (/var followSession = function\(first\)\{[^}]*if \(found && found !== sessionRef\) useSession\(found\);\s*try \{ answersFollow\(\); \} catch \(e\) \{\}\s*\};/.test(sweepPage)
-          && /var bubbles = document\.querySelectorAll\(USER\), groups = new Map\(\);\s*followSession\(bubbles\[0\]\);/.test(sweepPage)
+          && /var parts = pageParts\(\), bubbles = parts\.users, groups = new Map\(\);\s*followSession\(bubbles\[0\]\);/.test(sweepPage)
           && pageTick.includes('try { followSession(document.querySelector(USER)); } catch (e) {}')) {
         ok('and each sweep, and the page\'s timer, which still runs in a tab out of sight, find the conversation and look whether it has an id the page has not said yet');
       } else bad('src/page/99-sweep.js does not find the conversation and the id it has not said yet on each sweep and on its timer');
@@ -16319,7 +16554,7 @@ if (section('answering from the Conversations tab')) {
           showLabel: (el, t) => shown.push(t), hideLabel: () => shown.push(null), Date, out: {},
         };
         env.window.__cceSignal = (v) => (signal = { value: v });
-        new vm.Script(`(function(){${KIT}\n${fragment}\n;out.follow = mentionsFollow; out.wire = wireConversationLinks; out.ask = askConversations;})()`,
+        new vm.Script(`(function(){${KIT}\n${fragment}\n;out.follow = mentionsFollow; out.wire = wireConversationLinks; out.ask = askConversations; out.kit = agentPlusKit;})()`,
           { filename: '95-conversation-links.js' }).runInNewContext(env);
         const tell = (list, rev) => listeners.message({ data: { type: 'from-extension', message: { type: 'cce_conversations', rev, list } } });
         return { env, sent, docListeners, shown, tell, tick: () => (signal ? signal.value : null), setSid: (v) => { sid = v; } };
@@ -16369,6 +16604,42 @@ if (section('answering from the Conversations tab')) {
       const moved = p.tick();
       p.tell(known, 1);
       same([still, moved, p.tick()], [t0, t0 + 1, t0 + 1], 'the reply is drawn again when the panel\'s conversation changes, and not for the same list sent twice');
+      /* A list that differs only in what no link shows - processes, supervisors, a colour, when a conversation was last
+         active - moves the list's revision and nothing else: no redraw and no new index, and a block rendered again links
+         as before. The hover label still has the latest times. A title, or which of two conversations with one title was
+         active last, redraws. */
+      {
+        const DUP = '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e6f3';
+        const base = [...known, { sourceId: 'claude-code', label: 'Claude Code', sessionId: DUP, title: 'Fix the login redirect', lastActiveAt: 1 }];
+        const r = make();
+        r.env.window.__cceMentionsRev();
+        r.env.out.wire();
+        r.env.out.follow();
+        let built = 0;
+        const realIndex = r.env.out.kit.mentionIndex;
+        r.env.out.kit.mentionIndex = (...a) => { built++; return realIndex(...a); };
+        const render = () => {
+          const tr = { type: 'root', children: [el('p', [t('See 「Fix the login redirect」 and Why does the nightly export skip archived rows?')])] };
+          r.env.window.__cceMentionPlugins(['math'], 'live')[1]()(tr);
+          return tr.children.map(flat);
+        };
+        r.tell(base, 1);
+        const d0 = r.tick(), first = render(), built0 = built;
+        const now = Date.now();
+        const busy = base.map((e, i) => Object.assign({}, e, { procs: [[100 + i, 'x']], supervisors: [SELF], color: 'red' },
+          e.sessionId === OTHER ? { lastActiveAt: now - 60000, label: 'Claude Code (here)' } : {}));
+        r.tell(busy, 2);
+        const d1 = r.tick(), again = render(), built1 = built;
+        const tipOf = (h) => { r.shown.length = 0; const a = { getAttribute: () => h, closest: () => a, contains: () => false }; r.docListeners.mouseover({ target: a }); return r.shown[0] || ''; };
+        const tip = tipOf(href(OTHER, 'claude-code')).split('\n')[1];
+        r.tell(busy.map((e) => (e.sessionId === OTHER ? Object.assign({}, e, { title: 'Why does the nightly export skip old rows?' }) : e)), 3);
+        const d2 = r.tick();
+        r.tell(busy.map((e) => (e.sessionId === DUP ? Object.assign({}, e, { lastActiveAt: Date.now() }) : e)), 4);
+        const d3 = r.tick(), flipped = render();
+        same([d1 - d0, built1 - built0, again, tip, d2 - d1, d3 - d2, flipped[0].includes(href(DUP, 'claude-code'))],
+          [0, 0, first, 'Claude Code (here) conversation 7d1f3c2a, active 1m ago', 1, 1, true],
+          'a list that changes only processes, supervisors, colours or activity times draws no reply again and builds no new index, the links stay as they were and the hover label has the new times; a new title, or another of two conversations with one title active last, draws the replies again');
+      }
       const q = make(), stamps = [];
       q.env.out.wire();
       q.env.Date = { now: () => stamps[stamps.length - 1] };
@@ -16466,10 +16737,11 @@ if (section('answering from the Conversations tab')) {
         const s = { sid: 'S1', on: true, input: true };
         const document = { head, body, documentElement: head, defaultView: {}, createElement: (t) => new N(t),
           querySelector: (sel) => (sel === 'SEND' && s.input ? send : null) };
-        const env = { window: { addEventListener: (t, f) => { listeners[t] = f; } }, document, SEND: 'SEND', setTimeout, clearTimeout, Date, out: {},
+        const env = { window: { addEventListener: (t, f) => { listeners[t] = f; } }, document, SEND: 'SEND', sendButton: () => document.querySelector('SEND'),
+          setTimeout, clearTimeout, Date, out: {},
           acquireVsCodeApi: () => ({ postMessage: (m) => sent.push(m) }), sigValue: (n) => (n === 'sessionId' ? s.sid : undefined),
           isOff: (k) => !!off[k], isOn: () => s.on };
-        new vm.Script(`(function(){${BAR}\n${fragment}\n;out.ensure = ensurePlanBar; out.wire = wirePlanBar;})()`, { filename: '96-plan-bar.js' }).runInNewContext(env);
+        new vm.Script(`(function(){${BAR}\n${fragment}\n;out.ensure = ensurePlanBar; out.wire = wirePlanBar; out.planBar = function(){ return PLANBAR; };})()`, { filename: '96-plan-bar.js' }).runInNewContext(env);
         const tell = (sessionId, summary) => listeners.message({ data: { type: 'from-extension', message: { type: 'cce_plan_bar', sessionId, summary } } });
         const ready = () => listeners.message({ data: { type: 'from-extension', message: { type: 'cce_plan_bar_ready' } } });
         const bar = () => wrapper.childNodes.find((c) => c.getAttribute('data-agent-plus-plan-bar') === '1') || null;
@@ -16492,6 +16764,19 @@ if (section('answering from the Conversations tab')) {
       p.env.out.ensure();
       p.env.out.ensure();
       same(p.asks(), ['S1'], 'and once it has one it does not ask again');
+      {
+        const drawn = p.env.out.planBar(), real = drawn.update;
+        const fed = [];
+        drawn.update = (x) => { fed.push(x); return real(x); };
+        for (let i = 0; i < 5; i++) p.env.out.ensure();
+        const same5 = fed.length;
+        p.tell('S1', Object.assign({}, SUM, { questions: 2 }));
+        p.env.out.ensure();
+        same([same5, fed.length, p.bar().find('apb-q').textContent], [0, 1, '2 to decide'],
+          'the bar is not handed the same summary again on every sweep, and a new summary is drawn once');
+        p.tell('S1', SUM);
+        drawn.update = real;
+      }
       {
         const slow = make(), stamps = [];
         slow.env.out.wire();
@@ -19302,6 +19587,22 @@ if (section('which message a row of a reply is drawn from')) {
     'neither holds it, a reply further up does': '', 'none': null },
   'a row is drawn from the nearest message, taken from its fiber or that fiber\'s alternate, whichever has the uuid; the reply a row is drawn '
     + 'inside further up is not taken for it');
+  /* The property's name is looked for by listing the element's properties once, and tried first after that; an element
+     of another root, whose name differs, is still found. */
+  {
+    const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
+    let listed = 0;
+    const counted = (el) => new Proxy(el, { ownKeys: (o) => { listed++; return Reflect.ownKeys(o); } });
+    const fenv = { out: {}, WALK: { fiber: 0, text: 0 } };
+    vm.createContext(fenv);
+    vm.runInContext(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '25-session.js'), 'utf8')}\n;out.fiber = fiber;})()`, fenv);
+    const f1 = { id: 1 }, f2 = { id: 2 }, f3 = { id: 3 };
+    const one = counted({ a: 1, [KEY]: f1 }), two = counted({ b: 2, [KEY]: f2 }), other = counted({ c: 3, '__reactFiber$other': f3 }), none = counted({ d: 4 });
+    const found = [fenv.out.fiber(one), fenv.out.fiber(one), fenv.out.fiber(two)], listedThen = listed;
+    const elsewhere = fenv.out.fiber(other), missing = fenv.out.fiber(none);
+    same([found.map((f) => f.id), listedThen, elsewhere && elsewhere.id, missing, listed], [[1, 1, 2], 1, 3, null, 3],
+      'a row\'s fiber is found by the property name found once, with no listing of its properties, and under another root\'s name by listing them');
+  }
 }
 
 if (section('a panel\'s page getting the focus')) {
@@ -20820,10 +21121,57 @@ let supervisorSends = Promise.resolve();
   const sweepSrc = read('99-sweep.js');
   if (/marksFollowSwitches\(\);\s*try \{ supSweep\(bubbles\); \} catch \(e\) \{\}\s*if \(!isOn\(\)\) \{ sweep\(\); return; \}/.test(sweepSrc)
       && sweepSrc.includes('var badge = supHeadOf(b);\n        set(badge || b, row.mark, !!badge);')
-      && sweepSrc.includes('var head = supHeadOf(b), sup = !!supBadgeOf(b), line = head ? supRowText(b, b === lastBubble) : textOf(b, b === lastBubble);')
+      && sweepSrc.includes('line = supHeadOf(b) ? supRowText(b, newest) : textOf(b, newest);')
       && read('45-toc.js').includes("if (sup && typeof supIconEl === 'function') {")) {
     ok('each sweep shades the supervisor\'s sentences and redraws badges in a new language with the marks off too; the time goes on the badge\'s row, and the list of your messages shows the text that follows the supervisor\'s line, behind the drawn compass');
   } else bad('99-sweep.js does not reach the supervisor rows as expected');
+  /* The shading over several sweeps, against stand-ins for the page's nodes: a message other than the newest has its
+     text read once, the newest on every sweep, and one whose text nodes were drawn again is read again. The badges'
+     stylesheet is worked out again only when the language or its words change. */
+  {
+    const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
+    const reads = new Map();
+    const text = (v) => ({ nodeType: 3, nodeValue: v, isConnected: true });
+    class El {
+      constructor(attrs, kids) { this.attrs = attrs || {}; this.childNodes = kids || []; this.isConnected = true; }
+      hasAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k); }
+      getAttribute(k) { return this.hasAttribute(k) ? this.attrs[k] : null; }
+      get firstElementChild() { return this.childNodes.find((n) => n instanceof El) || null; }
+      get lastElementChild() { return this.childNodes.filter((n) => n instanceof El).pop() || null; }
+      get textContent() { reads.set(this, (reads.get(this) || 0) + 1); return this.childNodes.map((n) => (n instanceof El ? n.textContent : n.nodeValue)).join(''); }
+      contains(n) { return n === this || this.childNodes.some((c) => c === n || (c instanceof El && c.contains(n))); }
+    }
+    let wordReads = 0, styleWrites = 0;
+    const counted = (w) => new Proxy(w, { get: (o, k) => { wordReads++; return o[k]; } });
+    let words = counted({ en: { sent: 'Instruction from supervisor {0}', open: 'Open the supervisor' } });
+    class Highlight { constructor() { this.items = []; this.clears = 0; } add(r) { this.items.push(r); } clear() { this.items = []; this.clears++; } }
+    const style = { setAttribute() {}, set textContent(v) { styleWrites++; } };
+    const sctx = { console, navigator: { language: 'en-US' }, Highlight,
+      window: { CSS: { highlights: new Map() }, Highlight, addEventListener() {} },
+      readProp: (name) => (name === '--cce-supervisor' ? ['auto', 'en', words] : []),
+      document: { head: { appendChild() {} }, createElement: () => style, addEventListener() {},
+        createTreeWalker: (root) => { const all = root.childNodes.filter((n) => n.nodeType === 3); let i = 0; return { nextNode: () => all[i++] || null }; },
+        createRange: () => ({ setStart(n, o) { this.startContainer = n; this.startOffset = o; }, setEnd(n, o) { this.endContainer = n; this.endOffset = o; } }) } };
+    vm.createContext(sctx);
+    vm.runInContext(read('97-supervisor-rows.js') + '\nthis.supSweep = supSweep;', sctx);
+    const said = (n) => 'Step ' + n + ' done. Look at the logs next. (the supervisor\'s arrangement) Then report.';
+    const bubble = (n) => { const body = new El({}, [text(said(n))]); return { b: new El({ class: 'userMessage_x' }, [new El({ 'data-cce-sup-head': 'S' }), body]), body }; };
+    const three = [bubble(1), bubble(2), bubble(3)], els = three.map((x) => x.b);
+    const readsOf = () => three.map((x) => reads.get(x.body) || 0);
+    sctx.supSweep(els);
+    const hl = sctx.window.CSS.highlights.get('cce-sup-own'), first = readsOf(), shaded = hl ? hl.items.length : 0, wordsAfterFirst = wordReads;
+    sctx.supSweep(els); sctx.supSweep(els);
+    const later = readsOf(), clearsLater = hl ? hl.clears : -1;
+    three[0].body.childNodes[0].isConnected = false;
+    three[0].body.childNodes = [text(said(1))];
+    sctx.supSweep(els);
+    const redrawn = readsOf(), clearsRedrawn = hl ? hl.clears : -1, sameWords = wordReads === wordsAfterFirst;
+    words = counted({ en: { sent: 'From supervisor {0}', open: 'Open it' } });
+    sctx.supSweep(els);
+    same([shaded, first, later, clearsLater, redrawn, clearsRedrawn, sameWords, styleWrites, hl ? hl.items.length : 0],
+      [3, [1, 1, 1], [1, 1, 3], 1, [2, 1, 4], 2, true, 2, 3],
+      'a supervisor\'s sentences are shaded once and kept: only the newest message\'s text is read on each sweep, one drawn again is read again, and the badges\' stylesheet is worked out again only for new words');
+  }
 }
 
 /* ── messages from other conversations ── */
@@ -21346,6 +21694,19 @@ if (section('messages between conversations through Agent Plus')) {
       + 'from that conversation, found by source and session id, with its title colour and a link where the list has one; from this conversation\'s '
       + 'supervisor, the supervisor\'s label; a sender the list lacks is named by the line\'s title; a message that only begins "Message from" or has half '
       + 'the line is the user\'s own');
+    /* The sender is looked up in a table made once for each list, not by going through the list for each message. */
+    {
+      let reads = 0;
+      ctx.mentionKnown = new Proxy(LIST, { get: (o, k) => { if (/^\d+$/.test(String(k))) reads++; return o[k]; } });
+      ctx.mentionRev = 2;
+      const many = [];
+      for (let i = 0; i < 40; i++) many.push(drawn(from('Nightly export', 'claude-code', BLUE) + '\nGreen.'));
+      const gone = drawn(from('Gone away', 'codex', BLUE) + '\nHi.');
+      same([reads, many.every((d) => JSON.stringify(d) === JSON.stringify(many[0])), many[0][3], gone[3]],
+        [2 * LIST.length, true, href('claude-code', BLUE), ''],
+        'forty messages from other conversations look their senders up in tables made from the list once, by source and session id, and not by going through the list for each');
+      ctx.mentionKnown = LIST; ctx.mentionRev = 3;
+    }
     same([ctx.window.__cceSupText(from('Codex review', 'codex', CODEX) + '\nPlease rebase.'), ctx.window.__cceSupText('Please rebase.'),
       /\[class\*="userMessage_"\]:has\(> \[data-cce-peer-line\]\)\{border-left:3px solid var\(--cce-peer-bar, var\(--vscode-descriptionForeground\)\) !important;/.test(style.textContent),
       style.textContent.includes('[class*="userMessage_"]:has(> [data-cce-peer-line="supervisor"]){--cce-peer-bar:#c084fc;}'),
