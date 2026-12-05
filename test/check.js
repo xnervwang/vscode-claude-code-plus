@@ -7171,8 +7171,8 @@ if (section('the work plan plugin after an uninstall and a reinstall')) {
     fs.rmSync(h, { recursive: true, force: true });
   }
   /* Once a hook has run, Python's bytecode sits in the staged copy. It is not part of the plugin, so the copy still
-     matches the one staged: otherwise every window that starts copies the plugin again, and one that loses the race
-     to stage the same copy as another reports the copy as failed. */
+     matches the one staged: otherwise every window that starts copies the plugin again, and one that loses the race to
+     stage the same copy as another reports a failure. */
   {
     const h = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-pyc-'));
     try {
@@ -16359,9 +16359,8 @@ if (section('the Supervisor panel')) {
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 }
 
-/* What a pass of the Supervisor panel reads and when it runs (test/supervisor-pass-check.js): the table, the lock, the
-   other windows' entries, the end of a transcript, the stopped conversations, and a wait or a turn first seen after the
-   window's first look. */
+/* Runs test/supervisor-pass-check.js, which covers the table, the lock, the other windows' entries, the end of a
+   transcript, the stopped conversations, and a wait or a turn first seen after the window's first look. */
 if (section('the Supervisor panel: what a pass reads, and when')) {
   const r = cp.spawnSync(process.execPath, [path.join(__dirname, 'supervisor-pass-check.js')], { encoding: 'utf8', timeout: 120000 });
   let cases = null;

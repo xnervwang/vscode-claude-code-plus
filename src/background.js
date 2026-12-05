@@ -733,11 +733,11 @@ async function workingNow(opts = {}) {
 
 /*
  * Writes the conversations with work running (`set`) to `file` for the supervisor hook (hooks/steward.py), which uses
- * it only while the window that wrote it still runs. Every window finds the same set, so a window writes only when the
- * file holds a different set or its writer has exited. A window with the additions switched off finds nothing, and its
- * empty set would replace the one the other windows keep until their next scan. With `handOff` it writes only while it
- * is still the file's writer, which clears a set it wrote before the additions were switched off; the hook would
- * otherwise trust that set for as long as the window runs. Returns true when it wrote the file.
+ * it only while the window that wrote it still runs. Every window finds the same set, so each writes only when the file
+ * holds a different set or its writer has exited. A window with the additions switched off finds nothing, and its empty
+ * set would replace the one the other windows keep until their next scan. With `handOff` it writes only while it is
+ * still the file's writer, which clears a set it wrote before the additions were switched off; the hook would otherwise
+ * trust that set for as long as the window runs. Returns true when it wrote the file.
  */
 function shareWorking(file, set, { handOff = false, pid = process.pid, isAlive = alive } = {}) {
   const ids = [...set].sort();

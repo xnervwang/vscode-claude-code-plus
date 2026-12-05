@@ -74,8 +74,8 @@ const REARM_TRIES = 5;
 
 /*
  * Watches `file` and calls offer(version) once for each later version of `id` that the file comes to list. `running` is
- * the version this window runs. `watch` and `read` stand in for fs.watch and reading the file in the tests. A file that
- * cannot be watched is logged and left alone without telling the window, since nothing else depends on the watch.
+ * the version this window runs. The tests replace `watch` and `read`. A file that cannot be watched is logged and left
+ * alone without telling the window, since nothing else depends on the watch.
  */
 function create({ file, id, running, offer, log = () => {}, watch = fs.watch, read = (f) => fs.readFileSync(f, 'utf8'),
   settleMs = SETTLE_MS, later = setTimeout, cancel = clearTimeout }) {

@@ -986,10 +986,10 @@ function turnsSince(file, since, planDir, now = Date.now()) {
 }
 
 /*
- * The newest row of transcript `file` that is the tool call `callId`, then each row before it, going back: rows(r,
- * line) is called with each row parsed (null for a line that does not parse) and stops the walk by returning true.
- * Lines without one of `words` are not parsed and come as SKIPPED. Returns the call's row, or null when it is not among
- * the lines visited; onCall(row) is called as soon as it is found. `opts` go to backLines().
+ * The newest row of transcript `file` that is the tool call `callId`, then each row before it: rows(r, line) is called
+ * with each row parsed (null for a line that does not parse) and stops the walk by returning true. Lines without one of
+ * `words` are not parsed and come as SKIPPED. Returns the call's row, or null when it is not among the lines visited;
+ * onCall(row) is called as soon as it is found. `opts` go to backLines().
  */
 const SKIPPED = Object.freeze({ type: '' });
 const parseLine = (l) => { try { return JSON.parse(l); } catch (_) { return null; } };
