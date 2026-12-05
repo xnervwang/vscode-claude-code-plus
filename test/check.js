@@ -22524,7 +22524,7 @@ const repo = path.join(__dirname, '..');
     fs.rmSync(root, { recursive: true, force: true });
 
     /* The watch and its reads, with the file system and the clock stood in for. */
-    const stand = () => {
+    const stand = (folder = false) => {
       const s = { armed: [], closed: 0, reads: 0, offered: [], logs: [], timers: [], text: '[]', refuse: '' };
       s.watch = (file, opts, fn) => {
         if (s.refuse) { const e = new Error(`${s.refuse}: refused`); e.code = s.refuse; throw e; }
@@ -22541,12 +22541,32 @@ const repo = path.join(__dirname, '..');
         return s.text;
       };
       s.fire = (...events) => { const w = s.armed[s.armed.length - 1]; for (const e of events) w.fn(e, 'extensions.json'); };
+      s.fireOther = (event, name) => { const w = s.armed[s.armed.length - 1]; w.fn(event, name); };
       s.settle = () => { for (const f of s.timers.splice(0)) f(); };
       s.set = (...versions) => { s.text = JSON.stringify(versions.map((v) => entry(v))); };
       s.make = (running = '1.23.0') => un.create({ file: '/x/User/extensions.json', id: ID, running, offer: (v) => s.offered.push(v),
-        log: (m) => s.logs.push(m), watch: s.watch, read: s.read, later: s.later, cancel: s.cancel });
+        log: (m) => s.logs.push(m), watch: s.watch, read: s.read, later: s.later, cancel: s.cancel, folder });
       return s;
     };
+    /* On macOS the folder holding the list is watched, and only its events for the list are taken. */
+    {
+      const d = stand(true);
+      d.set('1.23.0');
+      d.make();
+      const target = d.armed.length === 1 ? d.armed[0].file : null;
+      d.set('1.23.1');
+      d.fireOther('change', 'xnervwang.claude-code-plus-1.23.1');
+      d.settle();
+      const afterOther = d.offered.slice();
+      d.fireOther('rename', 'extensions.json');
+      d.settle();
+      d.set('1.23.2');
+      d.fireOther('change', null);
+      d.settle();
+      eq([target, afterOther, d.armed.length, d.offered], ['/x/User', [], 1, ['1.23.1', '1.23.2']],
+        'watching the folder, an event for another name is not read, the list replaced is read without setting the watch again, '
+          + 'and an event that names nothing is read');
+    }
     const s = stand();
     s.set('1.23.0');
     const n = s.make();
@@ -22608,8 +22628,11 @@ const repo = path.join(__dirname, '..');
     'a watch the machine refuses is logged once and the list is still read at the start; a replaced file not back yet is watched again a moment '
       + 'later, and after five tries the watch is given up with one line in the log');
 
-    /* The same with fs.watch on a real file: replaced twice by a rename, as the editor writes it, and once written in place. */
-    {
+    /* The same with fs.watch on a real file: replaced twice by a rename, as the editor writes it, and once written in place;
+       watching the file itself, and watching its folder as on macOS. On macOS a watch on the file is not told of a
+       replacement, which is why the folder is watched there. */
+    for (const folder of [false, true]) {
+      if (!folder && process.platform === 'darwin') { note('a watch on extensions.json itself is not checked on macOS, where the folder is watched'); continue; }
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-update-watch-'));
       const file = path.join(dir, 'extensions.json');
       const put = (version, inPlace) => {
@@ -22621,18 +22644,18 @@ const repo = path.join(__dirname, '..');
       const pause = (ms) => new Promise((res) => setTimeout(res, ms));
       put('1.23.0');
       const offered = [], logs = [];
-      const w = un.create({ file, id: ID, running: '1.23.0', offer: (v) => offered.push(v), log: (m) => logs.push(m), settleMs: 100 });
+      const w = un.create({ file, id: ID, running: '1.23.0', offer: (v) => offered.push(v), log: (m) => logs.push(m), settleMs: 100, folder });
       const steps = [];
       for (const [v, inPlace] of [['1.23.1'], ['1.23.2'], ['1.23.2', true], ['1.24.0', true], ['1.22.9']]) {
         put(v, inPlace);
-        await pause(process.platform === 'darwin' ? 3000 : 700);
+        await pause(process.platform === 'darwin' ? 1500 : 700);
         steps.push(offered.join(' '));
       }
       w.dispose();
       const refused = (logs.find((l) => /\b(?:EMFILE|ENOSPC)\b/.test(l)) || '').match(/\b(?:EMFILE|ENOSPC)\b/);
       if (refused) note(`the watch on extensions.json was not checked with a real file: this machine refused to watch another file (${refused[0]})`);
       else eq(steps, ['1.23.1', '1.23.1 1.23.2', '1.23.1 1.23.2', '1.23.1 1.23.2 1.24.0', '1.23.1 1.23.2 1.24.0'],
-        'on a real file, each later version is offered once, also after the file was replaced twice and when it is written in place; an earlier one is not');
+        `on a real file, watching ${folder ? 'its folder' : 'the file'}, each later version is offered once, also after the file was replaced twice and when it is written in place; an earlier one is not`);
       fs.rmSync(dir, { recursive: true, force: true });
     }
 
