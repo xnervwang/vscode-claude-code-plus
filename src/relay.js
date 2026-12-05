@@ -438,7 +438,8 @@ function waitingBehind(dir, names, req, id, now) {
  * records, error }> from `claude agents --json`, records() -> the live session records and post(address, text) for a
  * handoff, deliverOther(key, text) -> Promise<{ outcome, reason }> for another agent's conversation, draft(key, row, text,
  * from) -> Promise<{ outcome, reason }> for a draft, `from` being the supervisor's title, later(result),
- * called when such a send has its result, titleOf(id), pid, now(), and sleep(ms) for tests. Returns the results it
+ * called when such a send has its result, titleOf(id), misnamed(id) -> why a session id given without its source id
+ * names another agent's conversation, or '', pid, now(), and sleep(ms) for tests. Returns the results it
  * wrote; a send to another agent's conversation reports to later() instead.
  */
 function take(planDir, deps) {
@@ -709,6 +710,9 @@ const showsSupervisor = (s, deps) => {
 const unshown = (asker) => `no VS Code window shows this supervisor conversation in ${keys.labelOf(asker)}, so ${keys.labelOf(asker)} cannot confirm `
   + 'that it made the request; the user opens it in a VS Code window with Agent Plus and Claude Code Plus, and then the tool can be called again';
 
+/* deps.misnamed(id): the refusal when session id `id` is another agent's conversation rather than a Claude Code one. */
+const misnamed = (id, deps) => (typeof deps.misnamed === 'function' ? deps.misnamed(id) || '' : '');
+
 /* Whether this window is the one to carry out a request for `action` to `to`. */
 function takesHere(action, to, deps, req) {
   const asker = askerOf(req);
@@ -719,6 +723,9 @@ function takesHere(action, to, deps, req) {
     return !!lead && showsSupervisor(lead, deps);
   }
   if (action === 'take-lead') return showsSupervisor(asker, deps);
+  /* Another agent's conversation named by its session id alone reads as a Claude Code conversation that no window
+     shows, so the window showing the supervisor takes the request, to refuse it. */
+  if (!USER_ONLY.includes(action) && SESSION.test(to) && misnamed(to, deps) && showsSupervisor(asker, deps)) return true;
   if (action === 'hand-over') {
     if (keys.isOther(to)) return keys.allowed(to) && showsSupervisor(asker, deps);
     if (!SESSION.test(to)) return false;
@@ -1414,6 +1421,10 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
     return { outcome: 'refused', reason: `only a Claude Code supervisor can ${CLAUDE_ONLY[action]} (${FLAGS[action]}); this supervisor's conversation is in ${keys.labelOf(asker)}` };
   }
   if (other && typeof deps.showsOther === 'function' && deps.showsOther(asker) !== true) return { outcome: 'refused', reason: unshown(asker) };
+  if (!handoff && action !== 'open' && !LIST.includes(action)) {
+    const wrong = [to].concat(Array.isArray(req.ids) ? req.ids.map(String) : []).find((x) => SESSION.test(x) && misnamed(x, deps));
+    if (wrong) return { outcome: 'refused', reason: misnamed(wrong, deps) };
+  }
   const table = deps.stewards() || {}, t = table[asker];
   const theirs = handoff ? stewardTable.stewardsOf(table, asker) : [];
   const listing = LIST.includes(action), archiving = action === 'archive', transferring = action === 'transfer';

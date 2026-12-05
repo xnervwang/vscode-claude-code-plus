@@ -9790,6 +9790,111 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         try { fs.unlinkSync(path.join(cxDir, 'windows', `${hostPid}.json`)); } catch (_) { /* gone */ }
       }
     });
+
+    /*
+     * test/vscode/peer-harness.js for a Claude Code supervisor, with the members Agent Plus's runner calls for one.
+     * manage(), relay() and peek() have the supervisor's model run steward-relay.py and steward-peek.py, and lastNotice()
+     * reads the newest notice in its transcript. A Codex conversation, here a stand-in registered as Codex, named by its
+     * thread id alone is refused with its key (src/steward-view.js), and named by its key it takes a message. A Claude
+     * Code conversation the harness opens and the supervisor leads waits on a permission prompt after waitOnPermission(),
+     * the supervisor is told of it, and endPermission() denies the prompt.
+     */
+    await step('a Claude Code supervisor in the peer harness', async () => {
+      const H = require('./peer-harness');
+      const h = H.attach(model, { home: profile.home, folder: profile.folder }, call);
+      const front = threads[0];
+      const supKey = `${H.SOURCE}:${front.id}`;
+      let lKey = '';
+      const CXM = '0199b003-0000-7000-8000-00000000c2a1', cxm = `codex:${CXM}`;
+      const cxDir = path.join(path.dirname(profile.folder), 'harness-codex-lead');
+      fs.mkdirSync(path.join(cxDir, 'windows'), { recursive: true });
+      const hostPid = await call('return process.pid;');
+      const showing = () => fs.writeFileSync(path.join(cxDir, 'windows', `${hostPid}.json`), JSON.stringify({ at: Date.now(), name: 'stand-in', sessions: [CXM] }));
+      showing();
+      const saved = fs.existsSync(sv.file) ? fs.readFileSync(sv.file, 'utf8') : null;
+      const reg = await call(`const ap = vscode.extensions.getExtension('xnervwang.agent-plus').exports.agentPlus;
+        const g = globalThis.__cceHarnessLead = { got: [], regs: [], emitters: [] };
+        const ch = new vscode.EventEmitter();
+        g.emitters.push(ch);
+        const r = ap.registerSource({ protocol: 1, id: 'codex', label: 'Codex', features: ['supervise'], onDidChangeConversations: ch.event,
+          listConversations: async () => [{ sessionId: arg.CXM, title: 'Port the lexer', cwd: arg.dir, activity: 'stopped', state: 'idle', running: true, lastActiveAt: Date.now() }],
+          planPath: (sid) => arg.dir + arg.sep + sid + '.json', planDir: () => arg.dir, canDeliver: () => true,
+          deliverAnswer: async (sid, text) => { g.got.push({ sessionId: sid, text, at: Date.now() }); return { outcome: 'submitted' }; },
+          madeRequest: () => false });
+        g.regs.push(r.registration);
+        ch.fire();
+        return { accepted: r.accepted };`, { dir: cxDir, sep: path.sep, CXM });
+      const got = () => call('return globalThis.__cceHarnessLead ? globalThis.__cceHarnessLead.got : [];');
+      const said = (p) => p.catch((e) => `threw: ${(e && e.message) || e}`);
+      let held = false, panel = false;
+      try {
+        check(!!reg && reg.accepted, 'a stand-in with Codex Plus\'s id registers with Agent Plus', reg);
+        if (!reg || !reg.accepted) return;
+        const empty = { version: 5, stewards: {}, leads: {}, tickets: {} };
+        if (saved) sv.edit((d) => { for (const k of Object.keys(d)) if (k !== 'rev') delete d[k]; Object.assign(d, empty); });
+        else { fs.mkdirSync(path.dirname(sv.file), { recursive: true }); fs.writeFileSync(sv.file, JSON.stringify(empty)); }
+        let err = '';
+        await H.supervise(page, h, supKey, cxm).catch((e) => { err += String((e && e.message) || e); });
+        const t0 = sv.table() || {}, mine = (t0.stewards || {})[front.id];
+        check(!err && !!mine && mine.manages.includes(cxm), 'supervise() makes the first conversation the lead of a Codex conversation', { err, table: t0 });
+
+        const bare = await said(H.manage(page, h, supKey, CXM, 'take'));
+        const list = (((sv.table() || {}).stewards || {})[front.id] || {}).manages || [];
+        const byKey = await said(H.manage(page, h, supKey, cxm, 'take'));
+        check(typeof bare === 'string' && !/^Done: /.test(bare) && bare.includes(cxm) && !list.includes(CXM) && /^Done: /.test(byKey),
+          'manage() with the Codex conversation\'s thread id alone is refused, naming its key, and ticks nothing; with its key it answers done',
+          { bare, byKey, list });
+
+        const text = 'From the Claude Code lead: run the lexer tests again.';
+        showing();
+        const sent = await said(H.relay(page, h, supKey, cxm, text));
+        const there = await until(async () => (await got()).find((x) => x.sessionId === CXM && x.text.includes(text)), 30000, 500);
+        check(/^Sent: /.test(sent) && !!there, 'relay() has the supervisor pass a message on to the Codex conversation, which takes it, and gives the script\'s answer',
+          { sent, there: there || await got() });
+        const seen = await said(H.peek(page, h, supKey, cxm));
+        check(typeof seen === 'string' && !/^Not done/.test(seen) && seen.includes('"Port the lexer"'),
+          'peek() gives what steward-peek.py prints of the Codex conversation, naming it by its title', seen);
+
+        /* The Claude Code conversation it leads is opened as Agent Plus's runner opens one. */
+        lKey = await H.open(page, h, 'Harness looked after: wait for the supervisor.');
+        const lid = lKey.slice(H.SOURCE.length + 1);
+        await H.supervise(page, h, supKey, lKey).catch((e) => { err += String((e && e.message) || e); });
+        const t1 = sv.table() || {}, lead = ((t1.leads || {})[lid] || {}).lead;
+        check(!err && lead === front.id, 'supervise() makes it the lead of a Claude Code conversation the harness opened', { err, lead });
+        const prior = await H.lastNotice(page, h, supKey);
+        /* With the Supervisor panel open, as in the step "the steward panel". */
+        await exec('workbench.view.extension.claudeCodePlusSteward').catch(() => {});
+        panel = true;
+        await sleep(2000);
+        const waited = await said(H.waitOnPermission(page, h, lKey).then(() => ''));
+        held = !waited;
+        /* A supervisor gets at most one notice per NOTICE_GAP_MS, so the wait covers a whole gap. Native Windows has no
+           inbox to post a notice to. */
+        let notice = null;
+        const told = process.platform === 'win32' ? 'none on native Windows' : await until(async () => {
+          notice = await H.lastNotice(page, h, supKey);
+          return notice && notice !== prior && notice.startsWith('Supervisor notice from Claude Code Plus') && notice.includes(lid) && notice.includes('permission prompt') ? notice : null;
+        }, require('../../src/steward-view').NOTICE_GAP_MS + 30000, 1500);
+        const why = told ? null : await call(`const f = (n) => (typeof globalThis[n] === 'function' ? globalThis[n]() : null);
+          return { shown: f('__cceSessionsShown'), elsewhere: f('__cceSessionsElsewhere'),
+            parts: typeof globalThis.__cceActivityParts === 'function' ? globalThis.__cceActivityParts(arg) : null };`, lid).catch((e) => String(e));
+        const ended = await said(H.endPermission(page, h, lKey).then(() => ''));
+        held = held && !!ended;
+        check(!waited && !!told && !ended,
+          'waitOnPermission() leaves that conversation waiting on a permission prompt, lastNotice() reads the supervisor\'s notice of it, '
+            + 'and endPermission() denies the prompt and returns once the turn is over', { waited, prior, notice, ended, why, front: front.id, leads: (sv.table() || {}).leads });
+      } finally {
+        if (held) await H.endPermission(page, h, lKey).catch(() => {});
+        if (panel) await exec('workbench.action.closePanel').catch(() => {});
+        await call('const g = globalThis.__cceHarnessLead; if (g) { for (const r of g.regs) { try { r.dispose(); } catch (_) {} } for (const e of g.emitters) e.dispose(); } delete globalThis.__cceHarnessLead; return true;').catch(() => {});
+        if (saved !== null) { try { sv.edit((d) => { for (const k of Object.keys(d)) if (k !== 'rev') delete d[k]; Object.assign(d, JSON.parse(saved)); }); } catch (_) { /* left as the step made it */ } }
+        try { fs.unlinkSync(path.join(cxDir, 'windows', `${hostPid}.json`)); } catch (_) { /* gone */ }
+        if (lKey) {
+          await call(`const t = vscode.window.tabGroups.all.flatMap((g) => g.tabs).find((x) => x.input && x.input.viewType === ${JSON.stringify(PANEL_VIEW)} && x.label.startsWith(arg));
+            if (t) await vscode.window.tabGroups.close(t); return true;`, h.titles.get(lKey.slice(H.SOURCE.length + 1)).slice(0, 12)).catch(() => {});
+        }
+      }
+    });
     /*
      * A supervisor of another agent shown in a second window (src/relay.js): its requests are taken in the window where
      * its agent's extension shows it, since only Agent Plus there can confirm them, though this window writes the table

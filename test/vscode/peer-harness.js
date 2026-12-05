@@ -45,6 +45,20 @@
  *                                             message, waiting at most 150 s. key is a Claude Code conversation
  *   supervisesAnyAgent                        true: supervise() takes a supervisor of any agent
  *
+ * For a Claude Code conversation supKey acting as a supervisor, the model runs the work plan plugin's scripts, and each
+ * of the first three gives what the script printed:
+ *
+ *   manage(page, handle, supKey, key, op)     steward-relay.py --take or --drop with `key`, or --all or --new with `key`
+ *                                             'on' or 'off'
+ *   relay(page, handle, supKey, key, text)    steward-relay.py: passes `text` on to `key` for the user
+ *   peek(page, handle, supKey, key)           steward-peek.py: the title, state, plan and latest reply of `key`
+ *   lastNotice(page, handle, supKey)          the newest supervisor notice or hand-off in supKey's transcript, or null
+ *   waitOnPermission(page, handle, key)       leaves key waiting on the prompt to allow a Bash call; resolves once Agent
+ *                                             Plus reports it with waitingFor of kind 'permission'
+ *   endPermission(page, handle, key)          denies that prompt and resolves once the turn is over
+ *   refusesBareIds                            true: Claude Code Plus refuses a supervisor's request that names another
+ *                                             agent's conversation by its session id alone (src/steward-view.js)
+ *
  * The harness logs what it did in the folder opts.out. Agent Plus runs these calls from test/vscode/peers.js on its branch
  * test/three-agents, which test/vscode/peers/README.md describes.
  *
@@ -302,8 +316,9 @@ async function open(page, handle, title) {
   return `${SOURCE}:${id}`;
 }
 
-/* The newest copy of the work plan plugin's message.py that Claude Code installed under the shared home. */
-function messageScript(handle) {
+/* The newest copy of the work plan plugin's script `name` (message.py, steward-relay.py, steward-peek.py) that Claude
+   Code installed under the shared home. */
+function pluginScript(handle, name) {
   const found = [];
   const walk = (dir, depth) => {
     let names = [];
@@ -311,13 +326,14 @@ function messageScript(handle) {
     for (const n of names) {
       const p = path.join(dir, n.name);
       if (n.isDirectory() && depth < 8) walk(p, depth + 1);
-      else if (n.name === 'message.py' && path.basename(dir) === 'hooks') found.push(p);
+      else if (n.name === name && path.basename(dir) === 'hooks') found.push(p);
     }
   };
   walk(path.join(handle.home, '.claude', 'plugins'), 0);
   found.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
   return found[0] || '';
 }
+const messageScript = (handle) => pluginScript(handle, 'message.py');
 const python = () => (process.platform === 'win32' ? 'python' : 'python3');
 const quote = (p) => (process.platform === 'win32' ? `"${p}"` : `'${p.replace(/'/g, "'\\''")}'`);
 
@@ -328,8 +344,8 @@ async function yes(frame) {
 }
 
 /* Asks the model of the conversation in `frame` to run `cmd`, answers the permission prompt, and returns what the
-   command printed. */
-async function run(page, handle, id, frame, cmd) {
+   command printed, waiting at most `ms`. */
+async function run(page, handle, id, frame, cmd, ms = 90000) {
   const file = transcriptOf(handle, id), had = rows(file).length;
   await typeIn(page, frame, fakeModel.COMMAND_REQUEST(cmd));
   const printed = () => {
@@ -337,12 +353,12 @@ async function run(page, handle, id, frame, cmd) {
     const r = after.filter((x) => x.type === 'assistant').map((x) => textOf(x.message && x.message.content)).find((t) => t.startsWith('It printed:'));
     return r ? r.slice('It printed:'.length).trim() : null;
   };
-  const end = Date.now() + 90000;
+  const end = Date.now() + ms;
   for (;;) {
     const got = printed();
     if (got !== null) return got;
     await yes(frame);
-    if (Date.now() > end) throw new Error(`"${cmd.slice(0, 80)}" printed nothing within 90 s`);
+    if (Date.now() > end) throw new Error(`"${cmd.slice(0, 80)}" printed nothing within ${Math.round(ms / 1000)} s`);
     await sleep(500);
   }
 }
@@ -556,4 +572,110 @@ async function say(page, handle, key, text) {
   }
 }
 
-module.exports = { extensions, start, settings, stop, attach, supervise, say, open, send, lastReceived, draft, setInbound, supervisesAnyAgent: true, SOURCE, CHANNEL, NATIVE_SEND };
+/* The model of supervisor `supKey` runs the work plan plugin's `script` with `args`, `input` in a here-document, and
+   this resolves to what the script printed. The window carries a request out only if the call is in the supervisor's
+   transcript and the user typed the message before it (src/relay.js), which is how run() asks for it. For another
+   agent's conversation, the script waits up to 110 s for the window's answer. */
+async function asSupervisor(page, handle, supKey, script, args, input) {
+  const id = idOf(supKey);
+  if (!id) throw new Error(`${supKey} is not a Claude Code conversation`);
+  const file = pluginScript(handle, script);
+  if (!file) throw new Error(`the work plan plugin's ${script} is not installed under the shared home`);
+  const frame = await front(page, handle, id);
+  if (!frame) throw new Error(`the page of ${supKey} was not found`);
+  /* The window looks for the flag, such as --take, as a word of its own in the command line, so it is not quoted. */
+  const line = `${python()} ${quote(file)} ${args.map((a) => (/^--[a-z-]+$/.test(a) ? a : quote(String(a)))).join(' ')}` + (input ? ` <<'EOF'\n${input}\nEOF` : '');
+  /* Claude Code puts "Exit code 1" before the output of a command that failed. */
+  const said = (await run(page, handle, id, frame, line, 170000)).replace(/^Exit code \d+\n/, '');
+  log(handle, `${script} ${args.join(' ')} in ${supKey}: ${said.split('\n')[0].slice(0, 200)}`);
+  return said;
+}
+
+async function manage(page, handle, supKey, key, op) {
+  if (!['take', 'drop', 'all', 'new'].includes(op)) throw new Error(`manage: op is take, drop, all or new, not ${JSON.stringify(op)}`);
+  return asSupervisor(page, handle, supKey, 'steward-relay.py', [`--${op}`, key]);
+}
+const relay = (page, handle, supKey, key, text) => asSupervisor(page, handle, supKey, 'steward-relay.py', [key], text);
+const peek = (page, handle, supKey, key) => asSupervisor(page, handle, supKey, 'steward-peek.py', [key]);
+
+/* Where a notice or a hand-off starts in what a transcript row carries. */
+const NOTICE_START = /(?:^|\n)((?:Supervisor notice from |Handoff from )[\s\S]*)/;
+
+/* The newest notice or hand-off to supervisor `supKey`, from its first line on. Claude Code Plus posts both to the
+   conversation's inbox, and Claude Code writes what comes in there into the transcript as a queued message, or as a
+   user row in which it follows a line of Claude Code's own. Native Windows has no such inbox. */
+async function lastNotice(page, handle, supKey) {
+  const id = idOf(supKey);
+  if (!id) throw new Error(`${supKey} is not a Claude Code conversation`);
+  const all = rows(transcriptOf(handle, id));
+  for (let i = all.length - 1; i >= 0; i--) {
+    const r = all[i];
+    const c = r.type === 'queue-operation' ? r.content : r.type === 'user' && !r.isMeta && r.message ? r.message.content
+      : r.type === 'attachment' && r.attachment && r.attachment.type === 'queued_command' ? r.attachment.prompt : '';
+    const m = NOTICE_START.exec(textOf(c));
+    if (m) return m[1].replace(/\n?<\/cross-session-message>\s*$/, '').trim();
+  }
+  return null;
+}
+
+/* What the attention files of Agent Plus's windows report of conversation `id` (Agent Plus's docs/protocol.md,
+   Notifications, Shared): `permission` when one has it waiting on a permission prompt, `busy` when one has it working
+   or waiting. allConversations() leaves both out. */
+const reported = (handle, id) => {
+  const items = attentionOf(handle, id);
+  return { items: items.map((it) => ({ state: it.state, activity: it.activity, waitingFor: it.waitingFor || null })),
+    permission: items.some((it) => it.activity === 'waiting' && !!it.waitingFor && it.waitingFor.kind === 'permission'),
+    busy: items.some((it) => it.activity === 'working' || it.activity === 'waiting' || it.state === 'working' || it.state === 'prompt') };
+};
+
+const ASKED = /Allow this [\w ]+\?/;
+/* A command Claude Code asks about: it runs a read-only one such as echo without asking. */
+const HOLD = () => `${python()} -c "print('waiting for approval')"`;
+
+/* The model of conversation `key` asks to run a Bash command, and the prompt that asks the user to allow it stays
+   open; the window starts conversations in the default mode, in which Bash asks. Resolves once Agent Plus reports the
+   conversation as waiting on a permission. */
+async function waitOnPermission(page, handle, key) {
+  const id = idOf(key);
+  if (!id) throw new Error(`${key} is not a Claude Code conversation`);
+  const frame = await front(page, handle, id);
+  if (!frame) throw new Error(`the page of ${key} was not found`);
+  (handle.held || (handle.held = new Map())).set(id, rows(transcriptOf(handle, id)).length);
+  await typeIn(page, frame, fakeModel.COMMAND_REQUEST(HOLD()));
+  const shown = await until(() => frame.evaluate((re) => new RegExp(re).test(document.body.innerText), ASKED.source).catch(() => false), 60000, 500);
+  if (!shown) throw new Error(`${key} showed no permission prompt within 60 s`);
+  const listed = await until(() => reported(handle, id).permission, 85000, 500);
+  log(handle, `waitOnPermission ${key}: ${JSON.stringify(reported(handle, id).items)}`);
+  if (!listed) throw new Error(`Agent Plus did not report ${key} as waiting on a permission within 85 s: ${JSON.stringify(reported(handle, id).items)}`);
+}
+
+/* Denies the prompt waitOnPermission() left open, with the prompt's No, which ends the turn; Escape in the page
+   stops it if the button is not there. Resolves once the transcript has the denied call's result and Agent Plus reports
+   the conversation as neither working nor waiting. */
+async function endPermission(page, handle, key) {
+  const id = idOf(key);
+  if (!id) throw new Error(`${key} is not a Claude Code conversation`);
+  const frame = await front(page, handle, id);
+  if (!frame) throw new Error(`the page of ${key} was not found`);
+  const file = transcriptOf(handle, id), had = handle.held && handle.held.has(id) ? handle.held.get(id) : rows(file).length;
+  const asked = () => frame.evaluate((re) => new RegExp(re).test(document.body.innerText), ASKED.source).catch(() => false);
+  const no = frame.locator('button, [role="button"]').filter({ hasText: /^\s*\d\s*No\s*$/ }).first();
+  for (let i = 0; i < 3 && await asked(); i++) {
+    await no.click({ timeout: 5000 }).catch(() => {});
+    await until(async () => !(await asked()), 3000, 300);
+  }
+  if (await asked()) {
+    await frame.locator(INPUT).first().click().catch(() => {});
+    await page.keyboard.press('Escape');
+  }
+  const answered = await until(() => rows(file).slice(had).some((r) => r.type === 'user' && Array.isArray(r.message && r.message.content)
+    && r.message.content.some((b) => b && b.type === 'tool_result')), 30000, 500);
+  const over = await until(async () => !reported(handle, id).busy && !(await asked()), 80000, 500);
+  if (handle.held) handle.held.delete(id);
+  const items = JSON.stringify(reported(handle, id).items);
+  log(handle, `endPermission ${key}: ${answered ? 'the call was answered' : 'no answer to the call in the transcript'}; ${items}`);
+  if (!answered || !over) throw new Error(`the turn of ${key} did not end after its permission prompt was denied: ${answered ? '' : 'no result for the call; '}${items}`);
+}
+
+module.exports = { extensions, start, settings, stop, attach, supervise, say, open, send, lastReceived, draft, setInbound, manage, relay, peek, lastNotice,
+  waitOnPermission, endPermission, supervisesAnyAgent: true, refusesBareIds: true, SOURCE, CHANNEL, NATIVE_SEND };
