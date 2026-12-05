@@ -15254,6 +15254,19 @@ if (section('the Supervisor panel')) {
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 }
 
+/* What a pass of the Supervisor panel reads and when it runs (test/supervisor-pass-check.js): the table, the lock, the
+   other windows' entries, the end of a transcript and the stopped conversations. */
+if (section('the Supervisor panel: what a pass reads, and when')) {
+  const r = cp.spawnSync(process.execPath, [path.join(__dirname, 'supervisor-pass-check.js')], { encoding: 'utf8', timeout: 120000 });
+  let cases = null;
+  try { cases = JSON.parse(r.stdout); } catch (_) { cases = null; }
+  if (!Array.isArray(cases)) bad(`the checks of a Supervisor panel pass gave no result: ${String(r.stdout || '').slice(0, 300)} ${String(r.stderr || '').slice(0, 600)}`);
+  else for (const [what, pass, detail] of cases) {
+    if (pass) ok(what);
+    else bad(`${what}: ${JSON.stringify(detail).slice(0, 600)}`);
+  }
+}
+
 if (section('the patch markers follow the code')) {
   /* A marker that stays the same while what patching writes changes leaves the old patch in place, and every step
      after it - packaging, installing, reloading - reports success. Each module is loaded again with one replacement

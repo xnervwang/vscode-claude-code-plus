@@ -34,6 +34,7 @@ const watch = require('./steward-watch');
 const duplicates = require('./duplicates');
 const waiting = require('./waiting');
 const conversations = require('./conversations');
+const planNames = require('./plan-names');
 const bgSessions = require('./bgsessions');
 const { planQuestions } = require('./folders');
 const { writeAtomic, SESSION, transcriptOf } = require('./claude-files');
@@ -193,7 +194,8 @@ function gather(records, deps) {
     running.set(id, s);
   }
   const roots = [...new Set([...running.values()].map((s) => path.parse(s.cwd).root).concat(path.parse(deps.home).root))];
-  const stopped = conversations.stoppedWithOpenRows(roots, new Set(all.keys()), { dir: deps.dir, readPlan: deps.readPlan });
+  const stopped = deps.stoppedOf ? deps.stoppedOf(records, roots, new Set(all.keys()))
+    : conversations.stoppedWithOpenRows(roots, new Set(all.keys()), { dir: deps.dir, readPlan: deps.readPlan });
   const live = deps.live(), unread = deps.unread();
   const out = new Map();
   const add = (s, on) => {
@@ -635,7 +637,7 @@ function create(vscode, deps) {
   let subject = '';
   const frontKey = () => { const o = deps.otherFront(); return subject + '|' + (o ? 'other:' + o.agent + ':' + o.title : deps.activeChat()); };
   const states = new Map();
-  const link = stewardCore.link({ changed: () => { pass(); }, log: deps.log });
+  const link = stewardCore.link({ changed: () => { changedSoon(); }, log: deps.log });
   const core = () => link.core();
   /* Plan paths the supervisors table records for other agents' conversations, read once per pass. */
   let recorded = {};
@@ -663,7 +665,22 @@ function create(vscode, deps) {
     planSeen.set(id, { key, plan });
     return plan;
   };
-  const cached = Object.assign({}, deps, { readPlan, others: () => stewardCore.others(core()),
+  /*
+   * The stopped conversations with open plan rows (conversations.stoppedWithOpenRows), kept while `claude agents` gives
+   * the same list, which it reads at most every half minute, and while the same plan files are in the plan directory
+   * (planNames.version). A stopped conversation whose plan gets its first open row, or loses its last, is listed or
+   * left out once that list is read again; the rows of the ones listed are read every pass (gather).
+   */
+  let stoppedKept = null;
+  const stoppedOf = (records, roots, running) => {
+    const now = planNames.version(deps.dir);
+    if (records && stoppedKept && stoppedKept.records === records && now !== null && stoppedKept.version === now) return stoppedKept.list;
+    const list = conversations.stoppedWithOpenRows(roots, running, { dir: deps.dir, readPlan });
+    const after = planNames.version(deps.dir);
+    stoppedKept = records && after !== null ? { records, version: after, list } : null;
+    return list;
+  };
+  const cached = Object.assign({}, deps, { readPlan, stoppedOf, others: () => stewardCore.others(core()),
     otherStates: () => (deps.otherStates ? deps.otherStates() : agentStates.read()) });
 
   /* Gives the supervisor chosen under Supervisor while that one can still supervise, otherwise the Claude Code
@@ -763,13 +780,29 @@ function create(vscode, deps) {
     return entry;
   }, { log: (m) => deps.log('supervisor panel: ' + m) });
   const publish = (now = Date.now()) => {
-    if (deps.canShare() && writeEntry(now)) published = true;
+    if (deps.canShare() && writeEntry(now)) { published = true; forgetOthers(); }
   };
+  /*
+   * The other windows' entries, with the conversations they show. During a pass, which asks for them many times (the
+   * leads of every managed conversation among them, under the table's lock), they are read once and kept for at most
+   * OTHERS_MS, and read again once the windows folder changes or this window has written its own entry.
+   */
+  const OTHERS_MS = 1000;
+  let passing = 0, othersKept = null;
+  const otherWindows = () => {
+    const now = Date.now();
+    if (passing && othersKept && now - othersKept.at < OTHERS_MS) return othersKept;
+    const list = windowEntries.others(deps.dir, { now, alive: deps.alive });
+    const got = { at: now, list, sessions: new Set(list.flatMap((w) => w.sessions || [])) };
+    othersKept = passing ? got : null;
+    return got;
+  };
+  const forgetOthers = () => { othersKept = null; };
   /* The windows on this machine, this one included, from their entries. */
-  const windows = (now = Date.now()) => [{ pid: process.pid, name: deps.windowName(), folders: deps.windowFolders(), sessions: deps.shownList() }]
-    .concat(windowEntries.others(deps.dir, { now, alive: deps.alive }).map((w) => ({ pid: w.pid, name: w.name, folders: w.folders, sessions: w.sessions })));
+  const windows = () => [{ pid: process.pid, name: deps.windowName(), folders: deps.windowFolders(), sessions: deps.shownList() }]
+    .concat(otherWindows().list.map((w) => ({ pid: w.pid, name: w.name, folders: w.folders, sessions: w.sessions })));
   const writes = () => writesTable({ canWrite: deps.canWrite(), replaced: deps.replaced(), build: (deps.build() || {}).code || '' },
-    windowEntries.others(deps.dir, { alive: deps.alive }));
+    otherWindows().list);
   /* Said once per window when a change made in the panel is not saved; the panel shows a line about it the whole time.
      */
   let toldStale = false;
@@ -829,14 +862,16 @@ function create(vscode, deps) {
     const table = stewards.read(deps.dir);
     let changed = false;
     for (const [steward, t] of Object.entries(table)) {
-      if (!t.all || !actsFor(steward)) continue;
+      if (!t.all || !actsFor(steward, table)) continue;
       const open = new Set(everyIds(steward, table));
       const kept = t.manages.filter((id) => {
         const k = steward + ' ' + id;
         if (open.has(id)) { absentSince.delete(k); return true; }
-        if (table[id]) return false;
+        if (table[id]) { absentSince.delete(k); return false; }
         if (!absentSince.has(k)) absentSince.set(k, now);
-        return now - absentSince.get(k) < GONE_MS;
+        if (now - absentSince.get(k) < GONE_MS) return true;
+        absentSince.delete(k);
+        return false;
       });
       const want = kept.concat([...open].filter((id) => !kept.includes(id)));
       if (want.length === t.manages.length && want.every((id) => t.manages.includes(id))) continue;
@@ -847,7 +882,7 @@ function create(vscode, deps) {
     }
     const now_ = stewards.state(deps.dir), former = new Set(now_.former);
     for (const [steward, t] of Object.entries(now_.table)) {
-      if (!t.newSince || t.all || !actsFor(steward)) continue;
+      if (!t.newSince || t.all || !actsFor(steward, now_.table)) continue;
       const add = newIds(steward, t, table, former);
       if (!add.length) continue;
       const want = t.manages.concat(add), names = Object.assign({}, t.names, titlesOf(add));
@@ -972,21 +1007,25 @@ function create(vscode, deps) {
    * supervisor's message can: no pass saw them working, so stewards.changes() never sees that turn end. One counts once
    * its transcript shows a turn begun after the last one accounted for and it has been stopped for activity.STABLE_MS.
    * The first look at a conversation accounts for the turn it holds. When a pass does see the turn working,
-   * stewards.changes() reports its end and this leaves it alone.
+   * stewards.changes() reports its end and this leaves it alone: its transcript is not read while it works, and is
+   * read once in the pass after, which accounts for that turn. Only the conversations of the supervisors this window
+   * sends notices for are looked at.
    */
   const begun = new Map();
   const quickTurns = (ids, after, now) => {
     const out = new Set();
     for (const id of ids) {
       if (!keys.isClaude(id) || !last.has(id)) continue;
+      const was = begun.get(id);
+      if (BUSY.has(after.get(id))) { begun.set(id, { mark: null, at: was ? was.at : 0 }); continue; }
       const file = deps.transcriptOf(id);
       let stat;
       try { stat = file ? fs.statSync(file) : null; } catch (_) { stat = null; }
       if (!stat) continue;
-      const was = begun.get(id), mark = stat.size + ':' + stat.mtimeMs;
+      const mark = stat.size + ':' + stat.mtimeMs;
       if (was && was.mark === mark) continue;
       const b = relay.turnBegan(file), at = b ? b.at : 0;
-      if (!was || at <= was.at || BUSY.has(after.get(id)) || BUSY.has(states.get(id))) { begun.set(id, { mark, at: Math.max(at, was ? was.at : 0) }); continue; }
+      if (!was || at <= was.at || BUSY.has(states.get(id))) { begun.set(id, { mark, at: Math.max(at, was ? was.at : 0) }); continue; }
       if (!STOPPED.has(after.get(id)) || now - stat.mtimeMs < activity.STABLE_MS) continue;
       begun.set(id, { mark, at });
       out.add(id);
@@ -1069,7 +1108,7 @@ function create(vscode, deps) {
   const notify = async (now = Date.now()) => {
     const st = stewards.state(deps.dir), table = st.table;
     const after = settled(now);
-    const quick = quickTurns(new Set(Object.values(table).flatMap((t) => t.manages)), after, now);
+    const quick = quickTurns(new Set(Object.keys(table).filter((s) => actsFor(s, table)).flatMap((s) => table[s].manages)), after, now);
     let records = null;
     const live = () => records || (records = deps.records());
     const starters = new Map();
@@ -1081,14 +1120,14 @@ function create(vscode, deps) {
     for (const steward of Object.keys(table)) {
       if (keys.isOther(steward)) {
         /* Logged when it changes: whether this window sends to that supervisor, and why not. */
-        const hosts = hostsOther(), acting = hosts && otherOpen(steward);
+        const hosts = hostsOther(), acting = hosts && otherOpen(steward, table);
         if (actingFor.get(steward) !== acting) {
           actingFor.set(steward, acting);
           deps.log(`supervisor ${steward}: ${acting ? 'this window sends its notices'
             : hosts ? 'this window sends it nothing while Agent Plus says no window shows it' : 'another window sends its notices'}`);
         }
       }
-      if (!actsFor(steward)) { pending.delete(steward); continue; }
+      if (!actsFor(steward, table)) { pending.delete(steward); continue; }
       const manages = table[steward].manages;
       const toldNow = toldOf(steward);
       const more = (id) => last.get(id) && asked.has(id) && last.get(id).questions > asked.get(id) && ownerOf(id) === steward;
@@ -1316,6 +1355,7 @@ function create(vscode, deps) {
     if (requestWatch) return;
     try {
       requestWatch = fs.watch(path.join(deps.dir, WINDOWS_DIR), { persistent: false }, (event, name) => {
+        forgetOthers();
         if (name && name !== process.pid + OPEN_SUFFIX) return;
         takeRequest().catch((e) => deps.log('supervisor panel: ' + ((e && e.message) || e)));
       });
@@ -1489,31 +1529,32 @@ function create(vscode, deps) {
   const leadsSince = Date.now();
   /* CLAUDE_CODE_PLUS_LEAD_DEAD_MS shortens it for the window tests, which cannot wait ten minutes. */
   const DEAD_AFTER_MS = Number(process.env.CLAUDE_CODE_PLUS_LEAD_DEAD_MS) > 0 ? Number(process.env.CLAUDE_CODE_PLUS_LEAD_DEAD_MS) : 10 * 60 * 1000;
-  const shownNow = () => new Set(windows().flatMap((w) => w.sessions || []));
+  const shownNow = () => new Set(deps.shownList().concat([...otherWindows().sessions]));
   /*
    * Whether a VS Code window shows supervisor `id`, another agent's conversation: Agent Plus says so in the `open` of its
    * stewardsOf() (docs/protocol.md), asked about a conversation the supervisor manages. Without that, or without such a
-   * conversation, it counts as shown, so that nothing is reassigned on a guess.
+   * conversation, it counts as shown, so that nothing is reassigned on a guess. `table` is the supervisors table, when the
+   * caller has read it already.
    */
-  const otherOpen = (id) => {
-    const c = core(), t = stewards.read(deps.dir)[id], k = t && t.manages[0], me = keys.parse(id), p = k ? keys.parse(k) : null;
+  const otherOpen = (id, table = stewards.read(deps.dir)) => {
+    const c = core(), t = table[id], k = t && t.manages[0], me = keys.parse(id), p = k ? keys.parse(k) : null;
     if (!p || !me || !c || !Array.isArray(c.features) || !c.features.includes('stewardList') || typeof c.stewardsOf !== 'function') return true;
     let list = [];
     try { list = c.stewardsOf(p.sourceId, p.sessionId) || []; } catch (_) { return true; }
     const e = (Array.isArray(list) ? list : []).find((x) => x && x.sourceId === me.sourceId && x.sessionId === me.sessionId);
     return e ? e.open === true : true;
   };
-  const aliveNow = (id) => (keys.isOther(id) ? otherOpen(id) : deps.shownHere(id) || shownNow().has(id));
+  const aliveNow = (id) => (keys.isOther(id) ? otherOpen(id) : deps.shownHere(id) || deps.shownList().includes(id) || otherWindows().sessions.has(id));
   /*
    * Which window acts for another agent's supervisor, as the window showing a Claude Code supervisor acts for it: its
    * notices, its switches and its requests (src/relay.js). No window of this extension shows such a supervisor, so the
    * window with the lowest process id among those that write the table acts; every window reads that from the same
    * window entries.
    */
-  const hostsOther = () => writes() && !windowEntries.others(deps.dir, { alive: deps.alive }).some((w) => w && w.installed === true && w.pid < process.pid);
+  const hostsOther = () => writes() && !otherWindows().list.some((w) => w && w.installed === true && w.pid < process.pid);
   /* Whether this window acts for supervisor `id`: it shows a Claude Code one; for another agent's, it hosts such
      supervisors and Agent Plus says a window shows that one. */
-  const actsFor = (id) => (keys.isOther(id) ? hostsOther() && otherOpen(id) : deps.shownHere(id));
+  const actsFor = (id, table) => (keys.isOther(id) ? hostsOther() && otherOpen(id, table) : deps.shownHere(id));
   const goneNow = (id) => {
     if (aliveNow(id)) { missingSince.delete(id); return false; }
     if (!missingSince.has(id)) missingSince.set(id, Date.now());
@@ -1699,9 +1740,29 @@ function create(vscode, deps) {
     deps.log(`supervisor panel: forgot ${gone.length} supervisor${gone.length === 1 ? '' : 's'} whose conversation is no longer on disk: ${gone.join(', ')}`);
   };
 
+  let lastPassAt = 0;
   const pass = async () => {
     if (!deps.enabled()) { link.want(false); return; }
     if (busy) return;
+    lastPassAt = Date.now();
+    passing++;
+    forgetOthers();
+    try { await passOnce(); } finally { if (--passing === 0) forgetOthers(); }
+  };
+  /*
+   * Agent Plus says its list changed (link above) many times while another agent's conversation works. Each burst of
+   * such changes gets one pass, CHANGED_MS after its last change but at most CHANGED_MAX_MS after its first, and never
+   * sooner than CHANGED_GAP_MS after the pass before; the pass every REFRESH_MS runs as well.
+   */
+  const CHANGED_MS = 1000, CHANGED_MAX_MS = 3000, CHANGED_GAP_MS = 2000;
+  let changedTimer = 0, burstAt = 0;
+  const changedSoon = () => {
+    const now = Date.now();
+    if (changedTimer) clearTimeout(changedTimer); else burstAt = now;
+    const due = Math.max(Math.min(now + CHANGED_MS, burstAt + CHANGED_MAX_MS), lastPassAt + CHANGED_GAP_MS);
+    changedTimer = setTimeout(() => { changedTimer = 0; pass(); }, Math.max(0, due - now));
+  };
+  const passOnce = async () => {
     publish();
     watchRequests();
     await takeRequest();
@@ -1826,6 +1887,7 @@ function create(vscode, deps) {
       leadHook.dispose();
       try { relay.release(deps.dir, process.pid); } catch (_) { /* another window's sweep answers this one's requests */ }
       clearInterval(timer);
+      if (changedTimer) clearTimeout(changedTimer);
       link.dispose();
       reg.dispose();
       themeWatch.dispose();
@@ -1842,7 +1904,7 @@ function create(vscode, deps) {
     /* The title the panel uses for a conversation. */
     titleOf: (id) => nameOf(id),
     _gather: gather, _model: model, _notify: notify, _pass: pass, _onMessage: onMessage, _takeRequest: takeRequest, _syncEvery: syncEvery,
-    _takeRelays: takeRelays, _archive: archiveFor, _transfer: transferFor, _writes: writes, _last: () => last, _listening: () => link.listening(), _listChange: listChange, _misnamed: misnamed,
+    _takeRelays: takeRelays, _absentSince: () => absentSince, _archive: archiveFor, _transfer: transferFor, _writes: writes, _last: () => last, _listening: () => link.listening(), _listChange: listChange, _misnamed: misnamed,
     _takeOver: takeOver,
   };
 }

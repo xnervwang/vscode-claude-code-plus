@@ -15,6 +15,8 @@ const path = require('path');
 const LIST_MS = 5 * 60000;
 let watched = '';
 let cache = null;
+/* Counts the times a name ending in .json joined or left the names kept, or they were listed again (version()). */
+let generation = 0;
 
 /** The directory now watched, or '' when the watch is gone. */
 function watching(dir) {
@@ -25,17 +27,25 @@ function watching(dir) {
 /** A change the watch reported in `dir`, for the entry `name`, or for an unknown one when name is empty. */
 function changed(dir, name) {
   if (!cache || cache.dir !== dir) return;
-  if (!name) { cache = null; return; }
+  if (!name) { cache = null; generation++; return; }
+  const had = cache.names.has(name);
   if (fs.existsSync(path.join(dir, name))) cache.names.add(name);
   else cache.names.delete(name);
+  if (had !== cache.names.has(name) && name.endsWith('.json')) generation++;
 }
 
 /** The entries of `dir`, as fs.readdirSync gives them; throws as it does. */
 function names(dir, now = Date.now()) {
   if (watched && watched === dir && cache && cache.dir === dir && now - cache.at < LIST_MS) return [...cache.names];
   const list = fs.readdirSync(dir);
-  if (watched && watched === dir) cache = { dir, names: new Set(list), at: now };
+  if (watched && watched === dir) { cache = { dir, names: new Set(list), at: now }; generation++; }
   return list;
 }
 
-module.exports = { names, changed, watching, LIST_MS };
+/** A number that stays the same while the .json files in `dir` stay the same ones, as far as the watch tells; null when
+    `dir` is not watched or its names are not kept now, so that nothing can be kept by it. */
+function version(dir) {
+  return watched && watched === dir && cache && cache.dir === dir ? generation : null;
+}
+
+module.exports = { names, changed, watching, version, LIST_MS };

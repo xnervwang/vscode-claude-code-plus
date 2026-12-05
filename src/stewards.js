@@ -176,15 +176,42 @@ function parse(dir) {
 const versioned = (table, d) => Object.defineProperty(table, 'version',
   { value: !d ? VERSION : Number.isInteger(d.version) ? d.version : 0, enumerable: false });
 
-/** supervisor key -> { manages, ticked, names, paths, at, all, title, newSince, newSkip, newBefore }, settled, leaving out
-    anything malformed and supervisors that manage nothing and have both switches off. */
-function read(dir = planDir()) {
+const deepFreeze = (o) => {
+  if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const v of Object.values(o)) deepFreeze(v); }
+  return o;
+};
+/*
+ * The file as read, with what read() and state() make of it, kept per directory while the file has the same inode, size
+ * and modification time: a window reads the table many times in a pass, and a write replaces the file (writeLocked), so
+ * its inode changes. Only a file that parsed is kept, and what is handed out is frozen, since every caller shares it.
+ */
+const SNAPSHOTS_MAX = 50;
+const snapshots = new Map();
+function snapshot(dir) {
+  let st = null;
+  try { st = fs.statSync(path.join(dir, FILE)); } catch (_) { st = null; }
+  const key = st ? `${st.ino}:${st.size}:${st.mtimeMs}` : '';
+  const hit = key ? snapshots.get(dir) : null;
+  if (hit && hit.key === key) return hit;
   const d = parse(dir);
-  return versioned(settle(entriesOf(d)), d);
+  const table = deepFreeze(versioned(settle(entriesOf(d)), d));
+  const out = { key, d: deepFreeze(d), table,
+    state: deepFreeze({ table, leads: leadsOf.leadsOf(d), tickets: leadsOf.ticketsOf(d), former: withFormer(formerIn(d), table), version: d && d.version }) };
+  if (key && d) {
+    if (snapshots.size >= SNAPSHOTS_MAX && !snapshots.has(dir)) snapshots.clear();
+    snapshots.set(dir, out);
+  } else snapshots.delete(dir);
+  return out;
+}
+
+/** supervisor key -> { manages, ticked, names, paths, at, all, title, newSince, newSkip, newBefore }, settled, leaving out
+    anything malformed and supervisors that manage nothing and have both switches off. Frozen. */
+function read(dir = planDir()) {
+  return snapshot(dir).table;
 }
 
 function newer(dir = planDir()) {
-  const d = parse(dir);
+  const d = snapshot(dir).d;
   return d && typeof d.version === 'number' && d.version > VERSION ? d.version : 0;
 }
 
@@ -253,51 +280,59 @@ function updateOnce(dir, change, { now = Date.now(), opened = {} } = {}) {
   const file = path.join(dir, FILE);
   fs.mkdirSync(dir, { recursive: true });
   const out = withLock(file, () => {
-    const d = parse(dir);
-    const later = d && typeof d.version === 'number' && d.version > VERSION;
-    const entries = entriesOf(d);
-    const before = { table: meaning(entries), leads: sorted(leadsOf.leadsOf(d)), tickets: sorted(leadsOf.ticketsOf(d)),
-      former: JSON.stringify(formerIn(d)) };
-    const state = { table: settle(entries), leads: leadsOf.leadsOf(d), tickets: leadsOf.ticketsOf(d), former: formerIn(d) };
-    if (later) return Object.assign(state, { changes: [], wrote: false });
-    const was = {};
-    for (const [k, v] of Object.entries(state.leads)) was[k] = v.lead;
-    const given = change(state);
-    if (given && typeof given === 'object' && !Array.isArray(given) && given !== state) state.table = given;
-    state.table = settle(state.table);
-    for (const [k, e] of Object.entries(state.leads)) {
-      if (!e.pending || now - e.pending.at < HAND_OVER_MS) continue;
-      const to = e.pending.to;
-      state.leads[k] = { lead: to, term: e.term + 1, at: now, why: e.pending.by === 'panel' ? 'panel' : 'takeover', was: e.lead };
-      /* A note that was on its way may have arrived, so the new lead's first message does not say how it got the
-         conversation. */
-      if (!e.pending.sending) state.leads[k].intro = 'unhanded';
-      else state.leads[k].handed = true;
-      if (e.tell) state.leads[k].tell = e.tell;
-    }
-    for (const [t, v] of Object.entries(state.tickets)) if (!(now - v.at < TICKET_MS)) delete state.tickets[t];
-    const p = leadsOf.plan(state.table, state.leads, { now, gone: liveness.gone, alive: liveness.alive, opened,
-      migrated: !!d && typeof d.version === 'number' && d.version < 4 });
-    for (const c of p.changes) if (c.why === 'dead' || c.why === 'archived' || c.why === 'dropped') p.next[c.key].intro = c.why;
-    state.leads = p.next;
-    const changes = [];
-    for (const [k, v] of Object.entries(state.leads)) {
-      if ((was[k] || '') !== v.lead) changes.push({ key: k, from: was[k] || '', to: v.lead, why: v.why, term: v.term, handed: !!v.handed });
-    }
-    for (const k of Object.keys(was)) if (!state.leads[k] && was[k]) changes.push({ key: k, from: was[k], to: '', why: 'none', term: 0, handed: false });
-    state.former = withFormer(state.former, state.table);
-    const after = { table: meaning(state.table), leads: sorted(state.leads), tickets: sorted(state.tickets), former: JSON.stringify(state.former) };
-    const wrote = !d || d.version !== VERSION || after.table !== before.table || after.leads !== before.leads || after.tickets !== before.tickets
-      || after.former !== before.former;
-    if (wrote) {
-      const rev = (d && typeof d.rev === 'number' ? d.rev : 0) + 1;
-      writeLocked(file, JSON.stringify({ version: VERSION, stewards: stewardsOut(state.table), leads: state.leads, tickets: state.tickets,
-        former: state.former, rev }, null, 1) + '\n');
-    }
-    return Object.assign(state, { changes, wrote });
+    const r = updated(parse(dir), change, { now, opened });
+    if (r.text) writeLocked(file, r.text);
+    delete r.text;
+    return r;
   });
   if (out.changes.length) for (const fn of leadListeners.slice()) { try { fn(out.changes, out); } catch (_) { /* the listener's own */ } }
   return out;
+}
+
+/*
+ * What update() makes of the parsed file `d`, without touching the file: the state it returns, with `text`, the file
+ * to write, when something changed, and '' otherwise. `d` itself is left as it is.
+ */
+function updated(d, change, { now, opened }) {
+  const later = d && typeof d.version === 'number' && d.version > VERSION;
+  const entries = entriesOf(d);
+  const before = { table: meaning(entries), leads: sorted(leadsOf.leadsOf(d)), tickets: sorted(leadsOf.ticketsOf(d)),
+    former: JSON.stringify(formerIn(d)) };
+  const state = { table: settle(entries), leads: leadsOf.leadsOf(d), tickets: leadsOf.ticketsOf(d), former: formerIn(d) };
+  if (later) return Object.assign(state, { changes: [], wrote: false, text: '' });
+  const was = {};
+  for (const [k, v] of Object.entries(state.leads)) was[k] = v.lead;
+  const given = change(state);
+  if (given && typeof given === 'object' && !Array.isArray(given) && given !== state) state.table = given;
+  state.table = settle(state.table);
+  for (const [k, e] of Object.entries(state.leads)) {
+    if (!e.pending || now - e.pending.at < HAND_OVER_MS) continue;
+    const to = e.pending.to;
+    state.leads[k] = { lead: to, term: e.term + 1, at: now, why: e.pending.by === 'panel' ? 'panel' : 'takeover', was: e.lead };
+    /* A note that was on its way may have arrived, so the new lead's first message does not say how it got the
+       conversation. */
+    if (!e.pending.sending) state.leads[k].intro = 'unhanded';
+    else state.leads[k].handed = true;
+    if (e.tell) state.leads[k].tell = e.tell;
+  }
+  for (const [t, v] of Object.entries(state.tickets)) if (!(now - v.at < TICKET_MS)) delete state.tickets[t];
+  const p = leadsOf.plan(state.table, state.leads, { now, gone: liveness.gone, alive: liveness.alive, opened,
+    migrated: !!d && typeof d.version === 'number' && d.version < 4 });
+  for (const c of p.changes) if (c.why === 'dead' || c.why === 'archived' || c.why === 'dropped') p.next[c.key].intro = c.why;
+  state.leads = p.next;
+  const changes = [];
+  for (const [k, v] of Object.entries(state.leads)) {
+    if ((was[k] || '') !== v.lead) changes.push({ key: k, from: was[k] || '', to: v.lead, why: v.why, term: v.term, handed: !!v.handed });
+  }
+  for (const k of Object.keys(was)) if (!state.leads[k] && was[k]) changes.push({ key: k, from: was[k], to: '', why: 'none', term: 0, handed: false });
+  state.former = withFormer(state.former, state.table);
+  const after = { table: meaning(state.table), leads: sorted(state.leads), tickets: sorted(state.tickets), former: JSON.stringify(state.former) };
+  const wrote = !d || d.version !== VERSION || after.table !== before.table || after.leads !== before.leads || after.tickets !== before.tickets
+    || after.former !== before.former;
+  const rev = (d && typeof d.rev === 'number' ? d.rev : 0) + 1;
+  const text = wrote ? JSON.stringify({ version: VERSION, stewards: stewardsOut(state.table), leads: state.leads, tickets: state.tickets,
+    former: state.former, rev }, null, 1) + '\n' : '';
+  return Object.assign(state, { changes, wrote, text });
 }
 
 /*
@@ -398,11 +433,9 @@ function transfer(dir, from, to, list, { names = {}, paths = {}, title = '', now
   return { results: results.slice(), supervisor };
 }
 
-/** The table, its leads and tickets as read, without writing. */
+/** The table, its leads and tickets as read, without writing. Frozen. */
 function state(dir = planDir()) {
-  const d = parse(dir);
-  const table = versioned(settle(entriesOf(d)), d);
-  return { table, leads: leadsOf.leadsOf(d), tickets: leadsOf.ticketsOf(d), former: withFormer(formerIn(d), table), version: d && d.version };
+  return snapshot(dir).state;
 }
 
 /* The conversations that are or have been supervisors. */
@@ -411,10 +444,12 @@ function former(dir = planDir()) {
 }
 
 /** Writes the settled table back when it differs from what the file holds, and gives each managed conversation that
-    has none a lead. Returns true when it wrote the file. Only a window allowed to save the table calls it. */
-function migrate(dir = planDir()) {
-  if (!parse(dir)) return false;
-  return update(dir).wrote;
+    has none a lead. Returns true when it wrote the file. Only a window allowed to save the table calls it. It works this
+    out from the file as read first, and takes the lock only when there is something to write. */
+function migrate(dir = planDir(), { now = Date.now() } = {}) {
+  const d = snapshot(dir).d;
+  if (!d || !updated(d, () => {}, { now, opened: {} }).wrote) return false;
+  return update(dir, () => {}, { now }).wrote;
 }
 
 /* Sources unknown to the builds that wrote tables older than version 5. */
@@ -523,19 +558,24 @@ function setIn(all, id, list, names, { now, every, ticked, paths, title, later, 
   return all;
 }
 
-/** Refreshes the saved titles, the supervisors' own among them. */
+/** Refreshes the saved titles, the supervisors' own among them. The table as read is checked first, and the file is
+    locked only when a title differs. */
 function rename(names, { dir = planDir() } = {}) {
-  let changed = false;
-  update(dir, ({ table: all }) => {
+  const retitle = (all, apply) => {
+    let changed = false;
     for (const [id, v] of Object.entries(all)) {
       for (const m of v.manages) {
         const t = typeof names[m] === 'string' ? names[m].slice(0, MAX_NAME) : '';
-        if (t && v.names[m] !== t) { v.names[m] = t; changed = true; }
+        if (t && v.names[m] !== t) { if (apply) v.names[m] = t; changed = true; }
       }
       const own = typeof names[id] === 'string' ? names[id].slice(0, MAX_NAME) : '';
-      if (own && own !== id && v.title !== own) { v.title = own; changed = true; }
+      if (own && own !== id && v.title !== own) { if (apply) v.title = own; changed = true; }
     }
-  });
+    return changed;
+  };
+  if (!retitle(read(dir), false)) return false;
+  let changed = false;
+  update(dir, ({ table: all }) => { changed = retitle(all, true); });
   return changed;
 }
 
