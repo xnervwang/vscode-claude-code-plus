@@ -75,8 +75,8 @@ function envOf(block, keys) {
 }
 const ENV_KEYS = ['TERM_PROGRAM', 'TMUX', 'TMUX_PANE', 'STY'];
 
-/* Each process on Windows as a line: its id, its parent's id, when it started as a Windows file time (0 when it has
-   none, as for the System process), and its name. */
+/* One line per process, "<id>,<parent id>,<start>,<name>"; the start is a Windows file time, or 0 for a process
+   without one. */
 const WINDOWS_PROCESSES = 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId),$($_.ParentProcessId),'
   + '$(if ($_.CreationDate) { $_.CreationDate.ToFileTimeUtc() } else { 0 }),$($_.Name)" }';
 
@@ -89,8 +89,7 @@ function windowsProcesses(csv) {
   return table;
 }
 
-/* A process keeps its parent's id after the parent exits, and Windows may give that id to a process started later,
-   which is not its parent. */
+/* A process keeps its parent's id after the parent exits, and Windows may give that id to a process started later. */
 function windowsParent(table, pid) {
   const e = table.get(pid);
   if (!e) return 0;

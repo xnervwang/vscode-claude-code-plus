@@ -8176,8 +8176,6 @@ if (section('where else a Claude Code conversation is open')) {
         } else bad(`names asked: ${JSON.stringify({ first, same, next, asked, m1, m2 })}`);
       } finally { fs.rmSync(d2, { recursive: true, force: true }); }
     }
-    /* A process keeps the id of a parent that has exited, and Windows may have given that id to a VS Code process
-       started since: the walk up stops there, so a terminal is not taken for a VS Code one. */
     {
       const table = el.windowsProcesses(['868,700,133900000000000000,node.exe', '700,600,133899999990000000,pwsh.exe',
         '600,4,133899999980000000,Runner.Worker.exe', '4,0,0,System', '612,9,133900000050000000,Code.exe',
@@ -8185,8 +8183,8 @@ if (section('where else a Claude Code conversation is open')) {
       const walk = (pid) => { const out = []; for (let p = pid, n = 0; p && n < 32; n++) { const e = table.get(p); if (!e) break; out.push(e.name); p = el.windowsParent(table, p); } return out; };
       const got = JSON.stringify([table.size, walk(868), walk(900), el.windowsParent(table, 4), el.windowsParent(table, 1)]);
       if (got === JSON.stringify([6, ['node.exe', 'pwsh.exe', 'Runner.Worker.exe', 'System'], ['claude.exe'], 0, 0])) {
-        ok('on Windows a parent started after its child is not its parent, so the names stop there; one with no start time is still followed');
-      } else bad(`a parent started after its child: ${got}`);
+        ok('on Windows the walk up a process\'s parents stops at one started after it, and goes on past one with no start time');
+      } else bad(`walks up Windows parents: ${got}`);
     }
     {
       const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-jobs-'));
@@ -22830,7 +22828,7 @@ const repo = path.join(__dirname, '..');
       put('1.23.0');
       const offered = [], logs = [];
       const w = un.create({ file, id: ID, running: '1.23.0', offer: (v) => offered.push(v), log: (m) => logs.push(m), settleMs: 100, folder });
-      /* fs.watch on macOS starts watching when the event loop next polls, so a change made before then is not seen. */
+      /* fs.watch on macOS starts watching at the event loop's next poll and misses a change made before then. */
       await pause(200);
       const steps = [];
       for (const [v, inPlace] of [['1.23.1'], ['1.23.2'], ['1.23.2', true], ['1.24.0', true], ['1.22.9']]) {
