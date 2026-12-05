@@ -15,10 +15,11 @@ Agent Plus install as dependencies.
 If you have Work Plan for Claude Code (`xnervwang.claude-code-extras`), update it to its last version, which installs Claude Code Plus (`xnervwang.claude-code-plus`); you can then uninstall the old extension. While an earlier version of the old extension is installed, Claude Code Plus does nothing except show a warning when you run a command, because both extensions would patch the same Claude Code files. If you uninstall an earlier version of the old extension, VS Code runs its uninstall step on the next start: it copies plans to `~/.claude/agent-work-plan-plans-<time>/`, then unregisters the plugin. Within half a minute, Claude Code Plus registers the plugin again and copies the plans back. On its first start, Claude Code Plus copies `claudeCodeWorkPlan.*` and `claudeCodeExtras.*` settings to `claudeCodePlus.*`, except those kept in a remote machine's own settings file, which you rename by hand. Once no earlier version of the old extension is installed, Claude Code Plus copies whichever files that record your [session-list pins and title text colors](docs/features.md#in-the-session-list) are missing from its own storage folder at each start, using the copies in the old extension's storage folder. Install Claude Code Plus before uninstalling the old extension, since VS Code deletes that storage when it finishes removing the old extension at its next start.
 
 The extension works by editing files inside the installed Claude Code extension. After a first
-install, reload the VS Code window once, when the extension asks. After an update, reload once
-so that the window runs the new version; if that version changes Claude Code's files again, it
-asks for one more reload. Run `Claude Code Plus: Show Status` for the patch status. In a Remote
-SSH window, install on the remote.
+install, reload the VS Code window once, when the extension asks. After an update, the window
+says which version is installed and offers to reload; until you reload, it runs the earlier
+version. If the new version changes Claude Code's files again, it asks for one more reload.
+Run `Claude Code Plus: Show Status` for the patch status. In a Remote SSH window, install on the
+remote.
 
 Verified against Claude Code 2.1.328, 2.1.329, 2.1.330, 2.1.331, 2.1.332, 2.1.333, 2.1.334, 2.1.335, 2.1.336 and 2.1.337.
 
