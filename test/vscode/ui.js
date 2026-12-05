@@ -385,6 +385,22 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     { preview: false, ...(arg ? { viewColumn: arg } : {}) }); return true;`, column);
   /* A tab's label as Claude Code shortens it: the title's first characters and an ellipsis. */
   const titled = (label, title) => !!label && title.startsWith(label.replace(/…$/, '')) && label.length >= 12;
+  /* Run in a panel on element `e`: whether `e`, or something inside it, is on top at every point along its middle, 3
+     pixels apart. If not, the first point where it is not, with what is there and the rectangles of `e` and of the
+     actions button of the message `e` is in. */
+  const clearAlong = (e) => {
+    const r = e.getBoundingClientRect(), y = r.top + r.height / 2, box = (n) => [n.left, n.top, n.right, n.bottom].map(Math.round);
+    for (let x = r.left + 1; x < r.right; x += 3) {
+      const at = document.elementFromPoint(x, y);
+      if (at && (at === e || e.contains(at))) continue;
+      const row = e.closest('[class*="userMessage_"]'), button = row && row.parentElement && row.parentElement.querySelector(':scope > [class*="container_"] > button');
+      const over = at && at.closest('button');
+      return { clear: false, x: Math.round(x), y: Math.round(y), at: at ? at.outerHTML.slice(0, 120) : null, under: over ? over.title || over.outerHTML.slice(0, 120) : null,
+        rect: box(r), button: button ? box(button.getBoundingClientRect()) : null, stampRoom: getComputedStyle(e).getPropertyValue('--stamp-room').trim(),
+        buttonRoom: getComputedStyle(e).getPropertyValue('--button-room').trim(), padding: getComputedStyle(e.parentElement).paddingInlineEnd };
+    }
+    return { clear: r.width > 0, rect: box(r) };
+  };
 
   /* The Claude buttons in the active editor group's tool bar, by their labels. */
   const claudeButtons = () => page.evaluate(() => [...document.querySelectorAll('.editor-group-container.active .editor-actions .action-item .action-label')]
@@ -1869,6 +1885,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       /* The new look keeps the turn's first message pinned at the top of the list, over what is scrolled under it, and a
          click scrolls its target only as far as the top edge. */
       await target.evaluate((e) => e.scrollIntoView({ block: 'center' })).catch(() => {});
+      /* The new look keeps a message's actions button at its top right, see-through until the pointer is over it, so a
+         click on any part of the link it lies over goes to the button. */
+      const clear = await target.evaluate(clearAlong).catch((e) => ({ clear: false, error: String(e) }));
+      check(!!clear && clear.clear, `nothing lies over any part of the ${wide ? 'badge\'s link' : 'badge'}`, clear);
       await target.click();
       const opened = await until(async () => (await claudeTabs()).find((x) => x.active && titled(x.label, lead.title)), 30000, 500);
       check(!!opened, `a click on the ${wide ? 'badge\'s link' : 'badge, as the panel is too narrow for the link,'} opens the supervisor's conversation`, opened || await claudeTabs());
