@@ -68,7 +68,34 @@
      from the start for another conversation. A conversation changing in place leaves the previous one's figures
      behind: the replies on the page are not theirs. */
   var figuresOff = function(){ return isOff('contextShare') && isOff('cost'); };
+  /*
+   * A sweep waits for an animation frame, and a panel whose tab is behind another one gets none. A reply that was the
+   * newest only while the tab was in the background then had no figures worked out, and kept none when the next reply
+   * took its place. So a change of the conversation's usage or of its busy state asks for a sweep, and a second later
+   * runs it if no frame has come.
+   */
+  var FIGURES_SWEEP_MS = 1000;
+  var figRef = null, figSubs = [];
+  var figuresWatch = function(){
+    if (sessionRef === figRef) return;
+    for (var i = 0; i < figSubs.length; i++) { try { figSubs[i](); } catch (e) { /* gone with its session */ } }
+    figSubs = [];
+    figRef = sessionRef;
+    var names = ['usageData', 'busy'];
+    for (var n = 0; n < names.length; n++) {
+      var sig = sessionRef && sessionRef[names[n]];
+      if (!sig || typeof sig.subscribe !== 'function') continue;
+      try {
+        figSubs.push(sig.subscribe(function(){
+          if (figuresOff()) return;
+          schedule();
+          setTimeout(sweepUnlessDrawn, FIGURES_SWEEP_MS);
+        }));
+      } catch (e) { /* the next sweep */ }
+    }
+  };
   var keptFollow = function(){
+    try { figuresWatch(); } catch (e) {}
     if (figuresOff()) return;
     var sid = sigValue('sessionId');
     sid = typeof sid === 'string' && /^[0-9a-f-]{36}$/i.test(sid) ? sid : '';

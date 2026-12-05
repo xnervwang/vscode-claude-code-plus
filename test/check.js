@@ -21083,6 +21083,29 @@ if (section('each reply\'s figures, kept for when its conversation is opened aga
     same(keeps().slice(g), [[state.sid, [[U(30), null, 0.07]]], [state.sid, [[U(32), 21, null]]]],
       'only its cost goes to the file, a reply with nothing else to keep sends nothing, and a share is kept when the window is not a guess');
 
+    // A panel behind another tab gets no animation frames, and the figures are worked out only in a sweep.
+    {
+      const timers = [], live = [];
+      const signal = (value) => ({ value, subscribe(fn) { live.push(fn); fn(); return () => live.splice(live.indexOf(fn), 1); } });
+      box.setTimeout = (fn, ms) => { timers.push([fn, ms]); };
+      box.sweepUnlessDrawn = () => {};
+      const before = state.scheduled;
+      box.sessionRef = { usageData: signal({ totalTokens: 1, contextWindow: 10 }), busy: signal(false) };
+      box.out.follow();
+      box.out.follow();
+      const wired = [live.length, state.scheduled - before, timers.length];
+      live.slice().forEach((fn) => fn());
+      const fired = [state.scheduled - before, timers.length, timers.every(([fn, ms]) => fn === box.sweepUnlessDrawn && ms === 1000)];
+      box.isOff = (key) => key === 'contextShare' || key === 'cost';
+      live[0]();
+      const off = timers.length;
+      box.isOff = () => false;
+      box.sessionRef = { usageData: { value: null } };
+      box.out.follow();
+      same([wired, fired, off, live.length], [[2, 2, 2], [4, 4, true], 4, 0],
+        'a change of the usage or the busy state asks for a sweep and runs it a second later if no frame has come; nothing is asked with the figures off, and a panel moving to another conversation lets go of the first one\'s');
+    }
+
     // The latest report counts only for the conversation the panel shows.
     const report = (sid, m) => listeners.forEach((fn) => fn({ data: { type: 'from-extension', message: Object.assign({ type: 'cce_usage', sessionId: sid }, m) } }));
     const sched = state.scheduled;
