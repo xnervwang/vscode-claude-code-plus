@@ -1025,6 +1025,7 @@ function create(vscode, deps) {
       const mark = stat.size + ':' + stat.mtimeMs;
       if (was && was.mark === mark) continue;
       const b = relay.turnBegan(file), at = b ? b.at : 0;
+      if (process.env.CLAUDE_CODE_PLUS_UI_CONTROL) deps.log('DIAG qt ' + id.slice(-3) + ' ' + JSON.stringify([was ? was.at : null, at, states.get(id), after.get(id), Math.round(now - stat.mtimeMs)]));
       if (!was || at <= was.at || BUSY.has(states.get(id))) { begun.set(id, { mark, at: Math.max(at, was ? was.at : 0) }); continue; }
       if (!STOPPED.has(after.get(id)) || now - stat.mtimeMs < activity.STABLE_MS) continue;
       begun.set(id, { mark, at });
@@ -1132,12 +1133,22 @@ function create(vscode, deps) {
     for (const [id, at] of seenAt) if (now - at > SEEN_MS) seenAt.delete(id);
     return out;
   };
+  let diagLast = '';
   const actingFor = new Map();
   const notify = async (now = Date.now()) => {
     const st = stewards.state(deps.dir), table = st.table;
     const after = settled(now);
     const waits = newWaits(after, now);
+    { const ids = Object.keys(table).filter((k) => keys.isOther(k)).flatMap((k) => table[k].manages);
+      let raw = null; try { raw = JSON.parse(fs.readFileSync(path.join(deps.dir, stewards.FILE), 'utf8')); } catch (_) { raw = null; }
+      const rawT = raw && raw.stewards ? Object.keys(raw.stewards).sort().map((k) => k.slice(0, 14) + ':' + (raw.stewards[k].manages || []).map((x) => x.slice(-3)).join(',')) : null;
+      const memT = Object.keys(table).sort().map((k) => k.slice(0, 14) + ':' + table[k].manages.map((x) => x.slice(-3)).join(','));
+      if (JSON.stringify(rawT) !== JSON.stringify(memT)) deps.log('DIAG table differs from file: file rev ' + (raw && raw.rev) + ' ' + JSON.stringify(rawT) + ' kept ' + JSON.stringify(memT));
+      const snap = JSON.stringify([table.version, Object.keys(table).map((k) => k.slice(0, 14) + ':' + table[k].manages.map((x) => x.slice(-3)).join(',')),
+        ids.map((id) => [id.slice(-3), states.get(id), after.get(id), last.has(id), begun.get(id) ? [String(begun.get(id).mark).slice(-14), begun.get(id).at] : null])]);
+      if (snap !== diagLast) { diagLast = snap; deps.log('DIAG n ' + now + ' ' + snap); } }
     const quick = quickTurns(new Set(Object.keys(table).filter((s) => actsFor(s, table)).flatMap((s) => table[s].manages)), after, now);
+    if (quick.size) deps.log('DIAG quick ' + [...quick].map((x) => x.slice(-3)).join(','));
     let records = null;
     const live = () => records || (records = deps.records());
     const starters = new Map();
@@ -1171,6 +1182,7 @@ function create(vscode, deps) {
       const changed = stewards.changes(states, after, manages);
       for (const id of manages) if (quick.has(id) && !changed.some((c) => c.id === id)) changed.push({ id, what: 'done' });
       for (const id of manages) if (waits.has(id) && !changed.some((c) => c.id === id)) changed.push({ id, what: 'waiting' });
+      if (changed.length && keys.isOther(steward)) deps.log('DIAG changed ' + steward.slice(0, 14) + ' ' + JSON.stringify(changed.map((c) => [c.id.slice(-3), c.what, c.what === 'done' ? starterOf(c.id).slice(0, 14) : ''])));
       let list = changed
         .filter((c) => (c.what === 'waiting' && ownerOf(c.id) === steward) || more(c.id) || untold(c.id) || waited.has(c.id)
           || (c.what === 'done' && starterOf(c.id) === steward));
