@@ -536,7 +536,9 @@ async function say(page, handle, key, text) {
   let seen = -1, still = 0;
   for (;;) {
     const after = rows(file).slice(had);
-    const at = after.findIndex((r) => r.type === 'user' && !r.isMeta && textOf(r.message && r.message.content).includes(text));
+    /* A message typed while a turn still runs is written as a queued_command attachment rather than a user row. */
+    const at = after.findIndex((r) => (r.type === 'user' && !r.isMeta && textOf(r.message && r.message.content).includes(text))
+      || (r.type === 'attachment' && r.attachment && r.attachment.type === 'queued_command' && String(r.attachment.prompt || '').includes(text)));
     const replies = at < 0 ? [] : after.slice(at + 1).filter((r) => r.type === 'assistant' && r.message);
     const last = replies[replies.length - 1];
     if (last && last.message.stop_reason === 'end_turn') {
