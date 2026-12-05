@@ -2056,6 +2056,18 @@ if (process.argv.includes('--without-version-record')) {
       bad(`the manifest has ${want[0]} settings and ${want[1]} commands; docs/settings.md says ${settings[1]}`
         + (commands ? ` and ${commands[1]}` : ''));
     } else ok(`docs/settings.md counts the settings the manifest has (${want[0]})` + (commands ? ` and its ${want[1]} commands` : ''));
+    /* The page lists, by name, the settings that claudeCodePlus.enabled overrides; a renamed one would leave the list
+       naming a setting nobody can find. `claudeCodePlus.show.*` stands for a family. */
+    const known = new Set(Object.keys(c.configuration.properties).concat(c.commands.map((x) => x.command)));
+    const unknown = [...new Set(text.match(/claudeCodePlus\.[A-Za-z][A-Za-z0-9.]*/g) || [])]
+      .map((s) => s.replace(/\.$/, '')).filter((s) => s !== 'claudeCodePlus.show' && !known.has(s));
+    const slug = (h) => h.toLowerCase().replace(/[^a-z0-9 -]/g, '').replace(/ /g, '-');
+    const heads = new Set((text.match(/^#+ .*$/gm) || []).map((h) => slug(h.replace(/^#+ /, ''))));
+    const dangling = [...text.matchAll(/\]\(#([^)]+)\)/g)].map((m) => m[1]).filter((a) => !heads.has(a));
+    if (unknown.length || dangling.length) {
+      bad(`docs/settings.md names ${unknown.length ? 'settings or commands the manifest lacks: ' + unknown.join(', ') : 'no unknown setting'}`
+        + (dangling.length ? `; its links to #${dangling.join(', #')} match no heading` : ''));
+    } else ok('docs/settings.md names only settings and commands the manifest has, and each link within the page finds its heading');
   }
 
   const sentence = supported.readmeClaims();
@@ -19904,6 +19916,21 @@ if (section('the token mode')) {
   const unnamed = [/work plan/, /time-zone note/, /conversation brief/, /detached-command notices/].filter((re) => !re.test(row));
   if (row && !unnamed.length) ok('the feature table in docs/features.md says the token mode decides all four: work plan, time-zone note, brief and detached-command notices');
   else bad(`the Token mode row in docs/features.md does not name ${unnamed.map(String).join(', ')}: ${row.slice(0, 300)}`);
+  /* The plugin's skill descriptions that every call carries, against its SKILL.md files: a sync from Agent Plus can
+     change their number or length. Tokens are estimated at 5.2 characters each, rounded to 10. */
+  const skillDir = path.join(__dirname, '..', 'claude-plugin', 'agent-work-plan', 'skills');
+  const skills = fs.readdirSync(skillDir).filter((n) => fs.existsSync(path.join(skillDir, n, 'SKILL.md'))).map((n) => {
+    const m = /^description: (.*)$/m.exec(fs.readFileSync(path.join(skillDir, n, 'SKILL.md'), 'utf8'));
+    return { name: n, chars: m ? m[1].length : 0 };
+  });
+  const about = (chars) => Math.round(chars / 5.2 / 10) * 10;
+  const total = about(skills.reduce((s, k) => s + k.chars, 0));
+  const skillRow = lines.find((l) => l.startsWith('| The work plan plugin\'s ')) || '';
+  const plan = fs.readFileSync(path.join(__dirname, '..', 'docs', 'work-plan.md'), 'utf8');
+  const wrong = skills.filter((k) => !new RegExp(`\\b${k.name} ${k.chars}\\b[^,]*\\((?:about )?${about(k.chars)}\\b`).test(skillRow));
+  if (skills.length === 4 && !wrong.length && skillRow.includes(`about ${total} tokens together`) && plan.includes(`about ${total} tokens together`)) {
+    ok(`docs/token-costs.md and docs/work-plan.md give the four skill descriptions' lengths and about ${total} tokens together`);
+  } else bad(`skill descriptions ${JSON.stringify(skills)} (about ${total} tokens) disagree with docs: ${wrong.map((k) => k.name).join(', ')} | ${skillRow.slice(0, 300)}`);
 }
 
 /* Every mode in turn, All, Essential, Interface, Custom with two features off, and All again, as one window sees them:
