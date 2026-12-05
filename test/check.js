@@ -748,7 +748,16 @@ const { pristine, extensionsDirs } = supported;
 const shapeUse = new Map();
 const shapeKey = (adapter, edit, i) => [adapter.name, edit.name, i].join('\u0000');
 
-function checkEdits(adapter, src, label) {
+/* An edit may keep a shape that leaves its match as it is, for builds without the code it changes. In the newest build
+   every edit changes something, so an edit that fits only such a shape there has stopped working, and the check of
+   each edit's shapes alone passes. */
+function changesNothing(src, picked) {
+  const here = new RegExp(picked.shape.re.source, picked.shape.re.flags.replace(/[gy]/g, '') + 'y');
+  here.lastIndex = picked.at;
+  return src.replace(here, picked.shape.to) === src;
+}
+
+function checkEdits(adapter, src, label, newest = false) {
   for (const e of adapter.EDITS) {
     const picked = pickShape(src, e);
     if (picked.error) { bad(`${label}: ${picked.error}`); continue; }
@@ -760,7 +769,8 @@ function checkEdits(adapter, src, label) {
     const which = picked.total > 1
       ? ` (shape ${picked.index + 1} of ${picked.total}${picked.note ? ': ' + picked.note : ''})`
       : '';
-    ok(`${label}: "${e.name}" matches once${which}`);
+    if (newest && changesNothing(src, picked)) bad(`${label}: "${e.name}" fits only a shape that changes nothing${which}, in the newest build`);
+    else ok(`${label}: "${e.name}" matches once${which}`);
   }
   const r = adapter.patchSource(src);
   if (r.error) bad(`${label}: patchSource refused: ${r.error}`);
@@ -934,10 +944,12 @@ if (explicit.length) {
     if (!fs.existsSync(arg)) { bad(`${arg}: not found`); continue; }
     const src = fs.readFileSync(arg, 'utf8');
     if (src.includes(adapter.ANY_MARK)) { bad(`${arg}: already carries our marker, so it is not pristine`); continue; }
-    checkEdits(adapter, src, `${adapter.name} <- ${arg}`);
+    // The upstream check names the build the marketplace ships now.
+    checkEdits(adapter, src, `${adapter.name} <- ${arg}`, true);
   }
 } else {
   let seen = 0;
+  const newestInstall = (supported.installs().slice(-1)[0] || {}).dir;
   for (const dir of Array.from(new Set(extensionsDirs()))) {
     for (const install of webview.findInstalls(dir)) {
       seen++;
@@ -947,7 +959,7 @@ if (explicit.length) {
         const where = `${adapter.name} (${path.basename(install)})`;
         if (!p) { bad(`${where}: no pristine source available (patched, and no backup)`); continue; }
         if (p.foreign) { console.log(`  skip  ${where}: another patcher owns this file (${p.foreign})`); continue; }
-        checkEdits(adapter, p.src, `${where}, from ${p.from}`);
+        checkEdits(adapter, p.src, `${where}, from ${p.from}`, install === newestInstall);
       }
     }
   }
@@ -20232,9 +20244,12 @@ if (section('a message from another conversation drawn as a message of its own')
     const fold = webview.EDITS.find((e) => e.name === 'Focus view leaves a message from another conversation unfolded');
     const drawn = webview.EDITS.find((e) => e.name === 'a message from another conversation drawn with its sender');
     const group = 'function G(t,n,o){let S=[],y=[];for(let A=n;A<o;A++){let D=t[A],P=D.type==="user"?yu(D)||lh(D):qft(D)||D.type==="assistant"&&aw(D);if(S.push(P),!P)y.push({idx:A,msg:D})}return S}';
-    const runGroup = (src, win) => new Function('window', 'yu', 'lh', 'qft', 'aw', `${src};return G([{type:"user",origin:${JSON.stringify(origins.other)}},{type:"assistant"},{type:"user",origin:{kind:"human"}}],0,3);`)(
-      win, (m) => !!(m.origin && m.origin.kind === 'human'), () => false, () => false, () => false);
-    const g = applyEdits(group, [fold]);
+    // From 2.1.337 the loop reads each message through a function.
+    const groupRead = group.replace('let D=t[A]', 'let D=ae(t,A)');
+    const runGroup = (src, win) => new Function('window', 'yu', 'lh', 'qft', 'aw', 'ae', `${src};return G([{type:"user",origin:${JSON.stringify(origins.other)}},{type:"assistant"},{type:"user",origin:{kind:"human"}}],0,3);`)(
+      win, (m) => !!(m.origin && m.origin.kind === 'human'), () => false, () => false, () => false, (t, i) => t[i]);
+    const grouped = [group, groupRead].map((src) => { const g = applyEdits(src, [fold]);
+      return g.error || [g.chosen[0].index, runGroup(g.out, { __ccePeerOwnRow: (mm) => !!(mm.origin && mm.origin.kind === 'peer') }), runGroup(g.out, {})]; });
     const newer = 'case"peerMessage":{if(n.agentSender===void 0&&!nw(n.origin,Ke.message)){if(A0(n.origin,Ke.message)){return g(Lt,{children:[d(tE,{notice:1})]},it)}break}let pt=k?.words??Ke.message.body;'
       + 'return d(lBe,{warning:Ue&&{id:S,reason:""},message:{...Ke.message,body:pt},originName:n.origin?.kind==="peer"?n.origin.name:void 0,senderLabel:n.agentSender,'
       + 'onToggle:(Xe)=>t.logEvent("peer_message_row_toggled",{expanded:Xe,kind:Gt(Ke.message.kind)})},it)}case"wrappedNotice":return null';
@@ -20250,10 +20265,12 @@ if (section('a message from another conversation drawn as a message of its own')
       return [r.chosen[0].index, a.c, a.pr.from, a.key, a.pr.children[0].c === b.c, b.key]; })());
     const unknown = 'for(let A=n;A<o;A++){let D=t[A],P=isRow(D);if(S.push(P),!P)y.push({idx:A,msg:D})}';
     const unknownOut = applyEdits(unknown, [fold]), rowUnknown = applyEdits('x.logEvent("peer_message_row_toggled",{})', [drawn]);
-    same([g.error || g.chosen[0].index, g.error ? null : runGroup(g.out, { __ccePeerOwnRow: (mm) => !!(mm.origin && mm.origin.kind === 'peer') }), g.error ? null : runGroup(g.out, {}),
+    same([grouped,
       rowsWith, unknownOut.error || [unknownOut.chosen[0].index, unknownOut.out === unknown], rowUnknown.error || [rowUnknown.chosen[0].index, rowUnknown.out === 'x.logEvent("peer_message_row_toggled",{})']],
-    [0, [true, false, true], [false, false, true], [[0, 'div', 'Release notes', 'it', true, 'it'], [0, 'div', 'Release notes', 'O', true, 'O']], [1, true], [1, true]],
-    'patched, Focus view gives a message from another conversation a row of its own when the page says so and folds it as before without the page; its row '
+    [[[0, [true, false, true], [false, false, true]], [0, [true, false, true], [false, false, true]]],
+      [[0, 'div', 'Release notes', 'it', true, 'it'], [0, 'div', 'Release notes', 'O', true, 'O']], [1, true], [1, true]],
+    'patched, Focus view gives a message from another conversation a row of its own when the page says so and folds it as before without the page, '
+      + 'whether the loop reads each message by its index or, as from 2.1.337, through a function; its row '
       + 'goes through the page in builds with and without braces around the case, and is drawn as it was without the page; a build whose grouping or row has '
       + 'another shape is patched with nothing changed there');
     /* What src/conversation-links.js adds to each Claude Code conversation's entry, and when it sends the list again. */
