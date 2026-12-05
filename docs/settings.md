@@ -20,7 +20,7 @@ Open `Claude Code Plus: Settings` for all 38 settings. Most take effect without 
 
 | What | How |
 | --- | --- |
-| Most panel additions, and the background work behind them | Set `claudeCodePlus.enabled` to off. [What it stops and what keeps going](#what-claudecodeplusenabled-turns-off) is listed below the table. Many additions also have their own `claudeCodePlus.show.*` setting, and the rows below give a few other switches. |
+| Most panel additions, and the background work behind them | Set `claudeCodePlus.enabled` to off. [What it stops and what keeps going](#what-claudecodeplusenabled-turns-off) is listed below the table. Many additions also have a setting of their own whose name starts with `claudeCodePlus.show.`, and the rows below give a few other switches. |
 | Everything added to Claude's context | Choose Interface features in Agent Plus's token mode entry in the status bar. |
 | Your time zone in Claude's context | Choose a token mode without it, or in Custom set `claudeCodePlus.tellClaudeYourTimeZone` to off. |
 | Work plan plugin, its skill descriptions included | Run `Claude Code Plus: Stop Loading the Work Plan Plugin`. |
@@ -32,26 +32,26 @@ Message appearance: `claudeCodePlus.userMessageColor` and `claudeCodePlus.userMe
 
 ### What `claudeCodePlus.enabled` turns off
 
-Turning it off applies live, without a reload. It stops:
+Turning it off applies live, without a reload. It stops these, each described in [Features](features.md):
 
 - The marks on messages: timestamps, reply figures and sub-agent tags. Claude Code's own message times come back.
-- The tint and left edge of your messages, and in the new look the fold at `claudeCodePlus.foldedMessageLines`; Claude Code's own fold applies instead.
+- The background tint and left edge bar of your messages, and in Claude Code's new look (`claudeCode.newLook`) the fold at `claudeCodePlus.foldedMessageLines`; Claude Code's own fold applies instead.
 - The work plan bar above the input box.
 - The list of your messages on the right edge, the context meter kept on screen, and the footer buttons and chimes. A panel opened while it is off gets none of them, and one already open stops updating them.
 - In the agent map: its coloured dots, the full text of task and command cards, `claude --bg` sessions, the dot for work still running, and stopping work from the map.
 - Images in replies: Claude is no longer told how to add one, and the panel does not load them.
 - Supervisors: the Supervisor panel, messages passed between conversations, and supervisor marks on tabs and in the session list.
 - On tabs: the dot on a Claude Code tab's icon, and the unread envelope after its title when a turn ends out of sight.
-- Notices: the one saying a detached command stopped. Notices of waits, such as a permission prompt, go back to Claude Code instead of Agent Plus.
+- Notices: the notice that a command left running outside Claude Code has stopped. Claude Code, not Agent Plus, then tells you of waits such as a permission prompt.
 - `claudeCodePlus.hideOfficialSessionList`, `claudeCodePlus.reopenDroppedTabs` and `claudeCodePlus.loadRestoredTabs` have no effect, and a conversation picked in the session list opens here even when another window already shows it.
-- Background checks: following each reply's model and effort, finding a conversation that two editor processes run at once, and carrying out a conversation's request to rename itself.
+- Background checks: tracking each reply's model and effort, noticing a conversation that runs in two editor processes at once, and carrying out a conversation's request to rename itself.
 
-It keeps going:
+These keep working with it off:
 
-- The patch in Claude Code's files, the injected script and its poll, and the hooks.
-- The work plan plugin, and the conversations this extension gives Agent Plus's lists.
-- Your message colour (`claudeCodePlus.userMessageColor`), links to other conversations in replies, which sessions the session list hides, and temporary conversations.
-- Each `claudeCodePlus.show.*` setting keeps its value. What it controls in the list above stays off until `claudeCodePlus.enabled` is on again.
+- The patch in Claude Code's files, the script it adds to the panel, and its hooks.
+- The work plan plugin, and Claude Code's conversations in Agent Plus, such as in its session list.
+- The text colour of your messages (`claudeCodePlus.userMessageColor`), links to other conversations in replies, the background sessions left out of Claude Code's own session list (`claudeCodePlus.hideBackgroundSessions`), and temporary conversations started from Agent Plus.
+- Each `claudeCodePlus.show.*` setting keeps its value. What it controls in the first list stays off until `claudeCodePlus.enabled` is on again.
 
 ## Commands
 

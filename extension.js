@@ -962,7 +962,7 @@ function start(context, log, renamed, handing = false) {
   let claimed = new Map();
   const places = claudeElsewhere.create({ ownPid: process.pid, claimed: (id) => claimed.has(id),
     windowless: (pid) => duplicates.hostWindowless(pid, { dir: planDir() }) });
-  /* Set once the panels can be written to, further down; a report that comes before then is sent when a panel asks. */
+  /* Set further down, once the panels can be written to. */
   let pushUsage = null;
   const sessionTotals = sessionTotalsOf.create({ changed: () => { sessionList.accountChanged(); },
     usageChanged: (id) => { if (pushUsage) pushUsage(id); } });
@@ -1494,7 +1494,8 @@ function start(context, log, renamed, handing = false) {
     log: (m) => log.appendLine(m),
   });
   /* The cost and windows of a conversation's latest report (src/session-totals.js), for a panel that missed the message
-     closing the turn: sent with its kept figures when it asks, and to the panel showing it when a new report differs. */
+     closing the turn. A panel gets them with its kept figures when it asks, and the panel showing the conversation gets
+     each new report that differs. */
   const usageHere = () => !removed() && !uninstalling();
   const toPanel = (id, m) => typeof globalThis.__cceToPanel === 'function' && globalThis.__cceToPanel(id, m) === true;
   pushUsage = (id) => {

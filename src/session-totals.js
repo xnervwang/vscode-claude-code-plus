@@ -13,11 +13,11 @@
  * the time since the conversation started, and the lines added and removed. A conversation that does not run in this
  * window has none, as in Claude Code's list.
  *
- * The same report also carries what a panel takes from the message that closes a turn: the session's cost so far and
- * each model's window and reserved output. A panel opened after that message was sent never gets it, so the page asks
- * for these instead (cce_usage, src/page/77-kept-figures.js). They are handed over only when the report came after the
- * newest reply in the conversation's transcript; a report from before it describes an earlier reply. Failing that, the
- * cost-state row the CLI writes as its process ends gives the cost, when it comes after that reply.
+ * The same report also has the session's cost so far and each model's window and reserved output, which a panel
+ * otherwise gets from the message that closes a turn. A panel opened after that message was sent never gets it, so the
+ * page asks for these instead (cce_usage, src/page/77-kept-figures.js). They are handed over only when the report came
+ * after the newest reply in the conversation's transcript. Failing that, the cost-state row the CLI writes as its
+ * process ends gives the cost, when it comes after that reply.
  */
 const fs = require('fs');
 const { backLines } = require('./claude-files');
@@ -26,7 +26,7 @@ const MAX_KEPT = 200;
 /* A report names the models the conversation used, a few at most. */
 const MAX_MODELS = 20;
 const MAX_MODEL = 200;
-/* How far back from a transcript's end its newest reply is looked for. What follows that reply is a few short rows. */
+/* Bytes read back from a transcript's end to find its newest reply, which only a few short rows follow. */
 const BACK_BYTES = 4 << 20;
 
 const number = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null);
@@ -59,7 +59,7 @@ function figures(totals) {
 
 const whole = (v) => (Number.isInteger(v) && v > 0 ? v : 0);
 
-/* Each model's window and reserved output in a report, keyed as the CLI keys model_usage. */
+/* Each model's window and reserved output in a report, under the model names used in model_usage. */
 function windows(totals) {
   const out = {}, usage = totals && totals.model_usage;
   if (!usage || typeof usage !== 'object') return out;
@@ -78,7 +78,7 @@ const REPLY = Buffer.from('"type":"assistant"'), COST = Buffer.from('"type":"cos
 
 /*
  * When a transcript's newest reply was written, in ms, and the cost on the cost-state row after it: { at, usd }, each
- * null when there is none. A cost-state row from before that reply is not its cost.
+ * null when there is none.
  */
 function afterLastReply(file, back = backLines) {
   let at = null, usd = null;
@@ -108,8 +108,8 @@ function rows(f) {
 }
 
 /*
- * `changed(sessionId)` is told when a conversation's figures change, `usageChanged(sessionId)` when its cost or windows
- * do; `now()` is the time a report is noted.
+ * `changed(sessionId)` is called when a conversation's figures change, `usageChanged(sessionId)` when its cost or
+ * windows do; `now()` gives the time a report is noted.
  */
 function create({ changed = () => {}, usageChanged = () => {}, now = Date.now } = {}) {
   const kept = new Map(), used = new Map();
@@ -134,14 +134,14 @@ function create({ changed = () => {}, usageChanged = () => {}, now = Date.now } 
     },
     of: (sessionId) => kept.get(sessionId) || null,
     rows: (sessionId) => rows(kept.get(sessionId) || null),
-    /* What was last reported for a conversation, as the panel gets it: the message sent when it changes. */
+    /* The message sent to the panel when a conversation's report changes, built from the last report. */
     pushed(sessionId) {
       const u = used.get(sessionId);
       return u ? message(sessionId, u.usd, u.windows) : message(sessionId, null, {});
     },
     /*
-     * The answer to a panel that asks, or null: the last report when it came after the newest reply, else the cost
-     * recorded after that reply. `last()` reads the transcript (afterLastReply).
+     * What to answer a panel that asks: the last report when it came after the newest reply, else the cost recorded
+     * after that reply, else null. `last()` reads the transcript (afterLastReply).
      */
     asked(sessionId, last = () => ({ at: null, usd: null })) {
       const u = used.get(sessionId) || null;

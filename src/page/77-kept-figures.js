@@ -27,10 +27,10 @@
    * the new reply is drawn, while the old one is still the newest. The row count moves alone when Claude Code redraws a
    * fold.
    *
-   * A share worked out against a window the page guessed (70-meter.js) is shown but not kept: only the cost of such a
+   * A share computed from a window the page guessed (70-meter.js) is shown but not kept: only the cost of such a
    * reply goes to the file.
    *
-   * The answer to the same question also brings what the conversation's latest report from its CLI says (cce_usage,
+   * The extension's answer also carries the conversation's latest report from its CLI (cce_usage,
    * src/session-totals.js): the session's cost so far and each model's window. A panel opened after the message that
    * closed the turn has neither until its next turn closes; 70-meter.js and 75-turn-stats.js use these until then. A
    * new report is sent to the panel showing the conversation as it comes.

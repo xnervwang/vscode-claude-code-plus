@@ -73,8 +73,8 @@ function create({ on, sendTo, sendAll, run, log = () => {} }) {
     },
     settingChanged() { follow(); },
     /* Sends every followed conversation's summary again, for when this extension's work plan stops or starts. Agent
-       Plus works a summary out afresh, from the plan path the source gives now, whenever it is asked, but it reports a
-       change only once it reads the plans again: on a file event in the plan folder, which a folder outside the
+       Plus builds a summary from the source's current plan path each time it is asked, but it reports a change only
+       once it reads the plans again: on a file event in the plan folder, which a folder outside the
        workspace does not always get, or on its tick. Until then the panels would keep the bar they were last sent. */
     refresh() {
       if (closed || !on()) return;

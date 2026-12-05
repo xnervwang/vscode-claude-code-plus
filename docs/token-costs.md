@@ -68,7 +68,7 @@ In a running conversation, a mode change applies from the next message to work p
 
 | What | When | At most | Turned off by |
 | --- | --- | --- | --- |
-| The work plan plugin's four skills in Claude Code's list of skills | Every call | Their names and descriptions, about 330 tokens together: maintain 573 characters (about 110 tokens), supervisor 888 (170), messages 168 (30) and retitle 94 (20) | `Claude Code Plus: Stop Loading the Work Plan Plugin`, or the Interface features token mode |
+| The work plan plugin's four skills | Every call | Their names and descriptions in Claude Code's list of skills: maintain 573 characters (about 110 tokens), supervisor 888 (170), messages 168 (30) and retitle 94 (20), about 330 tokens together | `Claude Code Plus: Stop Loading the Work Plan Plugin`, or the Interface features token mode |
 
 ## Costing nothing
 
