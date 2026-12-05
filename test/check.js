@@ -45,6 +45,33 @@ const KIT = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '03-kit.js
 const PLAN_PATH = ['plan_path.py', 'plan_common.py', 'plan_agent.py'];
 const planPathSource = (hooks = path.join(__dirname, '..', 'claude-plugin', 'agent-work-plan', 'hooks')) =>
   PLAN_PATH.map((f) => fs.readFileSync(path.join(hooks, f), 'utf8')).join('\n');
+/* The events run-event.py dispatches, each with its scripts and their seconds, as its own TABLE says; null when it
+   cannot be read. */
+const PLUGIN_HOOKS = path.join(__dirname, '..', 'claude-plugin', 'agent-work-plan', 'hooks');
+let runEventTableRead;
+const runEventTable = () => {
+  if (runEventTableRead === undefined) {
+    const r = cp.spawnSync('python3', ['-c', 'import json, runpy, sys; print(json.dumps(runpy.run_path(sys.argv[1])["TABLE"]))',
+      path.join(PLUGIN_HOOKS, 'run-event.py')], { encoding: 'utf8' });
+    try { runEventTableRead = r.status === 0 ? JSON.parse(r.stdout) : null; } catch (_) { runEventTableRead = null; }
+  }
+  return runEventTableRead;
+};
+/* The scripts hooks.json has run on `event` (in the group with `matcher`, when one is given), by name and in order, each
+   handed the data directory: those registered on their own, and for a run-event.py command the ones its TABLE lists. */
+const hookScripts = (event, matcher) => {
+  const out = [];
+  for (const g of JSON.parse(fs.readFileSync(path.join(PLUGIN_HOOKS, 'hooks.json'), 'utf8')).hooks[event] || []) {
+    if (matcher !== undefined && g.matcher !== matcher) continue;
+    for (const h of g.hooks || []) {
+      const m = /\/hooks\/([\w.-]+\.py)" "\$\{CLAUDE_PLUGIN_DATA\}"$/.exec(h.command || '');
+      if (!m) continue;
+      if (m[1] === 'run-event.py') out.push(...(((runEventTable() || {})[event]) || []).map((s) => s[0]));
+      else out.push(m[1]);
+    }
+  }
+  return out;
+};
 
 /* With --staged, as the pre-commit hook runs it, only the sections the staged change can reach run (test/sections.js),
    and those marked 'always'; the whole suite runs before a push to main. */
@@ -689,6 +716,54 @@ if (section('what the hooks read of a transcript')) {
   if (observers.length >= 2 && !direct.length) ok(`all ${observers.length} mutation observers label a new block before it paints`);
   else if (!observers.length) bad('no mutation observer found in the injected script');
   else bad(`mutation observer(s) bypass the labelling callback: ${direct.join(', ')}`);
+}
+
+/* ── 2e. whether a patched file is read whole ──
+   Every window start asks the three patched files whether they carry this version's patch, and the panel's runs to
+   megabytes. Each target reads the end its patch puts the mark at, and the whole file only when the mark is not there.
+   Whatever the file holds, the answer has to be the one reading it whole gives. */
+if (section('whether a patched file is read whole')) {
+  const manifest = require('../src/manifest');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-quick-patched-'));
+  const readFileSync = fs.readFileSync;
+  try {
+    const filler = (n) => '// filler line\n'.repeat(Math.ceil(n / 15));
+    const far = 600 * 1024;
+    const targets = [
+      ['the host bundle', host, (m) => m + '\n' + filler(far), (m) => filler(far) + m + '\n', host.ANY_MARK + '0-0 */'],
+      ['the panel', webview, (m) => filler(far) + '\n' + m + '\n' + webview.SCRIPT.slice(webview.MARK.length + 2),
+        (m) => m + '\n' + filler(webview.SCRIPT.length + far), webview.ANY_MARK + 'v0-0 */'],
+      ['the manifest', manifest, (m) => `{${m}",\n "name": "claude-code",\n "pad": "${'x'.repeat(far)}"\n}\n`,
+        (m) => `{"name": "claude-code",\n "pad": "${'x'.repeat(far)}",\n ${m}"\n}\n`, manifest.ANY_MARK + ': "v0-0'],
+    ];
+    const results = [];
+    for (const [name, mod, atEnd, atOther, older] of targets) {
+      const dir = path.join(root, name.replace(/\W/g, '-'));
+      const file = mod.targetFile(dir);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      const contents = [['this version at the marked end', atEnd(mod.MARK), 0], ['this version at the other end', atOther(mod.MARK), 1],
+        ['an older version', atEnd(older), 1], ['no patch', filler(far), 1]];
+      for (const [what, text, wantReads] of contents) {
+        fs.writeFileSync(file, text);
+        const whole = text.includes(mod.MARK) ? 'patched' : text.includes(mod.ANY_MARK) ? 'outdated' : 'clean';
+        let reads = 0;
+        fs.readFileSync = function (f, ...rest) { if (path.resolve(String(f)) === path.resolve(file)) reads++; return readFileSync.call(fs, f, ...rest); };
+        let got;
+        try { got = mod.status(dir); } finally { fs.readFileSync = readFileSync; }
+        results.push([name, what, got === whole && reads === wantReads, got, whole, reads]);
+      }
+      fs.rmSync(file, { force: true });
+      results.push([name, 'no file', mod.status(dir) === 'missing']);
+    }
+    const wrong = results.filter((r) => !r[2]);
+    if (!wrong.length) {
+      ok('the host bundle, the panel and the manifest each say they are patched from the end their patch marks, without reading the whole file, and '
+        + 'with the mark elsewhere, an older patch or none they read it whole and give the same answer as before');
+    } else bad(`whether a patched file is read whole: ${JSON.stringify(wrong)}`);
+  } finally {
+    fs.readFileSync = readFileSync;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 }
 
 /* ── 3. shape selection itself ──
@@ -6122,6 +6197,162 @@ if (section('the hooks around a compaction')) {
   }
 }
 
+/* ── 19b2. one command per event ──
+   Claude Code starts each command registered on an event as a process of its own. run-event.py runs the scripts its
+   TABLE lists for an event one after another in one process (hooks/hook_runner.py), and hooks.json registers it once per
+   event. Each event has to run the scripts it ran before, each once; the command's time has to be its scripts' seconds;
+   its answer has to be the one the scripts give between them; and bytecode goes to the data directory or nowhere. */
+if (section('one hook command per event')) {
+  const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
+  const sorted = (o) => Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]]));
+  const table = runEventTable();
+  const spec = JSON.parse(fs.readFileSync(path.join(PLUGIN_HOOKS, 'hooks.json'), 'utf8')).hooks;
+  same(table && sorted(Object.fromEntries(Object.entries(table).map(([e, s]) => [e, s.map((x) => x[0])]))), sorted({
+    UserPromptSubmit: ['tell-time-zone.py', 'tell-reply-images.py', 'tell-message-from.py'],
+    PostToolBatch: ['remind-work-plan.py', 'refresh-work-plan.py'],
+    Stop: ['record-background.py', 'nudge-work-plan.py', 'refresh-work-plan.py'],
+    SessionStart: ['tell-time-zone.py', 'tell-reply-images.py'],
+  }), 'run-event.py runs the time zone, the reply images and the message sender on a message and after a compaction, the reminder and the context '
+    + 'marks after a batch of tool calls, and on Stop records the background work first, then the nudge and the context marks');
+
+  const groups = Object.entries(spec).flatMap(([event, gs]) => gs.map((g) => [event, g]));
+  const key = (event, g) => (g.matcher ? `${event} ${g.matcher}` : event);
+  same(sorted(Object.fromEntries(groups.map(([event, g]) => [key(event, g), hookScripts(event, g.matcher).sort()]))), sorted({
+    UserPromptSubmit: ['inject-work-plan.py', 'steward.py', 'tell-message-from.py', 'tell-reply-images.py', 'tell-time-zone.py'],
+    Stop: ['nudge-work-plan.py', 'record-background.py', 'refresh-work-plan.py'],
+    SubagentStop: ['record-background.py'],
+    'PreToolUse Write|Edit': ['guard-work-plan.py'],
+    'PreToolUse SendMessage': ['steward-send-guard.py'],
+    PostToolBatch: ['refresh-work-plan.py', 'remind-work-plan.py'],
+    'SessionStart compact': ['resume-work-plan.py', 'tell-reply-images.py', 'tell-time-zone.py'],
+  }), 'every event runs the scripts it ran when each was a command of its own, each once');
+  const scriptOf = (h) => (/\/hooks\/([\w.-]+\.py)" "\$\{CLAUDE_PLUGIN_DATA\}"$/.exec(h.command || '') || [])[1] || h.command;
+  const started = sorted(Object.fromEntries(groups.map(([event, g]) => [key(event, g), (g.hooks || []).map(scriptOf).sort()])));
+  same(started, sorted({
+    UserPromptSubmit: ['inject-work-plan.py', 'run-event.py', 'steward.py'],
+    Stop: ['run-event.py'],
+    SubagentStop: ['record-background.py'],
+    'PreToolUse Write|Edit': ['guard-work-plan.py'],
+    'PreToolUse SendMessage': ['steward-send-guard.py'],
+    PostToolBatch: ['run-event.py'],
+    'SessionStart compact': ['resume-work-plan.py', 'run-event.py'],
+  }), 'hooks.json starts run-event.py once on each event it serves, and the plan block, the supervisor, the resume after a compaction and the two '
+    + 'guards each on their own');
+  const hooksOf = groups.flatMap(([event, g]) => (g.hooks || []).map((h) => [event, h]));
+  same([hooksOf.filter(([, h]) => scriptOf(h) === 'run-event.py').map(([event, h]) => [event, h.timeout]).sort(),
+    hooksOf.filter(([, h]) => scriptOf(h) !== 'run-event.py' && h.timeout !== undefined).length],
+  [Object.entries(table || {}).map(([event, s]) => [event, s.reduce((n, x) => n + x[1], 0)]).sort(), 0],
+  'the run-event.py command of each event is given the sum of its scripts\' seconds, and the commands on their own keep Claude Code\'s default');
+
+  const pythons = (() => {
+    const version = (exe) => {
+      const r = cp.spawnSync(exe, ['-c', 'import sys; print("%d.%d" % sys.version_info[:2])'], { encoding: 'utf8' });
+      return r.status === 0 ? r.stdout.trim() : '';
+    };
+    const found = [['python3', version('python3')]];
+    if (found[0][1] && Number(found[0][1].split('.')[1]) < 8) {
+      for (const exe of ['python3.13', 'python3.12', 'python3.11', 'python3.10', 'python3.9', 'python3.8']) {
+        const v = version(exe);
+        if (v) { found.push([exe, v]); break; }
+      }
+    }
+    return found.filter(([, v]) => v);
+  })();
+  for (const [exe, v] of pythons) {
+    const r = cp.spawnSync(exe, [path.join(PLUGIN_HOOKS, 'hook_runner.py'), '--selftest'], { encoding: 'utf8' });
+    const out = (r.stdout || '') + (r.stderr || '');
+    if (r.status === 0 && /all checks pass/.test(out)) ok(`hook_runner.py under Python ${v}: ${(out.match(/^PASS /gm) || []).length} checks of its own pass`);
+    else bad(`hook_runner.py under Python ${v}: ${out.split('\n').filter((l) => /^FAIL|Error|Traceback/.test(l)).join(' | ') || out.slice(-400)}`);
+  }
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-run-event-'));
+  try {
+    const SID = '4e4e4e4e-0000-4000-8000-000000000001';
+    const env = Object.assign({}, process.env, { HOME: path.join(root, 'home'), CLAUDE_CONFIG_DIR: path.join(root, 'home', '.claude'),
+      AGENT_WORK_PLAN_HOME: path.join(root, 'home', 'ap'), CLAUDE_CODE_ENTRYPOINT: 'claude-vscode' });
+    for (const k of ['CLAUDE_PID', 'PYTHONPYCACHEPREFIX', 'PYTHONDONTWRITEBYTECODE', 'TZ']) delete env[k];
+    /* A plugin copy and a data directory of its own, with a plan, a reader far from this machine's zone and a transcript. */
+    const world = (name) => {
+      const plugin = path.join(root, name, 'plugin'), data = path.join(root, name, 'data');
+      fs.cpSync(path.dirname(PLUGIN_HOOKS), plugin, { recursive: true, filter: (s) => !/__pycache__|\.pyc$/.test(s) });
+      fs.mkdirSync(data, { recursive: true });
+      fs.writeFileSync(path.join(data, SID + '.json'), JSON.stringify({ nodes: [{ title: 'Port the reader', state: 'doing' }] }));
+      fs.writeFileSync(path.join(data, 'client-time-zone.json'), JSON.stringify({ timeZone: 'Pacific/Kiritimati' }));
+      const transcript = path.join(root, name, 't.jsonl');
+      fs.writeFileSync(transcript, JSON.stringify({ type: 'user', message: { content: 'go on' }, timestamp: '2026-10-05T00:00:00.000Z' }) + '\n'
+        + JSON.stringify({ type: 'assistant', timestamp: '2026-10-05T00:00:01.000Z', message: { content: [{ type: 'text', text: 'Done.' }] } }) + '\n');
+      return { base: path.join(root, name), hooks: path.join(plugin, 'hooks'), data, transcript };
+    };
+    const payloads = {
+      UserPromptSubmit: { prompt: require('../src/message-line').firstLine({ title: 'Nightly export', sourceId: 'codex', sessionId: '0199a1b2-c3d4' }) + '\nRebase.', prompt_id: 'p1' },
+      PostToolBatch: { prompt_id: 'p1', tool_calls: [{ tool_name: 'Read', tool_input: { file_path: '/elsewhere/a.js' } }] },
+      Stop: { stop_hook_active: false, last_assistant_message: 'Done.', session_crons: [],
+        background_tasks: [{ id: 'b1', type: 'subagent', status: 'running', description: 'look into it', agent_type: 'Explore' }] },
+      SessionStart: { source: 'compact' },
+    };
+    const payload = (w, event) => JSON.stringify(Object.assign({ session_id: SID, transcript_path: w.transcript, cwd: root, hook_event_name: event }, payloads[event]));
+    /* Every script sees the same moment, so what the time-zone hook says does not depend on when each run happened. */
+    const frozen = (script, w, event) => cp.spawnSync('python3', ['-c', 'import runpy, sys, time; time.time = lambda: 1796000000.0; '
+      + 'sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name="__main__")', script, w.data], { encoding: 'utf8', input: payload(w, event), env });
+    const filesOf = (dir) => fs.readdirSync(dir).filter((n) => n !== 'pycache').sort();
+    const said = {}, files = {};
+    for (const event of Object.keys(payloads)) {
+      const alone = world('alone-' + event), merged = world('merged-' + event);
+      /* The hooks name the plan and plan-row.py by their paths, which differ between the two copies. */
+      const placed = (text, w) => text.split(w.base).join('<copy>');
+      const contexts = (table[event] || []).map(([name]) => {
+        const r = frozen(path.join(alone.hooks, name), alone, event);
+        try { return placed(JSON.parse(r.stdout).hookSpecificOutput.additionalContext.trim(), alone); } catch (_) { return ''; }
+      }).filter(Boolean);
+      const want = contexts.length ? JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: contexts.join('\n\n') } }) : '';
+      const r = frozen(path.join(merged.hooks, 'run-event.py'), merged, event);
+      let got = r.stdout.trim();
+      try {
+        const o = got && JSON.parse(got);
+        if (o && o.hookSpecificOutput) o.hookSpecificOutput.additionalContext = placed(o.hookSpecificOutput.additionalContext, merged);
+        got = o ? JSON.stringify(o) : '';
+      } catch (_) { /* compared as printed */ }
+      said[event] = [got === want, contexts.length, (r.stderr || '').trim()];
+      files[event] = [JSON.stringify(filesOf(alone.data)) === JSON.stringify(filesOf(merged.data)), merged];
+    }
+    const talked = Object.values(said).reduce((n, s) => n + s[1], 0);
+    if (Object.values(said).every((s) => s[0] && !s[2]) && said.UserPromptSubmit[1] >= 2) {
+      ok(`run-event.py answers with what its scripts say on their own, in their order and a blank line apart, for every event (${talked} of them spoke)`);
+    } else bad(`run-event.py's answer is not its scripts' answers merged: ${JSON.stringify(said)}`);
+    const tasks = (() => { try { return JSON.parse(fs.readFileSync(path.join(files.Stop[1].data, SID + '.tasks'), 'utf8')); } catch (_) { return null; } })();
+    if (Object.values(files).every((f) => f[0]) && tasks && tasks.tasks.length === 1 && tasks.tasks[0].id === 'b1') {
+      ok('the scripts leave the same files in the data directory through run-event.py as on their own, the background work recorded on Stop among them');
+    } else bad(`files left through run-event.py: ${JSON.stringify(Object.fromEntries(Object.entries(files).map(([e, f]) => [e, f[0]])))}, tasks ${JSON.stringify(tasks)}`);
+
+    /* Bytecode: under Python 3.8 and later the scripts run-event.py loads keep theirs in <data>/pycache, and nothing is
+       written beside the scripts; a script run on its own writes none; Python 3.7 writes none at all. */
+    const pyc = (dir) => {
+      const out = [];
+      const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+        const p = path.join(d, e.name);
+        if (e.isDirectory()) walk(p); else if (/\.pyc$/.test(e.name) || /__pycache__/.test(p)) out.push(path.relative(dir, p));
+      } };
+      if (fs.existsSync(dir)) walk(dir);
+      return out;
+    };
+    for (const [exe, v] of pythons) {
+      const w = world('bytecode-' + v);
+      for (const event of ['UserPromptSubmit', 'Stop']) {
+        cp.spawnSync(exe, [path.join(w.hooks, 'run-event.py'), w.data], { encoding: 'utf8', input: payload(w, event), env });
+      }
+      cp.spawnSync(exe, [path.join(w.hooks, 'guard-work-plan.py'), w.data], { encoding: 'utf8', env,
+        input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: path.join(w.data, SID + '.json'), content: '{"nodes":[]}' } }) });
+      cp.spawnSync(exe, [path.join(w.hooks, 'record-background.py'), w.data], { encoding: 'utf8', env, input: payload(w, 'Stop') });
+      const beside = pyc(path.dirname(w.hooks)), cached = pyc(path.join(w.data, 'pycache')), elsewhere = pyc(w.data).filter((p) => !p.startsWith('pycache'));
+      const cachesNow = Number(v.split('.')[1]) >= 8 || Number(v.split('.')[0]) > 3;
+      if (!beside.length && !elsewhere.length && (cachesNow ? cached.length > 0 && cached.some((p) => /plan_path/.test(p)) : !cached.length)) {
+        ok(`under Python ${v}, ` + (cachesNow ? `the scripts run-event.py loads keep their bytecode in <data>/pycache (${cached.length} files), `
+          + 'and none is written beside the scripts or by a script run on its own' : 'no bytecode is written at all'));
+      } else bad(`bytecode under Python ${v}: beside the scripts ${JSON.stringify(beside)}, in pycache ${cached.length}, elsewhere ${JSON.stringify(elsewhere)}`);
+    }
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+}
+
 /* ── 19c. the reader's time zone, told to the model ──
    The panel reports its zone, the extension leaves it in the data directory, and a hook says it on every message and
    after a compaction when it is not this machine's. Each link fails silently - a zone written where the hook does not
@@ -6136,9 +6367,7 @@ console.log("\nthe reader's time zone, told to the model");
   if (own.status === 0 && /all checks pass/.test(said)) ok(`tell-time-zone.py: ${(said.match(/^PASS /gm) || []).length} checks of its own pass`);
   else bad(`tell-time-zone.py: ${said.split('\n').filter((l) => /^FAIL|Error|Traceback/.test(l)).join(' | ') || said.slice(-400)}`);
 
-  const registered = JSON.parse(fs.readFileSync(path.join(hooks, 'hooks.json'), 'utf8')).hooks;
-  const runs = (event, matcher) => (registered[event] || []).some((g) => (matcher === undefined || g.matcher === matcher)
-    && (g.hooks || []).some((h) => /\/hooks\/tell-time-zone\.py" "\$\{CLAUDE_PLUGIN_DATA\}"$/.test(h.command)));
+  const runs = (event, matcher) => hookScripts(event, matcher).includes('tell-time-zone.py');
   if (runs('UserPromptSubmit') && runs('SessionStart', 'compact')) ok('it runs on every message and after a compaction, handed the data directory');
   else bad('hooks.json does not run tell-time-zone.py on UserPromptSubmit and on SessionStart after a compaction');
 
@@ -6654,6 +6883,10 @@ if (section('the work plan plugin after an uninstall and a reinstall')) {
       && launcher.row.join(' ') === 'py -3') {
       ok('with another Python each hook is started as that executable with its arguments, and the row command is told how to start it');
     } else bad(`fitted hooks ${JSON.stringify(fitted.slice(0, 2))}, launcher ${JSON.stringify(launcher)}`);
+    const timeouts = (hs) => JSON.stringify(hs.map((h) => (h.timeout === undefined ? null : h.timeout)));
+    if (timeouts(fitted) === timeouts(all(JSON.parse(original))) && fitted.some((h) => h.timeout > 0)) {
+      ok('started as another executable, each hook keeps the time hooks.json gives it');
+    } else bad(`fitted hooks' timeouts ${timeouts(fitted)}, shipped ${timeouts(all(JSON.parse(original)))}`);
     if (JSON.stringify(hooksOf(b)) === JSON.stringify({ hooks: {} }) && !fs.existsSync(path.join(b, pi.PLUGIN, 'skills'))) {
       ok('with no Python 3 the staged plugin has neither hooks nor skill');
     } else bad('without Python the staged plugin still has hooks or its skill');
@@ -6681,6 +6914,32 @@ if (section('the work plan plugin after an uninstall and a reinstall')) {
       ok('the skill names the same launcher for the first row, quoted as the row command quotes it');
     else bad(`skill launcher: ${JSON.stringify((skillOf(a).match(/run with [^\n]*/) || [''])[0])}`);
     for (const d of [a, b, c, data, spaced]) fs.rmSync(d, { recursive: true, force: true });
+  }
+
+  /* The hooks' bytecode in the data directory is of the copy staged before. A copy staged again takes it away with the old
+     copy; one that could not be staged leaves it, since the old copy is still what runs. */
+  {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-bytecode-'));
+    try {
+      const data = path.join(root, 'data'), cache = path.join(data, pi.BYTECODE_DIR, 'hooks');
+      const fill = () => { fs.mkdirSync(cache, { recursive: true }); fs.writeFileSync(path.join(cache, 'plan_path.cpython-312.pyc'), 'bytecode'); };
+      const python = { launcher: ['python3'], executable: '/usr/bin/python3', version: '3.12' };
+      const run = (from) => {
+        const r = cp.spawnSync(process.execPath, ['-e', `require(${JSON.stringify(path.join(__dirname, '..', 'src', 'plugin-install.js'))})
+          .install({ from: ${JSON.stringify(from)}, to: ${JSON.stringify(path.join(root, 'staged'))}, refreshOnly: true, python: ${JSON.stringify(python)},
+            data: ${JSON.stringify(data)} }).then((r) => process.stdout.write(JSON.stringify(r)))`], { encoding: 'utf8' });
+        try { return JSON.parse(r.stdout); } catch (_) { return { said: r.stdout + r.stderr }; }
+      };
+      fill();
+      const failed = run(path.join(root, 'no such plugin'));
+      const keptOnFailure = fs.existsSync(path.join(cache, 'plan_path.cpython-312.pyc'));
+      const staged = run(path.join(__dirname, '..', 'claude-plugin'));
+      const gone = !fs.existsSync(path.join(data, pi.BYTECODE_DIR)) && fs.existsSync(data);
+      const again = pi.dropBytecode(data);
+      if (failed.ok === false && keptOnFailure && staged.ok === true && gone && again === true && pi.BYTECODE_DIR === 'pycache') {
+        ok('staging the plugin again removes the bytecode its hooks left in the data directory, and a copy that could not be staged leaves it');
+      } else bad(`bytecode on staging: failed ${JSON.stringify(failed)}, kept ${keptOnFailure}; staged ${JSON.stringify(staged)}, gone ${gone}, again ${again}`);
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
   }
 
   /* Without any Python on Windows, Python is downloaded from python.org at a pinned version and checked against its hash. */
@@ -9562,8 +9821,28 @@ if (section('deleting an archived conversation')) {
         ok('the conversations other windows show come from their entries, with each window\'s name; this window\'s own, an old one, '
           + 'one whose process is gone and one being written are left out');
       } else bad(`shown elsewhere: ${JSON.stringify(got)}`);
+
+      /* Asked to, the same read removes the entries of windows killed long ago, one it cannot read by when it was written. */
+      const we = require('../src/window-entries');
+      put(109, { pid: 109, at: now - we.DROP_MS - 1000, name: 'killed', sessions: [id(6)] });
+      const old = new Date(now - we.DROP_MS - 1000);
+      fs.utimesSync(path.join(wroot, 'windows', '108.json'), old, old);
+      const names = () => fs.readdirSync(path.join(wroot, 'windows')).sort();
+      const before = names();
+      const kept = JSON.stringify(Object.fromEntries(del.shownElsewhere(wroot, { self: 105, now, alive: (pid) => pid !== 104 })));
+      const leftAlone = names();
+      const dropped = JSON.stringify(Object.fromEntries(del.shownElsewhere(wroot, { self: 105, now, alive: (pid) => pid !== 104, dropAfter: we.DROP_MS })));
+      const after = names();
+      if (kept === dropped && kept === JSON.stringify(got) && JSON.stringify(leftAlone) === JSON.stringify(before)
+          && JSON.stringify(after) === JSON.stringify(before.filter((n) => n !== '108.json' && n !== '109.json'))) {
+        ok('given dropAfter, the read of other windows\' entries also removes those of windows gone for ten minutes, one it cannot read by when it was '
+          + 'written; without it every entry stays; both give the same conversations');
+      } else bad(`entries of windows gone long ago: ${kept} / ${dropped}, ${JSON.stringify(before)} -> ${JSON.stringify(after)}`);
     } finally { fs.rmSync(wroot, { recursive: true, force: true }); }
     const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
+    if (/const dropAfter = !removed\(\) && !uninstalling\(\) \? windowEntries\.DROP_MS : 0;\s*try \{ claimed = deleteSession\.shownElsewhere\(planDir\(\), \{ dropAfter \}\);/.test(ext)) {
+      ok('the session list, reading the other windows\' entries on every build, removes those of windows killed long ago only while this window may share its own');
+    } else bad('extension.js does not pass dropAfter, gated on the window sharing its own entry, when the session list reads other windows');
     if (/const results = claudeSessionList\.deleteChecked\(ids, \{\s*shown, running: deleteSession\.runningSessions\(\), elsewhere: deleteSession\.shownElsewhere\(planDir\(\)\),/.test(ext)
         && /findAll: \(want\) => deleteSession\.findAll\(want, \{ planDir: planDir\(\), extra: effortFiles, scratch: scratchOf \}\)/.test(ext)
         && /describe: async \(ids\) => \[\.\.\.deleteSession\.findAll\(ids, \{ planDir: planDir\(\), extra: effortFiles, scratch: scratchOf \}\)\]/.test(ext)) {
@@ -10537,8 +10816,7 @@ if (section('conversations whose background sessions are busy')) {
         && r5.status === 0 && r5.stdout === '' && r5.stderr === '') {
       ok('with nothing in flight the file goes, a build without the fields leaves none, and bad input is ignored quietly');
     } else bad(`nothing in flight: exit ${r3.status}, file gone ${gone}; no fields: exit ${r4.status}; bad input: exit ${r5.status} ${r5.stderr}`);
-    const registered = JSON.parse(fs.readFileSync(path.join(path.dirname(script), 'hooks.json'), 'utf8')).hooks;
-    const runs = (event) => (registered[event] || []).some((g) => (g.hooks || []).some((h) => /record-background\.py/.test(h.command || '')));
+    const runs = (event) => hookScripts(event).includes('record-background.py');
     if (runs('Stop') && runs('SubagentStop') && require('../src/workplan').SIDE_SUFFIXES.includes(bgr.TASKS_SUFFIX)) {
       ok('hooks.json runs it on Stop and SubagentStop, and deleting a conversation deletes its file');
     } else bad('record-background.py is not registered on Stop and SubagentStop, or its file is not a work plan side file');
@@ -11463,6 +11741,41 @@ if (section('the Supervisor panel')) {
       if (JSON.stringify(out3) === JSON.stringify([[['one', 'two'], 1000], [[], 1000], [['one', 'two'], 1000]])) {
         ok('a host with no window keeps writing its entry with the time it last heard a page, but lists no conversations in it until a page is heard again');
       } else bad(`the entry of a host with no window: ${JSON.stringify(out3)}`);
+
+      /* A window that writes its own entry removes those of windows killed long ago as it reads the others. */
+      const ddir = path.join(root, 'plans-dead-windows');
+      const out4 = JSON.parse(cp.execFileSync(process.execPath, ['-e', `
+        const fs = require('fs'), path = require('path');
+        const sv = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'steward-view.js'))});
+        const we = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'window-entries.js'))});
+        const S = (n) => '5e5e5e5e-0000-4000-8000-00000000000' + n;
+        const run = (share) => {
+          const dir = ${JSON.stringify(ddir)} + (share ? '-share' : '-not'), wdir = path.join(dir, 'windows');
+          fs.mkdirSync(wdir, { recursive: true });
+          const now = Date.now(), put = (pid, at, sessions) => fs.writeFileSync(path.join(wdir, pid + '.json'),
+            JSON.stringify({ pid, at, name: 'w' + pid, folders: [], sessions }));
+          put(6161, now - we.DROP_MS - 1000, [S(6)]);
+          put(6262, now - we.STALE_MS - 1000, [S(7)]);
+          put(6363, now, [S(3)]);
+          fs.writeFileSync(path.join(wdir, '6464.json'), 'half written');
+          const old = new Date(now - we.DROP_MS - 1000);
+          fs.utimesSync(path.join(wdir, '6464.json'), old, old);
+          const v = sv.create({ window: { registerWebviewViewProvider: () => ({ dispose() {} }), showInformationMessage() {} } }, {
+            activeChat: () => S(1), freshAgents: async () => ({ records: [] }), readPlan: () => null, titles: () => ({ custom: '', ai: '' }),
+            since: () => 0, live: () => new Map(), unread: () => new Set(), reveal: async () => true, shownHere: () => true,
+            canWrite: () => share, canShare: () => share, enabled: () => true, log: () => {}, home: '/', dir, records: () => [],
+            post: async () => true, windowName: () => 'here', windowFolders: () => [], shownList: () => [S(1)], alive: () => true });
+          const all = new Map([3, 6, 7].map((n) => [S(n), { sessionId: S(n), title: 'T' + n, cwd: '/w/' + n, lastActiveAt: n, state: 'idle', dot: '', processes: [] }]));
+          const rows = v._model(all, S(1)).rows.map((r) => r.sessionId);
+          v.dispose();
+          return { rows, left: fs.readdirSync(wdir).filter((n) => n !== process.pid + '.json').sort() };
+        };
+        process.stdout.write(JSON.stringify([run(true), run(false)]));`], { encoding: 'utf8', timeout: 30000 }));
+      const want4 = [{ rows: [S(3)], left: ['6262.json', '6363.json'] }, { rows: [S(3)], left: ['6161.json', '6262.json', '6363.json', '6464.json'] }];
+      if (JSON.stringify(out4) === JSON.stringify(want4)) {
+        ok('a window that writes its own entry removes, as it reads the others, the entries of windows gone for ten minutes, one it cannot read by when it was '
+          + 'written, and keeps one that is only stale; a window that may not write leaves every entry; both list the same conversations');
+      } else bad(`entries of windows gone long ago: got ${JSON.stringify(out4)}, want ${JSON.stringify(want4)}`);
 
       /* A replaced window that shows a supervisor of all conversations adds a conversation a window's entry lists within
          one pass while no window runs the installed build. Once a window does, it adds nothing, and its panel says why.
@@ -20717,8 +21030,7 @@ if (section('messages between conversations through Agent Plus')) {
     [true, 'shared/plugin/claude/messages-skill.txt', true],
     'shared.json lists the first line, messaging.py, message.py, tell-message-from.py and the messages skill made with Claude Code\'s fill, '
       + 'and the window tests pin the Agent Plus commit they were copied from');
-    const hooks = JSON.parse(fs.readFileSync(path.join(plugin, 'hooks', 'hooks.json'), 'utf8')).hooks;
-    same((hooks.UserPromptSubmit || []).some((g) => (g.hooks || []).some((h) => /\/hooks\/tell-message-from\.py" "\$\{CLAUDE_PLUGIN_DATA\}"$/.test(h.command))), true,
+    same(hookScripts('UserPromptSubmit').includes('tell-message-from.py'), true,
       'hooks.json runs tell-message-from.py on every message, handed the data directory');
     const py = (args, input) => cp.spawnSync('python3', args, { encoding: 'utf8', input, env: Object.assign({}, process.env, { HOME: dir, AGENT_WORK_PLAN_HOME: path.join(dir, 'ap') }) });
     const self = py([path.join(plugin, 'hooks', 'tell-message-from.py'), '--selftest']);

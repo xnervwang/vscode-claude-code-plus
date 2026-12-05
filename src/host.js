@@ -27,6 +27,7 @@ const vm = require('vm');
 const { applyEdits, shapesOf } = require('./edits');
 const { writeAtomic } = require('./files');
 const { patchTarget } = require('./patch-target');
+const filePart = require('./file-part');
 
 const VERSION = 24;
 const ANY_MARK = '/* CLAUDE-CODE-EXTRAS-HOST v';
@@ -561,6 +562,8 @@ const write = (file, text) => writeAtomic(file, text, undefined, { tag: TMP_SUFF
 const target = patchTarget({
   file: hostFile, mark: MARK, anyMark: ANY_MARK, backupSuffix: BACKUP_SUFFIX, tmpTag: TMP_SUFFIX,
   transform: patchSource,
+  /* patchSource puts the mark on the first line. */
+  quickPatched: (dir, file) => filePart.head(file, 4096).includes(MARK),
   /* A backup cut short by a full disk would stop Claude Code activating if it were moved back over the bundle. */
   usableBackup: (text) => require('./webview').wholeScript(text, 'extension.js'),
   say: {

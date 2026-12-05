@@ -60,7 +60,7 @@ import sys
 import time
 
 # Set before the import below: see inject-work-plan.py.
-sys.dont_write_bytecode = True
+sys.dont_write_bytecode = not getattr(sys, "pycache_prefix", None)
 # The script's folder on the import path: see inject-work-plan.py.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -298,27 +298,16 @@ def configured_1m(bare, names):
     return bare.lower() + "[1m]" in normal and bare.lower() not in normal
 
 
-def bytes_from(tail, start):
-    """The transcript's bytes from `start` to the size `tail` was opened at, or None when they cannot be had.
-
-    They come through the tail's own cache, which stays the one reader of a transcript's end and is reused by the lines
-    read after this; plan_common.Tail offers no public way to hand them out, so this goes by its _reach, start and data.
-    Should those change, the answer is None and the caller reads line by line as before."""
-    try:
-        while tail.start > start and tail._reach(tail.size - start):
-            pass
-        return tail.data[start - tail.start:] if tail.start <= start else None
-    except Exception:
-        return None
-
-
 def evidence_since(tail, offset):
     """Whether anything on_1m_window reads (a model-identity attachment or a cost row) has been written since the
     transcript was `offset` bytes long.
 
-    The bytes written since are searched for EVIDENCE_KEYS first, and decoded into lines only when one is there."""
-    raw = bytes_from(tail, max(0, offset - 1))
-    if raw is not None and not any(key in raw for key in EVIDENCE_KEYS):
+    The bytes written since come through the tail's own cache, which the lines read after them reuse, and are searched
+    for EVIDENCE_KEYS first; they are decoded into lines only when one is there. No bytes for a range that is not empty
+    means the transcript could not be read that far back, and then the lines are read as far as they can be."""
+    start = max(0, offset - 1)
+    raw = tail.bytes_after(start)
+    if (raw or start >= tail.size) and not any(key in raw for key in EVIDENCE_KEYS):
         return False
     return any(attachment_model(line) or '"modelUsage"' in line for line in tail.lines(tail.size - offset + 1))
 
@@ -928,6 +917,21 @@ def selftest():
     new, old, split = lines_read(os.path.getsize(transcript))
     check("evidence written before the kept size is not counted, and nothing is split",
           new is False and old is False and split == 0)
+
+    # --- bytes that cannot be had leave the question to the lines ---
+    for label, rows, found in (("an identity", [identity("claude-opus-5")], True),
+                               ("plain rows", [{"type": "user", "message": {"content": "p" * 50_000}}], False)):
+        raw([identity("claude-opus-5[1m]"), call(181_000)])
+        since = os.path.getsize(transcript)
+        raw(rows, append=True)
+        t = open_tail(transcript)
+        asked = []
+        t.bytes_after = lambda offset: asked.append(offset) or b""
+        real = t.lines
+        split = []
+        t.lines = lambda *a: split.append(a) or real(*a)
+        check("bytes the tail cannot give, after %s: the lines are read, with the same answer as reading every line"
+              % label, evidence_since(t, since) is found and asked == [since - 1] and len(split) == 1)
 
     shutil.rmtree(root, ignore_errors=True)
     print("\n%s" % ("all checks pass" if not bad else "%d checks FAILED" % bad))

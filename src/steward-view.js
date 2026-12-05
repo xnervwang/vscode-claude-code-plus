@@ -765,9 +765,11 @@ function create(vscode, deps) {
   const publish = (now = Date.now()) => {
     if (deps.canShare() && writeEntry(now)) published = true;
   };
-  /* The windows on this machine, this one included, from their entries. */
+  /* The windows on this machine, this one included, from their entries. A window that shares its own entry also removes
+     those that windows killed long ago left behind. */
   const windows = (now = Date.now()) => [{ pid: process.pid, name: deps.windowName(), folders: deps.windowFolders(), sessions: deps.shownList() }]
-    .concat(windowEntries.others(deps.dir, { now, alive: deps.alive }).map((w) => ({ pid: w.pid, name: w.name, folders: w.folders, sessions: w.sessions })));
+    .concat(windowEntries.others(deps.dir, { now, alive: deps.alive, dropAfter: deps.canShare() ? windowEntries.DROP_MS : 0 })
+      .map((w) => ({ pid: w.pid, name: w.name, folders: w.folders, sessions: w.sessions })));
   const writes = () => writesTable({ canWrite: deps.canWrite(), replaced: deps.replaced(), build: (deps.build() || {}).code || '' },
     windowEntries.others(deps.dir, { alive: deps.alive }));
   /* Said once per window when a change made in the panel is not saved; the panel shows a line about it the whole time.

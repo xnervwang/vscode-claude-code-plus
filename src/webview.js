@@ -69,6 +69,7 @@ const crypto = require('crypto');
 const { applyEdits, shapesOf } = require('./edits');
 const files = require('./files');
 const { patchTarget } = require('./patch-target');
+const filePart = require('./file-part');
 const tabdot = require('./tabdot');
 const envelope = require('./envelope');
 
@@ -983,6 +984,8 @@ const MARK = MARK_PREFIX + 'v' + VERSION + '-' + crypto.createHash('sha256')
   .digest('hex').slice(0, 12) + ' */';
 
 const SCRIPT = ['', MARK, SCRIPT_BODY, ''].join('\n');
+/* How much of a file's end status() reads first: patchSource ends the file with SCRIPT, which starts with the mark. */
+const TAIL_BYTES = Buffer.byteLength(SCRIPT) + 4096;
 
 
 /* The panel loads this file as a module, and from 2.1.331 it reads import.meta, which only a module may. The file has
@@ -1143,6 +1146,7 @@ function wholeScript(text, filename) {
 const target = patchTarget({
   file: webviewFile, mark: MARK, anyMark: ANY_MARK, backupSuffix: BACKUP_SUFFIX, tmpTag: TMP_TAG, tries: 2,
   transform: patchSource,
+  quickPatched: (dir, file) => filePart.tail(file, TAIL_BYTES).includes(MARK),
   usableBackup: (text) => wholeScript(text, 'index.js'),
   /* The live files go whether or not there is a backup to put back. */
   beforeRestore: (claudeExtensionPath) => {

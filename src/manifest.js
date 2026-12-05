@@ -27,6 +27,7 @@ const path = require('path');
 const { patchTarget } = require('./patch-target');
 const { applyEdits } = require('./edits');
 const { writeAtomic } = require('./files');
+const filePart = require('./file-part');
 
 const VERSION = 1;
 const MARK_KEY = 'claudeCodePlusManifestPatch';
@@ -86,6 +87,8 @@ function touchList(dir) {
 const target = patchTarget({
   file: manifestFile, mark: MARK, anyMark: ANY_MARK, backupSuffix: BACKUP_SUFFIX, tmpTag: TMP_SUFFIX,
   transform: patchSource, usableBackup,
+  /* patchSource makes the mark the top object's first property. */
+  quickPatched: (dir, file) => filePart.head(file, 4096).includes(MARK),
   say: {
     missing: (file) => `Claude Code manifest not found at ${file}`,
     noBackup: 'an older manifest patch is present but its backup is missing; reinstall Claude Code',

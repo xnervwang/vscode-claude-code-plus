@@ -139,9 +139,9 @@ const WINDOW_STALE_MS = windowEntries.STALE_MS;
 
 /*
  * Session id -> the names of the other windows that show that conversation. Each window's Supervisor view writes an entry
- * in `planDir`/windows (src/steward-view.js).
+ * in `planDir`/windows (src/steward-view.js). `dropAfter`, as window-entries takes it, removes those of windows killed long ago.
  */
-const shownElsewhere = (planDir, { self, now, alive } = {}) => windowEntries.shownElsewhere(planDir, { self, now, alive, id: SESSION });
+const shownElsewhere = (planDir, { self, now, alive, dropAfter } = {}) => windowEntries.shownElsewhere(planDir, { self, now, alive, id: SESSION, dropAfter });
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
 function size(bytes) {

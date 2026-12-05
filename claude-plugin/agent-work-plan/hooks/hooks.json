@@ -9,15 +9,8 @@
           },
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/tell-time-zone.py\" \"${CLAUDE_PLUGIN_DATA}\""
-          },
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/tell-reply-images.py\" \"${CLAUDE_PLUGIN_DATA}\""
-          },
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/tell-message-from.py\" \"${CLAUDE_PLUGIN_DATA}\""
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/run-event.py\" \"${CLAUDE_PLUGIN_DATA}\"",
+            "timeout": 15
           },
           {
             "type": "command",
@@ -31,15 +24,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/nudge-work-plan.py\" \"${CLAUDE_PLUGIN_DATA}\""
-          },
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/refresh-work-plan.py\" \"${CLAUDE_PLUGIN_DATA}\""
-          },
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/record-background.py\" \"${CLAUDE_PLUGIN_DATA}\""
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/run-event.py\" \"${CLAUDE_PLUGIN_DATA}\"",
+            "timeout": 55
           }
         ]
       }
@@ -79,11 +65,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/remind-work-plan.py\" \"${CLAUDE_PLUGIN_DATA}\""
-          },
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/refresh-work-plan.py\" \"${CLAUDE_PLUGIN_DATA}\""
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/run-event.py\" \"${CLAUDE_PLUGIN_DATA}\"",
+            "timeout": 30
           }
         ]
       }
@@ -98,11 +81,8 @@
           },
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/tell-time-zone.py\" \"${CLAUDE_PLUGIN_DATA}\""
-          },
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/tell-reply-images.py\" \"${CLAUDE_PLUGIN_DATA}\""
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/run-event.py\" \"${CLAUDE_PLUGIN_DATA}\"",
+            "timeout": 10
           }
         ]
       }
