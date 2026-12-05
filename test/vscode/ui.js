@@ -385,12 +385,12 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     { preview: false, ...(arg ? { viewColumn: arg } : {}) }); return true;`, column);
   /* A tab's label as Claude Code shortens it: the title's first characters and an ellipsis. */
   const titled = (label, title) => !!label && title.startsWith(label.replace(/…$/, '')) && label.length >= 12;
-  /* Run in a panel on element `e`: whether `e`, or something inside it, is on top at every point along the middle of
-     each of its line boxes, 3 pixels apart and a pixel in from either end, where a fractional edge may hit the element
-     beside it. If not, the first point where it is not, with what is there and the rectangles of that line box and of
-     the actions button of the message `e` is in. */
+  /* Run in a panel on element `e`: whether what is on top at every point along the middle of each of its line boxes, 3
+     pixels apart and a pixel in from either end, is in the row `e` is in. At an end the element beside `e` in that row
+     may be the one hit. If not, the first point where it is not, with what is there and the rectangles of that line
+     box and of the actions button of the message `e` is in. */
   const clearAlong = (e) => {
-    const box = (n) => [n.left, n.top, n.right, n.bottom].map(Math.round);
+    const box = (n) => [n.left, n.top, n.right, n.bottom].map(Math.round), own = e.parentElement || e;
     const rects = [...e.getClientRects()].filter((r) => r.width > 2 && r.height > 0);
     for (const r of rects) {
       const y = r.top + r.height / 2, xs = [];
@@ -398,7 +398,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       xs.push(r.right - 1);
       for (const x of xs) {
         const at = document.elementFromPoint(x, y);
-        if (at && (at === e || e.contains(at))) continue;
+        if (at && own.contains(at)) continue;
         const row = e.closest('[class*="userMessage_"]'), button = row && row.parentElement && row.parentElement.querySelector(':scope > [class*="container_"] > button');
         const over = at && at.closest('button');
         return { clear: false, x: Math.round(x), y: Math.round(y), at: at ? at.outerHTML.slice(0, 120) : null, under: over ? over.title || over.outerHTML.slice(0, 120) : null,
