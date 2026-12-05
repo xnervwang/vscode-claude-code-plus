@@ -22,6 +22,9 @@
   /* The uuid of the message each new-look copy (PINNED) stands for, kept once found so that later sweeps skip the walk
      up React's tree (ctxOf). */
   var COPY_OF = new WeakMap();
+  /* The text of the newest block of yours, which is read in full on every sweep only while something inside it changes:
+     onMutations marks it to be read again when a change lands in it. */
+  var LIVE_TEXT = { el: null, line: '', sup: false, stale: true };
 
   // A line that begins with what used to follow the time: the tag's or the figures' own leading space goes with it.
   var lead = function(v){ return v ? v.replace(/^\s+/, '') : v; };
@@ -54,13 +57,18 @@
    * conversation, the panel draws tool rows again after their replies have settled. So a change of structure inside a
    * reply unsettles it.
    */
+  /* A reply is unsettled once a batch: a second change in it changes nothing, so only a change in a reply not met yet
+     in this batch is asked whether it is one of ours. */
   var unsettleRedrawn = function(records){
+    var met = null;
     for (var i = 0; i < records.length; i++) {
       var rec = records[i];
-      if (rec.type !== 'childList' || oursOnly(rec)) continue;
+      if (rec.type !== 'childList') continue;
       var t = rec.target, el = t && (t.nodeType === 1 ? t : t.parentElement);
       var msg = el && el.closest ? el.closest(ASSIST) : null;
-      if (msg) unsettle(msg);
+      if (!msg || (met && met.has(msg)) || oursOnly(rec)) continue;
+      unsettle(msg);
+      (met || (met = new Set())).add(msg);
     }
   };
   /* Switches that affect a mark's content. Marks are cached, so a change to one of these, or to the marks switch
@@ -83,15 +91,37 @@
   // frames and so no sweeps, and a page that never found its conversation there would never say that it listens for
   // answers (91-answer.js), which a supervisor's messages wait for.
   var followSession = function(first){
-    var seed = first || document.querySelector(ASSIST) || document.querySelector(SEND);
+    var seed = first || document.querySelector(ASSIST) || sendButton();
     var found = seed ? findSession(seed) : null;
     if (found && found !== sessionRef) useSession(found);
     try { answersFollow(); } catch (e) {}
   };
 
+  /*
+   * The elements a sweep goes through, from one walk of the page: your messages, their pinned copies, the replies, the
+   * panel's lines in user messages and the compaction blocks. Each selector used to be a walk of its own, and none of
+   * them has a fast path. The tests below are the selectors' own, an element may pass more than one, and each list keeps
+   * document order, which turnStartFor's binary search depends on.
+   */
+  var PAGE_PARTS = [USER, PINNED, ASSIST, META, COMPACT].join(',');
+  var pageParts = function(){
+    var all = document.querySelectorAll(PAGE_PARTS), out = { users: [], pinned: [], replies: [], metas: [], compacts: [] };
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i], cls = el.getAttribute('class') || '';
+      if (cls.indexOf('userMessage_') >= 0) (el.hasAttribute('data-pinned-line') ? out.pinned : out.users).push(el);
+      if (el.getAttribute('data-testid') === 'assistant-message') out.replies.push(el);
+      if (cls.indexOf('metaMessage_') >= 0) out.metas.push(el);
+      if (el.localName === 'details' && cls.indexOf('compact') >= 0) out.compacts.push(el);
+    }
+    return out;
+  };
+  /* When a sweep last placed the footer controls and last fed the plan bar and the boxes of messages from other
+     conversations, which the page's timer then leaves alone for a while (boot). */
+  var controlsAt = 0, fedAt = 0;
+
   var stamp = function(){
     var tA = clock(), wF = WALK.fiber, wT = WALK.text;
-    var bubbles = document.querySelectorAll(USER), groups = new Map();
+    var parts = pageParts(), bubbles = parts.users, groups = new Map();
     followSession(bubbles[0]);
     viewFilterOff();
     try { imgFollowSwitch(); imgFollowSession(); } catch (e) {}
@@ -99,6 +129,7 @@
     try { wirePlanBar(); ensurePlanBar(); } catch (e) {}
     try { modelFollow(); } catch (e) {}
     try { peerSweep(); } catch (e) {}
+    fedAt = Date.now();
     try { wakeSweep(); } catch (e) {}
     try { labelFollow(); } catch (e) {}
     marksFollowSwitches();
@@ -135,7 +166,13 @@
         applyOwner(b, 'main');
         var row = live ? null : PROMPT_OF.get(b);
         if (!row) {
-          var head = supHeadOf(b), sup = !!supBadgeOf(b), line = head ? supRowText(b, b === lastBubble) : textOf(b, b === lastBubble);
+          var sup, line, newest = b === lastBubble;
+          if (newest && LIVE_TEXT.el === b && !LIVE_TEXT.stale) { line = LIVE_TEXT.line; sup = LIVE_TEXT.sup; }
+          else {
+            sup = !!supBadgeOf(b);
+            line = supHeadOf(b) ? supRowText(b, newest) : textOf(b, newest);
+            if (newest) LIVE_TEXT = { el: b, line: line, sup: sup, stale: false };
+          }
           // An attachment or image has no text line and gets no row; a message that is only an attachment still gets
           // its mark from the block below. `null` until built, since an empty mark is valid and must not be rebuilt
           // every sweep. The message is kept for grouping the blocks; syncMap adds the time shown in the contents list.
@@ -186,7 +223,7 @@
        the wrong turn start without any error. */
     if (!ordered) promptTs.sort(function(a, b){ return a - b; });
     var tC = clock();
-    var msgs = document.querySelectorAll(ASSIST);
+    var msgs = parts.replies;
     // While the text observer is still on these messages' scroller, aiming it costs only a containment check.
     aimText(bubbles[0] || msgs[0]);
     // When this sweep records the owner of an older reply, that reply settles on the next sweep, so the next sweep is
@@ -203,8 +240,8 @@
       if (j < msgs.length - LIVE_TAIL) {
         var own0 = msgs[j].getAttribute(OWNER_ATTR);
         if (own0) {
-          var held0 = UUIDS_OF.get(msgs[j]);
-          if (held0) for (var hu = 0; hu < held0.length; hu++) effortAt(effState, own0, held0[hu]);
+          var held0 = HEX_OF.get(msgs[j]);
+          if (held0) for (var hu = 0; hu < held0.length; hu++) effortAtHex(effState, own0, held0[hu]);
           applyOwner(msgs[j], own0);
           if (own0 !== 'main' && !seenSet[own0]) { seenSet[own0] = 1; seen.push(own0); }
           if (ownerVisible(own0)) shownRows++;
@@ -278,22 +315,22 @@
         if (silentMsg) msgs[j].setAttribute(SILENT_ATTR, '1'); else msgs[j].removeAttribute(SILENT_ATTR);
       }
       if (!silentMsg) { quietMsgMark(msgs[j], quietMsg ? 'reply' : ''); quietFold(msgs[j], quietMsg); }
-      if (uus.length) UUIDS_OF.set(msgs[j], uus);
+      if (uus.length) { UUIDS_OF.set(msgs[j], uus); HEX_OF.set(msgs[j], hexRun(uus)); }
       if (ownerDone && j < msgs.length - LIVE_TAIL) settleNext = true;
       if (tools) {
         ACTS_OF.set(msgs[j], tools);
         if (agentView && own === VIEW) acts.push.apply(acts, tools);
       }
     }
-    // Claude Code can redraw a fold row when it groups a later turn, and a settled reply is not visited above.
-    var quietOnes = document.querySelectorAll('[' + QUIET_MSG_ATTR + '="reply"]');
-    for (var qo = 0; qo < quietOnes.length; qo++) quietFold(quietOnes[qo], true);
+    /* Claude Code can redraw a fold row when it groups a later turn, and a settled reply is not visited above. Only
+       replies are marked quiet (quietMsgMark). */
+    for (var qo = 0; qo < msgs.length; qo++) if (msgs[qo].getAttribute(QUIET_MSG_ATTR) === 'reply') quietFold(msgs[qo], true);
     // Compaction blocks belong to the main thread, so a sub-agent view hides them too.
-    var cps = document.querySelectorAll(COMPACT);
+    var cps = parts.compacts;
     for (var cq = 0; cq < cps.length; cq++) applyOwner(cps[cq], 'main');
     /* So do the panel's lines in a user message of the main thread, such as the notice that a helper has finished. A
        line's message is looked up once. */
-    var metas = document.querySelectorAll(META);
+    var metas = parts.metas;
     for (var mq = 0; mq < metas.length; mq++) {
       var mown = OWNER_OF.get(metas[mq]);
       if (mown === undefined) {
@@ -304,7 +341,7 @@
       }
       applyOwner(metas[mq], mown);
     }
-    var copies = document.querySelectorAll(PINNED);
+    var copies = parts.pinned;
     for (var pq = 0; pq < copies.length; pq++) {
       var cu = COPY_OF.get(copies[pq]);
       if (cu === undefined) {
@@ -335,6 +372,7 @@
     try { watchIdle(); } catch (e) {}
     try { fillWindow(); } catch (e) {}
     try { markCtxLow(); } catch (e) {}
+    controlsAt = Date.now();
     record({ users: tB - tA, prompts: tC - tB, replies: tD - tC, marks: tE - tD, toc: tF - tE,
              controls: clock() - tF, total: clock() - tA,
              bubbles: bubbles.length, msgs: msgs.length, full: fullMsgs, settled: settledMsgs, blocks: blocks,
@@ -454,16 +492,16 @@
    * Nothing is moved while they are already in this order: rearranging the row on a timer would pull a button out from
    * under the pointer, and a click that lands on the wrong control is worse than an order nobody chose.
    */
-  var ORDER = ['[data-cce-info]', '[data-cce-focus-btn]', '[data-cce-mute]', '[data-cce-view]'];
   var orderControls = function(){
-    var send = document.querySelector(SEND);
+    var send = sendButton();
     if (!send) return;
     var mode = send.previousElementSibling;
     if (!mode || !mode.parentElement) return;
-    var want = [];
+    // Each fragment holds its control, and a control taken out of the page is no longer in it.
+    var ORDER = [INFO, FOCUSBTN, MUTE, VIEWBTN], want = [];
     for (var i = 0; i < ORDER.length; i++) {
-      var el = document.querySelector(ORDER[i]);
-      if (el && el.parentElement === mode.parentElement) want.push(el);
+      var el = ORDER[i];
+      if (el && el.isConnected && el.parentElement === mode.parentElement) want.push(el);
     }
     if (!want.length) return;
     var placed = true;
@@ -558,6 +596,9 @@
   var onMutations = function(records){
     try { if (typeof ctxTipWatch === 'function') ctxTipWatch(records); } catch (e) {}
     try { unsettleRedrawn(records); } catch (e) {}
+    if (LIVE_TEXT.el && !LIVE_TEXT.stale) {
+      for (var lr = 0; lr < records.length; lr++) if (LIVE_TEXT.el.contains(records[lr].target)) { LIVE_TEXT.stale = true; break; }
+    }
     /* Changes inside the document's head are stylesheets coming and going - this script's own reloads among them - and
        none of them can change a message. A panel that mounts something there changes the body as well, which is what
        gets swept. Without this, every reload of a stylesheet was a sweep of its own. The same goes for our own nodes. */
@@ -659,14 +700,36 @@
     var alive = function(){ try { acquireVsCodeApi().postMessage({ type: 'cce_alive', requestId: beatText() }); } catch (e) {} };
     alive();
     setInterval(alive, ALIVE_MS);
-    // The chime and the low-context outline must not depend on DOM churn: a turn can end without
-    // any further mutation, which would leave the last sweep observing a still-busy state.
+    /*
+     * The page's own timer, for what must not wait for the page to change: a turn can end without any further mutation,
+     * which would leave the last sweep observing a still-busy state.
+     *
+     * The signals are followed on the timer itself, seen or not: the conversation, the chime, the meter's window, the
+     * efforts and the model kept for the conversation, which a panel out of sight needs as well when a message is
+     * delivered to it. What draws - the meter's arc and outline, the footer controls, the tool clock, the plan bar and
+     * the boxes of messages from other conversations - waits for an animation frame, which a panel out of sight does
+     * not get, and leaves alone what a sweep in the last tick did.
+     */
+    var TICK_MS = 700, drawQueued = false;
+    var drawTick = function(){
+      drawQueued = false;
+      var t0 = clock(), now = Date.now(), placed = now - controlsAt < TICK_MS, fed = now - fedAt < TICK_MS;
+      if (!placed) { try { markCtxLow(); } catch (e) {} }
+      try { ensureMute(); } catch (e) {}
+      if (!placed) { try { ensureInfo(); } catch (e) {} try { ensureFocusControl(false); } catch (e) {} }
+      try { paintToolClock(); } catch (e) {}
+      if (!placed) { try { orderControls(); } catch (e) {} }
+      if (!fed) { try { ensurePlanBar(); } catch (e) {} try { peerSweep(); } catch (e) {} }
+      tickMs += clock() - t0;
+    };
     setInterval(function(){
       var t0 = clock();
       try { followSession(document.querySelector(USER)); } catch (e) {}
-      try { watchIdle(); } catch (e) {} try { fillWindow(); } catch (e) {} try { markCtxLow(); } catch (e) {} try { ensureMute(); } catch (e) {} try { ensureInfo(); } catch (e) {} try { ensureFocusControl(); } catch (e) {} try { paintToolClock(); } catch (e) {} try { orderControls(); } catch (e) {} try { ensurePlanBar(); } catch (e) {} try { effortsWanted(); } catch (e) {} try { modelFollow(); } catch (e) {} try { labelFollow(); } catch (e) {} try { peerSweep(); } catch (e) {}
+      try { watchIdle(); } catch (e) {} try { fillWindow(); } catch (e) {} try { effortsWanted(); } catch (e) {}
+      try { modelFollow(); } catch (e) {} try { labelFollow(); } catch (e) {}
+      if (!drawQueued) { drawQueued = true; requestAnimationFrame(drawTick); }
       ticks++; tickMs += clock() - t0;
-    }, 700);
+    }, TICK_MS);
     run();
     report();
   };

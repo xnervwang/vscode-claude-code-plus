@@ -76,11 +76,37 @@
   var panelOpen = function(){ return !!(PANEL && PANEL.style.display === 'block'); };
   // The list grows from the top of the window, so on a long conversation it would reach down over the composer row
   // and swallow clicks meant for the send - or stop - button. Its height is capped just above that row instead.
+  /* Measured when the list opens, and again only when the input's form or what holds it changes size, or the window
+     does: the sweep used to measure on every pass with the list open, laying the page out in the middle of its writes. */
+  var fitStale = true, fitWatch = null, fitWatched = null, fitWired = false;
+  var fitLater = function(){ if (panelOpen()) fitPanel(); else fitStale = true; };
+  var watchFit = function(send){
+    var form = send && send.closest ? send.closest('form') : null;
+    if (form === fitWatched) return;
+    if (fitWatch) { try { fitWatch.disconnect(); } catch (e) {} fitWatch = null; }
+    fitWatched = form;
+    if (!form || typeof ResizeObserver !== 'function') return;
+    try {
+      fitWatch = new ResizeObserver(fitLater);
+      fitWatch.observe(form);
+      if (form.parentElement) fitWatch.observe(form.parentElement);
+    } catch (e) { fitWatch = null; }
+  };
   var fitPanel = function(){
     if (!PANEL) return;
-    var send = document.querySelector(SEND);
+    var send = sendButton();
     var floor = send ? send.getBoundingClientRect().top - 12 : window.innerHeight - 16;
     PANEL.style.maxHeight = Math.max(120, floor - 8) + 'px';
+    fitStale = false;
+    watchFit(send);
+    if (!fitWired) { fitWired = true; window.addEventListener('resize', fitLater); }
+  };
+  /* Whether the list's height has to be worked out again: marked so, with no size watch (it always does then, as before),
+     or with the input's form drawn anew. */
+  var fitDue = function(){
+    if (fitStale || !fitWatch) return true;
+    var send = sendButton();
+    return (send && send.closest ? send.closest('form') : null) !== fitWatched;
   };
   var openPanel = function(){
     if (PANEL) PANEL.style.display = 'block';
@@ -453,7 +479,7 @@
     ensureUI();
     RAILBOX.style.display = 'flex';
     keepRoom(true);
-    if (panelOpen()) fitPanel();
+    if (panelOpen() && fitDue()) fitPanel();
     PROMPT_EL = nodes;
     if (sig === SIG && sameEntries(nodes, texts, whens)) return;
     SIG = sig; SIG_NODES = nodes; SIG_TEXTS = texts; SIG_WHENS = whens;

@@ -165,7 +165,7 @@
     if (!SEEN.length && !KNOWN.length && !VIEWBTN) return;   // nothing to switch between yet
     // Only a changed label is written: every sweep reaches this, and writing text is a mutation that starts the next one.
     if (VIEWBTN && VIEWBTN.isConnected) { var label = viewLabel(); if (VIEWBTN.textContent !== label) VIEWBTN.textContent = label; return; }
-    var send = document.querySelector(SEND);
+    var send = sendButton();
     if (!send) return;
     var mode = send.previousElementSibling;
     if (!mode || !mode.parentElement) return;

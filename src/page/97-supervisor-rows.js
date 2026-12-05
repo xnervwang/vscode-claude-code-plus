@@ -161,8 +161,11 @@
   ].join('\n');
   /* The stylesheet is written again only when the language or its words change; data-cce-sup-lang on it says which
      language. */
-  var supCss = null, supCssText = '';
+  var supCss = null, supCssText = '', supCssLang = '', supCssWords = null, supCssUi = '';
   var supStyle = function(lang){
+    var live = supLive();
+    if (supCss && lang === supCssLang && live.words === supCssWords && live.ui === supCssUi) return;
+    supCssLang = lang; supCssWords = live.words; supCssUi = live.ui;
     var text = SUP_CSS + '\n' + supWordsCss(lang);
     try {
       if (!supCss) {
@@ -241,12 +244,16 @@
     return out;
   };
   /* The ranges of those sentences in the message's text as the panel drew it, kept per message until its text or its
-     nodes change. */
-  var supRangesOf = function(b){
+     nodes change. A sent message's text does not change, so for all but the newest one (`live`) the same body with the
+     ranges still in it is enough, without reading the text again. */
+  var supRangesOf = function(b, live){
     var body = b.lastElementChild;
     if (!body || body.hasAttribute('data-cce-sup-head')) return [];
-    var key = String(body.textContent || ''), kept = supMarks ? supMarks.get(b) : null;
+    var kept = supMarks ? supMarks.get(b) : null;
+    if (!live && kept && kept.body === body && supRangesIn(kept.ranges, body)) return kept.ranges;
+    var key = String(body.textContent || '');
     if (kept && kept.key === key && (!kept.ranges.length || (kept.ranges[0].startContainer.isConnected && body.contains(kept.ranges[0].startContainer)))) {
+      kept.body = body;
       return kept.ranges;
     }
     var ranges = [];
@@ -264,15 +271,22 @@
         try { var r = document.createRange(); r.setStart(a[0], a[1]); r.setEnd(z[0], z[1]); ranges.push(r); } catch (e) { /* not shaded */ }
       }
     }
-    if (supMarks) supMarks.set(b, { key: key, ranges: ranges });
+    if (supMarks) supMarks.set(b, { key: key, body: body, ranges: ranges });
     return ranges;
+  };
+  var supRangesIn = function(ranges, body){
+    for (var i = 0; i < ranges.length; i++) {
+      var a = ranges[i].startContainer, z = ranges[i].endContainer;
+      if (!a.isConnected || !z.isConnected || !body.contains(a) || !body.contains(z)) return false;
+    }
+    return true;
   };
   var supHighlight = null, supShaded = [];
   var supShade = function(rows){
     var reg = window.CSS && window.CSS.highlights;
     if (!reg || typeof window.Highlight !== 'function') return;
     var all = [], changed = false;
-    for (var i = 0; i < rows.length; i++) all = all.concat(supRangesOf(rows[i]));
+    for (var i = 0; i < rows.length; i++) all = all.concat(supRangesOf(rows[i], i === rows.length - 1));
     if (all.length !== supShaded.length) changed = true;
     else for (var j = 0; j < all.length && !changed; j++) if (all[j] !== supShaded[j]) changed = true;
     if (!changed) return;

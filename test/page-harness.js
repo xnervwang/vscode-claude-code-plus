@@ -58,7 +58,11 @@ function findBrowser() {
    that ships. */
 const SETUP = String.raw`
   window.requestAnimationFrame = function(cb){ return setTimeout(function(){ cb(performance.now()); }, 16); };
-  var COUNT = { cdp: 0, qsa: 0, text: 0, dates: 0, gcs: 0 };
+  /* doc counts the queries over the whole page, querySelector and querySelectorAll alike: the ones that walk every
+     element of a long conversation, where a query on an element walks only what is under it. */
+  /* userText counts the reads of a message of yours as text, which take its whole subtree. */
+  /* ours counts the asks whether a changed node is one this script added (99-sweep.js OWN_NODES). */
+  var COUNT = { cdp: 0, qsa: 0, doc: 0, text: 0, userText: 0, ours: 0, dates: 0, gcs: 0 };
   var OBSERVED = [];
   /* Counts Date objects created (formatting a time creates one), to tell a sweep that formats only new messages from
      one that reformats every message. */
@@ -94,13 +98,17 @@ const SETUP = String.raw`
       set: function(v){ if (/\.svg(\?|$)|^data:image\/svg/i.test(String(v))) PROBES.svgImages++; src.set.call(this, v); } });
   })();
   (function(){
+    var closest = Element.prototype.closest;
+    Element.prototype.closest = function(s){ if (String(s).indexOf('[data-cce-toolclock]') === 0) COUNT.ours++; return closest.call(this, s); };
     var cdp = Node.prototype.compareDocumentPosition;
     Node.prototype.compareDocumentPosition = function(o){ COUNT.cdp++; return cdp.call(this, o); };
-    var dq = Document.prototype.querySelectorAll, eq = Element.prototype.querySelectorAll;
-    Document.prototype.querySelectorAll = function(s){ COUNT.qsa++; return dq.call(this, s); };
+    var dq = Document.prototype.querySelectorAll, eq = Element.prototype.querySelectorAll, d1 = Document.prototype.querySelector;
+    Document.prototype.querySelectorAll = function(s){ COUNT.qsa++; COUNT.doc++; return dq.call(this, s); };
+    Document.prototype.querySelector = function(s){ COUNT.doc++; return d1.call(this, s); };
     Element.prototype.querySelectorAll = function(s){ COUNT.qsa++; return eq.call(this, s); };
     var tc = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent');
-    Object.defineProperty(Node.prototype, 'textContent', { configurable: true, enumerable: tc.enumerable, get: tc.get,
+    Object.defineProperty(Node.prototype, 'textContent', { configurable: true, enumerable: tc.enumerable,
+      get: function(){ if (this.nodeType === 1 && String(this.getAttribute('class') || '').indexOf('userMessage_') >= 0) COUNT.userText++; return tc.get.call(this); },
       set: function(v){ COUNT.text++; if (CFG.busyClock) clockWrite(this); tc.set.call(this, v); } });
     // Every read of the computed style, which makes the browser work the page's styles out.
     var gcs = window.getComputedStyle;
@@ -356,7 +364,7 @@ const SETUP = String.raw`
 const PHASES = String.raw`
   var R = { script: !!window.__ccpStats, alias: typeof window.__cceStats === 'function' };
   var stats = function(){ return window.__ccpStats ? window.__ccpStats() : null; };
-  var snap = function(){ var s = stats(); return { n: s ? s.n : -1, cdp: COUNT.cdp, qsa: COUNT.qsa, text: COUNT.text, dates: COUNT.dates, gcs: COUNT.gcs }; };
+  var snap = function(){ var s = stats(); return { n: s ? s.n : -1, cdp: COUNT.cdp, qsa: COUNT.qsa, doc: COUNT.doc, text: COUNT.text, userText: COUNT.userText, dates: COUNT.dates, gcs: COUNT.gcs }; };
   var finish = function(){ document.getElementById('out').textContent = 'CCE-' + 'RESULT:' + JSON.stringify(R); };
   var later = function(ms, f){
     setTimeout(function(){ try { f(); } catch (e) { R.error = String(e && e.stack || e); finish(); } }, ms);
@@ -430,7 +438,7 @@ const PHASES = String.raw`
     (CFG.nudges || []).forEach(function(ms){ later(ms, nudge); });
     later(CFG.idleMs, function(){
       b = snap(); mut.on = false;
-      R.idleSweeps = b.n - a.n;
+      R.idleSweeps = b.n - a.n; R.idleDoc = b.doc - a.doc;
       R.idleChild = mut.child; R.idleAttr = mut.attr; R.idleChars = mut.chars; R.idleText = b.text - a.text;
       R.asks = PROBES.asks; R.fetches = PROBES.fetches; R.svgImages = PROBES.svgImages; R.cssLoads = PROBES.cssLoads;
       // The page's own observers; the harness's, the one that watches attributes, is left out.
@@ -497,7 +505,7 @@ const PHASES = String.raw`
   var grown = function(){
     b = snap();
     var s = stats(), last = s && s.last;
-    R.growSweeps = b.n - a.n; R.growCdp = b.cdp - a.cdp; R.growQsa = b.qsa - a.qsa; R.growText = b.text - a.text;
+    R.growSweeps = b.n - a.n; R.growCdp = b.cdp - a.cdp; R.growQsa = b.qsa - a.qsa; R.growDoc = b.doc - a.doc; R.growUserText = b.userText - a.userText; R.growText = b.text - a.text;
     R.growDates = b.dates - a.dates; R.growGcs = b.gcs - a.gcs;
     R.fiber = last ? last.fiber : -1; R.full = last ? last.full : -1;
     R.msgs = last ? last.msgs : -1; R.bubbles = last ? last.bubbles : -1;
@@ -653,10 +661,10 @@ const PHASES = String.raw`
   /* The oldest reply, settled long since, drawn again: its new rows have to get their marks. */
   var redrawn = function(){
     var first = document.querySelector('[data-testid="assistant-message"]');
-    var before = Array.prototype.map.call(first.children, labelOf);
+    var before = Array.prototype.map.call(first.children, labelOf), ours0 = COUNT.ours;
     var rows = redrawReply(first);
     later(1500, function(){
-      R.redrawn = { before: before, settled: first.getAttribute('data-cce-settled') || '', after: rows.map(labelOf) };
+      R.redrawn = { before: before, settled: first.getAttribute('data-cce-settled') || '', after: rows.map(labelOf), ours: COUNT.ours - ours0 };
       next();
     });
   };
@@ -686,6 +694,68 @@ const PHASES = String.raw`
       });
     });
   };
+  /* The footer controls, left to right, up to the permission-mode selector. */
+  var controlRow = function(){
+    var send = document.querySelector('button[type="submit"]'), out = [];
+    for (var n = send && send.previousElementSibling && send.previousElementSibling.previousElementSibling; n; n = n.previousElementSibling) {
+      var k = ['info', 'focus-btn', 'mute', 'view'].filter(function(a){ return n.hasAttribute('data-cce-' + a); })[0];
+      if (k) out.unshift(k);
+    }
+    return out;
+  };
+  /* The info button moved to the end of the row, as the panel drawing its row again can leave it, then a tick later. */
+  var reorder = function(){
+    var before = controlRow(), info = document.querySelector('[data-cce-info]'), mode = document.querySelector('button[type="submit"]').previousElementSibling;
+    if (info && mode) mode.parentElement.insertBefore(info, mode);
+    var moved = controlRow();
+    later(1500, function(){ R.reorder = { before: before, moved: moved, after: controlRow() }; next(); });
+  };
+  /* The panel out of sight, as a tab behind another one is: no animation frames. The mute button is taken out of the
+     page meanwhile; it comes back only once the panel is in sight again. */
+  var hidden = function(){
+    var real = window.requestAnimationFrame, held = [];
+    window.requestAnimationFrame = function(cb){ held.push(cb); return held.length; };
+    var mute = document.querySelector('[data-cce-mute]');
+    if (mute) mute.parentNode.removeChild(mute);
+    var h0 = snap();
+    later(3500, function(){
+      var h1 = snap();
+      R.hidden = { doc: h1.doc - h0.doc, sweeps: h1.n - h0.n, mute: !!document.querySelector('[data-cce-mute]') };
+      window.requestAnimationFrame = real;
+      held.forEach(function(cb){ real(cb); });
+      later(1500, function(){ R.hidden.muteBack = !!document.querySelector('[data-cce-mute]'); next(); });
+    });
+  };
+  /* The newest message of yours has its text changed where it stands, then a sweep later. */
+  var editNewest = function(){
+    var rows = tocRows(), us = document.querySelectorAll('[class*="userMessage_"]:not([data-pinned-line]) span'), last = us[us.length - 1];
+    if (last && last.firstChild) last.firstChild.nodeValue = 'question changed where it stands';
+    later(1200, function(){ var after = tocRows(); R.editNewest = { before: rows[rows.length - 1] || '', after: after[after.length - 1] || '' }; next(); });
+  };
+  /* The list of your messages opened and a reply growing under it. Counts the reads of the send button's position, which
+     lay the page out. */
+  var tocFit = function(){
+    var send = document.querySelector('button[type="submit"]'), real = send.getBoundingClientRect, reads = 0;
+    send.getBoundingClientRect = function(){ reads++; return real.call(this); };
+    var handle = document.querySelector('#cce-toc-rail') && document.querySelector('#cce-toc-rail').children[2];
+    if (handle) handle.click();
+    var panel = document.getElementById('cce-toc'), opened = panel && panel.style.display, atOpen = reads, height = panel ? panel.style.maxHeight : '';
+    var n = 0, from = 0, grow = function(){
+      if (!n) from = reads;
+      if (n++ < 5) { var s = document.createElement('span'); s.textContent = ' more'; lastRow.appendChild(s); return later(300, grow); }
+      var sweptReads = reads - from;
+      later(300, function(){
+        R.tocFit = { opened: opened, atOpen: atOpen, sweptReads: sweptReads, height: height };
+        send.getBoundingClientRect = real;
+        next();
+      });
+    };
+    later(300, grow);
+  };
+  if (CFG.tocFit) STEPS.push(tocFit);
+  if (CFG.editNewest) STEPS.push(editNewest);
+  if (CFG.reorder) STEPS.push(reorder);
+  if (CFG.hidden) STEPS.push(hidden);
   if (CFG.clickFocus) STEPS.push(clickFocus);
   if (CFG.handFolds) STEPS.push(foldByHand);
   if (CFG.redraw) STEPS.push(redrawn);
@@ -732,7 +802,10 @@ function page(cfg, script) {
  * subagentTurn, switchSession, offSwitches (off from the start), pickView, viewBack,
  * flip (switches turned off later), listMessages
  * and foldFirst (the session's message list, and how many replies have no row), redraw (the oldest reply's rows drawn
- * again), foldBack (most replies taken off the page and put back), notice (the origin of a message with no box, and a
+ * again), foldBack (most replies taken off the page and put back), editNewest (the newest message's text changed in place),
+ * tocFit (the list of your messages open while a reply grows and the input grows),
+ * reorder (a footer control put out of order), hidden
+ * (the panel out of sight for a while), notice (the origin of a message with no box, and a
  * reply to it, after the last turn; needs listMessages), taskLine (Claude Code's line in a user message of the main thread
  * that a background command has ended), and the phase lengths. Resolves to the page's counts or { error }.
  */
@@ -759,7 +832,7 @@ function run(browser, cfg, script) {
       }
       fs.writeFileSync(path.join(dir, 'claude-code-extras.css'), `:root[data-cce-test-flip]{${offRules(full.flip)}}\n` + wv.liveCss({ enabled: true }));
     }
-    const steps = (full.clickFocus ? 1000 : 0) + (full.handFolds ? 1000 : 0) + (full.switchSession ? 2000 : 0) + (full.pickView ? 1000 : 0)
+    const steps = (full.tocFit ? 2500 : 0) + (full.editNewest ? 1500 : 0) + (full.reorder ? 2000 : 0) + (full.hidden ? 5500 : 0) + (full.clickFocus ? 1000 : 0) + (full.handFolds ? 1000 : 0) + (full.switchSession ? 2000 : 0) + (full.pickView ? 1000 : 0)
       + (full.viewBack ? 6000 : 0)
       + (full.flip ? 8500 : 0) + (full.redraw ? 2000 : 0) + (full.foldBack ? 3500 : 0);
     const budget = full.settleCapMs + full.idleMs + full.grows * 300 + 3000 + steps;

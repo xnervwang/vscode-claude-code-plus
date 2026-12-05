@@ -100,7 +100,7 @@
   var ensureMute = function(){
     if (isOff('footerMute')) { MUTE = dropControl(MUTE); return; }
     if (MUTE && MUTE.isConnected) { paintMute(); return; }
-    var send = document.querySelector(SEND);
+    var send = sendButton();
     if (!send) return;
     var mode = send.previousElementSibling;
     if (!mode || !mode.parentElement) return;

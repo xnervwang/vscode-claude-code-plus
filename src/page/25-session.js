@@ -69,7 +69,14 @@
     if (typeof d === 'string' && d) return ' #' + (d.length > CAP ? d.slice(0, CAP) + '..' : d);
     return ' #' + id.slice(-6);
   };
-  var fiber = function(el){ for (var k in el) if (k.indexOf('__reactFiber$') === 0) return el[k]; return null; };
+  /* React names the property after its root, so the name found once is tried first; looking for it means listing every
+     enumerable property of the element, its prototype chain's included. */
+  var FIBER_KEY = '';
+  var fiber = function(el){
+    if (FIBER_KEY && el) { var f = el[FIBER_KEY]; if (f) return f; }
+    for (var k in el) if (k.indexOf('__reactFiber$') === 0) { FIBER_KEY = k; return el[k]; }
+    return null;
+  };
   /* The message in the props of fiber `f` or of its alternate, the one with a uuid first. An element keeps the fiber it
      was made with, and React swaps each fiber with its alternate on every update, so that fiber can hold the props of
      an earlier render: in Claude Code's new look, of a reply before it had its uuid. */

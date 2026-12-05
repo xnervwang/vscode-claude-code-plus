@@ -22,6 +22,14 @@
   var effortFor = '', effortRev = -1, effortLink = null, effortCarrier = null, effortRaw = null;
   // The uuids of a reply's rows, kept when it is worked out in full, so a settled reply can still move its owner's run.
   var UUIDS_OF = new WeakMap();
+  /* The same uuids without their dashes and with a run of one uuid kept once, as a settled reply hands them to
+     effortAtHex on every sweep: going over one uuid twice in a row leaves the run as once does. */
+  var HEX_OF = new WeakMap();
+  var hexRun = function(uuids){
+    var out = [];
+    for (var i = 0; i < uuids.length; i++) { var h = hexOf(uuids[i]); if (!out.length || out[out.length - 1] !== h) out.push(h); }
+    return out;
+  };
   // Replies labelled while their effort was unknown, worked out again once it arrives. Weak, so a reply the panel has
   // dropped is not held for the sake of a label.
   var effortPending = new WeakSet();
@@ -130,9 +138,9 @@
   };
   /* One reply's effort, moving its owner's run along: a run starting at this reply applies to it, and the last reply
      read closes what is known for that owner. */
-  var effortAt = function(state, owner, uuid){
+  var effortAt = function(state, owner, uuid){ return effortAtHex(state, owner, hexOf(uuid)); };
+  var effortAtHex = function(state, owner, h){
     var s = state[owner] || (state[owner] = { eff: '', done: false });
-    var h = hexOf(uuid);
     if (!h) return s.done ? '' : s.eff;
     if (!s.done && EFFORT_RUNS[h]) s.eff = EFFORT_RUNS[h];
     var mine = s.done ? '' : s.eff;

@@ -10,15 +10,21 @@
   // half-full on an empty conversation and then jump between the three. Each state covers a known extent, so
   // trimming the drawn arc to (real figure / that extent) turns all three into one continuous reading.
   var meterExtent = function(used){ return used <= 50 ? 50 : used <= 75 ? 75 : 99; };
+  /* The arc's length, kept with the arc and its outline: measuring it lays the page out, and the sweep and the timer both
+     trim the meter, mostly to the figure it already shows. */
+  var meterArc = null;
   var trimMeter = function(btn, used){
     var arc = btn.querySelector('svg path[stroke*="orange"]') || btn.querySelector('svg path:last-of-type');
     if (!arc || typeof arc.getTotalLength !== 'function') return;
-    var len = 0;
-    try { len = arc.getTotalLength(); } catch (e) { return; }
+    var d = arc.getAttribute('d'), kept = meterArc && meterArc.arc === arc && meterArc.d === d ? meterArc : null;
+    if (kept && kept.used === used && arc.style.strokeDasharray === kept.want) return;
+    var len = kept ? kept.len : 0;
+    if (!kept) { try { len = arc.getTotalLength(); } catch (e) { return; } }
     if (!(len > 0)) return;
     var shown = Math.max(0, Math.min(1, used / meterExtent(used))) * len;
     var want = shown.toFixed(2) + ' ' + (len + 1).toFixed(2);
     if (arc.style.strokeDasharray !== want) arc.style.strokeDasharray = want;
+    meterArc = { arc: arc, d: d, len: len, used: used, want: want };
   };
   // The figure the meter was handed, taken from the meter itself rather than worked out again from the session's token
   // counts. Two reasons, and the first is a defect this replaced: the session object is reachable only through a
@@ -125,7 +131,7 @@
       if (meterMarked) { try { unmarkMeter(meterMarked); } catch (e) {} meterMarked = null; }
       return;
     }
-    var btn = document.querySelector('button[class*="usageButtonV2"]');
+    var btn = usageButton();
     if (!btn) return;
     var used = meterUsed(btn);
     if (used === null) return;

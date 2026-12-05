@@ -46,11 +46,18 @@
      no-break space, so a part such as "ctx 21%" stays on one line. A hyphen is a place to wrap as well, so each one is
      followed by a word joiner, which shows nothing and keeps "opus-5-5" whole. */
   var NBSP = String.fromCharCode(160), DOT = String.fromCharCode(183), JOIN = String.fromCharCode(8288);
+  /* Kept by its input: every mark on the page is passed through this on every sweep, and most never change. */
+  var BREAKABLE = new Map();
   var breakable = function(v){
-    return v.split('  ').map(function(gap){
+    var got = BREAKABLE.get(v);
+    if (got !== undefined) return got;
+    got = v.split('  ').map(function(gap){
       return gap.split(' ' + DOT + ' ').map(function(part){ return part.split(' ').join(NBSP).split('-').join('-' + JOIN); })
         .join(NBSP + DOT + ' ');
     }).join('  ').split(NBSP + '#').join(' #');
+    if (BREAKABLE.size >= 20000) BREAKABLE.clear();
+    BREAKABLE.set(v, got);
+    return got;
   };
   var marked = new Set(), nextMarked = new Set();
   /* With `ownLine` the stamp goes on `el` itself, on a line of its own, instead of on its first line of text. The sweep

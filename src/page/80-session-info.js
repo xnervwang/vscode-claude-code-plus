@@ -196,7 +196,7 @@
   var ensureInfo = function(){
     if (isOff('footerInfo')) { INFO = dropControl(INFO); closeInfo(); return; }
     if (INFO && INFO.isConnected) return;
-    var send = document.querySelector(SEND);
+    var send = sendButton();
     if (!send) return;
     var mode = send.previousElementSibling;
     if (!mode || !mode.parentElement) return;
