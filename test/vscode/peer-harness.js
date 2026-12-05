@@ -210,9 +210,8 @@ async function front(page, handle, id) {
   return f || frameOf(page, handle, id);
 }
 
-/* Types `text` into the frame's message input and sends it. Right after a tab comes to the front its page can lose the
-   focus for a moment while Claude Code focuses its input, and what is typed then is lost, so the text is typed again
-   until the input holds it, and Enter is pressed again until the input no longer does. */
+/* Types `text` into the frame's message input and sends it. Right after a tab comes to the front, its page can lose the
+   focus for a moment while Claude Code focuses its input, and anything typed or pressed in that moment is lost. */
 async function typeIn(page, frame, text) {
   const box = frame.locator(INPUT).first(), probe = text.trim().split('\n')[0].slice(0, 40);
   const holds = () => box.evaluate((e, p) => (e.textContent || '').includes(p), probe).catch(() => false);
