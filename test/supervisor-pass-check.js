@@ -241,39 +241,6 @@ const path = require('path');
       kept === 1 && listed && newPlan === 2 && newList === 3 && unwatched === 5, { kept, listed, newPlan, newList, unwatched });
     }
 
-    /* The Claude Code conversations a quick turn is looked for in: those of the supervisors this window acts for, not read
-       while they work. */
-    {
-      const d = fresh(), now0 = Date.now();
-      st.setManaged(S(1), [S(3)], {}, { dir: d, now: 5 });
-      st.setManaged(S(2), [S(4)], {}, { dir: d, now: 6 });
-      for (const id of [S(3), S(4)]) fs.writeFileSync(tfile(id), user(st.withFrom(S(1), 'Lead', 'Start'), now0 - 60000) + reply('ok', now0 - 59000));
-      const acts = { [S(3)]: 'working', [S(4)]: 'working' };
-      const records = [S(1), S(2), S(3), S(4)].map(rec);
-      const real = relay.turnBegan;
-      const read = new Map();
-      relay.turnBegan = (f) => { read.set(f, (read.get(f) || 0) + 1); return real(f); };
-      const { v, posts } = view(d, { records: () => records, shown: [S(1)], acts });
-      for (let i = 0; i < 3; i++) {
-        fs.appendFileSync(tfile(S(3)), reply('more ' + i, Date.now()));
-        fs.appendFileSync(tfile(S(4)), reply('more ' + i, Date.now()));
-        await v._pass();
-      }
-      const whileWorking = read.get(tfile(S(3))) || 0, other = read.get(tfile(S(4))) || 0;
-      acts[S(3)] = 'stopped';
-      acts[S(4)] = 'stopped';
-      await v._pass();
-      await v._notify(Date.now() + activity.STABLE_MS + 10);
-      const ended = posts.filter(([a, t]) => a === 'uds:/s01' && t.includes(`(${S(3)}) finished its turn.`)).length;
-      await v._notify(Date.now() + 2 * activity.STABLE_MS + 20);
-      const again = posts.filter(([a, t]) => a === 'uds:/s01' && t.includes(`(${S(3)}) finished its turn.`)).length;
-      relay.turnBegan = real;
-      v.dispose();
-      expect('a conversation the window\'s supervisor leads is not read while it works, a supervisor no window here shows has '
-        + 'none of its conversations read, and the turn\'s end reaches the lead once',
-      whileWorking === 0 && (read.get(tfile(S(4))) || 0) === 0 && other === 0 && ended === 1 && again === 1, { whileWorking, other, ended, again, posts: posts.length });
-    }
-
     /* A wait seen first while it waits. */
     {
       const d = fresh(), now0 = Date.now();

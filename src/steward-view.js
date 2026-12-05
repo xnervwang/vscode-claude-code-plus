@@ -1016,16 +1016,14 @@ function create(vscode, deps) {
     const out = new Set();
     for (const id of ids) {
       if (!keys.isClaude(id) || !last.has(id)) continue;
-      const was = begun.get(id);
-      if (BUSY.has(after.get(id))) { begun.set(id, { mark: null, at: was ? was.at : 0 }); continue; }
       const file = deps.transcriptOf(id);
       let stat;
       try { stat = file ? fs.statSync(file) : null; } catch (_) { stat = null; }
       if (!stat) continue;
-      const mark = stat.size + ':' + stat.mtimeMs;
+      const was = begun.get(id), mark = stat.size + ':' + stat.mtimeMs;
       if (was && was.mark === mark) continue;
       const b = relay.turnBegan(file), at = b ? b.at : 0;
-      if (!was || at <= was.at || BUSY.has(states.get(id))) { begun.set(id, { mark, at: Math.max(at, was ? was.at : 0) }); continue; }
+      if (!was || at <= was.at || BUSY.has(after.get(id)) || BUSY.has(states.get(id))) { begun.set(id, { mark, at: Math.max(at, was ? was.at : 0) }); continue; }
       if (!STOPPED.has(after.get(id)) || now - stat.mtimeMs < activity.STABLE_MS) continue;
       begun.set(id, { mark, at });
       out.add(id);
@@ -1137,7 +1135,7 @@ function create(vscode, deps) {
     const st = stewards.state(deps.dir), table = st.table;
     const after = settled(now);
     const waits = newWaits(after, now);
-    const quick = quickTurns(new Set(Object.keys(table).filter((s) => actsFor(s, table)).flatMap((s) => table[s].manages)), after, now);
+    const quick = quickTurns(new Set(Object.values(table).flatMap((t) => t.manages)), after, now);
     let records = null;
     const live = () => records || (records = deps.records());
     const starters = new Map();
