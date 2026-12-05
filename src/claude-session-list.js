@@ -81,26 +81,41 @@ function firstPromptOf(file) {
 
 /* What the list shows of one transcript. The head gives when it started and the first prompt; the tail gives its
    titles, which Claude Code writes again every turn, its last message, the user's last message and the agent's last
-   reply. */
-function summarize(file) {
+   reply.
+
+   `kept`, an object the caller keeps for the file, holds what the head gave last time. A transcript is only appended
+   to, and once the head has given all three of its fields the pass over it stops at the same line however much is
+   added, so while the file is the same one (by inode) and no shorter, the head is not read again. */
+function summarize(file, kept = null) {
   let fd;
   try {
     fd = fs.openSync(file, 'r');
-    const size = fs.fstatSync(fd).size;
+    const st = fs.fstatSync(fd), size = st.size;
     const read = (at, len) => { const b = Buffer.alloc(len); const n = fs.readSync(fd, b, 0, len, at); return b.toString('utf8', 0, n); };
     const out = { createdAt: 0, lastActiveAt: 0, lastReplyAt: 0, lastUserAt: 0, firstPrompt: '', custom: '', ai: '', branch: '', cwd: '', messages: false };
-    const headLen = Math.min(size, HEAD_BYTES);
-    const head = read(0, headLen).split('\n');
-    if (headLen < size) head.pop();
-    for (const l of head) {
-      if (!l || l[0] !== '{') continue;
-      if (out.createdAt && out.cwd && out.firstPrompt) break;
-      const r = parse(l);
-      if (!r) continue;
-      if (!out.createdAt) out.createdAt = timeOf(r);
-      if (!out.cwd && typeof r.cwd === 'string' && r.cwd) out.cwd = r.cwd;
-      if (isMessage(r)) out.messages = true;
-      if (!out.firstPrompt && isTyped(r)) out.firstPrompt = promptOf(r);
+    const same = kept && kept.head && st.ino && kept.ino === st.ino && size >= kept.size;
+    if (same) Object.assign(out, kept.head);
+    else {
+      const headLen = Math.min(size, HEAD_BYTES);
+      const text = read(0, headLen), head = text.split('\n');
+      if (headLen < size) head.pop();
+      for (const l of head) {
+        if (!l || l[0] !== '{') continue;
+        if (out.createdAt && out.cwd && out.firstPrompt) break;
+        const r = parse(l);
+        if (!r) continue;
+        if (!out.createdAt) out.createdAt = timeOf(r);
+        if (!out.cwd && typeof r.cwd === 'string' && r.cwd) out.cwd = r.cwd;
+        if (isMessage(r)) out.messages = true;
+        if (!out.firstPrompt && isTyped(r)) out.firstPrompt = promptOf(r);
+      }
+      /* Not kept when the head ends in a line with no newline yet, which what is written next may still change. */
+      if (kept) {
+        kept.ino = st.ino;
+        kept.size = size;
+        kept.head = out.createdAt && out.cwd && out.firstPrompt && (headLen < size || text.endsWith('\n'))
+          ? { createdAt: out.createdAt, cwd: out.cwd, messages: out.messages, firstPrompt: out.firstPrompt } : null;
+      }
     }
     let tail = [], tailLen = 0;
     const scan = (len) => {
@@ -268,13 +283,14 @@ function create(deps) {
     try { st = fs.statSync(file); } catch (_) { return null; }
     const key = st.size + ':' + st.mtimeMs, hit = cache.get(id);
     if (hit && hit.key === key) return hit;
-    const sum = summarize(file);
+    const head = hit && hit.file === file ? hit.head : {};
+    const sum = summarize(file, head);
     if (!sum) return null;
     safe(deps.sawTitle, null, id, sum);
     let kind = hit && hit.sure ? hit.kind : bgSessions.kindOf(file);
     const sure = kind !== null && kind !== 'empty';
     if (kind === null) kind = sum.messages ? '' : 'empty';
-    const entry = { key, sum, kind, sure };
+    const entry = { key, sum, kind, sure, file, head };
     cache.delete(id);
     cache.set(id, entry);
     return entry;

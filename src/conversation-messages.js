@@ -27,6 +27,7 @@
 const fs = require('fs');
 const path = require('path');
 const messageLine = require('./message-line');
+const { backLines } = require('./claude-files');
 
 const CHANNEL = 'claude-code-send-message';
 const CHANNELS = Object.freeze([Object.freeze({ id: CHANNEL, send: true, receive: true, reach: 'machine' })]);
@@ -73,42 +74,64 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /* `message.py send --to <to>`, the key bare or in quotes, as the messages skill writes it. */
 const sendTo = (to) => new RegExp(`message\\.py["']?\\s+send\\s+--to\\s+(["']?)${escapeRe(to)}\\1(?=$|[\\s;&|<>)])`);
 
-function callMade(lines, { to, text, at }) {
-  if (typeof to !== 'string' || !to.trim() || typeof text !== 'string' || !text || !Number.isFinite(at)) return false;
+/* Whether one transcript line is the call that sent the request; null when the request names no send to look for. */
+function callTest({ to, text, at }) {
+  if (typeof to !== 'string' || !to.trim() || typeof text !== 'string' || !text || !Number.isFinite(at)) return null;
   const want = sendTo(to.trim());
-  for (let i = lines.length - 1; i >= 0; i--) {
-    const line = lines[i];
-    if (line.indexOf('"tool_use"') === -1 || line.indexOf('message.py') === -1) continue;
+  return (line) => {
+    if (line.indexOf('"tool_use"') === -1 || line.indexOf('message.py') === -1) return false;
     let r;
-    try { r = JSON.parse(line); } catch (_) { continue; }
-    if (!r || r.type !== 'assistant' || !r.message || !Array.isArray(r.message.content)) continue;
+    try { r = JSON.parse(line); } catch (_) { return false; }
+    if (!r || r.type !== 'assistant' || !r.message || !Array.isArray(r.message.content)) return false;
     const ts = Date.parse(r.timestamp);
-    if (!(ts >= at - CALL_BEFORE_MS && ts <= at + CALL_AFTER_MS)) continue;
+    if (!(ts >= at - CALL_BEFORE_MS && ts <= at + CALL_AFTER_MS)) return false;
     for (const b of r.message.content) {
       const cmd = b && b.type === 'tool_use' && b.input && typeof b.input.command === 'string' ? b.input.command : '';
       if (cmd && want.test(cmd) && cmd.includes(text)) return true;
     }
-  }
+    return false;
+  };
+}
+
+function callMade(lines, req) {
+  const test = callTest(req);
+  if (!test) return false;
+  for (let i = lines.length - 1; i >= 0; i--) if (test(lines[i])) return true;
   return false;
 }
 
 /*
- * `transcriptOf(id)` is the path of a conversation's transcript, or ''; `tail(file, bytes)` its last complete lines.
- * Resolves to true within MADE_WAIT_MS once the call is found, else false.
+ * `transcriptOf(id)` is the path of a conversation's transcript, or ''; `back` reads a file's lines from its end
+ * (backLines in src/claude-files.js). Resolves to true within MADE_WAIT_MS once the call is found, else false.
+ *
+ * Whether a line is the call does not change, so after the first look only the lines written since are looked at; a
+ * file that got shorter is looked through again.
  */
-function madeRequest({ transcriptOf, tail, wait = MADE_WAIT_MS, every = MADE_EVERY_MS, sleep }) {
+function madeRequest({ transcriptOf, back = backLines, wait = MADE_WAIT_MS, every = MADE_EVERY_MS, sleep }) {
   const pause = sleep || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   return async (sessionId, kind, text, details) => {
     if (kind !== 'send' || typeof sessionId !== 'string' || !details || typeof details !== 'object') return false;
-    const req = { to: details.to, text, at: Number(details.at) };
+    const test = callTest({ to: details.to, text, at: Number(details.at) });
     let file = '';
     try { file = transcriptOf(sessionId) || ''; } catch (_) { file = ''; }
-    if (!file) return false;
+    if (!file || !test) return false;
     const until = Date.now() + wait;
+    let floor = 0;
     for (;;) {
-      let lines = [];
-      try { lines = tail(file, MADE_TAIL_BYTES) || []; } catch (_) { lines = []; }
-      if (callMade(lines, req)) return true;
+      let hit = false;
+      const look = (from) => {
+        try {
+          return back(file, (buf) => {
+            if (!buf.includes('"tool_use"') || !buf.includes('message.py')) return false;
+            hit = test(buf.toString('utf8'));
+            return hit;
+          }, { bytes: MADE_TAIL_BYTES, floor: from });
+        } catch (_) { return null; }
+      };
+      let r = look(floor);
+      if (!hit && r && r.size < floor) r = look(floor = 0);
+      if (hit) return true;
+      if (r) floor = r.end;
       if (Date.now() + every > until) return false;
       await pause(every);
     }
@@ -212,11 +235,11 @@ function onReady(rule, detail) {
 
 /*
  * The object src/claude-source.js takes as deps.messages. `records()` is the live session records, `transcriptOf` and
- * `tail` as for madeRequest, `settingsOf(sessionId)` the settings layers of that conversation (readLayers) and
+ * `back` as for madeRequest, `settingsOf(sessionId)` the settings layers of that conversation (readLayers) and
  * `allowBypass()` claudeCode.allowDangerouslySkipPermissions.
  */
-function create({ records, transcriptOf, tail, settingsOf, allowBypass }) {
-  const made = madeRequest({ transcriptOf, tail });
+function create({ records, transcriptOf, back, settingsOf, allowBypass }) {
+  const made = madeRequest({ transcriptOf, back });
   return {
     channels: CHANNELS,
     addressOf(channelId, sessionId) {

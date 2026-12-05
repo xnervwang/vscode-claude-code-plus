@@ -71,6 +71,7 @@ const files = require('./files');
 const { patchTarget } = require('./patch-target');
 const tabdot = require('./tabdot');
 const envelope = require('./envelope');
+const { statKey } = require('./rev-watch');
 
 const VERSION = 38;
 
@@ -1059,13 +1060,28 @@ function bumpRev(rev, which) {
   owedRev.delete(rev);
 }
 
+/* Each live stylesheet's text as this window last read it, kept under the file's statKey (src/rev-watch.js): every window
+   writes it every few seconds, and reading it back each time only to find it unchanged is most of what a write costs.
+   After a write of its own the text is read again once, since another window may have replaced the file between the
+   rename and a stat. */
+const liveRead = new Map();
+function liveText(css) {
+  let st;
+  try { st = fs.statSync(css); } catch (_) { liveRead.delete(css); return null; }
+  const key = statKey(st), hit = liveRead.get(css);
+  if (key && hit && hit.key === key) return hit.text;
+  let text;
+  try { text = fs.readFileSync(css, 'utf8'); } catch (_) { liveRead.delete(css); return null; }
+  if (key) liveRead.set(css, { key, text }); else liveRead.delete(css);
+  return text;
+}
+
 /** Write the live settings. Bumps the revision only when the stylesheet actually changed. Returns true if changed. */
 function writeLive(claudeExtensionPath, opts = {}) {
   const { css, rev } = liveFiles(claudeExtensionPath);
   if (!fs.existsSync(path.dirname(css))) return false;
   const next = liveCss(opts);
-  let current = null;
-  try { current = fs.readFileSync(css, 'utf8'); } catch (_) {}
+  const current = liveText(css);
   if (current === next && fs.existsSync(rev)) {
     if (!owedRev.has(rev)) return false;
     bumpRev(rev);
@@ -1094,6 +1110,7 @@ function writeLive(claudeExtensionPath, opts = {}) {
   const there = (VERSION_LINE.exec(current || '') || [])[1];
   if (there && OURS && older(OURS, there)
       && installedHere(path.dirname(claudeExtensionPath), there) !== false) return false;
+  liveRead.delete(css);
   writeAtomic(css, next);
   // The width carries the revision: the page polls this image and reloads the stylesheet when it changes.
   bumpRev(rev, 'w');

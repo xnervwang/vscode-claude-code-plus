@@ -2156,6 +2156,81 @@ console.log("\nClaude Code's directory, read the same way everywhere");
         'a listing made just after the projects folder changed is not kept, so a folder added within the same tick of its clock is still found');
     }
 
+    /* Given the working directory of a process that runs the conversation, the folder that process writes to is looked
+       in first, with no search of every project folder. */
+    {
+      const sid = (n) => `cdcdcdcd-${n}${n}${n}${n}-4222-8333-444444444444`;
+      const cwd = '/work/hinted.repo', folder = cf.folderName(cwd);
+      for (let i = 0; i < 6; i++) fs.mkdirSync(path.join(projects, '-other-' + i), { recursive: true });
+      fs.mkdirSync(path.join(projects, folder), { recursive: true });
+      for (const n of [2, 3, 5]) fs.writeFileSync(path.join(projects, folder, sid(n) + '.jsonl'), '{}\n');
+      fs.writeFileSync(path.join(projects, '-other-3', sid(4) + '.jsonl'), '{}\n');
+      const folders = cf.projectFolders(projects).length;
+      let stats = 0, asked = 0;
+      fs.statSync = function (p, ...rest) { if (/\.jsonl$/.test(String(p))) stats++; return realStat.call(fs, p, ...rest); };
+      let res;
+      try {
+        const count = (fn) => { const before = stats; const v = fn(); return [v === '' ? '' : path.relative(projects, v), stats - before]; };
+        const ask = () => { asked++; return cwd; };
+        res = [count(() => cf.transcriptOf(sid(2), projects, Date.now(), cwd)),
+          count(() => cf.transcriptOf(sid(3), projects, Date.now(), ask)), count(() => cf.transcriptOf(sid(3), projects, Date.now(), ask)), asked,
+          count(() => cf.transcriptOf(sid(4), projects, Date.now(), cwd)), count(() => cf.transcriptOf(sid(5), projects))];
+      } finally { fs.statSync = realStat; }
+      const inFolder = (n) => path.join(folder, sid(n) + '.jsonl');
+      const want = [[inFolder(2), 0], [inFolder(3), 0], [inFolder(3), 0], 1, [path.join('-other-3', sid(4) + '.jsonl'), folders], [inFolder(5), folders]];
+      if (JSON.stringify(res) === JSON.stringify(want)) {
+        ok('with the working directory of a process that runs it, a transcript in that folder is found with no search of every project folder, the same '
+          + 'one the search finds; a working directory given as a function is asked for only while the place is not known, and a transcript elsewhere '
+          + 'is still found by the search');
+      } else bad(`looking for a transcript with a working directory gave ${JSON.stringify(res)}, want ${JSON.stringify(want)}`);
+    }
+
+    /* backLines visits the lines src/sent-check.js tail() returns, newest first, however the file falls into blocks:
+       with `whole` also a line starting right at the tail's first byte, with more() a tail widened as it says, with
+       `floor` only the lines starting at or after it; and it reads only as far as the caller goes. */
+    {
+      const sc = require('../src/sent-check');
+      const bfile = path.join(root, 'back.jsonl');
+      let seed = 11;
+      const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+      const misses = [];
+      for (let t = 0; t < 400 && misses.length < 3; t++) {
+        let text = '';
+        const n = Math.floor(rnd() * 10);
+        for (let i = 0; i < n; i++) {
+          const len = rnd() < 0.15 ? 0 : Math.floor(rnd() * 30);
+          for (let k = 0; k < len; k++) text += rnd() < 0.05 ? 'é' : String.fromCharCode(97 + Math.floor(rnd() * 26));
+          if (i < n - 1 || rnd() < 0.6) text += '\n';
+        }
+        fs.writeFileSync(bfile, text);
+        const size = Buffer.byteLength(text), bytes = 1 + Math.floor(rnd() * (size + 10)), chunk = 1 + Math.floor(rnd() * 7);
+        const starts = []; let at = 0;
+        for (const seg of text.split('\n')) { starts.push({ at, seg }); at += Buffer.byteLength(seg) + 1; }
+        const walk = (o) => { const out = []; const r = cf.backLines(bfile, (b) => { out.push(b.toString('utf8')); }, Object.assign({ chunk }, o)); return { out, r }; };
+        let cap = bytes;
+        const floor = Math.floor(rnd() * (size + 1));
+        const cases = [
+          [walk({ bytes }).out, sc.tail(bfile, bytes).reverse()],
+          [walk({ bytes, whole: true }).out, starts.filter((x) => x.seg && (bytes >= size || x.at >= size - bytes)).map((x) => x.seg).reverse()],
+          [walk({ bytes, more: (w) => (w * 2 <= bytes * 4 ? (cap = w * 2) : 0) }).out, null],
+          [walk({ floor }).out, starts.filter((x) => x.seg && x.at >= floor).map((x) => x.seg).reverse()],
+        ];
+        cases[2][1] = sc.tail(bfile, cap).reverse();
+        cases.forEach(([g, w], i) => { if (JSON.stringify(g) !== JSON.stringify(w)) misses.push({ i, text, bytes, chunk, floor, g, w }); });
+      }
+      const long = path.join(root, 'back-long.jsonl');
+      fs.writeFileSync(long, Array.from({ length: 4000 }, (_, i) => `{"n":${i},"pad":"${'p'.repeat(200)}"}`).join('\n') + '\n');
+      const realReadSync = fs.readSync;
+      let readBytes = 0, firstLine = '';
+      fs.readSync = function () { const k = realReadSync.apply(fs, arguments); readBytes += k; return k; };
+      try { cf.backLines(long, (b) => { firstLine = JSON.parse(b.toString('utf8')).n; return true; }); } finally { fs.readSync = realReadSync; }
+      const gone = cf.backLines(path.join(root, 'no-such.jsonl'), () => {});
+      if (!misses.length && firstLine === 3999 && readBytes <= cf.BACK_CHUNK && gone === null) {
+        ok('reading a file\'s lines from its end gives the lines its tail holds, newest first, for any tail size, widening and floor, cut wherever the blocks fall; '
+          + 'it reads one block for a caller that stops at the newest line, and nothing of a file that is not there');
+      } else bad(`reading a file's lines from its end: ${JSON.stringify({ misses, firstLine, readBytes, gone })}`);
+    }
+
     /* One project folder that cannot be listed would make every conversation in it look gone, and their plans would be
        deleted as abandoned. */
     const locked = path.join(projects, '-locked');
@@ -7907,7 +7982,48 @@ if (section('the work plan\'s part of the context')) {
   ];
   if (JSON.stringify(lines) === JSON.stringify(want)) ok('the line reads the same way as Codex Plus\'s, and is left out when nothing was injected');
   else bad(`the Work plan lines came out ${JSON.stringify(lines)}`);
-  fs.rmSync(dir, { recursive: true, force: true });
+  /* Hovering again reads only what was written since: each step's count is the one a first measurement of the same
+     bytes gives, and the read after an append is about the size of what was appended. */
+  const grows = path.join(dir, 'grows.jsonl');
+  fs.writeFileSync(grows, body);
+  let copies = 0;
+  const fresh = async (f, max) => { const c = path.join(dir, `copy-${++copies}.jsonl`); fs.copyFileSync(f, c); return pi.measure(c, max); };
+  const realOpen = fs.promises.open;
+  let readOf = 0;
+  fs.promises.open = async function (f, ...rest) {
+    const fh = await realOpen.call(this, f, ...rest);
+    if (f === grows) { const realRead = fh.read; fh.read = async function (...a) { const r = await realRead.apply(fh, a); readOf += r.bytesRead; return r; }; }
+    return fh;
+  };
+  const steps = [];
+  (async () => { try {
+    const plan2 = pi.MARK + ' (2 doing). ' + 'q'.repeat(500);
+    const after = async (change, max) => {
+      if (change) change();
+      readOf = 0;
+      const was = fs.statSync(grows).size;
+      const m = await pi.measure(grows, max);
+      steps.push({ same: JSON.stringify(m) === JSON.stringify(await fresh(grows, max)), read: readOf, size: was, m });
+    };
+    const add = (text) => () => fs.appendFileSync(grows, text);
+    await after(null);
+    await after(add(hook('u6', 'UserPromptSubmit', plan2)));
+    await after(add(hook('u6', 'UserPromptSubmit', plan2) + rec({ type: 'assistant', message: { usage: { input_tokens: 7, cache_read_input_tokens: 50000 } } })));
+    await after(add(rec({ type: 'system', subtype: 'compact_boundary' }) + hook('u7', 'UserPromptSubmit', plan2)));
+    await after(add(JSON.stringify({ type: 'attachment', uuid: 'u8', attachment: { type: 'hook_additional_context', hookEvent: 'UserPromptSubmit', content: [plan] } })));
+    await after(add('\n' + hook('u9', 'UserPromptSubmit', plan)));
+    await after(() => { const p = grows + '.new'; fs.writeFileSync(p, hook('w1', 'UserPromptSubmit', plan)); fs.renameSync(p, grows); });
+    await after(add(hook('w2', 'UserPromptSubmit', plan2) + 'x'.repeat(3000) + '\n'), 2000);
+    await after(add(hook('w3', 'UserPromptSubmit', plan2)), 2000);
+  } finally { fs.promises.open = realOpen; }
+  const counts = steps.map((s) => [s.m && s.m.count, s.m && s.m.since]);
+  if (steps.every((s) => s.same) && steps[1].read < 4096 && steps[2].read < 4096 && steps[3].read < 4096 && steps[0].read > steps[0].size / 2
+    && JSON.stringify(counts) === JSON.stringify([[2, 'compaction'], [3, 'compaction'], [3, 'compaction'], [1, 'compaction'], [2, 'compaction'], [3, 'compaction'],
+      [1, 'start'], [0, 'limit'], [1, 'limit']])) {
+    ok('measured again after the transcript grew, the count is that of a first measurement, from only what was added: a repeated record once, a new '
+      + 'compaction starting it again, a line still being written as it stands; a shorter file is read again, and so is the end of one past the limit');
+  } else bad(`measuring a growing transcript: ${JSON.stringify(steps.map((s) => ({ same: s.same, read: s.read, size: s.size, m: s.m })))}`);
+  })().catch((e) => bad(`measuring a growing transcript threw: ${(e && e.stack) || e}`)).finally(() => fs.rmSync(dir, { recursive: true, force: true }));
   const page = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '80-session-info.js'), 'utf8');
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
   const hookAt = ext.indexOf('globalThis.__cceProcessHook = (sessionId) => {');
@@ -9679,6 +9795,32 @@ if (section('deleting an archived conversation')) {
         ok('the confirmation of a delete lists the background sessions the conversation started, with their sizes, as not deleted; it lists nothing for '
           + 'a session whose job record is gone, or for a conversation that started none');
       } else bad(`background sessions of a deleted conversation: ${JSON.stringify(started)}, "${line}"`);
+
+      /* The confirmation for several conversations walks the project folders once, for them and every background session
+         they started, and says what the walk for each one would. */
+      const K = '0ddddddd-0000-4000-8000-000000000000';
+      putB(`plans/${A}.background`, JSON.stringify({ ids: ['abcd1234', 'dead0000', 'beef0001'] }));
+      putB(`plans/${B}.background`, JSON.stringify({ ids: ['cafe0002'] }));
+      putB('jobs/beef0001/state.json', JSON.stringify({ name: 'shared', sessionId: K, state: 'done' }));
+      putB('jobs/cafe0002/state.json', JSON.stringify({ name: 'shared again', sessionId: K, state: 'working' }));
+      putB(`projects/-b/${K}.jsonl`, '0123456789abcdef');
+      putB(`projects/-a/${A}.jsonl`, '01234567');
+      putB(`projects/-b/${B}.jsonl`, '012');
+      putB(`projects/-b/${B}/tool-results/x.txt`, '0123');
+      putB(`plans/${A}.json`, '{}');
+      const opts = { planDir: path.join(broot, 'plans'), root: broot, extra: (id) => (id === B ? [path.join(broot, 'extra-' + id)] : []), scratch: () => [] };
+      putB(`extra-${B}`, 'xy');
+      const ids = [A, B, 'not-an-id', A, J];
+      const each = [...del.findAll(ids, opts)].map(([sessionId, found]) => ({ sessionId, found, started: del.startedBackground(sessionId, opts) }));
+      const projectsRoot = path.join(broot, 'projects');
+      let walks = 0;
+      const realReaddir = fs.readdirSync;
+      fs.readdirSync = function (p, ...rest) { if (String(p) === projectsRoot) walks++; return realReaddir.call(fs, p, ...rest); };
+      let all;
+      try { all = del.describeAll(ids, opts); } finally { fs.readdirSync = realReaddir; }
+      if (JSON.stringify(all) === JSON.stringify(each) && walks === 1 && all.length === 3 && all[0].started.length === 2) {
+        ok('the confirmation for several conversations finds what one walk for each conversation and each background session it started would, in one walk of the project folders');
+      } else bad(`a confirmation for several conversations: ${walks} walk(s), ${JSON.stringify(all)} against ${JSON.stringify(each)}`);
     } finally { fs.rmSync(broot, { recursive: true, force: true }); }
   }
 
@@ -9708,7 +9850,7 @@ if (section('deleting an archived conversation')) {
     const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
     if (/const results = claudeSessionList\.deleteChecked\(ids, \{\s*shown, running: deleteSession\.runningSessions\(\), elsewhere: deleteSession\.shownElsewhere\(planDir\(\)\),/.test(ext)
         && /findAll: \(want\) => deleteSession\.findAll\(want, \{ planDir: planDir\(\), extra: effortFiles, scratch: scratchOf \}\)/.test(ext)
-        && /describe: async \(ids\) => \[\.\.\.deleteSession\.findAll\(ids, \{ planDir: planDir\(\), extra: effortFiles, scratch: scratchOf \}\)\]/.test(ext)) {
+        && /describe: async \(ids\) => deleteSession\.describeAll\(ids, \{ planDir: planDir\(\), extra: effortFiles, scratch: scratchOf \}\)/.test(ext)) {
       ok('a delete from Agent Plus\'s session list checks once more whether this window, another window or a running process has each conversation, then removes '
         + 'the files found for it, its scratch session folder among them, and its confirmation names the same files');
     } else bad('extension.js does not check open conversations before a delete from the session list');
@@ -12262,6 +12404,47 @@ if (section('the Supervisor panel')) {
         } else bad(`a message behind a long stretch of transcript: ${JSON.stringify({ size, got })}`);
       }
 
+      /* The two read the transcript from its end, a block at a time, and stop at what they look for: a call right after
+         the user's message costs a block or two however long the transcript is, and one with no message of the user's
+         within the 30 minutes reads the end once rather than again at each size it widens to. A line is parsed only when
+         it has a word they look for, and JSON written with spaces counts as any other. */
+      {
+        const cfr = require('../src/claude-files');
+        const now = Date.now(), iso = (ms) => new Date(ms).toISOString();
+        const spaced = (o) => JSON.stringify(o).replace(/":/g, '": ').replace(/,"/g, ', "');
+        const filler = (n, from, w = JSON.stringify) => Array.from({ length: n }, (_, i) => w({ type: 'user', uuid: 'r' + i, timestamp: iso(from + i * 1000), isSidechain: false,
+          message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_t' + i, content: 'y'.repeat(4000) }] } }));
+        const callRow = (id, at, w = JSON.stringify) => w({ type: 'assistant', uuid: 'c' + id, timestamp: iso(at), isSidechain: false,
+          message: { role: 'assistant', content: [{ type: 'tool_use', id, name: 'Bash', input: { command: 'python3 /p/hooks/steward-relay.py --rename x' } }] } });
+        const typed = spaced({ type: 'user', uuid: 'u1', timestamp: iso(now - 3000), isSidechain: false, origin: { kind: 'human' },
+          message: { role: 'user', content: 'Rename the nightly export.' } });
+        const queued = spaced({ type: 'attachment', uuid: 'q1', timestamp: iso(now - 2500), isSidechain: false,
+          attachment: { type: 'queued_command', commandMode: 'prompt', prompt: 'And the weekly one.', origin: { kind: 'human' } } });
+        const notice = JSON.stringify({ type: 'user', uuid: 'n1', timestamp: iso(now - 2000), isSidechain: false,
+          message: { role: 'user', content: '<task-notification>a background command ended</task-notification>' } });
+        const near = path.join(root, 'reads-near.jsonl'), far = path.join(root, 'reads-far.jsonl');
+        fs.writeFileSync(near, [...filler(1300, now - 1500000, spaced), typed, queued, callRow('toolu_near', now - 1000, spaced)].join('\n') + '\n');
+        fs.writeFileSync(far, [...filler(1300, now - 1500000), notice, callRow('toolu_far2', now - 1000)].join('\n') + '\n');
+        const realRead = fs.readSync;
+        let read = 0;
+        const counted = (fn) => {
+          read = 0;
+          fs.readSync = function () { const n = realRead.apply(fs, arguments); read += n; return n; };
+          try { return [fn(), read]; } finally { fs.readSync = realRead; }
+        };
+        const [t1, r1] = counted(() => relay.typedBefore(near, 'toolu_near', root, now));
+        const [s1, r2] = counted(() => relay.saidBefore(near, 'toolu_near', 0, root, now));
+        const [s2, r3] = counted(() => relay.saidBefore(far, 'toolu_far2', 0, root, now));
+        const sizeFar = fs.statSync(far).size;
+        const got = [t1, s1.text, s1.why, s2.why, r1 <= 2 * cfr.BACK_CHUNK, r2 <= 2 * cfr.BACK_CHUNK, sizeFar > 4 * 1024 * 1024, r3 <= sizeFar + 4 * cfr.BACK_CHUNK];
+        const want = ['', 'And the weekly one.', '', 'No message the user typed there was found before the call; the latest one before it does not count: it is a task notification.',
+          true, true, true, true];
+        if (JSON.stringify(got) === JSON.stringify(want)) {
+          ok('the checks of a supervisor\'s request read its transcript from the end and stop at the user\'s message, a block or two for a call right after it, '
+            + 'and the end of a transcript with no such message once; JSON written with spaces is read too');
+        } else bad(`reading a supervisor's transcript for its request: ${JSON.stringify({ got, read: [r1, r2, r3], sizeFar })}`);
+      }
+
       /* A request to move conversations (src/relay.js) is carried out only if the user typed a message in the supervisor
          conversation in the last 30 minutes; a notice that came after that message does not take its place. The call
          must be the supervisor's own and name the target and every conversation. */
@@ -12782,6 +12965,46 @@ if (section('the Supervisor panel')) {
         ok('a deleted supervisor loses its entry and a deleted conversation leaves every list and skip list; the panel forgets a supervisor of all whose conversation '
           + 'is on no project folder\'s disk and keeps one whose transcript is there');
       } else bad(`forgetting deleted conversations: ${JSON.stringify({ kept, table: Object.keys(f.table), swept })}`);
+
+      /* The projects folder is listed at most once a pass, and not at all when every supervisor's transcript is found. */
+      const many = (n, gone) => {
+        const projectsN = path.join(root, `forget-projects-${n}`), dirN = path.join(root, `forget-panel-${n}`);
+        fs.mkdirSync(dirN, { recursive: true });
+        /* The one this window shows, which makes the pass run. */
+        st.setManaged(G('99'), [G('90')], {}, { dir: dirN, now: 1 });
+        for (let i = 0; i < n; i++) {
+          const id = G(String(20 + i));
+          st.setManaged(id, [G('90')], {}, { dir: dirN, now: 1 + i });
+          if (i >= gone) {
+            fs.mkdirSync(path.join(projectsN, '-w-' + i), { recursive: true });
+            fs.writeFileSync(path.join(projectsN, '-w-' + i, id + '.jsonl'), '{}\n');
+          }
+        }
+        fs.mkdirSync(path.join(projectsN, '-w-empty'), { recursive: true });
+        return JSON.parse(cp.execFileSync(process.execPath, ['-e', `
+          const fs = require('fs');
+          const projects = ${JSON.stringify(projectsN)};
+          let listed = 0;
+          const realReaddir = fs.readdirSync;
+          fs.readdirSync = function (p, o) { if (String(p) === projects && !(o && o.withFileTypes)) listed++; return realReaddir.apply(fs, arguments); };
+          const sv = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'steward-view.js'))});
+          const st = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'stewards.js'))});
+          const dir = ${JSON.stringify(dirN)}, logs = [];
+          const v = sv.create({ window: { registerWebviewViewProvider: () => ({ dispose() {} }), showInformationMessage() {} } }, {
+            activeChat: () => '', freshAgents: async () => ({ records: [] }), readPlan: () => null, titles: () => ({ custom: '', ai: '' }),
+            since: () => 0, live: () => new Map(), unread: () => new Set(), reveal: async () => true, shownHere: (id) => id === ${JSON.stringify(G('99'))},
+            canWrite: () => true, canShare: () => true, enabled: () => true, log: (m) => logs.push(m), home: '/', dir, records: () => [],
+            projectsDir: () => projects, transcriptOf: () => '',
+            post: async () => true, windowName: () => 'here', windowFolders: () => [], shownList: () => [], alive: () => false });
+          (async () => {
+            await v._pass();
+            process.stdout.write(JSON.stringify({ left: Object.keys(st.read(dir)).length, listed }));
+          })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack }))).finally(() => v.dispose());`], { encoding: 'utf8', timeout: 30000 }));
+      };
+      const someGone = many(5, 2), noneGone = many(4, 0);
+      if (JSON.stringify([someGone, noneGone]) === JSON.stringify([{ left: 4, listed: 1 }, { left: 5, listed: 0 }])) {
+        ok('the panel lists the projects folder once for all the supervisors whose transcripts it looks for, and not at all when it finds every one of them');
+      } else bad(`the projects folder listed for supervisors: ${JSON.stringify({ someGone, noneGone })}`);
     }
 
     /* Notices with several supervisors (src/steward-view.js notify): a wait, with the question in the plan, wakes the
@@ -18851,6 +19074,63 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
       } finally { fs.rmSync(rdir, { recursive: true, force: true }); }
     }
     {
+      /* The titles and the last reply are read from the end of the transcript only as far as they are found, and the
+         session list reads a transcript's head again only while what it gave may still change. */
+      const hdir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-tail-reads-')));
+      try {
+        const cfx = require('../src/claude-files');
+        const w = require(path.join(__dirname, '..', 'src', 'waiting.js'));
+        const list = require(path.join(__dirname, '..', 'src', 'claude-session-list.js'));
+        const iso = (s) => new Date(Date.parse('2026-12-04T10:00:00.000Z') + s * 1000).toISOString();
+        const pad = (n) => Array.from({ length: n }, (_, i) => JSON.stringify({ type: 'user', timestamp: iso(10 + i), message: { content: [{ type: 'tool_result', tool_use_id: 't', content: 'p'.repeat(3000) }] } }));
+        const first = JSON.stringify({ type: 'user', timestamp: iso(0), cwd: '/w/repo', message: { content: 'Start the nightly run.' } });
+        const ends = [JSON.stringify({ type: 'user', timestamp: iso(4990), message: { content: 'Run it again.' } }),
+          JSON.stringify({ type: 'assistant', timestamp: iso(5000), message: { content: [{ type: 'text', text: 'Started.' }] } }),
+          JSON.stringify({ type: 'custom-title', customTitle: 'Nightly' }), JSON.stringify({ type: 'ai-title', aiTitle: 'Run the nightly job' })];
+        const titled = path.join(hdir, 'titled.jsonl'), untitled = path.join(hdir, 'untitled.jsonl');
+        fs.writeFileSync(titled, [first, ...pad(200), ...ends].join('\n') + '\n');
+        fs.writeFileSync(untitled, [first, ...pad(200), ends[0], ends[1], ends[3]].join('\n') + '\n');
+        const realRead = fs.readSync;
+        const reads = [];
+        fs.readSync = function (fd, buf, off, len, pos) { const k = realRead.apply(fs, arguments); reads.push([pos, k]); return k; };
+        const bytesOf = (fn) => { reads.length = 0; const v = fn(); return [v, reads.reduce((n, r) => n + r[1], 0)]; };
+        let got;
+        try {
+          const [t1, b1] = bytesOf(() => w.transcriptTitles(titled));
+          const [r1, b2] = bytesOf(() => w.lastReplyAt(titled));
+          const [t2, b3] = bytesOf(() => w.transcriptTitles(untitled));
+          /* The session list's summary of a transcript that grows, longer than the tail it reads so that the head is the only
+             read from the start: one whose head gives all it takes from it, and one whose head has no prompt yet. */
+          const heads = [], sameAll = [];
+          const grows = (name, firstRow) => {
+            const f = path.join(hdir, name), kept = {};
+            fs.writeFileSync(f, [firstRow, ...pad(110)].join('\n') + '\n');
+            return (text) => {
+              if (text) fs.appendFileSync(f, text);
+              reads.length = 0;
+              const a = list.summarize(f, kept);
+              heads.push(reads.filter((r) => r[0] === 0).length);
+              sameAll.push(JSON.stringify(a) === JSON.stringify(list.summarize(f)));
+            };
+          };
+          const whole = grows('whole.jsonl', first), noPrompt = grows('no-prompt.jsonl', pad(1)[0]);
+          whole('');
+          whole(pad(5).join('\n') + '\n');
+          whole(ends.join('\n') + '\n');
+          whole(pad(5).join('\n'));
+          noPrompt('');
+          noPrompt(pad(5).join('\n') + '\n');
+          got = [t1, r1, b1 <= cfx.BACK_CHUNK, b2 <= cfx.BACK_CHUNK, t2, b3 > cfx.BACK_CHUNK && b3 <= 256 * 1024 + cfx.BACK_CHUNK, heads, sameAll];
+        } finally { fs.readSync = realRead; }
+        const want = [{ custom: 'Nightly', ai: 'Run the nightly job' }, Date.parse(iso(5000)), true, true, { custom: '', ai: 'Run the nightly job' }, true,
+          [1, 0, 0, 0, 1, 1], [true, true, true, true, true, true]];
+        if (JSON.stringify(got) === JSON.stringify(want)) {
+          ok('a transcript\'s titles and last reply are read from its end only as far as they are found, all of its last 256 KB when it has no title of '
+            + 'the user\'s, and the session list reads the head of a growing transcript again only until it has given what the list takes from it');
+        } else bad(`reading titles, the last reply and the head: ${JSON.stringify(got)}`);
+      } finally { fs.rmSync(hdir, { recursive: true, force: true }); }
+    }
+    {
       /* Each listing gets every running conversation's titles and the time of its last reply from reader(). */
       const thome = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-tail-once-')));
       try {
@@ -20867,7 +21147,7 @@ if (section('messages between conversations through Agent Plus')) {
       call(heredoc('codex:0199a1b2-c3d4', 'The build is green.\nRelease when ready.'), -2000),
       call(heredoc("'opencode-plus:ses_Ab12'", 'Quoted key.'), -1000),
       call(heredoc('codex:old', 'Too early.'), -6 * 60e3), call(heredoc('codex:late', 'Too late.'), 8000)].join('\n') + '\n');
-    const made = cm.madeRequest({ transcriptOf: (id) => (id === A ? transcript : ''), tail: require('../src/sent-check').tail, wait: 0 });
+    const made = cm.madeRequest({ transcriptOf: (id) => (id === A ? transcript : ''), wait: 0 });
     const ask = (to, text, at = AT, kind = 'send', id = A) => made(id, kind, text, { to, at, via: 'command' });
     Promise.all([ask('codex:0199a1b2-c3d4', 'The build is green.\nRelease when ready.'), ask('opencode-plus:ses_Ab12', 'Quoted key.'),
       ask('codex:0199a1b2-c3d', 'The build is green.\nRelease when ready.'), ask('codex:other', 'The build is green.\nRelease when ready.'),
@@ -20879,6 +21159,33 @@ if (section('messages between conversations through Agent Plus')) {
       .catch((e) => bad(`madeRequest threw: ${(e && e.stack) || e}`));
     same([cm.MADE_TAIL_BYTES <= (1 << 20), cm.CALL_BEFORE_MS, cm.CALL_AFTER_MS], [true, 300000, 5000],
       'it reads at most the last megabyte of the transcript, and a call from five minutes before the request to five seconds after it');
+    /* While the call is not written yet it looks again, and after the first look only at what was written since; a
+       transcript that got shorter is looked through again. */
+    {
+      const cfm = require('../src/claude-files');
+      const filler = (n) => Array.from({ length: n }, (_, i) => JSON.stringify({ type: 'user', timestamp: new Date(AT - 60000 + i).toISOString(),
+        message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_0', content: 'x'.repeat(2000) }] } })).join('\n') + '\n';
+      const polled = (file, change) => {
+        const looks = [];
+        let polls = 0;
+        const back = (f, visit, o) => { const look = { floor: o.floor, lines: 0 }; looks.push(look); return cfm.backLines(f, (b) => { look.lines++; return visit(b); }, o); };
+        const m = cm.madeRequest({ transcriptOf: () => file, back, wait: 60000, every: 1, sleep: async () => { if (++polls === 2) change(); } });
+        return m(A, 'send', 'Grew.', { to: 'codex:grow', at: AT }).then((got) => [got, looks]);
+      };
+      /* A folder of its own: the section's is removed before these looks are done. */
+      const gdir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-made-grows-')));
+      const grows = path.join(gdir, 'grows.jsonl'), shrinks = path.join(gdir, 'shrinks.jsonl');
+      fs.writeFileSync(grows, filler(40));
+      fs.writeFileSync(shrinks, filler(40));
+      const end0 = fs.statSync(grows).size;
+      Promise.all([polled(grows, () => fs.appendFileSync(grows, call(heredoc('codex:grow', 'Grew.'), -500) + '\n')),
+        polled(shrinks, () => { const p = shrinks + '.new'; fs.writeFileSync(p, call(heredoc('codex:grow', 'Grew.'), -500) + '\n'); fs.renameSync(p, shrinks); })])
+        .then(([g, s]) => same([g[0], g[1].map((l) => [l.floor, l.lines]), s[0], s[1].map((l) => l.floor)],
+          [true, [[0, 40], [end0, 0], [end0, 1]], true, [0, end0, end0, 0]],
+          'a call written while it waits is found, and each look after the first reads only the lines written since; a transcript replaced by a shorter one is read again'))
+        .catch((e) => bad(`madeRequest while the transcript grows threw: ${(e && e.stack) || e}`))
+        .finally(() => fs.rmSync(gdir, { recursive: true, force: true }));
+    }
 
     /* What a message does in the receiving conversation, by its settings and permission mode. */
     const layers = (...l) => l.map(([layer, value, noBypass]) => ({ layer, value, noBypass: !!noBypass }));
@@ -21301,6 +21608,112 @@ const repo = path.join(__dirname, '..');
       + 'a conversation\'s efforts to its own panels; another file is not told, a folder that cannot be watched is logged once, '
       + 'and a folder no longer given is not watched');
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+
+  /* ── the stylesheet's signature for a conversation's panels ──
+     A panel asks for the revisions when it gets the focus, and on a busy machine the revision has moved by then for
+     other conversations' work. The answer carries a signature of what that panel reads from the stylesheet (the settings
+     and its own conversation's work, src/rev-watch.js), and a panel holding the stylesheet of that signature does not
+     load it again (src/page/05-page-setup.js). Neither the watch nor a window's write reads the stylesheet again while
+     its stat is unchanged (src/webview.js). */
+  if (section('the stylesheet\'s signature for a conversation\'s panels')) {
+    const rw = require('../src/rev-watch');
+    const wv = require('../src/webview');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-revsig-'));
+    const A = 'aaaaaaaa-0000-4000-8000-00000000000a', B = 'bbbbbbbb-0000-4000-8000-00000000000b';
+    const put = (file, text) => { const p = path.join(dir, file + '.part'); fs.writeFileSync(p, text); fs.renameSync(p, path.join(dir, file)); };
+    let rev = 0;
+    const live = (opts) => { put(wv.LIVE_CSS, wv.liveCss(opts)); put(wv.LIVE_REV, `<svg width="${++rev}" height="1"></svg>`); };
+    const work = (a, b) => [{ session: A, id: '11111111', name: 'nightly', state: 'working', tokens: a },
+      { session: B, id: '22222222', name: 'bench', state: 'working', tokens: b }];
+    const jobs = (launcher) => [{ session: 'cccccccc-0000-4000-8000-00000000000c', launcher, pid: 4321, command: 'sleep 9' }];
+    let reads = 0;
+    const told = [];
+    const w = rw.create({ name: wv.LIVE_REV, css: wv.LIVE_CSS, tellAll: () => told.push('all'), tellSession: (id, moved) => told.push([id, moved]),
+      read: (f) => { reads++; return fs.readFileSync(f, 'utf8'); }, settleMs: 200 });
+    const sig = (id) => w.signature(dir, id);
+    const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+    live({ background: work(1000, 5000) });
+    const a0 = sig(A), b0 = sig(B), upper = sig(A.toUpperCase()), r0 = reads;
+    const again = [sig(A), sig(B), sig(A)], r1 = reads;
+    live({ background: work(1000, 6000) });
+    const otherMoved = [sig(A), sig(B)];
+    live({ background: work(2000, 6000) });
+    const ownMoved = sig(A);
+    live({ background: work(2000, 6000), off: ['chime'] });
+    const settings = [sig(A), sig(B)];
+    live({ background: work(2000, 6000), off: ['chime'], detached: jobs(A) });
+    const launched = sig(A);
+    const missing = w.signature(path.join(dir, 'none'), A);
+    eq([a0 !== b0, upper === a0, again, r1 - r0, otherMoved[0] === a0, otherMoved[1] !== b0, ownMoved !== a0, settings[0] !== ownMoved,
+      settings[1] !== otherMoved[1], launched !== settings[0], missing],
+    [true, true, [a0, b0, a0], 0, true, true, true, true, true, true, ''],
+    'the signature for a conversation is its own: it stays when only another conversation\'s work changes and moves when its own work, '
+      + 'work it launched or the settings change; asked again for a stylesheet that has not changed, it reads nothing');
+
+    /* The watch reads the stylesheet only when it has changed, and says whether a conversation's work in it moved. */
+    w.watch([dir]);
+    const watchStart = reads;
+    put(wv.LIVE_REV, `<svg width="${rev}" height="2"></svg>`);
+    await pause(500);
+    const effortOnly = reads - watchStart;
+    put(`claude-code-extras.effort.${B}.css`, '#cce-effort{}');
+    await pause(500);
+    live({ background: work(3000, 6000), off: ['chime'], detached: jobs(A) });
+    await pause(500);
+    const afterWork = reads - watchStart;
+    w.dispose();
+    eq([effortOnly, afterWork, told], [0, 1, [[B, false], [A, true]]],
+      'a revision image that moved for efforts alone reads no stylesheet, and a conversation whose work moved is told so, one whose efforts did is not');
+    fs.rmSync(dir, { recursive: true, force: true });
+
+    /* writeLive reads the stylesheet back only when its stat has moved, and still finds what another window wrote. */
+    const inst = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-livestat-'));
+    fs.mkdirSync(path.join(inst, 'webview'));
+    const cssFile = wv.liveFiles(inst).css;
+    const realRead = fs.readFileSync;
+    let cssReads = 0;
+    fs.readFileSync = function (f, ...rest) { if (f === cssFile) cssReads++; return realRead.call(this, f, ...rest); };
+    let results, counts;
+    try {
+      const o = { enabled: true, userColor: '#90EE90' };
+      const first = wv.writeLive(inst, o); const n1 = cssReads;
+      const second = wv.writeLive(inst, o); const n2 = cssReads;
+      const third = wv.writeLive(inst, o); const n3 = cssReads;
+      /* Another window's text of the same length, put in place by a rename as every window writes it. */
+      const theirs = realRead(cssFile, 'utf8').replace('#90EE90', '#90EE91');
+      const p = cssFile + '.other'; fs.writeFileSync(p, theirs); fs.renameSync(p, cssFile);
+      const fourth = wv.writeLive(inst, o); const n4 = cssReads;
+      const restored = realRead(cssFile, 'utf8').includes('#90EE90');
+      results = [first, second, third, fourth, restored];
+      counts = [n2 - n1, n3 - n2, n4 - n3];
+    } finally { fs.readFileSync = realRead; }
+    eq([results, counts], [[true, false, false, true, true], [1, 0, 1]],
+      'a window writes the stylesheet when it changes and not when it does not, reads it back once after its own write and not again while its stat is the same, '
+        + 'and still replaces what another window put there');
+    fs.rmSync(inst, { recursive: true, force: true });
+
+    /* The page: a revision with the signature of the stylesheet loaded is not loaded again. */
+    const setup = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '05-page-setup.js'), 'utf8');
+    const heard = (/  var loadedSig = '';\n  var heardRevs = function\(w, h, s, c\)\{[\s\S]*?\n  \};\n/.exec(setup) || [''])[0];
+    const env = { lastRev: -1, revsHeard: 0, loads: [], probes: [] };
+    vm.createContext(env);
+    vm.runInContext('var reloadCss = function(){ loads.push(lastRev); }; var effortProbe = function(h){ probes.push(h); };\n' + heard
+      + '\nvar hear = heardRevs;', env);
+    const steps = [[5, 1, 'S1'], [6, 1, 'S1'], [6, 2, 'S1'], [7, 2, 'S2'], [8, 2, 'S2', true], [9, 2, ''], [10, 2, 'S2'], [11, 2, 'S2'], [11, 2, 'S9']];
+    for (const s of steps) env.hear(s[0], s[1], s[2], s[3] === true);
+    const onerror = /l\.onerror = function\(\)\{\s*if \(loading === l\) loading = null;\s*loadedSig = '';/.test(setup);
+    const listener = /heardRevs\(m\.w, typeof m\.h === 'number' \? m\.h : 0, typeof m\.s === 'string' \? m\.s : '', m\.c === 1\);/.test(setup);
+    eq([env.loads, env.lastRev, env.revsHeard, env.probes.length, onerror, listener], [[5, 7, 8, 9, 10], 11, 9, 9, true, true],
+      'the page loads the first revision it hears, and after that a revision whose signature is that of the stylesheet loaded only moves the revision it keeps; '
+        + 'one with another signature, none, or the mark that its own work moved is loaded, and a load that fails forgets its signature');
+    const extText = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
+    eq([/const s = dir && sessionId \? revWatch\.signature\(path\.dirname\(webview\.liveFiles\(dir\)\.css\), sessionId\) : '';\s*if \(s\) msg\.s = s;\s*if \(moved\) msg\.c = 1;/.test(extText),
+      /tellSession: \(id, moved\) => \{[^}]*__cceToPanel\(id, styleRev\(id, moved\)\)/.test(extText),
+      /globalThis\.__cceToPanel\(sessionId, styleRev\(sessionId\)\) === true/.test(extText),
+      /const tellAllRevs = \(\) => \{[^}]*__cceToAllPanels\(styleRev\(\)\)/.test(extText)],
+    [true, true, true, true],
+    'the answer to a panel and a message to one conversation\'s panels carry that conversation\'s signature, and a message to every panel carries none');
   }
 
   /* ── temporary conversations ──
@@ -22593,6 +23006,25 @@ const repo = path.join(__dirname, '..');
       if (JSON.stringify(got) === JSON.stringify(cases.map((c) => c[2]))) {
         ok('a transcript entry since the hand-over that carries the text, as a user message or a queued one, counts as sent; a queue entry alone as queued');
       } else bad(`sent-check seen(): ${JSON.stringify(got)}`);
+      /* The same read from the end of a file, a line parsed only when it has a word seen() looks at, and stopping at a
+         message that was sent. */
+      {
+        const cfs = require('../src/claude-files');
+        const spacedQueue = JSON.stringify({ type: 'queue-operation', operation: 'enqueue', timestamp: at(20) }).replace(/":/g, '": ');
+        const all = [...cases, [[spacedQueue], 'Please run it.', 'queued'], [[user('Please run it.', 50).replace(/":/g, '": ')], 'Please run it.', 'sent']];
+        const fileOf = (lines, n) => { const f = path.join(home, `seen-${n}.jsonl`); fs.writeFileSync(f, lines.join('\n') + '\n'); return f; };
+        const fromEnd = all.map(([lines, text], n) => S.seenIn(fileOf(lines, n), text, since));
+        const pad = Array.from({ length: 300 }, (_, i) => JSON.stringify({ type: 'user', timestamp: at(-9000 + i), message: { role: 'user', content: [{ type: 'tool_result', content: 'z'.repeat(3000) }] } }));
+        const busy = fileOf([...pad, user('Please run it.', 50)], 'busy');
+        const realRead = fs.readSync;
+        let read = 0;
+        fs.readSync = function () { const k = realRead.apply(fs, arguments); read += k; return k; };
+        let busyGot;
+        try { busyGot = S.seenIn(busy, 'Please run it.', since); } finally { fs.readSync = realRead; }
+        if (JSON.stringify(fromEnd) === JSON.stringify(all.map((c) => c[2])) && busyGot === 'sent' && read <= cfs.BACK_CHUNK) {
+          ok('read from the end of the transcript, the same entries count as sent or queued, JSON written with spaces too, and the read stops at a message that was sent');
+        } else bad(`sent-check seenIn(): ${JSON.stringify({ fromEnd, busyGot, read })}`);
+      }
       const file = path.join(home, 't.jsonl');
       fs.writeFileSync(file, 'x'.repeat(40) + '\n' + user('First.', 10) + '\n');
       const cut = S.tail(file, Buffer.byteLength(user('First.', 10)) + 5);

@@ -459,17 +459,23 @@ function start(context, log, renamed, handing = false) {
      them when the settings change, and a conversation's own panels when its work or efforts change. It watches the
      folders this window writes the live files into. */
   /* The message carries the two revisions, read from the revision image of the Claude Code install this window's panels
-     load from, so that a panel learns them without loading anything (src/page/05-page-setup.js says why it cannot). */
-  const styleRev = () => {
+     load from, so that a panel learns them without loading anything (src/page/05-page-setup.js says why it cannot).
+     One for the panels of a single conversation also carries `s`, the stylesheet's signature for that conversation
+     (src/rev-watch.js), and `c` when that conversation's own work in it has just changed. */
+  const styleRev = (sessionId, moved) => {
     const dir = installs(webview)[0];
     const r = dir ? webview.readRev(webview.liveFiles(dir).rev) : { w: 0, h: 0 };
-    return { type: 'cce_style_rev', w: r.w, h: r.h };
+    const msg = { type: 'cce_style_rev', w: r.w, h: r.h };
+    const s = dir && sessionId ? revWatch.signature(path.dirname(webview.liveFiles(dir).css), sessionId) : '';
+    if (s) msg.s = s;
+    if (moved) msg.c = 1;
+    return msg;
   };
   const tellAllRevs = () => { if (typeof globalThis.__cceToAllPanels === 'function') globalThis.__cceToAllPanels(styleRev()); };
   const revWatch = require('./src/rev-watch').create({
     name: webview.LIVE_REV, css: webview.LIVE_CSS,
     tellAll: tellAllRevs,
-    tellSession: (id) => { if (typeof globalThis.__cceToPanel === 'function') globalThis.__cceToPanel(id, styleRev()); },
+    tellSession: (id, moved) => { if (typeof globalThis.__cceToPanel === 'function') globalThis.__cceToPanel(id, styleRev(id, moved)); },
     log: (m) => log.appendLine(m),
   });
   /* A panel asks when it starts or gets the focus. The answer goes to the panels of the conversation it names, or to
@@ -477,7 +483,7 @@ function start(context, log, renamed, handing = false) {
      when the answer reaches it. */
   globalThis.__cceStyleRevAskHook = (sessionId) => {
     try {
-      const sent = sessionId && typeof globalThis.__cceToPanel === 'function' && globalThis.__cceToPanel(sessionId, styleRev()) === true;
+      const sent = sessionId && typeof globalThis.__cceToPanel === 'function' && globalThis.__cceToPanel(sessionId, styleRev(sessionId)) === true;
       if (!sent) tellAllRevs();
     } catch (e) { log.appendLine('revision answer: ' + e.message); }
   };
@@ -1032,9 +1038,8 @@ function start(context, log, renamed, handing = false) {
       sessionList.changed();
       return results;
     },
-    describe: async (ids) => [...deleteSession.findAll(ids, { planDir: planDir(), extra: effortFiles, scratch: scratchOf })]
-      .map(([sessionId, found]) => ({ sessionId, what: found.length
-        ? deleteSession.describe(found, deleteSession.startedBackground(sessionId, { planDir: planDir() })) : 'nothing of it is left on disk' })),
+    describe: async (ids) => deleteSession.describeAll(ids, { planDir: planDir(), extra: effortFiles, scratch: scratchOf })
+      .map(({ sessionId, found, started }) => ({ sessionId, what: found.length ? deleteSession.describe(found, started) : 'nothing of it is left on disk' })),
     officialLists: () => (typeof globalThis.__cceOfficialLists === 'function' ? globalThis.__cceOfficialLists() : null),
     pinned: () => sessionPins.read(pinsFile()).pinned,
     colors: () => sessionColors.read(colorsFile()),
@@ -1143,7 +1148,6 @@ function start(context, log, renamed, handing = false) {
     messages: conversationMessages.create({
       records: () => background.liveRecords(),
       transcriptOf: (sessionId) => transcriptOf(sessionId),
-      tail: (file, bytes) => sentCheck.tail(file, bytes),
       settingsOf: (sessionId) => {
         const file = transcriptOf(sessionId);
         return conversationMessages.readLayers(conversationMessages.settingsFiles({ claudeDir: claudeDir(), managedDir: sessionPins.managedDir(),
@@ -1775,16 +1779,12 @@ function start(context, log, renamed, handing = false) {
       && !/^sdk-/.test(r.entrypoint || '') && !avoid.includes(r.pid));
     return rec ? rec.messagingSocketPath : null;
   };
-  /* The cached search can miss a transcript written since, so the project folder for the process's working directory
-     is checked too. */
-  const transcriptNow = (id) => {
-    const found = transcriptOf(id);
-    if (found) return found;
+  /* The project folder for the working directory of the process that runs the conversation is looked in first: that is
+     where it writes, it takes one stat, and the cached search of every folder can miss a transcript written since. */
+  const transcriptNow = (id) => transcriptOf(id, projectsDir(), Date.now(), () => {
     const rec = liveNow().find((r) => r && r.sessionId === id && typeof r.cwd === 'string');
-    const folder = rec ? bgSessions.folderName(rec.cwd) : '';
-    const file = folder ? path.join(projectsDir(), folder, id + '.jsonl') : '';
-    return file && fs.existsSync(file) ? file : '';
-  };
+    return rec ? rec.cwd : '';
+  });
   let detachedListed = '', delivering = false;
   /* A job left out of the agent map because the conversation's commands do not name it, logged once, so that a command
      missing from the map can be looked up. */

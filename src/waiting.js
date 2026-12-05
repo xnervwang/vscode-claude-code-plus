@@ -19,13 +19,13 @@
 const cp = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const { transcriptOf, writeAtomic } = require('./claude-files');
+const { transcriptOf, writeAtomic, backLines } = require('./claude-files');
 const fileLock = require('./file-lock');
 const bgSessions = require('./bgsessions');
 const { firstPromptOf } = require('./claude-session-list');
 /* Real paths are compared, so a folder reached through a symbolic link still matches. */
 const { folderTest } = require('./folders');
-const { lastShownReplyAt } = require('./quiet-reply');
+const { REPLY_WORDS, shownReplyScan } = require('./quiet-reply');
 
 const AGENTS_TIMEOUT_MS = 15000;
 /* The end of a transcript, where Claude Code appends the conversation's title again every turn. */
@@ -189,43 +189,39 @@ function foreground(sessions, { isBackground = bgSessions.isBackground } = {}) {
   return out;
 }
 
-function tailLines(file) {
-  let fd;
-  try {
-    fd = fs.openSync(file, 'r');
-    const size = fs.fstatSync(fd).size;
-    const len = Math.min(size, TAIL_BYTES);
-    const buf = Buffer.alloc(len);
-    fs.readSync(fd, buf, 0, len, size - len);
-    return buf.toString('utf8').split('\n');
-  } catch (_) { /* no transcript yet, or unreadable */ return []; }
-  finally { if (fd !== undefined) try { fs.closeSync(fd); } catch (_) { /* closed */ } }
-}
+const CUSTOM = '"type":"custom-title"', AI = '"type":"ai-title"';
 
-function titlesIn(lines) {
-  const out = { custom: '', ai: '' };
-  for (let i = lines.length - 1; i >= 0 && !(out.custom && out.ai); i--) {
-    const l = lines[i];
-    if (!out.custom && l.includes('"type":"custom-title"')) {
-      try { out.custom = String(JSON.parse(l).customTitle || '').trim(); } catch (_) { /* cut at the start of the tail */ }
-    } else if (!out.ai && l.includes('"type":"ai-title"')) {
-      try { out.ai = String(JSON.parse(l).aiTitle || '').trim(); } catch (_) { /* cut at the start of the tail */ }
+/*
+ * The titles and the time of the last reply shown in the last TAIL_BYTES of `file`, read from its end and only as far as
+ * it takes: { titles: { custom, ai }, at }. A line is decoded only when it has a word that what is asked for looks at.
+ */
+function tailFacts(file, { titles: wantTitles = true, reply: wantReply = true } = {}) {
+  const titles = { custom: '', ai: '' };
+  const reply = shownReplyScan();
+  let replied = !wantReply;
+  backLines(file, (buf) => {
+    if (wantTitles && !(titles.custom && titles.ai)) {
+      if (!titles.custom && buf.includes(CUSTOM)) {
+        try { titles.custom = String(JSON.parse(buf.toString('utf8')).customTitle || '').trim(); } catch (_) { /* cut short */ }
+      } else if (!titles.ai && buf.includes(AI)) {
+        try { titles.ai = String(JSON.parse(buf.toString('utf8')).aiTitle || '').trim(); } catch (_) { /* cut short */ }
+      }
     }
-  }
-  return out;
+    if (!replied && REPLY_WORDS.some((w) => buf.includes(w))) replied = reply.take(buf.toString('utf8'));
+    return replied && (!wantTitles || !!(titles.custom && titles.ai));
+  }, { bytes: TAIL_BYTES, whole: true });
+  return { titles, at: wantReply ? reply.result() : 0 };
 }
-
-const replyIn = lastShownReplyAt;
 
 /**
  * The titles a transcript carries near its end: the one the user gave, and the one Claude Code generated. Claude Code
  * writes both again every turn, so the last few hundred kilobytes hold the current ones however long the file is.
  */
-function transcriptTitles(file) { return titlesIn(tailLines(file)); }
+function transcriptTitles(file) { return tailFacts(file, { reply: false }).titles; }
 
 /** When the transcript in `file` last got an assistant message in its main conversation, not a sub-agent's, in
     milliseconds, or 0; a turn that ended with a quiet reply is passed over (src/quiet-reply.js). */
-function lastReplyAt(file) { return replyIn(tailLines(file)); }
+function lastReplyAt(file) { return tailFacts(file, { titles: false }).at; }
 
 /**
  * Transcript lookups, kept between calls: a transcript's path, the titles and the time of the last reply near its end,
@@ -246,8 +242,8 @@ function reader() {
     if (!st) return null;
     const key = st.size + ':' + st.mtimeMs, hit = tails.get(file);
     if (hit && hit.key === key) return hit;
-    const lines = tailLines(file);
-    const next = { key, file, titles: titlesIn(lines), at: replyIn(lines) };
+    const facts = tailFacts(file);
+    const next = { key, file, titles: facts.titles, at: facts.at };
     tails.set(file, next);
     return next;
   };

@@ -29,7 +29,7 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { projectsDir, transcriptOf, SESSION } = require('./claude-files');
+const { projectsDir, transcriptOf, SESSION, folderName } = require('./claude-files');
 
 const HEAD_BYTES = 65536;
 /* A first record longer than HEAD_BYTES, such as a large attachment, is read up to this much. */
@@ -68,12 +68,6 @@ function promptKind(r) {
   if (r.turnOrigin === 'sdk') return 'sdk';
   if (r.origin || r.turnOrigin) return '';
   return atLeast(r.version, HUMAN_ORIGIN_FROM) ? 'sdk' : '';
-}
-
-/* Claude Code's folder name for a working directory; one longer than 200 characters gets a hash it computes itself. */
-function folderName(cwd) {
-  const name = String(cwd || '').replace(/[^a-zA-Z0-9]/g, '-');
-  return name && name.length <= 200 ? name : '';
 }
 
 /*
