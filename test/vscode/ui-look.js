@@ -587,6 +587,43 @@ function transcriptFile(d, id) {
   }
   return '';
 }
+/* A conversation of its own whose last turn a prompt set with CronCreate started when it fired: the prompt is recorded as
+   Claude Code 2.1.337 records it, with the fields that make its panel draw the prompt as fired in the new look. */
+const WAKE_THREAD = { id: LOOK_ID(16), title: 'Watch the nightly build',
+  turns: [['Wake me up in two minutes to check the nightly build.', 'I will look at the nightly build in two minutes.']] };
+function writeWakeConvo(d) {
+  const t = WAKE_THREAD, like = transcriptFile(d, d.threads[0].id);
+  const first = JSON.parse(fs.readFileSync(like, 'utf8').split('\n')[0]);
+  const base = { isSidechain: false, userType: first.userType, entrypoint: first.entrypoint, cwd: d.profile.folder, sessionId: t.id,
+    version: first.version, gitBranch: first.gitBranch };
+  const id = (n) => `${t.id.slice(0, 24)}${String(n).padStart(12, '0')}`;
+  const at = Date.now() - 4 * 60000, when = (ms) => new Date(at + ms).toISOString();
+  const reply = (n, ms, text) => ({ parentUuid: id(n - 1), ...base, type: 'assistant', uuid: id(n), timestamp: when(ms), requestId: `req_look_wake_${n}`,
+    message: { id: `msg_look_wake_${n}`, type: 'message', role: 'assistant', model: require('./lib/fake-home').MODEL, content: [{ type: 'text', text }],
+      stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 1200, cache_creation_input_tokens: 0, cache_read_input_tokens: 18000, output_tokens: 40, service_tier: 'standard' } } });
+  const { WAKE_PROMPT, WAKE_REPLY } = require('./lib/fake-model');
+  const records = [
+    { parentUuid: null, ...base, type: 'user', message: { role: 'user', content: t.turns[0][0] }, uuid: id(1), timestamp: when(0), permissionMode: 'default',
+      promptSource: 'user', origin: { kind: 'human' } },
+    reply(2, 3000, t.turns[0][1]),
+    { parentUuid: id(2), ...base, type: 'user', message: { role: 'user', content: WAKE_PROMPT }, uuid: id(3), timestamp: when(120000), isMeta: true,
+      permissionMode: 'default', promptSource: 'system', queueSkipSlashCommands: true, wakeupSource: 'schedule_wakeup', wakeupText: 'as_scheduled',
+      rowSource: 'recorded', turnOrigin: 'scheduled', queueSkipAttachments: true },
+    reply(4, 123000, WAKE_REPLY),
+    { type: 'ai-title', aiTitle: t.title, sessionId: t.id },
+    { type: 'last-prompt', lastPrompt: t.turns[0][0], leafUuid: id(4), sessionId: t.id },
+  ];
+  const file = path.join(path.dirname(like), `${t.id}.jsonl`);
+  fs.writeFileSync(file, records.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  return file;
+}
+/* Closes that conversation and removes it, once no Claude Code process has it open, which would write it again. */
+async function dropWakeConvo(d) {
+  await closeTab(d, WAKE_THREAD);
+  await d.until(() => !liveOf(d, WAKE_THREAD.id).length, 15000, 500);
+  const file = transcriptFile(d, WAKE_THREAD.id);
+  if (file) fs.rmSync(file, { force: true });
+}
 /* Runs the supervisor's script as conversation `asker` would: the tool call that runs it goes in that conversation's
    transcript first, since a window carries out only what the asker's own transcript shows it asked for. */
 const RELAY = path.join(__dirname, '..', '..', 'claude-plugin', 'agent-work-plan', 'hooks', 'steward-relay.py');
@@ -1302,6 +1339,54 @@ const STEPS = [
       return d.editor();
     },
     undo: async (d) => { const frame = await thread(d, d.threads[2]); await focusIn(d, frame, false); await closeTab(d, d.threads[2]); },
+  },
+  /* A prompt that fired, in a conversation of its own (WAKE_THREAD), first in the dark theme and then in the light one. */
+  {
+    name: 'wake-badge', features: ['wake-badge'],
+    expect: NEW_LOOK
+      ? 'The conversation "Watch the nightly build" in a tab: your message "Wake me up in two minutes to check the nightly build." and '
+        + 'its reply, then a box drawn like your own messages, with the blue bar down its left edge and the blue fill. At the top of '
+        + 'that box, on a line of its own, is a small rounded grey pill with a grey border and light grey text that reads only "Scheduled '
+        + 'wake-up", not bold and without an icon. Below it is Claude Code\'s own line: a clock icon, the time and "Scheduled task '
+        + 'started"; then the prompt "Wake-up check: see whether the nightly build has finished." The reply "The nightly build finished '
+        + 'with no failures." follows. The pill does not cover the clock line or the prompt, and nothing in the box is cut off.'
+      : 'The conversation "Watch the nightly build" in a tab: your message "Wake me up in two minutes to check the nightly build." and '
+        + 'its reply, then the reply "The nightly build finished with no failures." The old look draws no box for the prompt that a '
+        + 'timer fired between them, so there is no box with "Wake-up check: see whether the nightly build has finished." and no '
+        + 'grey "Scheduled wake-up" pill anywhere.',
+    unchanged: null,
+    act: async (d) => {
+      writeWakeConvo(d);
+      const frame = await thread(d, WAKE_THREAD);
+      await d.until(() => lastReplyHas(frame, require('./lib/fake-model').WAKE_REPLY), 20000, 500);
+      if (NEW_LOOK && !await d.until(() => frame.evaluate(() => {
+        const b = document.querySelector('[data-not-typed="fired"] [class*="userMessage_"]');
+        return !!b && getComputedStyle(b, '::before').content !== 'none';
+      }), 15000, 300)) throw new Error('the fired prompt was drawn without its badge');
+      await toBottom(frame);
+      await d.away();
+      return NEW_LOOK ? around(d, frame, '[data-not-typed="fired"]', 240, 120) : d.editor();
+    },
+  },
+  {
+    name: 'wake-badge-light', features: ['wake-badge', 'light-theme'],
+    expect: NEW_LOOK
+      ? 'The same conversation in the light theme. The pill at the top of the fired prompt\'s box is a very light grey with a mid grey '
+        + 'border and dark grey text, "Scheduled wake-up", readable on the light background and set apart from the blue fill of the box; '
+        + 'Claude Code\'s clock line and the prompt below it are as before.'
+      : 'The same conversation in the light theme: your message, its reply and the reply "The nightly build finished with no '
+        + 'failures.", with no box for the prompt that fired and no "Scheduled wake-up" pill.',
+    unchanged: 'The messages and the layout, apart from the colours.',
+    act: async (d) => {
+      await theme(d, 'Default Light Modern');
+      await d.sleep(2500);
+      if (!transcriptFile(d, WAKE_THREAD.id)) writeWakeConvo(d);
+      const frame = await thread(d, WAKE_THREAD);
+      await toBottom(frame);
+      await d.away();
+      return NEW_LOOK ? around(d, frame, '[data-not-typed="fired"]', 240, 120) : d.editor();
+    },
+    undo: async (d) => { await theme(d, 'Default Dark Modern'); await d.sleep(2500); await dropWakeConvo(d); },
   },
 
   /* Settings turned off, one at a time, on the demo conversation. */

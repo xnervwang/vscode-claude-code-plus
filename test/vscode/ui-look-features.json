@@ -96,6 +96,8 @@
     { "id": "supervisor-badge", "what": "A message a supervisor sent for you, handed to the conversation without its message input, so a draft there is left alone and the message waits in the queue while a turn runs; drawn with a purple bar and a badge naming the supervisor in place of the line it starts with, a link beside it that opens the supervisor, and the supervisor's own sentences in a lighter shade. The badge's words follow VS Code's display language, or the setting.",
       "settings": ["claudeCodePlus.supervisorBadgeLanguage"],
       "window": ["a message typed for someone else", "a message handed over while a turn runs", "a message typed when the panel cannot hand it over", "a supervisor message drawn with its badge"] },
+    { "id": "wake-badge", "what": "A prompt set with CronCreate or ScheduleWakeup that fired: Claude Code's new look draws it in the box of your own messages under its own clock line, and the box gets a grey pill reading Scheduled wake-up at its top, in Chinese when VS Code's display language is Chinese. The old look draws no such prompt.",
+      "window": ["a scheduled prompt that fired, drawn with its badge"] },
     { "id": "steward-send", "what": "A supervisor passes a message on: Claude Code Plus hands it to the managed conversation in the window that shows it, as your own message.",
       "relay": ["send"], "window": ["the steward panel"] },
     { "id": "steward-observer-refused", "what": "Of the supervisors that manage one conversation, only its lead acts on it. The others observe it: a message, rename, close, resume or archive from one of them is refused, and the answer names the lead and says to ask you first with --take-lead --ask.",

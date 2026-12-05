@@ -30,6 +30,7 @@
   "a tab closed right after its wait is answered": 66,
   "images in a reply": 12,
   "a scheduled prompt in the agent map": 54,
+  "a scheduled prompt that fired, drawn with its badge": 200,
   "a closed tab": 1,
   "Agent Plus's running conversations following the tabs": 20,
   "the sidebar and new conversations": 11,

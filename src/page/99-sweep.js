@@ -99,6 +99,7 @@
     try { wirePlanBar(); ensurePlanBar(); } catch (e) {}
     try { modelFollow(); } catch (e) {}
     try { peerSweep(); } catch (e) {}
+    try { wakeSweep(); } catch (e) {}
     try { labelFollow(); } catch (e) {}
     marksFollowSwitches();
     try { supSweep(bubbles); } catch (e) {}

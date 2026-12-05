@@ -30,7 +30,8 @@
  * Bash call of PAUSE_RUN, which Claude Code runs without asking; a message typed while the turn runs is taken into the
  * turn after that call's result. COMMAND_REQUEST(command) gets a Bash call of that command, and the turn that brings its
  * result back gets "It printed:" and the whole output as its reply. PEER_SEND_REQUEST(to, message) gets a SendMessage call
- * to that address with that message.
+ * to that address with that message. ASK_FOR_WAKE gets a one-shot CronCreate call of WAKE_PROMPT, and the turn that prompt
+ * starts when it fires gets WAKE_REPLY.
  *
  * If a turn asks for "a link to conversation <id>" (LINK_ASK), the reply is a supervisor link to that conversation. If it
  * asks to "show me the picture at <path>" (IMAGE_ASK), the reply links that file as an image, and an image at a web
@@ -143,6 +144,15 @@ const ASK_FOR_CHOICE = 'ask me which config to change';
 const CHOICE = { question: 'Which config should I change?', header: 'Config', options: ['Staging', 'Production'] };
 const ASK_TO_PAUSE = 'pause for two seconds';
 const PAUSE_RUN = 'sleep 2';
+/* A one-shot CronCreate call of WAKE_PROMPT, pinned to the local minute that starts 70 to 130 seconds from now, which
+   Claude Code fires once that minute comes; the turn the prompt starts is answered with WAKE_REPLY. */
+const ASK_FOR_WAKE = 'wake me up in a minute';
+const WAKE_PROMPT = 'Wake-up check: see whether the nightly build has finished.';
+const WAKE_REPLY = 'The nightly build finished with no failures.';
+function wakeCron(now = Date.now()) {
+  const at = new Date(Math.ceil((now + 70000) / 60000) * 60000);
+  return `${at.getMinutes()} ${at.getHours()} ${at.getDate()} ${at.getMonth() + 1} *`;
+}
 /*
  * A stand-in for the CLI's `claude -p`, at $HOME/fake-bin/claude: it writes a session record of the CLI's shape for its
  * own process, as a worker started with --output-format stream-json does, giving the process's start time as procStart
@@ -224,6 +234,8 @@ const asksForBgSession = (ask) => { const t = lastAsk(ask); return t !== null &&
 const asksForBgOutput = (ask) => { const t = lastAsk(ask); return t !== null && t.toLowerCase().includes(ASK_FOR_BG_OUTPUT); };
 const asksForChoice = (ask) => { const t = lastAsk(ask); return t !== null && t.toLowerCase().includes(ASK_FOR_CHOICE); };
 const asksToPause = (ask) => { const t = lastAsk(ask); return t !== null && t.toLowerCase().includes(ASK_TO_PAUSE); };
+const asksForWake = (ask) => { const t = lastAsk(ask); return t !== null && t.toLowerCase().includes(ASK_FOR_WAKE); };
+const woken = (ask) => (lastAsk(ask) || '').includes(WAKE_PROMPT);
 const asksToBackgroundWordy = (ask) => { const t = lastAsk(ask); return t !== null && t.toLowerCase().includes(ASK_TO_BACKGROUND_WORDY); };
 const asksForReviewer = (ask) => { const t = lastAsk(ask); return t !== null && t.toLowerCase().includes(ASK_FOR_REVIEWER); };
 /* The helper's own conversation opens with its prompt; the one that started it does not. */
@@ -311,19 +323,19 @@ async function start({ reply: plain = 'Done. The retry delay is set in config/sy
       const helping = !helper && isHelper(ask);
       const detach = asksToDetach(ask), detachShort = asksToDetachShort(ask);
       const worker = asksForWorker(ask), bgSession = asksForBgSession(ask), bgOutput = asksForBgOutput(ask);
-      const choice = asksForChoice(ask), pause = asksToPause(ask);
+      const choice = asksForChoice(ask), pause = asksToPause(ask), wake = asksForWake(ask);
       const command = commandAsked(ask), peerSend = peerSendAsked(ask);
       const wordy = asksToBackgroundWordy(ask), reviewer = asksForReviewer(ask);
       const review = !reviewer && isReviewer(ask) ? reviewerStep(ask) : '';
-      const tool = !!command || !!peerSend || background || backgroundLong || helper || detach || detachShort || worker || bgSession || bgOutput || choice || pause || asksToRun(ask)
+      const tool = !!command || !!peerSend || background || backgroundLong || helper || detach || detachShort || worker || bgSession || bgOutput || choice || pause || wake || asksToRun(ask)
         || wordy || reviewer || review === 'call' || review === 'handback';
       const linked = linkAsked(ask), picture = imageAsked(ask), named = nameAsked(ask) || echoAsked(ask);
       const printed = commandPrinted(ask);
-      const reply = review === 'report' ? REVIEW_REPORT : review === 'end' ? 'Handed back.'
+      const reply = review === 'report' ? REVIEW_REPORT : review === 'end' ? 'Handed back.' : woken(ask) ? WAKE_REPLY
         : named || (linked ? `It is [${LINK_TEXT}](vscode://xnervwang.claude-code-plus/open?session=${linked}).`
           : picture ? `Here it is:\n\n![${IMAGE_ALT}](${picture})\n\nAnd the one on the web:\n\n![a web picture](${IMAGE_WEB})`
             : printed !== null ? `It printed:\n\n${printed}` : plain);
-      const entry = { method: req.method, url: req.url, bytes: body.length, stream: !!ask.stream, model: ask.model || '', tool, helping, review, choice,
+      const entry = { method: req.method, url: req.url, bytes: body.length, stream: !!ask.stream, model: ask.model || '', tool, helping, review, choice, wake,
         parts: lastParts(ask).map((p) => (p && p.type) || typeof p), result: resultText(ask), ask: (lastAsk(ask) || '').slice(0, 400),
         typed: typedText(ask).slice(0, 400),
         picture, imagesNote: imagesNote(ask), context: contextOf(ask) };
@@ -360,8 +372,11 @@ async function start({ reply: plain = 'Done. The retry delay is set in config/sy
           : choice ? { questions: [{ question: CHOICE.question, header: CHOICE.header, multiSelect: false,
             options: CHOICE.options.map((label) => ({ label, description: `The ${label.toLowerCase()} config` })) }] }
           : pause ? { command: PAUSE_RUN, description: 'Pause for two seconds' }
+          : wake ? { cron: wakeCron(), prompt: WAKE_PROMPT, recurring: false }
           : { command: RUN, description: 'Run the test suite' };
-      const block = tool ? { type: 'tool_use', id: `toolu_fake_${n}`, name: peerSend ? 'SendMessage' : helper || reviewer ? 'Agent' : choice ? 'AskUserQuestion' : review === 'handback' ? 'SubagentHandback' : 'Bash', input }
+      const name = peerSend ? 'SendMessage' : helper || reviewer ? 'Agent' : choice ? 'AskUserQuestion' : review === 'handback' ? 'SubagentHandback'
+        : wake ? 'CronCreate' : 'Bash';
+      const block = tool ? { type: 'tool_use', id: `toolu_fake_${n}`, name, input }
         : { type: 'text', text: reply };
       const stop = tool ? 'tool_use' : 'end_turn';
       if (!ask.stream) {
@@ -400,5 +415,5 @@ async function start({ reply: plain = 'Done. The retry delay is set in config/sy
 module.exports = { start, COMMAND_REQUEST, PEER_SEND_REQUEST, ASK_TO_RUN, RUN, ASK_TO_BACKGROUND, BG_RUN, ASK_TO_BACKGROUND_LONG, BG_LONG_RUN, ASK_FOR_HELPER, HELPER_TASK, ASK_TO_DETACH, DETACH_RUN, ASK_TO_DETACH_SHORT,
   DETACH_SHORT_RUN, LINK_TEXT, NAMED_REPLY, ECHO_REQUEST,
   IMAGE_ALT, IMAGE_WEB, ASK_FOR_WORKER, WORKER_RUN, WORKER_NAME, WORKER_SCRIPT, ASK_FOR_BG_SESSION, BG_SESSION_RUN, BG_SESSION_NAME,
-  BG_SESSION_SCRIPT, ASK_FOR_BG_OUTPUT, BG_OUTPUT_RUN, ASK_FOR_CHOICE, CHOICE, ASK_TO_PAUSE, PAUSE_RUN,
+  BG_SESSION_SCRIPT, ASK_FOR_BG_OUTPUT, BG_OUTPUT_RUN, ASK_FOR_CHOICE, CHOICE, ASK_TO_PAUSE, PAUSE_RUN, ASK_FOR_WAKE, WAKE_PROMPT, WAKE_REPLY,
   ASK_TO_BACKGROUND_WORDY, WORDY_RUN, WORDY_DESCRIPTION, ASK_FOR_REVIEWER, REVIEWER_TASK, REVIEW_CALL, REVIEW_REPORT };
