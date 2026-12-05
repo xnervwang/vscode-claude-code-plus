@@ -210,12 +210,22 @@ async function front(page, handle, id) {
   return f || frameOf(page, handle, id);
 }
 
-/* Types `text` into the frame's message input and sends it. */
+/* Types `text` into the frame's message input and sends it. Right after a tab comes to the front its page can lose the
+   focus for a moment while Claude Code focuses its input, and what is typed then is lost, so the text is typed again
+   until the input holds it, and Enter is pressed again until the input no longer does. */
 async function typeIn(page, frame, text) {
-  await frame.locator(INPUT).first().click();
-  await page.keyboard.insertText(text);
-  await sleep(200);
-  await page.keyboard.press('Enter');
+  const box = frame.locator(INPUT).first(), probe = text.trim().split('\n')[0].slice(0, 40);
+  const holds = () => box.evaluate((e, p) => (e.textContent || '').includes(p), probe).catch(() => false);
+  for (let i = 0; i < 3; i++) {
+    await box.click();
+    await page.keyboard.insertText(text);
+    await sleep(200);
+    if (await holds()) break;
+  }
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press('Enter');
+    if (await until(async () => !(await holds()), 2000, 100)) break;
+  }
 }
 
 /* This extension patches Claude Code's host code, which runs from the next start of the extension host; until then the
