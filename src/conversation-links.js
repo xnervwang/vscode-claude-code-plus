@@ -155,8 +155,8 @@ function create({ on, own, send, open, openOwn, extra = () => null, log = () => 
     attach(next) { unhook(); core = next || null; follow(); },
     /* The setting changed, or this extension's own conversations did, or the supervisors table. */
     refresh,
-    /* This extension's conversations changed. Agent Plus lists them again and then tells of its own list, which is
-       what is followed while it gives one, so the list is made then rather than twice. */
+    /* This extension's conversations changed. Agent Plus lists them again and then sends its own list, which this list
+       follows while Agent Plus gives one; nothing is done here, so the list is built once, from that. */
     sourceChanged() { if (on() && usesCore() && sub) return; refresh(); },
     /* The live session records, as the extension reads them anyway every few seconds; the list is made again only when
        the processes running Claude Code conversations changed. */

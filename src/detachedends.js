@@ -95,7 +95,7 @@ function update({ dir, jobs, foreign = [], now = Date.now(), claim = true, ran =
 
 /*
  * The ends recorded under `sub`, by session. A record that was sent or dropped is not read again: from then on it is only
- * ever removed, once MAX_KEEP_MS old, so what was read of it is kept here, per folder, while its file is listed.
+ * ever removed, once MAX_KEEP_MS old, so its contents are cached here, per folder, for as long as its file is listed.
  */
 const settledEnds = new Map();
 function recorded(dir, sub = GONE_DIR) {

@@ -45,8 +45,8 @@ const KIT = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '03-kit.js
 const PLAN_PATH = ['plan_path.py', 'plan_common.py', 'plan_agent.py'];
 const planPathSource = (hooks = path.join(__dirname, '..', 'claude-plugin', 'agent-work-plan', 'hooks')) =>
   PLAN_PATH.map((f) => fs.readFileSync(path.join(hooks, f), 'utf8')).join('\n');
-/* The events run-event.py dispatches, each with its scripts and their seconds, as its own TABLE says; null when it
-   cannot be read. */
+/* The events run-event.py dispatches, each with its scripts and their time limits in seconds, read from its TABLE;
+   null when it cannot be read. */
 const PLUGIN_HOOKS = path.join(__dirname, '..', 'claude-plugin', 'agent-work-plan', 'hooks');
 let runEventTableRead;
 const runEventTable = () => {
@@ -57,8 +57,6 @@ const runEventTable = () => {
   }
   return runEventTableRead;
 };
-/* The scripts hooks.json has run on `event` (in the group with `matcher`, when one is given), by name and in order, each
-   handed the data directory: those registered on their own, and for a run-event.py command the ones its TABLE lists. */
 const hookScripts = (event, matcher) => {
   const out = [];
   for (const g of JSON.parse(fs.readFileSync(path.join(PLUGIN_HOOKS, 'hooks.json'), 'utf8')).hooks[event] || []) {
@@ -211,8 +209,8 @@ const undeclared = undeclaredCalls(webview.SCRIPT);
 if (!undeclared.length) ok('every function the injected script calls is declared in it');
 else bad(`the injected script calls ${undeclared.length} name(s) it never declares, which throw when reached: ${undeclared.join(', ')}`);
 
-/* The fragments in src/page share one scope, so a var or a function declared again in a later fragment replaces the
-   earlier one with no error, and every caller of the earlier one gets the later one. A fragment's own top-level names
+/* The fragments in src/page share one scope, so a var or a function declared again in a later fragment silently
+   replaces the earlier one for all its callers. A fragment's own top-level names
    are declared two spaces in; a fragment wrapped in a scope of its own (the files Agent Plus shares) declares only the
    names at the start of a line. */
 function repeatedTopNames(fragments) {
@@ -236,12 +234,12 @@ function repeatedTopNames(fragments) {
     { name: 'b.js', code: '  var sendNow = function(){};' }, { name: 'kit.js', code: 'var kit = (function(){\n  function keep(){}\n})();' }]);
   const repeated = repeatedTopNames(frags);
   if (!repeated.length && planted.length === 1 && planted[0].startsWith('sendNow ')) {
-    ok('no top-level name is declared twice across the page fragments, where the later one would replace the earlier one unseen');
+    ok('no top-level name is declared twice across the page fragments');
   } else bad(`top-level names declared more than once across the page fragments: ${JSON.stringify(repeated)}; planted case gave ${JSON.stringify(planted)}`);
 }
 
-/* A check of a watch on a folder cannot tell anything when the machine refuses the watch itself: with no inotify
-   instance or watch left for this user, fs.watch fails with EMFILE or ENOSPC however the code behaves. Returns that
+/* When the machine refuses the watch itself, a check of a folder watch proves nothing: with no inotify instance or
+   watch left for this user, fs.watch fails with EMFILE or ENOSPC however the code behaves. Returns that
    code when the watch log says so for `dir`, or an empty string. */
 function watchRefused(logs, dir) {
   const line = logs.find((l) => l.includes(`${dir} not started`) && /\b(?:EMFILE|ENOSPC)\b/.test(l));
@@ -295,9 +293,9 @@ else bad('the injected script carries code marked TEMPORARY, which belongs to an
   if (settled > 0 && compared > settled && sync.includes('while (lo < hi)')) {
     ok('compaction rules are placed only when the contents list is rebuilt, by halving');
   } else bad('compaction rules are placed before the signature check, or by walking every prompt');
-  /* The open list's height is fitted above the send button when it opens, and again when the input's form or what holds
-     it changes size, the window does, or the form is drawn anew; a sweep with none of these measures nothing. Without
-     a size watch, every sweep measures, as before. */
+  /* The open list's height is fitted above the send button when the list opens, and again when the input's form, what
+     holds it, or the window changes size, or when the form is redrawn; a sweep with none of these measures nothing.
+     Without a size watch, every sweep measures. */
   {
     const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
     const fit = (withWatch) => {
@@ -548,10 +546,10 @@ if (section('what the page costs, in a browser')) {
         ok(`four times the conversation: ${(long.fiber / short.fiber).toFixed(1)}x the walking, the same queries, at most 64 replies worked out`);
       } else bad(`four times the conversation: walking ${short.fiber} -> ${long.fiber}, queries per sweep ${perSweep(short)} -> `
         + `${perSweep(long)}, replies worked out ${short.full} -> ${long.full}`);
-      /* A query over the whole page walks every element of the conversation, so the counts are of those: one walk for
-         the elements a sweep goes through, and the footer's anchors kept while they stay in the page. The page's timer
-         follows the conversation with one such query and draws nothing out of sight; in sight it puts back a control
-         taken away, and puts the controls back in order. */
+      /* A query over the whole page walks every element of the conversation, so this counts such queries: a sweep
+         makes one for the elements it goes through and keeps the footer's anchors while they stay in the page. The
+         page's timer follows the conversation with one such query and draws nothing out of sight; in sight it puts back
+         a control taken away, and puts the controls back in order. */
       const hid = harness.run(browser, { turns: 30, hidden: true, reorder: true, editNewest: true, tocFit: true, muteBack: true });
       const hd = hid.hidden || {}, ro = hid.reorder || {}, ticksIn = (ms) => Math.ceil(ms / 700);
       const docPer = (r) => r.growDoc / Math.max(1, r.growSweeps);
@@ -559,37 +557,36 @@ if (section('what the page costs, in a browser')) {
           && hd.doc <= ticksIn(3500) && hd.sweeps === 0 && hd.mute === false && hd.muteBack === true
           && JSON.stringify(ro.before) === '["info","focus-btn","mute","view"]' && JSON.stringify(ro.moved) !== JSON.stringify(ro.before)
           && JSON.stringify(ro.after) === JSON.stringify(ro.before)) {
-        ok(`a sweep walks the whole page ${docPer(long)} times at four times the length, an idle tick once, and a tick out of sight draws nothing until the panel is in sight again; the footer controls go back in order`);
+        ok(`whole-page walks: ${docPer(long)} per sweep at four times the length, one per idle tick, none out of sight until the panel is shown again; the footer controls go back in order`);
       } else bad('whole-page queries: ' + (hid.error || JSON.stringify({ perSweep: [docPer(short), docPer(long)], idle: short.idleDoc, hidden: hd, reorder: ro })));
       /* The mute button is made by the page's timer alone, so it is put in its place in the same frame, also when a sweep
-         has just placed the other controls: put there a tick later, the move came once the page was idle. */
+         has just placed the other controls; placed a tick later, it would move after the page went idle. */
       const mb = hid.muteBack || {}, inOrder = '["info","focus-btn","mute","view"]';
       if (!hid.error && JSON.stringify(mb.atAdd) === inOrder && JSON.stringify(mb.after) === inOrder) {
-        ok('the mute button, made again right after a sweep, is in its place among the footer controls as it comes back');
+        ok('the mute button, made again right after a sweep, appears already in its place among the footer controls');
       } else bad('the mute button made again: ' + (hid.error || JSON.stringify(mb)));
-      /* With the list of your messages open, the send button's place is read when the list opens, and not by the sweeps
-         a growing reply starts; the size watch's first report may land among them. Under a virtual time budget the
+      /* The send button's position is read when the list of your messages opens, not on each sweep that a growing reply
+         starts; the size watch's first report may land among them. Under a virtual time budget the
          browser reports a size change only once, so the refit on a change is checked against a stand-in instead. */
       const tf = hid.tocFit || {};
       if (!hid.error && tf.opened === 'block' && tf.atOpen >= 1 && tf.sweptReads <= 1 && tf.height) {
-        ok(`the open list of your messages is fitted above the input when it opens, and the sweeps of a growing reply read the input's place ${tf.sweptReads} times`);
+        ok(`the list of your messages is fitted above the input when it opens, and the sweeps of a growing reply read the input's position ${tf.sweptReads} times`);
       } else bad('the open list of your messages: ' + (hid.error || JSON.stringify(tf)));
-      /* A prompt a timer fired, in the new look: not listed with your messages, though it still starts the turn its reply
-         is timed from and carries its time; Claude Code's line at the top of its box takes the blue fill over its own
-         background. Browsers write the fill's colour in different forms, so only its alpha is compared. */
+      /* A prompt fired by a timer, in the new look: not listed with your messages, though it still starts the turn its
+         reply is timed from and carries its time; Claude Code's line at the top of its box takes the blue fill over its
+         own background. Browsers write the fill's colour in different forms, so only its alpha is compared. */
       const fired = harness.run(browser, { turns: 10, fired: true });
       const fd = fired.fired || {};
       if (!fired.error && fd.listed === 0 && fd.rows === 10 && /^\d\d:\d\d:\d\d$/.test(fd.mark || '') && /^\d\d:\d\d:\d\d  3s\b/.test(fd.reply || '')
           && /^linear-gradient\(\w+\([^)]*0\.18\)/.test(fd.senderFill || '') && /, linear-gradient\(rgb\(31, 31, 31\)/.test(fd.senderFill || '')) {
-        ok('a prompt a timer fired is left out of the list of your messages, still starts its reply\'s turn and has its time, and the line at the top of its box is on the blue fill');
-      } else bad('a prompt a timer fired: ' + (fired.error || JSON.stringify(fd)));
-      /* The newest message of yours is read as text again only when something in it changes, which a reply growing
-         does not. */
+        ok('a prompt fired by a timer is left out of the list of your messages, still starts its reply\'s turn and has its time, and the line at the top of its box is on the blue fill');
+      } else bad('a prompt fired by a timer: ' + (fired.error || JSON.stringify(fd)));
+      /* Your newest message's text is read again only when the message changes; a growing reply does not change it. */
       const ed = hid.editNewest || {};
       if (!hid.error && short.growUserText === 0 && long.growUserText === 0 && /question 30 about the hooks$/.test(ed.before)
           && /question changed where it stands$/.test(ed.after)) {
-        ok('while a reply grows your newest message is not read again, and a change to its text where it stands is in the list of your messages a sweep later');
-      } else bad('the newest message of yours: ' + (hid.error || JSON.stringify({ grow: [short.growUserText, long.growUserText], edit: ed })));
+        ok('while a reply grows your newest message is not read again, and an in-place edit of its text shows in the list of your messages one sweep later');
+      } else bad('your newest message: ' + (hid.error || JSON.stringify({ grow: [short.growUserText, long.growUserText], edit: ed })));
       /* Each of your messages costs one walk up the React tree and one time format; later sweeps reuse the cached
          result, so neither grows with the conversation. Formatting is counted by Date objects created. */
       const datesPer = (r) => r.growDates / Math.max(1, r.growSweeps);
@@ -827,9 +824,8 @@ if (section('what the hooks read of a transcript')) {
 }
 
 /* ── 2e. whether a patched file is read whole ──
-   Every window start asks the three patched files whether they carry this version's patch, and the panel's runs to
-   megabytes. Each target reads the end its patch puts the mark at, and the whole file only when the mark is not there.
-   Whatever the file holds, the answer has to be the one reading it whole gives. */
+   Each time a window starts, it checks whether the three patched files carry this version's patch, and the panel's
+   file is several megabytes. */
 if (section('whether a patched file is read whole')) {
   const manifest = require('../src/manifest');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-quick-patched-'));
@@ -865,8 +861,8 @@ if (section('whether a patched file is read whole')) {
     }
     const wrong = results.filter((r) => !r[2]);
     if (!wrong.length) {
-      ok('the host bundle, the panel and the manifest each say they are patched from the end their patch marks, without reading the whole file, and '
-        + 'with the mark elsewhere, an older patch or none they read it whole and give the same answer as before');
+      ok('the host bundle, the panel and the manifest each report that they are patched by reading only the part where their patch puts the mark, and '
+        + 'when the mark is elsewhere, the patch is older or there is none, they read the whole file and give the answer a full read gives');
     } else bad(`whether a patched file is read whole: ${JSON.stringify(wrong)}`);
   } finally {
     fs.readFileSync = readFileSync;
@@ -1504,13 +1500,13 @@ if (section('where a stamp may wrap, and where a tool call\'s goes')) {
   new vm.Script(`(function(){${fragment}\n;out.set = set; out.breakable = breakable;})()`, { filename: '35-marks.js' }).runInNewContext(box);
   {
     const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
-    /* Worked out once for each mark: every mark on the page goes through it on every sweep. */
+    /* Every mark on the page goes through breakable() on every sweep. */
     const v = '11/09 04:05:06  40s · ctx 10% · opus-5-5 high #helper';
     const once = box.out.breakable(v);
     vm.runInContext('var __splits = 0, __split = String.prototype.split; String.prototype.split = function(){ __splits++; return __split.apply(this, arguments); };', box);
     let again, splits;
     try { again = [box.out.breakable(v), box.out.breakable(v)]; } finally { splits = vm.runInContext('String.prototype.split = __split; __splits', box); }
-    same([again.every((x) => x === once), splits], [true, 0], 'a mark is made breakable once, and the same mark again is not worked out again');
+    same([again.every((x) => x === once), splits], [true, 0], 'a mark is made breakable once and reused when it comes again');
   }
   const el = (kids = [], text = '') => ({ attrs: {}, className: '', tagName: 'DIV', isConnected: true, children: kids,
     childNodes: text ? [{ nodeType: 3, nodeValue: text }] : [], contains: () => true,
@@ -1641,8 +1637,6 @@ if (section('the usage meter, kept on screen or left to Claude Code')) {
   if (drawn[0] && drawn[1] && drawn[2] === true && !left[0] && !left[1] && left[2] === false) {
     ok('switched off, the page says the meter is not kept and takes off the trim and outline it drew');
   } else bad(`the meter on and then off: ${JSON.stringify(drawn)} -> ${JSON.stringify(left)}`);
-  /* The arc is measured once for its outline: trimming it again to the same figure, after the trim was taken off, or to
-     another figure measures nothing, and a new outline is measured again. */
   {
     off = false;
     measured = 0;
@@ -1821,8 +1815,9 @@ if (section('reply efforts')) {
   box.out.set(`${H(1)}=max,${H(3)}=high!${H(4)};${H(11)}=low!${H(12)}`);
   {
     const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
-    /* A settled reply hands its uuids to effortAtHex as hexRun keeps them: without dashes, a run of one uuid once. Going
-       over a reply's rows that way leaves each owner's run as going over them one by one does. */
+    /* A settled reply hands its uuids to effortAtHex as hexRun stores them: without dashes, and a run of the same uuid
+       only once. Going
+       over a reply's rows that way gives each owner the same run as going over them one by one. */
     const rowsOf = [[1, 1, 1], [2, 2], [3, 3, 2, 3], [4, 4], [5], [11, 11], [12, 12, 12], [13]].map((r) => r.map(U));
     const owners = ['main', 'main', 'main', 'main', 'main', 'sub', 'sub', 'sub'];
     const byRow = {}, byRun = {}, a = [], b = [];
@@ -1944,10 +1939,10 @@ if (section('reply efforts')) {
       ok('a pass for the conversation alone leaves the sub-agents unread, and a full pass reads what they added');
     } else bad(`for the conversation alone: ${JSON.stringify(f)}; then in full: ${JSON.stringify(g)}`);
     {
-      /* The half-minute refresh in extension.js leaves the sub-agents to the watch of their folder while it holds. */
+      /* The half-minute refresh in extension.js skips the sub-agents while the watch on their folder lasts. */
       const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
       (/\n\s+scanEffort\(effortWatch\.sub && effortWatch\.id === activeChat\(\) \? \{ subagents: false \} : undefined\);\n\s+watchEffort\(\);/.test(ext) ? ok : bad)(
-        'the half-minute refresh reads the sub-agents\' transcripts only when no watch of their folder holds for the conversation in front');
+        'the half-minute refresh reads the sub-agents\' transcripts only when their folder is not watched for the conversation in front');
     }
     /* A full pass requested while a conversation-only one runs waits for the next, which reads the sub-agents. */
     {
@@ -2119,7 +2114,7 @@ if (section('reply efforts')) {
     if (redrawn.error) bad('the page with a redrawn reply did not run: ' + redrawn.error);
     else if (rd && rd.settled === '1' && rd.before.length === 3 && rd.before.every((l) => /\d\d:\d\d:\d\d/.test(l))
         && JSON.stringify(rd.after) === JSON.stringify(rd.before) && rd.ours <= 4) {
-      ok(`a settled reply whose rows are drawn again gets the same marks on its new rows, its three rows asked about as one reply (${rd.ours} asks whether a node is ours)`);
+      ok(`a settled reply drawn again gets the same marks on its new rows, and its three rows are checked as one reply (${rd.ours} checks of whether a node is ours)`);
     } else bad(`a settled reply drawn again: ${JSON.stringify(rd)}`);
     /* Focus view takes most replies off the page and leaves the rest, which are then among the newest and worked out
        again; once it is off they are back among the settled ones, and keep their marks. */
@@ -2396,7 +2391,8 @@ console.log("\nClaude Code's directory, read the same way everywhere");
        a file in every project folder. */
     const projects = path.join(cfg, 'projects');
     const missing = 'cdcdcdcd-1111-4222-8333-444444444444';
-    /* Changed long enough ago for its listing to be kept (a change within a few seconds may share its time stamp). */
+    /* The folder's time is set a minute back so that its listing is kept (a change within a few seconds may have the
+       same time stamp). */
     const settledAgo = new Date(Date.now() - 60000);
     fs.utimesSync(projects, settledAgo, settledAgo);
     let walks = 0, searches = 0;
@@ -2413,8 +2409,6 @@ console.log("\nClaude Code's directory, read the same way everywhere");
       ok('a missing transcript is searched for again after 10 s, then 20 s, and so on; the project folder list is read once until it changes');
     } else bad(`looking for a missing transcript gave ${JSON.stringify(got)}`);
 
-    /* Several transcripts looked for at once: each project folder is listed once, and only a conversation found in more
-       than one folder has its copies compared, as transcriptOf() would. */
     {
       const match = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
       const many = path.join(root, 'many-projects');
@@ -2442,7 +2436,8 @@ console.log("\nClaude Code's directory, read the same way everywhere");
         [want, '', want, [dirs.length, 2], 0, want[X(2)]],
         'several transcripts are found by listing each project folder once, the newest copy of one in two folders is taken, '
           + 'and what was found, or not found just now, is not searched for again');
-      /* The project folders a working directory's conversations are filed in, worked out again only once one is added. */
+      /* The project folders that hold a working directory's conversations, worked out again only after a folder is
+         added. */
       let tests = 0;
       const test = (name) => { tests++; return name.endsWith('1'); };
       fs.utimesSync(many, settledAgo, settledAgo);
@@ -2453,7 +2448,8 @@ console.log("\nClaude Code's directory, read the same way everywhere");
       match([a.map((d) => path.basename(d)).sort(), b === a, testsB, testsC, c.map((d) => path.basename(d)).sort()],
         [['-p1', '-p11', '-p21'], true, 0, dirs.length + 1, ['-p1', '-p11', '-p21', '-p31']],
         'the project folders picked for a working directory are kept until the projects folder changes, then picked again');
-      /* A folder added in the same tick of the file system's clock as a listing leaves the folder's time as it was. */
+      /* A folder added within the same tick of the file system's clock as a listing leaves the parent's time
+         unchanged. */
       const tick = fs.statSync(many).mtime;
       const d = cf.foldersMatching(many, 'k', test);
       fs.mkdirSync(path.join(many, '-p41'));
@@ -2463,8 +2459,8 @@ console.log("\nClaude Code's directory, read the same way everywhere");
         'a listing made just after the projects folder changed is not kept, so a folder added within the same tick of its clock is still found');
     }
 
-    /* Given the working directory of a process that runs the conversation, the folder that process writes to is looked
-       in first, with no search of every project folder. */
+    /* With the working directory of the conversation's process, the lookup goes first to the folder that process writes
+       to, without searching every project folder. */
     {
       const sid = (n) => `cdcdcdcd-${n}${n}${n}${n}-4222-8333-444444444444`;
       const cwd = '/work/hinted.repo', folder = cf.folderName(cwd);
@@ -2486,15 +2482,16 @@ console.log("\nClaude Code's directory, read the same way everywhere");
       const inFolder = (n) => path.join(folder, sid(n) + '.jsonl');
       const want = [[inFolder(2), 0], [inFolder(3), 0], [inFolder(3), 0], 1, [path.join('-other-3', sid(4) + '.jsonl'), folders], [inFolder(5), folders]];
       if (JSON.stringify(res) === JSON.stringify(want)) {
-        ok('with the working directory of a process that runs it, a transcript in that folder is found with no search of every project folder, the same '
-          + 'one the search finds; a working directory given as a function is asked for only while the place is not known, and a transcript elsewhere '
+        ok('with the working directory of a process that runs it, a transcript in that folder is found without searching every project folder, the same '
+          + 'one the search finds; a working directory given as a function is called only while the folder is not known, and a transcript elsewhere '
           + 'is still found by the search');
       } else bad(`looking for a transcript with a working directory gave ${JSON.stringify(res)}, want ${JSON.stringify(want)}`);
     }
 
-    /* backLines visits the lines src/sent-check.js tail() returns, newest first, however the file falls into blocks:
-       with `whole` also a line starting right at the tail's first byte, with more() a tail widened as it says, with
-       `floor` only the lines starting at or after it; and it reads only as far as the caller goes. */
+    /* backLines visits the lines src/sent-check.js tail() returns, newest first, however the file falls into blocks.
+       With `whole` it also visits a line that starts right at the tail's first byte, with more() it widens the tail as
+       more() asks, and with `floor` it visits only the lines that start at or after it. It reads only as far as the
+       caller goes. */
     {
       const sc = require('../src/sent-check');
       const bfile = path.join(root, 'back.jsonl');
@@ -2533,8 +2530,8 @@ console.log("\nClaude Code's directory, read the same way everywhere");
       try { cf.backLines(long, (b) => { firstLine = JSON.parse(b.toString('utf8')).n; return true; }); } finally { fs.readSync = realReadSync; }
       const gone = cf.backLines(path.join(root, 'no-such.jsonl'), () => {});
       if (!misses.length && firstLine === 3999 && readBytes <= cf.BACK_CHUNK && gone === null) {
-        ok('reading a file\'s lines from its end gives the lines its tail holds, newest first, for any tail size, widening and floor, cut wherever the blocks fall; '
-          + 'it reads one block for a caller that stops at the newest line, and nothing of a file that is not there');
+        ok('reading a file\'s lines from its end gives the lines its tail holds, newest first, in every case tried; '
+          + 'a caller that stops at the newest line costs one block, and a missing file costs no read');
       } else bad(`reading a file's lines from its end: ${JSON.stringify({ misses, firstLine, readBytes, gone })}`);
     }
 
@@ -2600,8 +2597,9 @@ console.log("\nClaude Code's directory, read the same way everywhere");
    that waits for it and prints what it saw - this suite is synchronous to the end. */
 if (section('background sessions')) {
   const bg = require('../src/background');
-  /* A launch whose output names no session is matched by its prompt against the sessions' records: each record is read
-     once, since when it was created and its prompt do not change, and a call's command is dropped once its result is in. */
+  /* A launch whose output names no session is matched by its prompt against the sessions' records: each record is
+     read once, since its creation time and its prompt never change, and a call's command is dropped once its result
+     is in. */
   {
     const r2 = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-bg-facts-'));
     try {
@@ -2631,7 +2629,7 @@ if (section('background sessions')) {
           .then((r) => process.stdout.write(JSON.stringify([r.added, reads, bg.pendingCalls(${JSON.stringify(S2)})])));`;
       let got;
       try { got = JSON.parse(cp.execFileSync(process.execPath, ['-e', script], { encoding: 'utf8', timeout: 30000 })); } catch (e) { got = String(e && e.message); }
-      if (JSON.stringify(got) === JSON.stringify([1, 3, 1])) ok('a launch named only by its prompt is found reading each session\'s record once, and only the call still without a result is kept');
+      if (JSON.stringify(got) === JSON.stringify([1, 3, 1])) ok('a launch named only by its prompt is found with one read of each session\'s record, and only the call still without a result is kept');
       else bad(`a launch named only by its prompt: ${JSON.stringify(got)}`);
     } finally { fs.rmSync(r2, { recursive: true, force: true }); }
   }
@@ -3131,7 +3129,7 @@ if (section('background sessions')) {
     hovers.push(offEnv.window.__cceAgentsTitle(IDLE, 'idle', 'idle', 1, undefined, true));
     const wantHovers = ['1 bg done · ' + IDLE, IDLE, 'Click to open the agent map', 'Agents are working · Click to open the agent map', IDLE];
     if (JSON.stringify(hovers) === JSON.stringify(wantHovers)) {
-      ok('while the new look shows the button idle its hover names the finished session as the label does, and not otherwise or with the sessions switched off');
+      ok('while the new look shows the button idle its hover names the finished session as the label does; it is left as it was when the button is not idle or the sessions are switched off');
     } else bad(`the hover with a finished session: got ${JSON.stringify(hovers)}, want ${JSON.stringify(wantHovers)}`);
   }
   if (api.__cceScheduleCount() >= 2) ok('the sessions open the button even with no agent running');
@@ -3696,8 +3694,6 @@ if (section('the agent map: headings, sections and cards')) {
       [['Subagents', '2', 'Click an agent for details.'], ['Background tasks', '1', 'Click a task for details.'], ['Subagents', '0', 'Click an agent for details.'],
         [null, null, null], [null, null, null], [null, null, null], [null, null, null], ['Subagents', '1', null], ['Background tasks', '3', null]],
       'Claude Code\'s headings get a label and a count from their own words, the hint as hover text, and without the hint as the new look draws them from 2.1.336; worded otherwise they are left as they are');
-    /* Once React has handed the page its element, the headings are looked for in the map's dialog only, and in the
-       whole page again once that element has left it. */
     {
       const pageWide = [], inDialog = [];
       const box = { querySelectorAll: (sel) => { inDialog.push(sel); return heads.slice(0, 2); } };
@@ -3865,9 +3861,9 @@ if (section('the agent map\'s text in full')) {
   msgs.push(said('Still going.'));
   w.__cceTaskName({ taskId: 'nosuch999', taskType: 'local_bash', description: SHORT });
   same([idle, walks > idle], [0, true], 'a call found is kept and a miss is not looked for again until a message arrives, so the map\'s renders do not walk the conversation');
-  /* After a miss, a message added at the end is looked through with the 40 before it, where a call's result can arrive
-     late; a list drawn anew with the same last message likewise. One whose messages changed before that is looked
-     through whole. */
+  /* After a miss, a message added at the end is searched together with the 40 before it, where a call's result can
+     arrive late, and so is a list redrawn with the same last message. A list whose messages changed before that point
+     is searched in full. */
   {
     const long = Array.from({ length: 200 }, (_, i) => counted(said('step ' + i)));
     const late = { taskId: 'blate0001', taskType: 'local_bash', description: SHORT };
@@ -3892,9 +3888,9 @@ if (section('the agent map\'s text in full')) {
     anew.push(counted(said('and one more')));
     anew[anew.length - 2] = counted(said('changed'));
     walks = 0; w.__cceTaskName(other);
-    /* Each message looked through reads its blocks twice. */
+    /* Searching a message reads its blocks twice. */
     same([whole / 2, added / 2 <= 41, foundLate, afterLate / 2 <= 42, redrawn / 2 <= 40, walks / 2], [200, true, FULL, true, true, 202],
-      'after a miss, a new message is looked through with the 40 before it, which finds a call whose result came late; a list drawn anew is looked through as far back, one changed before its end in full');
+      'after a miss, a new message is searched with the 40 before it, which finds a call whose result came late; a redrawn list is searched as far back, and one changed before its end in full');
     env.sessionRef = { messages: { value: msgs } };
   }
 
@@ -4061,8 +4057,8 @@ if (section('images in replies, the page')) {
     never.posted.length, JSON.stringify(gaveUp).includes('no conversation yet')],
     ['span', true, 1, true, 1, 'abcdef01-0000-4000-8000-000000000010', 0, true],
     'an image drawn before the panel has its conversation waits and is asked for once the conversation is known, and gives up after about ten seconds');
-  /* Five images waiting for the conversation, each drawn again for every redraw, as React does for each move of the
-     signal: one timer for all of them, and the ten seconds counted in its rounds. */
+  /* Five images waiting for the conversation, each rendered again on every move of the signal, as React does: one
+     timer serves all of them, and the ten seconds are counted in its rounds. */
   {
     const five = make(false, { v: undefined }), srcs = [1, 2, 3, 4, 5].map((n) => `/tmp/wait${n}.png`);
     const pass = () => srcs.map((src) => five.api.__cceImage(h, src, ''));
@@ -4090,8 +4086,6 @@ if (section('images in replies, the page')) {
   same([JSON.stringify(stillOff).includes('no conversation yet'), tickAfter > tickBefore, never.posted.length, never.posted[0] && never.posted[0].sessionId],
     [true, true, 1, 'abcdef01-0000-4000-8000-000000000011'],
     'once the conversation is known, the first sweep asks again, once, for an image that gave up waiting for it');
-  /* More images on screen than there is room for. An image drawn in this render pass or the one before is kept whatever
-     it takes, so none is asked for again; once some are no longer drawn, the ones drawn longest ago go first. */
   {
     const many = make(false), pics = Array.from({ length: 100 }, (_, n) => `/tmp/many${n}.png`);
     pics.forEach((src) => many.api.__cceImage(h, src, ''));
@@ -5941,8 +5935,8 @@ if (section('switched off, the work plan costs nothing and keeps nothing')) {
     } else bad(`guard: two ${JSON.stringify(two.slice(0, 120))}, one ${JSON.stringify(one)}, long ${JSON.stringify(long.slice(0, 120))}`);
 
     /* Nearly every Write and Edit is to some other file, and for those the guard stops before it imports the library
-       its checks need. A link with any name that resolves to the plan still reaches them, since the name compared is
-       the one the real path ends in. */
+       its checks need. A link with any name that resolves to the plan still reaches them, since the guard compares the
+       last part of the real path. */
     {
       const probe = path.join(on.dir, 'probe.py');
       fs.writeFileSync(probe, [
@@ -5978,7 +5972,7 @@ if (section('switched off, the work plan costs nothing and keeps nothing')) {
       if (!elsewhere.said && elsewhere.loaded === false && !otherJson.said && otherJson.loaded === true
         && says(plan.said, 'limited to 12 lines') && says(edit.said, 'limited to 12 lines')
         && (linked === null || (says(linked.said, 'limited to 12 lines') && linked.loaded === true))) {
-        ok(`the guard leaves a write to a file not named .json before importing anything of its own, and still refuses one to the plan, by Write, by Edit${linked ? ' or through a link' : ''}`);
+        ok(`the guard lets a write to a file not named .json through before importing any module of its own, and still refuses a bad write to the plan by Write, by Edit${linked ? ' or through a link' : ''}`);
       } else bad(`guard pre-check: elsewhere ${JSON.stringify(elsewhere)}, other json ${JSON.stringify(otherJson)}, plan ${JSON.stringify(plan.said.slice(0, 60))}, edit ${JSON.stringify(edit.said.slice(0, 60))}, link ${JSON.stringify(linked)}`);
     }
     fs.rmSync(on.dir, { recursive: true, force: true });
@@ -6720,8 +6714,8 @@ if (section('the hooks around a compaction')) {
 /* ── 19b2. one command per event ──
    Claude Code starts each command registered on an event as a process of its own. run-event.py runs the scripts its
    TABLE lists for an event one after another in one process (hooks/hook_runner.py), and hooks.json registers it once per
-   event. Each event has to run the scripts it ran before, each once; the command's time has to be its scripts' seconds;
-   its answer has to be the one the scripts give between them; and bytecode goes to the data directory or nowhere. */
+   event. Each event must run its scripts, each once; the command's timeout must be the sum of its scripts' seconds;
+   its answer must be the one the scripts give between them; and bytecode goes to the data directory or nowhere. */
 if (section('one hook command per event')) {
   const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
   const sorted = (o) => Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]]));
@@ -6781,7 +6775,7 @@ if (section('one hook command per event')) {
   for (const [exe, v] of pythons) {
     const r = cp.spawnSync(exe, [path.join(PLUGIN_HOOKS, 'hook_runner.py'), '--selftest'], { encoding: 'utf8' });
     const out = (r.stdout || '') + (r.stderr || '');
-    if (r.status === 0 && /all checks pass/.test(out)) ok(`hook_runner.py under Python ${v}: ${(out.match(/^PASS /gm) || []).length} checks of its own pass`);
+    if (r.status === 0 && /all checks pass/.test(out)) ok(`hook_runner.py under Python ${v}: its ${(out.match(/^PASS /gm) || []).length} self-checks pass`);
     else bad(`hook_runner.py under Python ${v}: ${out.split('\n').filter((l) => /^FAIL|Error|Traceback/.test(l)).join(' | ') || out.slice(-400)}`);
   }
 
@@ -6838,15 +6832,13 @@ if (section('one hook command per event')) {
     const talked = Object.values(said).reduce((n, s) => n + s[1], 0);
     /* Python on Windows has no time.tzset, so there the time-zone script prints nothing and only one script answers UserPromptSubmit. */
     if (Object.values(said).every((s) => s[0] && !s[2]) && said.UserPromptSubmit[1] >= (process.platform === 'win32' ? 1 : 2)) {
-      ok(`run-event.py answers with what its scripts say on their own, in their order and a blank line apart, for every event (${talked} of them spoke)`);
-    } else bad(`run-event.py's answer is not its scripts' answers merged: ${JSON.stringify(said)}`);
+      ok(`run-event.py gives each script's own answer, in order and a blank line apart, for every event (${talked} had one)`);
+    } else bad(`run-event.py did not pass on each script's own answer in order: ${JSON.stringify(said)}`);
     const tasks = (() => { try { return JSON.parse(fs.readFileSync(path.join(files.Stop[1].data, SID + '.tasks'), 'utf8')); } catch (_) { return null; } })();
     if (Object.values(files).every((f) => f[0]) && tasks && tasks.tasks.length === 1 && tasks.tasks[0].id === 'b1') {
-      ok('the scripts leave the same files in the data directory through run-event.py as on their own, the background work recorded on Stop among them');
+      ok('the scripts leave the same files in the data directory through run-event.py as on their own, including the background work recorded on Stop');
     } else bad(`files left through run-event.py: ${JSON.stringify(Object.fromEntries(Object.entries(files).map(([e, f]) => [e, f[0]])))}, tasks ${JSON.stringify(tasks)}`);
 
-    /* Bytecode: under Python 3.8 and later the scripts run-event.py loads keep theirs in <data>/pycache, and nothing is
-       written beside the scripts; a script run on its own writes none; Python 3.7 writes none at all. */
     const pyc = (dir) => {
       const out = [];
       const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) {
@@ -7262,8 +7254,8 @@ if (section('the work plan plugin after an uninstall and a reinstall')) {
     fs.rmSync(h, { recursive: true, force: true });
   }
   /* Once a hook has run, Python's bytecode sits in the staged copy. It is not part of the plugin, so the copy still
-     reads as the one staged: otherwise every window that starts stages the plugin again, and one that loses the race
-     to stage the same copy as another reports the copy as failed. */
+     matches the one staged: otherwise every window that starts copies the plugin again, and one that loses the race to
+     stage the same copy as another reports a failure. */
   {
     const h = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-pyc-'));
     try {
@@ -7296,7 +7288,7 @@ if (section('the work plan plugin after an uninstall and a reinstall')) {
       let raceError = '';
       try { pi.stage(from, to); } catch (e) { raceError = e.message; } finally { fs.renameSync = rename; }
       if (staged && withBytecode === staged && edited !== staged && raced && !raceError && pi.digest(to) === staged) {
-        ok('the staged plugin\'s digest leaves out Python\'s bytecode, so a staged copy a hook has run from still reads as staged, and a window that loses the race to stage the same copy is not told it failed');
+        ok('the staged plugin\'s digest leaves out Python\'s bytecode, and a window that loses the race to stage the same copy does not report a failure');
       } else bad(`bytecode in the staged copy: staged ${staged}, with bytecode ${withBytecode}, edited ${edited}, raced ${raced}, error ${JSON.stringify(raceError)}`);
     } finally { fs.rmSync(h, { recursive: true, force: true }); }
   }
@@ -7406,7 +7398,7 @@ if (section('the work plan plugin after an uninstall and a reinstall')) {
     } else bad(`fitted hooks ${JSON.stringify(fitted.slice(0, 2))}, launcher ${JSON.stringify(launcher)}`);
     const timeouts = (hs) => JSON.stringify(hs.map((h) => (h.timeout === undefined ? null : h.timeout)));
     if (timeouts(fitted) === timeouts(all(JSON.parse(original))) && fitted.some((h) => h.timeout > 0)) {
-      ok('started as another executable, each hook keeps the time hooks.json gives it');
+      ok('started as another executable, each hook keeps the timeout set in hooks.json');
     } else bad(`fitted hooks' timeouts ${timeouts(fitted)}, shipped ${timeouts(all(JSON.parse(original)))}`);
     if (JSON.stringify(hooksOf(b)) === JSON.stringify({ hooks: {} }) && !fs.existsSync(path.join(b, pi.PLUGIN, 'skills'))) {
       ok('with no Python 3 the staged plugin has neither hooks nor skill');
@@ -7437,8 +7429,8 @@ if (section('the work plan plugin after an uninstall and a reinstall')) {
     for (const d of [a, b, c, data, spaced]) fs.rmSync(d, { recursive: true, force: true });
   }
 
-  /* The hooks' bytecode in the data directory is of the copy staged before. A copy staged again takes it away with the old
-     copy; one that could not be staged leaves it, since the old copy is still what runs. */
+  /* The hooks' bytecode in the data directory belongs to the copy staged earlier. Staging a new copy removes it along
+     with the old copy; a copy that could not be staged leaves it, since the old copy is still what runs. */
   {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-bytecode-'));
     try {
@@ -7458,7 +7450,7 @@ if (section('the work plan plugin after an uninstall and a reinstall')) {
       const gone = !fs.existsSync(path.join(data, pi.BYTECODE_DIR)) && fs.existsSync(data);
       const again = pi.dropBytecode(data);
       if (failed.ok === false && keptOnFailure && staged.ok === true && gone && again === true && pi.BYTECODE_DIR === 'pycache') {
-        ok('staging the plugin again removes the bytecode its hooks left in the data directory, and a copy that could not be staged leaves it');
+        ok('staging the plugin again removes the old bytecode from the data directory, and a failed staging keeps it');
       } else bad(`bytecode on staging: failed ${JSON.stringify(failed)}, kept ${keptOnFailure}; staged ${JSON.stringify(staged)}, gone ${gone}, again ${again}`);
     } finally { fs.rmSync(root, { recursive: true, force: true }); }
   }
@@ -8132,14 +8124,14 @@ if (section('where else a Claude Code conversation is open')) {
     if (JSON.stringify(after) === JSON.stringify([[1, []], [1, ['terminal']]])) {
       ok('a VS Code panel\'s process under an extension host with no window, as after a reload, is counted but not named as another VS Code window; a terminal\'s process is named whatever windowless() says of it');
     } else bad(`a panel's process under a host with no window: ${JSON.stringify(after)}`);
-    /* A conversation some window's file lists is known without walking its process's parents. */
+    /* When a window's file lists a conversation, it is known without walking its process's parents. */
     {
       const walked = [];
       const traced = Object.assign({}, sys, { parentOf: (pid, at) => { walked.push(pid); return sys.parentOf(pid, at); } });
       const again = el.create({ dir, sys: traced, ownPid: 4000, claimed: (id) => id === S(8), now: () => t0 }).scan();
       const same = [S(7), S(8), S(9)].map((id) => [again.get(id).processes, again.get(id).elsewhere.length]);
       if (JSON.stringify(same) === JSON.stringify([[1, 0], [1, 0], [1, 1]]) && !walked.includes(108) && walked.includes(107)) {
-        ok('a VS Code panel\'s conversation that a window\'s file lists is left out before its process\'s parents are read, with the same result');
+        ok('a conversation that a window\'s file lists as open in a VS Code panel is left out without reading its process\'s parents, with the same result');
       } else bad(`a listed conversation and its parents: ${JSON.stringify([same, walked])}`);
     }
     fs.writeFileSync(path.join(dir, '400.json'), JSON.stringify({ pid: 400, sessionId: S(40), entrypoint: 'cli', kind: 'interactive', cwd: '/' + 'x'.repeat(120), procStart: '4000' }));
@@ -8642,7 +8634,7 @@ if (section('the work plan\'s part of the context')) {
   if (JSON.stringify(lines) === JSON.stringify(want)) ok('the line reads the same way as Codex Plus\'s, and is left out when nothing was injected');
   else bad(`the Work plan lines came out ${JSON.stringify(lines)}`);
   /* Hovering again reads only what was written since: each step's count is the one a first measurement of the same
-     bytes gives, and the read after an append is about the size of what was appended. */
+     bytes gives, and after an append only about the appended bytes are read. */
   const grows = path.join(dir, 'grows.jsonl');
   fs.writeFileSync(grows, body);
   let copies = 0;
@@ -8679,8 +8671,8 @@ if (section('the work plan\'s part of the context')) {
   if (steps.every((s) => s.same) && steps[1].read < 4096 && steps[2].read < 4096 && steps[3].read < 4096 && steps[0].read > steps[0].size / 2
     && JSON.stringify(counts) === JSON.stringify([[2, 'compaction'], [3, 'compaction'], [3, 'compaction'], [1, 'compaction'], [2, 'compaction'], [3, 'compaction'],
       [1, 'start'], [0, 'limit'], [1, 'limit']])) {
-    ok('measured again after the transcript grew, the count is that of a first measurement, from only what was added: a repeated record once, a new '
-      + 'compaction starting it again, a line still being written as it stands; a shorter file is read again, and so is the end of one past the limit');
+    ok('measured again after the transcript grew, the count matches a first measurement and only the added bytes are read, in each step tried; '
+      + 'a file that got shorter, or whose part since its compaction is past the limit, is measured again from its end');
   } else bad(`measuring a growing transcript: ${JSON.stringify(steps.map((s) => ({ same: s.same, read: s.read, size: s.size, m: s.m })))}`);
   })().catch((e) => bad(`measuring a growing transcript threw: ${(e && e.stack) || e}`)).finally(() => fs.rmSync(dir, { recursive: true, force: true }));
   const page = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '80-session-info.js'), 'utf8');
@@ -8991,7 +8983,6 @@ if (section('the plan directory\'s names, kept from a watch')) {
       && later === 'b.json,c.json,d.json' && unnamed === 'b.json,c.json,d.json,e.json' && after.endsWith('f.json')) {
     ok('the plan directory is listed once while watched, changes are taken by name, and it is listed again after 5 minutes, after a change without a name, or once the watch is gone');
   } else bad(`plan directory names: ${JSON.stringify({ unwatched, first, cached, told, later, unnamed, after })}`);
-  /* Whether one entry is there, from the kept names while watched and from the disk otherwise. */
   {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-names-has-'));
     fs.writeFileSync(path.join(d, 'a.json'), '{}');
@@ -9006,7 +8997,7 @@ if (section('the plan directory\'s names, kept from a watch')) {
     names.watching('');
     fs.rmSync(d, { recursive: true, force: true });
     if (JSON.stringify([plain, kept, unseen, seen, names.has(d, 'a.json')]) === JSON.stringify([[true, false], true, false, true, false])) {
-      ok('whether a plan file is there is answered from the names kept while the directory is watched, without copying them, and from the disk when it is not');
+      ok('has() answers from the cached names, without copying them, while the plan directory is watched, and from the disk when it is not');
     } else bad(`plan directory has: ${JSON.stringify([plain, kept, unseen, seen])}`);
   }
 }
@@ -9025,8 +9016,8 @@ if (section('one pass over the pinned conversations does for every window')) {
     const wired = [/if \(force !== true && !sessionPins\.passDue\(path\.dirname\(file\), key, PIN_PASS_MS\)\) return;/.test(body),
       /sessionPins\.passDone\(path\.dirname\(file\), key\);/.test(body), /keepSoon = 0; keepPinned\(true\);/.test(ext)];
     if (JSON.stringify([got, wired]) === JSON.stringify([[true, false, true, true, true], [true, true, true]])) {
-      ok('a window skips its pass over the pinned conversations while another window made one for the same pins in the last 25 minutes, '
-        + 'and a change of the margin runs one at once');
+      ok('a window skips its pass over the pinned conversations when another window ran one for the same pins in the last 25 minutes, '
+        + 'and changing the margin runs a pass at once');
     } else bad(`one pass for every window: ${JSON.stringify([got, wired])}`);
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 }
@@ -9072,14 +9063,14 @@ if (section('a window whose install was replaced by a rebuild of the same versio
     const sameAsync = typeof digestAsync === 'function' && asyncCopy === rebuilt && asyncRepo === digest(tree) && asyncGone === '';
     fs.rmSync(copy, { recursive: true, force: true });
     if (first && first === again && rebuilt !== first && digest(path.join(copy, 'gone')) === '' && sameAsync) {
-      ok('an install of the same package digests the same whatever its install stamp; a rebuild with a file changed does not; read without blocking, the digest is the same');
+      ok('two installs of the same package have the same digest whatever their install stamps, a rebuild with a file changed has another, and the non-blocking read gives the same digest');
     } else bad(`install digests: ${JSON.stringify([first, again, rebuilt, asyncCopy, asyncRepo, asyncGone])}`);
     const extSrc = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
     if (/let loadedCode = '';\s*const stampAtLoad = loadedStamp;\s*buildDigest\.digestAsync\(context\.extensionPath\)\.then\(\(code\) => \{\s*if \(code && removal\.installStamp\(context\.extensionPath\) === stampAtLoad\) loadedCode = code;/.test(extSrc)
         && !/buildDigest\.digest\(context\.extensionPath\);/.test(extSrc)
         && /if \(s !== 'replaced' \|\| marked\[path\.basename\(context\.extensionPath\)\] === true \|\| !loadedCode\) return s;/.test(extSrc)
         && /if \(buildDigest\.digest\(context\.extensionPath\) !== loadedCode\) return s;[\s\S]{0,200}loadedStamp = now;\s*return '';/.test(extSrc)) {
-      ok('a window whose copy was installed again with the same code takes the new install as its own, and stays replaced otherwise, also while its own digest is still being read after activation, or was read across an install');
+      ok('a window whose copy was installed again with the same code takes the new install as its own; with other code it stays replaced, also when its own digest is still being read after activation or was read across an install');
     } else bad('extension.js no longer compares the code of a copy installed again over it, or reads its own digest during activation');
   }
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
@@ -10123,7 +10114,7 @@ if (section('the date on a message or reply from before today')) {
     if (got === exp) ok('message dates: ' + label);
     else bad(`message dates, ${label}: got "${got}", expected "${exp}"`);
   }
-  /* A time already written is not written again while the day is the same, and the day is read at most once a second:
+  /* A time already written is written again only when the day changes, and the day is read at most once a second:
      one Date then, rather than two for every time on the page on every sweep. */
   {
     let clock = new Date(2026, 9, 16, 23, 59, 59, 500).getTime(), made = 0;
@@ -10138,7 +10129,7 @@ if (section('the date on a message or reply from before today')) {
     clock += 1100;
     const nextDay = cenv.fmt(late);
     if (first === '23:00:00' && again.every((t) => t === first) && madeAgain === 0 && nextDay === '10/16 23:00:00') {
-      ok('message dates: a time already written is kept while the day lasts, and takes its date within a second of midnight');
+      ok('message dates: a formatted time is reused while the day lasts, and shows the new date within a second of midnight');
     } else bad(`message dates kept: ${JSON.stringify({ first, again, madeAgain, nextDay })}`);
   }
   const sweep = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '99-sweep.js'), 'utf8');
@@ -10477,7 +10468,7 @@ if (section('deleting an archived conversation')) {
       } else bad(`background sessions of a deleted conversation: ${JSON.stringify(started)}, "${line}"`);
 
       /* The confirmation for several conversations walks the project folders once, for them and every background session
-         they started, and says what the walk for each one would. */
+         they started, and finds what a walk for each one would find. */
       const K = '0ddddddd-0000-4000-8000-000000000000';
       putB(`plans/${A}.background`, JSON.stringify({ ids: ['abcd1234', 'dead0000', 'beef0001'] }));
       putB(`plans/${B}.background`, JSON.stringify({ ids: ['cafe0002'] }));
@@ -10499,7 +10490,7 @@ if (section('deleting an archived conversation')) {
       let all;
       try { all = del.describeAll(ids, opts); } finally { fs.readdirSync = realReaddir; }
       if (JSON.stringify(all) === JSON.stringify(each) && walks === 1 && all.length === 3 && all[0].started.length === 2) {
-        ok('the confirmation for several conversations finds what one walk for each conversation and each background session it started would, in one walk of the project folders');
+        ok('the confirmation for several conversations walks the project folders once and finds what a walk for each conversation and each background session it started would find');
       } else bad(`a confirmation for several conversations: ${walks} walk(s), ${JSON.stringify(all)} against ${JSON.stringify(each)}`);
     } finally { fs.rmSync(broot, { recursive: true, force: true }); }
   }
@@ -10527,7 +10518,8 @@ if (section('deleting an archived conversation')) {
           + 'one whose process is gone and one being written are left out');
       } else bad(`shown elsewhere: ${JSON.stringify(got)}`);
 
-      /* Asked to, the same read removes the entries of windows killed long ago, one it cannot read by when it was written. */
+      /* Asked to, the same read removes the entries of windows killed long ago, judging one it cannot read by when its
+         file was written. */
       const we = require('../src/window-entries');
       put(109, { pid: 109, at: now - we.DROP_MS - 1000, name: 'killed', sessions: [id(6)] });
       const old = new Date(now - we.DROP_MS - 1000);
@@ -10540,8 +10532,8 @@ if (section('deleting an archived conversation')) {
       const after = names();
       if (kept === dropped && kept === JSON.stringify(got) && JSON.stringify(leftAlone) === JSON.stringify(before)
           && JSON.stringify(after) === JSON.stringify(before.filter((n) => n !== '108.json' && n !== '109.json'))) {
-        ok('given dropAfter, the read of other windows\' entries also removes those of windows gone for ten minutes, one it cannot read by when it was '
-          + 'written; without it every entry stays; both give the same conversations');
+        ok('given dropAfter, the read of other windows\' entries also removes those of windows gone for ten minutes, judging one it cannot read by when '
+          + 'its file was written; without dropAfter every entry stays, and the conversations found are the same either way');
       } else bad(`entries of windows gone long ago: ${kept} / ${dropped}, ${JSON.stringify(before)} -> ${JSON.stringify(after)}`);
     } finally { fs.rmSync(wroot, { recursive: true, force: true }); }
     const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
@@ -11782,7 +11774,7 @@ if (section('conversations whose background sessions are busy')) {
         && JSON.stringify(statRun.third) === '[101,102,103,400,500,800]' && statRun.seventh === statRun.all
         && statRun.eighth.length < statRun.allNow && statRun.late === statRun.allNow
         && JSON.stringify(statRun.after) === JSON.stringify(statRun.eighth)) {
-      ok('a /proc snapshot reads every stat on the first, every sixth one after, and the first one more than a minute after the last full reading; otherwise only new processes, reparented ones and those counted as running shells');
+      ok('a /proc snapshot reads every stat on the first scan, on every sixth after it, and on the first scan more than a minute after the last full reading; other scans read only new processes, reparented ones and those counted as running shells');
     } else bad(`stat files read by each snapshot: ${JSON.stringify(statRun)}`);
   } finally { fs.rmSync(root3, { recursive: true, force: true }); }
   /* A program started with setsid leads a session of its own; outside every claude process it counts too, and the
@@ -12478,8 +12470,8 @@ if (section('the Supervisor panel')) {
         process.stdout.write(JSON.stringify([run(true), run(false)]));`], { encoding: 'utf8', timeout: 30000 }));
       const want4 = [{ rows: [S(3)], left: ['6262.json', '6363.json'] }, { rows: [S(3)], left: ['6161.json', '6262.json', '6363.json', '6464.json'] }];
       if (JSON.stringify(out4) === JSON.stringify(want4)) {
-        ok('a window that writes its own entry removes, as it reads the others, the entries of windows gone for ten minutes, one it cannot read by when it was '
-          + 'written, and keeps one that is only stale; a window that may not write leaves every entry; both list the same conversations');
+        ok('a window that writes its own entry removes, as it reads the others, the entries of windows gone for ten minutes, judging one it cannot read by '
+          + 'when its file was written, and keeps one that is only stale; a window that may not write leaves every entry, and the conversations listed are the same either way');
       } else bad(`entries of windows gone long ago: got ${JSON.stringify(out4)}, want ${JSON.stringify(want4)}`);
 
       /* A replaced window that shows a supervisor of all conversations adds a conversation a window's entry lists within
@@ -13138,10 +13130,11 @@ if (section('the Supervisor panel')) {
         } else bad(`a message behind a long stretch of transcript: ${JSON.stringify({ size, got })}`);
       }
 
-      /* The two read the transcript from its end, a block at a time, and stop at what they look for: a call right after
-         the user's message costs a block or two however long the transcript is, and one with no message of the user's
-         within the 30 minutes reads the end once rather than again at each size it widens to. A line is parsed only when
-         it has a word they look for, and JSON written with spaces counts as any other. */
+      /* typedBefore() and saidBefore() read the transcript from its end, a block at a time, and stop once they find
+         what they look for: a call right after the user's message costs a block or two however long the transcript is,
+         and a call with no message from the user within the 30 minutes reads the end once, rather than again each time
+         the read widens. A line is parsed only when it has a word they look for, and JSON written with spaces is
+         matched too. */
       {
         const cfr = require('../src/claude-files');
         const now = Date.now(), iso = (ms) => new Date(ms).toISOString();
@@ -13174,8 +13167,8 @@ if (section('the Supervisor panel')) {
         const want = ['', 'And the weekly one.', '', 'No message the user typed there was found before the call; the latest one before it does not count: it is a task notification.',
           true, true, true, true];
         if (JSON.stringify(got) === JSON.stringify(want)) {
-          ok('the checks of a supervisor\'s request read its transcript from the end and stop at the user\'s message, a block or two for a call right after it, '
-            + 'and the end of a transcript with no such message once; JSON written with spaces is read too');
+          ok('the checks of a supervisor\'s request read its transcript from the end and stop at the user\'s message: a call right after it reads a block or two, '
+            + 'and one on a transcript with no such message reads the end only once');
         } else bad(`reading a supervisor's transcript for its request: ${JSON.stringify({ got, read: [r1, r2, r3], sizeFar })}`);
       }
 
@@ -13737,7 +13730,7 @@ if (section('the Supervisor panel')) {
       };
       const someGone = many(5, 2), noneGone = many(4, 0);
       if (JSON.stringify([someGone, noneGone]) === JSON.stringify([{ left: 4, listed: 1 }, { left: 5, listed: 0 }])) {
-        ok('the panel lists the projects folder once for all the supervisors whose transcripts it looks for, and not at all when it finds every one of them');
+        ok('one listing of the projects folder for all the supervisors, and none when every transcript is found');
       } else bad(`the projects folder listed for supervisors: ${JSON.stringify({ someGone, noneGone })}`);
     }
 
@@ -15760,8 +15753,7 @@ if (section('the Supervisor panel')) {
             && dup.stopped(ddir, told[0].at, now).length === 0) {
           ok('a process is stopped only while its pid still names the same process, and the stop is recorded for the supervisor once');
         } else bad(`stopping: ${JSON.stringify([done, moved, killed, told])}`);
-        /* The windows that see the process alive in the seconds before it exits each go to stop it; the work it loses
-           is read only by one that finds no stop of that process recorded. */
+        /* The windows that see the process alive in the seconds before it exits each go to stop it. */
         const after = dup.stoppedAlready(ddir, g[0]);
         const reused = dup.stoppedAlready(ddir, Object.assign({}, g[0], { procStart: '999' }));
         const startless = path.join(ddir, dup.STOPPED_DIR, `${g[0].pid}-0.json`);
@@ -15771,7 +15763,7 @@ if (section('the Supervisor panel')) {
         const extStop = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
         if (!before && after && !reused && !unknown
             && /endNoticesOn\(\) && !duplicates\.stoppedAlready\(planDir\(\), p\)\) work = stoppedWork\.lost\(/.test(extStop)) {
-          ok('a window reads what a duplicate process takes with it only when no stop of that very process is recorded yet');
+          ok('a window reads the work a duplicate process would lose only when no stop of that same process is recorded yet');
         } else bad(`a stop recorded already: before ${before}, after ${after}, reused pid ${reused}, no start time ${unknown}, or stopProcess reads the work anyway`);
         const page = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '99-sweep.js'), 'utf8');
         if (new RegExp('var ALIVE_MS = ' + dup.ALIVE_MS + ';').test(page)) ok('a panel page says it is there as often as src/duplicates.js counts on');
@@ -15931,7 +15923,7 @@ if (section('the Supervisor panel')) {
       ok('every scan of the windows shares that set under the name the hook reads');
     } else bad('extension.js does not share the background-work set where steward.py reads it');
     /* claudeCodePlus.enabled can be off in one window. That window finds nothing, and writing its empty set would undo
-       the others' every scan; it hands the file over once if it wrote it, and otherwise leaves it alone. */
+       every scan of the other windows. */
     {
       const bgm = require('../src/background');
       const wf = path.join(data, 'working.json');
@@ -15953,7 +15945,7 @@ if (section('the Supervisor panel')) {
       const want = { first: true, same: false, offElsewhere: false, kept: [11, [S(2)]], offOwn: true, handed: [11, []], offAgain: false,
         back: true, writerGone: true, last: [33, [S(2)]] };
       if (JSON.stringify(got) === JSON.stringify(want)) {
-        ok('a window with the additions off leaves the shared set of running work to the others, and empties it once only if it wrote it');
+        ok('a window with the additions off leaves the shared background-work set to the other windows, and empties it once only if it wrote it');
       } else bad(`sharing the set with the additions off: ${JSON.stringify(got)}`);
     }
     fs.mkdirSync(path.join(conf, 'projects', '-w'), { recursive: true });
@@ -16498,13 +16490,13 @@ if (section('the Supervisor panel')) {
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 }
 
-/* What a pass of the Supervisor panel reads and when it runs (test/supervisor-pass-check.js): the table, the lock, the
-   other windows' entries, the end of a transcript, the stopped conversations, and a wait or a turn seen first after it. */
+/* Runs test/supervisor-pass-check.js, which covers the table, the lock, the other windows' entries, the end of a
+   transcript, the stopped conversations, and a wait or a turn first seen after the window's first look. */
 if (section('the Supervisor panel: what a pass reads, and when')) {
   const r = cp.spawnSync(process.execPath, [path.join(__dirname, 'supervisor-pass-check.js')], { encoding: 'utf8', timeout: 120000 });
   let cases = null;
   try { cases = JSON.parse(r.stdout); } catch (_) { cases = null; }
-  if (!Array.isArray(cases)) bad(`the checks of a Supervisor panel pass gave no result: ${String(r.stdout || '').slice(0, 300)} ${String(r.stderr || '').slice(0, 600)}`);
+  if (!Array.isArray(cases)) bad(`test/supervisor-pass-check.js printed no result: ${String(r.stdout || '').slice(0, 300)} ${String(r.stderr || '').slice(0, 600)}`);
   else for (const [what, pass, detail] of cases) {
     if (pass) ok(what);
     else bad(`${what}: ${JSON.stringify(detail).slice(0, 600)}`);
@@ -16653,13 +16645,13 @@ if (section('conversations')) {
     if (unchanged === 0 && reads === 1 && [...again.keys()].join() === S(21) && [...later.keys()].sort().join() === [S(21), S(24)].sort().join()) {
       ok('a rescan skips plans whose file is unchanged and reads the one that was rewritten');
     } else bad(`rescanning read ${unchanged} then ${reads} plans and listed ${[...later.keys()]}`);
-    /* The transcripts are looked for once, together, and only for the plans that still list a conversation. */
+    /* The transcripts are searched for once, together, and only for the plans that still list a conversation. */
     const asked = [];
     const together = conv.stoppedWithOpenRows([ws], new Set([S(25)]), { dir, readPlan,
       findAll: (ids) => { asked.push(ids.slice().sort()); return new Map(ids.map((id) => [id, transcripts[id] || ''])); } });
     const match = (g, w, msg) => (JSON.stringify(g) === JSON.stringify(w) ? ok(msg) : bad(`${msg}: got ${JSON.stringify(g)}, want ${JSON.stringify(w)}`));
     match([asked, [...together.keys()].sort()], [[[S(21), S(22), S(24)].sort()], [S(21), S(24)].sort()],
-      'the transcripts of the stopped conversations with open rows are looked for in one go, and none for a closed, old or running one');
+      'one search finds the transcripts of the stopped conversations with open rows, and none is searched for a closed, old or running one');
     fs.rmSync(root, { recursive: true, force: true });
   }
 
@@ -16854,7 +16846,7 @@ if (section('conversations')) {
   }
   {
     /* Windows that ask at once: the one holding the lock runs claude agents and the others take the list it writes; one
-       whose holder ends without a list runs its own. Asks for a fresh list made together share one run. */
+       whose holder ends without a list runs its own. Requests for a fresh list made at the same time share one run. */
     const shareDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-agents-'));
     const shareFile = path.join(shareDir, 'agents.json');
     const once = cp.spawnSync(process.execPath, ['-e', `const w = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'waiting.js'))});
@@ -16877,7 +16869,7 @@ if (section('conversations')) {
     fs.rmSync(shareDir, { recursive: true, force: true });
     if (once.stdout.trim() === JSON.stringify([[1, ['run1', 'run1'], true, false], [3, [true, true]], [1, 1, 1], 2])) {
       ok('of windows asking for the list of running conversations at once, only the one holding the lock runs claude agents and the others take its list; '
-        + 'when it ends without one, the next runs its own; asks for a fresh list made together share one run');
+        + 'when the holder ends without a list, the next window runs its own; requests for a fresh list made at the same time share one run');
     } else bad(`one run of claude agents for windows asking at once: ${once.stdout} ${once.stderr}`);
   }
   {
@@ -16935,8 +16927,8 @@ if (section('answering from the Conversations tab')) {
       ok('__cceToPanel sends only to the tab or sidebar showing the conversation');
     } else bad(`host process hand-off: ${JSON.stringify([!!p, said, sentTo])}`);
 
-    /* A panel channel written like Claude Code's: send() queues each post behind the previous one being taken, which
-       here never happens, as in a window in the background behind a busy conversation. */
+    /* A panel channel written like Claude Code's: send() queues each post until the previous one is taken, which here
+       never happens, as in a background window behind a busy conversation. */
     class Queued {
       constructor() {
         const self = this;
@@ -16971,7 +16963,7 @@ if (section('answering from the Conversations tab')) {
       && JSON.stringify(qSide.posted) === JSON.stringify([env(say(2))]) && qSide.sent.length === 0
       && JSON.stringify(plain.sent) === JSON.stringify([say(3)]) && plain.posted.length === 0
       && JSON.stringify(bare.sent) === JSON.stringify([say(4)])) {
-      ok('__cceToPanelNow posts the envelope Claude Code\'s send() would post straight to the webview, and uses send() when that is not what send() does');
+      ok('__cceToPanelNow posts the envelope Claude Code\'s send() would post straight to the webview, and falls back to send() when this build\'s send() posts something else');
     } else bad(`direct hand-off: ${JSON.stringify([ran, now, qTab, qSide, plain.sent, plain.posted, bare.sent])}`);
 
     if (!ran && typeof env2.__cceToPanel === 'function') env2.__cceToPanel('A', say(6));
@@ -17004,11 +16996,12 @@ if (section('answering from the Conversations tab')) {
     let refused;
     try { refused = JSON.parse(cp.execFileSync(process.execPath, ['-e', script], { encoding: 'utf8' })); } catch (e) { refused = String(e); }
     if (JSON.stringify(refused) === JSON.stringify({ unhandled: 0, sent: 'z', r: [true, true, 2] })) {
-      ok('a direct post the webview refuses is not an unhandled rejection, and one that throws goes through send() as before');
+      ok('a direct post the webview refuses is not an unhandled rejection, and one that throws falls back to send()');
     } else bad(`refused direct post: ${JSON.stringify(refused)}`);
   }
 
-  /* extension.js hands the answer with confirm, and gives the go, through the direct post when the patch has it. */
+  /* extension.js passes the answer with confirm, and the go signal, through the direct post when the patch
+     provides it. */
   {
     const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
     const handSrc = (/\n    hand: (\(sessionId, text, key, confirm, times, extra\) => \{[\s\S]*?\n    \}),\n/.exec(ext) || [])[1];
@@ -17034,7 +17027,7 @@ if (section('answering from the Conversations tab')) {
       calls: [['toPanelNow', 'S', 'cce_answer', true, 6000], ['toAllNow', 'cce_answer_go', true], ['answer', 'S']] })
       && JSON.stringify(without) === JSON.stringify({ r: [true, true, true],
         calls: [['toPanel', 'S', 'cce_answer'], ['toAll', 'cce_answer_go'], ['answer', 'S']] })) {
-      ok('the host hands a confirmed answer and its go through the direct post when the patch has it, and through the panel channel otherwise');
+      ok('the host sends a confirmed answer and the go signal through the direct post when the patch provides it, and through the panel channel otherwise');
     } else bad(`hand and go: ${JSON.stringify([!!handSrc, !!goSrc, withNow, without])}`);
   }
 
@@ -17219,9 +17212,9 @@ if (section('answering from the Conversations tab')) {
       p.tell(known, 1);
       same([still, moved, p.tick()], [t0, t0 + 1, t0 + 1], 'the reply is drawn again when the panel\'s conversation changes, and not for the same list sent twice');
       /* A list that differs only in what no link shows - processes, supervisors, a colour, when a conversation was last
-         active - moves the list's revision and nothing else: no redraw and no new index, and a block rendered again links
-         as before. The hover label still has the latest times. A title, or which of two conversations with one title was
-         active last, redraws. */
+         active - moves the list's revision and nothing else: no redraw and no new index, and a block rendered again
+         keeps the same links. The hover label still has the latest times. A change of title, or of which of two
+         conversations with one title was active last, does redraw. */
       {
         const DUP = '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e6f3';
         const base = [...known, { sourceId: 'claude-code', label: 'Claude Code', sessionId: DUP, title: 'Fix the login redirect', lastActiveAt: 1 }];
@@ -19317,12 +19310,12 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
 
-  /* The reader goes back from the end a block at a time and decodes only the lines that can be typed messages. It finds
-     what reading every line of a window doubled from the end finds, with each byte read once. */
+  /* The reader goes back from the end a block at a time and decodes only the lines that can be typed messages. Its
+     answer matches the line-by-line reader below, and it reads each byte once. */
   {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-last-user-blocks-'));
     try {
-      /* The earlier reader: every complete line of a window from the end, doubled until one is typed. */
+      /* The line-by-line reader: every complete line of a window from the end, doubled until one is typed. */
       const lineByLine = (buf) => {
         for (let len = Math.min(buf.length, act.TAIL_BYTES); ; len = Math.min(buf.length, len * 2)) {
           const lines = buf.subarray(buf.length - len).toString('utf8').split('\n');
@@ -19364,7 +19357,6 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
       const found = both.filter(([a]) => a > 0).length;
       eqWait([both.every(([a, b]) => a === b), found > 10 && found < files.length],
         [true, true], 'reading back a block at a time, decoding only the lines that can be typed, finds the same last message as reading every line of a doubling window, also across cut lines and with none typed');
-      /* Each byte read once, and no line decoded that cannot be typed. */
       const big = path.join(dir, 'big.jsonl');
       const filler = JSON.stringify(kinds[4]()), assistant = JSON.stringify(kinds[6]());
       const lines = [JSON.stringify(kinds[0]())];
@@ -20000,7 +19992,7 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
       } finally { fs.rmSync(rdir, { recursive: true, force: true }); }
     }
     {
-      /* The titles and the last reply are read from the end of the transcript only as far as they are found, and the
+      /* The titles and the last reply are read from the end of the transcript, stopping once they are found, and the
          session list reads a transcript's head again only while what it gave may still change. */
       const hdir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-tail-reads-')));
       try {
@@ -20026,7 +20018,8 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
           const [r1, b2] = bytesOf(() => w.lastReplyAt(titled));
           const [t2, b3] = bytesOf(() => w.transcriptTitles(untitled));
           /* The session list's summary of a transcript that grows, longer than the tail it reads so that the head is the only
-             read from the start: one whose head gives all it takes from it, and one whose head has no prompt yet. */
+             read from the start: one whose head already holds everything the list takes from it, and one whose head
+             has no prompt yet. */
           const heads = [], sameAll = [];
           const grows = (name, firstRow) => {
             const f = path.join(hdir, name), kept = {};
@@ -20051,8 +20044,8 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
         const want = [{ custom: 'Nightly', ai: 'Run the nightly job' }, Date.parse(iso(5000)), true, true, { custom: '', ai: 'Run the nightly job' }, true,
           [1, 0, 0, 0, 1, 1], [true, true, true, true, true, true]];
         if (JSON.stringify(got) === JSON.stringify(want)) {
-          ok('a transcript\'s titles and last reply are read from its end only as far as they are found, all of its last 256 KB when it has no title of '
-            + 'the user\'s, and the session list reads the head of a growing transcript again only until it has given what the list takes from it');
+          ok('a transcript\'s titles and last reply are read from its end, stopping once they are found, all of its last 256 KB when it has no title of '
+            + 'the user\'s, and the session list reads the head of a growing transcript again only until the head holds everything the list takes');
         } else bad(`reading titles, the last reply and the head: ${JSON.stringify(got)}`);
       } finally { fs.rmSync(hdir, { recursive: true, force: true }); }
     }
@@ -20228,8 +20221,8 @@ if (section('which message a row of a reply is drawn from')) {
     'neither holds it, a reply further up does': '', 'none': null },
   'a row is drawn from the nearest message, taken from its fiber or that fiber\'s alternate, whichever has the uuid; the reply a row is drawn '
     + 'inside further up is not taken for it');
-  /* The property's name is looked for by listing the element's properties once, and tried first after that; an element
-     of another root, whose name differs, is still found. */
+  /* The property's name is found once by listing the element's properties, and tried first after that; an element of
+     another root, whose name differs, is still found. */
   {
     const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
     let listed = 0;
@@ -21818,9 +21811,8 @@ let supervisorSends = Promise.resolve();
       && read('45-toc.js').includes("if (sup && typeof supIconEl === 'function') {")) {
     ok('each sweep shades the supervisor\'s sentences and redraws badges in a new language with the marks off too; the time goes on the badge\'s row, and the list of your messages shows the text that follows the supervisor\'s line, behind the drawn compass');
   } else bad('99-sweep.js does not reach the supervisor rows as expected');
-  /* The shading over several sweeps, against stand-ins for the page's nodes: a message other than the newest has its
-     text read once, the newest on every sweep, and one whose text nodes were drawn again is read again. The badges'
-     stylesheet is worked out again only when the language or its words change. */
+  /* The shading over several sweeps, against stand-ins for the page's nodes. The badges' stylesheet is rebuilt only
+     when the language or its wording changes. */
   {
     const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
     const reads = new Map();
@@ -22200,8 +22192,8 @@ if (section('messages between conversations through Agent Plus')) {
       .catch((e) => bad(`madeRequest threw: ${(e && e.stack) || e}`));
     same([cm.MADE_TAIL_BYTES <= (1 << 20), cm.CALL_BEFORE_MS, cm.CALL_AFTER_MS], [true, 300000, 5000],
       'it reads at most the last megabyte of the transcript, and a call from five minutes before the request to five seconds after it');
-    /* While the call is not written yet it looks again, and after the first look only at what was written since; a
-       transcript that got shorter is looked through again. */
+    /* Until the call is written, madeRequest checks again, reading after the first check only what was written since; a
+       transcript that got shorter is read again in full. */
     {
       const cfm = require('../src/claude-files');
       const filler = (n) => Array.from({ length: n }, (_, i) => JSON.stringify({ type: 'user', timestamp: new Date(AT - 60000 + i).toISOString(),
@@ -22213,7 +22205,7 @@ if (section('messages between conversations through Agent Plus')) {
         const m = cm.madeRequest({ transcriptOf: () => file, back, wait: 60000, every: 1, sleep: async () => { if (++polls === 2) change(); } });
         return m(A, 'send', 'Grew.', { to: 'codex:grow', at: AT }).then((got) => [got, looks]);
       };
-      /* A folder of its own: the section's is removed before these looks are done. */
+      /* A folder of its own, since the section's folder is removed before these checks finish. */
       const gdir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-made-grows-')));
       const grows = path.join(gdir, 'grows.jsonl'), shrinks = path.join(gdir, 'shrinks.jsonl');
       fs.writeFileSync(grows, filler(40));
@@ -22598,10 +22590,10 @@ const repo = path.join(__dirname, '..');
     await new Promise((resolve) => setImmediate(resolve));
     const nextTurn = [v(), v()];
     if (JSON.stringify([sameTurn, afterForget, nextTurn]) === JSON.stringify([[1, 1, 1], [2, 2], [3, 3]])) {
-      ok('a value read once per turn is read again the next turn, and at once after forget(), then kept for the rest of that turn');
+      ok('a value read once per turn is read again on the next turn and right after forget(), and kept for the rest of that turn');
     } else bad(`a value read once per turn: ${JSON.stringify([sameTurn, afterForget, nextTurn])}`);
     /* The conversations' dots (marksNow in extension.js): a broadcast of the states asks for them once for each panel,
-       and they are worked out once; the states, a panel's report and the work running forget them when they change. */
+       and they are worked out once; a change to the states, a panel's report or the work running clears them. */
     const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
     const body = (start) => { const a = ext.indexOf(start); return a < 0 ? '' : ext.slice(a, ext.indexOf('\n  };\n', a)); };
     const first = (start) => (/=> \{\n\s+try \{\n\s+(\S[^\n]*)/.exec(body(start)) || [])[1] || '';
@@ -22611,7 +22603,7 @@ const repo = path.join(__dirname, '..');
       /const m = marksNow\(\);\n\s+if \(m === marksMade\) return m;\n\s+marksMade = m;\n\s+marksSent = JSON\.stringify\(m\);/.test(map),
       ext.indexOf('const marksNow = perTick(') < ext.indexOf('globalThis.__cceStatesHook = ')];
     if (JSON.stringify(parts) === JSON.stringify([true, 'marksNow.forget();', 'marksNow.forget();', true, 3, true, true])) {
-      ok('the dots are worked out once per turn of the event loop, made into text once for a broadcast, and worked out again once the states, a panel\'s report or the work running changes');
+      ok('the dots are worked out once per turn of the event loop and turned into text once per broadcast, and are worked out again after the states, a panel\'s report or the work running changes');
     } else bad(`the dots once per turn: ${JSON.stringify(parts)}`);
   }
 
@@ -22693,7 +22685,8 @@ const repo = path.join(__dirname, '..');
     eq(cases.map(([, list]) => un.toTell(list, ID, '1.23.0', toldBefore)), cases.map(([, , want]) => want),
       'a window running 1.23.0 is told of ' + cases.map(([what, , want]) => `${what}: ${want || 'nothing'}`).join('; '));
 
-    /* The list of the profile the window runs: a profile other than the default keeps its own beside its global storage. */
+    /* Which list a window reads depends on its profile: one other than the default keeps its own beside its global
+       storage. */
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-update-list-'));
     const user = path.join(root, 'User'), exts = path.join(root, 'exts'), mine = path.join(exts, `${ID}-1.23.0`);
     for (const p of ['p1', 'p2']) fs.mkdirSync(path.join(user, 'profiles', p, 'globalStorage', ID), { recursive: true });
@@ -22701,10 +22694,10 @@ const repo = path.join(__dirname, '..');
     eq([un.listFile(mine, path.join(user, 'globalStorage', ID)), un.listFile(mine, path.join(user, 'profiles', 'p1', 'globalStorage', ID)),
       un.listFile(mine, path.join(user, 'profiles', 'p2', 'globalStorage', ID))],
     [path.join(exts, 'extensions.json'), path.join(user, 'profiles', 'p1', 'extensions.json'), path.join(exts, 'extensions.json')],
-    'the default profile reads the extensions.json beside the installs; another profile reads its own, or the default one when it has none (it shares the default profile\'s extensions)');
+    'the default profile reads the extensions.json beside the installed extensions; another profile reads its own, and one without its own shares the default profile\'s');
     fs.rmSync(root, { recursive: true, force: true });
 
-    /* The watch and its reads, with the file system and the clock stood in for. */
+    /* The watch and its reads, with stand-ins for the file system and the clock. */
     const stand = (folder = false) => {
       const s = { armed: [], closed: 0, reads: 0, offered: [], logs: [], timers: [], text: '[]', refuse: '' };
       s.watch = (file, opts, fn) => {
@@ -22715,7 +22708,7 @@ const repo = path.join(__dirname, '..');
       };
       s.later = (fn) => { s.timers.push(fn); return fn; };
       s.cancel = (t) => { s.timers = s.timers.filter((x) => x !== t); };
-      /* A file the watch finds missing is missing for a read too. */
+      /* A file the watch finds missing cannot be read either. */
       s.read = () => {
         s.reads++;
         if (s.refuse === 'ENOENT') { const e = new Error('ENOENT: no such file'); e.code = 'ENOENT'; throw e; }
@@ -22781,7 +22774,7 @@ const repo = path.join(__dirname, '..');
       + 'offered once, a write that replaced the file sets the watch again on the new one, which hears the next change; an earlier version, '
       + 'an uninstall, the same version again, a file read halfway through a write and a version told already offer nothing; nothing is heard once disposed');
 
-    /* A machine that refuses the watch, and a replaced file that is not back yet when the watch is set again. */
+    /* Cases: the machine refuses the watch; a replaced file is still missing when the watch is set again. */
     const refusedAtStart = stand();
     refusedAtStart.refuse = 'EMFILE';
     refusedAtStart.set('1.23.1');
@@ -22839,12 +22832,13 @@ const repo = path.join(__dirname, '..');
       fs.rmSync(dir, { recursive: true, force: true });
     }
 
-    /* In extension.js: the list of the window's profile, this build's version, and a reload offered with the version. */
+    /* In extension.js the watch reads the list of the window's profile, compares it with this build's version, and
+       offers a reload that names the later version. */
     const extText = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
     eq([/context\.subscriptions\.push\(updateNotice\.create\(\{\s*file: updateNotice\.listFile\(context\.extensionPath, context\.globalStorageUri\.fsPath\), id: ID, running: PACKAGE\.version,\s*offer: \(version\) => offerReload\(`Claude Code Plus \$\{version\} is installed\. Reload the window once to start it; until then this window runs \$\{PACKAGE\.version\}\.`\),/.test(extText),
       /onDidChange\([^)]*update/i.test(extText)],
     [true, false],
-    'extension.js watches the list of the window\'s profile for a version later than its own and offers a reload naming it, and does not wait for an extensions event, which the editor does not send');
+    'extension.js watches the list of the window\'s profile for a version later than its own and offers a reload naming it; it does not rely on an extensions event, since the editor sends none');
 
     /* The whole extension in a stand-in editor: the list rewritten in place with a later version, and with the same one. */
     const here = require('../package.json').version;
@@ -22866,10 +22860,10 @@ const repo = path.join(__dirname, '..');
 
   /* ── the stylesheet's signature for a conversation's panels ──
      A panel asks for the revisions when it gets the focus, and on a busy machine the revision has moved by then for
-     other conversations' work. The answer carries a signature of what that panel reads from the stylesheet (the settings
-     and its own conversation's work, src/rev-watch.js), and a panel holding the stylesheet of that signature does not
-     load it again (src/page/05-page-setup.js). Neither the watch nor a window's write reads the stylesheet again while
-     its stat is unchanged (src/webview.js). */
+     other conversations' work. The answer carries a signature of what that panel reads from the stylesheet (the
+     settings and its own conversation's work, src/rev-watch.js), and a panel whose stylesheet already has that
+     signature does not load it again (src/page/05-page-setup.js). The stylesheet is not read again while its stat is
+     unchanged, whether the watch fires or a window writes it (src/webview.js). */
   if (section('the stylesheet\'s signature for a conversation\'s panels')) {
     const rw = require('../src/rev-watch');
     const wv = require('../src/webview');
@@ -22906,7 +22900,8 @@ const repo = path.join(__dirname, '..');
     'the signature for a conversation is its own: it stays when only another conversation\'s work changes and moves when its own work, '
       + 'work it launched or the settings change; asked again for a stylesheet that has not changed, it reads nothing');
 
-    /* The watch reads the stylesheet only when it has changed, and says whether a conversation's work in it moved. */
+    /* The watch reads the stylesheet only when it has changed, and says for each conversation whether the part for its
+       work changed. */
     w.watch([dir]);
     const watchStart = reads;
     put(wv.LIVE_REV, `<svg width="${rev}" height="2"></svg>`);
@@ -22924,7 +22919,7 @@ const repo = path.join(__dirname, '..');
       'a revision image that moved for efforts alone reads no stylesheet, and a conversation whose work moved is told so, one whose efforts did is not');
     fs.rmSync(dir, { recursive: true, force: true });
 
-    /* writeLive reads the stylesheet back only when its stat has moved, and still finds what another window wrote. */
+    /* writeLive reads the stylesheet back only when its stat has changed, and still finds what another window wrote. */
     const inst = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-livestat-'));
     fs.mkdirSync(path.join(inst, 'webview'));
     const cssFile = wv.liveFiles(inst).css;
@@ -22937,7 +22932,7 @@ const repo = path.join(__dirname, '..');
       const first = wv.writeLive(inst, o); const n1 = cssReads;
       const second = wv.writeLive(inst, o); const n2 = cssReads;
       const third = wv.writeLive(inst, o); const n3 = cssReads;
-      /* Another window's text of the same length, put in place by a rename as every window writes it. */
+      /* Another window's text of the same length, put in place by a rename, the way every window writes the file. */
       const theirs = realRead(cssFile, 'utf8').replace('#90EE90', '#90EE91');
       const p = cssFile + '.other'; fs.writeFileSync(p, theirs); fs.renameSync(p, cssFile);
       const fourth = wv.writeLive(inst, o); const n4 = cssReads;
@@ -22950,7 +22945,7 @@ const repo = path.join(__dirname, '..');
         + 'and still replaces what another window put there');
     fs.rmSync(inst, { recursive: true, force: true });
 
-    /* The page: a revision with the signature of the stylesheet loaded is not loaded again. */
+    /* The page does not load a revision again when its signature matches the stylesheet it has loaded. */
     const setup = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '05-page-setup.js'), 'utf8');
     const heard = (/  var loadedSig = '';\n  var heardRevs = function\(w, h, s, c\)\{[\s\S]*?\n  \};\n/.exec(setup) || [''])[0];
     const env = { lastRev: -1, revsHeard: 0, loads: [], probes: [] };
@@ -23192,8 +23187,9 @@ const repo = path.join(__dirname, '..');
       ps.alive(dead), ps.alive(dead, mine), ps.startOf(dead), [0, -1, 1.5, NaN, String(process.pid)].map((p) => ps.alive(p))],
     [true, true, win, false, false, null, [false, false, false, false, false]],
     'alive() is true for a running pid, also with its own start, false with another start where starts can be read, and false for an ended pid or one that is not a pid');
-    /* tryLock: taken without waiting and kept across awaits until released; refused while held; taken over from a
-       holder that is gone; and where no lock can be made, the work goes on with nothing to release. */
+    /* tryLock takes the lock without waiting and holds it across awaits until it is released. It is refused while
+       another holder has it and taken over from a holder that is gone; where no lock can be made, the work goes on
+       with nothing to release. */
     {
       const d = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-trylock-'));
       try {
@@ -23592,7 +23588,7 @@ const repo = path.join(__dirname, '..');
         const a = extSrc.indexOf('const watchList = () => {'), body = a < 0 ? '' : extSrc.slice(a, extSrc.indexOf('\n  };\n', a));
         ((/\(type\) => \{ if \(type === 'change'\) sessionList\.appended\(\); else sessionList\.changed\(\); \}/.test(body)
           && /\/\^\\d\+\\\.json\$\/\.test\(String\(name\)\)/.test(body) && /claudeSessionList\.projectDirs\(projectsDir\(\), folder\)/.test(body)) ? ok : bad)(
-          'the window passes an append to a transcript through the list\'s throttle and a transcript made or removed at once, and of the session registry only the processes\' records');
+          'the window passes an append to a transcript through the list\'s throttle, passes a transcript that is created or removed at once, and passes on only the processes\' records from the session registry');
       }
       const marked = csl.create(Object.assign({}, deps, { unseen: (id) => id === S(2) }));
       const seen = new Map((await marked.listSessions({ folders: [folder] })).sessions.map((x) => [x.sessionId, x]));
@@ -23608,9 +23604,9 @@ const repo = path.join(__dirname, '..');
       }
     }
     {
-      /* Only a conversation with a plan can have a plan question, so only its row asks the tab dot's reader, and the
-         answer is kept with the transcript's summary until the transcript changes; the other rows give the summary's
-         own time. */
+      /* Only a conversation with a plan can have a plan question, so the tab dot's reader is asked only for its row.
+         The answer is kept with the transcript's summary until the transcript changes; the other rows give the
+         summary's own time. */
       const f42 = put(name, S(42), [user(50, 'Plan this.'), agent(51, 'Planned.')]);
       const asked = [];
       const planned = csl.create(Object.assign({}, deps, { lastUserAt: (file) => { asked.push(path.basename(file, '.jsonl')); return 7; },
@@ -23624,8 +23620,8 @@ const repo = path.join(__dirname, '..');
       eq([first.get(S(42)), first.get(S(2)), first.get(S(3)), first.get(S(1)), firstAsked, again, thirdAsked, third.get(S(42))],
         [7, 7, Date.parse(T(12)), Date.parse(T(30)), [S(2), S(42)].sort(), 0, [S(42)], 7],
         'only the rows of conversations with a plan ask the tab dot\'s reader for the user\'s last message, once per version of the transcript; the others give the summary\'s');
-      /* The pages of one listing share what its first page read once: the places conversations are open elsewhere and
-         the supervisors. */
+      /* The pages of one listing reuse what its first page read: where else each conversation is open, and the
+         supervisors. */
       let scans = 0, reads = 0;
       const paged = csl.create(Object.assign({}, deps, { elsewhere: () => { scans++; return elsewhere; },
         stewardIds: () => { reads++; return [S(2).toUpperCase()]; }, isSteward: () => false }));
@@ -23638,17 +23634,17 @@ const repo = path.join(__dirname, '..');
       eq([pages > 2, one, [scans, reads], rows.filter((x) => x.steward).map((x) => x.sessionId), new Set(rows.map((x) => x.sessionId)).size === rows.length, r2.processes],
         [true, [1, 1], [2, 2], [S(2)], true, 2],
         'the pages of one listing share the places found elsewhere and the supervisors read for its first page, and the next listing reads them again');
-      /* A page whose rows take long lets the extension host's other work run between them. */
+      /* When a page's rows are slow to build, the extension host's other work runs between them. */
       const order = [];
       const slow = csl.create(Object.assign({}, deps, { hasPlan: () => true,
         lastUserAt: () => { const t = Date.now(); while (Date.now() - t < csl.SLICE_MS + 5) { /* a slow read */ } order.push('row'); return 0; } }));
       setImmediate(() => order.push('other'));
       await slow.listSessions({ folders: [folder] });
       eq([order.indexOf('other') > 0, order.indexOf('other') < order.lastIndexOf('row')], [true, true],
-        'a page whose rows take long gives the extension host\'s other work a turn between them');
+        'when a page\'s rows are slow to build, the extension host\'s other work gets a turn between them');
       fs.rmSync(f42, { force: true });
-      /* Appends to a transcript reach the core at most once every appendMs, the first as soon as any change; a change
-         told at once still is. */
+      /* Appends to a transcript reach the core at most once every appendMs, the first as soon as any change; a call to
+         changed() still reaches it at once. */
       const told = [], appendMs = 600;
       const quick = csl.create(Object.assign({}, deps, { appendMs }));
       quick.onDidChangeSessions(() => told.push(Date.now()));
@@ -23665,7 +23661,7 @@ const repo = path.join(__dirname, '..');
       const gaps = told.slice(1).map((t, i) => t - told[i]).filter((_, i) => i + 1 !== before && i !== before);
       eq([told[0] - t0 <= csl.SETTLE_MS + 350, gaps.every((g) => g >= appendMs - 150), atOnce, told.slice(before + 1).some((t) => t > lastAppend + 50)],
         [true, true, 1, true],
-        'while a transcript is appended to, the core hears of it soon, then at most once every appendMs and once more after the last append; a change told at once is told at once');
+        'while a transcript is appended to, the core hears of it soon, then at most once every appendMs and once more after the last append; a call to changed() reaches it at once');
     }
 
     const run = async (...a) => (await list.runSessionAction(...a)).results.map((x) => [x.sessionId, x.outcome, x.reason]);
@@ -23748,8 +23744,8 @@ const repo = path.join(__dirname, '..');
       eq([claudeAi, fromSettings, fromSetting], ['claudeAi', 'bedrock', 'apiKey'],
         'and found in ~/.claude.json, the env of ~/.claude/settings.json and the setting claudeCode.environmentVariables');
       {
-        /* ~/.claude.json is parsed only when it has one of the two keys read from it, and a file not changed since is not
-           read again; one changed a moment ago is, since its time may not have moved. */
+        /* ~/.claude.json is parsed only when it contains one of the two keys this reads, and a file not changed since
+           is not read again unless it changed a moment ago, since its modification time may not have moved yet. */
         const d = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-login-kept-'));
         const f = path.join(d, '.claude.json'), old = new Date(Date.now() - 60000);
         const put = (o) => { fs.writeFileSync(f, JSON.stringify(o)); fs.utimesSync(f, old, old); };
@@ -24101,8 +24097,8 @@ const repo = path.join(__dirname, '..');
       later.attach({ features: [] });
       eq([polls.length, polls[0][1], polled], [2, links.OWN_POLL_MS, [['s-a'], ['s-a'], ['s-a', 's-b'], ['s-a', 's-b']]],
         'and that list is read again every 15 seconds, so a conversation that starts running later is sent too, with one timer at a time');
-      /* When this extension's conversations change, Agent Plus lists them again and tells of its own list, so with that
-         list the links are made then, once; without it, at once. */
+      /* When this extension's conversations change, Agent Plus lists them again and sends its own list. With Agent
+         Plus the links are made once, when that list arrives; without it they are made at once. */
       {
         let asks = 0, tell = null, ownAsks = 0;
         const c2 = links.create({ on: () => true, own: async () => { ownAsks++; return []; }, send: () => {}, open: async () => {}, openOwn: async () => {},
@@ -24281,8 +24277,8 @@ const repo = path.join(__dirname, '..');
       if (JSON.stringify(got) === JSON.stringify(cases.map((c) => c[2]))) {
         ok('a transcript entry since the hand-over that carries the text, as a user message or a queued one, counts as sent; a queue entry alone as queued');
       } else bad(`sent-check seen(): ${JSON.stringify(got)}`);
-      /* The same read from the end of a file, a line parsed only when it has a word seen() looks at, and stopping at a
-         message that was sent. */
+      /* The same check reading from the end of the file: it parses a line only when the line has a word seen() looks
+         at, and stops at a message that was sent. */
       {
         const cfs = require('../src/claude-files');
         const spacedQueue = JSON.stringify({ type: 'queue-operation', operation: 'enqueue', timestamp: at(20) }).replace(/":/g, '": ');
@@ -24297,7 +24293,7 @@ const repo = path.join(__dirname, '..');
         let busyGot;
         try { busyGot = S.seenIn(busy, 'Please run it.', since); } finally { fs.readSync = realRead; }
         if (JSON.stringify(fromEnd) === JSON.stringify(all.map((c) => c[2])) && busyGot === 'sent' && read <= cfs.BACK_CHUNK) {
-          ok('read from the end of the transcript, the same entries count as sent or queued, JSON written with spaces too, and the read stops at a message that was sent');
+          ok('read from the end of the transcript, the same entries count as sent or queued, including JSON written with spaces, and the read stops at a message that was sent');
         } else bad(`sent-check seenIn(): ${JSON.stringify({ fromEnd, busyGot, read })}`);
       }
       const file = path.join(home, 't.jsonl');
@@ -24465,7 +24461,8 @@ const repo = path.join(__dirname, '..');
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
 
-  /* A record already sent or dropped is only removed later, so it is read once; one still to send is read every time. */
+  /* A record already sent or dropped is removed only later, so it is read once; a record still to be sent is read every
+     time. */
   {
     const de = require('../src/detachedends');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-ends-kept-'));
@@ -24490,14 +24487,14 @@ const repo = path.join(__dirname, '..');
           [[2, 400, 0, `${A}.2-2.json`], [3, 0, 300, `${A}.3-3.json`]]],
         'a record of an end already sent or dropped is not read again while its file is there, one still to send is, and a removed one is gone');
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
-    /* After the scan of running work, the duplicates, the ends of background sessions, the inboxes the notices go to and
-       the Supervisor panel take the session records read once in that turn (liveNow in extension.js). */
+    /* After the scan of running work, the session records are read once for that turn (liveNow in extension.js), and
+       the four readers below use that read. */
     const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
     const body = (start) => { const a = ext.indexOf(start); return a < 0 ? '' : ext.slice(a, ext.indexOf('\n  };\n', a)); };
     const parts = [body('const readDuplicates = () => {'), body('const noteDetached = () => {'), body('const inboxOf = '), body('const transcriptNow = ')];
     eq([parts.map((b) => /liveNow\(\)/.test(b) && !/background\.liveRecords\(\)/.test(b)), /\n\s+records: \(\) => liveNow\(\),/.test(body('const steward = stewardView.create('))],
       [[true, true, true, true], true],
-      'the duplicates, the ends of background sessions, the inboxes for notices and the Supervisor panel take the session records read once per turn');
+      'the duplicates, the ends of background sessions, the inboxes for notices and the Supervisor panel use the session records read once per turn');
   }
 
   /* A detached program counts for a notice only if a command the conversation ran names it. */
@@ -24617,7 +24614,7 @@ const repo = path.join(__dirname, '..');
         text.includes('(a0000006) failed at 2027-01-15 08:03 UTC: API error 429'), text.includes('a0000004')],
         [1, 1, 'Claude Code Plus notice, not a message from the user: news of `claude --bg` sessions this conversation started.', true, true, true, true, false],
         'the launching conversation gets one notice naming each session, with its result, what it waits for, or why it failed');
-      /* A session whose record is gone was removed with it, and is not looked for again for an hour. */
+      /* A session whose record is gone has been removed, and is not looked for again for an hour. */
       let looked = 0;
       const gone = path.join(jobs, 'a00000ff', 'state.json');
       const realStat = fs.statSync;
@@ -24632,8 +24629,7 @@ const repo = path.join(__dirname, '..');
         seen.push(later && later.name, looked, be.stateOf(jobs, 'a0000001', t1).state);
       } finally { fs.statSync = realStat; }
       eq(seen, [null, null, null, 1, 'Back', 2, 'done'],
-        'a session whose record is gone is not looked for again for an hour, and one whose record is there is read as before');
-      /* Among the plan directory's names, the link files' pattern is tried only on a name with their ending. */
+        'a session whose record is gone is not looked for again for an hour, and one whose record is there is still read');
       const bg = require('../src/background');
       for (let i = 0; i < 30; i++) fs.writeFileSync(path.join(dir, `${A.slice(0, -2)}${String(i).padStart(2, '0')}.json`), '{}');
       let tried = 0;
@@ -24643,7 +24639,7 @@ const repo = path.join(__dirname, '..');
       try {
         found = [up(t0 + 5000e3, live('a0000002')).length >= 0, bg.collect({ dir, jobs }).length > 0, bg.working({ dir, records: [] }).size >= 0];
       } finally { bg.LINK_FILE.test = realTest; }
-      eq([found, tried], [[true, true, true], 3], 'the pattern of the link files is tried only on the names that end as theirs do, and they are still found');
+      eq([found, tried], [[true, true, true], 3], 'the link files\' pattern is tried only on names with the link files\' ending, and the link files are still found');
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
 

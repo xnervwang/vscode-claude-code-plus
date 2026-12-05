@@ -42,8 +42,8 @@ const str = (v) => (typeof v === 'string' ? v : '');
 const clip = (s, n = NOTICE_TEXT) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 3) + '...' : t; };
 
 /* A session's record, read again only when the file has changed. A link file names only sessions whose record was there
-   when it was written, so a record that is gone was removed with its session, which does not come back: it is not
-   looked for again for MISSING_MS. */
+   when it was written, so a missing record belongs to a session that was removed for good; it is not looked for again
+   for MISSING_MS. */
 const cache = new Map();
 const missing = new Map();
 const MISSING_MS = 3600e3;

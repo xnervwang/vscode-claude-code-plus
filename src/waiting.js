@@ -50,8 +50,8 @@ function parseAgents(stdout) {
  * earlier can end later with an older list, so a run does not write its list over one from a run that started after it.
  *
  * A window that writes the list runs `claude agents` only while it holds the lock of `file` (src/file-lock.js
- * tryLock). One that finds it held waits for the list the holder writes, looking every AGENTS_POLL_MS, and runs its own
- * once the holder is done without one, or after AGENTS_WAIT_MS.
+ * tryLock). A window that finds the lock held waits for the list the holder writes, checking every AGENTS_POLL_MS; it
+ * runs its own if the holder finishes without writing one, or after AGENTS_WAIT_MS.
  */
 const AGENTS_POLL_MS = 250;
 const AGENTS_WAIT_MS = AGENTS_TIMEOUT_MS + 5000;
@@ -89,7 +89,7 @@ function listAgents(bin, run = cp.execFile, share = null) {
   });
 }
 
-/* One run of `claude agents --json`, as listAgents describes it, writing the shared list unless share.write is false. */
+/* One run of `claude agents --json` for listAgents(). */
 function runAgents(bin, run, share) {
   const started = Date.now();
   return new Promise((resolve) => {
@@ -114,8 +114,8 @@ function runAgents(bin, run, share) {
   });
 }
 
-/* `fn`, with a call made while an earlier one has not settled given that one's promise: a fresh list asked for twice at
-   once is read once. */
+/* Wraps `fn` so that a call made while an earlier one is still pending gets the earlier call's promise: a fresh list
+   asked for twice at once is read once. */
 function joined(fn) {
   let running = null;
   return (...a) => {
@@ -193,7 +193,7 @@ const CUSTOM = '"type":"custom-title"', AI = '"type":"ai-title"';
 
 /*
  * The titles and the time of the last reply shown in the last TAIL_BYTES of `file`, read from its end and only as far as
- * it takes: { titles: { custom, ai }, at }. A line is decoded only when it has a word that what is asked for looks at.
+ * it takes: { titles: { custom, ai }, at }. A line is decoded only when it holds a word that an asked-for fact needs.
  */
 function tailFacts(file, { titles: wantTitles = true, reply: wantReply = true } = {}) {
   const titles = { custom: '', ai: '' };

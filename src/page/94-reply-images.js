@@ -18,10 +18,10 @@
   var IMG_LOCAL = /^(?:file:\/\/|\/|[A-Za-z]:[\\/])/;
   var IMG_WEB = /^https?:\/\//i;
   /*
-   * What is kept of the images asked for, in characters of their data: URLs, and at least IMG_MIN_CHARS for each entry,
-   * so that notes and errors are bounded too. Over the limit, the images drawn longest ago go first. An image drawn in
-   * the latest render pass or the one before it is never taken out, so the images on screen stay in however much room
-   * they take: taking one out would ask for it again, and its answer would take out the next.
+   * The most image data kept, in characters of the images' data: URLs; each entry counts as at least IMG_MIN_CHARS, so
+   * that notes and errors are bounded too. Over the limit, the images drawn longest ago go first. An image drawn in the
+   * latest render pass or the one before it is never removed, so the images on screen stay however much room they
+   * take: removing one would make the page ask for it again, and the answer would push out the next.
    */
   var IMG_KEEP_CHARS = 64 * 1024 * 1024, IMG_MIN_CHARS = 1024;
   /* Matplotlib's default figure is 640 by 480 px at 100 dpi, so a chart saved at a higher dpi shrinks to that size with
@@ -35,7 +35,7 @@
   };
   var IMG_DIM = 'var(--app-secondary-foreground, var(--vscode-descriptionForeground, #9aa))';
   var imgFound = {}, imgOrder = [], imgWaiting = {}, imgSeq = 0, imgWired = false;
-  /* imgPass counts the render passes: it moves when a render reads a value of the signal that the one before did not.
+  /* imgPass counts render passes: it goes up when a render reads a signal value that the previous render did not.
      Several answers that arrive before the panel renders again are one pass. imgSeenIn holds the pass each image was
      last drawn in. */
   var imgChars = 0, imgPass = 0, imgPassAt = null, imgSeenIn = {};
@@ -108,9 +108,9 @@
      id to send the image back. The image is drawn again every IMG_SID_WAIT ms until the id arrives, up to IMG_SID_TRIES
      times. */
   var IMG_SID_WAIT = 250, IMG_SID_TRIES = 40, imgGaveUp = false;
-  /* One timer for all the images waiting, and the waits counted in its rounds rather than in renders: each render of each
-     image used to count a try and start a timer of its own, so with several images the ten seconds ran out in less than
-     one. */
+  /* One timer for all the images waiting, with the waits counted in its rounds rather than in renders: if each render
+     of each image counted a try and started its own timer, with several images the ten seconds would run out in less
+     than one. */
   var imgSidTimer = 0, imgSidRounds = 0;
   var imgSidWait = function(){
     if (imgSidTimer) return;

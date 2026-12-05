@@ -37,7 +37,7 @@ const SETTLE_MS = 400;
 const APPEND_MS = 2500;
 /* How long the first page waits for a fresh list of the conversations that run; a page settles within 10 seconds. */
 const READY_MS = 3000;
-/* The pages after the first of one listing use the transcripts and places that page found, for this long. */
+/* How long the later pages of one listing reuse the transcripts and places the first page found. */
 const LISTING_MS = 10000;
 /* How long a page's loop works before it lets the extension host's other work run. */
 const SLICE_MS = 15;
@@ -83,9 +83,9 @@ function firstPromptOf(file) {
    titles, which Claude Code writes again every turn, its last message, the user's last message and the agent's last
    reply.
 
-   `kept`, an object the caller keeps for the file, holds what the head gave last time. A transcript is only appended
-   to, and once the head has given all three of its fields the pass over it stops at the same line however much is
-   added, so while the file is the same one (by inode) and no shorter, the head is not read again. */
+   `kept`, an object the caller passes in for the file, holds what the head gave last time. A transcript is only
+   appended to, and once the head has given all three of its fields the pass over it stops at the same line however
+   much is added, so while the file is the same one (by inode) and no shorter, the head is not read again. */
 function summarize(file, kept = null) {
   let fd;
   try {
@@ -109,7 +109,7 @@ function summarize(file, kept = null) {
         if (isMessage(r)) out.messages = true;
         if (!out.firstPrompt && isTyped(r)) out.firstPrompt = promptOf(r);
       }
-      /* Not kept when the head ends in a line with no newline yet, which what is written next may still change. */
+      /* Not kept when the head ends in a line with no newline yet, since the next write may still change that line. */
       if (kept) {
         kept.ino = st.ino;
         kept.size = size;
@@ -199,8 +199,8 @@ function projectOf(dir, folder) {
   return !!name && name.length <= 200 && fold(String(dir || '')).startsWith(name + '--claude-worktrees-');
 }
 
-/* The project folders under `projects` that projectOf() gives to `folder`, or null; worked out again only once a
-   project folder is added or removed. */
+/* The project folders under `projects` that projectOf() assigns to `folder`, or null. The list is computed again only
+   when a project folder is added or removed. */
 const projectDirs = (projects, folder) => foldersMatching(projects, 'session list\0' + folder, (name) => projectOf(name, folder));
 
 /*
@@ -208,12 +208,12 @@ const projectDirs = (projects, folder) => foldersMatching(projects, 'session lis
  *   projects()                    Claude Code's projects folder
  *   started()                     optional: called once, when the list first asks for this window's conversations
  *   ready()                       optional: Promise, settled once the states below are fresh
- *   state(sessionId)              { activity, waitingFor } of a conversation that runs, or null for one that does not
+ *   state(sessionId)              { activity, waitingFor } while the conversation runs, else null
  *   here(sessionId)               optional: whether a panel of this window shows that conversation
  *   lastUserAt(file)              optional: when the user last wrote in transcript `file`, answers on a question card and
  *                                 messages typed while a turn ran included (src/activity.js), or 0
- *   hasPlan(sessionId)            optional: whether the conversation has a work plan; lastUserAt is then asked only for
- *                                 those that have one
+ *   hasPlan(sessionId)            optional: whether the conversation has a work plan; when given, lastUserAt is called
+ *                                 only for conversations that have one
  *   elsewhere()                   Map of session id to { elsewhere, processes } (src/claude-elsewhere.js)
  *   isSteward(sessionId)
  *   stewardIds()                  optional: the supervisors' session ids in lower case, read once for a listing in place
@@ -221,7 +221,7 @@ const projectDirs = (projects, folder) => foldersMatching(projects, 'session lis
  *   open(sessionId, where)        Promise; opens it in a tab or the sidebar of this window
  *   create(where, { temporary })  Promise<session id, '', or { refused: reason }>; a temporary one is registered by
  *                                 this extension once it has an id (src/temporary.js)
- *   rename(sessionId, title, how)  Promise<{ outcome, reason }>; how is { by, steward }, who asks for it
+ *   rename(sessionId, title, how)  Promise<{ outcome, reason }>; `how`, { by, steward }, says who asks for it
  *   remove(sessionIds, { temporary })  Promise<[{ sessionId, outcome, reason }]>; with temporary, only conversations
  *                                 Agent Plus holds as temporary, and their scratch session folders too
  *   describe(sessionIds)          Promise<[{ sessionId, what }]>
@@ -295,9 +295,9 @@ function create(deps) {
     cache.set(id, entry);
     return entry;
   };
-  /* For a conversation with a plan, read the way the tab's dot reads it, so the row and the tab agree on whether a plan
-     question is answered; that reading is kept with the summary, which is read again when the transcript changes. A
-     conversation with no plan has no plan question, and the summary's own time serves. */
+  /* For a conversation with a plan, use the same time as the tab's dot, so the row and the tab agree on whether a plan
+     question is answered; that time is kept with the summary, which is read again when the transcript changes. For a
+     conversation with no plan, the summary's own time serves. */
   const typedOf = (id, entry, file) => {
     if (!deps.lastUserAt || (typeof deps.hasPlan === 'function' && safe(deps.hasPlan, true, id) !== true)) return entry.sum.lastUserAt || 0;
     if (entry.typed === undefined) entry.typed = Number(safe(deps.lastUserAt, 0, file)) || 0;
@@ -332,7 +332,7 @@ function create(deps) {
     return s;
   };
   const projectIds = (folder) => new Set(transcripts(folder).keys());
-  /* What the first page of a listing found, for the pages after it: their cursor names the listing. */
+  /* Kept from the first page of a listing for the pages after it, whose cursor names that listing. */
   let listing = null, listings = 0;
   const listingFor = (folder, cursor) => {
     const named = String(cursor || '').split(':')[1];
@@ -361,7 +361,7 @@ function create(deps) {
       const sessions = [];
       let at = start, slice = Date.now();
       for (; at < ids.length && sessions.length < size; at++) {
-        /* Reading a transcript that has not been read yet is synchronous; a page of them gives way now and then. */
+        /* Reading a transcript for the first time is synchronous, so a page of such reads yields every SLICE_MS. */
         if (Date.now() - slice > SLICE_MS) { await new Promise((resolve) => setImmediate(resolve)); slice = Date.now(); }
         const [id, file] = ids[at];
         const entry = read(id, file);
@@ -373,7 +373,7 @@ function create(deps) {
     onDidChangeSessions: event(listeners),
     /* For the source: a transcript, a state or a place changed; changed(true) tells the core at once. */
     changed: (now) => fire(now === true),
-    /* For the source: a transcript was appended to. That moves a row's times or its title, never adds or removes one,
+    /* For the source, when a transcript grows. That moves a row's times or its title, never adds or removes one,
        so during a run of appends the core is told at most once every APPEND_MS, the first time as soon as changed(). */
     appended() {
       const t = Date.now(), wait = appendMs - (t - appendAt);

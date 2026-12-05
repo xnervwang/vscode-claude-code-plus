@@ -108,8 +108,8 @@
     setLabel(FOCUSBTN, on ? (opened ? FOCUS_OPENED : FOCUS_ON) : FOCUS_OFF);
   };
   /* Whether a fold was open by hand when last looked, and whether Focus view was on then. Looking walks every open fold
-     row on the page, so the page's timer reuses the sweep's answer, which a fold opened or closed comes with, as the
-     rows it adds or takes away start a sweep. A turn of Focus view is looked at again at once. */
+     row on the page, so the page's timer reuses the sweep's answer: opening or closing a fold adds or removes rows,
+     which starts a sweep. Turning Focus view on or off looks again at once. */
   var focusOpened = false, focusOpenedOn = null;
   var paintFocusNow = function(c, again){
     var on = !!c.focusViewEnabled;
@@ -118,8 +118,7 @@
   };
 
   // Same anchor as the other footer controls: the send button's previous sibling is the permission-mode selector, and
-  // React may replace that row, so this is re-checked on the timer rather than wired once. `again` is false from the
-  // timer, which takes the folds opened by hand from the last sweep.
+  // React may replace that row, so this is re-checked on the timer rather than wired once.
   var ensureFocusControl = function(again){
     if (isOff('footerPlainView')) { FOCUSBTN = dropControl(FOCUSBTN); return; }
     var ctx = panelContext();

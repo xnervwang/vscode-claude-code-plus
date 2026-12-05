@@ -197,8 +197,8 @@ async function keep({ ids, times = {}, days, margin = MARGIN_DAYS, projectsDir: 
 
 /*
  * Every window runs a pass every half hour, and one pass does for all of them. So the time a pass ended is kept beside
- * the pins in PASS_FILE, with `key`, what it was asked to keep, and a window skips its pass while one with the same key
- * ended less than `every` ago.
+ * the pins in PASS_FILE, along with `key`, which says what the pass was asked to keep. A window skips its pass while
+ * one with the same key ended less than `every` ago.
  */
 const PASS_FILE = 'session-pins-pass.json';
 function passDue(dir, key, every, now = Date.now()) {

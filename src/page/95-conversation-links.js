@@ -11,8 +11,8 @@
    * plugins get one more here (the edit "conversation links in replies", src/webview.js): it puts a link where the tree
    * names a conversation (agentPlusKit.linkMentionsTree), so the link is drawn by Claude Code's own link component and
    * nothing is written into the panel's nodes. The link's address is the supervisor's form with the agent's id after it;
-   * a click on it is caught in 93-steward-links.js. A reply's blocks are kept from one render to the next, so when what
-   * the links are made from, this panel's conversation or the switch changes, a signal the reply reads
+   * a click on it is caught in 93-steward-links.js. A reply's blocks are kept from one render to the next, so when the
+   * data the links depend on, this panel's conversation or the switch changes, a signal the reply reads
    * (__cceMentionsRev) is bumped and each of its blocks is rendered again.
    */
   var MENTION_HREF = 'vscode://xnervwang.claude-code-plus/open?session=';
@@ -22,7 +22,7 @@
   var mentionByHref = {}, mentionHrefs = [], mentionWired = false, mentionAsked = 0;
   /* mentionRev moves with every list the extension sends, and the list also changes when only a process, a colour or a
      supervisor does, none of which a link shows. mentionLinkRev moves only when mentionLinkSig, the part of the list
-     the links are made from, does, and only that redraws the replies. */
+     that links depend on, changes, and only that redraws the replies. */
   var mentionLinkSig = null, mentionLinkRev = 0;
   var mentionRenders = function(){
     if (!mentionTick && typeof window.__cceSignal === 'function') mentionTick = window.__cceSignal(0);
@@ -36,8 +36,9 @@
     if (key !== mentionIxKey) { mentionIx = agentPlusKit.mentionIndex(mentionKnown, { sourceId: 'claude-code', sessionId: self }); mentionIxKey = key; }
     return mentionIx;
   };
-  /* What the links in a reply are made from: each conversation's agent, session id and title, and, of several with one
-     title, the one active most recently, which is the one linked (agentPlusKit.mentionIndex). */
+  /* The parts of the list that the links in a reply depend on: each conversation's agent, session id and title, and,
+     among several with one title, the one active most recently, since that is the one linked
+     (agentPlusKit.mentionIndex). */
   var mentionSigOf = function(list){
     var parts = [], best = {}, twice = {};
     for (var i = 0; i < list.length; i++) {
@@ -53,7 +54,8 @@
     for (var k in twice) parts.push('\u0003' + k + '\u0001' + best[k].sourceId + '\u0001' + best[k].sessionId);
     return parts.join('\u0002');
   };
-  /* The list's entries by agent and session id in lower case, the first of each, made again with each list. */
+  /* The list's entries keyed by agent and lower-case session id, keeping the first entry for each key; rebuilt with
+     each list. */
   var mentionBy = null, mentionByRev = -1;
   var mentionByKey = function(){
     if (mentionBy && mentionByRev === mentionRev) return mentionBy;

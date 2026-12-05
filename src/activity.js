@@ -29,7 +29,8 @@ const messageLine = require('./message-line');
    ran starts the next turn within a quarter of a second of that turn's end, so most of this is slack for the panel and
    the host passing the change on. */
 const STABLE_MS = 2000;
-/* A transcript is read back from its end in blocks of TAIL_BYTES for the user's last message, at most MAX_BACK. */
+/* The user's last message is looked for by reading a transcript back from its end in blocks of TAIL_BYTES, up to
+   MAX_BACK in all. */
 const TAIL_BYTES = 256 * 1024;
 const MAX_BACK = 16 * 1024 * 1024;
 
@@ -178,17 +179,17 @@ function userAt(line) {
 }
 
 /*
- * The only lines typedLine can give a time for, found as bytes before anything is decoded: a message marked as the
- * user's carries "kind":"human", an answer on a question card "answers", and a user record of a build that marks no
- * origin is one unless it carries a tool's result. JSON escapes every quote inside a string, so a quoted key found in
- * the raw line is part of the record's structure, or at worst a line that is decoded for nothing.
+ * typedLine can give a time only for these lines, which are found as bytes before anything is decoded: a message marked
+ * as the user's carries "kind":"human", an answer on a question card "answers", and in a build that marks no origin,
+ * every user record without a tool's result counts too. JSON escapes every quote inside a string, so a quoted key found
+ * in the raw line is part of the record's structure, or at worst a line that is decoded for nothing.
  */
 const HUMAN_MARK = Buffer.from('"kind":"human"');
 const ANSWERS_MARK = Buffer.from('"answers"');
 const USER_MARK = Buffer.from('"type":"user"');
 const RESULT_MARK = Buffer.from('"toolUseResult":');
 
-/* The start of each line of `buf` from `from` on that contains `needle`, once per line. */
+/* Offsets of the lines of `buf` that contain `needle`, searching from `from`; each line is listed once. */
 function linesWith(buf, needle, from) {
   const out = [];
   for (let at = buf.indexOf(needle, from); at >= 0;) {
@@ -235,7 +236,7 @@ function lastUserReader({ fsx = fs } = {}) {
     return n < len ? buf.subarray(0, n) : buf;
   };
   /* Back from the end a block at a time, each byte read once: the line cut at the start of a block is read whole with
-     the block before it. The newest block with a message the user typed gives the answer. */
+     the block before it. The search stops at the newest block that holds a message the user typed. */
   const fromEnd = (fd, size) => {
     const floor = Math.max(0, size - MAX_BACK);
     let end = size, cut = null;

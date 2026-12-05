@@ -74,7 +74,8 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /* `message.py send --to <to>`, the key bare or in quotes, as the messages skill writes it. */
 const sendTo = (to) => new RegExp(`message\\.py["']?\\s+send\\s+--to\\s+(["']?)${escapeRe(to)}\\1(?=$|[\\s;&|<>)])`);
 
-/* Whether one transcript line is the call that sent the request; null when the request names no send to look for. */
+/* Whether one transcript line is the call that sent the request; null when the request has no recipient, text or
+   time. */
 function callTest({ to, text, at }) {
   if (typeof to !== 'string' || !to.trim() || typeof text !== 'string' || !text || !Number.isFinite(at)) return null;
   const want = sendTo(to.trim());
@@ -104,8 +105,8 @@ function callMade(lines, req) {
  * `transcriptOf(id)` is the path of a conversation's transcript, or ''; `back` reads a file's lines from its end
  * (backLines in src/claude-files.js). Resolves to true within MADE_WAIT_MS once the call is found, else false.
  *
- * Whether a line is the call does not change, so after the first look only the lines written since are looked at; a
- * file that got shorter is looked through again.
+ * Whether a line is the call does not change, so each later check reads only the lines written since the last one; a
+ * file that got shorter is read again in full.
  */
 function madeRequest({ transcriptOf, back = backLines, wait = MADE_WAIT_MS, every = MADE_EVERY_MS, sleep }) {
   const pause = sleep || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));

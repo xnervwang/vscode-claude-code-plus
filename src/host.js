@@ -294,7 +294,8 @@ const EDITS = [
    * yet taken by their webviews pass a byte budget, each panel waits for its previous post to be taken before the next.
    * In a window in the background, whose webviews take posts about once a minute, a panel of a conversation that prints
    * a lot can then hold a message for many minutes. The direct post is made only when send() is that plain post of the
-   * same envelope (__ccePostNow checks its source); otherwise, and when the post throws, the message goes through send().
+   * same envelope, which __ccePostNow checks in send()'s source. Otherwise, or when the post throws, the message goes
+   * through send().
    * For Agent Plus's session list, read once when it starts for this project: Claude Code's list of archived conversations
    * and its groups for this window's first folder (__cceOfficialLists), and a way to have the reopen shortcut's context key
    * worked out again (__cceLastClosedAgain).

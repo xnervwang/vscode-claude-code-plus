@@ -4,8 +4,8 @@
 
 'use strict';
 /*
- * The first or last bytes of a file, as text, for a check that needs only the end a patch puts its mark at. '' when the
- * file cannot be read, which such a check takes as not knowing, so its caller then reads the whole file.
+ * The first or last bytes of a file, as text, for a check that needs only the end where a patch puts its mark. '' when
+ * the file cannot be read; the check then treats the answer as unknown, and its caller reads the whole file.
  */
 const fs = require('fs');
 

@@ -10,8 +10,8 @@
   // half-full on an empty conversation and then jump between the three. Each state covers a known extent, so
   // trimming the drawn arc to (real figure / that extent) turns all three into one continuous reading.
   var meterExtent = function(used){ return used <= 50 ? 50 : used <= 75 ? 75 : 99; };
-  /* The arc's length, kept with the arc and its outline: measuring it lays the page out, and the sweep and the timer both
-     trim the meter, mostly to the figure it already shows. */
+  /* The arc's length, cached with the arc and its outline, since measuring it lays the page out, and the sweep and the
+     timer both trim the meter, mostly to the figure it already shows. */
   var meterArc = null;
   var trimMeter = function(btn, used){
     var arc = btn.querySelector('svg path[stroke*="orange"]') || btn.querySelector('svg path:last-of-type');

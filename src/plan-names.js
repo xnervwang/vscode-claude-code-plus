@@ -15,7 +15,7 @@ const path = require('path');
 const LIST_MS = 5 * 60000;
 let watched = '';
 let cache = null;
-/* Counts the times a name ending in .json joined or left the names kept, or they were listed again (version()). */
+/* Counts changes to the cached names: a .json name added or removed, or the folder listed again (version()). */
 let generation = 0;
 
 /** The directory now watched, or '' when the watch is gone. */
@@ -34,7 +34,7 @@ function changed(dir, name) {
   if (had !== cache.names.has(name) && name.endsWith('.json')) generation++;
 }
 
-/* The kept names of the watched `dir`, listed again when LIST_MS old; null when `dir` is not watched. */
+/* The cached names of the watched `dir`, listed again once the cache is LIST_MS old; null when `dir` is not watched. */
 function kept(dir, now) {
   if (!watched || watched !== dir) return null;
   if (!cache || cache.dir !== dir || now - cache.at >= LIST_MS) { cache = { dir, names: new Set(fs.readdirSync(dir)), at: now }; generation++; }
@@ -47,15 +47,15 @@ function names(dir, now = Date.now()) {
   return set ? [...set] : fs.readdirSync(dir);
 }
 
-/** Whether `dir` has the entry `name`, from the kept names while the directory is watched. */
+/** Whether `dir` has the entry `name`, answered from the cached names while the directory is watched. */
 function has(dir, name, now = Date.now()) {
   let set = null;
   try { set = kept(dir, now); } catch (_) { return false; }
   return set ? set.has(name) : fs.existsSync(path.join(dir, name));
 }
 
-/** A number that stays the same while the .json files in `dir` stay the same ones, as far as the watch tells; null when
-    `dir` is not watched or its names are not kept now, so that nothing can be kept by it. */
+/** A number that changes whenever the watch sees a .json file added to or removed from `dir`; null when `dir` is not
+    watched or its names are not cached now, so that callers cache nothing against it. */
 function version(dir) {
   return watched && watched === dir && cache && cache.dir === dir ? generation : null;
 }

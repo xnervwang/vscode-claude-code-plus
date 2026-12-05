@@ -14,10 +14,10 @@
    * that call on the task (toolUseId) when it saw the task start; otherwise the task's id is found in the call's result.
    *
    * Once found, a call is kept for good, since its input does not change once the tool runs. A miss is kept with how far
-   * the messages were looked through and the last of them then. While that message is still in its place, the messages
-   * after it are new and are the ones looked through, with the FULL_BACK before them, where a call's result can land
-   * after the call was looked at; the same list of the same length is not looked through at all. Otherwise all of it is
-   * looked through again.
+   * the messages had been searched and which message was last at that time. While that message is still in its place,
+   * only the messages after it are searched, with the FULL_BACK before them, where a call's result can land after the
+   * call was searched; an unchanged list of the same length is not searched at all. Otherwise all of it is searched
+   * again.
    */
   var FULL_TASK_ID = /^[\w-]{1,64}$/, FULL_BACK = 40;
   var fullFound = {}, fullFoundN = 0, fullMiss = {}, fullMissN = 0;
@@ -31,8 +31,8 @@
     for (var i = 0; i < c.length; i++) if (c[i] && typeof c[i].text === 'string') out += c[i].text + '\n';
     return out;
   };
-  /* Finds, newest first from msgs[from] on, the tool_use content of the call in `msgs` that started `task`; null when
-     there is none. */
+  /* Searches `msgs` from the newest back to msgs[from] for the call that started `task`, and returns its tool_use
+     content; null when there is none. */
   var findTaskCall = function(msgs, task, from){
     var use = typeof task.toolUseId === 'string' && task.toolUseId ? task.toolUseId : '';
     var id = String(task.taskId || ''), named = !use && FULL_TASK_ID.test(id) ? new RegExp('\\bID: ' + id.replace(/-/g, '\\-') + '\\b') : null;

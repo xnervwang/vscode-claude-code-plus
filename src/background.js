@@ -123,7 +123,7 @@ function readLine(line, ran, jobs, seen, workers, outputs) {
     }
     if (b.type !== 'tool_result' || !ran.has(b.tool_use_id)) continue;
     const call = ran.get(b.tool_use_id);
-    /* A call has one result, so its command is not kept past it. */
+    /* A call gets one result, so its command is dropped once the result is in. */
     ran.delete(b.tool_use_id);
     const text = textOf(b);
     if (call.worker) {
@@ -171,8 +171,8 @@ function launchedBy(jobs, call, to, seen) {
 }
 
 /*
- * When a session's record says it was created, and its first prompt: { createdAt, intent }, or null while the record
- * cannot be read. Neither changes once written, so a record that has both is read once.
+ * The creation time and the first prompt in a session's record, as { createdAt, intent }, or null while the record
+ * cannot be read. A record that has both is kept and not read again; neither changes once written.
  */
 const jobFacts = new Map();
 function jobOf(jobs, id) {
@@ -732,11 +732,12 @@ async function workingNow(opts = {}) {
 }
 
 /*
- * Writes `set`, the conversations with work running, to `file` for the supervisor hook (hooks/steward.py), which uses
- * it only while the window that wrote it still runs. Every window finds the same set, so a window writes only when the
- * file holds a different set or its writer has exited. A window with the additions switched off finds nothing, and its
- * empty set would replace the one the other windows keep until their next scan: with `handOff` it writes only while it
- * is the file's writer, so a set it wrote earlier does not stand for as long as it runs. Returns whether it wrote.
+ * Writes the conversations with work running (`set`) to `file` for the supervisor hook (hooks/steward.py), which uses
+ * it only while the window that wrote it still runs. Every window finds the same set, so each writes only when the file
+ * holds a different set or its writer has exited. A window with the additions switched off finds nothing, and its empty
+ * set would replace the one the other windows keep until their next scan. With `handOff` it writes only while it is
+ * still the file's writer, which clears a set it wrote before the additions were switched off; the hook would otherwise
+ * trust that set for as long as the window runs. Returns true when it wrote the file.
  */
 function shareWorking(file, set, { handOff = false, pid = process.pid, isAlive = alive } = {}) {
   const ids = [...set].sort();
@@ -749,7 +750,7 @@ function shareWorking(file, set, { handOff = false, pid = process.pid, isAlive =
   catch (_) { return false; /* the next scan */ }
 }
 
-/* How many of a conversation's calls that start background work are still waiting for their result here. */
+/* Counts a conversation's calls that start background work and are still waiting here for their result. */
 const pendingCalls = (session) => (commands.get(session) || new Map()).size;
 
 module.exports = {

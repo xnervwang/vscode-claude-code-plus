@@ -248,11 +248,11 @@ function oldOne(group) {
   return group.find((p) => p.windowless) || group[0];
 }
 
-/* Where stop() records the stop of process `p`. */
+/* Path of the record stop() writes for process `p`. */
 const stopFile = (dir, p) => path.join(dir, STOPPED_DIR, `${p.pid}-${p.procStart || 0}.json`);
 
 /* Whether a stop of this very process is recorded already, by this window or another. A process without a start time
-   cannot be told from an earlier one given the same pid, so for it the answer is no. */
+   cannot be told apart from an earlier one with the same pid. */
 function stoppedAlready(dir, p) {
   try { return !!(p && p.procStart) && fs.existsSync(stopFile(dir, p)); } catch (_) { return false; }
 }

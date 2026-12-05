@@ -70,10 +70,10 @@ async function readStat(file, slot) {
 /*
  * What the last scan of each /proc root found. Most of a machine's couple of thousand processes were already there
  * ten seconds ago, so their stat is reused. It is read again for a process whose parent is gone (it has been
- * reparented), for one in `fresh` (the caller needs its state now), and for all of them every FULL_EVERY-th scan, or
- * on the first scan more than FULL_AFTER after the last full one, so a reused pid or a name changed by exec is noticed
- * within a minute. The count alone does not bound that: a window that mostly takes another window's shared snapshot
- * scans rarely itself, and its reused stats would be as old as its last scan.
+ * reparented) and for each one in `fresh`, whose state the caller needs now. Every FULL_EVERY-th scan reads all of
+ * them, and so does the first scan more than FULL_AFTER after the last full one, so a reused pid or a name changed by
+ * exec is noticed within a minute. The count alone does not bound that: a window that mostly takes another window's
+ * shared snapshot scans rarely itself, and its reused stats would be as old as its last scan.
  */
 const FULL_EVERY = 6;
 const FULL_AFTER = 60000;

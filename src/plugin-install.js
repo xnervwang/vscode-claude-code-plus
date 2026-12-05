@@ -186,7 +186,7 @@ function run(bin, args) {
 function digest(dir) {
   const h = crypto.createHash('sha256');
   /* The bytecode Python leaves beside the hooks once one has run is not part of the plugin (src/build-digest.js leaves
-     it out too). Counted, it would make the staged copy differ from the one just staged, so every window would stage
+     it out too). If it were counted, the staged copy would differ from the one just staged, so every window would stage
      it again, and a window that lost the race to stage the same copy would report a failure. */
   const walk = (rel) => {
     for (const name of fs.readdirSync(path.join(dir, rel)).sort()) {
@@ -232,8 +232,8 @@ function stage(from, to, fit = () => {}) {
 
 /* The folder in the plugin's data directory where hooks/hook_runner.py has Python keep the hooks' bytecode. */
 const BYTECODE_DIR = 'pycache';
-/* The bytecode there is of the copy just replaced. It goes with it, so none is kept of a script the new copy dropped.
-   Returns whether nothing is left of it. */
+/* The bytecode there is of the copy just replaced and is removed with it, so no bytecode stays for a script the new
+   copy dropped. Returns true when none is left. */
 function dropBytecode(data = dataPath()) {
   try { fs.rmSync(path.join(data, BYTECODE_DIR), { recursive: true, force: true }); return true; } catch (_) { return false; }
 }

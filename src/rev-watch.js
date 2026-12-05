@@ -9,7 +9,7 @@
  * message. The panels also ask now and again on their own, and when they get the focus, so a change this misses shows
  * up all the same.
  *
- * A change is told only to the panels it concerns. The live stylesheet carries the settings, which every panel needs,
+ * A change goes only to the panels it concerns. The live stylesheet carries the settings, which every panel needs,
  * and the background work of every conversation on the machine, which only the panels of those conversations show: on
  * a busy machine that part changes every few seconds. So a rewrite that leaves the settings as they were goes only to
  * the panels of the conversations whose work changed, and a change to a conversation's efforts file only to that
@@ -18,10 +18,10 @@
  * The folder is watched rather than the files: they are replaced by a rename, and a watch on a file itself would stay on
  * the old one. Changes that come close together are passed on in one message.
  *
- * The message to a conversation's panels also carries a signature of what those panels read from the stylesheet: the
- * settings and that conversation's own work (signature()). The panels also ask for the revisions when they get the
- * focus, and on a busy machine the revision has almost always moved by then, for other conversations' work; a panel
- * whose stylesheet has the signature it is told does not load it again.
+ * The message to a conversation's panels also carries a signature of what they read from the stylesheet: the settings
+ * and that conversation's own work (signature()). When a panel gets the focus and asks for the revisions, on a busy
+ * machine the revision has almost always moved, for other conversations' work; a panel whose stylesheet has the
+ * signature it is told does not load it again.
  */
 const crypto = require('crypto');
 const fs = require('fs');
@@ -68,17 +68,17 @@ function changedFor(was, now) {
 
 const hash = (text) => crypto.createHash('sha1').update(text).digest('hex').slice(0, 16);
 
-/* What a file's stat says about its text, or '' when it says nothing. Every writer of these files replaces them by a
-   rename (src/webview.js), which gives the file a new inode, so the same inode, size and modification time is the same
-   text; a file system that reports no inode is read every time. */
+/* A key for a file's text built from its stat, or '' when the stat cannot identify it. Every writer of these files
+   replaces them by a rename (src/webview.js), which gives the file a new inode, so the same inode, size and
+   modification time is the same text; a file system that reports no inode is read every time. */
 const statKey = (st) => (st && st.ino ? `${st.ino}:${st.size}:${st.mtimeMs}` : '');
 
 /**
  * `name`: the revision image's file name, and `css` the live stylesheet's. tellAll() is called when the settings may have
  * changed, tellSession(id, moved) when only the work or efforts of conversation id changed, with `moved` true when its
- * work in the stylesheet did. watch(dirs) watches each of `dirs` and drops those no longer given; a folder that cannot
- * be watched is logged once, and its changes reach the panels when they next ask. signature(dir, id) is the signature
- * of the stylesheet in `dir` for the panels of conversation id, or '' when there is none to give.
+ * work in the stylesheet did. watch(dirs) starts watching each of `dirs` and stops watching those no longer given; a
+ * folder that cannot be watched is logged once, and its changes reach the panels when they next ask. signature(dir, id)
+ * hashes the stylesheet in `dir` as the panels of conversation id see it, or returns '' when there is nothing to hash.
  */
 function create({ name, css, tellAll, tellSession, log = () => {}, settleMs = SETTLE_MS, watchDir = fs.watch,
   read = (f) => fs.readFileSync(f, 'utf8'), stat = (f) => fs.statSync(f) }) {
@@ -88,7 +88,7 @@ function create({ name, css, tellAll, tellSession, log = () => {}, settleMs = SE
   let timer = null, all = false;
   const sessions = new Set(), moved = new Set();
   /* The stylesheet of each folder as last read, by statKey: the revision image also moves when only a conversation's
-     efforts change, and every panel's question about the revisions asks for a signature. */
+     efforts change, and each panel that asks for the revisions needs a signature. */
   const parsed = new Map();
   const entry = (dir) => {
     const f = path.join(dir, css);
