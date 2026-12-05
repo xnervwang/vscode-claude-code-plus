@@ -504,6 +504,15 @@ if (section('what the page costs, in a browser')) {
       if (!hid.error && tf.opened === 'block' && tf.atOpen >= 1 && tf.sweptReads <= 1 && tf.height) {
         ok(`the open list of your messages is fitted above the input when it opens, and the sweeps of a growing reply read the input's place ${tf.sweptReads} times`);
       } else bad('the open list of your messages: ' + (hid.error || JSON.stringify(tf)));
+      /* A prompt a timer fired, in the new look: not listed with your messages, though it still starts the turn its reply
+         is timed from and carries its time; Claude Code's line at the top of its box takes the blue fill over its own
+         background. */
+      const fired = harness.run(browser, { turns: 10, fired: true });
+      const fd = fired.fired || {};
+      if (!fired.error && fd.listed === 0 && fd.rows === 10 && /^\d\d:\d\d:\d\d$/.test(fd.mark || '') && /^\d\d:\d\d:\d\d  3s\b/.test(fd.reply || '')
+          && /^linear-gradient\(color\(srgb 0\.2\d* 0\.58\d* 1 \/ 0\.18\)[^)]*\), rgba\(0, 0, 0, 0\)\), linear-gradient\(rgb\(31, 31, 31\)/.test(fd.senderFill || '')) {
+        ok('a prompt a timer fired is left out of the list of your messages, still starts its reply\'s turn and has its time, and the line at the top of its box is on the blue fill');
+      } else bad('a prompt a timer fired: ' + (fired.error || JSON.stringify(fd)));
       /* The newest message of yours is read as text again only when something in it changes, which a reply growing
          does not. */
       const ed = hid.editNewest || {};

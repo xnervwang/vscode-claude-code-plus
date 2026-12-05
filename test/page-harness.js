@@ -274,6 +274,27 @@ const SETUP = String.raw`
     for (var k = 0; k < 3; k++) reply(ts + 1000 * (k + 1), CFG.subagent && i === agentAt && k === 1 ? SUB : '');
   };
   for (var i = 0; i < CFG.turns; i++) turn(i);
+  /* With fired, a prompt a timer fired five minutes after the last turn, as Claude Code's new look draws one: a box of a
+     user's message under a message marked data-not-typed="fired", its first line Claude Code's own "Scheduled task
+     started", and a reply 3 s later. */
+  var firedBox = null;
+  if (CFG.fired) {
+    var tsf = t0 + (CFG.turns - 1) * 600000 + 300000;
+    var firedAt = document.createElement('div');
+    firedAt.setAttribute('data-transcript-message', '');
+    firedAt.setAttribute('data-not-typed', 'fired');
+    var firedHolder = document.createElement('div');
+    firedHolder.className = 'userMessageContainer_c2';
+    firedBox = document.createElement('div');
+    firedBox.className = 'userMessage_k3j2';
+    firedBox.innerHTML = '<div data-sender=""><span>Scheduled task started</span></div><span>Wake-up check: see whether the build finished.</span>';
+    var firedSaid = { uuid: 'u' + (++uuid), timestamp: tsf };
+    hang(firedBox, { content: { type: 'text', text: 'Wake-up check: see whether the build finished.' } }, firedSaid);
+    firedHolder.appendChild(firedBox);
+    firedAt.appendChild(firedHolder);
+    list.appendChild(firedAt);
+    reply(tsf + 3000, '');
+  }
   /* With taskLine set, the harness also builds the line Claude Code draws in a main-thread user message when a
      background command ends. It sits in the message's container, with no box of user text. */
   var taskLine = null;
@@ -467,6 +488,12 @@ const PHASES = String.raw`
         R.figuresAt.push(at);
       }
       readTimes('');
+      if (CFG.fired && firedBox) {
+        var said = firedBox.querySelector('[data-sender]'), afterFired = [].slice.call(document.querySelectorAll('[data-testid="assistant-message"]')).pop();
+        var firstLabel = afterFired && afterFired.querySelector('[data-cce-ts]');
+        R.fired = { listed: tocRows().filter(function(t){ return /Wake-up check/.test(t); }).length, rows: tocRows().length, mark: labelOf(firedBox),
+          reply: firstLabel ? firstLabel.getAttribute('data-cce-ts') : null, senderFill: getComputedStyle(said).backgroundImage };
+      }
       if (CFG.notice) {
         var replied = [].slice.call(document.querySelectorAll('[data-testid="assistant-message"]')).pop();
         var noted = replied && replied.querySelector('[data-cce-ts]');
@@ -783,6 +810,10 @@ function page(cfg, script) {
     + (cfg.efforts || cfg.flip ? `<link rel="stylesheet" href="${panelCss(cfg)}">` : '')
     /* The theme colour of the bar on the user's messages; without it the bar's declaration has no value. */
     + (cfg.newLook ? '<style>:root{--vscode-focusBorder:#0078d4}</style>' : '')
+    /* Claude Code's new look gives the line at the top of such a box the panel's background, which for a message not
+       typed is the panel's root colour. */
+    + (cfg.fired ? '<style>[data-not-typed]{--prompt-fill:rgb(31, 31, 31);--blur:4px}'
+      + '[data-sender]{position:sticky;top:0;background:linear-gradient(var(--prompt-fill) calc(100% - 1px - var(--blur)),transparent)}</style>' : '')
     + (cfg.offSwitches ? '<style>:root{' + offRules(cfg.offSwitches) + '}</style>' : '')
     + '</head><body><pre id="out"></pre>'
     + '<div id="list" style="overflow-y:auto;height:600px"></div>'
@@ -803,7 +834,7 @@ function page(cfg, script) {
  * flip (switches turned off later), listMessages
  * and foldFirst (the session's message list, and how many replies have no row), redraw (the oldest reply's rows drawn
  * again), foldBack (most replies taken off the page and put back), editNewest (the newest message's text changed in place),
- * tocFit (the list of your messages open while a reply grows and the input grows),
+ * tocFit (the list of your messages open while a reply grows), fired (a prompt a timer fired, in the new look),
  * reorder (a footer control put out of order), hidden
  * (the panel out of sight for a while), notice (the origin of a message with no box, and a
  * reply to it, after the last turn; needs listMessages), taskLine (Claude Code's line in a user message of the main thread

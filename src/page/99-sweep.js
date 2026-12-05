@@ -176,7 +176,10 @@
           // An attachment or image has no text line and gets no row; a message that is only an attachment still gets
           // its mark from the block below. `null` until built, since an empty mark is valid and must not be rebuilt
           // every sweep. The message is kept for grouping the blocks; syncMap adds the time shown in the contents list.
-          row = { node: b, top: b, ts: m.timestamp, text: line, sup: sup, mark: null, message: m, when: null };
+          /* A box Claude Code drew for a message nobody typed, such as a prompt a timer fired, marks its message
+             data-not-typed. It starts a turn like your own, but it is not one of yours to list. */
+          var untyped = !!(b.closest && b.closest('[data-not-typed]'));
+          row = { node: b, top: b, ts: m.timestamp, text: line, sup: sup, mark: null, message: m, when: null, untyped: untyped };
           if (!live) PROMPT_OF.set(b, row);
         }
         if (live || row.mark === null) {
@@ -361,7 +364,7 @@
     var tD = clock();
     sweep();
     var tE = clock();
-    try { syncMap(agentView ? acts : prompts, cps); } catch (e) {}
+    try { syncMap(agentView ? acts : prompts.filter(function(p){ return !p.untyped; }), cps); } catch (e) {}
     var tF = clock();
     try { ensureViewControl(); } catch (e) {}
     try { ensureFocusControl(); } catch (e) {}
