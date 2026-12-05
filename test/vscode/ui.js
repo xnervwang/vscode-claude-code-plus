@@ -385,21 +385,25 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     { preview: false, ...(arg ? { viewColumn: arg } : {}) }); return true;`, column);
   /* A tab's label as Claude Code shortens it: the title's first characters and an ellipsis. */
   const titled = (label, title) => !!label && title.startsWith(label.replace(/…$/, '')) && label.length >= 12;
-  /* Run in a panel on element `e`: whether `e`, or something inside it, is on top at every point along its middle, 3
-     pixels apart. If not, the first point where it is not, with what is there and the rectangles of `e` and of the
-     actions button of the message `e` is in. */
+  /* Run in a panel on element `e`: whether `e`, or something inside it, is on top at every point along the middle of
+     each of its line boxes, 3 pixels apart. If not, the first point where it is not, with what is there and the
+     rectangles of that line box and of the actions button of the message `e` is in. */
   const clearAlong = (e) => {
-    const r = e.getBoundingClientRect(), y = r.top + r.height / 2, box = (n) => [n.left, n.top, n.right, n.bottom].map(Math.round);
-    for (let x = r.left + 1; x < r.right; x += 3) {
-      const at = document.elementFromPoint(x, y);
-      if (at && (at === e || e.contains(at))) continue;
-      const row = e.closest('[class*="userMessage_"]'), button = row && row.parentElement && row.parentElement.querySelector(':scope > [class*="container_"] > button');
-      const over = at && at.closest('button');
-      return { clear: false, x: Math.round(x), y: Math.round(y), at: at ? at.outerHTML.slice(0, 120) : null, under: over ? over.title || over.outerHTML.slice(0, 120) : null,
-        rect: box(r), button: button ? box(button.getBoundingClientRect()) : null, stampRoom: getComputedStyle(e).getPropertyValue('--stamp-room').trim(),
-        buttonRoom: getComputedStyle(e).getPropertyValue('--button-room').trim(), padding: getComputedStyle(e.parentElement).paddingInlineEnd };
+    const box = (n) => [n.left, n.top, n.right, n.bottom].map(Math.round);
+    const rects = [...e.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+    for (const r of rects) {
+      const y = r.top + r.height / 2;
+      for (let x = r.left + 1; x < r.right; x += 3) {
+        const at = document.elementFromPoint(x, y);
+        if (at && (at === e || e.contains(at))) continue;
+        const row = e.closest('[class*="userMessage_"]'), button = row && row.parentElement && row.parentElement.querySelector(':scope > [class*="container_"] > button');
+        const over = at && at.closest('button');
+        return { clear: false, x: Math.round(x), y: Math.round(y), at: at ? at.outerHTML.slice(0, 120) : null, under: over ? over.title || over.outerHTML.slice(0, 120) : null,
+          rect: box(r), button: button ? box(button.getBoundingClientRect()) : null, stampRoom: getComputedStyle(e).getPropertyValue('--stamp-room').trim(),
+          buttonRoom: getComputedStyle(e).getPropertyValue('--button-room').trim(), padding: getComputedStyle(e.parentElement).paddingInlineEnd };
+      }
     }
-    return { clear: r.width > 0, rect: box(r) };
+    return { clear: rects.length > 0, rects: rects.map(box) };
   };
 
   /* The Claude buttons in the active editor group's tool bar, by their labels. */
@@ -1649,6 +1653,15 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           'each is drawn as a message from that conversation: a grey fill, the bar in its title colour or the supervisor\'s purple, the label naming it with a link '
             + 'where the list can open it, and the text without its first line', { drawn: drawn || await heads(), want });
         await shot('message-through-agent-plus');
+        /* The three labels with a link, the last ones drawn. */
+        const names = conv.locator('[data-cce-peer-line] > [data-cce-peer-name][href]'), named = await names.count(), covered = [];
+        for (let i = Math.max(0, named - 3); i < named; i++) {
+          await names.nth(i).evaluate((e) => e.scrollIntoView({ block: 'center' })).catch(() => {});
+          const c = await names.nth(i).evaluate(clearAlong).catch((e) => ({ clear: false, error: String(e) }));
+          if (!c || !c.clear) covered.push(c);
+        }
+        check(named >= 3 && covered.length === 0, 'nothing lies over any part of a label\'s link, such as the actions button the new look keeps at a message\'s top right',
+          { named, covered });
         check(relay.lastTurnByUser(file) === false && relay.lastUserAt(file) === userBefore && (!attentionBefore || userAt() === attentionBefore),
           'the turns they started are not the user\'s, and the time of the user\'s last message stays where it was',
           { byUser: relay.lastTurnByUser(file), userAt: [userBefore, relay.lastUserAt(file)], attention: [attentionBefore, userAt()] });

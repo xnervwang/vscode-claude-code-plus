@@ -331,9 +331,13 @@ function liveCss(opts = {}) {
      its own format, and on those two kinds only. Shown beside this script's, the same message carried two times in two
      places, and a reply's tool calls a third format - so while this script's times are on, Claude Code's are hidden and
      one kind of time is shown everywhere. Its date line where the day changes is another element and stays. A
-     supervisor's badge row then leaves room only for the message's actions button (97-supervisor-rows.js). */
+     supervisor's badge row and another conversation's label then leave room only for the message's actions button
+     (97-supervisor-rows.js, 98-peer-messages.js). The new look places that button --stamp-room from the message's
+     edge, beside where its time was, and the button takes clicks while it is see-through; on a message with either
+     row it is put at the edge, in the room the row leaves. */
   if (on && !off.includes('timestamps')) {
-    css += '[data-message-stamp] time{display:none !important;}[data-pinned-line] [data-time]{display:none !important;}:root{--cce-stamp-room:0px;}\n';
+    css += '[data-message-stamp] time{display:none !important;}[data-pinned-line] [data-time]{display:none !important;}:root{--cce-stamp-room:0px;}'
+      + '[class*="container_"]:has(+ [class*="userMessage_"] > :is([data-cce-sup-head],[data-cce-peer-head])){--stamp-room:0px !important;}\n';
   }
   if (color) css += `${USER_SELECTOR},${USER_SELECTOR} *{color:${color} !important;}\n`;
   /* The bar itself is in the injected script; this is only the switch that turns it off, written as nothing at all when

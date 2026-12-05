@@ -3066,6 +3066,15 @@ if (section('background sessions')) {
     if (dflt.includes(HIDE) && !noTimes.includes(HIDE) && !allOff.includes(HIDE)) {
       ok('Claude Code\'s own message times are hidden while ours are on, and come back when ours or the whole extension is off');
     } else bad(`the rule hiding Claude Code's times: on ${dflt.includes(HIDE)}, times off ${noTimes.includes(HIDE)}, all off ${allOff.includes(HIDE)}`);
+    /* The new look places a message's actions button beside its time, which takes clicks while it is see-through. A
+       supervisor's badge row and another conversation's label leave room only for the button when the time is hidden,
+       so their message's button is then put at the edge. */
+    const ROOM = ':root{--cce-stamp-room:0px;}';
+    const EDGE = '[class*="container_"]:has(+ [class*="userMessage_"] > :is([data-cce-sup-head],[data-cce-peer-head])){--stamp-room:0px !important;}';
+    const rooms = [dflt, noTimes, allOff].map((c) => [c.includes(ROOM), c.includes(EDGE)]);
+    if (JSON.stringify(rooms) === JSON.stringify([[true, true], [false, false], [false, false]])) {
+      ok('while Claude Code\'s time is hidden, a supervisor\'s badge row and another conversation\'s label leave room only for the actions button, and that button is put at the edge of their message, in that room');
+    } else bad(`the room the badge row and the label leave, and the rule putting the button there, with times on, times off and all off: ${JSON.stringify(rooms)}`);
     /* From 2.1.336 the new look puts a helper's transcript link at the top left of its line in a wide column, where the
        stamp of that line is drawn. */
     const LINK = 'body [data-testid="background-agent-line"][data-link][data-cce-ts]{--link-side:initial;--link-gap:initial;--link-place:initial;}';
