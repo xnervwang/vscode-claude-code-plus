@@ -450,13 +450,16 @@ const FOLD_PX = '(typeof window.__cceFoldPx==="function"?window.__cceFoldPx():60
    then goes by it too. */
 const FOLD_OWN = '(typeof window.__cceFoldOwn==="function"&&window.__cceFoldOwn()===!0)';
 /* The start of the agent button's component with its dot, label and hover text given to the page (the edit "agent
-   button label and dot"); `first` is a declaration the build makes ahead of the label, kept as it is. */
+   button label and dot"); `first` is a declaration the build makes ahead of the label, kept as it is. When `first` is
+   the new look's idle test, the page is also given its result: the button then takes its hover text alone as its
+   accessible name. */
 const agentsButton = (fn, count, dot, onOpen, rest, first, label, made, title, said, next) => {
   const words = (/(?:^|,)words:([\w$]+)/.exec(rest) || [])[1] || 'void 0';
+  const idle = (/^([\w$]+)=/.exec(first) || [])[1] || 'void 0';
   return `function ${fn}({count:${count},dot:${dot},onOpen:${onOpen}${rest}}){let cceDotWas=${dot};`
     + `${dot}=(typeof window.__cceAgentsDot==="function"?window.__cceAgentsDot(${dot}):${dot});`
     + `let ${first}${label}=(typeof window.__cceAgentsLabel==="function"?window.__cceAgentsLabel((${made}),${count},${words},cceDotWas):(${made})),`
-    + `${title}=(typeof window.__cceAgentsTitle==="function"?window.__cceAgentsTitle((${said}),${dot},cceDotWas,${count},${words}):(${said}))${next}`;
+    + `${title}=(typeof window.__cceAgentsTitle==="function"?window.__cceAgentsTitle((${said}),${dot},cceDotWas,${count},${words},${idle}):(${said}))${next}`;
 };
 const EDITS = [
   {
@@ -760,8 +763,9 @@ const EDITS = [
        From 2.1.336 the component first declares whether the new look shows the button idle, then the label and the hover
        text; the hover text can hold a comma in a template, so it ends where the count of agents that failed earlier
        begins. The idle test is worked out from the dot the page gave, so the button the page marks as running is not
-       labelled idle. The older shape does not take a first declaration of that kind, so that the label is never read
-       from it. */
+       labelled idle. An idle button's accessible name is then its hover text alone, so the page is given the idle
+       test too, to name in the hover what it added to the label. The older shape does not take a first declaration
+       of that kind, so that the label is never read from it. */
     name: 'agent button label and dot',
     shapes: [
       {

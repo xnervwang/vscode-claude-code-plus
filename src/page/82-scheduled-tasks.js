@@ -700,11 +700,18 @@
   var WORK_RUNS_TITLE = 'Background work is running · Click to open the agent map';
   var ARMED_TITLE = 'A scheduled prompt is waiting for its time · Click to open the agent map';
   /* `count` is as for runningAgents and `words` as for __cceAgentsLabel. When the label sums some kinds of work as "N
-     more", the hover lists every kind first. */
-  window.__cceAgentsTitle = function(text, dot, was, count, words){
+     more", the hover lists every kind first. `idle` is the new look's test that the button shows idle (from 2.1.336):
+     such a button's accessible name is its hover text alone, so the hover then starts with what this page added to the
+     label. */
+  window.__cceAgentsTitle = function(text, dot, was, count, words, idle){
     try {
       var said = dot === 'scheduled' ? ARMED_TITLE : dot === 'running' && was !== 'running' ? WORK_RUNS_TITLE : text;
       var lead = leads(count, words), parts = ourParts(count, words, was);
+      if (idle === true && parts.length && !shortened(parts, lead)) {
+        var ours = [];
+        for (var p = 0; p < parts.length; p++) ours.push(parts[p].text);
+        return ours.join(' · ') + ' · ' + said;
+      }
       if (!shortened(parts, lead)) return said;
       var texts = [];
       for (var i = 0; i < parts.length; i++) texts.push(parts[i].text);
