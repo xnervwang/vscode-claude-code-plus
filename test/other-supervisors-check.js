@@ -624,6 +624,89 @@ const path = require('path');
       st.setLiveness(null);
     }
 
+    /* The same for Codex and OpenCode conversations, whose turns are read from the end time (`at`) that their agent
+       writes to <session id>.reply.json beside the plan when a turn ends. */
+    {
+      const d = fresh();
+      const CXM = `codex:${U(7)}`, OCM = 'opencode-plus:ses_Quick01x', CXN = `codex:${U(8)}`;
+      st.setManaged(CX(1), [CXM, OCM], { [CXM]: 'Port the parser', [OCM]: 'Tidy the docs' },
+        { dir: d, now: Date.now() - 5000, paths: { [CXM]: path.join(plans, U(7) + '.json'), [OCM]: path.join(plans, 'ses_Quick01x.json') } });
+      fs.writeFileSync(path.join(plans, U(1) + '.json'), JSON.stringify({ nodes: [] }));
+      const T = Date.now() + 3600000;
+      const sent = (text) => `Sent by the supervisor "Codex lead" (${CX(1)}) for the user:\n${text}`;
+      const ended = (sessionId, at, text) => fs.writeFileSync(path.join(plans, sessionId + '.reply.json'),
+        JSON.stringify({ format: 1, at, lastUserAt: at - 1000, said: [{ text, at: at - 1000 }], reply: 'Done.' }));
+      ended(U(7), T - 600000, sent('Look at the failing test.'));
+      ended('ses_Quick01x', T - 600000, sent('Look at the docs.'));
+      ended(U(8), T - 600000, sent('Look at the lexer.'));
+      const is = (activity, unseen = false) => ({ activity, unseen, lastUserAt: 0, lastTurnByUser: true });
+      const states = new Map([[CXM, is('stopped')], [OCM, is('stopped')], [CXN, is('stopped')]]);
+      const delivered = [];
+      const listed = [{ sourceId: 'codex', label: 'Codex', sessionId: U(1), title: 'Codex lead', cwd: '/w/cx', lastActiveAt: Date.now(), supervises: true },
+        { sourceId: 'codex', label: 'Codex', sessionId: U(7), title: 'Port the parser', cwd: '/w/cx', lastActiveAt: Date.now() },
+        { sourceId: 'codex', label: 'Codex', sessionId: U(8), title: 'Port the lexer', cwd: '/w/cx', lastActiveAt: Date.now() },
+        { sourceId: 'opencode-plus', label: 'OpenCode Agent Plus', sessionId: 'ses_Quick01x', title: 'Tidy the docs', cwd: '/w/oc', lastActiveAt: Date.now() }];
+      const coreStub = { features: core.FEATURES.concat(['stewardList', 'confirmRequest']), allConversations: () => listed,
+        onDidChangeAllConversations: () => ({ dispose() {} }), planPathOf: (s, id) => path.join(plans, id + '.json'),
+        deliver: async (t) => { delivered.push(t); return { outcome: 'submitted', reason: '' }; },
+        stewardsOf: () => [{ sourceId: 'codex', sessionId: U(1), title: 'Codex lead', open: true, lead: true }], confirmRequest: async () => false };
+      let provider;
+      const vscode = { window: { registerWebviewViewProvider: (id, p) => { provider = p; return { dispose() {} }; }, showInformationMessage() {} } };
+      const sv = require('../src/steward-view');
+      const v = sv.create(vscode, { activeChat: () => S(1), freshAgents: async () => ({ records: [] }), readPlan: () => null, otherStates: () => states,
+        titles: () => ({ custom: '', ai: '' }), since: () => 0, live: () => new Map(), unread: () => new Set(), activity: () => 'stopped',
+        reveal: async () => true, shownHere: () => false, canWrite: () => true, canShare: () => true, enabled: () => true, log: () => {}, home: '/', dir: d,
+        records: () => [], post: async () => true, shownList: () => [], windowName: () => 'w', windowFolders: () => ['/w'],
+        alive: () => true, duplicates: () => new Map(), isBackground: () => false, transcriptOf: () => '', readState: () => null, otherFront: () => null });
+      const view = { visible: true, webview: { options: {}, html: '', onDidReceiveMessage() {}, postMessage() {} }, onDidChangeVisibility() {}, onDidDispose() {} };
+      v.attachCore(coreStub);
+      provider.resolveWebviewView(view);
+      const pass = async () => { await new Promise((r) => setTimeout(r, 20)); await v._pass(); };
+      await pass(); await pass();
+      await v._notify(T);
+      expect('the turns that the files beside a Codex and an OpenCode conversation\'s plans hold when the window first looks at them are not reported',
+        delivered.length === 0, delivered);
+      ended(U(7), T + 30000, sent('Run the tests once more.'));
+      ended('ses_Quick01x', T + 30000, sent('Fix the broken link.'));
+      ended(U(8), T + 30000, sent('Run the lexer tests.'));
+      await pass();
+      const early = delivered.length;
+      await v._notify(T + 61000);
+      const told = delivered.slice(early), text = told.map((x) => x.text).join('\n');
+      expect('a turn begun by the supervisor\'s message in a Codex and in an OpenCode conversation, ended between two passes and never '
+        + 'seen working, is reported to that supervisor as finished once the conversation has stayed stopped; a Codex conversation '
+        + 'it does not manage is not reported',
+      early === 0 && told.length === 1 && told[0].sessionId === U(1) && text.includes(`(${CXM}) finished its turn.`)
+        && text.includes(`(${OCM}) finished its turn.`) && !text.includes(CXN), { early, told });
+      await pass();
+      await v._notify(T + 122000);
+      expect('those turns are reported once', delivered.length === 1, delivered.slice(1));
+      states.set(CXM, is('working'));
+      states.set(OCM, is('working'));
+      await pass();
+      /* OpenCode Agent Plus writes the file as the turn ends; Codex Plus writes it a moment later, here after the pass
+         that sees the turn end. */
+      ended('ses_Quick01x', T + 150000, sent('Now check the other links.'));
+      states.set(CXM, is('stopped', true));
+      states.set(OCM, is('stopped', true));
+      await pass();
+      await v._notify(T + 183000);
+      ended(U(7), T + 180000, sent('Now fix the flaky one.'));
+      await pass();
+      await v._notify(T + 244000);
+      const seen = delivered.slice(1).map((x) => x.text).join('\n');
+      expect('a turn some pass saw working is reported once, when it ends, also when its agent writes the file beside the plan only '
+        + 'after that pass', delivered.length === 2 && seen.includes(`(${CXM}) finished its turn.`) && seen.includes(`(${OCM}) finished its turn.`),
+      delivered.slice(1));
+      ended(U(7), T + 280000, 'Thanks, that is all.');
+      await pass();
+      await v._notify(T + 305000);
+      expect('a turn the supervisor did not begin in a Codex conversation, ended between two passes, does not go to it as a finished turn',
+        delivered.length === 2, delivered.slice(2));
+      v.dispose();
+      st.setLiveness(null);
+    }
+
     /* A Codex or an OpenCode conversation the user typed in directly, its turn begun with the user's message as Agent
        Plus's attention files report it (src/steward-view.js): its lead is told what was typed, read from `said` in the
        file beside the conversation's plan; with no such message there, only that the turn finished. */
