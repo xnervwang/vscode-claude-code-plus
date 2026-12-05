@@ -140,7 +140,8 @@
        ellipsis. In Claude Code's new look (claudeCode.newLook) the top right of a message holds Claude Code's own time
        and the message's actions button, and the panel keeps a message's first line clear of them by --stamp-room and
        --button-room; the head row is that first line here. Neither is set in the old look. While this extension's
-       times are shown, Claude Code's are hidden and the live stylesheet sets --cce-stamp-room to nothing. */
+       times are shown, Claude Code's are hidden, and the live stylesheet sets --cce-stamp-room to nothing and puts the
+       message's actions button at its edge (src/webview.js). */
     '[data-cce-sup-head]{display:flex;flex-wrap:nowrap;align-items:center;column-gap:.6em;margin:0 0 .4em;min-width:0;container-type:inline-size;'
       + 'padding-inline-end:calc(var(--cce-stamp-room, var(--stamp-room, 0px)) + var(--button-room, 0px));}',
     SUP_IN.trim() + '::before{flex:none;white-space:nowrap !important;margin-inline-end:0 !important;}',
