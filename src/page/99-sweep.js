@@ -94,7 +94,7 @@
     var bubbles = document.querySelectorAll(USER), groups = new Map();
     followSession(bubbles[0]);
     viewFilterOff();
-    try { imgFollowSwitch(); } catch (e) {}
+    try { imgFollowSwitch(); imgFollowSession(); } catch (e) {}
     try { wireStewardLinks(); wireConversationLinks(); mentionsFollow(); askConversations(); } catch (e) {}
     try { wirePlanBar(); ensurePlanBar(); } catch (e) {}
     try { modelFollow(); } catch (e) {}

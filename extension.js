@@ -22,6 +22,7 @@ const os = require('os');
 const path = require('path');
 const webview = require('./src/webview');
 const host = require('./src/host');
+const hostLoaded = require('./src/host-loaded');
 const { safeColor } = webview;
 const { readTasks, taskDirs } = require('./src/tasks');
 const background = require('./src/background');
@@ -537,6 +538,8 @@ function start(context, log, renamed, handing = false) {
 
   /* Set when a sync here has patched or restored Claude Code's files; either asks for a reload. */
   let reloadOffered = false;
+  /* Set by a sync that found the host file of the Claude Code this window runs already patched by this build. */
+  let hostPatchedBefore = false;
   /* Bring every install in line with the current settings. Only installing, upgrading or removing the patch itself
      asks for a reload; on and off and the color are picked up by an open panel within a couple of seconds. */
   /* Set by each sync: true when every installed Claude Code panel has this build's patch, which draws images in
@@ -570,6 +573,7 @@ function start(context, log, renamed, handing = false) {
             const r = adapter.apply(dir, adapter === webview ? (opts || (opts = options())) : undefined);
             log.appendLine(`${label}: ${r.message}${r.liveChanged ? ' (live settings updated)' : ''}`);
             if (adapter === webview) { panels++; if (r.changed || r.current) panelsPatched++; }
+            if (adapter === host && !r.changed && r.current && dir === (vscode.extensions.getExtension(host.id) || {}).extensionPath) hostPatchedBefore = true;
             if (r.changed && !patched.includes(adapter.name)) patched.push(adapter.name);
             else if (!r.changed && !r.current) {
               if (unsupported.isUnsupported(r.message)) notSupported.add(unsupported.versionOf(dir));
@@ -2603,7 +2607,21 @@ function start(context, log, renamed, handing = false) {
     writeLiveNow();
   }));
 
-  return sync().then(() => { if (handing && !reloadOffered) offerUninstallOld(context); });
+  return sync().then(() => {
+    if (handing && !reloadOffered) offerUninstallOld(context);
+    if (!hostPatchedBefore || reloadOffered) return;
+    const stop = hostLoaded.watch({
+      active: () => { const ext = vscode.extensions.getExtension(host.id); return !!(ext && ext.isActive); },
+      hooked: () => typeof globalThis.__cceSessionsShown === 'function',
+      onStale: () => {
+        if (reloadOffered) return;
+        reloadOffered = true;
+        log.appendLine('Claude Code host: this window runs the code it loaded before the file was patched');
+        offerReload('Claude Code started in this window before Claude Code Plus was installed in it. Reload the window once to start.');
+      },
+    });
+    context.subscriptions.push({ dispose: stop });
+  });
 }
 
 /*

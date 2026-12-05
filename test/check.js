@@ -3473,7 +3473,7 @@ if (section('images in replies, the page')) {
       isOff: (k) => off && k === 'replyImages', console, setTimeout: (fn) => timers.push(fn),
     };
     env.window.__cceSignal = (v) => (signal = { value: v });
-    new vm.Script(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '94-reply-images.js'), 'utf8')}})()`,
+    new vm.Script(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '94-reply-images.js'), 'utf8')}\n;window.__testFollowSession = imgFollowSession;})()`,
       { filename: '94-reply-images.js' }).runInNewContext(env);
     const answer = (m) => listeners.forEach((fn) => fn({ data: { type: 'from-extension', message: m } }));
     return { api: env.window, posted, answer, tick: () => (signal ? signal.value : null), timers, keys, body };
@@ -3505,13 +3505,26 @@ if (section('images in replies, the page')) {
   late.timers.splice(0).forEach((fn) => fn());
   sid.v = 'abcdef01-0000-4000-8000-000000000010';
   late.api.__cceImage(h, '/tmp/late.png', 'chart');
-  const never = make(false, { v: undefined });
+  const neverSid = { v: undefined }, never = make(false, neverSid);
   for (let i = 0; i < 41; i++) never.api.__cceImage(h, '/tmp/none.png', '');
   const gaveUp = never.api.__cceImage(h, '/tmp/none.png', '');
   same([early.type, JSON.stringify(early).includes('Loading'), waited, late.tick() > 0, late.posted.length, late.posted[0] && late.posted[0].sessionId,
     never.posted.length, JSON.stringify(gaveUp).includes('no conversation yet')],
     ['span', true, 1, true, 1, 'abcdef01-0000-4000-8000-000000000010', 0, true],
     'an image drawn before the panel has its conversation waits and is asked for once the conversation is known, and gives up after about ten seconds');
+  /* A slow machine: the conversation is known only after that. */
+  const tickBefore = never.tick();
+  never.api.__testFollowSession();
+  const stillOff = never.api.__cceImage(h, '/tmp/none.png', '');
+  neverSid.v = 'abcdef01-0000-4000-8000-000000000011';
+  never.api.__testFollowSession();
+  const tickAfter = never.tick();
+  never.api.__cceImage(h, '/tmp/none.png', '');
+  never.api.__testFollowSession();
+  never.api.__cceImage(h, '/tmp/none.png', '');
+  same([JSON.stringify(stillOff).includes('no conversation yet'), tickAfter > tickBefore, never.posted.length, never.posted[0] && never.posted[0].sessionId],
+    [true, true, 1, 'abcdef01-0000-4000-8000-000000000011'],
+    'an image given up on for want of the conversation is asked for again, once, on the first sweep after the conversation is known');
   /* After a reload the host can drop the first answer (its panel is not registered yet). A request that gets no answer
      is sent again and the retry gets through; if none of the tries gets an answer, the image shows an error instead of
      loading forever. */
@@ -3701,6 +3714,36 @@ if (explicit.length) {
 
    Translations are the one place another language belongs, and they are kept where the scan can tell them apart:
    package.nls.<language>.json and src/l10n/. Each must carry exactly the entries its English does. */
+/* ── a Claude Code host loaded before its file was patched ──
+   Another window can patch the host file while this window's Claude Code starts; this window then has nothing to write
+   and would ask for no reload. */
+if (section('a Claude Code host loaded before its file was patched')) {
+  const { watch } = require('../src/host-loaded');
+  const run = (states) => {
+    const timers = [], seen = { stale: 0, checks: 0 };
+    let i = 0;
+    const at = () => states[Math.min(i, states.length - 1)];
+    const stop = watch({ active: () => at().active, hooked: () => { seen.checks++; return at().hooked; }, onStale: () => seen.stale++,
+      later: (fn) => { timers.push(fn); return timers.length; }, cancel: () => {} });
+    while (timers.length && i < 40) { i++; timers.shift()(); }
+    stop();
+    return [seen.stale, seen.checks];
+  };
+  const A = { active: true, hooked: false }, H = { active: true, hooked: true }, N = { active: false, hooked: false };
+  const runs = [run([A]), run([H]), run([A, A, H]), run([N, N, A, A, A]), run([N])];
+  if (JSON.stringify(runs) === JSON.stringify([[1, 3], [0, 1], [0, 3], [1, 5], [0, 30]])) {
+    ok('Claude Code active without the patched host\'s functions three checks in a row asks for a reload once; with them, or never active, it does not');
+  } else bad(`stale host checks (reloads asked, checks made): ${JSON.stringify(runs)}`);
+  const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
+  if (/adapter === host && !r\.changed && r\.current && dir === \(vscode\.extensions\.getExtension\(host\.id\) \|\| \{\}\)\.extensionPath\) hostPatchedBefore = true;/.test(ext)
+      && /hostLoaded\.watch\(\{[\s\S]{0,200}?hooked: \(\) => typeof globalThis\.__cceSessionsShown === 'function'/.test(ext)
+      && fs.readFileSync(path.join(__dirname, '..', 'src', 'host-loaded.js'), 'utf8').includes('the edit "tab record at start"')
+      && host.EDITS.some((e) => e.name === 'tab record at start' && /globalThis\.__cceSessionsShown=/.test(String((e.shapes ? e.shapes[0] : e).to(
+        'this.rememberedTabSessions=s.getPanelTabSessions?.()??[],this.reconcileRememberedTabSessions()', 's'))))) {
+    ok('a window that found its Claude Code host already patched watches for the patched host\'s functions after its first sync');
+  } else bad('the check for a Claude Code host loaded before its file was patched is not wired as expected');
+}
+
 if (section('a Claude Code build the patch does not fit yet')) {
   const un = require('../src/unsupported');
   const { pickShape } = require('../src/edits');
@@ -7610,7 +7653,7 @@ if (section('the old id\'s last version, shim/')) {
   } else bad(`asked: dismissed ${asked(dismissed).length} told ${JSON.stringify((dismissed.state || {})['claudeCodePlus.toldUninstallOld'])}, after the button ${asked(toldBefore).length}, alone ${asked(alone).length}`);
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
   if (/if \(patched\.length \|\| restored\.length\) reloadOffered = true;/.test(ext)
-    && /return sync\(\)\.then\(\(\) => \{ if \(handing && !reloadOffered\) offerUninstallOld\(context\); \}\);/.test(ext)) {
+    && /return sync\(\)\.then\(\(\) => \{\s*if \(handing && !reloadOffered\) offerUninstallOld\(context\);/.test(ext)) {
     ok('the question waits while the first sync asks for a reload');
   } else bad('the uninstall question is not held back by a reload the first sync asks for');
   /* Its time is in the zone a panel reported (clientZone in extension.js) once one has, and in this machine's zone,

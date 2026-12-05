@@ -77,7 +77,7 @@
   /* After a reload the panel draws the replies before it knows which conversation they belong to, and the host needs that
      id to send the image back. The image is drawn again every IMG_SID_WAIT ms until the id arrives, up to IMG_SID_TRIES
      times. */
-  var IMG_SID_WAIT = 250, IMG_SID_TRIES = 40, imgNoSid = {};
+  var IMG_SID_WAIT = 250, IMG_SID_TRIES = 40, imgNoSid = {}, imgGaveUp = false;
   /* A reload also races the host. The page reads its sessionId from the panel's own fiber tree, and can do so before
      Claude Code has registered the restored panel; the host then has no panel to send the image to and drops the
      answer. So an unanswered request is sent again a few times; by then the panel is registered. Each try uses a new
@@ -90,7 +90,8 @@
     if (!sid) {
       imgNoSid[src] = (imgNoSid[src] || 0) + 1;
       if (imgNoSid[src] <= IMG_SID_TRIES) { setTimeout(imgRedraw, IMG_SID_WAIT); return { state: 'loading' }; }
-      imgKeep(src, { state: 'error', reason: 'This panel has no conversation yet.' });
+      imgKeep(src, { state: 'error', reason: 'This panel has no conversation yet.', noSid: true });
+      imgGaveUp = true;
       return imgFound[src];
     }
     delete imgNoSid[src];
@@ -109,6 +110,17 @@
     }
     catch (e) { delete imgWaiting[id]; imgKeep(src, { state: 'error', reason: 'The extension could not be asked for it.' }); }
     return imgFound[src];
+  };
+  /* On a slow machine the id can arrive after those tries; an image given up on for want of it is asked for again on
+     the first sweep that finds the id. */
+  var imgFollowSession = function(){
+    if (!imgGaveUp || !sigValue('sessionId')) return;
+    imgGaveUp = false;
+    for (var i = imgOrder.length - 1; i >= 0; i--) {
+      var src = imgOrder[i], got = imgFound[src];
+      if (got && got.noSid) { delete imgFound[src]; delete imgNoSid[src]; imgOrder.splice(i, 1); }
+    }
+    imgRedraw();
   };
   /* When the panel comes back into view, as its document or as its tab, the page asks again for every image still
      loading or in error, with its count of tries reset, since its answer may have been lost while the panel was hidden
