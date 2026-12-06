@@ -9327,8 +9327,8 @@ if (section('what a tick and a change of setting cost')) {
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 
   /* The 10-second scan of running work falls due with the 30-second tick, and Node runs the tick first. The detached
-     commands the tick holds are then the previous scan's, so writing them would put an older list into the stylesheet
-     all windows share. */
+     commands the tick holds are then the previous scan's, so sending them would put an older list in front of the
+     panels, and a newer one a moment later. */
   const tsHome = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-tick-scan-')));
   try {
     const cc = path.join(tsHome, 'ext', 'anthropic.claude-code-2.1.999-linux-x64');
@@ -9362,12 +9362,15 @@ if (section('what a tick and a change of setting cost')) {
       Module._resolveFilename = function (request, ...rest) { return request === 'vscode' ? ${JSON.stringify(stub)} : realResolve.call(this, request, ...rest); };
       const bg = require(${JSON.stringify(path.join(root, 'src', 'background.js'))});
       const wv = require(${JSON.stringify(path.join(root, 'src', 'webview.js'))});
+      const ld = require(${JSON.stringify(path.join(root, 'src', 'live-data.js'))});
       const job = (pid) => ({ pid, session: 'abababab-1111-4222-8333-444444444444', command: 'sleep ' + pid, at: 1 });
       let jobs = [job(1)], release = null;
       const writes = [];
       Object.assign(bg, { jobsNow: () => jobs, workersNow: () => [], collect: () => [], liveRecords: () => [], scan: async () => ({}),
         jobRows: (a) => a.jobs, workingNow: () => new Promise((resolve) => { release = (next) => { jobs = next; release = null; resolve(new Set()); }; }) });
-      wv.writeLive = (dir, o) => { writes.push((o.detached || []).map((j) => j.pid).join(',') || '-'); };
+      wv.writeLive = () => false;
+      /* Each time the panels are sent their lists, the detached commands those lists are made of. */
+      ld.create = (o) => ({ push: () => { writes.push((o.lists().detached || []).map((j) => j.pid).join(',') || '-'); return 0; }, ask: () => false });
       const ext = require(${JSON.stringify(path.join(root, 'extension.js'))});
       const store = path.join(${JSON.stringify(tsHome)}, 'storage');
       fs.mkdirSync(store, { recursive: true });
@@ -9409,8 +9412,8 @@ if (section('what a tick and a change of setting cost')) {
     const want = { threw: '', timers: [1, 1], tickThenScan: [], itsScanEnds: ['2'], scanThenTick: [], newListComes: ['4'],
       scanThenTickAgain: [], sameListComes: ['4'], scanStuck: [], nextTick: ['4'], stuckScanEnds: ['5'] };
     if (JSON.stringify(r) === JSON.stringify(want)) {
-      ok('the 30-second tick writes the live stylesheet when the scan of running work due with it ends, never with the previous scan\'s '
-        + 'detached commands, and writes anyway at the next tick if that scan has not ended by then');
+      ok('the 30-second tick sends the panels their lists when the scan of running work due with it ends, never with the previous scan\'s '
+        + 'detached commands, and sends them anyway at the next tick if that scan has not ended by then');
     } else bad(`the tick and the scan of running work: got ${JSON.stringify(r).slice(0, 600)}, want ${JSON.stringify(want)}`);
   } finally { fs.rmSync(tsHome, { recursive: true, force: true }); }
 }
