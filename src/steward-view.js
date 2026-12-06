@@ -2098,6 +2098,14 @@ function create(vscode, deps) {
       if (published) windowEntries.withdraw(deps.dir);
     },
     refresh() { render(); },
+    /* Brings the panel forward at supervisor `key`'s list, as choosing it under Supervisor at the top would. While `key`
+       is the Claude Code conversation in front, the panel goes on following the conversation in front. */
+    async show(key) {
+      const k = keys.managedId(typeof key === 'string' ? key : '');
+      subject = k && k !== (deps.otherFront() ? '' : deps.activeChat()) ? k : '';
+      render(true);
+      await vscode.commands.executeCommand(`${VIEW}.focus`);
+    },
     /* Given null when the registration with Agent Plus ends. */
     attachCore(next) { link.attach(next); },
     open,
@@ -2107,7 +2115,7 @@ function create(vscode, deps) {
     titleOf: (id) => nameOf(id),
     _gather: gather, _model: model, _notify: notify, _pass: pass, _onMessage: onMessage, _takeRequest: takeRequest, _syncEvery: syncEvery,
     _takeRelays: takeRelays, _absentSince: () => absentSince, _archive: archiveFor, _transfer: transferFor, _writes: writes, _last: () => last, _listening: () => link.listening(), _listChange: listChange, _tickOpened: tickOpened, _misnamed: misnamed,
-    _takeOver: takeOver,
+    _takeOver: takeOver, _subject: () => subject,
   };
 }
 

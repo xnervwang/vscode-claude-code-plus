@@ -12,7 +12,9 @@
  * extension answers, and sends it again whenever Agent Plus reports that summary changed, to the panel showing that
  * conversation; when no panel is found by the conversation's id, the message goes to every panel, and each page keeps
  * only its own conversation's. A click on the bar runs agentPlus.showWorkPlanOf, one on its questions part
- * agentPlus.answerQuestionOf, and one on the supervisor label agentPlus.openConversation for the lead supervisor.
+ * agentPlus.answerQuestionOf, and one on the supervisor label agentPlus.openConversation for the lead supervisor; in a
+ * supervisor's own conversation, a click on that label runs SHOW_SUPERVISOR, which brings the Supervisor panel forward
+ * at that supervisor's list.
  *
  * The supervisor label comes from `supervisors` in the summary, which Agent Plus works out from the supervisors this
  * extension gives it (stewardsOf in src/claude-source.js). An Agent Plus whose summaries lack that field gets no label
@@ -22,6 +24,8 @@
  * page then has no summary and draws no bar. No editor API here: the tests load it directly.
  */
 const SOURCE = 'claude-code';
+/* The command extension.js registers for a click on a supervisor's own label; not in the command palette. */
+const SHOW_SUPERVISOR = 'claudeCodePlus.showSupervisor';
 /* At most this many conversations have their summaries followed for changes, those panels asked about most recently. A
    window shows a few at a time. */
 const MAX_FOLLOWED = 200;
@@ -90,10 +94,15 @@ function create({ on, sendTo, sendAll, run, log = () => {} }) {
       follow();
       post(sessionId);
     },
-    /* `part` is 'plan', 'answer' or 'supervisor'. For 'supervisor' it is the lead in the conversation's summary now
-       that opens, so a label drawn just before the lead changed opens the new lead; without one nothing opens. */
+    /* `part` is 'plan', 'answer', 'supervisor' or 'managed'. For 'supervisor' it is the lead in the conversation's
+       summary now that opens, so a label drawn just before the lead changed opens the new lead; without one nothing
+       opens. 'managed' comes from the label of a supervisor's own conversation. */
     async open(sessionId, part) {
       if (closed || !usable(sessionId) || !usesCore()) return;
+      if (part === 'managed') {
+        await run(SHOW_SUPERVISOR, { sourceId: SOURCE, sessionId });
+        return;
+      }
       if (part === 'supervisor') {
         const s = summaryOf(sessionId), lead = s && s.supervisors && s.supervisors.lead;
         if (!lead || typeof lead.sourceId !== 'string' || !lead.sourceId || !usable(lead.sessionId)) return;
@@ -107,4 +116,4 @@ function create({ on, sendTo, sendAll, run, log = () => {} }) {
   };
 }
 
-module.exports = { create, SOURCE, MAX_FOLLOWED };
+module.exports = { create, SOURCE, SHOW_SUPERVISOR, MAX_FOLLOWED };

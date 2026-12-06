@@ -12533,6 +12533,34 @@ if (section('the Supervisor panel')) {
           + 'when its file was written, and keeps one that is only stale; a window that may not write leaves every entry, and the conversations listed are the same either way');
       } else bad(`entries of windows gone long ago: got ${JSON.stringify(out4)}, want ${JSON.stringify(want4)}`);
 
+      /* show(), for a click on a supervisor's own plan bar label (claudeCodePlus.showSupervisor in extension.js). */
+      const sdir = path.join(root, 'plans-show');
+      fs.mkdirSync(sdir, { recursive: true });
+      const out5 = JSON.parse(cp.execFileSync(process.execPath, ['-e', `
+        const sv = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'steward-view.js'))});
+        const S = (n) => '5f5f5f5f-0000-4000-8000-00000000000' + n;
+        const ran = [];
+        let front = S(1);
+        const v = sv.create({ window: { registerWebviewViewProvider: () => ({ dispose() {} }), showInformationMessage() {} },
+          commands: { executeCommand: async (c, ...a) => { ran.push([c, ...a]); } } }, {
+          activeChat: () => front, freshAgents: async () => ({ records: [] }), readPlan: () => null, titles: () => ({ custom: '', ai: '' }),
+          since: () => 0, live: () => new Map(), unread: () => new Set(), reveal: async () => true, shownHere: () => true,
+          canWrite: () => true, canShare: () => true, enabled: () => true, log: () => {}, home: '/', dir: ${JSON.stringify(sdir)}, records: () => [],
+          post: async () => true, windowName: () => 'here', windowFolders: () => [], shownList: () => [S(1)], alive: () => true });
+        (async () => {
+          await v.show(S(2).toUpperCase()); const other = [v._subject(), ran.slice()];
+          await v.show(S(1)); const own = v._subject();
+          front = S(3); await v.show('codex:0199a213-81c0-7800-8aa1-bbab2a035a53'); const codex = v._subject();
+          await v.show(42); const odd = v._subject();
+          process.stdout.write(JSON.stringify({ other, own, codex, odd, focus: ran.map((r) => r[0]) }));
+        })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack }))).finally(() => v.dispose());`], { encoding: 'utf8', timeout: 30000 }));
+      const S5 = (n) => '5f5f5f5f-0000-4000-8000-00000000000' + n, focus5 = 'claudeCodePlus.steward.focus';
+      const want5 = { other: [S5(2), [[focus5]]], own: '', codex: 'codex:0199a213-81c0-7800-8aa1-bbab2a035a53', odd: '', focus: [focus5, focus5, focus5, focus5] };
+      if (JSON.stringify(out5) === JSON.stringify(want5)) {
+        ok('show() brings the Supervisor panel forward at the supervisor it is given, of any agent, as choosing it under Supervisor would, and goes on '
+          + 'following the conversation in front when that supervisor is the Claude Code conversation in front');
+      } else bad(`show() of the Supervisor panel: got ${JSON.stringify(out5)}, want ${JSON.stringify(want5)}`);
+
       /* A replaced window that shows a supervisor of all conversations adds a conversation a window's entry lists within
          one pass while no window runs the installed build. Once a window does, it adds nothing, and its panel says why.
          */
@@ -17692,7 +17720,9 @@ if (section('answering from the Conversations tab')) {
           setTimeout, clearTimeout, Date, out: {},
           acquireVsCodeApi: () => ({ postMessage: (m) => sent.push(m) }), sigValue: (n) => (n === 'sessionId' ? s.sid : undefined),
           isOff: (k) => !!off[k], isOn: () => s.on };
-        new vm.Script(`(function(){${BAR}\n${fragment}\n;out.ensure = ensurePlanBar; out.wire = wirePlanBar; out.planBar = function(){ return PLANBAR; };})()`, { filename: '96-plan-bar.js' }).runInNewContext(env);
+        /* `out.options` keeps what the page hands the bar, for the options a bar copied from an older Agent Plus does not know. */
+        const keepOptions = ';(function(){ var made = agentPlusPlanBar.create; agentPlusPlanBar.create = function(d, o){ out.options = o; return made.call(agentPlusPlanBar, d, o); }; })();';
+        new vm.Script(`(function(){${BAR}\n${keepOptions}\n${fragment}\n;out.ensure = ensurePlanBar; out.wire = wirePlanBar; out.planBar = function(){ return PLANBAR; };})()`, { filename: '96-plan-bar.js' }).runInNewContext(env);
         const tell = (sessionId, summary) => listeners.message({ data: { type: 'from-extension', message: { type: 'cce_plan_bar', sessionId, summary } } });
         const ready = () => listeners.message({ data: { type: 'from-extension', message: { type: 'cce_plan_bar_ready' } } });
         const bar = () => wrapper.childNodes.find((c) => c.getAttribute('data-agent-plus-plan-bar') === '1') || null;
@@ -17778,6 +17808,29 @@ if (section('answering from the Conversations tab')) {
         same(zp.bar().find('apb-sup') && zp.bar().find('apb-sup').textContent, '主管：Release lead',
           'a bar made while the supervisor badge is in Chinese draws its label in Chinese from the start');
       }
+      {
+        /* A supervisor's own label: the page hands the bar onManaged, which asks the extension for the Supervisor panel
+           at this conversation's list. A bar that knows the option calls it on a click on that label, in place of
+           opening the plan; a bar copied from an older Agent Plus ignores it. */
+        const mp = make();
+        mp.env.out.wire();
+        mp.env.out.ensure();
+        const leading = [{ sourceId: 'claude-code', sessionId: 'M1', title: 'Export', open: true }];
+        const observing = [{ sourceId: 'codex', sessionId: 'M2', title: 'Import', open: false }];
+        mp.tell('S1', Object.assign({}, SUM, { supervisors: { lead: null, observers: [], manages: 2, leading, observing } }));
+        const o = mp.env.out.options || {};
+        if (typeof o.onManaged === 'function') o.onManaged({ sourceId: 'claude-code', sessionId: 'S1' });
+        same([typeof o.onManaged, mp.sent.filter((m) => m.type === 'cce_plan_bar_open')], ['function', [{ type: 'cce_plan_bar_open', sessionId: 'S1', part: 'managed' }]],
+          'the page hands the bar onManaged, which asks the extension for the Supervisor panel at this conversation\'s list');
+        if (!/\bonManaged\b/.test(BAR)) note('the plan bar copied from Agent Plus has no onManaged, so a click on a supervisor\'s own label was not checked');
+        else {
+          mp.sent.length = 0;
+          const own = mp.bar().find('apb-sup');
+          if (own) own.fire('click');
+          same([!!own, mp.sent.filter((m) => m.type === 'cce_plan_bar_open')], [true, [{ type: 'cce_plan_bar_open', sessionId: 'S1', part: 'managed' }]],
+            'a click on a supervisor\'s own label asks only for the Supervisor panel at its list, not for the work plan view');
+        }
+      }
       p.wrapper.insertBefore(new N('div', { banner: '2' }), p.form);
       p.env.out.ensure();
       same(p.bar().nextSibling === p.form, true, 'a banner the panel puts between the bar and the form moves the bar back next to the form');
@@ -17824,9 +17877,10 @@ if (section('answering from the Conversations tab')) {
       vm.createContext(henv);
       if (!r.error) vm.runInContext(r.out + ';eT({info(){}},{type:"cce_plan_bar_ask",sessionId:"s1"});eT({info(){}},{type:"cce_plan_bar_ask"});'
         + 'eT({info(){}},{type:"cce_plan_bar_open",sessionId:"s1",part:"answer"});eT({info(){}},{type:"cce_plan_bar_open",sessionId:"s1",part:"x"});'
-        + 'eT({info(){}},{type:"cce_plan_bar_open",sessionId:"s1",part:"supervisor"});', henv);
-      same([r.error || '', got], ['', [['ask', 's1'], ['open', 's1', 'answer'], ['open', 's1', 'plan'], ['open', 's1', 'supervisor']]],
-        'in the patched host, a panel asking for its plan summary and a click on its plan bar each reach their hook, a click on anything but the questions part or the supervisor label as the bar');
+        + 'eT({info(){}},{type:"cce_plan_bar_open",sessionId:"s1",part:"supervisor"});eT({info(){}},{type:"cce_plan_bar_open",sessionId:"s1",part:"managed"});', henv);
+      same([r.error || '', got], ['', [['ask', 's1'], ['open', 's1', 'answer'], ['open', 's1', 'plan'], ['open', 's1', 'supervisor'], ['open', 's1', 'managed']]],
+        'in the patched host, a panel asking for its plan summary and a click on its plan bar each reach their hook, a click on anything but the questions part, '
+          + 'the supervisor label or a supervisor\'s own label as the bar');
     } catch (e) { bad(`the plan bar's messages in the host threw: ${(e && e.stack) || e}`); }
   }
 
@@ -18571,21 +18625,25 @@ if (section('Claude Code\'s own source')) {
           if (src === 'opencode-plus' && sid === 'ses_C3') return [{ key: 'opencode-plus:ses_Lead1', title: 'Port lead', lead: true }, { key: STEW }];
           return sid === 'bad' ? 'not a list' : [];
         },
-        managesOf: (src, sid) => {
+        managedBy: (src, sid) => {
           if (sid === 'boom') throw new Error('x');
-          return src === 'codex' ? COUNTS[sid] : null;
+          return src === 'codex' ? LISTS[sid] : null;
         } });
       const STEW2 = 'cdcdcdcd-1111-4222-8333-444444444445';
-      const COUNTS = { three: 3, none: 0, below: -1, part: 1.5, text: '2', nothing: null, huge: 2500 };
+      const LISTS = {
+        both: { leads: [{ key: STEW, title: 'Docs' }, { key: 'opencode-plus:ses_A1', title: 'ses_A1' }, { key: 'not-a-key', title: 'x' }],
+          observes: [{ key: STEW2.toUpperCase(), title: '' }, { key: STEW, title: 'Docs again' }, { key: 'codex:0199a213-81c0-7800-8aa1-bbab2a035a53' }, null] },
+        empty: { leads: [], observes: [] },
+        half: { leads: [] }, text: 'two', nothing: null };
       let fired = 0;
       w.source.onDidChangeStewards(() => fired++);
       const ask = (sid) => [w.source.stewardsOf('opencode-plus', sid), w.source.stewardOf('opencode-plus', sid)];
-      const counts = () => (typeof w.source.managesOf !== 'function' ? 'no managesOf'
-        : ['three', 'none', 'below', 'part', 'text', 'nothing', 'huge', 'boom', 'unknown'].map((sid) => w.source.managesOf('codex', sid))
-          .concat(w.source.managesOf('opencode-plus', 'three')));
+      const lists = () => (typeof w.source.managedBy !== 'function' ? 'no managedBy'
+        : ['both', 'empty', 'half', 'text', 'nothing', 'boom', 'unknown'].map((sid) => w.source.managedBy('codex', sid))
+          .concat(w.source.managedBy('opencode-plus', 'both')));
       out.stewards = [JSON.stringify(w.source.features), ...ask('ses_A1'), ...ask('ses_B2'), ...ask('bad'), ...ask('boom'), ...ask('ses_C3')];
-      out.counts = [counts()];
-      on = false; out.stewards.push(JSON.stringify(w.source.features), ...ask('ses_A1')); out.counts.push(counts()); on = true;
+      out.lists = [lists()];
+      on = false; out.stewards.push(JSON.stringify(w.source.features), ...ask('ses_A1')); out.lists.push(lists()); on = true;
       w.stewardsChanged(); w.stewardsChanged();
       out.stewards.push(fired);
       w.dispose();
@@ -18783,20 +18841,24 @@ if (section('Claude Code\'s own source')) {
     {
       const A = { sourceId: 'claude-code', sessionId: 'cdcdcdcd-1111-4222-8333-444444444444' }, B = { sourceId: 'claude-code', sessionId: 'cdcdcdcd-1111-4222-8333-444444444445' };
       const CX = { sourceId: 'codex', sessionId: '0199a213-81c0-7800-8aa1-bbab2a035a53' }, OL = { sourceId: 'opencode-plus', sessionId: 'ses_Lead1' };
-      if (JSON.stringify(o.stewards) === JSON.stringify(['["shows","stewards","stewardList","supervise","stewardCount"]',
+      if (JSON.stringify(o.stewards) === JSON.stringify(['["shows","stewards","stewardList","supervise","stewardManaged"]',
         [Object.assign({}, B, { title: '', lead: true }), Object.assign({}, A, { title: 'Docs supervisor' }), Object.assign({}, CX, { title: 'Codex lead' }), Object.assign({}, OL, { title: 'ses_Lead1' })], B,
         [], null, [], null, [], null, [Object.assign({}, OL, { title: 'Port lead', lead: true }), Object.assign({}, A, { title: '' })], OL, '["shows"]', [], null, 2])) {
-        ok('with a table to read, the source offers supervisors, stewardList, supervise and stewardCount. stewardsOf gives every '
+        ok('with a table to read, the source offers supervisors, stewardList, supervise and stewardManaged. stewardsOf gives every '
           + 'supervisor with its title, the lead first and marked: a Claude Code one by its session id in lower case, '
           + 'one of another agent by that agent\'s source id and its own session id. It leaves out a malformed or '
           + 'repeated one, and gives an empty list when there is no supervisor, the answer is not a list or the request '
           + 'fails. stewardOf gives the lead, whatever its agent, or null. With the work plan off the source offers '
           + 'none of them, and onDidChangeStewards fires on each change');
       } else bad(`stewardsOf on the source: ${JSON.stringify(o.stewards)}`);
-      if (JSON.stringify(o.counts) === JSON.stringify([[3, 0, null, null, null, null, 2500, null, null, null], Array(10).fill(null)])) {
-        ok('managesOf passes on a whole number from 0 for a supervisor of any agent, and gives null for any other answer, for one the table does not know '
-          + 'and when the request fails; with the work plan off it gives null');
-      } else bad(`managesOf on the source, with the work plan on and off: ${JSON.stringify(o.counts)}`);
+      const SA = 'cdcdcdcd-1111-4222-8333-444444444444', SB = 'cdcdcdcd-1111-4222-8333-444444444445';
+      const both = { leads: [{ sourceId: 'claude-code', sessionId: SA, title: 'Docs' }, { sourceId: 'opencode-plus', sessionId: 'ses_A1', title: 'ses_A1' }],
+        observes: [{ sourceId: 'claude-code', sessionId: SB, title: '' }, { sourceId: 'codex', sessionId: '0199a213-81c0-7800-8aa1-bbab2a035a53', title: '' }] };
+      if (JSON.stringify(o.lists) === JSON.stringify([[both, { leads: [], observes: [] }, null, null, null, null, null, null], Array(8).fill(null)])) {
+        ok('managedBy names each conversation a supervisor of any agent leads and observes by its source id and session id, a Claude Code one in lower case, '
+          + 'with the title the table keeps; it leaves out a malformed or repeated one, and gives null for an answer without both lists, for a supervisor '
+          + 'the table does not know and when the request fails; with the work plan off it gives null');
+      } else bad(`managedBy on the source, with the work plan on and off: ${JSON.stringify(o.lists)}`);
     }
     {
       const st = require('../src/stewards');
@@ -20779,8 +20841,8 @@ if (section('the token mode')) {
     } else bad(`custom ${JSON.stringify(h.custom)}, all ${JSON.stringify(h.allAgain)}, custom again ${JSON.stringify(h.customAgain)}, writes ${JSON.stringify(r.updates)}`);
     const f = r.features || {}, d = r.redraws || {};
     const LIST = ',"sessions","sessionImport","accountInfo","sessionSeen","sessionClose","sessionsNotice","temporary","messages"]';
-    if (f.interface === '["shows","prefill"' + LIST && f.essential === '["shows","stewards","stewardList","supervise","stewardCount","prefill"' + LIST
-        && f.all === '["shows","brief","stewards","stewardList","supervise","stewardCount","prefill"' + LIST && d.interface > 0 && d.essential > 0 && d.all > 0) {
+    if (f.interface === '["shows","prefill"' + LIST && f.essential === '["shows","stewards","stewardList","supervise","stewardManaged","prefill"' + LIST
+        && f.all === '["shows","brief","stewards","stewardList","supervise","stewardManaged","prefill"' + LIST && d.interface > 0 && d.essential > 0 && d.all > 0) {
       ok('the brief is offered to Agent Plus only in a mode that runs it, and supervisors only in one that runs the work plan, prefill, the session list, its temporary conversations and messages between conversations in every mode, and every change of mode redraws its list');
     } else bad(`features ${JSON.stringify(f)}, redraws ${JSON.stringify(d)}`);
     const told = r.told || [];
@@ -21043,12 +21105,12 @@ if (section('the token mode')) {
   } else bad(`a window in Interface features: ${JSON.stringify(s2.map((s) => [s.mode, s.told]))} ${(r2.threw || '').slice(0, 300)}`);
 }
 
-/* ── a supervisor's count for Agent Plus ──
-   managesOf in src/claude-source.js as extension.js wires it to the supervisors table (src/stewards.js), for the count
-   on a supervisor's own plan bar: the length of its list, for a supervisor of any agent. No conversation here runs or
-   has a transcript, so every one on a list is a closed one. */
-if (section('a supervisor\'s count for Agent Plus')) {
-  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-count-')));
+/* ── a supervisor's own list for Agent Plus ──
+   managedBy in src/claude-source.js as extension.js wires it to the supervisors table (src/stewards.js), for a
+   supervisor's own plan bar: the conversations on its list that it leads and those it observes, for a supervisor of
+   any agent. No conversation here runs or has a transcript, so every one on a list is a closed one. */
+if (section('a supervisor\'s own list for Agent Plus')) {
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-managed-')));
   try {
     const stub = path.join(home, 'vscode-stub.js');
     fs.writeFileSync(stub, `
@@ -21076,8 +21138,10 @@ if (section('a supervisor\'s count for Agent Plus')) {
       Module._resolveFilename = function (request, ...rest) { return request === 'vscode' ? ${JSON.stringify(stub)} : realResolve.call(this, request, ...rest); };
       const vs = require(${JSON.stringify(stub)});
       const st = require(${JSON.stringify(path.join(root, 'src', 'stewards.js'))});
+      const { withLock, writeLocked } = require(${JSON.stringify(path.join(root, 'src', 'file-lock.js'))});
       const ext = require(${JSON.stringify(path.join(root, 'extension.js'))});
       const { S1, C1, C2, C3, C4, CX, CX2, OS } = ${JSON.stringify(ids)};
+      const OA = 'opencode-plus:ses_A1', OB = 'opencode-plus:ses_B2', XA = 'codex:' + CX2, XS = 'codex:' + CX, OSK = 'opencode-plus:' + OS;
       const dir = path.join(${JSON.stringify(home)}, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras');
       const store = path.join(${JSON.stringify(home)}, 'storage');
       const memo = () => { const m = new Map(); return { get: (k, d) => (m.has(k) ? m.get(k) : d), update: async (k, v) => { m.set(k, v); } }; };
@@ -21091,31 +21155,46 @@ if (section('a supervisor\'s count for Agent Plus')) {
         try {
           fs.mkdirSync(dir, { recursive: true });
           const t0 = Date.now();
-          st.setManaged(S1, [C1, 'opencode-plus:ses_A1', 'codex:' + CX2], {}, { dir, now: t0 });
-          st.setManaged('codex:' + CX, [C2, 'opencode-plus:ses_B2'], {}, { dir, now: t0 + 1 });
-          st.setManaged('opencode-plus:' + OS, [C3], {}, { dir, now: t0 + 2 });
+          /* C1 is on the lists of S1 and of the Codex supervisor, OA on those of S1 and of the OpenCode one; the one that
+             started managing each first leads it. */
+          st.setManaged(S1, [C1, OA, XA], { [C1]: 'Export the CSV', [OA]: 'Port the parser' }, { dir, now: t0 });
+          st.setManaged(XS, [C2, OB, C1], { [C2]: 'Import the budget' }, { dir, now: t0 + 1 });
+          st.setManaged(OSK, [C3, OA], {}, { dir, now: t0 + 2 });
           await ext.activate({ subscriptions: subs, extensionPath: ${JSON.stringify(root)}, globalState: memo(), workspaceState: memo(),
             extension: { id: 'x.y', packageJSON: require(${JSON.stringify(path.join(root, 'package.json'))}) },
             globalStorageUri: { fsPath: store }, logUri: { fsPath: path.join(store, 'logs', 'exthost1', 'x.y') } });
           await pause(300);
           const src = vs.state.source;
-          out.features = src.features.includes('stewardCount');
-          out.before = [src.managesOf('claude-code', S1), src.managesOf('claude-code', S1.toUpperCase()), src.managesOf('codex', CX),
-            src.managesOf('opencode-plus', OS), src.managesOf('opencode-plus', OS.toLowerCase()), src.managesOf('claude-code', C1),
-            src.managesOf('claude-code', C4), src.managesOf('codex', 'not an id'), src.managesOf('claude-code', 'not-an-id'), src.managesOf()];
+          const named = (r) => (r ? [r.leads.map((x) => [x.sourceId, x.sessionId, x.title]), r.observes.map((x) => [x.sourceId, x.sessionId, x.title])] : r);
+          const of = (a, b) => named(src.managedBy(a, b));
+          out.features = src.features.includes('stewardManaged');
+          out.before = [of('claude-code', S1), of('claude-code', S1.toUpperCase()), of('codex', CX), of('opencode-plus', OS),
+            of('opencode-plus', OS.toLowerCase()), of('claude-code', C1), of('claude-code', C4), of('codex', 'not an id'), of('claude-code', 'not-an-id'), named(src.managedBy())];
           let fired = 0;
           src.onDidChangeStewards(() => fired++);
           await pause(500);
           fired = 0;
-          st.setManaged(S1, [C1, 'opencode-plus:ses_A1', 'codex:' + CX2, C4], {}, { dir, now: t0 + 3 });
-          out.grew = [await until(() => fired > 0, 5000), src.managesOf('claude-code', S1)];
+          st.setManaged(S1, [C1, OA, XA, C4], {}, { dir, now: t0 + 3 });
+          out.grew = [await until(() => fired > 0, 5000), of('claude-code', S1)];
+          /* Another window gives C1 to the Codex supervisor, writing the table as src/stewards.js does. */
           fired = 0;
-          st.setManaged('opencode-plus:' + OS, [], {}, { dir, now: t0 + 4 });
-          out.emptied = [await until(() => fired > 0, 5000), src.managesOf('opencode-plus', OS)];
+          const file = path.join(dir, st.FILE);
+          withLock(file, () => {
+            const d = JSON.parse(fs.readFileSync(file, 'utf8')), e = d.leads[C1];
+            d.leads[C1] = { lead: XS, term: e.term + 1, at: Date.now(), why: 'panel', was: e.lead };
+            writeLocked(file, JSON.stringify(d, null, 1) + '\\n');
+          });
+          out.led = [await until(() => fired > 0, 5000), of('claude-code', S1), of('codex', CX)];
+          fired = 0;
+          st.rename({ [C2]: 'Import the budget, renamed' }, { dir });
+          out.retitled = [await until(() => fired > 0, 5000), of('codex', CX)];
+          fired = 0;
+          st.setManaged(OSK, [], {}, { dir, now: t0 + 4 });
+          out.emptied = [await until(() => fired > 0, 5000), of('opencode-plus', OS)];
           vs.values['agentPlus.tokenMode'] = 'interface';
           change('agentPlus.tokenMode');
           await pause(200);
-          out.off = [src.features.includes('stewardCount'), src.managesOf('claude-code', S1)];
+          out.off = [src.features.includes('stewardManaged'), of('claude-code', S1)];
         } catch (e) { out.threw = String(e && e.stack); }
         for (const s of subs) { try { s.dispose(); } catch (_) { /* gone */ } }
         process.stdout.write(JSON.stringify(out));
@@ -21126,15 +21205,25 @@ if (section('a supervisor\'s count for Agent Plus')) {
     let r;
     try { r = JSON.parse(cp.execFileSync(process.execPath, ['-e', script], { encoding: 'utf8', timeout: 60000, env })); }
     catch (e) { r = { threw: e.message }; }
-    const want = { features: true, before: [3, 3, 2, 1, null, null, null, null, null, null], grew: [true, 4], emptied: [true, null], off: [false, null] };
-    const got = { features: r.features, before: r.before, grew: r.grew, emptied: r.emptied, off: r.off };
+    const { C1, C2, C3, C4, CX2 } = ids;
+    const c = (id, title = '') => ['claude-code', id, title];
+    const A1 = ['opencode-plus', 'ses_A1', 'Port the parser'], A0 = ['opencode-plus', 'ses_A1', ''], B2 = ['opencode-plus', 'ses_B2', ''], X2 = ['codex', CX2, ''];
+    const s1 = [[c(C1, 'Export the CSV'), A1, X2], []];
+    const want = { features: true,
+      before: [s1, s1, [[c(C2, 'Import the budget'), B2], [c(C1)]], [[c(C3)], [A0]], null, null, null, null, null, null],
+      grew: [true, [[c(C1, 'Export the CSV'), A1, X2, c(C4)], []]],
+      led: [true, [[A1, X2, c(C4)], [c(C1, 'Export the CSV')]], [[c(C2, 'Import the budget'), B2, c(C1)], []]],
+      retitled: [true, [[c(C2, 'Import the budget, renamed'), B2, c(C1)], []]],
+      emptied: [true, null], off: [false, null] };
+    const got = { features: r.features, before: r.before, grew: r.grew, led: r.led, retitled: r.retitled, emptied: r.emptied, off: r.off };
     if (!r.threw && JSON.stringify(got) === JSON.stringify(want)) {
-      ok('the source lists stewardCount, and managesOf gives the length of a supervisor\'s list in the table, closed conversations included: '
-        + 'for a Claude Code supervisor by its session id in either case, for a Codex one and for an OpenCode Agent Plus one by its source id and '
-        + 'its session id, whose case counts; null for a conversation that is not a supervisor and for an id that is not one; a change of a list '
-        + 'fires onDidChangeStewards and the next answer has the new length, and a supervisor whose list is emptied is not known any more; '
-        + 'in a mode without the work plan the source neither lists stewardCount nor answers');
-    } else bad(`managesOf through extension.js: got ${JSON.stringify(got)}, want ${JSON.stringify(want)} ${(r.threw || '').slice(0, 400)}`);
+      ok('the source lists stewardManaged, and managedBy gives the conversations on a supervisor\'s list in the table, closed ones included, '
+        + 'those it leads apart from those it observes, each with the title its list keeps: for a Claude Code supervisor by its session id in '
+        + 'either case, for a Codex one and for an OpenCode Agent Plus one by its source id and its session id, whose case counts; null for a '
+        + 'conversation that is not a supervisor and for an id that is not one. A longer list, a new lead and a new title in a list each fire '
+        + 'onDidChangeStewards and show in the next answer, and a supervisor whose list is emptied is not known any more; in a mode without the '
+        + 'work plan the source neither lists stewardManaged nor answers');
+    } else bad(`managedBy through extension.js: got ${JSON.stringify(got)}, want ${JSON.stringify(want)} ${(r.threw || '').slice(0, 400)}`);
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
 
@@ -24700,6 +24789,13 @@ const repo = path.join(__dirname, '..');
       await b.open('S1', 'supervisor');
       eq(ran.slice(r3), [['agentPlus.openConversation', { sourceId: 'codex', sessionId: 'thr-1', title: 'Codex lead' }]],
         'a click on the supervisor label opens the lead in the conversation\'s summary through agentPlus.openConversation, whichever agent it belongs to, and opens nothing when the summary names no lead or no supervisors');
+      const r5 = ran.length;
+      await b.open('S1', 'managed');
+      eq([bars.SHOW_SUPERVISOR, ran.slice(r5)], ['claudeCodePlus.showSupervisor', [['claudeCodePlus.showSupervisor', { sourceId: 'claude-code', sessionId: 'S1' }]]],
+        'a click on a supervisor\'s own label runs the command that brings the Supervisor panel forward at that supervisor\'s list, naming the supervisor');
+      const extShow = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
+      eq(/registerCommand\(planBars\.SHOW_SUPERVISOR, \(arg\) => \{[^}]*stewardKeys\.keyOf\([^}]*steward\.show\(key\)/.test(extShow), true,
+        'extension.js registers that command, which hands the supervisor\'s key to the Supervisor panel');
       on = false;
       b.settingChanged();
       const n = toPanel.length;

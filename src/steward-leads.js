@@ -172,4 +172,14 @@ function leadNow(table, leads, key, supervisors = []) {
   return supervisors.length ? first(table, supervisors, key) : '';
 }
 
-module.exports = { leadsOf, ticketsOf, leadOf, leadNow, roleOf, managedKeys, candidates, rankOf, plan, WHY, KINDS, INTROS };
+/* The conversations on supervisor `s`'s list, in list order, as { leads, observes }: those it leads by leadNow, the lead
+   each one's own supervisors are told of, and the rest. null when `s` is not a supervisor. */
+function listOf(table, leads, s) {
+  const t = table && table[s];
+  if (!t) return null;
+  const out = { leads: [], observes: [] };
+  for (const key of t.manages) (leadNow(table, leads, key, candidates(table, key)) === s ? out.leads : out.observes).push(key);
+  return out;
+}
+
+module.exports = { leadsOf, ticketsOf, leadOf, leadNow, listOf, roleOf, managedKeys, candidates, rankOf, plan, WHY, KINDS, INTROS };

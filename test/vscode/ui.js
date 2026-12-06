@@ -10600,29 +10600,50 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             await (await here()).locator('[data-agent-plus-plan-bar] .apb-sup').first().click({ timeout: 10000 });
             const front = await until(async () => { const t = await tabOf(LEAD); return t && t.active && t; }, 20000, 300);
             check(!!front, 'a click on the supervisor\'s title brings its conversation to the front', await claudeTabs());
-            /* The supervisor's own bar counts its list, the closed conversation on it included, when the Agent Plus
-               installed asks this extension for the number (managesOf, 'stewardCount'); otherwise it counts only the
-               conversations it read on its last pass over the lists. */
+            /* The supervisor's own bar, when the Agent Plus installed asks this extension for the conversations on its list
+               (managedBy, 'stewardManaged'): those it leads and those it observes, the closed conversation on its list
+               included. Without that, Agent Plus goes by the conversations it read on its last pass over the lists. */
             const apSources = (() => { try { return fs.readFileSync(path.join(profile.exts, apDir, 'src', 'sources.js'), 'utf8'); } catch (_) { return ''; } })();
-            if (!apSources.includes('\'stewardCount\'')) {
-              note(`the Agent Plus installed (${apDir}) has no stewardCount, so the supervisor's own bar was not checked against the length of its list`);
+            /* What the supervisor's own panel shows of its bar, for the checks and for the record when one fails. */
+            const ownBar = async () => {
+              const p = await conversation(LEAD, 20000).catch(() => null);
+              if (!p) return { panel: false };
+              return p.evaluate(() => {
+                const b = document.querySelector('[data-agent-plus-plan-bar]'), l = b && b.querySelector('.apb-sup'), t = l && l.querySelector('.apb-text');
+                return { panel: true, bar: !!b && !!b.offsetParent, label: !!l && !!l.offsetParent, text: t ? t.textContent : '', role: l ? l.getAttribute('role') : null };
+              });
+            };
+            fs.writeFileSync(leadPlan, JSON.stringify({ nodes: [{ title: 'Watch the export work', state: 'doing' }] }, null, 2));
+            if (!apSources.includes('\'stewardManaged\'')) {
+              note(`the Agent Plus installed (${apDir}) has no stewardManaged, so the supervisor's own bar was not checked against its list`);
             } else {
               fakeHome.writeThreads(profile.home, profile.folder, [GONE]);
-              fs.writeFileSync(leadPlan, JSON.stringify({ nodes: [{ title: 'Watch the export work', state: 'doing' }] }, null, 2));
               st.setManaged(LEAD.id, [tab0.id, GONE.id], { [tab0.id]: tab0.title, [GONE.id]: GONE.title }, { dir: sv.dataDir, title: LEAD.title });
-              const listed = (st.read(sv.dataDir)[LEAD.id] || { manages: [] }).manages.length;
-              const own = async () => {
-                const p = await conversation(LEAD, 20000).catch(() => null);
-                return p ? p.evaluate(() => {
-                  const l = document.querySelector('[data-agent-plus-plan-bar] .apb-sup');
-                  if (!l || !l.offsetParent) return null;
-                  const t = l.querySelector('.apb-text');
-                  return { text: t ? t.textContent : '', role: l.getAttribute('role') };
-                }) : null;
-              };
-              const counted = await until(async () => { const l = await own(); return l && (l.text === `Manages ${listed} conversations` || l.text === String(listed)) && l; }, 60000, 500);
-              check(listed === 2 && !!counted, `with a closed conversation on its list that no list shows, the supervisor's own bar says it manages ${listed}, the length of its list`,
-                { listed, label: counted || await own() });
+              const want = { leading: [tab0.id, GONE.id], observing: [], manages: 2 };
+              const parts = () => call(`const ap = vscode.extensions.getExtension('xnervwang.agent-plus').exports.agentPlus;
+                const s = ap.planSummary('claude-code', arg), p = s && s.supervisors;
+                return p ? { leading: (p.leading || []).map((x) => x.sessionId), observing: (p.observing || []).map((x) => x.sessionId), manages: p.manages } : null;`, LEAD.id);
+              const summed = await until(async () => { const p = await parts(); return JSON.stringify(p) === JSON.stringify(want) && p; }, 30000, 500);
+              const drawn = await until(async () => { const b = await ownBar(); return b.label && b; }, 60000, 500);
+              check(!!summed && !!drawn, 'with a closed conversation on its list that no list shows, the supervisor\'s own plan summary lists both conversations it leads, and its bar ends with its supervisor label',
+                { summary: summed || await parts(), bar: drawn || await ownBar() });
+            }
+            /* A click on that label brings the Supervisor panel forward at this supervisor's list, once this extension's copy
+               of Agent Plus's plan bar knows onManaged. The panel's page is gone while the panel is closed. */
+            const barCode = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'page', '04-plan-bar.js'), 'utf8');
+            if (!/\bonManaged\b/.test(barCode)) {
+              note('the plan bar copied from Agent Plus has no onManaged, so a click on a supervisor\'s own label was not checked');
+            } else {
+              await exec('workbench.action.closePanel');
+              const label = await until(async () => { const b = await ownBar(); return b.label && b; }, 60000, 500);
+              const p = label ? await conversation(LEAD, 20000).catch(() => null) : null;
+              if (p) await p.locator('[data-agent-plus-plan-bar] .apb-sup').first().click({ timeout: 10000 });
+              const head = await until(async () => {
+                const f = await frameWhere(() => /Managed by/.test(document.body ? document.body.innerText : ''), 2000);
+                const h = f ? await f.evaluate(() => { const e = document.querySelector('.head .who'); return e ? e.innerText : ''; }) : '';
+                return h.includes(LEAD.title) && h;
+              }, 20000, 500);
+              check(!!label && !!head, 'a click on the supervisor\'s own label brings the Supervisor panel forward at this supervisor\'s list', { label: label || await ownBar(), head });
             }
           } finally {
             try { st.setManaged(LEAD.id, [], {}, { dir: sv.dataDir }); } catch (_) { /* the steps after this one say what is left */ }
