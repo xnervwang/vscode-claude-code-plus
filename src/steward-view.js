@@ -8,7 +8,9 @@
  * every other Claude Code conversation open in a VS Code window on this machine, grouped by window, then the open
  * conversations of the other agents the supervisor manages (keys.OTHER_SOURCES), one group per agent, and the ticked rows
  * are what that conversation manages (src/stewards.js). A conversation open in no window is not listed, since a
- * supervisor has no way to reach it; ticked ones among them are counted, with a button to untick them.
+ * supervisor has no way to reach it; ticked ones among them are counted, with a button to untick them. A list holds at
+ * most MAX_MANAGED conversations (src/stewards.js). A conversation ticked or added to a full one takes the place of the
+ * one on it idle longest that is not in use (roomOf), and a line says so when every one of them is.
  *
  * Of the supervisors that manage a conversation one leads it, and only the lead acts on it; the others observe it
  * (src/steward-leads.js). Each row the supervisor in front manages says whether that supervisor leads or observes it.
@@ -63,6 +65,9 @@ const NOTICE_GAP_MS = 60000;
 /* How long a conversation managed under "All, including new ones" may be out of every window before it leaves the
    list (syncEvery). */
 const GONE_MS = 10 * 60000;
+/* How long the conversations that may make room on a full list (roomOf) are kept once worked out, when none may or when
+   nothing acts on them. */
+const ROOM_MS = 60000;
 /* Whether the newer notice entry x supersedes c. For a conversation's state only the newest change is kept; each ended
    job and each stopped process is kept; for the processes running a conversation and for the questions it no longer
    asks, the newest. */
@@ -270,6 +275,9 @@ function observerWhy(c) {
 /* The hover label of every control that would change the supervisors table while this window may not write it. */
 const STALE_WHY = 'Reload the window first: it runs an earlier build of Claude Code Plus than the one now installed, so a change made here would not be saved';
 const MANAGED_WHY = 'Another supervisor manages this conversation, so it cannot be a supervisor until it leaves that supervisor\'s list';
+/* The hover label of the line a full list shows when none of its conversations can make room for another. */
+const FULL_WHY = 'In use: open in a VS Code window, at work, waiting for you, or put on the list in the last hour. Another agent\'s '
+  + 'conversation that is closed also keeps its place, as its last activity is not known here.';
 function takeWhy(c) {
   if (c.pending) return c.pending.mine ? observerWhy(c) : `It is being handed over to ${quoted(c.pending.name, c.pending.to)}`;
   return c.lead ? `Makes this supervisor its lead once you confirm; ${quoted(c.leadName, c.lead)} then observes it` : 'Makes this supervisor its lead once you confirm';
@@ -419,6 +427,8 @@ function body(model) {
   const staleLine = model.stale ? `<p class="stale">This window runs an earlier build of Claude Code Plus than the one now installed, so
       ticks made here cannot be saved and the boxes are greyed out${model.every ? '; new conversations are not added to this supervisor either' : ''}.
       <button data-act="reload">Reload Window</button></p>` : '';
+  const fullLine = model.full ? `<p class="full" data-cce-full="1" data-why="${esc(FULL_WHY)}">This list is full at ${stewards.MAX_MANAGED}
+      conversations, all of them in use, so no other can be added; untick one first.</p>` : '';
   const away = model.hidden ? `<p class="away">${model.hidden} ticked conversation${model.hidden === 1 ? ' is' : 's are'} not open in any
       VS Code window, so the supervisor cannot send ${model.hidden === 1 ? 'it' : 'them'} anything; not listed.
       ${stale ? `<span data-why="${esc(lockWhy)}">` : ''}<button data-act="drop-hidden" ${stale ? 'disabled' : ''}>Untick ${model.hidden === 1 ? 'it' : 'them'}</button>${stale ? '</span>' : ''}</p>` : '';
@@ -458,7 +468,7 @@ function body(model) {
            <input type="checkbox" data-every="1" ${model.every ? 'checked' : ''} ${stale ? 'disabled' : ''}> All, including new ones</label>
          <label class="every" ${sw('Ticks every conversation that starts from now on, except supervisors. Conversations open now keep their ticks.')}>
            <input type="checkbox" data-later="1" ${model.later ? 'checked' : ''} ${stale ? 'disabled' : ''}> New conversations</label>
-         <span class="acts" ${stale ? `data-why="${esc(lockWhy)}"` : ''}><button data-act="all" ${model.every || stale ? 'disabled' : ''}>Select all</button><button data-act="none" ${model.every || stale ? 'disabled' : ''}>Clear</button></span></div>${staleLine}${managedLine}${away}
+         <span class="acts" ${stale ? `data-why="${esc(lockWhy)}"` : ''}><button data-act="all" ${model.every || stale ? 'disabled' : ''}>Select all</button><button data-act="none" ${model.every || stale ? 'disabled' : ''}>Clear</button></span></div>${staleLine}${managedLine}${fullLine}${away}
        ${model.groups.length ? model.groups.map(group).join('') : '<p class="empty">No other conversation is open in a VS Code window.</p>'}`);
 }
 
@@ -531,7 +541,7 @@ function shell(list, nonce) {
   .dot { box-sizing: border-box; width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; }
   .dot.working { background: ${GREEN}; } .dot.background { border: 2px solid ${GREEN}; } .dot.waiting { background: ${RED}; }
   .env { flex: 0 0 auto; line-height: 1; }
-  .empty, .away, .stale { opacity: 0.7; }
+  .empty, .away, .stale, .full { opacity: 0.7; }
   .away button, .stale button { margin-left: 6px; }
   .group { margin-bottom: 6px; }
   .ghead { display: flex; align-items: center; gap: 6px; padding: 2px 0; font-weight: 600; }
@@ -734,9 +744,12 @@ function create(vscode, deps) {
       observers: of.filter((s) => s !== lead).map((s) => ({ id: s, name: nameOf(s, all) })) } : null;
     const subjects = subjectsOf(all, table);
     const choose = subject || subjects.some((c) => keys.isOther(c.key)) ? { subject: front && front === subject ? subject : '', list: subjects } : null;
+    /* A list that is full and has no conversation that may make room for another (roomOf). With All on the supervisor
+       manages every conversation whatever its list holds. */
+    const full = !every && mine.size >= stewards.MAX_MANAGED && !roomOf(front).length;
     return { front: front ? { id: front, title } : null, other, rows, groups, managed: mine.size, hidden: hidden.length, hiddenIds: hidden, choose,
       observed: [...mine].filter((id) => leadsMod.roleOf(table, st.leads, front, id) === 'observer').length, roles: mine.size > 0, ledBy,
-      every, later, envelope: envelope.envelope(vscode), stale: !!front && deps.replaced() && !writes() };
+      every, later, full, envelope: envelope.envelope(vscode), stale: !!front && deps.replaced() && !writes() };
   };
   /*
    * The table and its leads. A managed conversation with no lead entry yet, as in a table from before leads that no
@@ -875,7 +888,7 @@ function create(vscode, deps) {
         absentSince.delete(k);
         return false;
       });
-      const want = kept.concat([...open].filter((id) => !kept.includes(id)));
+      const want = kept.concat([...open].filter((id) => !kept.includes(id))).slice(0, stewards.MAX_MANAGED);
       if (want.length === t.manages.length && want.every((id) => t.manages.includes(id))) continue;
       const names = titlesOf(want);
       for (const id of want) if (!names[id] && t.names && t.names[id]) names[id] = t.names[id];
@@ -887,11 +900,67 @@ function create(vscode, deps) {
       if (!t.newSince || t.all || !actsFor(steward, now_.table)) continue;
       const add = newIds(steward, t, table, former);
       if (!add.length) continue;
-      const want = t.manages.concat(add), names = Object.assign({}, t.names, titlesOf(add));
-      stewards.setManaged(steward, want, names, { dir: deps.dir, paths: plansOf(add), title: nameOf(steward) });
-      changed = true;
+      const room = t.manages.length + add.length > stewards.MAX_MANAGED ? roomOf(steward, { act: true }) : undefined;
+      if (stewards.fullReason(t) && !room.length) continue;
+      for (const id of add) {
+        const r = stewards.tick(deps.dir, steward, id, { names: titlesOf([id]), paths: plansOf([id]), title: nameOf(steward), room });
+        if (r.outcome === 'ticked') { changed = true; madeRoom(steward, r.unticked, id); }
+        else if (r.outcome === 'full') break;
+      }
     }
     if (changed) deps.changed();
+  };
+  /*
+   * The conversations on supervisor `steward`'s list that may leave it to make room for another (stewards.js tick), the
+   * longest idle first. One open in a VS Code window, running a turn or background work, or waiting for the user stays,
+   * each judged as the panel's list and its notices judge it: the window entries, and the state and plan questions
+   * gather() read for the list, with watch.runningWork for the claude --bg jobs and claude -p workers a conversation
+   * started. One put on the list less than JUST_TICKED_MS ago stays too, by its "since" alone: a conversation the
+   * supervisor has just taken can be closed and long idle, and would otherwise leave at the next tick. A Claude Code
+   * conversation the list does not hold has no process, unless a live session record shows one that the list has not
+   * taken in yet, and its plan is read for questions. Idle is from when its transcript was last written: the list's
+   * lastActiveAt, or else a stat of the file. Another agent's conversation stays: Agent Plus lists
+   * the open ones only (src/steward-core.js), and a closed one has no time of its last activity to read here. A
+   * supervisor with "All, including new ones" on has none, as it manages every conversation whatever its list holds.
+   *
+   * A result is kept ROOM_MS. With `act`, a kept one is taken only when it is empty, so that "New conversations" does not
+   * work it out at every pass while none may leave, and the list it unticks from is never older than the pass; `fresh`
+   * always works it out. The panel's line takes any kept one.
+   */
+  const roomKept = new Map();
+  const roomOf = (steward, { act = false, fresh = false } = {}) => {
+    const now = Date.now(), kept = roomKept.get(steward);
+    if (!fresh && kept && now - kept.at < ROOM_MS && (!act || !kept.list.length)) return kept.list;
+    const list = roomNow(steward, stewards.read(deps.dir));
+    if (roomKept.size > 100) roomKept.clear();
+    roomKept.set(steward, { at: now, list });
+    return list;
+  };
+  const JUST_TICKED_MS = 60 * 60000;
+  const roomNow = (steward, table, now = Date.now()) => {
+    const t = table[steward];
+    if (!t || t.all) return [];
+    const wins = windows(), shown = new Set(wins.flatMap((w) => w.sessions || []));
+    let records = null;
+    const recs = () => records || (records = deps.records() || []);
+    const out = [];
+    for (const id of t.manages) {
+      if (!keys.isClaude(id) || shown.has(id) || now - (t.since[id] || 0) < JUST_TICKED_MS) continue;
+      const c = last.get(id);
+      if (c ? hostWindow(c, wins) || BUSY_NOW[c.state] || c.questions : recs().some((r) => r && r.sessionId === id)) continue;
+      if (!c && planQuestions((readPlan(id) || {}).nodes).length) continue;
+      if (watch.runningWork(id, recs(), deps.dir).length) continue;
+      out.push({ id, at: c ? Number(c.lastActiveAt) || 0 : Number(deps.since({ sessionId: id })) || 0, since: t.since[id] || 0 });
+    }
+    return out.sort((a, b) => (a.at - b.at) || (a.since - b.since) || (a.id < b.id ? -1 : 1)).map((x) => x.id);
+  };
+  /* Says in the log which conversation made room on `steward`'s list for `id`; '' when none did. Returns the words a
+     supervisor's answer adds for it. */
+  const madeRoom = (steward, gone, id) => {
+    if (!gone) return '';
+    const who = (k) => { const n = nameOf(k); return n && n !== k ? `"${n}" (${k})` : k; };
+    deps.log(`supervisor panel: ${who(gone)} left the list of ${who(steward)}, which was full, to make room for ${who(id)}`);
+    return `; to make room, ${who(gone)}, the conversation on the list idle longest, was unticked`;
   };
 
   /* `shown` is the list the page has, or null when it needs the whole page. `again` sends it even when unchanged, so
@@ -1581,14 +1650,38 @@ function create(vscode, deps) {
       if (!keys.isClaude(id) && !keys.allowed(id)) return refuse(`a supervisor cannot manage ${keys.labelOf(id)} conversations`);
       if (t.manages.includes(id)) return { outcome: 'submitted', reason: `${label} was already ticked for this supervisor` };
       if (t.all && !(t.allSkip || []).includes(id)) return { outcome: 'submitted', reason: `All, including new ones, is on, so this supervisor manages ${label} already` };
-      stewards.setManaged(steward, t.manages.concat(id), Object.assign(titlesOf(t.manages), { [id]: nameOf(id) }),
-        { dir: deps.dir, ticked: t.ticked.concat(id), paths: plansOf([id]), title: nameOf(steward) });
-      return done(`${label} is now ticked for this supervisor in the Supervisor panel`);
+      const r = stewards.tick(deps.dir, steward, id, { names: Object.assign(titlesOf(t.manages), { [id]: nameOf(id) }), paths: plansOf([id]), title: nameOf(steward),
+        room: stewards.fullReason(t) ? roomOf(steward, { fresh: true }) : undefined });
+      if (r.outcome === 'already') return { outcome: 'submitted', reason: `${label} was already ticked for this supervisor` };
+      if (r.outcome !== 'ticked') return refuse(`${label} was not ticked: ${r.reason}${r.outcome === 'full' ? '; untick one first' : ''}`);
+      return done(`${label} is now ticked for this supervisor in the Supervisor panel${madeRoom(steward, r.unticked, id)}`);
     }
     if (t.all) return refuse('All, including new ones, is on, so this supervisor manages every conversation; turn it off first with --all off');
     if (!t.manages.includes(id)) return refuse(`${label} is not on this supervisor's list`);
     stewards.setManaged(steward, t.manages.filter((x) => x !== id), titlesOf(t.manages), { dir: deps.dir, paths: plansOf(t.manages), title: nameOf(steward) });
     return done(`${label} is no longer ticked for this supervisor in the Supervisor panel`);
+  };
+
+  /*
+   * Ticks `id`, titled `title`, for supervisor `steward`, which has just opened it with --open or --resume
+   * (src/relay.js). Returns true once `id` is on its list, or when "All, including new ones" covers it although the list
+   * is full, and { unticked, title } instead when a conversation left the full list to make room for it; otherwise
+   * false, or the reason as a string.
+   */
+  const tickOpened = (steward, id, title) => {
+    if (!writes()) return false;
+    const t = stewards.read(deps.dir)[steward];
+    if (!t) return false;
+    const r = t.manages.includes(id) ? { outcome: 'already' }
+      : stewards.tick(deps.dir, steward, id, { names: Object.assign(titlesOf(t.manages), { [id]: title }), title: nameOf(steward), opened: true,
+        room: stewards.fullReason(t) ? roomOf(steward, { fresh: true }) : undefined });
+    deps.changed();
+    if (r.unticked) {
+      madeRoom(steward, r.unticked, id);
+      return { unticked: r.unticked, title: nameOf(r.unticked) !== r.unticked ? nameOf(r.unticked) : '' };
+    }
+    const managed = r.outcome === 'full' && stewards.manages(stewards.read(deps.dir), steward, id);
+    return r.outcome === 'ticked' || r.outcome === 'already' || managed ? true : r.reason || false;
   };
 
   /*
@@ -1599,12 +1692,17 @@ function create(vscode, deps) {
   const transferFor = async (steward, target, ids) => {
     if (!writes()) return { outcome: 'refused', reason: 'this window runs an earlier build of Claude Code Plus than the one now installed, so it does not save the list; reload the window' };
     const who = (id) => { const n = nameOf(id); return n && n !== id ? `"${n}" (${id})` : id; };
-    const out = stewards.transfer(deps.dir, steward, target, ids, { names: titlesOf(ids), paths: plansOf(ids), title: nameOf(target) !== target ? nameOf(target) : '', label: who });
+    const into = stewards.read(deps.dir)[target];
+    const room = into && into.manages.length + ids.length > stewards.MAX_MANAGED ? roomOf(target, { fresh: true }) : undefined;
+    const out = stewards.transfer(deps.dir, steward, target, ids, { names: titlesOf(ids), paths: plansOf(ids), title: nameOf(target) !== target ? nameOf(target) : '', label: who, room });
     const results = out.results.map((r) => ({ key: r.key, title: nameOf(r.key) !== r.key ? nameOf(r.key) : '', outcome: r.outcome, reason: r.reason }));
     const moved = results.filter((r) => r.outcome === 'moved').length, them = moved === 1 ? 'it' : 'them';
     if (moved) { deps.changed(); render(true); }
+    if (out.unticked.length) deps.log(`supervisor panel: ${out.unticked.map(who).join(', ')} left the full list of ${who(target)} to make room`);
+    const made = out.unticked.length ? ` Its list was full, so ${out.unticked.length === 1 ? 'the conversation' : `the ${out.unticked.length} conversations`} on it idle `
+      + `longest left it to make room: ${out.unticked.map(who).join(', ')}.` : '';
     return { outcome: 'submitted', reason: '', results,
-      targetLine: moved ? `${who(target)} ${out.supervisor ? '' : 'is a supervisor now and '}leads ${them}; Claude Code Plus sent it one notice that lists ${them}.` : '' };
+      targetLine: moved ? `${who(target)} ${out.supervisor ? '' : 'is a supervisor now and '}leads ${them}; Claude Code Plus sent it one notice that lists ${them}.${made}` : '' };
   };
 
   /* A supervisor's requests for a conversation this window shows, for a new one in a folder it has open, or to open one
@@ -1762,16 +1860,8 @@ function create(vscode, deps) {
         renameOther: (key, title, how) => stewardCore.renameIn(core(), key, title, how),
         draft: (key, row, text, from) => stewardCore.draftIn(core(), key, row, text, from),
         later: (r) => deps.log(`supervisor relay to ${r.to}: ${r.outcome}${r.reason ? ' (' + r.reason + ')' : ''}`),
-        manage: (steward, id) => {
-          if (!writes()) return false;
-          const t = stewards.read(deps.dir)[steward];
-          if (!t) return false;
-          const after = t.manages.includes(id) ? stewards.read(deps.dir)
-            : stewards.setManaged(steward, t.manages.concat(id), Object.assign(titlesOf(t.manages), { [id]: titleOf(id) }),
-              { dir: deps.dir, ticked: t.ticked.concat(id), title: nameOf(steward), opened: id });
-          deps.changed();
-          return !!(after[steward] && after[steward].manages.includes(id));
-        },
+        manage: (steward, id) => tickOpened(steward, id, titleOf(id)),
+        room: (steward) => roomOf(steward, { fresh: true }).length,
         list: listChange,
         misnamed,
         archive: archiveFor,
@@ -1958,7 +2048,17 @@ function create(vscode, deps) {
     else if (m.type === 'none') mine.clear();
     else if (m.type === 'drop-hidden') for (const id of model(last, front).hiddenIds) mine.delete(id);
     else return;
-    stewards.setManaged(front, [...mine], titlesOf(mine), { dir: deps.dir, paths: plansOf(mine), title: nameOf(front) });
+    /* Ticks that would take a supervisor's list past MAX_MANAGED go one at a time, each making room on it while one may
+       (roomOf); the ones left over stay unticked. */
+    const had = table[front] ? table[front].manages : [], adding = [...mine].filter((id) => !had.includes(id));
+    if (table[front] && adding.length && had.length + adding.length > stewards.MAX_MANAGED) {
+      const room = roomOf(front, { fresh: true });
+      for (const id of adding) {
+        const r = stewards.tick(deps.dir, front, id, { names: titlesOf([id]), paths: plansOf([id]), title: nameOf(front), room });
+        if (r.outcome === 'full') break;
+        madeRoom(front, r.unticked, id);
+      }
+    } else stewards.setManaged(front, [...mine], titlesOf(mine), { dir: deps.dir, paths: plansOf(mine), title: nameOf(front) });
     render(true);
     deps.changed();
   };
@@ -2006,7 +2106,7 @@ function create(vscode, deps) {
     /* The title the panel uses for a conversation. */
     titleOf: (id) => nameOf(id),
     _gather: gather, _model: model, _notify: notify, _pass: pass, _onMessage: onMessage, _takeRequest: takeRequest, _syncEvery: syncEvery,
-    _takeRelays: takeRelays, _absentSince: () => absentSince, _archive: archiveFor, _transfer: transferFor, _writes: writes, _last: () => last, _listening: () => link.listening(), _listChange: listChange, _misnamed: misnamed,
+    _takeRelays: takeRelays, _absentSince: () => absentSince, _archive: archiveFor, _transfer: transferFor, _writes: writes, _last: () => last, _listening: () => link.listening(), _listChange: listChange, _tickOpened: tickOpened, _misnamed: misnamed,
     _takeOver: takeOver,
   };
 }

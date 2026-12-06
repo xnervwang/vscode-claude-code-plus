@@ -1781,6 +1781,52 @@ const STEPS = [
     },
   },
   {
+    name: 'steward-full', features: ['steward-panel'],
+    expect: 'The Supervisor panel for the conversation in front, whose list is now full: the header reads "Managed by", the title and '
+      + '": 100". Under the header, in the same faint text as the panel\'s other notes, one line reads "This list is full at 100 '
+      + 'conversations, all of them in use, so no other can be added; untick one first.", and another says that 100 ticked '
+      + 'conversations are not open in any VS Code window, with an "Untick them" button. Text is readable and nothing overlaps.',
+    unchanged: 'The panel lists the same two conversations as before, both unticked.',
+    act: async (d) => {
+      if (!d.steward) throw new Error('the Supervisor panel is not open');
+      /* 100 made-up conversations, none open, each with a question for the user in its plan, so none can make room. */
+      const { withLock, writeLocked } = require('../../src/file-lock');
+      const file = stewardsFile(d), dir = path.dirname(file);
+      d.fullFakes = Array.from({ length: 100 }, (_, i) => '0f0f0f0f-0000-4000-8000-' + String(i + 1).padStart(12, '0'));
+      for (const id of d.fullFakes) {
+        fs.writeFileSync(path.join(dir, id + '.json'), JSON.stringify({ title: 'Asks the user', nodes: [{ title: 'Which name?', state: 'waiting', waitingOn: 'user' }] }));
+      }
+      withLock(file, () => {
+        let t = {};
+        try { t = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { t = {}; }
+        t.version = 5;
+        t.stewards = Object.assign({}, t.stewards, { [d.sid]: { manages: d.fullFakes, names: {}, at: Date.now() } });
+        t.rev = (t.rev || 0) + 1;
+        writeLocked(file, JSON.stringify(t, null, 1) + '\n');
+      });
+      if (!await d.until(() => d.steward.evaluate(() => !!document.querySelector('p[data-cce-full]')).catch(() => false), 30000, 500)) {
+        throw new Error('the Supervisor panel shows no line about a full list');
+      }
+      await d.sleep(500);
+      await d.away();
+      return d.part('workbench.parts.panel');
+    },
+    undo: async (d) => {
+      const { withLock, writeLocked } = require('../../src/file-lock');
+      const file = stewardsFile(d), dir = path.dirname(file);
+      withLock(file, () => {
+        let t = {};
+        try { t = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { return; }
+        if (t.stewards) delete t.stewards[d.sid];
+        t.rev = (t.rev || 0) + 1;
+        writeLocked(file, JSON.stringify(t, null, 1) + '\n');
+      });
+      for (const id of d.fullFakes || []) { try { fs.unlinkSync(path.join(dir, id + '.json')); } catch (_) { /* not written */ } }
+      if (d.steward) await d.until(() => d.steward.evaluate(() => !document.querySelector('p[data-cce-full]')).catch(() => true), 20000, 500);
+      await d.sleep(1000);
+    },
+  },
+  {
     name: 'steward-ticked', features: ['steward-marks', 'steward-panel'],
     expect: 'One conversation has been ticked in the Supervisor panel, so the conversation in front is now its supervisor: its tab\'s '
       + 'title ends with a crown, one only, and the panel shows the tick. Nothing else in the tab bar changed. In the panel, '
