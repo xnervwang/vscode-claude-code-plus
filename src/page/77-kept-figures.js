@@ -52,11 +52,14 @@
     var id = m && typeof m.uuid === 'string' ? m.uuid.toLowerCase() : '';
     return id ? (FILLED.get(id) || KEPT.get(id) || null) : null;
   };
+  /* What a reply shows once a newer one takes its place is `f` as a whole, even when what goes to the file is unchanged:
+     a share from a guessed window that came after the cost was kept is not sent, but it is shown. */
   var keepOne = function(id, f){
-    var pct = f && !f.rough ? f.pct : null, usd = f ? f.usd : null;
-    if (!keptFor || !f || (pct === null && usd === null) || keptSent.get(id) === pct + '|' + usd) return;
-    keptSent.set(id, pct + '|' + usd);
+    if (!keptFor || !f) return;
     KEPT.set(id, f);
+    var pct = f.rough ? null : f.pct, usd = f.usd;
+    if ((pct === null && usd === null) || keptSent.get(id) === pct + '|' + usd) return;
+    keptSent.set(id, pct + '|' + usd);
     keptPost({ type: 'cce_figures_keep', sessionId: keptFor, replies: [[id, pct, usd]] });
   };
   /* Whether the page keeps what it shows for a reply: not before the file's figures have arrived, and not for one that

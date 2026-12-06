@@ -21515,6 +21515,27 @@ if (section('each reply\'s figures, kept for when its conversation is opened aga
     same([filled, keeps().slice(f0)],
       [['ctx 21% · cost $0.070 · opus-5-5', 'ctx 21% · cost $0.070 · opus-5-5', 'ctx 25% · cost $0.090 · opus-5-5', 'ctx 21% · cost $0.070 · opus-5-5'], []],
       'the newest reply from the file shows the share or the cost the file lacks as worked out now, still shows it while the next turn runs and once overtaken, and none of it is kept');
+
+    // A conversation opened again: its report's cost arrives before the panel has a window, which is guessed a moment later.
+    state.sid = '88888888-8888-4888-8888-888888888888';
+    box.out.follow();
+    answer(state.sid, []);
+    report(state.sid, { usd: 0.0054, windows: {} });
+    const w0 = keeps().length;
+    box.sessionRef = { usageData: { value: { totalTokens: 19320, contextWindow: 0 } } };
+    const late = [box.out.statAt(reply(50), true, '', 3)];
+    state.guessed = true;
+    box.sessionRef = { usageData: { value: { totalTokens: 19320, contextWindow: 200000 } } };
+    late.push(box.out.statAt(reply(50), true, '', 3));
+    state.busy = true;
+    box.sessionRef = { usageData: { value: { totalTokens: 41201, contextWindow: 200000 } } };
+    box.out.statAt(reply(51), true, '', 1);
+    late.push(box.out.statAt(reply(50), false, ''));
+    state.busy = false;
+    state.guessed = false;
+    same([late, keeps().slice(w0)],
+      [['cost $0.005 · opus-5-5', 'ctx 10% · cost $0.005 · opus-5-5', 'ctx 10% · cost $0.005 · opus-5-5'], [[state.sid, [[U(50), null, 0.0054]]]]],
+      'a newest reply that gets a share from a guessed window after its cost was kept goes on showing that share once overtaken, and only its cost goes to the file');
   } catch (e) { bad(`the kept figures in a page threw: ${(e && e.stack) || e}`); }
 }
 
