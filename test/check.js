@@ -5521,6 +5521,99 @@ if (section('the waiting, paired out of the official log')) {
     else bad(`prune removed ${gone}, leaving ${JSON.stringify(left)}`);
     fs.rmSync(dir, { recursive: true, force: true });
   }
+  /* Folding exited windows' files into this one's as it starts. The process probe runs for real, since it is the part
+     that differs between systems; the windows' own pids are only names for their files. */
+  const fold = (opts) => (typeof L.foldGone === 'function' ? L.foldGone(opts) : null);
+  const exitedPids = (k) => {
+    const out = [];
+    while (out.length < k) { const pid = cp.spawnSync(process.execPath, ['-e', '']).pid; if (!out.includes(pid)) out.push(pid); }
+    return out;
+  };
+  /* Names for the windows' own files: past every system's largest pid and no multiple of 4, so no real process has one. */
+  const A = 4194309, B = 4194310, C = 4194311;
+  const DAY = L.GONE_MS || 24 * 60 * 60 * 1000;
+  const sleeper = () => cp.spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
+  const putRecords = (dir, name, rows, mtimeMs, torn = '') => {
+    const f = path.join(dir, name);
+    fs.writeFileSync(f, rows.map((r) => JSON.stringify(r)).join('\n') + '\n' + torn);
+    fs.utimesSync(f, mtimeMs / 1000, mtimeMs / 1000);
+    return f;
+  };
+  {
+    const [dead] = exitedPids(1), running = sleeper();
+    let got = null;
+    try { if (typeof L.exited === 'function') got = [L.exited(dead), L.exited(process.pid), L.exited(running.pid)]; }
+    finally { running.kill(); running.unref(); }
+    if (got && got.join() === 'true,false,false') ok('a process that has exited reads as exited, and this one and a running one do not');
+    else bad(`exited() gave ${JSON.stringify(got)} for an exited process, this process and a running one`);
+  }
+  {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-lat14-'));
+    const dead = exitedPids(2), running = sleeper();
+    try {
+      const now = Date.now(), old = now - DAY - 60000, recent = now - DAY + 60000;
+      const rec = (n, tag) => ({ what: 'panel', trigger: 'click', waited: 10000 + n, at: `2026-09-1${n}T00:00:00.000Z`, tag });
+      const goneRows = [rec(1, 'gone'), rec(3, 'gone'), { what: 'tally', day: '2026-09-12', counts: { 'panel/click': 4 }, tag: 'gone' }];
+      const claimedRows = [rec(2, 'claimed')];
+      const gone = putRecords(dir, `open-latency-${dead[0]}.jsonl`, goneRows, old, '{"what":"pan');
+      const claimed = putRecords(dir, `open-latency-111.jsonl.${dead[1]}.folding`, claimedRows, old);
+      const fresh = putRecords(dir, `open-latency-${dead[1]}.jsonl`, [rec(4, 'fresh')], recent);
+      const alive = putRecords(dir, `open-latency-${running.pid}.jsonl`, [rec(5, 'running')], old);
+      const mine = putRecords(dir, `open-latency-${A}.jsonl`, [rec(6, 'mine')], old);
+      const before = (f) => fs.readFileSync(f, 'utf8');
+      const freshText = before(fresh), aliveText = before(alive);
+      const r = fold({ dir, now, pid: A });
+      const ours = L.readRecords(mine);
+      const json = (rows) => rows.map((x) => JSON.stringify(x)).sort().join('\n');
+      const folded = ours.slice(1);
+      if (r && r.files === 2 && r.records === 4 && ours.length === 5 && ours[0].tag === 'mine'
+          && json(folded) === json(goneRows.concat(claimedRows))) {
+        ok('an exited window\'s file unwritten for a day, and a claim left by one, move into this window\'s file whole and once');
+      } else bad(`folding gave ${JSON.stringify(r)} and this window's file holds ${JSON.stringify(ours)}`);
+      const names = fs.readdirSync(dir).sort();
+      const want = [fresh, alive, mine].map((f) => path.basename(f)).sort();
+      if (!fs.existsSync(gone) && !fs.existsSync(claimed) && names.join() === want.join()
+          && before(fresh) === freshText && before(alive) === aliveText) {
+        ok('their files are gone, and those of an exited window written within the day and of a running one are left as they were');
+      } else bad(`after folding the folder holds ${JSON.stringify(names)}`);
+    } finally { running.kill(); running.unref(); fs.rmSync(dir, { recursive: true, force: true }); }
+  }
+  {
+    /* Window A lists the folder, and before its rename lands window B folds the same file. */
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-lat15-'));
+    const now = Date.now();
+    const rows = [1, 2, 3].map((n) => ({ what: 'panel', trigger: 'click', waited: 10000 + n, at: `2026-09-1${n}T00:00:00.000Z` }));
+    const shared = putRecords(dir, `open-latency-${exitedPids(1)[0]}.jsonl`, rows, now - DAY - 60000);
+    const realRename = fs.renameSync;
+    let other = null;
+    fs.renameSync = function (from, to) {
+      if (other === null && String(to).endsWith(`.${A}.folding`)) other = fold({ dir, now, pid: B }) || {};
+      return realRename.apply(fs, arguments);
+    };
+    let first = null;
+    try { first = fold({ dir, now, pid: A }); } finally { fs.renameSync = realRename; }
+    const a = L.readRecords(L.recordFile(dir, A)), b = L.readRecords(L.recordFile(dir, B));
+    const strays = fs.readdirSync(dir).filter((n) => !L.NAME.test(n));
+    if (first && first.files === 0 && other && other.files === 1 && !a.length
+        && JSON.stringify(b) === JSON.stringify(rows) && !fs.existsSync(shared) && !strays.length) {
+      ok('two windows folding the same file at once: one takes it, the other leaves it, and no record is doubled');
+    } else bad(`A folded ${JSON.stringify(first)} keeping ${a.length}, B ${JSON.stringify(other)} keeping ${b.length}, left ${JSON.stringify(strays)}`);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  {
+    /* Folded records count toward KEEP, and trimming keeps the newest of them by time, whichever file each came from. */
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-lat16-'));
+    const now = Date.now(), n = L.TRIM_AT + 50, start = Date.UTC(2026, 0, 1);
+    const halves = [[], []];
+    for (let i = 0; i < n; i++) halves[i % 2].push({ what: 'panel', trigger: 'click', waited: 10000, at: new Date(start + i * 60000).toISOString(), i });
+    exitedPids(2).forEach((pid, k) => putRecords(dir, `open-latency-${pid}.jsonl`, halves[k], now - DAY - 60000));
+    const r = fold({ dir, now, pid: C });
+    const kept = L.readRecords(L.recordFile(dir, C)).map((x) => x.i);
+    const want = Array.from({ length: L.KEEP }, (_, k) => n - L.KEEP + k);
+    if (r && r.records === n && kept.join() === want.join()) ok(`${n} folded records are trimmed to the newest ${L.KEEP}`);
+    else bad(`folding ${n} records gave ${JSON.stringify(r)} and kept ${kept.length}, from ${kept[0]} to ${kept[kept.length - 1]}`);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
   {
     /* Trimming must not throw away the newest records, which is the only thing it could get wrong. */
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-lat4-'));

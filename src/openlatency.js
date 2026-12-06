@@ -47,8 +47,11 @@ const THRESHOLD_MS = 10000;
 const KEEP = 2000;
 /* Trimming rewrites the file, so it is done in batches rather than on every append. */
 const TRIM_AT = Math.floor(KEEP * 1.5);
-/* A window's file is removed this long after that window last wrote to it. Its pid is gone by then and will be reused. */
+/* A window's file is removed this long after that window last wrote to it, even while its pid still answers: by then
+   the pid may belong to another process. */
 const STALE_MS = 30 * 24 * 60 * 60 * 1000;
+/* An exited window's file is folded into a running window's once it has also gone this long unwritten. */
+const GONE_MS = 24 * 60 * 60 * 1000;
 
 /* The editor's log writes the extension host's local time with no zone, so it is read back as local time. Read as UTC
    it is off by the zone's offset, and set against the clock in `sample` a click in a zone behind UTC becomes a request
@@ -236,7 +239,7 @@ function readAll(dir) {
   return out;
 }
 
-/** Drop the files of windows long gone, so a machine does not collect one per extension host it has ever run. */
+/** Drop the files nobody has written for STALE_MS, including those foldGone() leaves because their pid still answers. */
 function prune(dir, now = Date.now(), keepFile = '') {
   let names;
   try { names = fs.readdirSync(dir); } catch (_) { return 0; }
@@ -251,6 +254,58 @@ function prune(dir, now = Date.now(), keepFile = '') {
     } catch (_) { /* another window got there first, which is the ordinary outcome rather than a fault */ }
   }
   return gone;
+}
+
+/* A window's file, or one a window claimed for folding: `open-latency-<pid>.jsonl.<claimer>.folding`. */
+const FOLDABLE = /^open-latency-(\d+)\.jsonl(?:\.(\d+)\.folding)?$/;
+
+/** Whether process `pid` has exited. Only ESRCH says so; EPERM is a process that is there but is not ours. */
+function exited(pid) {
+  try { process.kill(pid, 0); return false; } catch (e) { return !!e && e.code === 'ESRCH'; }
+}
+
+/**
+ * Move the records of exited windows into this window's file and remove their files. Run once when the window starts.
+ *
+ * Windows starting together see the same files, so each is renamed to a name of this process's before it is read, and a
+ * window whose rename fails leaves it. A claim left by a window that stopped midway is claimed again once it has exited.
+ */
+function foldGone(opts = {}) {
+  const { dir, now = Date.now(), pid = process.pid, gone = exited } = opts;
+  let names;
+  try { names = fs.readdirSync(dir); } catch (_) { return { files: 0, records: 0, why: '' }; }
+  const claimed = [];
+  for (const name of names) {
+    const m = FOLDABLE.exec(name);
+    const owner = m && Number(m[2] || m[1]);
+    if (!m || owner === pid) continue;
+    const file = path.join(dir, name);
+    try {
+      /* A pid also reads as gone when this folder is shared with another machine, whose processes this one cannot
+         see; the age keeps a window there that is still writing from having its file taken. */
+      if (now - fs.statSync(file).mtimeMs < GONE_MS || !gone(owner)) continue;
+      const mine = path.join(dir, `open-latency-${m[1]}.jsonl.${pid}.folding`);
+      fs.renameSync(file, mine);
+      claimed.push(mine);
+    } catch (_) { /* claimed by another window between the listing and the rename */ }
+  }
+  if (!claimed.length) return { files: 0, records: 0, why: '' };
+  const records = [];
+  for (const file of claimed) records.push(...readRecords(file));
+  /* Oldest first, so that trim(), which keeps the last lines of the file, keeps the newest of them. */
+  const when = (r) => String((r && (r.at || r.day)) || '');
+  records.sort((a, b) => when(a).localeCompare(when(b)));
+  const into = recordFile(dir, pid);
+  if (records.length) {
+    try {
+      fs.appendFileSync(into, records.map((r) => JSON.stringify(r)).join('\n') + '\n');
+    } catch (e) { return { files: 0, records: 0, why: 'could not write the records: ' + e.message }; }
+    try { trim(into); } catch (_) { /* trimmed on the next write instead */ }
+  }
+  for (const file of claimed) {
+    try { fs.unlinkSync(file); } catch (_) { /* already gone */ }
+  }
+  return { files: claimed.length, records: records.length, why: '' };
 }
 
 /*
@@ -484,6 +539,6 @@ function report(records, thresholdMs = THRESHOLD_MS) {
 
 module.exports = {
   lines, kindOf, readOut, split, tallyRecord, addCounts, dayOf, logFile, recordFile, readRecords, readAll,
-  prune, trim, sample, flush, summarise, report,
-  HOST_FLOOR_MS, CEILING_MS, THRESHOLD_MS, KEEP, TRIM_AT, STALE_MS, NAME,
+  prune, exited, foldGone, trim, sample, flush, summarise, report,
+  HOST_FLOOR_MS, CEILING_MS, THRESHOLD_MS, KEEP, TRIM_AT, STALE_MS, GONE_MS, NAME, FOLDABLE,
 };

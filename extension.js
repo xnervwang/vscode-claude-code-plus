@@ -742,6 +742,13 @@ function start(context, log, renamed, handing = false) {
       log.appendLine('open latency: ' + e.message);
     }
   }
+  /* Once per start, not on the timer: the files of windows that have exited are folded into this one's. */
+  if (cfg().get(LATENCY_ON_SETTING, true)) {
+    try {
+      const r = latency.foldGone({ dir: latencyDir() });
+      if (r.why) log.appendLine('open latency: ' + r.why);
+    } catch (e) { log.appendLine('open latency: ' + e.message); }
+  }
   sampleLatency();
 
   /* The other half of the same recording runs in the panel itself (src/panel-load-watch.js), put there by the patched
