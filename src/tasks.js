@@ -10,8 +10,8 @@
  * carrying the id of the session that created it. The panel is never told they exist, so the extension host reads the
  * files and the injected script matches them against its own session id.
  *
- * Only the host can do this: the panel runs in a webview with no file system of its own. The data reaches the page
- * through the live stylesheet, which is the one channel that already runs between the two.
+ * Only the host can do this: the panel runs in a webview with no file system of its own. Each panel is sent its own
+ * conversation's tasks in a message (src/live-data.js).
  *
  * The reading is deliberately forgiving. A task file is written by another process and may be half-written, absent, or
  * shaped differently by a later Claude Code build; every one of those cases yields no tasks rather than an error,
@@ -21,7 +21,7 @@ const fs = require('fs');
 const path = require('path');
 const { alive, sameStart } = require('./background');
 
-/** More than any real session has. The cap exists so a stylesheet cannot grow without bound. */
+/** More than any real session has. The cap exists so the lists read on every refresh cannot grow without bound. */
 const MAX_TASKS = 20;
 /** The prompt is the most useful field and also the largest; this keeps a long one readable without carrying a novel. */
 const MAX_PROMPT = 4000;
@@ -77,11 +77,9 @@ function armedOf(t, lock, project, sys) {
 /**
  * Every task found under the given directories, trimmed to the fields the panel shows.
  *
- * The directories are read in sorted order, which is what keeps the answer from depending on who asked for it. They
- * arrive most recently opened first - useful for deciding which to drop at the cap, and different in every window - and
- * both the order of this list and, through the cap below, its membership followed that. Two windows then disagreed about
- * a file they both write, so each put its own version back every thirty seconds and every panel reloaded its stylesheet
- * that often.
+ * The directories are read in sorted order, which keeps the answer the same from one pass to the next. They arrive most
+ * recently opened first, an order that changes between passes; both the order of this list and, through the cap below,
+ * its membership would follow it, and each such change would be sent to the panels as a new list.
  *
  * Sorting the input rather than the output, on purpose: collecting everything and ordering it afterwards would turn the
  * early stop at the cap into reading every directory on every pass, which is real file work on a path that runs on a
@@ -126,9 +124,9 @@ const MAX_DIRS = 30;
  * session, from its record in ~/.claude/sessions. Claude Code keeps a session's task file under the directory the
  * session was started in, open in a window or not.
  *
- * Every window writes the same stylesheet, so every window must compute the same list. The session records are the
- * same files for all of them, and the list is sorted. A window's open folders would not do: two windows with different
- * folders open would overwrite each other's stylesheet in turn.
+ * A panel is sent its own conversation's prompts wherever that conversation was started, so the list covers every
+ * running session rather than the folders a window has open. The session records are the same files for every window,
+ * and the list is sorted.
  */
 const isDirectory = (d) => { try { return fs.statSync(d).isDirectory(); } catch (_) { return false; } };
 function taskDirs(records, { isDir = isDirectory, max = MAX_DIRS } = {}) {

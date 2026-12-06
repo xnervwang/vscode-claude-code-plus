@@ -221,7 +221,6 @@
     };
     l.onerror = function(){
       if (loading === l) loading = null;
-      loadedSig = '';
       if (l.parentNode) l.parentNode.removeChild(l);
       useFallback(); onCache = null; offCache = {}; propCache = {}; schedule();
     };
@@ -259,21 +258,10 @@
     askSoon(ASK_GAP_MS - (Date.now() - sentAt));
   };
   /* The first revision heard loads the stylesheet again as well: the one loaded at the start may be older than it, and
-     a panel is told only of changes that are for it, so nothing else would bring the newer one.
-     After that, a revision is skipped when it comes with `s`, the signature of what this panel reads from the
-     stylesheet (the settings and its own conversation's work, src/rev-watch.js), and `s` equals the signature of the
-     stylesheet already loaded: the stylesheet holds every conversation's work, and the revision moved for another's.
-     One that comes with `c`, sent because this conversation's work changed, is loaded anyway: a load that began just
-     before such a change can hold the newer stylesheet under the older signature. A message from an earlier build has
-     neither. */
-  var loadedSig = '';
-  var heardRevs = function(w, h, s, c){
+     nothing else would bring the newer one. */
+  var heardRevs = function(w, h){
     revsHeard++;
-    if (w > 0 && w !== lastRev) {
-      var same = lastRev >= 0 && !c && !!s && s === loadedSig;
-      lastRev = w;
-      if (!same) { loadedSig = s || ''; reloadCss(); }
-    }
+    if (w > 0 && w !== lastRev) { lastRev = w; reloadCss(); }
     if (h > 0) { try { effortProbe(h); } catch (e) { /* the next message brings it again */ } }
   };
   try {
@@ -282,7 +270,7 @@
     window.addEventListener('message', function(ev){
       var d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
       if (m && m.type === 'cce_style_rev' && typeof m.w === 'number') {
-        heardRevs(m.w, typeof m.h === 'number' ? m.h : 0, typeof m.s === 'string' ? m.s : '', m.c === 1);
+        heardRevs(m.w, typeof m.h === 'number' ? m.h : 0);
       }
     });
   } catch (e) { /* the interval alone then */ }
@@ -312,6 +300,31 @@
       onCache = v !== '0';
     } catch (e) { onCache = true; }
     return onCache;
+  };
+  /*
+   * A list the extension host hands over in the live stylesheet, base64 in a custom property: the supervisor badge's
+   * setting, display language and words (src/webview.js), which a stylesheet would not carry as plain text. Cached until
+   * the next stylesheet with the switches, since getComputedStyle forces a style recalculation.
+   */
+  var propCache = {};
+  var readProp = function(name){
+    if (Object.prototype.hasOwnProperty.call(propCache, name)) return propCache[name];
+    var raw = '';
+    try { raw = String(getComputedStyle(document.documentElement).getPropertyValue(name) || '').trim(); }
+    catch (e) { return []; }
+    var list = [];
+    var packed = raw.replace(/^["']/, '').replace(/["']$/, '');
+    if (packed.length > 3) {
+      try {
+        // base64 decodes to one byte per character, and the words are not ASCII, so the bytes are read back as UTF-8.
+        var bin = atob(packed), bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        var parsed = JSON.parse(new TextDecoder().decode(bytes));
+        if (parsed && parsed.length) list = parsed;
+      } catch (e) {}
+    }
+    propCache[name] = list;
+    return list;
   };
   /*
    * Whether one addition has been switched off, from the same stylesheet and with the same caching.

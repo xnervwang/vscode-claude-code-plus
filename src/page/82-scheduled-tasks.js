@@ -10,42 +10,52 @@
 
   // Everything here runs inside the panel's own render, so a throw would take the dialog - and on past evidence the
   // whole page - down with it. Every entry point returns a harmless value instead.
-  //
-  // The extension host reads the task files and hands them over through the live stylesheet, base64 in a custom
-  // property, because a prompt is full of quotes and newlines that a stylesheet would not carry as-is.
-  //
-  // Cached per stylesheet and cleared with the isOn/isOff cache (05-page-setup.js), since the agent map and the footer
-  // read these on every render and getComputedStyle forces a style recalculation.
-  var propCache = {};
-  var readProp = function(name){
-    if (Object.prototype.hasOwnProperty.call(propCache, name)) return propCache[name];
-    var raw = '';
-    try { raw = String(getComputedStyle(document.documentElement).getPropertyValue(name) || '').trim(); }
-    catch (e) { return []; }
-    var list = [];
-    var packed = raw.replace(/^["']/, '').replace(/["']$/, '');
-    if (packed.length > 3) {
-      try {
-        // base64 decodes to one byte per character, and a prompt is not ASCII, so the bytes are read back as UTF-8.
-        var bin = atob(packed), bytes = new Uint8Array(bin.length);
-        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        var parsed = JSON.parse(new TextDecoder().decode(bytes));
-        if (parsed && parsed.length) list = parsed;
-      } catch (e) {}
-    }
-    propCache[name] = list;
-    return list;
-  };
-  var allSchedules = function(){ return readProp('--cce-schedule'); };
 
-  // A task names the session that created it, which is how a panel tells its own from every other one on the machine.
-  var mySchedules = function(){
-    var sid = sigValue('sessionId');
-    if (!sid) return [];
-    var all = allSchedules(), out = [];
-    for (var i = 0; i < all.length; i++) if (all[i] && all[i].session === sid) out.push(all[i]);
-    return out;
+  /*
+   * The lists drawn here, as the extension host last sent them (src/live-data.js): a conversation's scheduled prompts,
+   * the `claude --bg` sessions and `claude -p` workers it started, and the commands it left running detached. The host
+   * reads them from files the panel cannot reach, and sends a conversation's panel its part whenever that part changes.
+   *
+   * Held by conversation, since a panel can move to another in place: a part sent for a conversation the page does not
+   * show yet is kept with the one for the conversation it shows, and nothing older.
+   */
+  var LIVE_KINDS = ['schedule', 'background', 'workers', 'detached'];
+  var liveBy = {};
+  var liveHeld = function(sid){ return sid && Object.prototype.hasOwnProperty.call(liveBy, sid) ? liveBy[sid] : null; };
+  var liveList = function(kind){
+    var held = liveHeld(sigValue('sessionId'));
+    return held && Array.isArray(held[kind]) ? held[kind] : [];
   };
+  window.__cceLive = function(m){
+    try {
+      if (!m || typeof m.sessionId !== 'string' || !m.sessionId) return;
+      var lists = {}, keep = {}, sid = sigValue('sessionId');
+      for (var i = 0; i < LIVE_KINDS.length; i++) lists[LIVE_KINDS[i]] = Array.isArray(m[LIVE_KINDS[i]]) ? m[LIVE_KINDS[i]] : [];
+      if (sid && sid !== m.sessionId && liveHeld(sid)) keep[sid] = liveBy[sid];
+      keep[m.sessionId] = lists;
+      liveBy = keep;
+      mapMoved();
+    } catch (e) {}
+  };
+  try {
+    window.addEventListener('message', function(ev){
+      var d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
+      if (m && m.type === 'cce_live') window.__cceLive(m);
+    });
+  } catch (e) { /* nothing of the host's is listed then */ }
+  /* Run on the page's timer (99-sweep.js): the page asks for its conversation's part once it knows the conversation,
+     and again when it moves to one it holds nothing for. Once per conversation, so an ask that goes unanswered is not
+     repeated every tick; the host sends every panel its part on its first refresh, which answers an ask made before it
+     ran. */
+  var liveAskedFor = '';
+  var liveWanted = function(){
+    var sid = sigValue('sessionId');
+    if (typeof sid !== 'string' || !/^[0-9a-f-]{36}$/i.test(sid) || sid === liveAskedFor || liveHeld(sid)) return;
+    liveAskedFor = sid;
+    try { acquireVsCodeApi().postMessage({ type: 'cce_live_ask', sessionId: sid }); } catch (e) { /* the host's next change brings it */ }
+  };
+
+  var mySchedules = function(){ return liveList('schedule'); };
 
   var pad2 = function(s){ return String(s).length < 2 ? '0' + s : String(s); };
   /*
@@ -372,12 +382,10 @@
    */
   var myBackground = function(){
     if (isOff('backgroundSessions')) return [];
-    var sid = sigValue('sessionId');
-    if (!sid) return [];
-    var all = readProp('--cce-background'), out = [];
+    var all = liveList('background'), out = [];
     for (var i = 0; i < all.length; i++) {
       var b = all[i];
-      if (b && b.session === sid && typeof b.state === 'string' && b.state && /^[0-9a-f]{8}$/.test(b.id || '')) out.push(b);
+      if (b && typeof b.state === 'string' && b.state && /^[0-9a-f]{8}$/.test(b.id || '')) out.push(b);
     }
     return out;
   };
@@ -461,12 +469,10 @@
    */
   var myWorkers = function(){
     if (isOff('backgroundSessions')) return [];
-    var sid = sigValue('sessionId');
-    if (!sid) return [];
-    var all = readProp('--cce-workers'), out = [];
+    var all = liveList('workers'), out = [];
     for (var i = 0; i < all.length; i++) {
       var w = all[i];
-      if (w && w.session === sid && typeof w.id === 'string' && typeof w.pid === 'number') out.push(w);
+      if (w && typeof w.id === 'string' && typeof w.pid === 'number') out.push(w);
     }
     out.sort(function(a, b){ return (b.startedAt || 0) - (a.startedAt || 0); });
     return out;
@@ -481,14 +487,12 @@
    */
   var myDetached = function(){
     if (isOff('detachedCommands')) return [];
-    var sid = sigValue('sessionId');
-    if (!sid) return [];
     var listed = {}, ws = myWorkers();
     for (var k = 0; k < ws.length; k++) listed[ws[k].id] = true;
-    var all = readProp('--cce-detached'), out = [];
+    var all = liveList('detached'), out = [];
     for (var i = 0; i < all.length; i++) {
       var j = all[i];
-      if (!j || (j.session !== sid && j.launcher !== sid) || typeof j.pid !== 'number') continue;
+      if (!j || typeof j.pid !== 'number') continue;
       var holds = false;
       if (j.workers && j.workers.length) for (var n = 0; n < j.workers.length; n++) if (listed[j.workers[n]]) holds = true;
       if (!holds) out.push(j);
@@ -496,15 +500,15 @@
     out.sort(function(a, b){ return (b.startedAt || 0) - (a.startedAt || 0); });
     return out;
   };
-  /* The panel renders the footer button and the agent map from its own state, which a new stylesheet does not touch.
-     Reading a signal during those renders subscribes them to it, so bumping it redraws them when a stylesheet changes
-     what they show. */
+  /* The panel renders the footer button and the agent map from its own state, which the host's lists do not touch.
+     Reading a signal during those renders subscribes them to it, so bumping it redraws them when what they show changes:
+     the lists, or a new stylesheet's switch that leaves one of them out (05-page-setup.js calls this for each). */
   var mapTick = null, mapSeen = null;
   var mapRenders = function(){
     if (!mapTick && typeof window.__cceSignal === 'function') mapTick = window.__cceSignal(0);
     return mapTick ? mapTick.value : 0;
   };
-  window.__cceStyleArrived = function(){
+  var mapMoved = function(){
     try {
       var now = JSON.stringify([myDetached(), mySchedules(), myBackground(), myWorkers()]);
       if (now === mapSeen) return;
@@ -513,18 +517,19 @@
       if (mapTick) mapTick.value = mapTick.value + 1;
     } catch (e) {}
   };
+  window.__cceStyleArrived = mapMoved;
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var startText = function(ms){
     var d = new Date(ms), now = new Date();
     var t = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
     return d.toDateString() === now.toDateString() ? t : MONTHS[d.getMonth()] + ' ' + d.getDate() + ' ' + t;
   };
-  /* The title is the host's (titleOf in src/detached.js); a window still on an older build hands over only a label. */
+  /* The title is the host's (titleOf in src/detached.js); a command it has none for is titled by its command line. */
   var detachedRow = function(h, j){
     var cmd = String(j.command || ''), meta = ['pid ' + j.pid];
     if (j.startedAt > 0) meta.push('started ' + startText(j.startedAt), bgSpan(Date.now() - j.startedAt));
     if (j.launcher && j.launcher !== j.session) meta.push('by worker ' + String(j.session).slice(0, 8));
-    return mapCard(h, { kind: 'detached', dot: 'running', title: String(j.title || j.label || cmd || '(command line not read)'),
+    return mapCard(h, { kind: 'detached', dot: 'running', title: String(j.title || cmd || '(command line not read)'),
       meta: meta.join(' · '), note: cmd });
   };
   var DETACHED_NOTE = 'This conversation, or a claude -p worker it started, left these commands running outside Claude Code: '
