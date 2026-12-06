@@ -54,8 +54,7 @@ const liveData = require('../src/live-data');
 /* Hands a page (82-scheduled-tasks.js, run on its own) what the extension host sends the panel of conversation `sid`:
    that conversation's part of `lists` ({ tasks, background, workers, detached }), as its message listener does. */
 const feedLive = (win, sid, lists) => { win.__cceLive(liveData.message(sid, liveData.sliceFor(lists, sid))); return win; };
-/* A property for a list of a conversation's work. The live stylesheet must carry none: the panel gets the lists in a
-   message. */
+/* The live stylesheet must carry none: the panel gets the lists in a message. */
 const WORK_PROPS = /--cce-(?:schedule|background|workers|detached):/;
 const ADAPTERS = require('../src/adapters');
 const supported = require('../build/supported');
@@ -3300,7 +3299,7 @@ if (section('detached commands in the agent map')) {
   same([bare.length, api.__cceAgentsLabel('3 agents', 3), api.__cceAgentsLabel('0 agents', 0), api.__cceScheduleCount()],
     [0, '3 agents · 2 detached', '2 detached', 2], 'the Agents button counts them first and opens for them alone');
   {
-    // The signal the footer reads during its render; each message from the host with different lists moves it.
+    // The signal the footer reads during its render; a message from the host with different lists bumps it.
     let made = null;
     const fresh = make(SID, {});
     fresh.__cceSignal = (v) => (made = { value: v });
@@ -9135,7 +9134,6 @@ if (section('the live stylesheet in a window whose build was replaced')) {
   const preamble = `require(${JSON.stringify(path.join(__dirname, '..', 'src', 'removal.js'))}).standing = () => 'replaced';`
     + `globalThis.__cceSessionsShown = () => [${JSON.stringify(SID)}]; globalThis.__cceSessionsElsewhere = () => [];`
     + 'globalThis.__cceToPanel = (id, m) => { (globalThis.__cceTold || (globalThis.__cceTold = [])).push([id, m]); return true; };';
-  /* What the panel was sent, then what the page is sent when it asks for its lists with nothing changed since. */
   const report = '(() => { const told = (globalThis.__cceTold || []).slice(); if (typeof globalThis.__cceLiveAskHook === "function") '
     + `globalThis.__cceLiveAskHook(${JSON.stringify(SID)}); return { told, asked: (globalThis.__cceTold || []).slice(told.length) }; })()`;
   const run = (extra, early) => activateStub({ extensions: { 'anthropic.claude-code': cc }, files: Object.assign({}, files, extra || {}), preamble,
@@ -18348,7 +18346,7 @@ if (section('the window test\'s own parts')) {
         tokens: [models.reduce((a, m) => a + m.inputTokens, 0), used('input_tokens'), models.reduce((a, m) => a + m.outputTokens, 0), used('output_tokens')] };
     });
     expect(ended.every((e) => e.type === 'cost-state' && e.usd > 0 && Math.abs(e.models - e.usd) < 1e-12 && e.handed === e.usd),
-      'each one ends with the cost-state record Claude Code\'s CLI writes as its process ends, its cost the sum of its models\' costs, and that cost is what this extension hands a panel opened on it',
+      'each one ends with the cost-state record Claude Code\'s CLI writes as its process ends; its cost is the sum of its models\' costs, and it is the cost this extension gives a panel opened on the conversation',
       JSON.stringify(ended));
     expect(ended.every((e) => e.tokens[0] === e.tokens[1] && e.tokens[2] === e.tokens[3]),
       'and its tokens are those of the conversation\'s requests, a reply written over several records counted once', JSON.stringify(ended.map((e) => e.tokens)));
@@ -23376,8 +23374,8 @@ const repo = path.join(__dirname, '..');
     const nothing = [l.push(), reads - readsBefore];
     eq([first, again, theirs, launched, asked, back, missing, retried, nothing],
       [[2, [A, B]], [0, []], [1, [B]], [1, [A]], [true, [A]], [1, [B]], [1, [A]], [1, [B]], [0, 0]],
-      'each shown conversation\'s panel is sent its part at the first push and after that only when the part changed, so another conversation\'s change is '
-        + 'not sent to it and a command its worker left going away is; a page that asks is sent its part as it stands; a conversation shown again, or whose '
+      'each shown conversation\'s panel is sent its part at the first push and after that only when the part changed, so a change in another conversation is '
+        + 'not sent to it, but the end of a command its worker left running is; a page that asks is sent its part as it stands; a conversation shown again, or whose '
         + 'panel was missing, is sent it again; with no panel shown nothing is read');
 
     /* The page. liveWanted runs on the page's timer (99-sweep.js), inside the closure, so a line added after the fragment
@@ -23414,9 +23412,8 @@ const repo = path.join(__dirname, '..');
         + 'older than the two; ignores a message that names no conversation; and reads nothing from the stylesheet for any of it');
     const sweep = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '99-sweep.js'), 'utf8');
     eq(/setInterval\(function\(\)\{[\s\S]{0,400}try \{ liveWanted\(\); \} catch \(e\) \{\}[\s\S]{0,300}\}, TICK_MS\);/.test(sweep), true,
-      'the page\'s timer runs that ask');
+      'liveWanted runs on the page\'s timer');
 
-    /* The patched host hands the ask to this extension, with the conversation it names. */
     const r = require('../src/edits').applyEdits('function eT($,J){let Q=`Received message from webview: ${bl0(J)}`;$.info(Q)}',
       [host.EDITS.find((e) => e.name === 'panel messages')]);
     const got = [];

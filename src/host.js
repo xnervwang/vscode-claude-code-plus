@@ -130,8 +130,8 @@ const EDITS = [
    * label (src/page/96-plan-bar.js, for src/plan-bar.js), a reply's figures to keep and a request for those kept for a
    * conversation (src/page/77-kept-figures.js, for src/reply-figures.js), a request for the model kept for a
    * conversation and a model to keep for it (src/page/96-model-memory.js, for src/model-memory.js), a click on Stop in
-   * the agent map with what it stops (src/page/82-scheduled-tasks.js, for src/map-stop.js), a request for the agent
-   * map's lists of a conversation (the same fragment, for src/live-data.js), and the state a panel reports for its
+   * the agent map with what it stops (src/page/82-scheduled-tasks.js, for src/map-stop.js), a request for a
+   * conversation's agent map lists (the same fragment, for src/live-data.js), and the state a panel reports for its
    * conversation: whether a turn runs, and what the conversation waits for (src/webview.js, for src/activity.js and
    * src/waiting-for.js).
    *

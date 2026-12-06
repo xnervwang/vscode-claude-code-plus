@@ -125,7 +125,7 @@ const MAX_DIRS = 30;
  * session was started in, open in a window or not.
  *
  * A panel can show a conversation started in a folder its window does not have open, so the list takes the folder of
- * every running session. The session records are the same files for every window, and the list is sorted.
+ * every running session.
  */
 const isDirectory = (d) => { try { return fs.statSync(d).isDirectory(); } catch (_) { return false; } };
 function taskDirs(records, { isDir = isDirectory, max = MAX_DIRS } = {}) {

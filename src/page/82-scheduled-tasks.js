@@ -12,13 +12,13 @@
   // whole page - down with it. Every entry point returns a harmless value instead.
 
   /*
-   * The lists drawn here, as the extension host last sent them (src/live-data.js): a conversation's scheduled prompts,
-   * the `claude --bg` sessions and `claude -p` workers it started, and the commands it left running detached. The host
-   * reads them from files the panel cannot reach, and sends each panel its own conversation's lists whenever they
+   * The lists drawn here: a conversation's scheduled prompts, the `claude --bg` sessions and `claude -p` workers it
+   * started, and the commands it left running detached, as the extension host last sent them (src/live-data.js). The
+   * host reads them from files the panel cannot reach, and sends each panel its own conversation's lists whenever they
    * change.
    *
-   * Held by conversation, since a panel can move to another in place: a part sent for a conversation the page does not
-   * show yet is kept with the one for the conversation it shows, and nothing older.
+   * Held by conversation, since a panel can move to another in place. The page keeps at most two parts: the one for the
+   * conversation it shows and the last one sent for another.
    */
   var LIVE_KINDS = ['schedule', 'background', 'workers', 'detached'];
   var liveBy = {};
@@ -43,11 +43,10 @@
       var d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
       if (m && m.type === 'cce_live') window.__cceLive(m);
     });
-  } catch (e) { /* nothing of the host's is listed then */ }
-  /* Called on each tick of the page's timer (99-sweep.js). It asks for the shown conversation's lists when the page
-     holds none, and not again for that conversation until it has asked for another, so an ask that goes unanswered is
-     not repeated every tick. The host sends every panel its part on its first refresh, which answers an ask made
-     before the host ran. */
+  } catch (e) { /* the map then shows none of the host's lists */ }
+  /* Called on each tick of the page's timer (99-sweep.js); it asks for the shown conversation's lists when the page
+     holds none. The host sends every panel its part on its first refresh, which answers an ask made before the host
+     ran. */
   var liveAskedFor = '';
   var liveWanted = function(){
     var sid = sigValue('sessionId');
@@ -525,7 +524,7 @@
     var t = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
     return d.toDateString() === now.toDateString() ? t : MONTHS[d.getMonth()] + ' ' + d.getDate() + ' ' + t;
   };
-  /* The title is the host's (titleOf in src/detached.js); without one, the card shows the command line. */
+  /* The title is the host's (titleOf in src/detached.js). */
   var detachedRow = function(h, j){
     var cmd = String(j.command || ''), meta = ['pid ' + j.pid];
     if (j.startedAt > 0) meta.push('started ' + startText(j.startedAt), bgSpan(Date.now() - j.startedAt));

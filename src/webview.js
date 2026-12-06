@@ -326,9 +326,8 @@ function liveCss(opts = {}) {
      and a build that predates a switch treats it as on. Written in SWITCHES order so that every window produces the
      same bytes.
 
-     `on` switches only the marks; the lines below are written either way. The agent map's lists of each conversation's
-     work are not in this file: they change every few seconds while work runs, and reach each panel in a message of
-     their own (src/live-data.js). */
+     `on` switches only the marks. The agent map's lists are not in this file: they change every few seconds while work
+     runs, and reach each panel in a message of their own (src/live-data.js). */
   if (off.length) css += ':root{' + off.map((k) => `--cce-off-${k}:1;`).join('') + '}\n';
   css += supervisorProperty(opts.supervisor);
   return css;
@@ -1096,9 +1095,8 @@ function writeLive(claudeExtensionPath, opts = {}) {
    * Yielding is conditional on that newer build still being installed, because a version number can also go down: a
    * build that was packaged and installed, then withdrawn in favour of a lower number, leaves its stamp behind with no
    * host anywhere that could rewrite the file. Every host then reads a version above its own and backs off, and the
-   * stylesheet is frozen for good - the panel keeps whatever was in it, so a setting changed afterwards never reaches it
-   * and nothing reports an error. When the registry cannot be read there is no way to
-   * tell a withdrawn build from a running one, and yielding is the safer of the two.
+   * stylesheet is frozen for good - the panel keeps whatever was in it, and nothing reports an error. When the registry
+   * cannot be read there is no way to tell a withdrawn build from a running one, and yielding is the safer of the two.
    */
   const there = (VERSION_LINE.exec(current || '') || [])[1];
   if (there && OURS && older(OURS, there)

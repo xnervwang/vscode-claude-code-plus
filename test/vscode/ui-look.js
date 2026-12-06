@@ -293,12 +293,9 @@ function ownPage(q) {
 }
 const ownPageOf = (t, box = false) => ({ n: t.turns.length, ask: t.turns[0][0], box });
 /*
- * Posts `list` to the page of `frame` as revision `rev` until each [selector, count] of `need` matches at least that
- * many elements, and returns false if that has not happened in `ms`. `list` has the form src/conversation-links.js
- * gives the conversations whose processes run. The host keeps sending its own list whenever that changes, and the page
- * draws from the list that came last. So once `need` is met, a listener added after the page's own hands the page the
- * test's list again each time the host's arrives, before the page draws from the host's. The listener lasts as long
- * as the page, and a later call on the same page gives it its own list.
+ * `list` has the form src/conversation-links.js gives the conversations whose processes run. The host keeps sending its
+ * own list whenever that changes, and the page draws from the list that came last. The listener added here lasts as
+ * long as the page, and a later call on the same page gives it its own list.
  */
 async function holdConversations(d, frame, list, rev, need, ms) {
   const drawn = () => frame.evaluate(({ l, rev, need }) => {

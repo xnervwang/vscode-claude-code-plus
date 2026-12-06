@@ -9,8 +9,7 @@
  * message. The panels also ask now and again on their own, and when they get the focus, so a change this misses shows
  * up all the same.
  *
- * A change goes only to the panels it concerns. The live stylesheet carries the settings, which every panel needs, so
- * every panel hears of a new one; a change to a conversation's efforts file goes to that conversation's panels alone.
+ * A change goes only to the panels it concerns.
  *
  * The folder is watched rather than the files: they are replaced by a rename, and a watch on a file itself would stay on
  * the old one. Changes that come close together are passed on in one message.
@@ -28,9 +27,9 @@ const statKey = (st) => (st && st.ino ? `${st.ino}:${st.size}:${st.mtimeMs}` : '
 
 /**
  * `name`: the revision image's file name, and `css` the live stylesheet's. tellAll() is called when the settings may have
- * changed, tellSession(id) when only the efforts of conversation id changed. watch(dirs) starts watching each of `dirs`
- * and stops watching those no longer given; a folder that cannot be watched is logged once, and its changes reach the
- * panels when they next ask.
+ * changed, tellSession(id) when only the efforts file of conversation `id` changed. watch(dirs) starts watching each of
+ * `dirs` and stops watching those no longer given; a folder that cannot be watched is logged once, and its changes
+ * reach the panels when they next ask.
  */
 function create({ name, css, tellAll, tellSession, log = () => {}, settleMs = SETTLE_MS, watchDir = fs.watch,
   stat = (f) => fs.statSync(f) }) {

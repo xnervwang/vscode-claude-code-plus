@@ -303,8 +303,8 @@
   };
   /*
    * Reads a list the extension host puts in the live stylesheet as base64 in a custom property, since a stylesheet
-   * would not carry it as plain text: the supervisor badge's setting, display language and words (src/webview.js).
-   * Cached, like the switches, until the next stylesheet loads, since getComputedStyle forces a style recalculation.
+   * would not carry it as plain text (src/webview.js). Cached, like the switches, until the next stylesheet loads,
+   * since getComputedStyle forces a style recalculation.
    */
   var propCache = {};
   var readProp = function(name){

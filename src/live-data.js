@@ -4,8 +4,8 @@
 
 'use strict';
 /*
- * The agent map's lists for each conversation, sent to the panel showing it: its scheduled prompts, the `claude --bg`
- * sessions and `claude -p` workers it started, and the commands it left running detached
+ * Each conversation's agent map lists, sent to the panel showing that conversation: the scheduled prompts, the
+ * `claude --bg` sessions and `claude -p` workers the conversation started, and the commands it left running detached
  * (src/page/82-scheduled-tasks.js draws them).
  *
  * They go in a panel message rather than in the live stylesheet (src/webview.js), which is one file for every window and
@@ -13,12 +13,9 @@
  * work runs anywhere, and every panel concerned would load it again. The settings it carries change only when someone
  * changes them.
  *
- * A panel is sent its own conversation's part, then again only when that part changes. When a page starts, and when it
- * moves to another conversation, it asks for its part (ask below), which is sent whether or not it has changed: a page
- * that has just started holds nothing.
+ * A page that holds nothing for its conversation, as when it has just started, asks for its part (ask below).
  */
 
-/* The fields of a detached command that the page draws. */
 function detachedRow(j) {
   return Object.assign({ session: j.session, pid: j.pid, startedAt: j.startedAt, command: j.command },
     typeof j.title === 'string' && j.title ? { title: j.title } : {},
@@ -29,8 +26,7 @@ function detachedRow(j) {
 const pick = (list, keep) => (Array.isArray(list) ? list.filter((e) => e && keep(e)) : []);
 
 /**
- * Conversation `sid`'s part of `lists`, which holds { tasks, background, workers, detached } for every conversation. A
- * detached command that a worker left running also belongs to the conversation that started the worker, which the
+ * A detached command that a worker left running also belongs to the conversation that started the worker, which the
  * command names as `launcher` (jobRows in src/background.js).
  */
 function sliceFor(lists, sid) {
@@ -46,10 +42,8 @@ function sliceFor(lists, sid) {
 const message = (sid, slice) => Object.assign({ type: 'cce_live', sessionId: sid }, slice);
 
 /**
- * `lists()` gives every conversation's lists, `shown()` the conversations this window has a panel for, and
- * `send(id, message)` posts to the panel of conversation id, returning true when there was one. push() sends each shown
- * conversation whose part changed and returns how many were sent; ask(id) sends one conversation's part whatever was sent
- * before. A conversation no longer shown is forgotten, so a panel opened for it later is sent its part again.
+ * `shown()` gives the conversations this window has a panel for. push() sends each shown conversation whose part
+ * changed and returns how many were sent; ask(id) sends one conversation's part even if it has not changed.
  */
 function create({ lists, shown, send }) {
   const sent = new Map();
