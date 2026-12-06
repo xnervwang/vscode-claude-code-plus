@@ -18,7 +18,7 @@
   "the agent map's sections": 59,
   "the agent map's text in full": 90,
   "work left running after a turn": 56,
-  "a helper left running after a turn": 34,
+  "a helper left running after a turn": 36,
   "a command left running detached": 70,
   "a claude -p worker and a command in the background": 131,
   "a claude --bg session": 98,

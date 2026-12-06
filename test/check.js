@@ -484,11 +484,16 @@ if (section('what the page costs, in a browser')) {
       /* Each of your messages, and each line Claude Code draws in a user message, sits in a container that Claude Code
          pads, so a box hidden alone leaves a gap. A fold row in Focus view belongs to the thread of the messages it
          folds. */
-      const room = harness.run(browser, { turns: 30, pickView: true, taskLine: true, holders: true, ownFolds: true, otherViews: true });
+      const room = harness.run(browser, { turns: 30, pickView: true, taskLine: true, stopLine: true, holders: true, ownFolds: true, otherViews: true });
       const rv = room.roomInView || {}, rm = room.roomInMain || {}, ra = room.roomInAll || {};
       if (!room.error && room.picked && rv.holders > 0 && rv.holdersDrawn === 0 && rm.holdersDrawn === rm.holders && ra.holdersDrawn === ra.holders) {
         ok(`a sub-agent's view also hides the ${rv.holders} padded containers of the main thread's messages and lines, and Main and All show them`);
       } else bad('the containers of the main thread\'s messages in a sub-agent\'s view: ' + (room.error || JSON.stringify({ picked: room.picked, view: rv, main: rm, all: ra })));
+      const stopShown = (s) => !!s && s.line && s.box, stopGone = (s) => !!s && !s.line && !s.box;
+      if (!room.error && room.picked && stopGone(room.stopInView) && stopShown(room.stopInMain) && stopShown(room.stopInAll)) {
+        ok('a sub-agent\'s view hides the line Claude Code draws in a main-thread message when a tool call is interrupted, with its container, and Main and All draw them');
+      } else bad('the main thread\'s line that a tool call was interrupted, in each view: '
+        + (room.error || JSON.stringify({ picked: room.picked, view: room.stopInView, main: room.stopInMain, all: room.stopInAll })));
       const foldsIn = (v) => JSON.stringify(v.folds || []);
       if (!room.error && room.picked && foldsIn(rv) === '["main:hidden","sub:shown"]' && foldsIn(rm) === '["main:shown","sub:shown"]'
           && foldsIn(ra) === '["main:shown","sub:shown"]') {

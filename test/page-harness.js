@@ -317,6 +317,25 @@ const SETUP = String.raw`
     told.appendChild(taskLine);
     list.appendChild(told);
   }
+  /* With stopLine set, the line Claude Code draws in the main thread's user message that answers a tool call turned
+     down, "Tool interrupted", in a container of its own with no box of user text, as taskLine's is. */
+  var stopLine = null;
+  if (CFG.stopLine) {
+    var stopped = document.createElement('div');
+    stopped.className = 'userMessageContainer_u7';
+    if (CFG.holders) {
+      stopped.setAttribute('data-transcript-message', '');
+      stopped.setAttribute('data-harness-holder', '');
+      stopped.style.padding = '8px 0';
+    }
+    stopLine = document.createElement('div');
+    stopLine.className = 'interruptedMessage_i5';
+    stopLine.textContent = 'Tool interrupted';
+    stopLine[FIBER] = { memoizedProps: {}, return: { memoizedProps: { message: { type: 'user', uuid: 'u' + (++uuid),
+      timestamp: t0 + CFG.turns * 600000 + 1000 } }, return: sessionFiber } };
+    stopped.appendChild(stopLine);
+    list.appendChild(stopped);
+  }
   /* With notice, a message of that origin five minutes after the last turn, such as the one Claude Code sends when a
      background command ends: it is in the panel's list only, with no box on the page, and its reply comes 3 s later. */
   if (CFG.notice) {
@@ -624,6 +643,7 @@ const PHASES = String.raw`
     return l ? Array.prototype.map.call(l.children, function(r){ return r.textContent; }) : [];
   };
   var drawn = function(e){ return e.getClientRects().length > 0; };
+  var stopIn = function(){ return stopLine ? { line: drawn(stopLine), box: drawn(stopLine.parentElement) } : null; };
   var roomIn = function(){
     var hs = document.querySelectorAll('[data-harness-holder]');
     return { holders: hs.length, holdersDrawn: Array.prototype.filter.call(hs, drawn).length,
@@ -644,6 +664,7 @@ const PHASES = String.raw`
       var copies = document.querySelectorAll('[data-pinned-line]');
       R.copiesInView = { all: copies.length, hidden: Array.prototype.filter.call(copies, function(c){ return c.style.display === 'none'; }).length };
       R.taskLineInView = taskLine ? taskLine.style.display : null;
+      R.stopInView = stopIn();
       R.roomInView = roomIn();
       next();
     });
@@ -651,9 +672,9 @@ const PHASES = String.raw`
   var otherViews = function(){
     pickRow('Main');
     later(600, function(){
-      R.roomInMain = roomIn();
+      R.roomInMain = roomIn(); R.stopInMain = stopIn();
       pickRow('All');
-      later(600, function(){ R.roomInAll = roomIn(); next(); });
+      later(600, function(){ R.roomInAll = roomIn(); R.stopInAll = stopIn(); next(); });
     });
   };
   /* All picked again after the sub-agent's view: once from the end of the list, with a turn arriving while the view is
@@ -896,9 +917,10 @@ function page(cfg, script) {
  * the new look), muteBack (the mute button taken out as a reply grows), reorder (a footer control put out of order),
  * hidden (the panel out of sight for a while), notice (the origin of a message with no box, and a reply to it, after
  * the last turn; needs listMessages), taskLine (Claude Code's line in a user message of the main thread that a
- * background command has ended), holders (each of your messages and that line inside a padded container), ownFolds (one
- * fold row for the main thread and one for the sub-agent), otherViews (Main and All picked after pickView), and the
- * phase lengths. Resolves to the page's counts or { error }.
+ * background command has ended), stopLine (its line there that a tool call was interrupted), holders (each of your
+ * messages and those lines inside a padded container), ownFolds (one fold row for the main thread and one for the
+ * sub-agent), otherViews (Main and All picked after pickView), and the phase lengths. Resolves to the page's counts or
+ * { error }.
  */
 const DEFAULTS = { turns: 100, compactEvery: 20, focus: true, subagent: true, settleCapMs: 6000, idleMs: 3000, grows: 8 };
 

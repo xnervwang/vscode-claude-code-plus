@@ -17,7 +17,7 @@
   /* Contents-list entries for a sub-agent reply's tool calls, saved when the reply is fully processed so that a settled
      reply keeps its calls listed (as UUIDS_OF does for efforts). */
   var ACTS_OF = new WeakMap();
-  /* The owner of each of the panel's lines in a user message (META), which cannot change. */
+  /* The owner of each of the panel's lines in a user message (META, INTERRUPTED), which cannot change. */
   var OWNER_OF = new WeakMap();
   /* The uuid of the message each new-look copy (PINNED) stands for, kept once found so that later sweeps skip the walk
      up React's tree (ctxOf). */
@@ -103,14 +103,14 @@
    * has a fast path. The tests below are the selectors' own, an element may pass more than one, and each list keeps
    * document order, which turnStartFor's binary search depends on.
    */
-  var PAGE_PARTS = [USER, PINNED, ASSIST, META, COMPACT].join(',');
+  var PAGE_PARTS = [USER, PINNED, ASSIST, META, INTERRUPTED, COMPACT].join(',');
   var pageParts = function(){
     var all = document.querySelectorAll(PAGE_PARTS), out = { users: [], pinned: [], replies: [], metas: [], compacts: [] };
     for (var i = 0; i < all.length; i++) {
       var el = all[i], cls = el.getAttribute('class') || '';
       if (cls.indexOf('userMessage_') >= 0) (el.hasAttribute('data-pinned-line') ? out.pinned : out.users).push(el);
       if (el.getAttribute('data-testid') === 'assistant-message') out.replies.push(el);
-      if (cls.indexOf('metaMessage_') >= 0) out.metas.push(el);
+      if (cls.indexOf('metaMessage_') >= 0 || cls.indexOf('interruptedMessage_') >= 0) out.metas.push(el);
       if (el.localName === 'details' && cls.indexOf('compact') >= 0) out.compacts.push(el);
     }
     return out;
@@ -331,8 +331,8 @@
     // Compaction blocks belong to the main thread, so a sub-agent view hides them too.
     var cps = parts.compacts;
     for (var cq = 0; cq < cps.length; cq++) applyOwner(cps[cq], 'main');
-    /* So do the panel's lines in a user message of the main thread, such as the notice that a helper has finished. A
-       line's message is looked up once. */
+    /* So do the panel's lines in a user message of the main thread, such as the notice that a helper has finished or
+       the line that a tool call was interrupted. A line's message is looked up once. */
     var metas = parts.metas;
     for (var mq = 0; mq < metas.length; mq++) {
       var mown = OWNER_OF.get(metas[mq]);
