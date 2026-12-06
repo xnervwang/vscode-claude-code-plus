@@ -10607,16 +10607,29 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
                (managedBy, 'stewardManaged'): those it leads and those it observes, the closed conversation on its list
                included. Without that, Agent Plus goes by the conversations it read on its last pass over the lists. */
             const apSources = (() => { try { return fs.readFileSync(path.join(profile.exts, apDir, 'src', 'sources.js'), 'utf8'); } catch (_) { return ''; } })();
-            /* What the supervisor's own panel shows of its bar, for the checks and for the record when one fails. */
+            /* What the supervisor's own pages show of its bar: the first page of its session whose label is on screen, as
+               { label: true, text, role, frame }, or else what each such page shows, for the record when a check fails. A
+               session can have a page VS Code keeps hidden beside the one on screen. */
             const ownBar = async () => {
-              const p = await conversation(LEAD, 20000).catch(() => null);
-              if (!p) return { panel: false };
-              return p.evaluate(() => {
-                const b = document.querySelector('[data-agent-plus-plan-bar]'), l = b && b.querySelector('.apb-sup'), t = l && l.querySelector('.apb-text');
-                return { panel: true, there: !!b, display: b ? b.style.display : null, bar: !!b && !!b.offsetParent, label: !!l && !!l.offsetParent,
-                  text: t ? t.textContent : '', role: l ? l.getAttribute('role') : null, session: new URLSearchParams(location.search).get('session') };
-              });
+              const pages = [];
+              for (const f of page.frames()) {
+                let s = null;
+                try {
+                  s = await f.evaluate((id) => {
+                    if (new URLSearchParams(location.search).get('session') !== id) return null;
+                    const b = document.querySelector('[data-agent-plus-plan-bar]'), l = b && b.querySelector('.apb-sup'), t = l && l.querySelector('.apb-text');
+                    return { there: !!b, display: b ? b.style.display : null, bar: !!b && !!b.offsetParent, label: !!l && !!l.offsetParent,
+                      text: t ? t.textContent : '', role: l ? l.getAttribute('role') : null, hidden: document.hidden };
+                  }, LEAD.id);
+                } catch (_) { s = null; }
+                if (s && s.label) return { label: true, text: s.text, role: s.role, frame: f };
+                if (s) pages.push(s);
+              }
+              return { label: false, pages };
             };
+            const shownBar = (b) => (b ? { label: b.label, text: b.text, role: b.role, pages: b.pages } : b);
+            await exec('claude-vscode.editor.open', LEAD.id);
+            await until(async () => { const t = await tabOf(LEAD); return t && t.active && t; }, 15000, 300);
             if (!apSources.includes('\'stewardManaged\'')) {
               note(`the Agent Plus installed (${apDir}) has no stewardManaged, so the supervisor's own bar was not checked against its list`);
             } else {
@@ -10632,7 +10645,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
               const drawn = await until(async () => { const b = await ownBar(); return b.label && /^(Leads 2|Lead 2|L2)$/.test(b.text) && b; }, 60000, 500);
               const summed = await until(async () => { const p = await parts(); return JSON.stringify(p) === JSON.stringify(want) && p; }, 30000, 500);
               check(!!summed && !!drawn, 'with a closed conversation on its list that no list shows, the supervisor\'s own bar says it leads 2, and its plan summary lists both',
-                { summary: summed || await parts(), bar: drawn || await ownBar() });
+                { summary: summed || await parts(), bar: shownBar(drawn || await ownBar()) });
             }
             /* A click on that label brings the Supervisor panel forward at this supervisor's list, once this extension's copy
                of Agent Plus's plan bar knows onManaged. The panel's page is gone while the panel is closed. */
@@ -10642,14 +10655,13 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             } else {
               await exec('workbench.action.closePanel');
               const label = await until(async () => { const b = await ownBar(); return b.label && b; }, 60000, 500);
-              const p = label ? await conversation(LEAD, 20000).catch(() => null) : null;
-              if (p) await p.locator('[data-agent-plus-plan-bar] .apb-sup').first().click({ timeout: 10000 });
+              if (label) await label.frame.locator('[data-agent-plus-plan-bar] .apb-sup').first().click({ timeout: 10000 });
               const head = await until(async () => {
                 const f = await frameWhere(() => /Managed by/.test(document.body ? document.body.innerText : ''), 2000);
                 const h = f ? await f.evaluate(() => { const e = document.querySelector('.head .who'); return e ? e.innerText : ''; }) : '';
                 return h.includes(LEAD.title) && h;
               }, 20000, 500);
-              check(!!label && !!head, 'a click on the supervisor\'s own label brings the Supervisor panel forward at this supervisor\'s list', { label: label || await ownBar(), head });
+              check(!!label && !!head, 'a click on the supervisor\'s own label brings the Supervisor panel forward at this supervisor\'s list', { label: shownBar(label || await ownBar()), head });
             }
           } finally {
             try { st.setManaged(LEAD.id, [], {}, { dir: sv.dataDir }); } catch (_) { /* the steps after this one say what is left */ }
