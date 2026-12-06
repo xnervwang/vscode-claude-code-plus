@@ -373,7 +373,6 @@ const SETUP = String.raw`
       handRows.push(row);
     });
   }
-  /* The fold's component, with the folded messages, sits one fiber above the row. */
   if (CFG.ownFolds) {
     [['main', null], ['sub', SUB]].forEach(function(o, n){
       var row = document.createElement('div');
