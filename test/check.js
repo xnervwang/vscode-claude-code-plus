@@ -17442,6 +17442,37 @@ if (section('answering from the Conversations tab')) {
       p.bar().find('apb-q').fire('click');
       same(p.sent.filter((m) => m.type === 'cce_plan_bar_open'), [{ type: 'cce_plan_bar_open', sessionId: 'S1', part: 'plan' }, { type: 'cce_plan_bar_open', sessionId: 'S1', part: 'answer' }],
         'a click on the bar asks for the work plan view at this conversation, one on its questions part for the Answer view');
+      {
+        /* The supervisor label at the bar's right end, from `supervisors` in the summary. */
+        const sp = make();
+        let lang = 'en';
+        sp.env.supLangNow = () => lang;
+        sp.env.out.wire();
+        sp.env.out.ensure();
+        sp.tell('S1', SUM);
+        const none = sp.bar().find('apb-sup');
+        const lead = { sourceId: 'claude-code', sessionId: 'L1', title: 'Release lead', open: true };
+        sp.tell('S1', Object.assign({}, SUM, { supervisors: { lead, observers: [], manages: 0 } }));
+        const label = sp.bar().find('apb-sup'), en = label && label.textContent;
+        if (label) label.fire('click');
+        const opened = sp.sent.filter((m) => m.type === 'cce_plan_bar_open');
+        const drawn = sp.env.out.planBar(), realLang = drawn.language, langs = [];
+        drawn.language = (l) => { langs.push(l); return realLang(l); };
+        sp.env.out.ensure();
+        lang = 'zh';
+        sp.env.out.ensure();
+        sp.env.out.ensure();
+        const zh = sp.bar().find('apb-sup') && sp.bar().find('apb-sup').textContent;
+        same([none, en, opened, langs, zh], [null, 'Supervisor: Release lead', [{ type: 'cce_plan_bar_open', sessionId: 'S1', part: 'supervisor' }], ['zh'], '主管：Release lead'],
+          'a summary without supervisors draws no supervisor label; with a lead, a click on the label asks the extension to open the lead, not the work plan view, and when the supervisor badge\'s language changes the label is drawn again in it');
+        const zp = make();
+        zp.env.supLangNow = () => 'zh';
+        zp.env.out.wire();
+        zp.env.out.ensure();
+        zp.tell('S1', Object.assign({}, SUM, { supervisors: { lead, observers: [], manages: 0 } }));
+        same(zp.bar().find('apb-sup') && zp.bar().find('apb-sup').textContent, '主管：Release lead',
+          'a bar made while the supervisor badge is in Chinese draws its label in Chinese from the start');
+      }
       p.wrapper.insertBefore(new N('div', { banner: '2' }), p.form);
       p.env.out.ensure();
       same(p.bar().nextSibling === p.form, true, 'a banner the panel puts between the bar and the form moves the bar back next to the form');
@@ -17487,9 +17518,10 @@ if (section('answering from the Conversations tab')) {
       henv.globalThis = henv;
       vm.createContext(henv);
       if (!r.error) vm.runInContext(r.out + ';eT({info(){}},{type:"cce_plan_bar_ask",sessionId:"s1"});eT({info(){}},{type:"cce_plan_bar_ask"});'
-        + 'eT({info(){}},{type:"cce_plan_bar_open",sessionId:"s1",part:"answer"});eT({info(){}},{type:"cce_plan_bar_open",sessionId:"s1",part:"x"});', henv);
-      same([r.error || '', got], ['', [['ask', 's1'], ['open', 's1', 'answer'], ['open', 's1', 'plan']]],
-        'in the patched host, a panel asking for its plan summary and a click on its plan bar each reach their hook, a click on anything but the questions part as the bar');
+        + 'eT({info(){}},{type:"cce_plan_bar_open",sessionId:"s1",part:"answer"});eT({info(){}},{type:"cce_plan_bar_open",sessionId:"s1",part:"x"});'
+        + 'eT({info(){}},{type:"cce_plan_bar_open",sessionId:"s1",part:"supervisor"});', henv);
+      same([r.error || '', got], ['', [['ask', 's1'], ['open', 's1', 'answer'], ['open', 's1', 'plan'], ['open', 's1', 'supervisor']]],
+        'in the patched host, a panel asking for its plan summary and a click on its plan bar each reach their hook, a click on anything but the questions part or the supervisor label as the bar');
     } catch (e) { bad(`the plan bar's messages in the host threw: ${(e && e.stack) || e}`); }
   }
 
@@ -24247,6 +24279,14 @@ const repo = path.join(__dirname, '..');
       await b.open('', 'plan');
       eq(ran, [['agentPlus.showWorkPlanOf', { sourceId: 'claude-code', sessionId: 'S1' }], ['agentPlus.answerQuestionOf', { sourceId: 'claude-code', sessionId: 'S1' }]],
         'a click on the bar opens Agent Plus\'s work plan view at the conversation, one on its questions part the Answer view');
+      summaries.S3 = { total: 2, done: 0, supervisors: { lead: { sourceId: 'codex', sessionId: 'thr-1', title: 'Codex lead', open: false }, observers: [], manages: 0 } };
+      summaries.S4 = { total: 2, done: 0, supervisors: { lead: null, observers: [{ sourceId: 'claude-code', sessionId: 'W1', title: 'Watcher', open: true }], manages: 0 } };
+      const r3 = ran.length;
+      await b.open('S3', 'supervisor');
+      await b.open('S4', 'supervisor');
+      await b.open('S1', 'supervisor');
+      eq(ran.slice(r3), [['agentPlus.openConversation', { sourceId: 'codex', sessionId: 'thr-1', title: 'Codex lead' }]],
+        'a click on the supervisor label opens the lead in the conversation\'s summary through agentPlus.openConversation, whichever agent it belongs to, and opens nothing when the summary names no lead or no supervisors');
       on = false;
       b.settingChanged();
       const n = toPanel.length;
@@ -24275,8 +24315,10 @@ const repo = path.join(__dirname, '..');
       const old = bars.create({ on: () => true, sendTo: (id, m) => { toPanel.push([id, m]); return true; }, sendAll: (m) => oldAll.push(m.type), run: async (c) => ran.push([c]) });
       old.attach({ features: ['allConversations'], allConversations: () => [] });
       old.ask('S1');
+      const r4 = ran.length;
       await old.open('S1', 'plan');
-      eq([toPanel[toPanel.length - 1][1].summary, ran.length, oldAll], [null, 2, []],
+      await old.open('S1', 'supervisor');
+      eq([toPanel[toPanel.length - 1][1].summary, ran.length - r4, oldAll], [null, 0, []],
         'with an Agent Plus that lacks planSummary there is no summary, no panel is told it can ask now, and a click does nothing');
       const shownTo = [], told = [];
       const late = bars.create({ on: () => true, sendTo: (id, m) => { shownTo.push([id, m.summary]); return true; }, sendAll: (m) => told.push(m.type), run: async () => {} });

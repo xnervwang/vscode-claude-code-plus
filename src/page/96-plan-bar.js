@@ -11,9 +11,10 @@
    * wide as the input box, and the room Claude Code keeps under the messages for the input area grows with it. The
    * extension sends the summary of this panel's conversation (cce_plan_bar, src/plan-bar.js) when asked and whenever it
    * changes; a summary of another conversation is ignored. A click goes back to the extension, which opens Agent Plus's
-   * work plan view, or its Answer view for the questions part, at this conversation. Switched off
-   * (claudeCodePlus.show.planBar), or with the extension switched off, the bar is taken out and the panel stops asking
-   * for summaries.
+   * work plan view, or its Answer view for the questions part, at this conversation; a click on the supervisor label at
+   * the right end, when it names the lead supervisor, opens that supervisor's conversation. The label's words follow the
+   * language of the supervisor badge (supLangNow, 97-supervisor-rows.js). Switched off (claudeCodePlus.show.planBar), or
+   * with the extension switched off, the bar is taken out and the panel stops asking for summaries.
    */
   var PLANBAR = null, planBarSession = '', planBarSummary = null, planBarHas = '', planBarAsks = 0, planBarAskedAt = 0, planBarWired = false;
   var planBarWasOff = false;
@@ -27,6 +28,12 @@
   };
   var planBarPost = function(m){ try { acquireVsCodeApi().postMessage(m); } catch (e) { /* asked again on a later sweep */ } };
   var planBarSelf = function(){ var s = sigValue('sessionId'); return typeof s === 'string' ? s : ''; };
+  /* 'zh' or 'en', as the supervisor badge has it; the live stylesheet carries the setting and VS Code's language, so a
+     change reaches here on the sweep that follows its arrival. */
+  var planBarLang = '';
+  var planBarLangNow = function(){
+    try { return typeof supLangNow === 'function' ? supLangNow() : 'en'; } catch (e) { return 'en'; }
+  };
   /* Asked once, then once a second five times, and after that every ten seconds until an answer comes. It is also asked
      at once when the extension says it has registered with Agent Plus (cce_plan_bar_ready), since a panel can open
      before the extension is listening. */
@@ -68,13 +75,21 @@
     if (self) askPlanBar(self);
     var send = sendButton(), form = send && send.closest ? send.closest('form') : null;
     if (!self || !form || !form.parentElement) { if (PLANBAR) feedPlanBar(null); return; }
+    var lang = planBarLangNow();
     if (!PLANBAR) {
       planBarFed = undefined;
+      planBarLang = lang;
       PLANBAR = agentPlusPlanBar.create(document, {
         onOpen: function(){ planBarPost({ type: 'cce_plan_bar_open', sessionId: planBarSession, part: 'plan' }); },
         onAnswer: function(){ planBarPost({ type: 'cce_plan_bar_open', sessionId: planBarSession, part: 'answer' }); },
+        /* The extension opens the lead of this conversation's summary as it has it, so the page sends no ids. */
+        onSupervisor: function(){ planBarPost({ type: 'cce_plan_bar_open', sessionId: planBarSession, part: 'supervisor' }); },
+        lang: lang,
         css: 'border-radius:var(--corner-radius-large, 6px);background:var(--app-input-secondary-background, var(--vscode-input-background, #252526))'
       });
+    } else if (lang !== planBarLang) {
+      planBarLang = lang;
+      PLANBAR.language(lang);
     }
     /* The width is read only when the bar is put in place; after that the fragment's own ResizeObserver refits it. */
     if (PLANBAR.el.parentElement !== form.parentElement || PLANBAR.el.nextSibling !== form) {

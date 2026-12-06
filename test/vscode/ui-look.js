@@ -1063,6 +1063,43 @@ const STEPS = [
     },
     undo: (d) => rest(d, d.conv),
   },
+  /* The same bar while one of the demo's threads leads the demo conversation and another observes it (stewards.json),
+     which Agent Plus reads through this extension's stewardsOf and puts in the plan summary. */
+  {
+    name: 'plan-bar-supervisor', features: ['plan-bar'],
+    expect: 'The plan bar right above the message box, as wide as the box, with its bubbles and the solid amber "3 to decide" '
+      + 'section as before. Between that section and the arrow at the right end are a compass in the text colour and "Supervisor: '
+      + 'Find where the retry delay for the inventory sync is set", or that title alone where the bar has no room for '
+      + '"Supervisor: ", then "not open" in grey; the title may end in an ellipsis, but "not open" is whole. The mouse rests on the '
+      + 'title, and a box next to the bar shows "Supervisors of this conversation", then "Find where the retry delay for the '
+      + 'inventory sync is set (lead, not open)" and "Why does the nightly export skip archived rows? (observing, not open)", each '
+      + 'with a compass. Nothing in the bar or the box is cut at the top or bottom or outside the window.',
+    unchanged: 'The conversation above the bar and the message box below it are as before.',
+    act: async (d) => {
+      const file = stewardsFile(d);
+      d.planBarTable = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
+      const [lead, observer] = d.threads;
+      leadTable(d, lead, observer, { id: d.sid, title: storedTitle(d, d.sid) || 'The demo conversation' });
+      await demoAt(d, CSV, { focus: true });
+      const sel = '[data-agent-plus-plan-bar] .apb-sup';
+      if (!await d.until(() => d.conv.evaluate((s) => { const l = document.querySelector(s); return !!l && !!l.offsetParent && /not open/.test(l.textContent); }, sel), 60000, 500)) {
+        const now = await d.conv.evaluate((s) => { const l = document.querySelector(s); return l ? l.textContent : 'no label'; }, sel);
+        throw new Error(`the plan bar shows no lead supervisor marked not open after 60 s (${now})`);
+      }
+      await d.conv.locator(sel).first().hover({ timeout: 10000 });
+      if (!await d.until(() => d.conv.evaluate(() => !!document.querySelector('[data-agent-plus-plan-bar-list]')), 5000, 200)) {
+        throw new Error('no list of the supervisors appeared over the plan bar');
+      }
+      return d.editor();
+    },
+    undo: async (d) => {
+      const { withLock, writeLocked } = require('../../src/file-lock');
+      const file = stewardsFile(d);
+      withLock(file, () => writeLocked(file, d.planBarTable !== null ? d.planBarTable
+        : JSON.stringify({ version: 5, stewards: {}, leads: {}, tickets: {} }, null, 1) + '\n'));
+      await rest(d, d.conv);
+    },
+  },
   {
     name: 'image-in-reply', features: ['reply-images', 'user-messages'],
     expect: 'A reply that shows a bar chart inside the conversation. The chart is drawn at a moderate size: no more than about '
