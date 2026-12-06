@@ -47,8 +47,8 @@
    * A user message's box, its pinned copy and a line Claude Code draws in a user message each sit inside a container
    * of their message that Claude Code pads. Hiding the box alone would leave that padding as a gap in the list, one
    * for each hidden message, so the container is hidden too. It is hidden by an attribute with a rule of its own rather
-   * than by its inline style, so a rewrite of that style does not show it again. A reply is its own container, and a
-   * container that is a reply is never hidden here: a helper's rows can be drawn inside a reply of the main thread.
+   * than by its inline style, so a rewrite of that style does not show it again. A container that is a reply is never
+   * hidden here: a helper's rows can be drawn inside a reply of the main thread.
    */
   var HIDDEN_ATTR = 'data-cce-view-hidden', HOLDER = '[data-transcript-message]';
   var HOLDER_OF = new WeakMap(), hiddenStyle = null;
@@ -82,9 +82,8 @@
   };
   /*
    * A fold row in Focus view ("1 tool call", "Ran an agent") belongs to the thread of the messages it folds, which the
-   * fold's component holds (foldOf, 99-sweep.js). Rows are looked up only in a sub-agent's view, the only view that
-   * hides any, and on the next sweep after it, to show them again. All and Main leave them alone and pay nothing. A
-   * fold holds the messages of one thread only, so each row's owner is worked out once.
+   * fold's component holds (foldOf, 99-sweep.js). Rows are looked up only in a sub-agent's view, and on the next sweep
+   * after it, to show them again. A fold holds the messages of one thread only.
    */
   var FOLD_OWNER = new WeakMap(), foldsHidden = false;
   var foldsFollowView = function(){

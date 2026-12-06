@@ -387,8 +387,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
   const titled = (label, title) => !!label && title.startsWith(label.replace(/…$/, '')) && label.length >= 12;
   /* Run in a panel on element `e`: it checks what lies on top at points along the middle of each line box of `e`, 3
      pixels apart and a pixel in from either end, and counts anything inside the row `e` is in as clear, since at an
-     end the element beside `e` may be the one hit. If a point is covered, it returns that point, what covers it, and
-     the rectangles of that line box and of the actions button of the message `e` is in. */
+     end the element beside `e` may be the one hit. */
   const clearAlong = (e) => {
     const box = (n) => [n.left, n.top, n.right, n.bottom].map(Math.round), own = e.parentElement || e;
     const rects = [...e.getClientRects()].filter((r) => r.width > 2 && r.height > 0);
@@ -1902,7 +1901,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
          click scrolls its target only as far as the top edge. */
       await target.evaluate((e) => e.scrollIntoView({ block: 'center' })).catch(() => {});
       /* The new look keeps a message's actions button at its top right, see-through until the pointer is over it, so a
-         click on any part of the link it lies over goes to the button. */
+         click on the part of the link under it goes to the button. */
       const clear = await target.evaluate(clearAlong).catch((e) => ({ clear: false, error: String(e) }));
       check(!!clear && clear.clear, `nothing lies over any part of the ${wide ? 'badge\'s link' : 'badge'}`, clear);
       await target.click();
@@ -2821,7 +2820,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const midView = await viewTo(true), midBack = await viewTo(false);
         check(!!midBack && Math.abs(midBack.top - mid) <= 6, 'and one left half way down goes back there too', { mid, midView, midBack });
         /* The helper ran in the background, so none of its messages are on the page, and its view should draw nothing
-           of the main thread, padded containers and Focus view fold rows included. */
+           of the main thread. */
         const drawnIn = () => conv.evaluate(() => {
           const of = (sel) => [...document.querySelectorAll(sel)], drawn = (sel) => of(sel).filter((e) => e.getClientRects().length > 0).length;
           return { held: drawn('[data-transcript-message]'), messages: of('[data-transcript-message]').length,

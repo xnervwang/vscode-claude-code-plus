@@ -373,9 +373,7 @@ const SETUP = String.raw`
       handRows.push(row);
     });
   }
-  /* With ownFolds, two fold rows are put among the turns as Claude Code draws them in Focus view: one folds a
-     main-thread reply and one the sub-agent's. The fold's component, with the folded messages, sits one fiber above
-     the row. */
+  /* The fold's component, with the folded messages, sits one fiber above the row. */
   if (CFG.ownFolds) {
     [['main', null], ['sub', SUB]].forEach(function(o, n){
       var row = document.createElement('div');
@@ -626,8 +624,6 @@ const PHASES = String.raw`
     var p = document.getElementById('cce-toc'), l = p && p.children[1];
     return l ? Array.prototype.map.call(l.children, function(r){ return r.textContent; }) : [];
   };
-  /* For holders and ownFolds: how many of the padded containers still take room, and for each fold row whose it is
-     and whether it is drawn. */
   var drawn = function(e){ return e.getClientRects().length > 0; };
   var roomIn = function(){
     var hs = document.querySelectorAll('[data-harness-holder]');
@@ -653,7 +649,6 @@ const PHASES = String.raw`
       next();
     });
   };
-  /* Run after pickView: picks Main, then All, and reads each the way pickView reads the sub-agent's view. */
   var otherViews = function(){
     pickRow('Main');
     later(600, function(){

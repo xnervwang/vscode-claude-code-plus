@@ -3070,9 +3070,7 @@ if (section('background sessions')) {
     if (dflt.includes(HIDE) && !noTimes.includes(HIDE) && !allOff.includes(HIDE)) {
       ok('Claude Code\'s own message times are hidden while ours are on, and come back when ours or the whole extension is off');
     } else bad(`the rule hiding Claude Code's times: on ${dflt.includes(HIDE)}, times off ${noTimes.includes(HIDE)}, all off ${allOff.includes(HIDE)}`);
-    /* In the new look a message's actions button sits beside its time and takes clicks even while transparent. With
-       the time hidden, a supervisor's badge row and another conversation's label leave room only for the button, so on
-       their messages it is moved to the edge. */
+    /* In the new look a message's actions button sits beside its time and takes clicks even while transparent. */
     const ROOM = ':root{--cce-stamp-room:0px;}';
     const EDGE = '[class*="container_"]:has(+ [class*="userMessage_"] > :is([data-cce-sup-head],[data-cce-peer-head])){--stamp-room:0px !important;}';
     const rooms = [dflt, noTimes, allOff].map((c) => [c.includes(ROOM), c.includes(EDGE)]);
