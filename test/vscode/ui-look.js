@@ -293,10 +293,34 @@ function ownPage(q) {
 }
 const ownPageOf = (t, box = false) => ({ n: t.turns.length, ask: t.turns[0][0], box });
 /*
- * A list in the form src/conversation-links.js gives conversations whose processes run, so that the page finds two of
- * the senders in lib/fake-home.js: Lead as a supervisor of this conversation, Release notes with a blue title colour.
- * Build bot is left out and keeps its session name. Opening the conversation starts a process, after which the host
- * sends its own list, so the test's list is posted until the supervisor's label appears.
+ * Posts `list`, a list in the form src/conversation-links.js gives conversations whose processes run, to the page of
+ * `frame` as revision `rev`, until each [selector, count] of `need` matches at least that many elements; false when
+ * that has not happened in `ms`. The host sends its own list whenever it changes, also after that, and the page draws
+ * from the one that came last; so once `need` is met, a listener added after the page's own hands the page the test's
+ * list again each time another one arrives, before anything is drawn from that one. The listener lasts as long as the
+ * page, and a later call on the same page gives it its own list.
+ */
+async function holdConversations(d, frame, list, rev, need, ms) {
+  const drawn = () => frame.evaluate(({ l, rev, need }) => {
+    const data = window.__cceLookHeld = { type: 'from-extension', message: { type: 'cce_conversations', rev, list: l } };
+    if (!need.every(([sel, n]) => document.querySelectorAll(sel).length >= n)) { window.postMessage(data, '*'); return false; }
+    if (!window.__cceLookHolding) {
+      window.__cceLookHolding = true;
+      // Added after the page's own listener, so it runs after that one; dispatchEvent delivers synchronously, before
+      // the page draws.
+      window.addEventListener('message', (ev) => {
+        const m = ev.data && ev.data.type === 'from-extension' ? ev.data.message : null, held = window.__cceLookHeld;
+        if (m && m.type === 'cce_conversations' && m.rev !== held.message.rev) window.dispatchEvent(new MessageEvent('message', { data: held }));
+      });
+    }
+    return true;
+  }, { l: list, rev, need }).catch(() => false);
+  return d.until(drawn, ms, 400);
+}
+/*
+ * Gives the page a list of conversations (holdConversations) in which it finds two of the senders in lib/fake-home.js:
+ * Lead as a supervisor of this conversation, Release notes with a blue title colour. Build bot is left out and keeps
+ * its session name. quiet-peer's undo closes the tab, and the page that keeps the list with it.
  */
 async function peerSenders(d, frame) {
   const t = d.threads[2], [lead, notes] = d.threads, P = require('./lib/fake-home').PEER_SENDERS;
@@ -305,12 +329,8 @@ async function peerSenders(d, frame) {
     { sourceId: 'claude-code', label: 'Claude Code', sessionId: lead.id, title: 'Lead', cwd: '', lastActiveAt: 1, procs: [[P[0].pid, P[0].start]] },
     { sourceId: 'claude-code', label: 'Claude Code', sessionId: notes.id, title: 'Release notes', cwd: '', lastActiveAt: 1, color: 'blue', procs: [[P[1].pid, P[1].start]] },
   ];
-  const named = () => frame.evaluate((l) => {
-    const drawn = !!document.querySelector('[data-cce-peer="supervisor"]') && !!document.querySelector('[data-cce-peer-color="blue"]');
-    if (!drawn) window.postMessage({ type: 'from-extension', message: { type: 'cce_conversations', rev: 987654, list: l } }, '*');
-    return drawn;
-  }, list).catch(() => false);
-  if (!await d.until(named, 15000, 400)) throw new Error('the messages from other conversations were not drawn with their senders in 15 s');
+  const need = [['[data-cce-peer="supervisor"]', 1], ['[data-cce-peer-color="blue"]', 1]];
+  if (!await holdConversations(d, frame, list, 987654, need, 15000)) throw new Error('the messages from other conversations were not drawn with their senders in 15 s');
   await d.sleep(300);
 }
 /* A fake conversation of lib/fake-home.js in a tab of its own, and its page. */
@@ -5097,13 +5117,8 @@ const STEPS = [
       }
       const list = [{ sourceId: 'claude-code', label: 'Claude Code', sessionId: t.id, title: t.title, cwd: '', lastActiveAt: 1, supervisors: [lead.id] }]
         .concat(senders.map((s) => Object.assign({ sourceId: s.sourceId, label: s.sourceId, sessionId: s.sessionId, title: s.title, cwd: '', lastActiveAt: 1 }, s.color ? { color: s.color } : {})));
-      const named = () => frame.evaluate((l) => {
-        const heads = document.querySelectorAll('[data-cce-peer-line]');
-        const drawn = heads.length >= 3 && !!document.querySelector('[data-cce-peer-line="supervisor"]') && !!document.querySelector('[data-cce-peer-line][data-cce-peer-color="cyan"]');
-        if (!drawn) window.postMessage({ type: 'from-extension', message: { type: 'cce_conversations', rev: 987656, list: l } }, '*');
-        return drawn;
-      }, list).catch(() => false);
-      if (!await d.until(named, 30000, 400)) throw new Error('the messages through Agent Plus were not drawn with their senders in 30 s');
+      const need = [['[data-cce-peer-line]', 3], ['[data-cce-peer-line="supervisor"]', 1], ['[data-cce-peer-line][data-cce-peer-color="cyan"]', 1]];
+      if (!await holdConversations(d, frame, list, 987656, need, 30000)) throw new Error('the messages through Agent Plus were not drawn with their senders in 30 s');
       await frame.evaluate(() => {
         const heads = document.querySelectorAll('[data-cce-peer-line]');
         const first = heads[heads.length - 3];
