@@ -1134,6 +1134,14 @@ function start(context, log, renamed, handing = false) {
     timeZone: () => clientZone(),
     isSteward: (id) => enabled() && !removed() && stewardMarks.stewardIds(stewardTable()).includes(String(id).toLowerCase()),
     stewardsOf: (sourceId, sessionId) => (enabled() && !removed() ? stewardsOfKey(stewardKeys.keyOf(sourceId, sessionId)) : []),
+    managedBy: (sourceId, sessionId) => {
+      if (!enabled() || removed()) return null;
+      const key = stewardKeys.keyOf(sourceId, sessionId);
+      const st = key ? stewards.state(planDir()) : null, lists = st ? stewardLeads.listOf(st.table, st.leads, key) : null;
+      if (!lists) return null;
+      const names = st.table[key].names, of = (list) => list.map((k) => ({ key: k, title: names[k] || '' }));
+      return { leads: of(lists.leads), observes: of(lists.observes) };
+    },
     temporary: () => !removed(),
     typed: (text) => relay.noteTyped(planDir(), text),
     listAgents: (notBefore) => waiting.listAgents(pluginInstall.findClaude(claudeFolders()), undefined,
@@ -1491,6 +1499,11 @@ function start(context, log, renamed, handing = false) {
     log: (m) => log.appendLine(m),
   });
   context.subscriptions.push(planBar);
+  /* A click on the label of a supervisor's own plan bar: the Supervisor panel at that supervisor's list. */
+  context.subscriptions.push(vscode.commands.registerCommand(planBars.SHOW_SUPERVISOR, (arg) => {
+    const key = arg && typeof arg === 'object' ? stewardKeys.keyOf(String(arg.sourceId || ''), String(arg.sessionId || '')) : '';
+    return key ? steward.show(key) : undefined;
+  }));
   globalThis.__ccePlanAskHook = (id) => { planBar.ask(id); };
   globalThis.__ccePlanOpenHook = (id, part) => { planBar.open(id, part).catch((e) => log.appendLine('plan bar: ' + ((e && e.message) || e))); };
   context.subscriptions.push({ dispose: () => { delete globalThis.__ccePlanAskHook; delete globalThis.__ccePlanOpenHook; } });

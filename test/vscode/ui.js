@@ -10568,6 +10568,12 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           const st = require('../../src/stewards');
           const LEAD = { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e750', title: 'Look after the export work', days: 0,
             turns: [['Look after the export work.', 'I will watch it for you.']] };
+          /* A conversation on the supervisor's list that no window shows and no process runs: no list Agent Plus reads
+             has it. */
+          const GONE = { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e751', title: 'Check the nightly export', days: 3,
+            turns: [['Check the nightly export.', 'It ran without errors.']] };
+          const leadPlan = path.join(sv.dataDir, `${LEAD.id}.json`);
+          const goneFile = path.join(profile.home, '.claude', 'projects', fakeHome.folderName(profile.folder), `${GONE.id}.jsonl`);
           const tabOf = async (t) => (await claudeTabs()).find((x) => titled(String(x.label || '').replace(TRAILING_MARKS, '').replace(ENVELOPE, ''), t.title));
           const here = async () => await conversation(tab0, 20000).catch(() => null) || panel;
           const label = async () => (await here()).evaluate(() => {
@@ -10579,6 +10585,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           /* A label too narrow for "Supervisor: " shows the title alone. */
           const names = (l) => !!l && (l.text === LEAD.title || l.text === `Supervisor: ${LEAD.title}`) && l.role === 'button';
           fakeHome.writeThreads(profile.home, profile.folder, [LEAD]);
+          /* The supervisor's plan, for its own bar below, is there before its tab opens: the first summary its panel is
+             sent then has the plan in it. */
+          fs.writeFileSync(leadPlan, JSON.stringify({ nodes: [{ title: 'Watch the export work', state: 'doing' }] }, null, 2));
           try {
             st.setManaged(LEAD.id, [tab0.id], { [tab0.id]: tab0.title }, { dir: sv.dataDir, title: LEAD.title });
             const away = await until(async () => { const l = await label(); return names(l) && l.dim === 'not open' && l; }, 60000, 500);
@@ -10595,8 +10604,82 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             await (await here()).locator('[data-agent-plus-plan-bar] .apb-sup').first().click({ timeout: 10000 });
             const front = await until(async () => { const t = await tabOf(LEAD); return t && t.active && t; }, 20000, 300);
             check(!!front, 'a click on the supervisor\'s title brings its conversation to the front', await claudeTabs());
+            /* The supervisor's own bar, when the Agent Plus installed asks this extension for the conversations on its list
+               (managedBy, 'stewardManaged'): those it leads and those it observes, the closed conversation on its list
+               included. Without that, Agent Plus goes by the conversations it read on its last pass over the lists. */
+            const apSources = (() => { try { return fs.readFileSync(path.join(profile.exts, apDir, 'src', 'sources.js'), 'utf8'); } catch (_) { return ''; } })();
+            /* What the supervisor's own pages show of its bar: the page of its session with the label, the one on screen
+               first, as { label: true when it is on screen, text, role, hiddenBy, frame }, and what every page of the session
+               shows, for the record when a check fails. `hiddenBy` names the nearest element that keeps the bar off the
+               screen. A session can have a page VS Code keeps hidden beside the one on screen. */
+            const ownBar = async () => {
+              const pages = [];
+              let best = null;
+              for (const f of page.frames()) {
+                let s = null;
+                try {
+                  s = await f.evaluate((id) => {
+                    if (new URLSearchParams(location.search).get('session') !== id) return null;
+                    const b = document.querySelector('[data-agent-plus-plan-bar]'), l = b && b.querySelector('.apb-sup'), t = l && l.querySelector('.apb-text');
+                    let hiddenBy = '';
+                    for (let n = b; n && n !== document.documentElement; n = n.parentElement) {
+                      const cs = getComputedStyle(n);
+                      if (cs.display === 'none' || cs.visibility === 'hidden') { hiddenBy = n.tagName.toLowerCase() + (typeof n.className === 'string' && n.className ? '.' + n.className.trim().split(/\s+/).slice(0, 2).join('.') : ''); break; }
+                    }
+                    return { there: !!b, display: b ? b.style.display : null, bar: !!b && !!b.offsetParent, label: !!l && !!l.offsetParent, has: !!l,
+                      text: t ? t.textContent : '', role: l ? l.getAttribute('role') : null, hidden: document.hidden, hiddenBy };
+                  }, LEAD.id);
+                } catch (_) { s = null; }
+                if (!s) continue;
+                pages.push(s);
+                if (s.has && (!best || (s.label && !best.label))) best = { label: s.label, text: s.text, role: s.role, hiddenBy: s.hiddenBy, frame: f };
+              }
+              return Object.assign(best || { label: false, text: '' }, { pages });
+            };
+            const shownBar = (b) => (b ? { label: b.label, text: b.text, role: b.role, hiddenBy: b.hiddenBy, pages: b.pages } : b);
+            await exec('claude-vscode.editor.open', LEAD.id);
+            await until(async () => { const t = await tabOf(LEAD); return t && t.active && t; }, 15000, 300);
+            if (!apSources.includes('\'stewardManaged\'')) {
+              note(`the Agent Plus installed (${apDir}) has no stewardManaged, so the supervisor's own bar was not checked against its list`);
+            } else {
+              fakeHome.writeThreads(profile.home, profile.folder, [GONE]);
+              st.setManaged(LEAD.id, [tab0.id, GONE.id], { [tab0.id]: tab0.title, [GONE.id]: GONE.title }, { dir: sv.dataDir, title: LEAD.title });
+              const want = { leading: [tab0.id, GONE.id], observing: [], manages: 2 };
+              const parts = () => call(`const ap = vscode.extensions.getExtension('xnervwang.agent-plus').exports.agentPlus;
+                const s = ap.planSummary('claude-code', arg), p = s && s.supervisors;
+                return p ? { leading: (p.leading || []).map((x) => x.sessionId), observing: (p.observing || []).map((x) => x.sessionId), manages: p.manages } : null;`, LEAD.id);
+              /* The label first, then the summary: Agent Plus keeps each summary it is asked for as the one last sent, so
+                 reading the new one here first would leave the change unreported to the bar. "Leads 2" has two short
+                 forms for a narrow bar. What is checked is what the label says; whether it is on screen is recorded. */
+              const drawn = await until(async () => { const b = await ownBar(); return /^(Leads 2|Lead 2|L2)$/.test(b.text) && b; }, 60000, 500);
+              const summed = await until(async () => { const p = await parts(); return JSON.stringify(p) === JSON.stringify(want) && p; }, 30000, 500);
+              check(!!summed && !!drawn, 'with a closed conversation on its list that no list shows, the supervisor\'s own label says it leads 2, and its plan summary lists both',
+                { summary: summed || await parts(), bar: shownBar(drawn || await ownBar()) });
+              if (drawn && !drawn.label) note(`the supervisor's own label said "${drawn.text}" but was not on screen (hidden by ${drawn.hiddenBy || 'nothing found'}); its picture is plan-bar-supervisor-own-hidden`);
+              if (drawn && !drawn.label) await shot('plan-bar-supervisor-own-hidden');
+            }
+            /* A click on that label brings the Supervisor panel forward at this supervisor's list, once this extension's copy
+               of Agent Plus's plan bar knows onManaged. The panel's page is gone while the panel is closed. A label that is
+               not on screen gets its click as an event in its page, which runs the same handler. */
+            const barCode = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'page', '04-plan-bar.js'), 'utf8');
+            if (!/\bonManaged\b/.test(barCode)) {
+              note('the plan bar copied from Agent Plus has no onManaged, so a click on a supervisor\'s own label was not checked');
+            } else {
+              await exec('workbench.action.closePanel');
+              const label = await until(async () => { const b = await ownBar(); return b.frame && b.role === 'button' && b; }, 60000, 500);
+              let how = '';
+              if (label && label.label) { await label.frame.locator('[data-agent-plus-plan-bar] .apb-sup').first().click({ timeout: 10000 }); how = 'pointer'; }
+              else if (label) { await label.frame.evaluate(() => { const l = document.querySelector('[data-agent-plus-plan-bar] .apb-sup'); if (l) l.click(); }); how = 'event'; }
+              const head = await until(async () => {
+                const f = await frameWhere(() => /Managed by/.test(document.body ? document.body.innerText : ''), 2000);
+                const h = f ? await f.evaluate(() => { const e = document.querySelector('.head .who'); return e ? e.innerText : ''; }) : '';
+                return h.includes(LEAD.title) && h;
+              }, 20000, 500);
+              check(!!label && !!head, 'a click on the supervisor\'s own label brings the Supervisor panel forward at this supervisor\'s list', { how, label: shownBar(label || await ownBar()), head });
+            }
           } finally {
             try { st.setManaged(LEAD.id, [], {}, { dir: sv.dataDir }); } catch (_) { /* the steps after this one say what is left */ }
+            for (const f of [leadPlan, goneFile]) { try { fs.unlinkSync(f); } catch (_) { /* never written */ } }
             if (await tabOf(LEAD)) await closeTabTitled(LEAD.title).catch(() => false);
             await exec('claude-vscode.editor.open', tab0.id).catch(() => {});
           }

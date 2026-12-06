@@ -198,6 +198,10 @@ const isPanelTab = (tab) => !!tab && tab.input instanceof vscode.TabInputWebview
  *   stewardsOf(sourceId, sessionId) optional: the supervisors that look after that conversation, as [{ key, title, lead }],
  *                                   the lead first; `key` is the supervisor's (src/steward-keys.js), which for one of
  *                                   another agent names that agent
+ *   managedBy(sourceId, sessionId)  optional, with stewardsOf: the conversations on that supervisor's list, of any agent
+ *                                   and closed ones included, as { leads: [{ key, title }], observes: [{ key, title }] },
+ *                                   or null when it is not a supervisor. Read from the table the window already holds,
+ *                                   which is read again only when the file changes
  *   prefillTo(sessionId, text, key) optional, with go(): gives a prefill to the panel showing the conversation, which
  *                                   says when it is ready, through answered(), and types it on go(key); false if no
  *                                   panel was given it. Without both, 'prefill' is not among the features
@@ -549,10 +553,13 @@ function createClaudeSource(deps) {
        conversation can be a supervisor, with the plugin's supervisor skill and steward-relay.py. 'prefill': its Work plan
        view's rows get a pen that calls prefill(). 'temporary': the session list's create and delete take temporary,
        and the tab of a temporary conversation is marked (src/temporary.js). 'messages': it reads messaging and madeRequest,
-       and hands this source messages from other conversations (src/conversation-messages.js). */
+       and hands this source messages from other conversations (src/conversation-messages.js). 'stewardManaged': a
+       supervisor's own plan bar shows the conversations it leads and observes through managedBy(), closed ones
+       included. */
     get features() {
-      const on = enabled();
-      return ['shows'].concat(on && briefOn() ? ['brief'] : [], on && typeof deps.stewardsOf === 'function' ? ['stewards', 'stewardList', 'supervise'] : [],
+      const on = enabled(), sup = on && typeof deps.stewardsOf === 'function';
+      return ['shows'].concat(on && briefOn() ? ['brief'] : [], sup ? ['stewards', 'stewardList', 'supervise'] : [],
+        sup && typeof deps.managedBy === 'function' ? ['stewardManaged'] : [],
         prefills ? ['prefill'] : [], list ? LIST_FEATURES : [], list && typeof deps.temporary === 'function' && deps.temporary() ? ['temporary'] : [],
         messages ? ['messages'] : []);
     },
@@ -588,6 +595,28 @@ function createClaudeSource(deps) {
     stewardOf(sourceId, sessionId) {
       const lead = source.stewardsOf(sourceId, sessionId).find((o) => o.lead);
       return lead ? { sourceId: lead.sourceId, sessionId: lead.sessionId } : null;
+    },
+    /* Agent Plus asks this for a supervisor's own plan bar, about a supervisor of any agent: { leads, observes }, each
+       entry { sourceId, sessionId, title } as stewardsOf() names a supervisor, or null. A conversation named twice is
+       kept where it first comes, leads before observes. */
+    managedBy(sourceId, sessionId) {
+      if (!enabled() || typeof deps.stewardsOf !== 'function' || typeof deps.managedBy !== 'function') return null;
+      let got = null;
+      try { got = deps.managedBy(String(sourceId || ''), String(sessionId || '')); } catch (_) { got = null; }
+      if (!got || typeof got !== 'object' || !Array.isArray(got.leads) || !Array.isArray(got.observes)) return null;
+      const seen = new Set();
+      const of = (list) => {
+        const out = [];
+        for (const x of list) {
+          const key = x && stewardKeys.managedId(x.key), p = key ? stewardKeys.parse(key) : null;
+          if (!p || seen.has(key)) continue;
+          seen.add(key);
+          out.push({ sourceId: p.sourceId, sessionId: p.sessionId, title: typeof x.title === 'string' && x.title !== key ? x.title : '' });
+        }
+        return out;
+      };
+      const leads = of(got.leads);
+      return { leads, observes: of(got.observes) };
     },
 
     /* The session of the tab's panel; '' for a Claude Code tab with no conversation yet, or whose panel has not been
