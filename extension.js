@@ -26,6 +26,7 @@ const hostLoaded = require('./src/host-loaded');
 const { safeColor } = webview;
 const { readTasks, taskDirs } = require('./src/tasks');
 const background = require('./src/background');
+const liveData = require('./src/live-data');
 /* A value read once per turn of the event loop. */
 const { perTick } = require('./src/per-tick');
 const { createMapStop } = require('./src/map-stop');
@@ -438,18 +439,34 @@ function start(context, log, renamed, handing = false) {
   /* The test src/duplicates.js makes of this host's window entry, so that this host stops claiming its conversations
      when other windows start treating it as having no window. */
   const windowless = () => pageAt > 0 && Date.now() - pageAt > duplicates.NO_PAGE_MS;
-  const options = () => {
+  const options = () => ({
+    enabled: enabled(), userColor: cfg().get(COLOR_SETTING, ''), userEdge: cfg().get(EDGE_SETTING, true) !== false,
+    off: switchedOff(),
+    supervisor: supervisorBadge.live(cfg().get(PREFIX + supervisorBadge.SETTING, 'auto'), vscode.env.language),
+    foldLines: cfg().get(PREFIX + webview.FOLD_LINES_SETTING, webview.FOLD_LINES),
+  });
+  /* The agent map's lists of every conversation on the machine; src/live-data.js sends each panel of this window its own
+     conversation's part. Each window reads them itself and sends them to its own panels only, so a window that leaves
+     the shared files to another still does this; Remove and uninstalling stop it. */
+  const liveLists = () => {
     const off = switchedOff();
     return {
-      enabled: enabled(), userColor: cfg().get(COLOR_SETTING, ''), userEdge: cfg().get(EDGE_SETTING, true) !== false,
-      off,
       tasks: readTasks(knownDirs(), { sessions: liveSessions() }),
       background: off.includes('backgroundSessions') ? [] : background.collect(),
       workers: off.includes('backgroundSessions') ? [] : background.workersNow() || [],
       detached: off.includes('detachedCommands') ? [] : background.jobRows({ jobs: background.jobsNow() || [] }),
-      supervisor: supervisorBadge.live(cfg().get(PREFIX + supervisorBadge.SETTING, 'auto'), vscode.env.language),
-      foldLines: cfg().get(PREFIX + webview.FOLD_LINES_SETTING, webview.FOLD_LINES),
     };
+  };
+  const live = liveData.create({ lists: liveLists, shown: () => shownList(),
+    send: (id, m) => typeof globalThis.__cceToPanel === 'function' && globalThis.__cceToPanel(id, m) === true });
+  const pushLive = () => {
+    if (removed() || uninstalling()) return;
+    try { live.push(); } catch (e) { log.appendLine('agent map lists: ' + e.message); }
+  };
+  /* A page asks when it starts and when it moves to another conversation (src/page/82-scheduled-tasks.js). */
+  globalThis.__cceLiveAskHook = (sessionId) => {
+    if (removed() || uninstalling() || typeof sessionId !== 'string' || !sessionId) return;
+    try { live.ask(sessionId); } catch (e) { log.appendLine('agent map lists: ' + e.message); }
   };
   /* Never after Remove, which has just taken these files out of Claude Code's folder: a scan finishing afterwards would
      put them back. */
@@ -458,26 +475,20 @@ function start(context, log, renamed, handing = false) {
   let liveAgain = 0, liveFails = 0;
   let liveAfterScan = false;
   /* Tells this window's panels when any window rewrites the files beside Claude Code's panel (src/rev-watch.js): all of
-     them when the settings change, and a conversation's own panels when its work or efforts change. It watches the
+     them when the settings change, and a conversation's own panels when its efforts change. It watches the
      folders this window writes the live files into. */
   /* The message carries the two revisions, read from the revision image of the Claude Code install this window's panels
-     load from, so that a panel learns them without loading anything (src/page/05-page-setup.js says why it cannot).
-     One for the panels of a single conversation also carries `s`, the stylesheet's signature for that conversation
-     (src/rev-watch.js), and `c` when the part of the stylesheet for that conversation's work has just changed. */
-  const styleRev = (sessionId, moved) => {
+     load from, so that a panel learns them without loading anything (src/page/05-page-setup.js says why it cannot). */
+  const styleRev = () => {
     const dir = installs(webview)[0];
     const r = dir ? webview.readRev(webview.liveFiles(dir).rev) : { w: 0, h: 0 };
-    const msg = { type: 'cce_style_rev', w: r.w, h: r.h };
-    const s = dir && sessionId ? revWatch.signature(path.dirname(webview.liveFiles(dir).css), sessionId) : '';
-    if (s) msg.s = s;
-    if (moved) msg.c = 1;
-    return msg;
+    return { type: 'cce_style_rev', w: r.w, h: r.h };
   };
   const tellAllRevs = () => { if (typeof globalThis.__cceToAllPanels === 'function') globalThis.__cceToAllPanels(styleRev()); };
   const revWatch = require('./src/rev-watch').create({
     name: webview.LIVE_REV, css: webview.LIVE_CSS,
     tellAll: tellAllRevs,
-    tellSession: (id, moved) => { if (typeof globalThis.__cceToPanel === 'function') globalThis.__cceToPanel(id, styleRev(id, moved)); },
+    tellSession: (id) => { if (typeof globalThis.__cceToPanel === 'function') globalThis.__cceToPanel(id, styleRev()); },
     log: (m) => log.appendLine(m),
   });
   /* A panel asks when it starts or gets the focus. The answer goes to the panels of the conversation it names, or to
@@ -485,18 +496,19 @@ function start(context, log, renamed, handing = false) {
      when the answer reaches it. */
   globalThis.__cceStyleRevAskHook = (sessionId) => {
     try {
-      const sent = sessionId && typeof globalThis.__cceToPanel === 'function' && globalThis.__cceToPanel(sessionId, styleRev(sessionId)) === true;
+      const sent = sessionId && typeof globalThis.__cceToPanel === 'function' && globalThis.__cceToPanel(sessionId, styleRev()) === true;
       if (!sent) tellAllRevs();
     } catch (e) { log.appendLine('revision answer: ' + e.message); }
   };
-  context.subscriptions.push({ dispose: () => { revWatch.dispose(); delete globalThis.__cceStyleRevAskHook; } });
+  context.subscriptions.push({ dispose: () => { revWatch.dispose(); delete globalThis.__cceStyleRevAskHook; delete globalThis.__cceLiveAskHook; } });
   /* Panels restored with the window can start, and ask, before this extension is running to answer; they are told once
      the first write is done. */
   let revsToldOnce = false;
-  /* Written by a replaced window too: until a window runs the installed build, nobody else writes it, and the agent map
-     would keep the background sessions, scheduled prompts and detached commands as they were at the install. A window
-     of the installed build that writes it first is not overwritten (writeLive). */
+  /* Sends this window's panels their lists (pushLive), then writes the stylesheet. Written by a replaced window too:
+     until a window runs the installed build, nobody else writes it, and the panels would keep the settings as they were
+     at the install. A window of the installed build that writes it first is not overwritten (writeLive). */
   const writeLiveNow = () => {
+    pushLive();
     if (!keepsWork()) { revWatch.watch([]); return; }
     liveAfterScan = false;
     try {
@@ -561,8 +573,7 @@ function start(context, log, renamed, handing = false) {
     let panels = 0, panelsPatched = 0;
     const leaving = uninstalling();
     const restoring = removed() || leaving;
-    /* The live stylesheet's options, computed once and only for the panel's bundle (the host bundle ignores them),
-       since computing them reads the background sessions, the scheduled prompts and the pins. */
+    /* The live stylesheet's options, computed once and only for the panel's bundle (the host bundle ignores them). */
     let opts = null;
     let found = 0;
     for (const adapter of ADAPTERS) {
@@ -1883,9 +1894,10 @@ function start(context, log, renamed, handing = false) {
     } finally { bgReading = false; }
     if (Date.now() - began > SLOW_SCAN_MS) log.appendLine(`work running: a scan took ${Math.round((Date.now() - began) / 1000)} s`);
     if (keepsWork()) shareWorking(next);
-    /* With claudeCodePlus.enabled off here, the notices and the stylesheet's job lists are left to the windows that
-       have it on. */
+    /* With claudeCodePlus.enabled off here, the notices are left to the windows that have it on. A window that leaves
+       them to another still sends its own panels their lists, from the scan it just made. */
     if (keepsWork() && enabled()) noteDetached();
+    else if (enabled()) pushLive();
     if (next.size === bgWorking.size && [...next].every((id) => bgWorking.has(id))) return;
     log.appendLine('work running: ' + ([...next].map((id) => id.slice(0, 8)).join(', ') || 'none'));
     bgWorking = next;
@@ -1897,8 +1909,8 @@ function start(context, log, renamed, handing = false) {
     ? infos.map((i) => (i && i.state === 'idle' && bgWorking.has(i.sessionId) ? Object.assign({}, i, { state: 'running' }) : i))
     : infos);
   /* The agent map's Stop (src/map-stop.js), with the session and worker lists the map is drawn from. After a stop the
-     stylesheet is rewritten for the session's new state, and the running work is read again a moment later, by which
-     time a signalled worker has gone. */
+     panels are sent the session's new state, and the running work is read again a moment later, by which time a
+     signalled worker has gone. */
   let stopRescan = 0;
   const mapStop = createMapStop({ sessions: () => background.collect(), workers: () => background.workersNow() || [],
     bin: () => pluginInstall.findClaude(claudeFolders()), log: (m) => log.appendLine(m),
@@ -2583,9 +2595,9 @@ function start(context, log, renamed, handing = false) {
   /*
    * A single 30-second timer has the next list of conversations run `claude agents` again and sweeps abandoned plans;
    * while the additions are on and this window keeps the shared files (keepsWork), it also re-checks the transcript,
-   * the live stylesheet and the log. Task files are written by another process, so nothing else would notice them
-   * change. Only the live settings are rewritten, and the page's revision moves only when their content changes. While
-   * the additions are off the transcript is not watched.
+   * the agent map's lists, the live stylesheet and the log. Task files are written by another process, so nothing else
+   * would notice them change. A panel is sent its lists only when they changed, and the stylesheet is rewritten, and the
+   * page's revision moved, only when the settings did. While the additions are off the transcript is not watched.
    */
   const tick = setInterval(() => {
     claude.invalidate();
@@ -2607,8 +2619,7 @@ function start(context, log, renamed, handing = false) {
     scanEffort(effortWatch.sub && effortWatch.id === activeChat() ? { subagents: false } : undefined);
     watchEffort();
     /* The 10-second scan of running work is due at the same time as this timer and runs right after it. Until it ends,
-       the detached commands held here come from the scan before, and another window may already have written newer
-       ones into the shared stylesheet. */
+       the detached commands held here come from the scan before, so the panels are sent their lists once it has. */
     if (liveAfterScan) writeLiveNow(); else liveAfterScan = true;
     sampleLatency();
   }, REFRESH_MS);

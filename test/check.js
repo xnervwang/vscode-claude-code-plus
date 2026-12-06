@@ -50,6 +50,12 @@ const spawnSyncWithInput = (command, args, options, text) => {
 
 const webview = require('../src/webview');
 const host = require('../src/host');
+const liveData = require('../src/live-data');
+/* Hands a page (82-scheduled-tasks.js, run on its own) what the extension host sends the panel of conversation `sid`:
+   that conversation's part of `lists` ({ tasks, background, workers, detached }), as its message listener does. */
+const feedLive = (win, sid, lists) => { win.__cceLive(liveData.message(sid, liveData.sliceFor(lists, sid))); return win; };
+/* A list of a conversation's work in the live stylesheet, which must carry none: they go to its panel in a message. */
+const WORK_PROPS = /--cce-(?:schedule|background|workers|detached):/;
 const ADAPTERS = require('../src/adapters');
 const supported = require('../build/supported');
 const { pickShape } = require('../src/edits');
@@ -2260,30 +2266,31 @@ if (process.argv.includes('--without-version-record')) {
 }
 
 /* ── 4b. the scheduled-prompt section, host to page ──
-   The host encodes the tasks into the stylesheet and the page decodes them and builds an element tree, which the panel
-   then renders. A mistake in that tree is NOT caught by the try around it - the panel renders it after our code has
-   returned - so the whole chain is exercised here against a stand-in element factory. */
+   The host sends a conversation's panel its tasks in a message (src/live-data.js), and the page builds an element tree
+   from them, which the panel then renders. A mistake in that tree is NOT caught by the try around it - the panel renders
+   it after our code has returned - so the whole chain is exercised here against a stand-in element factory. */
 if (section('scheduled prompts')) {
   const task = {
     id: 'abc12345', cron: '*/7 * * * *', recurring: true,
     createdAt: Date.now() - 86400000, lastFiredAt: Date.now() - 200000,
     session: 'sess-1', project: '/tmp/p', prompt: 'line one\nline "two" with quotes\n中文也要过去',
   };
-  const css = webview.liveCss({ enabled: true, userColor: '', tasks: [task] });
-  const packed = (css.match(/--cce-schedule:"([^"]+)"/) || [])[1];
-  if (!packed) bad('the host did not put the tasks into the stylesheet');
-  else if (/[^A-Za-z0-9+/=]/.test(packed)) bad('the encoded value is not safe inside a CSS string');
-  else ok('host encodes the tasks into a stylesheet-safe value');
+  const other = Object.assign({}, task, { id: 'def67890', session: 'sess-2', prompt: 'theirs' });
+  const sent = liveData.message('sess-1', liveData.sliceFor({ tasks: [task, other] }, 'sess-1'));
+  const css = webview.liveCss({ enabled: true, userColor: '', tasks: [task], background: [{ session: 'sess-1', id: '1a2b3c4d', state: 'working' }],
+    workers: [{ session: 'sess-1', id: 'w', pid: 1 }], detached: [{ session: 'sess-1', pid: 2, command: 'sleep 9' }] });
+  if (sent.type !== 'cce_live' || sent.sessionId !== 'sess-1' || JSON.stringify(sent.schedule) !== JSON.stringify([task])) {
+    bad(`the host's message for the conversation: ${JSON.stringify(sent).slice(0, 300)}`);
+  } else if (WORK_PROPS.test(css)) bad('the live stylesheet carries a list of work: ' + (css.match(WORK_PROPS) || [])[0]);
+  else ok('the host sends a conversation its own tasks as they are, and the live stylesheet carries no list of work');
 
   const calls = [];
   const h = (type, props) => { calls.push({ type, props }); return { type, props }; };
+  let styleReads = 0;
   const sandbox = {
     window: {},
     document: { documentElement: {} },
-    getComputedStyle: () => ({ getPropertyValue: () => `"${packed}"` }),
-    atob: (s) => Buffer.from(s, 'base64').toString('binary'),
-    // Present in any browser this runs in; a fresh vm context does not have Node's globals.
-    TextDecoder,
+    getComputedStyle: () => { styleReads++; return { getPropertyValue: () => '' }; },
     sigValue: (name) => (name === 'sessionId' ? 'sess-1' : undefined),
     // The assembled script always has it; the fragment reads one switch of its own.
     isOff: () => false,
@@ -2297,8 +2304,9 @@ if (section('scheduled prompts')) {
   }
 
   const api = sandbox.window;
-  if (typeof api.__cceSchedule !== 'function') bad('__cceSchedule was not defined');
+  if (typeof api.__cceSchedule !== 'function' || typeof api.__cceLive !== 'function') bad('__cceSchedule or __cceLive was not defined');
   else {
+    api.__cceLive(sent);
     const tree = api.__cceSchedule(h);
     if (!tree) bad('the section was empty for a task belonging to this session');
     else {
@@ -2313,25 +2321,22 @@ if (section('scheduled prompts')) {
       if (badChildren.length) bad(`${badChildren.length} element(s) pass children as a bare value, not an array`);
       if (!failures) ok(`section builds ${calls.length} elements, prompt round-trips intact`);
     }
-    // A task belonging to another session must not show up in this one.
+    // The panel moved to another conversation, which it holds nothing for yet.
     sandbox.sigValue = (name) => (name === 'sessionId' ? 'someone-else' : undefined);
-    const other = api.__cceSchedule(h);
-    if (!other || other.props.children.length !== 1) bad("another session's task leaked into this panel");
-    else ok("another session's task is not shown here");
-
+    const otherTree = api.__cceSchedule(h);
+    if (!otherTree || otherTree.props.children.length !== 1) bad("another conversation's tasks were shown in this panel");
+    else ok("a panel shows only the tasks sent for the conversation it shows");
+    sandbox.sigValue = (name) => (name === 'sessionId' ? 'sess-1' : undefined);
   }
-  /* Cached per stylesheet, because the agent map reads it on every render and getComputedStyle forces a style
-     recalculation; every stylesheet load clears the cache (05-page-setup.js). */
+  /* The agent map and the footer read the lists on every render; held from the message, they cost no style
+     recalculation, and the page reads none of them from the stylesheet. */
   {
-    let reads = 0;
-    const sb = Object.assign({}, sandbox, { window: {},
-      getComputedStyle: () => { reads++; return { getPropertyValue: () => `"${packed}"` }; } });
-    new vm.Script(`(function(){${fragment}})()`, { filename: '82-scheduled-tasks.js' }).runInNewContext(sb);
-    for (let i = 0; i < 5; i++) sb.window.__cceSchedule(h);
+    styleReads = 0;
+    for (let i = 0; i < 5; i++) { api.__cceSchedule(h); api.__cceScheduleCount(); }
     const setup = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '05-page-setup.js'), 'utf8');
-    const cleared = (setup.match(/offCache = \{\}; propCache = \{\};/g) || []).length;
-    if (reads === 4 && cleared === 2) ok('five renders of the agent map read each of its four properties once, and a stylesheet arriving clears them');
-    else bad(`five renders read the computed style ${reads} times; the two ways a stylesheet arrives clear the reads ${cleared} time(s)`);
+    const named = WORK_PROPS.test(fragment) || WORK_PROPS.test(setup) || /readProp\(/.test(fragment);
+    if (styleReads === 0 && !named) ok('five renders of the agent map and its button read no computed style, and the page names none of the old list properties');
+    else bad(`five renders read the computed style ${styleReads} time(s); the page names a list property or readProp: ${named}`);
   }
 
   /* How each schedule reads, taken off the rendered row rather than from the function, which lives inside the closure.
@@ -2359,15 +2364,11 @@ if (section('scheduled prompts')) {
     const tasks = READINGS.map(([cron], i) => ({
       id: 'r' + i, cron, recurring: true, session: 'sess-1', project: '/tmp/p', prompt: 'p' + i,
     }));
-    const packed = (webview.liveCss({ enabled: true, userColor: '', tasks }).match(/--cce-schedule:"([^"]+)"/) || [])[1];
     const calls = [];
     const h = (type, props) => { calls.push({ type, props }); return { type, props }; };
     const sandbox = {
       window: {},
       document: { documentElement: {} },
-      getComputedStyle: () => ({ getPropertyValue: () => `"${packed}"` }),
-      atob: (s) => Buffer.from(s, 'base64').toString('binary'),
-      TextDecoder,
       sigValue: (name) => (name === 'sessionId' ? 'sess-1' : undefined),
       // The assembled script always has it; the fragment reads one switch of its own.
       isOff: () => false,
@@ -2375,6 +2376,7 @@ if (section('scheduled prompts')) {
     };
     const fragment = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '82-scheduled-tasks.js'), 'utf8');
     new vm.Script(`(function(){${fragment}})()`, { filename: '82-scheduled-tasks.js' }).runInNewContext(sandbox);
+    feedLive(sandbox.window, 'sess-1', { tasks });
     sandbox.window.__cceSchedule(h);
     // Each card's second line starts with the reading.
     const read = calls.filter((c) => c.type === 'span' && c.props && c.props.className === 'cce-map-meta').map((c) => c.props.children[0].split(' · ')[0]);
@@ -3104,28 +3106,26 @@ if (section('background sessions')) {
       ok('on a helper\'s line under its call that carries a stamp, the transcript link keeps its place at the top right, clear of the stamp');
     } else bad('the rule that keeps a helper\'s transcript link clear of the stamp is not in the live stylesheet as expected');
   }
-  const css = webview.liveCss({ enabled: true, background: list });
-  const off = webview.liveCss({ enabled: true, background: list, off: ['backgroundSessions'] });
-  if (/--cce-background:"[A-Za-z0-9+/=]+"/.test(css) && !off.includes('--cce-background')) {
-    ok('the list rides in the stylesheet, and the switch keeps it out');
-  } else bad('the background property was missing, or present with the switch off');
+  {
+    const mine = liveData.sliceFor({ background: list }, SID).background;
+    const css = webview.liveCss({ enabled: true, background: list });
+    if (mine.length && JSON.stringify(mine) === JSON.stringify(list.filter((e) => e.session === SID)) && !WORK_PROPS.test(css)) {
+      ok('the host sends a conversation its own sessions in a message, and the stylesheet carries none');
+    } else bad(`the sessions sent for the conversation: ${mine.length} of ${list.length}; in the stylesheet: ${WORK_PROPS.test(css)}`);
+  }
 
   // The page: the section, the button's label, and the switch.
-  const packed = (css.match(/--cce-background:"([^"]+)"/) || [])[1] || '';
   const calls = [];
   const h = (type, props) => { calls.push({ type, props }); return { type, props }; };
   const off2 = { on: false };
   const sandbox = {
-    window: {}, document: { documentElement: {} }, navigator: {},
-    getComputedStyle: () => ({ getPropertyValue: (name) => (name === '--cce-background' ? `"${packed}"` : '') }),
-    atob: (s) => Buffer.from(s, 'base64').toString('binary'),
-    TextDecoder, console,
+    window: {}, document: { documentElement: {} }, navigator: {}, console,
     sigValue: (name) => (name === 'sessionId' ? SID : undefined),
     isOff: (k) => off2.on && k === 'backgroundSessions',
   };
   new vm.Script(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '82-scheduled-tasks.js'), 'utf8')}})()`,
     { filename: '82-scheduled-tasks.js' }).runInNewContext(sandbox);
-  const api = sandbox.window;
+  const api = feedLive(sandbox.window, SID, { background: list });
   const tree = api.__cceSchedule(h);
   const flat = JSON.stringify(calls);
   if (tree && calls.some((c) => c.props && c.props['data-cce-map-head'] === 'claude --bg sessions') && calls.some((c) => c.props && c.props.className === 'cce-map-count' && c.props.children[0] === '5')
@@ -3154,12 +3154,11 @@ if (section('background sessions')) {
   /* Finished sessions are named only while no agent runs. In Claude Code's new look the count is then every agent the
      map holds, finished ones too, so whether one runs is read from the button's dot as Claude Code drew it. */
   {
-    const doneCss = webview.liveCss({ enabled: true, background: [{ session: SID, id: '77777777', state: 'done' }] });
-    const donePacked = (doneCss.match(/--cce-background:"([^"]+)"/) || [])[1] || '';
-    const env = Object.assign({}, sandbox, { window: {},
-      getComputedStyle: () => ({ getPropertyValue: (name) => (name === '--cce-background' ? `"${donePacked}"` : '') }) });
+    const done = { background: [{ session: SID, id: '77777777', state: 'done' }] };
+    const env = Object.assign({}, sandbox, { window: {} });
     new vm.Script(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '82-scheduled-tasks.js'), 'utf8')}})()`,
       { filename: '82-scheduled-tasks.js' }).runInNewContext(env);
+    feedLive(env.window, SID, done);
     const got = [env.window.__cceAgentsLabel('0 agents', 0), env.window.__cceAgentsLabel('2 agents', 2, undefined, 'idle'),
       env.window.__cceAgentsLabel('2 agents', 2, undefined, 'running')];
     if (JSON.stringify(got) === JSON.stringify(['1 bg done', '2 agents · 1 bg done', '2 agents'])) {
@@ -3175,6 +3174,7 @@ if (section('background sessions')) {
     const offEnv = Object.assign({}, env, { window: {}, isOff: (k) => k === 'backgroundSessions' });
     new vm.Script(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '82-scheduled-tasks.js'), 'utf8')}})()`,
       { filename: '82-scheduled-tasks.js' }).runInNewContext(offEnv);
+    feedLive(offEnv.window, SID, done);
     hovers.push(offEnv.window.__cceAgentsTitle(IDLE, 'idle', 'idle', 1, undefined, true));
     const wantHovers = ['1 bg done · ' + IDLE, IDLE, 'Click to open the agent map', 'Agents are working · Click to open the agent map', IDLE];
     if (JSON.stringify(hovers) === JSON.stringify(wantHovers)) {
@@ -3264,30 +3264,24 @@ if (section('detached commands in the agent map')) {
     { session: SID, pid: 4343, start: '9', startedAt: Date.now() - 2 * 60000, kind: 'shell', command: long },
     { session: OTHER, pid: 4444, start: '9', startedAt: Date.now(), kind: 'leader', command: 'sleep 99' },
   ];
-  const css = webview.liveCss({ enabled: true, detached: jobs });
-  const off = webview.liveCss({ enabled: true, detached: jobs, off: ['detachedCommands'] });
-  const packed = (css.match(/--cce-detached:"([A-Za-z0-9+/=]+)"/) || [])[1] || '';
-  const carried = packed ? JSON.parse(Buffer.from(packed, 'base64').toString('utf8')) : [];
-  same([!!packed, off.includes('--cce-detached'), Object.keys(carried[0] || {}).sort()], [true, false, ['command', 'pid', 'session', 'startedAt']],
-    'the jobs ride in the stylesheet with only what the page shows, and the switch keeps them out');
+  const carried = liveData.sliceFor({ detached: jobs }, SID).detached;
+  same([carried.map((j) => j.pid), Object.keys(carried[0] || {}).sort(), WORK_PROPS.test(webview.liveCss({ enabled: true, detached: jobs }))],
+    [[4242, 4343], ['command', 'pid', 'session', 'startedAt'], false],
+    'the host sends a conversation its own commands with only what the page shows, in a message rather than in the stylesheet');
   const calls = [];
   const h = (type, props) => { calls.push({ type, props }); return { type, props }; };
   const offNow = { on: false };
-  const props = { '--cce-detached': `"${packed}"` };
-  const make = (sid) => {
+  /* A page of conversation `sid` that the host has sent its part of `lists`. */
+  const make = (sid, lists = { detached: jobs }) => {
     const env = {
-      window: {}, document: { documentElement: {} }, navigator: {},
-      getComputedStyle: () => ({ getPropertyValue: (name) => props[name] || '' }),
-      atob: (x) => Buffer.from(x, 'base64').toString('binary'), TextDecoder, console,
+      window: {}, document: { documentElement: {} }, navigator: {}, console,
       sigValue: (name) => (name === 'sessionId' ? sid : undefined),
       isOff: (k) => offNow.on && k === 'detachedCommands',
     };
     env.window.__cceSignal = (v) => ({ value: v });
-    /* What src/page/05-page-setup.js does when a new stylesheet has loaded, before it calls __cceStyleArrived. */
-    new vm.Script(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '82-scheduled-tasks.js'), 'utf8')}`
-      + '\nwindow.__newSheet = function(){ propCache = {}; window.__cceStyleArrived(); };})()',
-    { filename: '82-scheduled-tasks.js' }).runInNewContext(env);
-    return env.window;
+    new vm.Script(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '82-scheduled-tasks.js'), 'utf8')}})()`,
+      { filename: '82-scheduled-tasks.js' }).runInNewContext(env);
+    return feedLive(env.window, sid, lists);
   };
   const api = make(SID);
   const tree = api.__cceSchedule(h);
@@ -3296,7 +3290,7 @@ if (section('detached commands in the agent map')) {
   const lines = calls.filter((c) => c.type === 'span' && c.props && c.props.className === 'cce-map-meta').map((c) => c.props.children[0]);
   same([!!tree, calls.some((c) => c.props && c.props['data-cce-map-head'] === 'Detached commands'), titles, flat.includes('sleep 99')],
     [true, true, [long, 'java -jar build-server.jar'], false],
-    'the section lists this conversation\'s commands, newest first, and none of another conversation\'s; a job from an older build that carries no title is titled by its command');
+    'the section lists this conversation\'s commands, newest first, and none of another conversation\'s; a job that carries no title is titled by its command');
   /* Just after midnight these start times fall on the previous day, and a row then shows the date as well. */
   const started = (pid, ago) => new RegExp(`^pid ${pid} · started (?:[A-Z][a-z]{2} \\d{1,2} )?\\d\\d:\\d\\d · ${ago}$`);
   same([started(4343, '2 min').test(lines[0] || ''), started(4242, '25 min').test(lines[1] || ''),
@@ -3305,45 +3299,39 @@ if (section('detached commands in the agent map')) {
   same([bare.length, api.__cceAgentsLabel('3 agents', 3), api.__cceAgentsLabel('0 agents', 0), api.__cceScheduleCount()],
     [0, '3 agents · 2 detached', '2 detached', 2], 'the Agents button counts them first and opens for them alone');
   {
-    // The signal the footer reads during its render; each stylesheet with different commands moves it.
+    // The signal the footer reads during its render; each message from the host with different lists moves it.
     let made = null;
-    const fresh = make(SID);
+    const fresh = make(SID, {});
     fresh.__cceSignal = (v) => (made = { value: v });
     fresh.__cceScheduleCount();
     const ticks = [];
+    feedLive(fresh, SID, { detached: jobs }); ticks.push(made && made.value);
+    feedLive(fresh, SID, { detached: jobs }); ticks.push(made && made.value);
+    same(ticks, [1, 1], 'lists from the host with different commands make the footer and the map render again, and the same lists again do not');
+    /* A scheduled prompt of this conversation arriving in a later message redraws them too; a message for another
+       conversation does not, and neither does it take the place of this conversation's lists. A stylesheet that switches
+       the commands off redraws them as well. */
+    const sched = (session) => ({ id: 'a1b2c3d4', cron: '*/5 * * * *', recurring: true, session, project: '/p', prompt: 'check the jobs' });
+    feedLive(fresh, OTHER, { detached: jobs, tasks: [sched(OTHER)] }); ticks.push(made && made.value);
+    feedLive(fresh, SID, { detached: jobs, tasks: [sched(SID)] }); ticks.push(made && made.value);
+    feedLive(fresh, SID, { detached: jobs }); ticks.push(made && made.value);
+    const kept = fresh.__cceScheduleCount();
+    offNow.on = true;
     fresh.__cceStyleArrived(); ticks.push(made && made.value);
-    fresh.__cceStyleArrived(); ticks.push(made && made.value);
-    same(ticks, [1, 1], 'a stylesheet with different commands makes the footer and the map render again, and one with the same commands does not');
-    /* A scheduled prompt of this conversation arriving in a later stylesheet redraws them too; another's does not. */
-    const sched = (session) => (webview.liveCss({ enabled: true, tasks: [{ id: 'a1b2c3d4', cron: '*/5 * * * *', recurring: true,
-      session, project: '/p', prompt: 'check the jobs' }] }).match(/--cce-schedule:("[A-Za-z0-9+/=]+")/) || [])[1] || '';
-    props['--cce-schedule'] = sched(OTHER);
-    fresh.__newSheet(); ticks.push(made && made.value);
-    props['--cce-schedule'] = sched(SID);
-    fresh.__newSheet(); ticks.push(made && made.value);
-    delete props['--cce-schedule'];
-    fresh.__newSheet(); ticks.push(made && made.value);
-    same(ticks.slice(2), [1, 2, 3], 'a scheduled prompt of this conversation coming or going in a later stylesheet redraws them as well, and another conversation\'s does not');
+    offNow.on = false;
+    same([ticks.slice(2), kept], [[1, 2, 3, 4], 2], 'a scheduled prompt of this conversation coming or going in a later message redraws them as well, another conversation\'s does not, '
+      + 'and a stylesheet that switches the commands off redraws them');
   }
   {
-    /* perl -e and the like: the card shows the host's title, the hover the whole command; a window on an older build
-       hands over a label instead, which is shown in its place. */
+    /* perl -e and the like: the card shows the host's title, the hover the whole command. */
     const one = [{ session: SID, pid: 5151, start: '9', startedAt: Date.now() - 60000, kind: 'leader', command: 'perl -e use strict; 2014 /w/.sandbox/demo/cache.sock cache-relay:demo:',
       title: 'perl -e \u2026 cache-relay:demo:' }];
-    const packedOne = (webview.liveCss({ enabled: true, detached: one }).match(/--cce-detached:"([A-Za-z0-9+/=]+)"/) || [])[1] || '';
-    const older = Buffer.from(JSON.stringify([{ session: SID, pid: 5152, startedAt: Date.now() - 60000, command: 'perl -e 1 relay', label: 'perl -e \u2026 relay' }])).toString('base64');
-    const saved = props['--cce-detached'];
-    const titled = (packedValue) => {
-      props['--cce-detached'] = `"${packedValue}"`;
-      calls.length = 0;
-      make(SID).__cceSchedule(h);
-      const text = calls.find((c) => c.type === 'span' && c.props && c.props.className === 'cce-map-text');
-      const card = calls.find((c) => c.props && c.props.className === 'cce-map-card');
-      return [text && text.props.children[0], card && card.props['aria-label'].split('\n')[0]];
-    };
-    const got = [titled(packedOne), titled(older)];
-    props['--cce-detached'] = saved;
-    same(got, [[one[0].title, one[0].command], ['perl -e \u2026 relay', 'perl -e 1 relay']], 'the card shows that title, and the whole command line on hover');
+    calls.length = 0;
+    make(SID, { detached: one }).__cceSchedule(h);
+    const text = calls.find((c) => c.type === 'span' && c.props && c.props.className === 'cce-map-text');
+    const card = calls.find((c) => c.props && c.props.className === 'cce-map-card');
+    same([text && text.props.children[0], card && card.props['aria-label'].split('\n')[0]], [one[0].title, one[0].command],
+      'the card shows that title, and the whole command line on hover');
   }
   {
     /* A `claude -p` worker of SID has ended, and a program it started with setsid still runs. Its link file ties the
@@ -3360,19 +3348,15 @@ if (section('detached commands in the agent map')) {
       const rows = bgm.jobRows({ jobs: [left, mine, theirs], dir: plans });
       same([working, rows.map((r) => [r.pid, r.launcher || null])], [[SID, WORKER], [[5858, SID], [5859, null], [5860, null]]],
         'a command left running by an ended worker keeps the dot of the conversation that started the worker green, and its row names that conversation');
-      const packedRows = (webview.liveCss({ enabled: true, detached: rows }).match(/--cce-detached:"([A-Za-z0-9+/=]+)"/) || [])[1] || '';
-      const saved = props['--cce-detached'];
-      props['--cce-detached'] = `"${packedRows}"`;
       const shownFor = (sid) => {
         calls.length = 0;
-        const w = make(sid);
+        const w = make(sid, { detached: rows });
         w.__cceSchedule(h);
         const titlesNow = calls.filter((c) => c.type === 'span' && c.props && c.props.className === 'cce-map-text').map((c) => c.props.children[0]);
         const metas = calls.filter((c) => c.type === 'span' && c.props && c.props.className === 'cce-map-meta').map((c) => c.props.children[0]);
         return { titles: titlesNow, worker: metas.filter((m) => / \u00b7 by worker abcdef01$/.test(m)).length, label: w.__cceAgentsLabel('0 agents', 0) };
       };
       const forSid = shownFor(SID), forOther = shownFor(OTHER);
-      props['--cce-detached'] = saved;
       same([forSid, forOther], [{ titles: ['sleep 77', 'python3 qd.py'], worker: 1, label: '2 detached' }, { titles: ['sleep 88'], worker: 0, label: '1 detached' }],
         'that conversation\'s agent map lists the command with the worker that started it and counts it on the Agents button; another conversation\'s map does not');
     } finally { fs.rmSync(plans, { recursive: true, force: true }); }
@@ -3400,37 +3384,32 @@ if (section('workers in the agent map, and the dots that follow background work'
     { session: SID, pid: 74499, start: '9', startedAt: Date.now() - 123 * 60000, kind: 'shell', command: wrapper, workers: [W] },
     { session: SID, pid: 5000, start: '9', startedAt: Date.now() - 5 * 60000, kind: 'leader', command: 'sleep 999' },
   ];
-  const prop = (css, name) => (css.match(new RegExp(`${name}:"([A-Za-z0-9+/=]+)"`)) || [])[1] || '';
-  const unpack = (p) => (p ? JSON.parse(Buffer.from(p, 'base64').toString('utf8')) : null);
+  const all = { workers, detached: jobs };
+  const sent = liveData.sliceFor(all, SID);
   const css = webview.liveCss({ enabled: true, workers, detached: jobs });
-  const offCss = webview.liveCss({ enabled: true, workers, detached: jobs, off: ['backgroundSessions'] });
   const marksOff = webview.liveCss({ enabled: false, workers });
-  same([unpack(prop(css, '--cce-workers')).length, prop(offCss, '--cce-workers'), unpack(prop(css, '--cce-detached'))[0].workers,
+  same([sent.workers.map((w) => w.id), sent.detached[0].workers, WORK_PROPS.test(css),
     /\[class\*="agentsPill_"\]\{--app-status-busy:#22c55e;--app-working-mark:#22c55e;--app-status-pending:#ef4444;\}\[role="dialog"\]:has\(\[class\*="rowMain_"\]\)\{--app-status-busy:#22c55e;--app-working-mark:#22c55e;--app-status-pending:#ef4444;\}/.test(css),
     marksOff.includes('agentsPill_')],
-  [3, '', [W], true, false],
-  'the workers ride in the stylesheet unless background sessions are switched off, a detached command names the worker it holds, and the button and the map get the tabs\' green and red while the marks are on');
+  [[W, INNER], [W], false, true, false],
+  'the host sends a conversation its own workers, a detached command names the worker it holds, neither is in the stylesheet, and the button and the map get the tabs\' green and red while the marks are on');
 
   const calls = [];
   const h = (type, props) => { calls.push({ type, props }); return { type, props }; };
   /* One page per case: the counts are held for half a second. */
-  const make = ({ sid = SID, sheet = css, off = [], tasks = 0, helpers = 0, dots = {} } = {}) => {
-    const props = { '--cce-workers': `"${prop(sheet, '--cce-workers')}"`, '--cce-detached': `"${prop(sheet, '--cce-detached')}"`,
-      '--cce-schedule': `"${prop(sheet, '--cce-schedule')}"`, '--cce-background': `"${prop(sheet, '--cce-background')}"` };
+  const make = ({ sid = SID, lists = all, off = [], tasks = 0, helpers = 0, dots = {} } = {}) => {
     const taskMap = new Map(), helperSet = new Set();
     for (let i = 0; i < tasks; i++) taskMap.set('t' + i, { taskId: 't' + i, taskType: 'local_bash', description: 'sleep 1230' });
     for (let i = 0; i < helpers; i++) helperSet.add('a' + i);
     const env = {
-      window: {}, document: { documentElement: {} }, navigator: {},
-      getComputedStyle: () => ({ getPropertyValue: (name) => props[name] || '' }),
-      atob: (x) => Buffer.from(x, 'base64').toString('binary'), TextDecoder, console,
+      window: {}, document: { documentElement: {} }, navigator: {}, console,
       sigValue: (name) => (name === 'sessionId' ? sid : name === 'backgroundTasks' ? taskMap : name === 'backgroundTaskIds' ? helperSet : undefined),
       isOff: (k) => off.includes(k),
       marksNow: () => ({ dots, stewards: [] }),
     };
     new vm.Script(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '82-scheduled-tasks.js'), 'utf8')}})()`,
       { filename: '82-scheduled-tasks.js' }).runInNewContext(env);
-    return env.window;
+    return feedLive(env.window, sid, lists);
   };
   const texts = () => calls.filter((c) => Array.isArray(c.props && c.props.children)).map((c) => c.props.children.filter((x) => typeof x === 'string').join('')).filter(Boolean);
 
@@ -3460,9 +3439,9 @@ if (section('workers in the agent map, and the dots that follow background work'
      for an icon in a tab of ordinary width; Claude Code's count of agents is one of the three. The hover names every
      kind. Up to three parts are all named, the hover as before. */
   {
-    const many = webview.liveCss({ enabled: true, workers, detached: jobs,
-      tasks: [{ id: 'cafe1234', cron: '*/5 * * * *', prompt: 'Check the build.', session: SID, recurring: true }] });
-    const four = make({ sheet: many, tasks: 2 });
+    const many = { workers, detached: jobs,
+      tasks: [{ id: 'cafe1234', cron: '*/5 * * * *', prompt: 'Check the build.', session: SID, recurring: true }] };
+    const four = make({ lists: many, tasks: 2 });
     same([four.__cceAgentsLabel('0 agents', 0), four.__cceAgentsLabel('2 agents', 2),
       four.__cceAgentsTitle('Click to open the agent map', 'running', 'idle', 0),
       four.__cceAgentsTitle('Agents are working · Click to open the agent map', 'running', 'running', 2),
@@ -3497,11 +3476,11 @@ if (section('workers in the agent map, and the dots that follow background work'
     ['2 detached', false, true], 'with background sessions switched off, no worker is listed and the shell holding one is a detached command again');
 
   /* What the footer of the conversation in the screenshot had: one command put in the background and nothing else. */
-  const empty = webview.liveCss({ enabled: true });
-  const timerOf = (armed) => webview.liveCss({ enabled: true,
+  const empty = {};
+  const timerOf = (armed) => ({
     tasks: [{ id: 'cafe1234', cron: '*/5 * * * *', recurring: true, session: SID, project: '/p', prompt: 'check', armed, why: armed ? '' : 'ended' }] });
   const timer = timerOf(false);
-  const one = make({ sheet: empty, tasks: 1 }), helping = make({ sheet: empty, helpers: 1 }), timed = make({ sheet: timer }), nothing = make({ sheet: empty });
+  const one = make({ lists: empty, tasks: 1 }), helping = make({ lists: empty, helpers: 1 }), timed = make({ lists: timer }), nothing = make({ lists: empty });
   same([one.__cceAgentsLabel('0 agents', 0), one.__cceAgentsDot('idle'), helping.__cceAgentsDot('idle'),
     timed.__cceAgentsLabel('0 agents', 0), timed.__cceAgentsDot('idle'), nothing.__cceAgentsDot('idle'), nothing.__cceAgentsDot('failed')],
   ['1 task', 'running', 'running', '1 timer', 'idle', 'idle', 'failed'],
@@ -3509,7 +3488,7 @@ if (section('workers in the agent map, and the dots that follow background work'
   /* An armed prompt makes the dot orange while nothing runs. Work that runs keeps it green, and an agent waiting for
      permission keeps Claude Code's colour. */
   {
-    const armed = make({ sheet: timerOf(true) }), armedBusy = make({ sheet: timerOf(true), tasks: 1 });
+    const armed = make({ lists: timerOf(true) }), armedBusy = make({ lists: timerOf(true), tasks: 1 });
     same([armed.__cceAgentsLabel('0 agents', 0), armed.__cceAgentsDot('idle'), armed.__cceAgentsDot(undefined), armed.__cceAgentsDot('waiting'),
       armed.__cceAgentsDot('running'), armed.__cceAgentsDot('failed'), armedBusy.__cceAgentsDot('idle'),
       armed.__cceAgentsTitle('None is working · Click to open the agent map', 'scheduled', 'idle', 0),
@@ -3526,9 +3505,9 @@ if (section('workers in the agent map, and the dots that follow background work'
 
   const session = { sessionId: { value: SID } };
   same([nothing.__cceMainDot(true, session), nothing.__cceMainDot(false, session), one.__cceMainDot(false, session), api.__cceMainDot(false, session),
-    make({ sheet: empty, dots: { [SID]: 'background' } }).__cceMainDot(false, session),
-    make({ sheet: empty, dots: { [SID]: 'waiting' } }).__cceMainDot(false, session),
-    make({ sheet: empty, dots: { [OTHER]: 'background' } }).__cceMainDot(false, session)],
+    make({ lists: empty, dots: { [SID]: 'background' } }).__cceMainDot(false, session),
+    make({ lists: empty, dots: { [SID]: 'waiting' } }).__cceMainDot(false, session),
+    make({ lists: empty, dots: { [OTHER]: 'background' } }).__cceMainDot(false, session)],
   [{ state: 'running' }, { state: 'idle' }, { state: 'running', ring: true }, { state: 'running', ring: true },
     { state: 'running', ring: true }, { state: 'waiting' }, { state: 'idle' }],
   'the map\'s own row: green while a turn runs, a green ring once only background work runs - counted here or found by the host - red while it waits for you, and grey otherwise');
@@ -3634,17 +3613,16 @@ if (section('the agent map: headings, sections and cards')) {
   const SID = 'abcdef01-0000-4000-8000-000000000031';
   const jobs = [{ session: SID, pid: 4242, start: '9', startedAt: Date.now() - 25 * 60000, kind: 'leader',
     command: 'perl -e use strict; 2014 /w/.sandbox/demo/cache.sock cache-relay:demo:', title: 'perl -e \u2026 cache-relay:demo:' }];
-  const prop = (css, name) => (css.match(new RegExp(`${name}:"([A-Za-z0-9+/=]+)"`)) || [])[1] || '';
-  const sheet = webview.liveCss({ enabled: true, detached: jobs,
+  const sheet = { detached: jobs,
     tasks: [{ id: 'cafe1234', cron: '*/20 * * * *', recurring: true, session: SID, project: '/p', prompt: 'Check the build.\nThen report.',
       lastFiredAt: Date.now() - 7 * 60000, armed: true, why: '' },
     { id: 'cafe5678', cron: '30 9 * * *', recurring: true, session: SID, project: '/p', prompt: '', armed: false, why: 'ended' }],
     workers: [{ session: SID, id: 'abcdef01-0000-4000-8000-000000000041', pid: 7001, name: 'notes-worker', status: 'shell', startedAt: Date.now() - 3 * 60000 }],
     background: [{ session: SID, id: '1a2b3c4d', name: 'nightly', state: 'working', startedAt: Date.now() - 60000, tokens: 12000, detail: 'reading' },
       { session: SID, id: '5e6f7a8b', name: 'weekly', state: 'done', endedAt: Date.now() - 120000, result: 'all done' },
-      { session: SID, id: '9c0d1e2f', name: 'third', state: 'stopped', endedAt: Date.now() - 120000 }] });
-  same(JSON.parse(Buffer.from(prop(sheet, '--cce-detached'), 'base64').toString('utf8'))[0].title, 'perl -e \u2026 cache-relay:demo:',
-    'the title rides in the stylesheet with the command');
+      { session: SID, id: '9c0d1e2f', name: 'third', state: 'stopped', endedAt: Date.now() - 120000 }] };
+  same(liveData.sliceFor(sheet, SID).detached[0].title, 'perl -e \u2026 cache-relay:demo:',
+    'the title goes to the conversation\'s panel with the command');
   /* A stand-in document: Claude Code's two dialog headings in its own wording, a heading worded some other way, and one
      tagged earlier whose text has changed since. */
   const node = (text, attrs = {}) => ({ textContent: text, attrs, getAttribute: (k) => (k in attrs ? attrs[k] : null),
@@ -3658,23 +3636,20 @@ if (section('the agent map: headings, sections and cards')) {
   /* The page reads Claude Code's headings in a microtask after the render; here that task is run by hand. */
   const queued = [];
   const microtask = { resolve: () => ({ then: (fn) => { queued.push(fn); } }) };
-  const make = (sheetText, sid = SID, withDom = true) => {
-    const props = {};
-    for (const n of ['--cce-workers', '--cce-detached', '--cce-schedule', '--cce-background']) props[n] = `"${prop(sheetText, n)}"`;
+  /* A page of conversation `sid` that the host has sent its part of `lists`. */
+  const make = (lists, sid = SID, withDom = true) => {
     const env = {
-      window: {}, navigator: {}, console, TextDecoder, Promise: microtask,
+      window: {}, navigator: {}, console, Promise: microtask,
       document: withDom ? { documentElement: {}, head: { appendChild: (e) => styles.push(e) },
         createElement: (t) => ({ tag: t, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } }),
         querySelectorAll: (sel) => (/subtitle_/.test(sel) && /tasksHeader_/.test(sel) && /\[role="dialog"\]/.test(sel) ? heads : []) } : { documentElement: {} },
-      getComputedStyle: () => ({ getPropertyValue: (name) => props[name] || '' }),
-      atob: (x) => Buffer.from(x, 'base64').toString('binary'),
       sigValue: (name) => (name === 'sessionId' ? sid : undefined),
       isOff: () => false,
       setLabel: (el, text) => el.setAttribute('aria-label', text),
     };
     new vm.Script(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '82-scheduled-tasks.js'), 'utf8')}})()`,
       { filename: '82-scheduled-tasks.js' }).runInNewContext(env);
-    return env.window;
+    return feedLive(env.window, sid, lists);
   };
   const h = (type, props) => ({ type, props: props || {} });
   const kids = (e) => (e && Array.isArray(e.props.children) ? e.props.children : []);
@@ -3733,7 +3708,7 @@ if (section('the agent map: headings, sections and cards')) {
   const bare = all(tree).filter((e) => 'children' in e.props && !Array.isArray(e.props.children));
   same(bare.length, 0, 'every element passes its children as an array');
   /* Nothing of the kinds this page lists: the heading over the conversation's row only. */
-  const empty = make(webview.liveCss({ enabled: true })).__cceSchedule(h);
+  const empty = make({}).__cceSchedule(h);
   same([kids(empty).length, kids(empty)[0] && kids(empty)[0].props['data-cce-map-me']], [1, '1'], 'with nothing to list, no section and no empty heading is drawn');
   same(kids(make(sheet, 'abcdef01-0000-4000-8000-000000000099').__cceSchedule(h)).length, 1, 'another conversation\'s work is not listed');
   /* Claude Code's headings, once the render that drew them has run. */
@@ -3780,13 +3755,11 @@ if (section('the agent map: headings, sections and cards')) {
     const shownAt = [];
     const withHint = make(sheet);
     const card = all(withHint.__cceSchedule(h)).find((e) => cls(e) === 'cce-map-card');
-    const props2 = {};
-    for (const n of ['--cce-workers', '--cce-detached', '--cce-schedule', '--cce-background']) props2[n] = `"${prop(sheet, n)}"`;
-    const env2 = { window: {}, navigator: {}, console, TextDecoder, Promise: microtask, document: { documentElement: {} },
-      getComputedStyle: () => ({ getPropertyValue: (name) => props2[name] || '' }), atob: (x) => Buffer.from(x, 'base64').toString('binary'),
+    const env2 = { window: {}, navigator: {}, console, Promise: microtask, document: { documentElement: {} },
       sigValue: () => SID, isOff: () => false, showLabelAt: (el) => shownAt.push(el), hideLabel: () => {} };
     new vm.Script(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '82-scheduled-tasks.js'), 'utf8')}})()`,
       { filename: '82-scheduled-tasks.js' }).runInNewContext(env2);
+    feedLive(env2.window, SID, sheet);
     const card2 = all(env2.window.__cceSchedule(h)).find((e) => cls(e) === 'cce-map-card');
     const at = { id: 'card' };
     if (card2 && card2.props.onMouseEnter) card2.props.onMouseEnter({ currentTarget: at });
@@ -5812,12 +5785,12 @@ if (section('one switch per addition, wired at both ends')) {
     ok('switching the time off leaves the rule that also draws the duration and figures');
   } else bad('turning off timestamps dropped the rule the other three need');
 
-  /* The main switch removes only the marks: additions switched off individually stay off, and the agent map keeps its
-     scheduled prompts and background sessions. */
-  const marksOff = webview.liveCss({ enabled: false, off: ['cost', 'toc'], tasks: [{ id: 't1' }], background: [{ id: 'b1' }] });
-  if (marksOff.includes('--cce-off-cost:1;--cce-off-toc:1;') && /--cce-schedule:"/.test(marksOff)
-      && /--cce-background:"/.test(marksOff) && !marksOff.includes('::before') && marksOff.includes('--cce-on:0')) {
-    ok('with the marks off, the switches, the scheduled prompts and the background sessions are still written');
+  /* The main switch removes only the marks: additions switched off individually stay off, and the supervisor badge
+     keeps its data. */
+  const marksOff = webview.liveCss({ enabled: false, off: ['cost', 'toc'], supervisor: ['auto', 'en', {}] });
+  if (marksOff.includes('--cce-off-cost:1;--cce-off-toc:1;') && /--cce-supervisor:"/.test(marksOff)
+      && !marksOff.includes('::before') && marksOff.includes('--cce-on:0')) {
+    ok('with the marks off, the switches and the supervisor badge\'s data are still written');
   } else bad(`with the marks off the stylesheet was ${JSON.stringify(marksOff)}`);
 }
 
@@ -7219,9 +7192,11 @@ if (section('an uninstall puts Claude Code back at once')) {
       ['deactivate restores only this editor\'s extensions folder', /removal\.restoreAll\(\[path\.dirname\(selfPath\)\]\)/.test(deact) && !/roots\(/.test(deact)],
       ['a window that has not restarted yet restores rather than patching again',
         /const restoring = removed\(\) \|\| leaving;/.test(ext) && /if \(restoring\) \{\s*const r = adapter\.restore\(dir\);/.test(ext)],
-      ['and writes no stylesheet back',
+      ['and writes no stylesheet back, nor sends the panels the agent map\'s lists',
         /const keepsWork = \(\) => !uninstalling\(\) && !removed\(\) && /.test(ext)
-        && /const writeLiveNow = \(\) => \{\s*if \(!keepsWork\(\)\) \{ revWatch\.watch\(\[\]\); return; \}/.test(ext)
+        && /const writeLiveNow = \(\) => \{\s*pushLive\(\);\s*if \(!keepsWork\(\)\) \{ revWatch\.watch\(\[\]\); return; \}/.test(ext)
+        && /const pushLive = \(\) => \{\s*if \(removed\(\) \|\| uninstalling\(\)\) return;/.test(ext)
+        && /globalThis\.__cceLiveAskHook = \(sessionId\) => \{\s*if \(removed\(\) \|\| uninstalling\(\) \|\|/.test(ext)
         && /if \(removed\(\) \|\| !enabled\(\) \|\| uninstalling\(\) \|\| yields\) \{\s*if \(yields\) scanBackground\(\);\s*unwatchEffort\(\);\s*return;\s*\}/.test(ext)],
       ['the uninstall hook restores through the same code, in the folders uninstallPlan gives',
         /removal\.uninstallPlan\(path\.dirname\(__dirname\), id\)/.test(un) && /removal\.restoreAll\(plan\.restore\)/.test(un)
@@ -9135,7 +9110,7 @@ if (section('a window whose install was replaced by a rebuild of the same versio
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
   const guarded = [
     ['patching or restoring, which it skips while still writing the live stylesheet', /async function sync\([^)]*\) \{\s*if \(replaced\(\)\) \{[\s\S]{0,500}?writeLiveNow\(\);\s*return;\s*\}/],
-    ['writing the live stylesheet', /const writeLiveNow = \(\) => \{\s*if \(!keepsWork\(\)\) \{ revWatch\.watch\(\[\]\); return; \}/],
+    ['writing the live stylesheet, after sending this window\'s panels their lists', /const writeLiveNow = \(\) => \{\s*pushLive\(\);\s*if \(!keepsWork\(\)\) \{ revWatch\.watch\(\[\]\); return; \}/],
     ['the timed refresh', /const yields = replaced\(\) && !keepsWork\(\);\s*if \(removed\(\) \|\| !enabled\(\) \|\| uninstalling\(\) \|\| yields\) \{\s*if \(yields\) scanBackground\(\);\s*unwatchEffort\(\);\s*return;\s*\}\s*scanBackground\(\);/],
     ['the efforts beside the panel', /if \(!r \|\| !r\.css \|\| !keepsWork\(\)\) return;\s*for \(const dir of installs\(webview\)\) webview\.writeEffort/],
     ['reading the active conversation\'s efforts', /const scanEffort = \(opts\) => \{\s*if \(!enabled\(\) \|\| !keepsWork\(\) \|\| switchedOff\(\)\.includes\('modelName'\)\) return;/],
@@ -9148,8 +9123,8 @@ if (section('a window whose install was replaced by a rebuild of the same versio
 }
 
 /* Until a window of the newly installed build is open, a window still running the replaced build keeps the live
-   stylesheet current, so the agent map follows the work that runs; once one is open it leaves the file to that window.
-   */
+   stylesheet current; once one is open it leaves the file to that window. Either way it sends its own panels the agent
+   map's lists, so the map follows the work that runs, also a background session started afterwards. */
 if (section('the live stylesheet in a window whose build was replaced')) {
   const SID = 'dddddddd-1111-4222-8333-444444444444', JOB = '9a8b7c6d';
   const DATA = '.claude/plugins/data/agent-work-plan-claude-code-extras/';
@@ -9157,22 +9132,32 @@ if (section('the live stylesheet in a window whose build was replaced')) {
   const cc = { packageJSON: { name: 'claude-code', version: '2.1.999' }, extensionPath: '$HOME/ext/anthropic.claude-code-2.1.999-linux-x64' };
   const files = { [WV + 'index.js']: '', 'ext/anthropic.claude-code-2.1.999-linux-x64/extension.js': '' };
   const later = { [DATA + SID + '.background']: JSON.stringify({ ids: [JOB] }), [`.claude/jobs/${JOB}/state.json`]: JSON.stringify({ state: 'working', name: 'Nightly build' }) };
-  const preamble = `require(${JSON.stringify(path.join(__dirname, '..', 'src', 'removal.js'))}).standing = () => 'replaced';`;
-  const run = (extra) => activateStub({ extensions: { 'anthropic.claude-code': cc }, files: Object.assign({}, files, extra || {}), preamble,
-    tickMs: 200, laterMs: 500, after: 2500, later });
+  /* The patched host's lookups, for one panel showing SID; what the extension sends it is kept. */
+  const preamble = `require(${JSON.stringify(path.join(__dirname, '..', 'src', 'removal.js'))}).standing = () => 'replaced';`
+    + `globalThis.__cceSessionsShown = () => [${JSON.stringify(SID)}]; globalThis.__cceSessionsElsewhere = () => [];`
+    + 'globalThis.__cceToPanel = (id, m) => { (globalThis.__cceTold || (globalThis.__cceTold = [])).push([id, m]); return true; };';
+  /* What the panel was sent, and then what a page asking for its lists is sent, nothing having changed since. */
+  const report = '(() => { const told = (globalThis.__cceTold || []).slice(); if (typeof globalThis.__cceLiveAskHook === "function") '
+    + `globalThis.__cceLiveAskHook(${JSON.stringify(SID)}); return { told, asked: (globalThis.__cceTold || []).slice(told.length) }; })()`;
+  const run = (extra, early) => activateStub({ extensions: { 'anthropic.claude-code': cc }, files: Object.assign({}, files, extra || {}), preamble,
+    tickMs: 200, laterMs: 500, after: 2500, later: early ? {} : later, report });
   const cssOf = (r) => (r.files || {})[WV + 'claude-code-extras.css'];
-  const sessionsIn = (text) => {
-    const m = /--cce-background:"([A-Za-z0-9+/=]*)"/.exec(text || '');
-    try { return m ? JSON.parse(Buffer.from(m[1], 'base64').toString('utf8')) : null; } catch (_) { return null; }
+  const lastLive = (r, key = 'told') => {
+    const told = (r.extra && Array.isArray(r.extra[key]) ? r.extra[key] : []).filter(([id, m]) => id === SID && m && m.type === 'cce_live');
+    return told.length ? told[told.length - 1][1] : null;
   };
+  const has = (m) => !!m && Array.isArray(m.background) && m.background.some((b) => b && b.id === JOB);
   const alone = run();
-  const beside = run({ [DATA + 'windows/' + process.pid + '.json']: JSON.stringify({ at: Date.now(), installed: true, build: 'a newer build' }) });
-  const css = cssOf(alone), listed = sessionsIn(css);
-  if (!alone.threw && Array.isArray(listed) && listed.some((b) => b && b.id === JOB) && !beside.threw && cssOf(beside) === undefined) {
-    ok('a replaced window keeps the live stylesheet current while no window runs the installed build, also for a background session '
-      + 'started afterwards, and leaves it alone once such a window is open');
-  } else bad(`the live stylesheet of a replaced window: ${JSON.stringify({ threw: [(alone.threw || '').slice(0, 300), (beside.threw || '').slice(0, 300)],
-    listed, beside: typeof cssOf(beside), logs: (alone.logs || []).filter((l) => /sync|live/.test(l)).slice(0, 4) })}`);
+  const beside = run(Object.assign({ [DATA + 'windows/' + process.pid + '.json']: JSON.stringify({ at: Date.now(), installed: true, build: 'a newer build' }) }, later), true);
+  const css = cssOf(alone);
+  if (!alone.threw && typeof css === 'string' && !WORK_PROPS.test(css) && has(lastLive(alone)) && !beside.threw && cssOf(beside) === undefined && has(lastLive(beside))
+      && has(lastLive(alone, 'asked')) && alone.extra.asked.length === 1) {
+    ok('a replaced window keeps the live stylesheet current while no window runs the installed build and leaves it alone once such a window is open; '
+      + 'either way it sends its own panel the conversation\'s background sessions, also one started afterwards, and answers the page\'s ask with them '
+      + 'though nothing changed; the stylesheet carries none');
+  } else bad(`a replaced window: ${JSON.stringify({ threw: [(alone.threw || '').slice(0, 300), (beside.threw || '').slice(0, 300)],
+    css: typeof css, work: WORK_PROPS.test(css || ''), alone: lastLive(alone), asked: alone.extra && alone.extra.asked, beside: [typeof cssOf(beside), lastLive(beside)],
+    logs: (alone.logs || []).filter((l) => /sync|live|agent map/.test(l)).slice(0, 4) })}`);
 }
 
 /* A window still running an older version after a newer one was installed beside it: its folder is marked for deletion
@@ -9342,8 +9327,8 @@ if (section('what a tick and a change of setting cost')) {
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 
   /* The 10-second scan of running work falls due with the 30-second tick, and Node runs the tick first. The detached
-     commands the tick holds are then the previous scan's, so writing them would put an older list into the stylesheet
-     all windows share. */
+     commands the tick holds are then the previous scan's, so sending them would put an older list in front of the
+     panels, and a newer one a moment later. */
   const tsHome = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-tick-scan-')));
   try {
     const cc = path.join(tsHome, 'ext', 'anthropic.claude-code-2.1.999-linux-x64');
@@ -9377,12 +9362,15 @@ if (section('what a tick and a change of setting cost')) {
       Module._resolveFilename = function (request, ...rest) { return request === 'vscode' ? ${JSON.stringify(stub)} : realResolve.call(this, request, ...rest); };
       const bg = require(${JSON.stringify(path.join(root, 'src', 'background.js'))});
       const wv = require(${JSON.stringify(path.join(root, 'src', 'webview.js'))});
+      const ld = require(${JSON.stringify(path.join(root, 'src', 'live-data.js'))});
       const job = (pid) => ({ pid, session: 'abababab-1111-4222-8333-444444444444', command: 'sleep ' + pid, at: 1 });
       let jobs = [job(1)], release = null;
       const writes = [];
       Object.assign(bg, { jobsNow: () => jobs, workersNow: () => [], collect: () => [], liveRecords: () => [], scan: async () => ({}),
         jobRows: (a) => a.jobs, workingNow: () => new Promise((resolve) => { release = (next) => { jobs = next; release = null; resolve(new Set()); }; }) });
-      wv.writeLive = (dir, o) => { writes.push((o.detached || []).map((j) => j.pid).join(',') || '-'); };
+      wv.writeLive = () => false;
+      /* Each time the panels are sent their lists, the detached commands those lists are made of. */
+      ld.create = (o) => ({ push: () => { writes.push((o.lists().detached || []).map((j) => j.pid).join(',') || '-'); return 0; }, ask: () => false });
       const ext = require(${JSON.stringify(path.join(root, 'extension.js'))});
       const store = path.join(${JSON.stringify(tsHome)}, 'storage');
       fs.mkdirSync(store, { recursive: true });
@@ -9424,8 +9412,8 @@ if (section('what a tick and a change of setting cost')) {
     const want = { threw: '', timers: [1, 1], tickThenScan: [], itsScanEnds: ['2'], scanThenTick: [], newListComes: ['4'],
       scanThenTickAgain: [], sameListComes: ['4'], scanStuck: [], nextTick: ['4'], stuckScanEnds: ['5'] };
     if (JSON.stringify(r) === JSON.stringify(want)) {
-      ok('the 30-second tick writes the live stylesheet when the scan of running work due with it ends, never with the previous scan\'s '
-        + 'detached commands, and writes anyway at the next tick if that scan has not ended by then');
+      ok('the 30-second tick sends the panels their lists when the scan of running work due with it ends, never with the previous scan\'s '
+        + 'detached commands, and sends them anyway at the next tick if that scan has not ended by then');
     } else bad(`the tick and the scan of running work: got ${JSON.stringify(r).slice(0, 600)}, want ${JSON.stringify(want)}`);
   } finally { fs.rmSync(tsHome, { recursive: true, force: true }); }
 }
@@ -23048,10 +23036,9 @@ const repo = path.join(__dirname, '..');
   }
 
   /* ── the revision image's watch ──
-     The panels no longer ask for the revision image every few seconds; the extension tells them when it moves
-     (src/rev-watch.js): every panel when the settings changed, only a conversation's own panels when only its work or its
-     efforts did. The files are replaced by a rename, as src/webview.js writes them, which a watch on a file itself would
-     lose. */
+     The panels do not ask for the revision image every few seconds; the extension tells them when it moves
+     (src/rev-watch.js): every panel when the settings changed, only a conversation's own panels when only its efforts
+     did. The files are replaced by a rename, as src/webview.js writes them, which a watch on a file itself would lose. */
   if (section('the revision image\'s watch tells this window\'s panels')) {
     /* Panels restored with the window ask before this extension runs, so it tells them all once its first write is done. */
     const extText = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
@@ -23064,36 +23051,34 @@ const repo = path.join(__dirname, '..');
     const wv = require('../src/webview');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-revwatch-'));
     const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-    const A = 'aaaaaaaa-0000-4000-8000-00000000000a', B = 'bbbbbbbb-0000-4000-8000-00000000000b';
+    const B = 'bbbbbbbb-0000-4000-8000-00000000000b';
     const told = [];
     const logs = [];
     const put = (file, text) => { const tmp = path.join(dir, file + '.part'); fs.writeFileSync(tmp, text); fs.renameSync(tmp, path.join(dir, file)); };
     let rev = 0;
-    const live = (opts) => { put(wv.LIVE_CSS, wv.liveCss(opts)); put(wv.LIVE_REV, `<svg width="${++rev}" height="1"></svg>`); };
-    const work = (tokens) => [{ session: A, id: '11111111', name: 'nightly', state: 'working', tokens },
-      { session: B, id: '22222222', name: 'bench', state: 'working', tokens: 5000 }];
-    live({ background: work(10000) });
+    const bump = () => put(wv.LIVE_REV, `<svg width="${++rev}" height="1"></svg>`);
+    const live = (opts) => { put(wv.LIVE_CSS, wv.liveCss(opts)); bump(); };
+    live({});
     const w = rw.create({ name: wv.LIVE_REV, css: wv.LIVE_CSS, tellAll: () => told.push('all'), tellSession: (id) => told.push(id),
       log: (m) => logs.push(m), settleMs: 400 });
     const none = path.join(dir, 'none');
     w.watch([dir, none]);
     w.watch([dir, none]);
     const count = async (write) => { const before = told.length; write(); await pause(1500); return told.slice(before); };
-    const tokens = await count(() => live({ background: work(20000) }));
-    const setting = await count(() => { for (const n of [1, 2, 3]) live({ background: work(20000), off: n === 3 ? ['chime'] : [] }); });
-    const efforts = await count(() => put(`claude-code-extras.effort.${B}.css`, '#cce-effort{}'));
+    const setting = await count(() => { for (const off of [['cost'], ['toc'], ['chime']]) live({ off }); });
+    /* As src/webview.js writes a conversation's efforts: the file, then the revision image's height. */
+    const efforts = await count(() => { put(`claude-code-extras.effort.${B}.css`, '#cce-effort{}'); bump(); });
     const other = await count(() => put('notes.txt', 'x'));
     const watched = w.watched();
     w.watch([]);
-    const dropped = await count(() => live({ background: work(30000) }));
+    const dropped = await count(() => live({ off: ['toc'] }));
     w.dispose();
     const refused = watchRefused(logs, dir);
     if (refused) note(`the revision image's watch was not checked: this machine refused to watch another folder (${refused})`);
-    else eq([tokens, setting, efforts, other, dropped, watched, logs.filter((l) => l.includes('not started')).length],
-      [[A], ['all'], [B], [], [], [dir], 1],
-      'a change of one conversation\'s work is told to its panels alone, a change of the settings to every panel once for a burst, '
-      + 'a conversation\'s efforts to its own panels; another file is not told, a folder that cannot be watched is logged once, '
-      + 'and a folder no longer given is not watched');
+    else eq([setting, efforts, other, dropped, watched, logs.filter((l) => l.includes('not started')).length],
+      [['all'], [B], [], [], [dir], 1],
+      'a change of the settings is told to every panel once for a burst; a conversation\'s efforts, which move the revision image too, to its own panels '
+      + 'alone; another file is not told, a folder that cannot be watched is logged once, and a folder no longer given is not watched');
     fs.rmSync(dir, { recursive: true, force: true });
   }
 
@@ -23300,67 +23285,11 @@ const repo = path.join(__dirname, '..');
       `with ${next} written into the list while ${here} runs, the window says so once with Reload Window, which reloads it; with ${here} written again it says nothing`);
   }
 
-  /* ── the stylesheet's signature for a conversation's panels ──
-     A panel asks for the revisions when it gets the focus, and on a busy machine the revision has moved by then for
-     other conversations' work. The answer carries a signature of what that panel reads from the stylesheet (the
-     settings and its own conversation's work, src/rev-watch.js), and a panel whose stylesheet already has that
-     signature does not load it again (src/page/05-page-setup.js). The stylesheet is not read again while its stat is
-     unchanged, whether the watch fires or a window writes it (src/webview.js). */
-  if (section('the stylesheet\'s signature for a conversation\'s panels')) {
-    const rw = require('../src/rev-watch');
+  /* ── the stylesheet read back, and loaded again ──
+     The stylesheet is not read again while its stat is unchanged, whether the watch fires or a window writes it
+     (src/webview.js), and a panel loads each revision of it once (src/page/05-page-setup.js). */
+  if (section('the stylesheet read back, and loaded again')) {
     const wv = require('../src/webview');
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-revsig-'));
-    const A = 'aaaaaaaa-0000-4000-8000-00000000000a', B = 'bbbbbbbb-0000-4000-8000-00000000000b';
-    const put = (file, text) => { const p = path.join(dir, file + '.part'); fs.writeFileSync(p, text); fs.renameSync(p, path.join(dir, file)); };
-    let rev = 0;
-    const live = (opts) => { put(wv.LIVE_CSS, wv.liveCss(opts)); put(wv.LIVE_REV, `<svg width="${++rev}" height="1"></svg>`); };
-    const work = (a, b) => [{ session: A, id: '11111111', name: 'nightly', state: 'working', tokens: a },
-      { session: B, id: '22222222', name: 'bench', state: 'working', tokens: b }];
-    const jobs = (launcher) => [{ session: 'cccccccc-0000-4000-8000-00000000000c', launcher, pid: 4321, command: 'sleep 9' }];
-    let reads = 0;
-    const told = [];
-    const watchLogs = [];
-    const w = rw.create({ name: wv.LIVE_REV, css: wv.LIVE_CSS, tellAll: () => told.push('all'), tellSession: (id, moved) => told.push([id, moved]),
-      read: (f) => { reads++; return fs.readFileSync(f, 'utf8'); }, log: (m) => watchLogs.push(m), settleMs: 200 });
-    const sig = (id) => w.signature(dir, id);
-    const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-    live({ background: work(1000, 5000) });
-    const a0 = sig(A), b0 = sig(B), upper = sig(A.toUpperCase()), r0 = reads;
-    const again = [sig(A), sig(B), sig(A)], r1 = reads;
-    live({ background: work(1000, 6000) });
-    const otherMoved = [sig(A), sig(B)];
-    live({ background: work(2000, 6000) });
-    const ownMoved = sig(A);
-    live({ background: work(2000, 6000), off: ['chime'] });
-    const settings = [sig(A), sig(B)];
-    live({ background: work(2000, 6000), off: ['chime'], detached: jobs(A) });
-    const launched = sig(A);
-    const missing = w.signature(path.join(dir, 'none'), A);
-    eq([a0 !== b0, upper === a0, again, r1 - r0, otherMoved[0] === a0, otherMoved[1] !== b0, ownMoved !== a0, settings[0] !== ownMoved,
-      settings[1] !== otherMoved[1], launched !== settings[0], missing],
-    [true, true, [a0, b0, a0], 0, true, true, true, true, true, true, ''],
-    'the signature for a conversation is its own: it stays when only another conversation\'s work changes and moves when its own work, '
-      + 'work it launched or the settings change; asked again for a stylesheet that has not changed, it reads nothing');
-
-    /* The watch reads the stylesheet only when it has changed, and says for each conversation whether the part for its
-       work changed. */
-    w.watch([dir]);
-    const watchStart = reads;
-    put(wv.LIVE_REV, `<svg width="${rev}" height="2"></svg>`);
-    await pause(500);
-    const effortOnly = reads - watchStart;
-    put(`claude-code-extras.effort.${B}.css`, '#cce-effort{}');
-    await pause(500);
-    live({ background: work(3000, 6000), off: ['chime'], detached: jobs(A) });
-    await pause(500);
-    const afterWork = reads - watchStart;
-    w.dispose();
-    const refused = watchRefused(watchLogs, dir);
-    if (refused) note(`the watch's reads of the stylesheet were not checked: this machine refused to watch another folder (${refused})`);
-    else eq([effortOnly, afterWork, told], [0, 1, [[B, false], [A, true]]],
-      'a revision image that moved for efforts alone reads no stylesheet, and a conversation whose work moved is told so, one whose efforts did is not');
-    fs.rmSync(dir, { recursive: true, force: true });
-
     /* writeLive reads the stylesheet back only when its stat has changed, and still finds what another window wrote. */
     const inst = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-livestat-'));
     fs.mkdirSync(path.join(inst, 'webview'));
@@ -23387,27 +23316,122 @@ const repo = path.join(__dirname, '..');
         + 'and still replaces what another window put there');
     fs.rmSync(inst, { recursive: true, force: true });
 
-    /* The page does not load a revision again when its signature matches the stylesheet it has loaded. */
+    /* The page loads each revision of the stylesheet it hears once. */
     const setup = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '05-page-setup.js'), 'utf8');
-    const heard = (/  var loadedSig = '';\n  var heardRevs = function\(w, h, s, c\)\{[\s\S]*?\n  \};\n/.exec(setup) || [''])[0];
+    const heard = (/  var heardRevs = function\(w, h\)\{[\s\S]*?\n  \};\n/.exec(setup) || [''])[0];
     const env = { lastRev: -1, revsHeard: 0, loads: [], probes: [] };
     vm.createContext(env);
     vm.runInContext('var reloadCss = function(){ loads.push(lastRev); }; var effortProbe = function(h){ probes.push(h); };\n' + heard
       + '\nvar hear = heardRevs;', env);
-    const steps = [[5, 1, 'S1'], [6, 1, 'S1'], [6, 2, 'S1'], [7, 2, 'S2'], [8, 2, 'S2', true], [9, 2, ''], [10, 2, 'S2'], [11, 2, 'S2'], [11, 2, 'S9']];
-    for (const s of steps) env.hear(s[0], s[1], s[2], s[3] === true);
-    const onerror = /l\.onerror = function\(\)\{\s*if \(loading === l\) loading = null;\s*loadedSig = '';/.test(setup);
-    const listener = /heardRevs\(m\.w, typeof m\.h === 'number' \? m\.h : 0, typeof m\.s === 'string' \? m\.s : '', m\.c === 1\);/.test(setup);
-    eq([env.loads, env.lastRev, env.revsHeard, env.probes.length, onerror, listener], [[5, 7, 8, 9, 10], 11, 9, 9, true, true],
-      'the page loads the first revision it hears, and after that a revision whose signature is that of the stylesheet loaded only moves the revision it keeps; '
-        + 'one with another signature, none, or the mark that its own work moved is loaded, and a load that fails forgets its signature');
+    for (const [w, h] of [[5, 1], [5, 1], [6, 2], [6, 3], [7, 3], [0, 3]]) env.hear(w, h);
+    const listener = /heardRevs\(m\.w, typeof m\.h === 'number' \? m\.h : 0\);/.test(setup);
+    eq([env.loads, env.lastRev, env.revsHeard, env.probes, listener], [[5, 6, 7], 7, 6, [1, 1, 2, 3, 3, 3], true],
+      'the page loads each revision of the stylesheet it hears once, and hands every message\'s efforts revision on');
     const extText = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
-    eq([/const s = dir && sessionId \? revWatch\.signature\(path\.dirname\(webview\.liveFiles\(dir\)\.css\), sessionId\) : '';\s*if \(s\) msg\.s = s;\s*if \(moved\) msg\.c = 1;/.test(extText),
-      /tellSession: \(id, moved\) => \{[^}]*__cceToPanel\(id, styleRev\(id, moved\)\)/.test(extText),
-      /globalThis\.__cceToPanel\(sessionId, styleRev\(sessionId\)\) === true/.test(extText),
+    eq([/const styleRev = \(\) => \{[\s\S]{0,300}?return \{ type: 'cce_style_rev', w: r\.w, h: r\.h \};\s*\};/.test(extText),
+      /tellSession: \(id\) => \{[^}]*__cceToPanel\(id, styleRev\(\)\)/.test(extText),
+      /globalThis\.__cceToPanel\(sessionId, styleRev\(\)\) === true/.test(extText),
       /const tellAllRevs = \(\) => \{[^}]*__cceToAllPanels\(styleRev\(\)\)/.test(extText)],
     [true, true, true, true],
-    'the answer to a panel and a message to one conversation\'s panels carry that conversation\'s signature, and a message to every panel carries none');
+    'a panel is told the two revisions alone, by a message to one conversation\'s panels for its efforts and to every panel for the settings');
+  }
+
+  /* ── the agent map's lists, sent to each panel ──
+     Each panel of a window is sent its own conversation's part of the lists (src/live-data.js), only when that part
+     changed, and as it stands when the page asks. The page keeps what it was sent, and asks once it knows its
+     conversation and again when it moves to one it holds nothing for (src/page/82-scheduled-tasks.js). */
+  if (section('the agent map\'s lists, sent to each panel')) {
+    const A = 'aaaaaaaa-0000-4000-8000-00000000000a', B = 'bbbbbbbb-0000-4000-8000-00000000000b', C = 'cccccccc-0000-4000-8000-00000000000c';
+    const job = (session, pid, extra) => Object.assign({ session, pid, start: '9', kind: 'leader', startedAt: 1, command: 'sleep ' + pid }, extra || {});
+    let lists = {
+      tasks: [{ id: 't1', session: A, cron: '*/5 * * * *', prompt: 'a' }, { id: 't2', session: B, cron: '*/5 * * * *', prompt: 'b' }],
+      background: [{ session: A, id: '11111111', state: 'working', tokens: 1000 }, { session: B, id: '22222222', state: 'working', tokens: 5000 }],
+      workers: [{ session: A, id: C, pid: 7, status: 'busy' }],
+      detached: [job(A, 1), job(B, 2), job(C, 3, { launcher: A, title: 'x' })],
+    };
+    const slice = liveData.sliceFor(lists, A);
+    eq([slice.schedule.map((x) => x.id), slice.background.map((x) => x.id), slice.workers.map((x) => x.id),
+      slice.detached.map((x) => [x.pid, Object.keys(x).sort()]), liveData.sliceFor(lists, B).detached.map((x) => x.pid), liveData.sliceFor(null, A),
+      Object.keys(liveData.message(A, slice)).sort()],
+    [['t1'], ['11111111'], [C], [[1, ['command', 'pid', 'session', 'startedAt']], [3, ['command', 'launcher', 'pid', 'session', 'startedAt', 'title']]],
+      [2], { schedule: [], background: [], workers: [], detached: [] }, ['background', 'detached', 'schedule', 'sessionId', 'type', 'workers']],
+    'a conversation\'s part holds its own prompts, sessions, workers and commands, with a command a worker of it left running, and of each command only what '
+      + 'the page shows');
+
+    let shown = [A, B], reads = 0;
+    const panels = new Set([A, B]), sent = [];
+    const l = liveData.create({ lists: () => { reads++; return lists; }, shown: () => shown,
+      send: (id, m) => { if (!panels.has(id)) return false; sent.push([id, m]); return true; } });
+    const ids = () => sent.splice(0).map(([id, m]) => (m.type === 'cce_live' && m.sessionId === id ? id : 'wrong message'));
+    const first = [l.push(), ids()];
+    const again = [l.push(), ids()];
+    lists = Object.assign({}, lists, { background: [lists.background[0], Object.assign({}, lists.background[1], { tokens: 6000 })] });
+    const theirs = [l.push(), ids()];
+    lists = Object.assign({}, lists, { detached: lists.detached.slice(0, 2) });
+    const launched = [l.push(), ids()];
+    const asked = [l.ask(A), ids()];
+    shown = [A]; l.push(); ids();
+    shown = [A, B];
+    const back = [l.push(), ids()];
+    panels.delete(B);
+    lists = Object.assign({}, lists, { tasks: [] });
+    const missing = [l.push(), ids()];
+    panels.add(B);
+    const retried = [l.push(), ids()];
+    shown = [];
+    const readsBefore = reads;
+    const nothing = [l.push(), reads - readsBefore];
+    eq([first, again, theirs, launched, asked, back, missing, retried, nothing],
+      [[2, [A, B]], [0, []], [1, [B]], [1, [A]], [true, [A]], [1, [B]], [1, [A]], [1, [B]], [0, 0]],
+      'each shown conversation\'s panel is sent its part at the first push and after that only when the part changed, so another conversation\'s change is '
+        + 'not sent to it and a command its worker left going away is; a page that asks is sent its part as it stands; a conversation shown again, or whose '
+        + 'panel was missing, is sent it again; with no panel shown nothing is read');
+
+    /* The page. liveWanted runs on the page's timer (99-sweep.js), inside the closure, so a line added after the fragment
+       hands it out. */
+    const pageLists = { tasks: [{ id: 't1', session: A, cron: '*/5 * * * *', prompt: 'a' }], detached: [job(A, 1), job(B, 2)] };
+    const posted = [];
+    const sid = { v: '' };
+    let styleReads = 0;
+    const env = { window: {}, document: { documentElement: {} }, navigator: {}, console,
+      getComputedStyle: () => { styleReads++; return { getPropertyValue: () => '' }; },
+      sigValue: (n) => (n === 'sessionId' ? sid.v : undefined), isOff: () => false,
+      acquireVsCodeApi: () => ({ postMessage: (m) => posted.push(m) }) };
+    new vm.Script(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '82-scheduled-tasks.js'), 'utf8')}\nwindow.__tick = liveWanted;})()`,
+      { filename: '82-scheduled-tasks.js' }).runInNewContext(env);
+    const page = env.window;
+    const asks = () => posted.splice(0).map((m) => [m.type, m.sessionId]);
+    /* The sections drawn after the conversation's own heading: the map, not the button, whose counts are held briefly. */
+    const count = () => page.__cceSchedule((type, props) => ({ type, props })).props.children.length - 1;
+    const steps = [];
+    page.__tick(); steps.push(asks());
+    sid.v = A; page.__tick(); page.__tick(); steps.push(asks());
+    feedLive(page, A, pageLists); steps.push(count());
+    feedLive(page, B, pageLists); steps.push(count());
+    sid.v = B; page.__tick(); steps.push([count(), asks()]);
+    sid.v = A; page.__tick(); steps.push([count(), asks()]);
+    sid.v = C; page.__tick(); page.__tick(); steps.push([count(), asks()]);
+    feedLive(page, C, pageLists); page.__tick(); steps.push(asks());
+    sid.v = A; page.__tick(); steps.push([count(), asks()]);
+    page.__cceLive({ type: 'cce_live' }); page.__cceLive(null);
+    const ask = (id) => [['cce_live_ask', id]];
+    eq([steps, styleReads], [[[], ask(A), 2, 2, [1, []], [2, []], [0, ask(C)], [], [0, ask(A)]], 0],
+      'the page asks for its conversation\'s part once it knows the conversation, and once only; shows what it was sent; keeps a part sent for another '
+        + 'conversation beside its own and shows it, without asking, when it moves there; asks when it moves to one it holds nothing for; keeps nothing '
+        + 'older than the two; ignores a message that names no conversation; and reads nothing from the stylesheet for any of it');
+    const sweep = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '99-sweep.js'), 'utf8');
+    eq(/setInterval\(function\(\)\{[\s\S]{0,400}try \{ liveWanted\(\); \} catch \(e\) \{\}[\s\S]{0,300}\}, TICK_MS\);/.test(sweep), true,
+      'the page\'s timer runs that ask');
+
+    /* The patched host hands the ask to this extension, with the conversation it names. */
+    const r = require('../src/edits').applyEdits('function eT($,J){let Q=`Received message from webview: ${bl0(J)}`;$.info(Q)}',
+      [host.EDITS.find((e) => e.name === 'panel messages')]);
+    const got = [];
+    const henv = { bl0: (m) => JSON.stringify(m), __cceLiveAskHook: (s) => got.push(s) };
+    henv.globalThis = henv;
+    vm.createContext(henv);
+    if (!r.error) vm.runInContext(r.out + ';eT({info(){}},{type:"cce_live_ask",sessionId:"s1"});eT({info(){}},{type:"cce_live_ask"});', henv);
+    eq([r.error || '', got], ['', ['s1']], 'in the patched host, a page asking for its lists reaches the extension with its conversation, and an ask naming none does not');
   }
 
   /* ── temporary conversations ──
@@ -25375,24 +25399,21 @@ const repo = path.join(__dirname, '..');
 
       /* ── the page ── */
       {
-        const prop = (css, name) => (css.match(new RegExp(`${name}:"([A-Za-z0-9+/=]+)"`)) || [])[1] || '';
-        const sheet = webview.liveCss({ enabled: true,
+        const sheet = {
           background: [{ session: T, id: '1a2b3c4d', name: 'nightly', state: 'working', startedAt: Date.now() - 60000 },
             { session: T, id: '2b3c4d5e', name: 'asks', state: 'blocked', needs: 'a choice', startedAt: Date.now() - 60000 },
             { session: T, id: '5e6f7a8b', name: 'weekly', state: 'done', endedAt: Date.now() - 120000, result: 'all done' },
             { session: T, id: '9c0d1e2f', name: 'third', state: 'stopped', endedAt: Date.now() - 120000 },
             { session: T, id: 'aaaa0001', name: 'broke', state: 'failed', endedAt: Date.now() - 120000 }],
           workers: [{ session: T, id: w(40), pid: 7001, name: 'notes-worker', status: 'busy', startedAt: Date.now() - 60000 },
-            { session: T, id: w(41), pid: 7002, name: 'idle-worker', status: 'idle', startedAt: Date.now() - 120000 }] });
-        const props = {};
-        for (const n of ['--cce-workers', '--cce-background']) props[n] = `"${prop(sheet, n)}"`;
+            { session: T, id: w(41), pid: 7002, name: 'idle-worker', status: 'idle', startedAt: Date.now() - 120000 }] };
         const posted = [];
         const sid = { v: T };
-        const env = { window: {}, navigator: {}, console, TextDecoder, document: { documentElement: {} },
-          getComputedStyle: () => ({ getPropertyValue: (name) => props[name] || '' }), atob: (x) => Buffer.from(x, 'base64').toString('binary'),
+        const env = { window: {}, navigator: {}, console, document: { documentElement: {} },
           sigValue: (name) => (name === 'sessionId' ? sid.v : undefined), isOff: () => false,
           acquireVsCodeApi: () => ({ postMessage: (m) => posted.push(m) }) };
         new vm.Script(`(function(){${fs.readFileSync(path.join(repo, 'src', 'page', '82-scheduled-tasks.js'), 'utf8')}})()`, { filename: '82-scheduled-tasks.js' }).runInNewContext(env);
+        feedLive(env.window, T, sheet);
         const h = (type, props) => ({ type, props: props || {} });
         const kids = (e) => (e && Array.isArray(e.props.children) ? e.props.children : []);
         const text = (e) => (typeof e === 'string' ? e : kids(e).map(text).join(''));

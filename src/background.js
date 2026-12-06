@@ -12,9 +12,9 @@
  * transcript of the conversation in front of the reader, and writes what it found to a small file beside that
  * conversation's plan.
  *
- * Those files are the shared state, not each host's memory. Every window builds the stylesheet from all of them, so two
- * windows looking at different conversations still write the same bytes; building it from what one window had scanned
- * would differ between windows, and the stylesheet is one file they all write - which is how settings once flickered.
+ * Those files are the shared state, not each host's memory. Every window builds its panels' lists from all of them
+ * (src/live-data.js), so a conversation's agent map shows its sessions in any window, whichever window read its
+ * transcript.
  *
  * Reading is incremental (src/claude-files.js). The file records the transcript read offset for every conversation
  * scanned, including ones that launched no background session, so that a window starting up resumes from there instead
@@ -76,8 +76,8 @@ const MAX_OUTPUT_BYTES = 1 << 20;
 /* Bump this when the scan starts recognising a launch it used to miss: link files written by an older version are then
    read again from the start, once. */
 const READER = 5;
-/* The stylesheet carries all of this to every panel on every change, so the caps are about its size, not about how
-   many sessions anyone starts. */
+/* Every refresh reads all of this and sends each panel its part (src/live-data.js), so the caps are about that size,
+   not about how many sessions anyone starts. */
 const MAX_SESSIONS = 10;
 const MAX_PER_SESSION = 20;
 const MAX_ENTRIES = 40;
@@ -381,8 +381,8 @@ const when = (v) => {
   const t = typeof v === 'string' ? Date.parse(v) : NaN;
   return isFinite(t) ? t : null;
 };
-/* A session's token count rounded to the nearest 1,000 below 10,000 and to the nearest 10,000 above. The entry goes
-   into the live stylesheet, which every panel reloads when it changes, and an exact count changes every few seconds
+/* A session's token count rounded to the nearest 1,000 below 10,000 and to the nearest 10,000 above. A panel is sent
+   its conversation's sessions each time they change (src/live-data.js), and an exact count changes every few seconds
    while the session works. */
 const tokenStep = (n) => {
   if (typeof n !== 'number' || !isFinite(n)) return null;
@@ -428,10 +428,10 @@ function launchedFor(file, link, jobs) {
 }
 
 /**
- * Every recorded session, trimmed to what the panel shows, for the stylesheet.
+ * Every recorded session, trimmed to what the panel shows, for the agent map (src/live-data.js).
  *
  * Newest launch first, not by the files' modification times: a file is rewritten as its transcript is read, which says
- * nothing about its sessions, and every rewrite would reorder the list and with it the stylesheet every panel reloads.
+ * nothing about its sessions, and every rewrite would reorder the list, which the panels would then be sent again.
  */
 function collect(opts = {}) {
   const dir = opts.dir || planDir();

@@ -213,43 +213,16 @@ function safeColor(value) {
 }
 
 /*
- * The scheduled prompts, carried to the page as a custom property.
+ * The supervisor badge's data for the page (src/supervisor-badge.js live()): the setting, the display language and the
+ * badge's words in it. Written whether or not the marks are on, since the badge is not one of them.
  *
- * Base64, because the value has to survive as a CSS string and a prompt is full of quotes and newlines that a
- * stylesheet would reject; base64 is nothing but letters, digits and three punctuation marks. The page is the only
- * consumer, so this is a private encoding between the two halves rather than anything a user sees.
+ * Base64, because the value has to survive as a CSS string and the words may hold quotes that a stylesheet would
+ * reject; base64 is nothing but letters, digits and three punctuation marks. The page is the only consumer, so this is
+ * a private encoding between the two halves rather than anything a user sees.
  */
-function scheduleProperty(tasks) {
-  if (!Array.isArray(tasks) || !tasks.length) return '';
-  return `:root{--cce-schedule:"${Buffer.from(JSON.stringify(tasks), 'utf8').toString('base64')}";}\n`;
-}
-
-/* The detached sessions each conversation started, for the same section of the agent map - same encoding, same reason. */
-function backgroundProperty(list) {
-  if (!Array.isArray(list) || !list.length) return '';
-  return `:root{--cce-background:"${Buffer.from(JSON.stringify(list), 'utf8').toString('base64')}";}\n`;
-}
-
-function detachedProperty(list) {
-  if (!Array.isArray(list) || !list.length) return '';
-  const rows = list.map((j) => ({ session: j.session, pid: j.pid, startedAt: j.startedAt, command: j.command,
-    ...(typeof j.title === 'string' && j.title ? { title: j.title } : {}),
-    ...(Array.isArray(j.workers) && j.workers.length ? { workers: j.workers } : {}),
-    ...(typeof j.launcher === 'string' && j.launcher ? { launcher: j.launcher } : {}) }));
-  return `:root{--cce-detached:"${Buffer.from(JSON.stringify(rows), 'utf8').toString('base64')}";}\n`;
-}
-
-/* The badge's data for the page (src/supervisor-badge.js live()), in the same encoding as the property above. Written
-   whether or not the marks are on, since the badge is not one of them. */
 function supervisorProperty(list) {
   if (!Array.isArray(list) || !list.length) return '';
   return `:root{--cce-supervisor:"${Buffer.from(JSON.stringify(list), 'utf8').toString('base64')}";}\n`;
-}
-
-/* The `claude -p` workers each conversation started (workerRows in src/background.js) - same encoding. */
-function workersProperty(list) {
-  if (!Array.isArray(list) || !list.length) return '';
-  return `:root{--cce-workers:"${Buffer.from(JSON.stringify(list), 'utf8').toString('base64')}";}\n`;
 }
 
 /*
@@ -353,13 +326,11 @@ function liveCss(opts = {}) {
      and a build that predates a switch treats it as on. Written in SWITCHES order so that every window produces the
      same bytes.
 
-     `on` switches only the marks; the off flags and the agent map's detached commands, scheduled prompts and background
-     sessions below are written either way. */
+     `on` switches only the marks; the off flags and the supervisor badge's data below are written either way. The agent
+     map's lists of each conversation's work are not in this file: they change every few seconds while work runs, and
+     reach each panel in a message of their own (src/live-data.js). */
   if (off.length) css += ':root{' + off.map((k) => `--cce-off-${k}:1;`).join('') + '}\n';
-  css += scheduleProperty(opts.tasks);
   css += supervisorProperty(opts.supervisor);
-  if (!off.includes('backgroundSessions')) css += backgroundProperty(opts.background) + workersProperty(opts.workers);
-  if (!off.includes('detachedCommands')) css += detachedProperty(opts.detached);
   return css;
 }
 
@@ -1082,7 +1053,8 @@ function bumpRev(rev, which) {
 }
 
 /* Each live stylesheet's text as this window last read it, kept under the file's statKey (src/rev-watch.js): every window
-   writes it every few seconds, and reading it back each time only to find it unchanged is most of what a write costs.
+   calls writeLive every few seconds, and reading the file back each time only to find it unchanged is most of what a
+   call costs.
    After a write of its own the text is read again once, since another window may have replaced the file between the
    rename and a stat. */
 const liveRead = new Map();
@@ -1124,8 +1096,8 @@ function writeLive(claudeExtensionPath, opts = {}) {
    * Yielding is conditional on that newer build still being installed, because a version number can also go down: a
    * build that was packaged and installed, then withdrawn in favour of a lower number, leaves its stamp behind with no
    * host anywhere that could rewrite the file. Every host then reads a version above its own and backs off, and the
-   * stylesheet is frozen for good - the panel keeps whatever was in it, so a conversation's background sessions and
-   * scheduled prompts stop appearing and nothing reports an error. When the registry cannot be read there is no way to
+   * stylesheet is frozen for good - the panel keeps whatever was in it, so a setting changed afterwards never reaches it
+   * and nothing reports an error. When the registry cannot be read there is no way to
    * tell a withdrawn build from a running one, and yielding is the safer of the two.
    */
   const there = (VERSION_LINE.exec(current || '') || [])[1];
