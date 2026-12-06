@@ -23,6 +23,7 @@
 const crypto = require('crypto');
 const cp = require('child_process');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const fakeHome = require('./fake-home');
 const { withLock, writeLocked } = require('../../../src/file-lock');
@@ -31,6 +32,17 @@ const SCRIPT = path.join(__dirname, '..', '..', '..', 'claude-plugin', 'agent-wo
 const PYTHON = process.platform === 'win32' ? 'python' : 'python3';
 /* How long request() waits for the window's answer: src/relay.js drops a request after a minute. */
 const ANSWER_MS = 60000;
+
+/* cp.spawn with `input` on standard input from a file, as a shell gives a here-document: on Linux and macOS Node's
+   own pipe is a socket, and steward-relay.py reads nothing from a socket. */
+let inputs = 0, inputDir = '';
+function spawnWithInput(command, args, options, input) {
+  inputDir = inputDir || fs.mkdtempSync(path.join(os.tmpdir(), 'cce-relay-input-'));
+  const file = path.join(inputDir, `${++inputs}.txt`);
+  fs.writeFileSync(file, input || '');
+  const fd = fs.openSync(file, 'r');
+  try { return cp.spawn(command, args, Object.assign({}, options, { stdio: [fd, 'pipe', 'pipe'] })); } finally { fs.closeSync(fd); }
+}
 
 function create({ home }) {
   const dataDir = path.join(home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras');
@@ -72,13 +84,12 @@ function create({ home }) {
   const run = (t, args, input, { before } = {}) => {
     let answered = before ? null : call(t, args, input);
     const said = new Promise((resolve) => {
-      const kid = cp.spawn(PYTHON, [SCRIPT, ...args, dataDir], { env: Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: t.id }) });
+      const kid = spawnWithInput(PYTHON, [SCRIPT, ...args, dataDir], { env: Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: t.id }) }, input);
       let out = '';
       kid.stdout.on('data', (d) => { out += d; });
       kid.stderr.on('data', (d) => { out += d; });
       kid.on('error', (e) => resolve('could not run the script: ' + e.message));
       kid.on('exit', () => resolve(out.trim()));
-      kid.stdin.end(input || '');
     });
     const late = before ? Promise.resolve().then(before).then(() => { answered = call(t, args, input); }) : Promise.resolve();
     return late.then(() => said).then((out) => { if (answered) answered(out); return out; });
@@ -173,4 +184,4 @@ function create({ home }) {
   return { dataDir, file, relayDir, transcript, says, run, request, table, leadOf, edit, messages, holds, userRows, lineOf, shared };
 }
 
-module.exports = { create, SCRIPT };
+module.exports = { create, SCRIPT, spawnWithInput };

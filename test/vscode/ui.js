@@ -5330,14 +5330,13 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           const answered = fakeHome.appendToolCall(transcriptOf(front), { sessionId: front.id, cwd: profile.folder, uuid: `${front.id.slice(0, 24)}000000000777`,
             toolId: 'toolu_relay_test', command: `python3 ${hooks} ${target.id} <<'EOF'\n${words}\nEOF`, description: 'Pass the message on' });
           const said = await new Promise((resolve) => {
-            const kid = require('child_process').spawn(process.platform === 'win32' ? 'python' : 'python3', [hooks, target.id, dataDir],
-              { env: Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: front.id }) });
+            const kid = require('./lib/supervisors').spawnWithInput(process.platform === 'win32' ? 'python' : 'python3', [hooks, target.id, dataDir],
+              { env: Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: front.id }) }, words);
             let out = '';
             kid.stdout.on('data', (d) => { out += d; });
             kid.stderr.on('data', (d) => { out += d; });
             kid.on('error', (e) => resolve('could not run the script: ' + e.message));
             kid.on('exit', () => resolve(out.trim()));
-            kid.stdin.end(words);
           });
           answered(said);
           const arrived = /^Sent: /.test(said) ? await until(() => {
@@ -5356,14 +5355,13 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             const answered = fakeHome.appendToolCall(transcriptOf({ id: asker }), { sessionId: asker, cwd: profile.folder,
               uuid: `${asker.slice(0, 24)}${String(780000 + calls++).padStart(12, '0')}`, toolId: `toolu_act_${calls}`, command: line, description: 'Act for the user' });
             return new Promise((resolve) => {
-              const kid = require('child_process').spawn(process.platform === 'win32' ? 'python' : 'python3', [hooks, ...args, dataDir],
-                { env: Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: asker }) });
+              const kid = require('./lib/supervisors').spawnWithInput(process.platform === 'win32' ? 'python' : 'python3', [hooks, ...args, dataDir],
+                { env: Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: asker }) }, input);
               let out = '';
               kid.stdout.on('data', (d) => { out += d; });
               kid.stderr.on('data', (d) => { out += d; });
               kid.on('error', (e) => resolve('could not run the script: ' + e.message));
               kid.on('exit', () => resolve(out.trim()));
-              kid.stdin.end(input || '');
             }).then((said) => { answered(said); return said; });
           };
           const act = (args, input) => actAs(front.id, args, input);
@@ -7374,14 +7372,13 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const answered = fakeHome.appendToolCall(transcriptOf(front), { sessionId: front.id, cwd: profile.folder,
           uuid: `${front.id.slice(0, 24)}${String(880000 + calls++).padStart(12, '0')}`, toolId: `toolu_reopen_${calls}`, command: line, description: 'Act for the user' });
         return new Promise((resolve) => {
-          const kid = require('child_process').spawn(process.platform === 'win32' ? 'python' : 'python3', [hooks, ...args, dataDir],
-            { env: Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: front.id }) });
+          const kid = require('./lib/supervisors').spawnWithInput(process.platform === 'win32' ? 'python' : 'python3', [hooks, ...args, dataDir],
+            { env: Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: front.id }) }, input);
           let said = '';
           kid.stdout.on('data', (d) => { said += d; });
           kid.stderr.on('data', (d) => { said += d; });
           kid.on('error', (e) => resolve('could not run the script: ' + e.message));
           kid.on('exit', () => resolve(said.trim()));
-          kid.stdin.end(input || '');
         }).then((said) => { answered(said); return said; });
       };
       /* What this window has before the step: its Claude Code tabs, the transcripts under its folder, and the
@@ -9325,14 +9322,13 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const answered = fakeHome.appendToolCall(transcriptOf(front), { sessionId: front.id, cwd: profile.folder,
           uuid: `${front.id.slice(0, 24)}${String(990000 + calls++).padStart(12, '0')}`, toolId: `toolu_again_${calls}`, command: line, description: 'Act for the user' });
         return new Promise((resolve) => {
-          const kid = require('child_process').spawn(process.platform === 'win32' ? 'python' : 'python3', [hooks, ...args, dataDir],
-            { env: Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: front.id }) });
+          const kid = require('./lib/supervisors').spawnWithInput(process.platform === 'win32' ? 'python' : 'python3', [hooks, ...args, dataDir],
+            { env: Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: front.id }) }, input);
           let said = '';
           kid.stdout.on('data', (d) => { said += d; });
           kid.stderr.on('data', (d) => { said += d; });
           kid.on('error', (e) => resolve('could not run the script: ' + e.message));
           kid.on('exit', () => resolve(said.trim()));
-          kid.stdin.end(input || '');
         }).then((said) => { answered(said); return said; });
       };
       const stewardIn = (p) => until(async () => {

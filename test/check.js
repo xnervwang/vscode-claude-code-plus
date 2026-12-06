@@ -33,6 +33,21 @@ const vm = require('vm');
 const SHARED_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-shared-home-'));
 process.env.AGENT_WORK_PLAN_HOME = SHARED_HOME;
 
+/* steward-relay.py reads nothing from a socket, which Node's own pipe to a child is on Linux and macOS, so the checks
+   give it its input in a file, as a shell gives a here-document. Returns the file's path. */
+let relayInputs = 0, relayInputDir = '';
+const relayInput = (text) => {
+  relayInputDir = relayInputDir || fs.mkdtempSync(path.join(os.tmpdir(), 'cce-relay-input-'));
+  const file = path.join(relayInputDir, `${++relayInputs}.txt`);
+  fs.writeFileSync(file, text || '');
+  return file;
+};
+/* cp.spawnSync with `text` on standard input from such a file. */
+const spawnSyncWithInput = (command, args, options, text) => {
+  const fd = fs.openSync(relayInput(text), 'r');
+  try { return cp.spawnSync(command, args, Object.assign({}, options, { stdio: [fd, 'pipe', 'pipe'] })); } finally { fs.closeSync(fd); }
+};
+
 const webview = require('../src/webview');
 const host = require('../src/host');
 const ADAPTERS = require('../src/adapters');
@@ -13407,11 +13422,12 @@ if (section('the Supervisor panel')) {
         const r = cp.spawnSync(process.execPath, ['-e', `
           const fs = require('fs'), path = require('path'), cp = require('child_process');
           const dir = path.join(${JSON.stringify(sdata)}, 'relay'), asked = [];
+          const fd = fs.openSync(${JSON.stringify(relayInput(input))}, 'r');
           const kid = cp.spawn('python3', [${JSON.stringify(script)}, ...${JSON.stringify(args)}, ${JSON.stringify(sdata)}],
-            { env: Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: ${JSON.stringify(S(1))} }) });
+            { env: Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: ${JSON.stringify(S(1))} }), stdio: [fd, 'pipe', 'pipe'] });
+          fs.closeSync(fd);
           let out = '';
           kid.stdout.on('data', (d) => { out += d; });
-          kid.stdin.end(${JSON.stringify(input || '')});
           const t = setInterval(() => {
             for (const n of fs.readdirSync(dir)) {
               const m = /^([0-9a-f-]{36})\\.v4\\.json$/.exec(n);
@@ -14055,11 +14071,12 @@ if (section('the Supervisor panel')) {
       const both = cp.spawnSync(process.execPath, ['-e', `
         const fs = require('fs'), path = require('path'), cp = require('child_process');
         const dir = path.join(${JSON.stringify(sdir)}, 'relay');
+        const fd = fs.openSync(${JSON.stringify(relayInput('请先别推，等测试结果出来。\n'))}, 'r');
         const kid = cp.spawn('python3', [${JSON.stringify(script)}, ${JSON.stringify(S(2))}, ${JSON.stringify(sdir)}],
-          { env: Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: ${JSON.stringify(S(1))} }) });
+          { env: Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: ${JSON.stringify(S(1))} }), stdio: [fd, 'pipe', 'pipe'] });
+        fs.closeSync(fd);
         let out = '', req = null;
         kid.stdout.on('data', (d) => { out += d; });
-        kid.stdin.end('请先别推，等测试结果出来。' + String.fromCharCode(10));
         const t = setInterval(() => {
           for (const n of fs.readdirSync(dir)) {
             const m = /^([0-9a-f-]{36})\.v4\.json$/.exec(n);
@@ -14098,11 +14115,12 @@ if (section('the Supervisor panel')) {
         const r = cp.spawnSync(process.execPath, ['-e', `
           const fs = require('fs'), path = require('path'), cp = require('child_process');
           const dir = path.join(${JSON.stringify(pdata)}, 'relay'), asked = [];
+          const fd = fs.openSync(${JSON.stringify(relayInput(input))}, 'r');
           const kid = cp.spawn('python3', [${JSON.stringify(script)}, ...${JSON.stringify(args)}, ${JSON.stringify(pdata)}],
-            { env: Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: ${JSON.stringify(as)} }) });
+            { env: Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: ${JSON.stringify(as)} }), stdio: [fd, 'pipe', 'pipe'] });
+          fs.closeSync(fd);
           let out = '';
           kid.stdout.on('data', (d) => { out += d; });
-          kid.stdin.end(${JSON.stringify(input || '')});
           const t = setInterval(() => {
             for (const n of fs.readdirSync(dir)) {
               const m = /^([0-9a-f-]{36})\\.v4\\.json$/.exec(n);
@@ -14306,14 +14324,15 @@ if (section('the Supervisor panel')) {
       fs.writeFileSync(path.join(odir, 'windows', '1.json'), JSON.stringify({ pid: 999999999, at: Date.now() - 600000, name: 'gone', folders: ['/w/old'], sessions: [] }));
       const env = Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: S(1) });
       const listed = cp.spawnSync('python3', [script, '--windows', odir], { encoding: 'utf8', env });
-      const relative = cp.spawnSync('python3', [script, '--open', 'w/proj', odir], { encoding: 'utf8', env, input: 'x' });
+      const relative = spawnSyncWithInput('python3', [script, '--open', 'w/proj', odir], { encoding: 'utf8', env }, 'x');
       const answer = (args, input) => cp.spawnSync(process.execPath, ['-e', `
         const fs = require('fs'), path = require('path'), cp = require('child_process');
         const dir = path.join(${JSON.stringify(odir)}, 'relay');
-        const kid = cp.spawn('python3', [${JSON.stringify(script)}, ...${JSON.stringify(args)}, ${JSON.stringify(odir)}], { env: ${JSON.stringify(env)} });
+        const fd = fs.openSync(${JSON.stringify(relayInput(input))}, 'r');
+        const kid = cp.spawn('python3', [${JSON.stringify(script)}, ...${JSON.stringify(args)}, ${JSON.stringify(odir)}], { env: ${JSON.stringify(env)}, stdio: [fd, 'pipe', 'pipe'] });
+        fs.closeSync(fd);
         let out = '', req = null;
         kid.stdout.on('data', (d) => { out += d; });
-        kid.stdin.end(${JSON.stringify(input)});
         const t = setInterval(() => {
           for (const n of fs.readdirSync(dir)) {
             const m = /^([0-9a-f-]{36})\\.v4\\.json$/.exec(n);
@@ -15296,16 +15315,17 @@ if (section('the Supervisor panel')) {
         [S(1)]: { manages: [S(2), S(3)], names: { [S(2)]: 'Parser work' }, at: 0, title: 'Supervisor one' }, [S('e')]: { manages: [S(2)], names: {}, at: 1, title: 'Night supervisor' } },
         leads: { [S(2)]: { lead: S(1), term: 2, at: 1, why: 'first', was: '' } } }));
       const env = (me) => Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: me, CLAUDE_CONFIG_DIR: rconf });
-      const sync = (args, me, input) => cp.spawnSync('python3', [script, ...args, rdata], { encoding: 'utf8', env: env(me), input: input || '' });
+      const sync = (args, me, input) => spawnSyncWithInput('python3', [script, ...args, rdata], { encoding: 'utf8', env: env(me) }, input);
       /* Runs the script while answering its request the way `reply` (the source of a function of the request) says. */
       const talk = (args, me, input, reply) => {
         const r = cp.spawnSync(process.execPath, ['-e', `
           const fs = require('fs'), path = require('path'), cp = require('child_process');
           const dir = path.join(${JSON.stringify(rdata)}, 'relay'), reply = ${reply};
-          const kid = cp.spawn('python3', [${JSON.stringify(script)}, ...${JSON.stringify(args)}, ${JSON.stringify(rdata)}], { env: ${JSON.stringify(env(me))} });
+          const fd = fs.openSync(${JSON.stringify(relayInput(input))}, 'r');
+          const kid = cp.spawn('python3', [${JSON.stringify(script)}, ...${JSON.stringify(args)}, ${JSON.stringify(rdata)}], { env: ${JSON.stringify(env(me))}, stdio: [fd, 'pipe', 'pipe'] });
+          fs.closeSync(fd);
           let out = '', req = null;
           kid.stdout.on('data', (d) => { out += d; });
-          kid.stdin.end(${JSON.stringify(input)});
           const t = setInterval(() => {
             for (const n of fs.readdirSync(dir)) {
               const m = /^([0-9a-f-]{36})\\.v4\\.json$/.exec(n);
@@ -15342,13 +15362,13 @@ if (section('the Supervisor panel')) {
       } else bad(`steward-relay.py --resume checks: ${JSON.stringify({ usage, missing: out(missing), shown: out(shown), away: out(away), observed: out(observed) })}`);
       if (good.code === 0 && out(good) === 'Opened: the conversation was opened in an editor tab in the VS Code window "proj-a", and the message was typed into its input and sent as the user\'s message.' + TICKED + LEADS
           && good.req && good.req.action === 'resume' && good.req.to === S(4) && good.req.text === words && good.req.steward === S(1) && good.req.term === 0 && good.req.seq === 1
-          && bare.code === 0 && out(bare) === 'Opened: the conversation was opened in an editor tab in the VS Code window "proj-a".' + LEADS && bare.req && bare.req.text === ''
+          && bare.code === 0 && out(bare) === 'Opened: the conversation was opened in an editor tab in the VS Code window "proj-a".' && bare.req && bare.req.text === ''
           && half.code === 1 && out(half) === 'Opened in an editor tab in the VS Code window "proj-a", but the message was not sent: the panel has no message input.' + TICKED + LEADS
           && vague.code === 1 && out(vague) === 'Unclear whether it was opened: no panel here showed it'
           && busy.code === 1 && out(busy) === 'Not done: process 4242 runs it'
           && resumedHere.code === 0 && resumedHere.req && resumedHere.req.to === S('d')) {
         ok('steward-relay.py --resume asks a window with the folder to open it, with the message or without, and says whether it opened, '
-          + 'whether the message was sent and whether it is now ticked; once it is open, this supervisor leads it');
+          + 'whether the message was sent and whether it is now ticked; it names this supervisor the lead only when the window ticked the conversation');
       } else bad(`steward-relay.py --resume answers: ${JSON.stringify({ good, bare, half: out(half), vague: out(vague), busy: out(busy), resumedHere })}`);
       const NOT_HANDED = ' Say in your reply where it seems to belong, so the user decides.';
       const stranger = sync(['--handoff'], S(9), moved), leaderless = sync(['--handoff'], S(3), moved);
@@ -16399,11 +16419,12 @@ if (section('the Supervisor panel')) {
       const answering = (outcome, args = [O(1)], extra = {}) => cp.spawnSync(process.execPath, ['-e', `
         const fs = require('fs'), path = require('path'), cp = require('child_process');
         const dir = path.join(${JSON.stringify(sdir)}, 'relay');
+        const fd = fs.openSync(${JSON.stringify(relayInput('Use the new grammar.\n'))}, 'r');
         const kid = cp.spawn('python3', [${JSON.stringify(relayScript)}, ...${JSON.stringify(args)}, ${JSON.stringify(sdir)}],
-          { env: Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: ${JSON.stringify(S(1))} }) });
+          { env: Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: ${JSON.stringify(S(1))} }), stdio: [fd, 'pipe', 'pipe'] });
+        fs.closeSync(fd);
         let out = '', to = '', req = null;
         kid.stdout.on('data', (d) => { out += d; });
-        kid.stdin.end('Use the new grammar.' + String.fromCharCode(10));
         const t = setInterval(() => {
           for (const n of fs.readdirSync(dir)) {
             const m = /^([0-9a-f-]{36})\\.v4\\.json$/.exec(n);
@@ -16421,12 +16442,12 @@ if (section('the Supervisor panel')) {
       const sub = parsed(answering('submitted')), dra = parsed(answering('drafted'));
       const question = 'Should I (Docs) take over "Port the parser"? It is led by Night now. If you agree, Night becomes an observer and I go on with what you asked.';
       const asking = parsed(answering('ask', ['--take-lead', O(1), '--ask'], { question }));
-      const flagged = ['--close', '--resume'].map((f) => cp.spawnSync('python3', [relayScript, f, O(1), sdir],
-        { input: 'x\n', encoding: 'utf8', env: Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: S(1) }) }));
-      const noTaker = cp.spawnSync('python3', ['-c', 'import importlib.util, sys; sys.path.insert(0, sys.argv[1]); '
+      const flagged = ['--close', '--resume'].map((f) => spawnSyncWithInput('python3', [relayScript, f, O(1), sdir],
+        { encoding: 'utf8', env: Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: S(1) }) }, 'x\n'));
+      const noTaker = spawnSyncWithInput('python3', ['-c', 'import importlib.util, sys; sys.path.insert(0, sys.argv[1]); '
         + 's = importlib.util.spec_from_file_location("relay_script", sys.argv[2]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); '
         + 'm.OTHER_WAIT_SECONDS = 1; sys.exit(m.main(["steward-relay.py", sys.argv[3], sys.argv[4]]))', hooks, relayScript, O(1), sdir],
-      { input: 'Anyone?\n', encoding: 'utf8', timeout: 20000, env: Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: S(1) }) });
+      { encoding: 'utf8', timeout: 20000, env: Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: S(1) }) }, 'Anyone?\n');
       if (sub.code === 0 && sub.to === O(1) && sub.out.trim() === 'Sent: it reached the conversation as the user\'s message.' && sub.req && sub.req.term === 0 && sub.req.seq === 1
           && asking.code === 0 && asking.req && asking.req.action === 'take-lead' && asking.req.ask === true && asking.req.to === O(1)
           && asking.out.startsWith(`Ask the user this, word for word, and end your turn without acting on the conversation:\n\n${question}\n\n`)

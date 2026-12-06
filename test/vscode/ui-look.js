@@ -641,13 +641,12 @@ function relay(d, asker, args, input) {
   return new Promise((resolve) => {
     /* The demo's home, and none of the variables that would point the script at another ~/.claude. */
     const env = Object.assign(require('./lib/env').cleanEnv(path.dirname(d.profile.home)), { CLAUDE_CODE_SESSION_ID: asker });
-    const kid = require('child_process').spawn('python3', [RELAY, ...args, data], { env });
+    const kid = require('./lib/supervisors').spawnWithInput('python3', [RELAY, ...args, data], { env }, input);
     let out = '';
     kid.stdout.on('data', (x) => { out += x; });
     kid.stderr.on('data', (x) => { out += x; });
     kid.on('error', (e) => resolve('could not run the script: ' + e.message));
     kid.on('exit', () => resolve(out.trim()));
-    kid.stdin.end(input || '');
   }).then((said) => { answered(said); return said; });
 }
 /* The Supervisor panel at the bottom, for the conversation in front. */
