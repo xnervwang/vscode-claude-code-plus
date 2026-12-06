@@ -5330,14 +5330,13 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           const answered = fakeHome.appendToolCall(transcriptOf(front), { sessionId: front.id, cwd: profile.folder, uuid: `${front.id.slice(0, 24)}000000000777`,
             toolId: 'toolu_relay_test', command: `python3 ${hooks} ${target.id} <<'EOF'\n${words}\nEOF`, description: 'Pass the message on' });
           const said = await new Promise((resolve) => {
-            const kid = require('child_process').spawn(process.platform === 'win32' ? 'python' : 'python3', [hooks, target.id, dataDir],
-              { env: Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: front.id }) });
+            const kid = require('./lib/supervisors').spawnWithInput(process.platform === 'win32' ? 'python' : 'python3', [hooks, target.id, dataDir],
+              { env: Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: front.id }) }, words);
             let out = '';
             kid.stdout.on('data', (d) => { out += d; });
             kid.stderr.on('data', (d) => { out += d; });
             kid.on('error', (e) => resolve('could not run the script: ' + e.message));
             kid.on('exit', () => resolve(out.trim()));
-            kid.stdin.end(words);
           });
           answered(said);
           const arrived = /^Sent: /.test(said) ? await until(() => {
@@ -5356,14 +5355,13 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             const answered = fakeHome.appendToolCall(transcriptOf({ id: asker }), { sessionId: asker, cwd: profile.folder,
               uuid: `${asker.slice(0, 24)}${String(780000 + calls++).padStart(12, '0')}`, toolId: `toolu_act_${calls}`, command: line, description: 'Act for the user' });
             return new Promise((resolve) => {
-              const kid = require('child_process').spawn(process.platform === 'win32' ? 'python' : 'python3', [hooks, ...args, dataDir],
-                { env: Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: asker }) });
+              const kid = require('./lib/supervisors').spawnWithInput(process.platform === 'win32' ? 'python' : 'python3', [hooks, ...args, dataDir],
+                { env: Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: asker }) }, input);
               let out = '';
               kid.stdout.on('data', (d) => { out += d; });
               kid.stderr.on('data', (d) => { out += d; });
               kid.on('error', (e) => resolve('could not run the script: ' + e.message));
               kid.on('exit', () => resolve(out.trim()));
-              kid.stdin.end(input || '');
             }).then((said) => { answered(said); return said; });
           };
           const act = (args, input) => actAs(front.id, args, input);
@@ -7374,14 +7372,13 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const answered = fakeHome.appendToolCall(transcriptOf(front), { sessionId: front.id, cwd: profile.folder,
           uuid: `${front.id.slice(0, 24)}${String(880000 + calls++).padStart(12, '0')}`, toolId: `toolu_reopen_${calls}`, command: line, description: 'Act for the user' });
         return new Promise((resolve) => {
-          const kid = require('child_process').spawn(process.platform === 'win32' ? 'python' : 'python3', [hooks, ...args, dataDir],
-            { env: Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: front.id }) });
+          const kid = require('./lib/supervisors').spawnWithInput(process.platform === 'win32' ? 'python' : 'python3', [hooks, ...args, dataDir],
+            { env: Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: front.id }) }, input);
           let said = '';
           kid.stdout.on('data', (d) => { said += d; });
           kid.stderr.on('data', (d) => { said += d; });
           kid.on('error', (e) => resolve('could not run the script: ' + e.message));
           kid.on('exit', () => resolve(said.trim()));
-          kid.stdin.end(input || '');
         }).then((said) => { answered(said); return said; });
       };
       /* What this window has before the step: its Claude Code tabs, the transcripts under its folder, and the
@@ -9325,14 +9322,13 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const answered = fakeHome.appendToolCall(transcriptOf(front), { sessionId: front.id, cwd: profile.folder,
           uuid: `${front.id.slice(0, 24)}${String(990000 + calls++).padStart(12, '0')}`, toolId: `toolu_again_${calls}`, command: line, description: 'Act for the user' });
         return new Promise((resolve) => {
-          const kid = require('child_process').spawn(process.platform === 'win32' ? 'python' : 'python3', [hooks, ...args, dataDir],
-            { env: Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: front.id }) });
+          const kid = require('./lib/supervisors').spawnWithInput(process.platform === 'win32' ? 'python' : 'python3', [hooks, ...args, dataDir],
+            { env: Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: front.id }) }, input);
           let said = '';
           kid.stdout.on('data', (d) => { said += d; });
           kid.stderr.on('data', (d) => { said += d; });
           kid.on('error', (e) => resolve('could not run the script: ' + e.message));
           kid.on('exit', () => resolve(said.trim()));
-          kid.stdin.end(input || '');
         }).then((said) => { answered(said); return said; });
       };
       const stewardIn = (p) => until(async () => {
@@ -10345,7 +10341,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
      * in a narrow panel, and gone without a plan or with claudeCodePlus.show.planBar off; it is redrawn when the plan
      * changes; and it stays as wide as the input box, with the same height, however many rows the plan has. A click on it
      * opens Agent Plus's Work plan view at this conversation, and a click on "to decide" opens the Answer view at this
-     * conversation's question.
+     * conversation's question. With a lead supervisor, the bar ends with its title, and a click on the title brings the
+     * supervisor's conversation to the front.
      */
     await step('the plan bar', async () => {
       if (!conv) throw new Error('the conversation did not open');
@@ -10498,6 +10495,49 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           return !!m && m.style.display === 'flex' && !!q && q.textContent === 'This month or last month?' && !!c && c.textContent === t; }, 20000, tab0.title);
         check(!!asked, 'a click on its questions part opens Agent Plus\'s Answer view at this conversation\'s question');
         await shot('plan-bar-answer');
+
+        /* A lead supervisor in stewards.json, which Agent Plus reads through this extension's stewardsOf and puts in the
+           summary as `supervisors`. */
+        const apDir = fs.readdirSync(profile.exts).find((n) => n.startsWith('xnervwang.agent-plus-'));
+        if (!apDir || !fs.existsSync(path.join(profile.exts, apDir, 'src', 'supervisor-label.js'))) {
+          note(`the Agent Plus installed (${apDir || 'none'}) puts no supervisors in its plan summaries, so the bar has no supervisor label to check`);
+        } else {
+          const st = require('../../src/stewards');
+          const LEAD = { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e750', title: 'Look after the export work', days: 0,
+            turns: [['Look after the export work.', 'I will watch it for you.']] };
+          const tabOf = async (t) => (await claudeTabs()).find((x) => titled(String(x.label || '').replace(TRAILING_MARKS, '').replace(ENVELOPE, ''), t.title));
+          const here = async () => await conversation(tab0, 20000).catch(() => null) || panel;
+          const label = async () => (await here()).evaluate(() => {
+            const l = document.querySelector('[data-agent-plus-plan-bar] .apb-sup');
+            if (!l || !l.offsetParent) return null;
+            const t = l.querySelector('.apb-text'), d = l.querySelector('.apb-sup-dim');
+            return { text: t ? t.textContent : '', dim: d ? d.textContent : '', role: l.getAttribute('role') };
+          });
+          /* A label without room for the word before the title leaves it out. */
+          const names = (l) => !!l && (l.text === LEAD.title || l.text === `Supervisor: ${LEAD.title}`) && l.role === 'button';
+          fakeHome.writeThreads(profile.home, profile.folder, [LEAD]);
+          try {
+            st.setManaged(LEAD.id, [tab0.id], { [tab0.id]: tab0.title }, { dir: sv.dataDir, title: LEAD.title });
+            const away = await until(async () => { const l = await label(); return names(l) && l.dim === 'not open' && l; }, 60000, 500);
+            check(!!away, 'with a lead supervisor, the bar ends with Supervisor: and its title, and not open after it while no window shows the supervisor\'s conversation', away || await label());
+            await openTab(LEAD.id);
+            const opened = await until(() => tabOf(LEAD), 30000, 500);
+            await exec('claude-vscode.editor.open', tab0.id);
+            await until(async () => (await claudeTabs()).find((x) => x.active && titled(x.label, tab0.title)), 15000, 300);
+            /* Agent Plus reads which conversations each window shows on its pass over the sources' lists, at most every 30 s. */
+            const shown = await until(async () => { const l = await label(); return names(l) && !l.dim && l; }, 60000, 500);
+            check(!!opened && !!shown, 'with the supervisor\'s conversation open in a tab, not open goes', { opened: !!opened, label: shown || await label() });
+            await shot('plan-bar-supervisor');
+            await exec('notifications.clearAll');
+            await (await here()).locator('[data-agent-plus-plan-bar] .apb-sup').first().click({ timeout: 10000 });
+            const front = await until(async () => { const t = await tabOf(LEAD); return t && t.active && t; }, 20000, 300);
+            check(!!front, 'a click on the supervisor\'s title brings its conversation to the front', await claudeTabs());
+          } finally {
+            try { st.setManaged(LEAD.id, [], {}, { dir: sv.dataDir }); } catch (_) { /* the steps after this one say what is left */ }
+            if (await tabOf(LEAD)) await closeTabTitled(LEAD.title).catch(() => false);
+            await exec('claude-vscode.editor.open', tab0.id).catch(() => {});
+          }
+        }
 
         /* The switch, without a reload. */
         await exec('claude-vscode.editor.open', tab0.id);

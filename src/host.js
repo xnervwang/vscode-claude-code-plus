@@ -126,8 +126,8 @@ const EDITS = [
    * there (src/page/99-sweep.js, for src/duplicates.js), a conversation link clicked and a panel asking for the
    * conversations it can link (src/page/93-steward-links.js and 95-conversation-links.js, for
    * src/conversation-links.js), a request for the revisions of the files beside the panel (src/page/05-page-setup.js,
-   * for extension.js), a request for a plan summary and a click on a plan bar (src/page/96-plan-bar.js, for
-   * src/plan-bar.js), a reply's figures to keep and a request for those kept for a conversation
+   * for extension.js), a request for a plan summary and a click on a plan bar, its questions part or its supervisor
+   * label (src/page/96-plan-bar.js, for src/plan-bar.js), a reply's figures to keep and a request for those kept for a conversation
    * (src/page/77-kept-figures.js, for src/reply-figures.js), a request for the model kept for a conversation and a
    * model to keep for it (src/page/96-model-memory.js, for src/model-memory.js), a click on Stop in the agent map with
    * what it stops (src/page/82-scheduled-tasks.js, for src/map-stop.js), and the state a panel reports for its
@@ -163,7 +163,7 @@ const EDITS = [
       + `typeof ${msg}.sessionId==="string"?${msg}.sessionId:"")}`
       + `else if(${msg}&&${msg}.type==="cce_plan_bar_ask"&&typeof ${msg}.sessionId==="string"){globalThis.__ccePlanAskHook&&globalThis.__ccePlanAskHook(${msg}.sessionId)}`
       + `else if(${msg}&&${msg}.type==="cce_plan_bar_open"&&typeof ${msg}.sessionId==="string"){`
-      + `globalThis.__ccePlanOpenHook&&globalThis.__ccePlanOpenHook(${msg}.sessionId,${msg}.part==="answer"?"answer":"plan")}`
+      + `globalThis.__ccePlanOpenHook&&globalThis.__ccePlanOpenHook(${msg}.sessionId,${msg}.part==="answer"||${msg}.part==="supervisor"?${msg}.part:"plan")}`
       + `else if(${msg}&&${msg}.type==="cce_image"&&typeof ${msg}.id==="string"&&typeof ${msg}.src==="string"&&typeof ${msg}.sessionId==="string"){`
       + `globalThis.__cceImageHook&&globalThis.__cceImageHook(${msg}.sessionId,${msg}.id,${msg}.src)}`
       + `else if(${msg}&&${msg}.type==="cce_model_ask"&&typeof ${msg}.sessionId==="string"){`

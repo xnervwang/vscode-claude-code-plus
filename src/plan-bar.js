@@ -12,7 +12,11 @@
  * extension answers, and sends it again whenever Agent Plus reports that summary changed, to the panel showing that
  * conversation; when no panel is found by the conversation's id, the message goes to every panel, and each page keeps
  * only its own conversation's. A click on the bar runs agentPlus.showWorkPlanOf, one on its questions part
- * agentPlus.answerQuestionOf.
+ * agentPlus.answerQuestionOf, and one on the supervisor label agentPlus.openConversation for the lead supervisor.
+ *
+ * The supervisor label comes from `supervisors` in the summary, which Agent Plus works out from the supervisors this
+ * extension gives it (stewardsOf in src/claude-source.js). An Agent Plus whose summaries lack that field gets no label
+ * drawn.
  *
  * Nothing is asked or sent while claudeCodePlus.show.planBar is off, nor with an Agent Plus that lacks planSummary: the
  * page then has no summary and draws no bar. No editor API here: the tests load it directly.
@@ -86,8 +90,16 @@ function create({ on, sendTo, sendAll, run, log = () => {} }) {
       follow();
       post(sessionId);
     },
+    /* `part` is 'plan', 'answer' or 'supervisor'. For 'supervisor' it is the lead in the conversation's summary now
+       that opens, so a label drawn just before the lead changed opens the new lead; without one nothing opens. */
     async open(sessionId, part) {
       if (closed || !usable(sessionId) || !usesCore()) return;
+      if (part === 'supervisor') {
+        const s = summaryOf(sessionId), lead = s && s.supervisors && s.supervisors.lead;
+        if (!lead || typeof lead.sourceId !== 'string' || !lead.sourceId || !usable(lead.sessionId)) return;
+        await run('agentPlus.openConversation', { sourceId: lead.sourceId, sessionId: lead.sessionId, title: typeof lead.title === 'string' ? lead.title : '' });
+        return;
+      }
       await run(part === 'answer' ? 'agentPlus.answerQuestionOf' : 'agentPlus.showWorkPlanOf', { sourceId: SOURCE, sessionId });
     },
     followed: () => [...followed],

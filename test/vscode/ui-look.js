@@ -641,13 +641,12 @@ function relay(d, asker, args, input) {
   return new Promise((resolve) => {
     /* The demo's home, and none of the variables that would point the script at another ~/.claude. */
     const env = Object.assign(require('./lib/env').cleanEnv(path.dirname(d.profile.home)), { CLAUDE_CODE_SESSION_ID: asker });
-    const kid = require('child_process').spawn('python3', [RELAY, ...args, data], { env });
+    const kid = require('./lib/supervisors').spawnWithInput('python3', [RELAY, ...args, data], { env }, input);
     let out = '';
     kid.stdout.on('data', (x) => { out += x; });
     kid.stderr.on('data', (x) => { out += x; });
     kid.on('error', (e) => resolve('could not run the script: ' + e.message));
     kid.on('exit', () => resolve(out.trim()));
-    kid.stdin.end(input || '');
   }).then((said) => { answered(said); return said; });
 }
 /* The Supervisor panel at the bottom, for the conversation in front. */
@@ -1062,6 +1061,44 @@ const STEPS = [
       return d.editor();
     },
     undo: (d) => rest(d, d.conv),
+  },
+  /* The same bar while one of the demo's threads leads the demo conversation and another observes it (stewards.json),
+     which Agent Plus reads through this extension's stewardsOf and puts in the plan summary. The table names the two by
+     titles about as long as a conversation's own (at most 32 characters wide), so that the hover box shows their marks. */
+  {
+    name: 'plan-bar-supervisor', features: ['plan-bar'],
+    expect: 'The plan bar right above the message box, as wide as the box, with its bubbles and the solid amber "3 to decide" '
+      + 'section as before. Between that section and the arrow at the right end are a compass in the text colour and '
+      + '"Supervisor: Inventory sync", or "Inventory sync" alone where the bar has no room for "Supervisor: ", then "not open" '
+      + 'in grey. The mouse rests on the title, which is underlined, and a box next to the bar shows "Supervisors of this '
+      + 'conversation", then "Inventory sync (lead, not open)" and "Nightly export (observing, not open)", each with a compass. '
+      + 'Nothing in the bar or the box is cut off or outside the window.',
+    unchanged: 'The conversation above the bar and the message box below it are as before.',
+    act: async (d) => {
+      const file = stewardsFile(d);
+      d.planBarTable = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
+      const [lead, observer] = d.threads;
+      leadTable(d, { id: lead.id, title: 'Inventory sync' }, { id: observer.id, title: 'Nightly export' },
+        { id: d.sid, title: storedTitle(d, d.sid) || 'The demo conversation' });
+      await demoAt(d, CSV, { focus: true });
+      const sel = '[data-agent-plus-plan-bar] .apb-sup';
+      if (!await d.until(() => d.conv.evaluate((s) => { const l = document.querySelector(s); return !!l && !!l.offsetParent && /not open/.test(l.textContent); }, sel), 60000, 500)) {
+        const now = await d.conv.evaluate((s) => { const l = document.querySelector(s); return l ? l.textContent : 'no label'; }, sel);
+        throw new Error(`the plan bar shows no lead supervisor marked not open after 60 s (${now})`);
+      }
+      await d.conv.locator(sel).first().hover({ timeout: 10000 });
+      if (!await d.until(() => d.conv.evaluate(() => !!document.querySelector('[data-agent-plus-plan-bar-list]')), 5000, 200)) {
+        throw new Error('no list of the supervisors appeared over the plan bar');
+      }
+      return d.editor();
+    },
+    undo: async (d) => {
+      const { withLock, writeLocked } = require('../../src/file-lock');
+      const file = stewardsFile(d);
+      withLock(file, () => writeLocked(file, d.planBarTable !== null ? d.planBarTable
+        : JSON.stringify({ version: 5, stewards: {}, leads: {}, tickets: {} }, null, 1) + '\n'));
+      await rest(d, d.conv);
+    },
   },
   {
     name: 'image-in-reply', features: ['reply-images', 'user-messages'],
@@ -1747,7 +1784,8 @@ const STEPS = [
     name: 'steward-ticked', features: ['steward-marks', 'steward-panel'],
     expect: 'One conversation has been ticked in the Supervisor panel, so the conversation in front is now its supervisor: its tab\'s '
       + 'title ends with a crown, one only, and the panel shows the tick. Nothing else in the tab bar changed. In the panel, '
-      + 'the rows show no blue dot.',
+      + 'the rows show no blue dot. The plan bar above the message box now ends with a compass and "Manages 1 conversation" '
+      + 'just before its arrow.',
     unchanged: 'The Supervisor panel lists the same rows as before.',
     act: async (d) => {
       if (!d.steward) throw new Error('the Supervisor panel is not open');

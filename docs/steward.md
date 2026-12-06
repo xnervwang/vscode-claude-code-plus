@@ -20,7 +20,7 @@ A conversation can have several supervisors, and a supervisor has none. Each che
 
 A conversation that a supervisor manages cannot become a supervisor until no supervisor manages it. Its own panel greys out the checkboxes, both switches and the **Select all** and **Clear** buttons, and says which supervisors manage it. To make the managed conversation a supervisor, untick it in the Supervisor panel of each supervisor that manages it.
 
-If other supervisors also manage a conversation, its row ends with a small eye icon in a lighter color than the row text. The number beside the eye counts those other supervisors. Hover over the eye to see their names, then click a name to open that supervisor's conversation. In the session list, hover over a managed conversation's row. The last line of the hover text says "Managed by" followed by the names of its supervisors.
+If other supervisors also manage a conversation, its row ends with a small eye icon in a lighter color than the row text. The number beside the eye counts those other supervisors. Hover over the eye to see their names, then click a name to open that supervisor's conversation. In the session list, hover over a managed conversation's row. The last line of the hover text says "Managed by" followed by the names of its supervisors. In a managed conversation, you can also see its supervisors on the plan bar and open the lead supervisor's conversation from there. See [The plan bar](features.md#the-plan-bar).
 
 Claude Code Plus reads a list saved by an earlier version as it is. If one supervisor appears on another's list, the first window allowed to write it (see [Known limits](known-limits.md#supervisor)) removes that entry and saves the change.
 
