@@ -13,10 +13,12 @@
    * What is kept is what the page shows: the newest reply's figures whenever no turn runs, and a reply's last figures
    * when a newer reply takes its place, each time only if they differ from what was last sent for it. The exception is
    * a reply whose figures were in the file when the page loaded. What the page works out for such a reply now is not
-   * what it showed when its turn ended, since a conversation opened again starts its cost from nothing. So it shows the
-   * kept figures, even while it is the newest, and is not kept again unless it grows during a turn. Nothing is kept
-   * before the file's figures have arrived, since until then the page cannot tell such a reply from any other. A reply
-   * from before anything was kept has nothing in the file, so it shows no figures (75-turn-stats.js).
+   * what it showed when its turn ended: a conversation opened again can start its cost from nothing, and its share from
+   * a guessed window. So it shows the kept figures, even while it is the newest, and is not kept again unless it grows
+   * during a turn. A share or a cost the file does not have for it is shown as worked out while it is the newest and no
+   * turn runs, as for a reply with nothing kept, and is not kept either. Nothing is kept before the file's figures have
+   * arrived, since until then the page cannot tell such a reply from any other. A reply from before anything was kept
+   * has nothing in the file, so it shows no figures (75-turn-stats.js).
    *
    * With both claudeCodePlus.show.contextShare and claudeCodePlus.show.cost off, nothing is asked or kept: there is
    * nothing to show. With only one of them off, both numbers are still kept, so that the one turned off shows if it is
@@ -35,7 +37,8 @@
    * closed the turn has neither until its next turn closes; 70-meter.js and 75-turn-stats.js use these until then. A
    * new report is sent to the panel showing the conversation as it comes.
    */
-  var KEPT = new Map(), FROM_DISK = new Set(), GREW = new Set(), keptSent = new Map();
+  /* FILLED holds what a reply from the file shows with the figure the file lacks worked out (keptLive). */
+  var KEPT = new Map(), FROM_DISK = new Set(), GREW = new Set(), keptSent = new Map(), FILLED = new Map();
   var keptFor = '', keptHas = '', keptAsks = 0, keptAskedAt = 0, keptWired = false;
   var liveUuid = '', liveLast = null, liveBase = null;
   /* The latest report for keptFor: { sid, usd, windows }. */
@@ -48,7 +51,7 @@
   /* The figures kept for a reply that is not the newest, or null. */
   var keptOf = function(m){
     var id = m && typeof m.uuid === 'string' ? m.uuid.toLowerCase() : '';
-    return id ? (KEPT.get(id) || null) : null;
+    return id ? (FILLED.get(id) || KEPT.get(id) || null) : null;
   };
   var keepOne = function(id, f){
     var pct = f && !f.rough ? f.pct : null, usd = f ? f.usd : null;
@@ -100,7 +103,7 @@
     var sid = sigValue('sessionId');
     sid = typeof sid === 'string' && /^[0-9a-f-]{36}$/i.test(sid) ? sid : '';
     if (sid !== keptFor) {
-      KEPT = new Map(); FROM_DISK = new Set(); GREW = new Set(); keptSent = new Map();
+      KEPT = new Map(); FROM_DISK = new Set(); GREW = new Set(); keptSent = new Map(); FILLED = new Map();
       keptFor = sid; keptHas = ''; keptAsks = 0; keptAskedAt = 0;
       liveUuid = ''; liveLast = null; liveBase = null; hostUse = null;
     }
@@ -168,9 +171,18 @@
       else if (liveBase.key !== keyOf(now) && liveBase.rows !== rows) GREW.add(id);
     }
     if (keeps(id)) {
+      FILLED.delete(id);
       liveLast = now;
       if (!busy && now) keepOne(id, now);
       return now;
     }
-    return KEPT.get(id) || now;
+    var kept = KEPT.get(id);
+    if (!kept) return now;
+    // While a turn runs the usage may already be the next reply's.
+    if (!busy && now) {
+      var f = figuresOf(kept.pct !== null ? kept.pct : now.pct, kept.usd !== null ? kept.usd : now.usd);
+      if (f && kept.pct === null && now.rough) f.rough = true;
+      if (f) FILLED.set(id, f);
+    }
+    return FILLED.get(id) || kept;
   };
