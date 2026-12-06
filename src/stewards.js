@@ -544,7 +544,7 @@ function tick(dir, steward, key, { names = {}, paths = {}, title, now = Date.now
     else if (k === id) out = { outcome: 'refused', reason: 'a supervisor does not manage itself' };
     else if (table[k]) out = { outcome: 'refused', reason: 'it is a supervisor, so no supervisor can manage it' };
     else if (t.manages.includes(k)) out = { outcome: 'already', reason: '' };
-    else if (fullReason(t)) out = { outcome: 'full', reason: fullReason(t) + '; untick one first' };
+    else if (fullReason(t)) out = { outcome: 'full', reason: fullReason(t) };
     else {
       out = { outcome: 'ticked', reason: '' };
       return setIn(table, id, t.manages.concat(k), names, { now, ticked: t.ticked.concat(k), paths, title });

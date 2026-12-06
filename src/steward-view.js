@@ -1524,7 +1524,7 @@ function create(vscode, deps) {
       if (t.all && !(t.allSkip || []).includes(id)) return { outcome: 'submitted', reason: `All, including new ones, is on, so this supervisor manages ${label} already` };
       const r = stewards.tick(deps.dir, steward, id, { names: Object.assign(titlesOf(t.manages), { [id]: nameOf(id) }), paths: plansOf([id]), title: nameOf(steward) });
       if (r.outcome === 'already') return { outcome: 'submitted', reason: `${label} was already ticked for this supervisor` };
-      if (r.outcome !== 'ticked') return refuse(`${label} was not ticked: ${r.reason}`);
+      if (r.outcome !== 'ticked') return refuse(`${label} was not ticked: ${r.reason}${r.outcome === 'full' ? '; untick one first' : ''}`);
       return done(`${label} is now ticked for this supervisor in the Supervisor panel`);
     }
     if (t.all) return refuse('All, including new ones, is on, so this supervisor manages every conversation; turn it off first with --all off');

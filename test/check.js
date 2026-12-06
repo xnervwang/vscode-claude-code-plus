@@ -13625,8 +13625,8 @@ if (section('the Supervisor panel')) {
           out.third = st.read(dir)[F(300)].manages.slice().sort();
           process.stdout.write(JSON.stringify(out));
         })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack }))).finally(() => v.dispose());`], { encoding: 'utf8', timeout: 60000 }));
-      const lab = (n, t) => `"${t}" (${F(n)})`, FULL = `this supervisor's list has ${st.MAX_MANAGED} conversations already, the most it holds; untick one first`;
-      if (full.writes === 0 && full.newOnes === false && full.take === `refused: ${lab(150, 'Started later')} was not ticked: ${FULL}`
+      const lab = (n, t) => `"${t}" (${F(n)})`, FULL = `this supervisor's list has ${st.MAX_MANAGED} conversations already, the most it holds`;
+      if (full.writes === 0 && full.newOnes === false && full.take === `refused: ${lab(150, 'Started later')} was not ticked: ${FULL}; untick one first`
           && full.takeWrites === 0 && full.kept === st.MAX_MANAGED && full.opened === FULL
           && full.drop === `submitted: ${lab(1, 'First on the list')} is no longer ticked for this supervisor in the Supervisor panel`
           && full.openedAfter === true && JSON.stringify(full.lead) === JSON.stringify([F(0), 'opened'])
