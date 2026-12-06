@@ -23338,6 +23338,110 @@ const repo = path.join(__dirname, '..');
     } else bad(`the dots once per turn: ${JSON.stringify(parts)}`);
   }
 
+  if (section('Claude Code\'s unread marks while VS Code stores them')) {
+    const unreadHold = require('../src/unread-hold');
+    const { applyEdits } = require('../src/edits');
+    const names = ['unread marks are not read back while their write settles', 'a write of the unread marks reaches this extension'];
+    const edits = names.map((n) => host.EDITS.find((e) => e.name === n));
+    /* refreshUnreadFromStore and setSessionUnread as Claude Code 2.1.337 has them. */
+    const CLASS = 'class H{constructor(s,u){this.settings=s;this.unreadSessionKeys=new Set(u);this.pendingRestoreUnreadClear=new Map;'
+      + 'this.allComms=new Set;this.output={error(){}}}broadcastSessionStates(){}'
+      + 'refreshUnreadFromStore(){let e=this.settings.getUnreadSessionKeys?.();if(e===void 0)return;this.unreadSessionKeys.clear();for(let t of e)this.unreadSessionKeys.add(t)}'
+      + 'setSessionUnread(e,t){if(!hm().safeParse(e).success||t!==!0&&t!==!1)return!1;if(t){for(let[,s]of this.pendingRestoreUnreadClear)if(s.sessionKey===e)s.clearOnCommit=!1;'
+      + 'if(this.pendingSidebarUnreadClear?.sessionKey===e)this.pendingSidebarUnreadClear.clearOnCommit=!1}let n=new Set(this.unreadSessionKeys);this.refreshUnreadFromStore();'
+      + 'let r=n.size!==this.unreadSessionKeys.size||[...this.unreadSessionKeys].some((s)=>!n.has(s));if(this.unreadSessionKeys.has(e)===t){if(r){for(let s of this.allComms)s.refreshTabIcon();'
+      + 'return this.broadcastSessionStates(),!0}return!1}if(t){while(this.unreadSessionKeys.size>=M1){let s=this.unreadSessionKeys.values().next().value;if(s===void 0)break;'
+      + 'this.unreadSessionKeys.delete(s)}this.unreadSessionKeys.add(e)}else this.unreadSessionKeys.delete(e);this.settings.setUnreadSessionKeys?.([...this.unreadSessionKeys])'
+      + '.catch((s)=>{this.output.error(`Failed to persist unread marks: ${s}`)});for(let s of this.allComms)s.refreshTabIcon();return this.broadcastSessionStates(),!0}}';
+    const patched = edits.every(Boolean) ? applyEdits(CLASS, edits) : { error: 'no such edit: ' + names.filter((n, i) => !edits[i]).join(', ') };
+    /* VS Code's copy of the marks, which a write reaches only when the test says so. */
+    const store = (keys) => {
+      const s = { keys: keys.slice(), writes: [] };
+      s.settings = { getUnreadSessionKeys: () => s.keys.slice(),
+        setUnreadSessionKeys: (list) => new Promise((resolve, reject) => s.writes.push({ list: list.slice(), resolve, reject })) };
+      return s;
+    };
+    let clock = 0;
+    const due = [];
+    const hold = unreadHold.create({ now: () => clock, later: (fn, ms) => { const t = { fn, at: clock + ms }; due.push(t); return t; },
+      cancel: (t) => { const i = due.indexOf(t); if (i >= 0) due.splice(i, 1); } });
+    const flush = () => new Promise((resolve) => setImmediate(resolve));
+    const pass = async (ms) => {
+      await flush();
+      clock += ms;
+      for (const t of due.filter((x) => x.at <= clock)) { due.splice(due.indexOf(t), 1); t.fn(); }
+      await flush();
+    };
+    const hostClass = (code, hooks) => {
+      const env = Object.assign({ hm: () => ({ safeParse: (x) => ({ success: typeof x === 'string' }) }), M1: 50 }, hooks);
+      vm.createContext(env);
+      vm.runInContext(code + ';globalThis.H=H;', env);
+      return env.H;
+    };
+    const hooks = { __cceUnreadHeld: (x) => hold.held(x), __cceUnreadWritten: (x, id, done, how) => hold.written(x, id, done, how) };
+    /* B has an unread reply. A's reply lands with its tab in the background, then B comes into view before VS Code has stored
+       A's mark, so the copy the host reads back still holds only B. */
+    const race = (H) => {
+      const s = store(['B']), x = new H(s.settings, ['B']);
+      x.setSessionUnread('A', true);
+      x.setSessionUnread('B', false);
+      return { s, x, got: [[...x.unreadSessionKeys], s.writes.map((w) => w.list)] };
+    };
+    const plain = race(hostClass(CLASS, {}));
+    eq(plain.got, [[], [['B', 'A'], []]],
+      'unpatched, Claude Code drops a reply it has just marked unread when another conversation comes into view before VS Code stored the mark');
+    if (patched.error) bad('the unread marks edits did not apply: ' + patched.error);
+    else {
+      const H = hostClass(patched.out, hooks);
+      const one = race(H);
+      const during = one.got;
+      one.s.keys = ['A'];
+      for (const w of one.s.writes) w.resolve();
+      await pass(unreadHold.SETTLE_MS);
+      const checked = one.s.writes.length;
+      one.s.keys = ['A', 'C'];
+      one.x.setSessionUnread('D', true);
+      eq([during, checked, [...one.x.unreadSessionKeys]], [[['A'], [['B', 'A'], ['A']]], 2, ['A', 'C', 'D']],
+        'patched, the host keeps the mark it has just set while its write is on its way, and once VS Code holds both writes it reads the marks back again, those of other windows too');
+
+      const two = store(['B']), y = new H(two.settings, ['B']);
+      y.setSessionUnread('A', true);
+      two.writes[0].resolve();
+      await pass(0);
+      y.refreshUnreadFromStore();
+      const kept = [...y.unreadSessionKeys];
+      await pass(unreadHold.SETTLE_MS);
+      const again = two.writes.map((w) => w.list);
+      if (two.writes[1]) two.writes[1].resolve();
+      await pass(unreadHold.SETTLE_MS);
+      eq([kept, again, two.writes.length, [...y.unreadSessionKeys]], [['B', 'A'], [['B', 'A'], ['B', 'A']], 2, ['B', 'A']],
+        'a mark VS Code lost although its write settled is kept for a moment and then written once more, and not again when it is lost a second time');
+
+      const three = store(['B']), z = new H(three.settings, ['B']);
+      z.setSessionUnread('A', true);
+      three.writes[0].reject(new Error('disk full'));
+      await pass(unreadHold.SETTLE_MS);
+      if (three.writes[1]) three.writes[1].reject(new Error('disk full'));
+      await pass(unreadHold.SETTLE_MS);
+      three.keys = ['C'];
+      z.refreshUnreadFromStore();
+      eq([three.writes.length, hold.held(z), [...z.unreadSessionKeys]], [2, false, ['C']],
+        'a write that fails is tried once more, and after that the host reads its marks back as it did before');
+
+      const gone = unreadHold.create({ now: () => clock, later: () => 0, cancel: () => {} });
+      const host1 = {};
+      gone.written(host1, 'A', new Promise(() => {}), { stored: () => [], has: () => true, set: () => {} });
+      const before = gone.held(host1);
+      gone.dispose();
+      eq([before, gone.held(host1)], [true, false], 'once this extension is gone, Claude Code reads its marks back as it always did');
+    }
+    const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
+    if (/globalThis\.__cceUnreadHeld = unreadHeld;/.test(ext) && /globalThis\.__cceUnreadWritten = unreadWritten;/.test(ext)
+        && /const unreadHold = unreadHoldOf\.create\(\);/.test(ext) && /unreadHold\.dispose\(\);/.test(ext)) {
+      ok('this extension hands the patched host the hold on its unread marks and takes it back when it stops');
+    } else bad('the hold on Claude Code\'s unread marks is not wired in extension.js');
+  }
+
   /* ── the revision image's watch ──
      The panels do not ask for the revision image every few seconds; the extension tells them when it moves
      (src/rev-watch.js): every panel when the settings changed, only a conversation's own panels when only its efforts

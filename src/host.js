@@ -474,6 +474,27 @@ const EDITS = [
       + `catch(cceE){}${panel}.iconPath=cceSetup||{light:${logo},dark:${logo}}`,
   },
   /*
+   * An older global state record can overwrite the local copy while an unread write is pending or settling. Skip
+   * refreshUnreadFromStore's read while __cceUnreadHeld holds the host's set. Without this extension, the host still
+   * reads global state before each mark change. __cceUnreadWritten gives this extension (src/unread-hold.js) the
+   * changed conversation and the write's promise so it can track when writes settle. Three callbacks let it read the
+   * stored set, check the host's set and restore a missing mark through setSessionUnread, which reads other windows'
+   * changes before writing.
+   */
+  {
+    name: 'unread marks are not read back while their write settles',
+    re: /refreshUnreadFromStore\(\)\{let ([\w$]+)=this\.settings\.getUnreadSessionKeys\?\.\(\);if\(\1===void 0\)return;/g,
+    to: (m) => `${m}if((()=>{try{let cceF=globalThis.__cceUnreadHeld;return typeof cceF==="function"&&cceF(this)===!0}catch(cceE){return!1}})())return;`,
+  },
+  {
+    name: 'a write of the unread marks reaches this extension',
+    re: /else this\.unreadSessionKeys\.delete\(([\w$]+)\);this\.settings\.setUnreadSessionKeys\?\.\(\[\.\.\.this\.unreadSessionKeys\]\)\.catch\(/g,
+    to: (m, id) => `else this.unreadSessionKeys.delete(${id});((cceP)=>{try{let cceF=globalThis.__cceUnreadWritten;`
+      + `if(typeof cceF==="function")cceF(this,${id},cceP,{stored:()=>this.settings.getUnreadSessionKeys?.(),`
+      + 'has:(cceK)=>this.unreadSessionKeys.has(cceK),set:(cceK,cceOn)=>this.setSessionUnread(cceK,cceOn)})}catch(cceE){}return cceP})'
+      + '(this.settings.setUnreadSessionKeys?.([...this.unreadSessionKeys]))?.catch(',
+  },
+  /*
    * A new tab takes its conversation's title from the session list a page last asked for. A window left in the
    * background draws no page, so no page there has asked, and every tab opened there starts with the default title
    * "Claude Code". Claude Code records that title as the tab's. After a reload it finds the conversation of a page that
