@@ -896,9 +896,9 @@ function page(cfg, script) {
  * the new look), muteBack (the mute button taken out as a reply grows), reorder (a footer control put out of order),
  * hidden (the panel out of sight for a while), notice (the origin of a message with no box, and a reply to it, after
  * the last turn; needs listMessages), taskLine (Claude Code's line in a user message of the main thread that a
- * background command has ended), holders (each of your messages and that line inside a padded container),
- * ownFolds (a fold row of the main thread and one of the sub-agent), otherViews (Main and All picked after pickView),
- * and the phase lengths. Resolves to the page's counts or { error }.
+ * background command has ended), holders (each of your messages and that line inside a padded container), ownFolds (one
+ * fold row for the main thread and one for the sub-agent), otherViews (Main and All picked after pickView), and the
+ * phase lengths. Resolves to the page's counts or { error }.
  */
 const DEFAULTS = { turns: 100, compactEvery: 20, focus: true, subagent: true, settleCapMs: 6000, idleMs: 3000, grows: 8 };
 

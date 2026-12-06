@@ -82,8 +82,7 @@
   };
   /*
    * A fold row in Focus view ("1 tool call", "Ran an agent") belongs to the thread of the messages it folds, which the
-   * fold's component holds (foldOf, 99-sweep.js). Rows are looked up only in a sub-agent's view, and on the next sweep
-   * after it, to show them again.
+   * fold's component holds (foldOf, 99-sweep.js).
    */
   var FOLD_OWNER = new WeakMap(), foldsHidden = false;
   var foldsFollowView = function(){
