@@ -15791,6 +15791,22 @@ if (section('the Supervisor panel')) {
           && ends[9] === '' && ends[10] === '') {
         ok('background work that stops running ended without finishing unless it was done, also when its record went after that, the conversation stopped or removed it itself, by name, through a variable or in a loop, or the worker\'s last reply ends its turn; still blocked counts as not finished; a worker with no transcript cannot be told');
       } else bad(`running ${JSON.stringify(run)}, ended ${JSON.stringify(ends)}`);
+      /* A job id is only the first eight characters of its session id. Workers whose ids start like jobs of the link
+         file: one beside an old job, one that resumed a stopped job's session, one beside a live job; and a live job whose
+         own session id the link file also lists among the workers. */
+      {
+        const J = (head, n) => `${head}-0000-4000-8000-00000000000${n}`;
+        const sdk = (sessionId) => ({ kind: 'interactive', entrypoint: 'sdk-cli', status: 'busy', sessionId });
+        fs.writeFileSync(path.join(wdir, C(2) + bgm.SUFFIX), JSON.stringify({ ids: ['dededede', 'efefefef', 'cdcdcdcd', 'babababa'],
+          workers: [J('dededede', 2), J('efefefef', 1), J('cdcdcdcd', 2), J('babababa', 1)], scannedTo: 0 }));
+        const run2 = watch.runningWork(C(2), [sdk(J('dededede', 2)), sdk(J('efefefef', 1)),
+          { kind: 'bg', jobId: 'cdcdcdcd', sessionId: J('cdcdcdcd', 1) }, sdk(J('cdcdcdcd', 2)),
+          { kind: 'bg', jobId: 'babababa', sessionId: J('babababa', 1) }], wdir);
+        const want = ['job:cdcdcdcd', 'job:babababa', 'worker:' + J('dededede', 2), 'worker:' + J('efefefef', 1), 'worker:' + J('cdcdcdcd', 2)];
+        if (JSON.stringify(run2) === JSON.stringify(want)) {
+          ok('a claude -p worker whose session id starts with the id of a job in the link file still runs, whether that job is old, was the session it resumed, or runs beside it; a running job whose session id is also listed among the workers counts once');
+        } else bad(`running ${JSON.stringify(run2)}, want ${JSON.stringify(want)}`);
+      }
       const ST = path.join(root, 'watch-notices');
       watch.save(ST, C(9), { running: { [C(1)]: { 'job:1': 'working' } }, asked: { [C(1)]: ['Q'] } });
       watch.save(ST, C(7), { running: { [C(1)]: ['job:2'] }, asked: {} });

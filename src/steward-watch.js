@@ -114,12 +114,15 @@ function runningWork(session, records, dir) {
   if (!link.ids.length && !link.workers.length) return [];
   const jobs = new Set(), sessions = new Set();
   for (const d of records || []) {
-    if (d && d.kind === 'bg' && typeof d.jobId === 'string') jobs.add(d.jobId);
-    if (d && typeof d.sessionId === 'string') sessions.add(d.sessionId.toLowerCase());
+    if (!d) continue;
+    const job = d.kind === 'bg' && typeof d.jobId === 'string' ? d.jobId : '';
+    if (job) jobs.add(job);
+    // The link file can hold a `claude --bg` session's id among the workers too; that process is its job. A job id is
+    // only the session id's first eight characters, and a `claude -p` worker can resume a stopped job's session.
+    if (typeof d.sessionId === 'string' && !(job && link.ids.includes(job))) sessions.add(d.sessionId.toLowerCase());
   }
-  // A `claude --bg` session's id starts with its job id, and the link file can hold it among the workers too.
   return link.ids.filter((id) => jobs.has(id)).map((id) => 'job:' + id)
-    .concat(link.workers.filter((w) => sessions.has(w) && !link.ids.includes(w.slice(0, 8))).map((w) => 'worker:' + w));
+    .concat(link.workers.filter((w) => sessions.has(w)).map((w) => 'worker:' + w));
 }
 
 /*
