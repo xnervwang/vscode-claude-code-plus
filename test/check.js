@@ -23424,6 +23424,56 @@ const repo = path.join(__dirname, '..');
     eq([r.error || '', got], ['', ['s1']], 'in the patched host, an ask for the lists reaches the extension with the conversation it names; an ask without a conversation is dropped');
   }
 
+  /* ── the footer fitted again once in sight ──
+     src/page/89-footer-fit.js, against a stand-in for Claude Code's footer row that fits itself as the panel's does:
+     when its width is reported or a node other than one of its buttons comes or goes, and at no other time. The changes
+     of one task reach its observer together, after the task, as they do in the browser. The row needs NEED pixels for
+     the agents button's words; 40 fewer leave room for the button as an icon. */
+  if (section('the footer fitted again once in sight')) {
+    const NEED = 500;
+    const row = {
+      width: 668, stage: '0', fits: 0, kids: [], met: [], dirty: false,
+      get clientWidth() { return this.width; },
+      getAttribute(n) { return n === 'data-fit-stage' ? this.stage : null; },
+      appendChild(n) { this.kids.push(n); this.met.push(n); this.changed(n); return n; },
+      removeChild(n) { this.kids.splice(this.kids.indexOf(n), 1); this.changed(n); return n; },
+      changed(n) { if (!String(n.className || '').includes('modelPill')) this.dirty = true; },
+      observed() { if (this.dirty) { this.dirty = false; this.fit(); } },
+      fit() { this.fits++; this.stage = this.width >= NEED ? '0' : this.width >= NEED - 40 ? '1' : '2'; },
+    };
+    const on = { v: true }, send = { v: { closest: (sel) => (sel === '[data-fit-stage]' ? row : null) } };
+    const env = { window: {}, console, isOn: () => on.v, sendButton: () => send.v,
+      document: { createElement: (tag) => ({ tag, className: '', attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } }) } };
+    new vm.Script(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '89-footer-fit.js'), 'utf8')}\nwindow.__frame = refitFooter;})()`,
+      { filename: '89-footer-fit.js' }).runInNewContext(env);
+    const frame = () => { env.window.__frame(); row.observed(); };
+    const frames = (n) => { const before = row.fits; for (let i = 0; i < n; i++) frame(); return [row.stage, row.fits - before]; };
+    const steps = [];
+    row.fit(); steps.push(frames(2));
+    /* Out of sight: 300 pixels wide, the send button changes, no frames. Then in sight at the width it had, which is
+       not reported. */
+    row.width = 255; row.fit(); steps.push(row.stage);
+    row.width = 668; steps.push(frames(1), frames(3));
+    const nudge = row.met[row.met.length - 1] || {};
+    steps.push([row.kids.length, nudge.tag, Object.keys(nudge.attrs || {})]);
+    /* A row too narrow in sight: fitted once more at each new stage or width it is found at, then left alone. */
+    row.width = 300; row.fit(); steps.push(frames(3));
+    row.width = 470; row.fit(); steps.push(frames(3));
+    row.width = 668; row.fit(); steps.push(frames(2));
+    /* With the extension off, or no footer, nothing is done. */
+    row.width = 255; row.fit(); row.width = 668; on.v = false; steps.push(frames(2));
+    on.v = true; send.v = null; steps.push(frames(1));
+    send.v = { closest: () => row }; steps.push(frames(1));
+    eq(steps, [['0', 0], '2', ['0', 1], ['0', 0], [0, 'span', ['data-cce-fit']], ['2', 1], ['1', 1], ['0', 0], ['2', 0], ['2', 0], ['0', 1]],
+      'a footer row fitted to a panel out of sight is fitted again on the first frame once in sight, so the agents button shows its words again, by an element '
+        + 'of the page\'s own put into the row and taken out again at once; a row that really does not fit is fitted once more at each new stage or width and then '
+        + 'left alone; with the extension off nothing is done');
+    const sweep = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '99-sweep.js'), 'utf8');
+    eq([/var drawTick = function\(\)\{[\s\S]{0,900}try \{ refitFooter\(\); \} catch \(e\) \{\}[\s\S]{0,200}\};/.test(sweep),
+      /var OWN_NODES = '[^']*\[data-cce-fit\]/.test(sweep)], [true, true],
+      'the fit runs in the page\'s animation frame, and the element it puts into the row starts no sweep');
+  }
+
   /* ── temporary conversations ──
      Claude Code's part of Agent Plus's temporary conversations (src/temporary.js): the panel Claude Code sets up while a
      temporary open is armed is the new one, and it is registered with Agent Plus once it reports its session id; the
