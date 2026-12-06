@@ -9708,6 +9708,43 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       }
     });
 
+    /* As a window starts, the open-latency file of a window that exited and has not written it for a day is folded into
+       the new window's own (src/openlatency.js); one written within the day is left. The reload starts that window. */
+    await step('open-latency files of exited windows', async () => {
+      const dir = path.join(profile.user, 'User', 'globalStorage', 'xnervwang.claude-code-plus');
+      const exited = [];
+      while (exited.length < 2) {
+        const pid = require('child_process').spawnSync(process.execPath, ['-e', '']).pid;
+        if (!exited.includes(pid)) exited.push(pid);
+      }
+      const put = (pid, tag, ageMs) => {
+        const f = path.join(dir, `open-latency-${pid}.jsonl`);
+        const rows = [1, 2].map((n) => ({ what: 'panel', trigger: 'click', waited: 10000 + n, at: `2026-09-1${n}T00:00:00.000Z`, tag }));
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(f, rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+        const t = (Date.now() - ageMs) / 1000;
+        fs.utimesSync(f, t, t);
+        return f;
+      };
+      const gone = put(exited[0], 'exited-two-days-ago', 2 * 24 * 3600 * 1000);
+      const left = put(exited[1], 'exited-an-hour-ago', 3600 * 1000);
+      const leftText = fs.readFileSync(left, 'utf8');
+      const files = () => { try { return fs.readdirSync(dir).filter((n) => n.startsWith('open-latency-')); } catch (_) { return []; } };
+      await w.reload();
+      const host = await until(() => call(`const e = vscode.extensions.getExtension('xnervwang.claude-code-plus');
+        return e && e.isActive ? process.pid : null;`).catch(() => null), 60000, 1000);
+      const own = host ? path.join(dir, `open-latency-${host}.jsonl`) : '';
+      const count = (tag) => { try { return fs.readFileSync(own, 'utf8').split('\n').filter((l) => l.includes(`"tag":"${tag}"`)).length; } catch (_) { return 0; } };
+      const folded = !!host && await until(() => !fs.existsSync(gone) && count('exited-two-days-ago') === 2, 15000, 500);
+      check(!!folded, 'after a reload, the records of a window that exited two days ago are in the new window\'s file, each once, and its own file is gone',
+        { host, gone: fs.existsSync(gone), folded: count('exited-two-days-ago'), files: files() });
+      let leftNow = null;
+      try { leftNow = fs.readFileSync(left, 'utf8'); } catch (_) { /* taken */ }
+      check(leftNow === leftText && count('exited-an-hour-ago') === 0, 'and the file of a window that exited an hour ago is left as it was',
+        { left: leftNow, taken: count('exited-an-hour-ago'), files: files() });
+      fs.rmSync(left, { force: true });
+    });
+
     await step('commands', async () => {
       await exec('notifications.clearAll');
       await exec('claudeCodePlus.status');
