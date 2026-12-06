@@ -295,9 +295,13 @@ const ownPageOf = (t, box = false) => ({ n: t.turns.length, ask: t.turns[0][0], 
 /*
  * A list in the form src/conversation-links.js gives conversations whose processes run, so that the page finds two of
  * the senders in lib/fake-home.js: Lead as a supervisor of this conversation, Release notes with a blue title colour.
- * Build bot is left out and keeps its session name. Opening the conversation starts a process, after which the host
- * sends its own list, so the test's list is posted until the supervisor's label appears.
+ * Build bot is left out and keeps its session name. The test's list is posted until the supervisor's label appears.
+ * The host sends its own list whenever it changes, also after that, and the page draws from the one that came last;
+ * so once the labels are drawn, a listener added after the page's own hands the page the test's list again each time
+ * the host's arrives, before anything is drawn from the host's. It lasts as long as the page, whose tab quiet-peer's
+ * undo closes.
  */
+const PEER_REV = 987654;
 async function peerSenders(d, frame) {
   const t = d.threads[2], [lead, notes] = d.threads, P = require('./lib/fake-home').PEER_SENDERS;
   const list = [
@@ -305,11 +309,21 @@ async function peerSenders(d, frame) {
     { sourceId: 'claude-code', label: 'Claude Code', sessionId: lead.id, title: 'Lead', cwd: '', lastActiveAt: 1, procs: [[P[0].pid, P[0].start]] },
     { sourceId: 'claude-code', label: 'Claude Code', sessionId: notes.id, title: 'Release notes', cwd: '', lastActiveAt: 1, color: 'blue', procs: [[P[1].pid, P[1].start]] },
   ];
-  const named = () => frame.evaluate((l) => {
+  const named = () => frame.evaluate(({ l, rev }) => {
+    const data = { type: 'from-extension', message: { type: 'cce_conversations', rev, list: l } };
     const drawn = !!document.querySelector('[data-cce-peer="supervisor"]') && !!document.querySelector('[data-cce-peer-color="blue"]');
-    if (!drawn) window.postMessage({ type: 'from-extension', message: { type: 'cce_conversations', rev: 987654, list: l } }, '*');
-    return drawn;
-  }, list).catch(() => false);
+    if (!drawn) { window.postMessage(data, '*'); return false; }
+    if (!window.__cceLookPeers) {
+      window.__cceLookPeers = true;
+      // Added after the page's own listener, so it runs after that one; dispatchEvent delivers synchronously, before
+      // the page draws.
+      window.addEventListener('message', (ev) => {
+        const m = ev.data && ev.data.type === 'from-extension' ? ev.data.message : null;
+        if (m && m.type === 'cce_conversations' && m.rev !== rev) window.dispatchEvent(new MessageEvent('message', { data }));
+      });
+    }
+    return true;
+  }, { l: list, rev: PEER_REV }).catch(() => false);
   if (!await d.until(named, 15000, 400)) throw new Error('the messages from other conversations were not drawn with their senders in 15 s');
   await d.sleep(300);
 }
