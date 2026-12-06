@@ -474,12 +474,9 @@ const EDITS = [
       + `catch(cceE){}${panel}.iconPath=cceSetup||{light:${logo},dark:${logo}}`,
   },
   /*
-   * An older global state record can overwrite the local copy while an unread write is pending or settling. Skip
-   * refreshUnreadFromStore's read while __cceUnreadHeld holds the host's set. Without this extension, the host still
-   * reads global state before each mark change. __cceUnreadWritten gives this extension (src/unread-hold.js) the
-   * changed conversation and the write's promise so it can track when writes settle. Three callbacks let it read the
-   * stored set, check the host's set and restore a missing mark through setSessionUnread, which reads other windows'
-   * changes before writing.
+   * An older global state record can overwrite the local copy while an unread write is pending or settling. Without
+   * this extension, the host still reads global state before each mark change. __cceUnreadWritten gives
+   * src/unread-hold.js the changed conversation, the write's promise, and callbacks.
    */
   {
     name: 'unread marks are not read back while their write settles',

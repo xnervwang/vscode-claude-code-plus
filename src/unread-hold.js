@@ -4,25 +4,21 @@
 
 'use strict';
 /*
- * The host keeps unread conversations in memory. setSessionUnread calls refreshUnreadFromStore to pick up other
- * windows' marks from global state, then changes one mark and writes the whole set. update() changes the local copy
- * immediately and sends the write to VS Code's main process later. Each change there sends the whole record back and
- * replaces the local copy. The record sent back for an earlier write to another key can restore the old set until the
- * record for the mark's write comes back. If that write leaves after the old set arrives, the mark never reaches the
- * main process. Clearing another mark from the old set can erase the first mark: an unseen reply loses the envelope in
- * both the tab title and this extension's Supervisor panel. Keep the host's set while writes are pending and for 1.5
- * seconds (SETTLE_MS) after the last settles. Check each mark changed during the hold against global state. If they
- * differ, use setSessionUnread to reapply the host's value (set or cleared) without checking that write again. The
- * first refresh after the hold picks up other windows' changes, including when setSessionUnread retries a mark.
+ * The host keeps unread conversations in memory. setSessionUnread first reads other windows' marks from global state
+ * (refreshUnreadFromStore), then changes one mark and writes the whole set. update() changes the local copy immediately
+ * and sends the write to VS Code's main process later, and each change there replaces the local copy with the whole
+ * record. So after a mark is set, the record of an earlier write to another key can put the old set back until the
+ * mark's own write returns. If the mark's write had not been sent by then, the mark never reaches the main process; and
+ * clearing another mark from the old set can erase the new one: an unseen reply loses the envelope in both the tab
+ * title and this extension's Supervisor panel. Keep the host's set while writes are pending and for SETTLE_MS after the
+ * last settles.
  */
 
 const SETTLE_MS = 1500;
 
 /*
- * held(host)                   true while the host keeps its own set: a write of its marks is on its way or settled
- *                              less than SETTLE_MS ago
- * written(host, id, done, how) the host wrote its marks after changing that of `id`; `done` is the write's promise and
- *                              `how` is { stored(), has(id), set(id, on) }
+ * held(host)                   true while the host keeps its own set
+ * written(host, id, done, how) the host changed the mark of `id` and wrote all its marks; `done` is the write's promise
  * dispose()                    drops the pending checks
  */
 function create({ now = Date.now, later = setTimeout, cancel = clearTimeout } = {}) {
@@ -31,7 +27,6 @@ function create({ now = Date.now, later = setTimeout, cancel = clearTimeout } = 
   let gone = false;
 
   const check = (h) => {
-    // A write begun since is checked once it settles.
     if (gone || h.writing > 0) return;
     const changed = h.changed, retry = h.retry;
     h.changed = new Map();
@@ -44,7 +39,7 @@ function create({ now = Date.now, later = setTimeout, cancel = clearTimeout } = 
     if (!lost.length) return;
     h.retry = true;
     h.until = 0;
-    for (const [id, on] of lost) { try { h.how.set(id, on); } catch (_) { /* the host's own */ } }
+    for (const [id, on] of lost) { try { h.how.set(id, on); } catch (_) { /* the mark stays as stored */ } }
   };
 
   return {
@@ -58,7 +53,7 @@ function create({ now = Date.now, later = setTimeout, cancel = clearTimeout } = 
       if (!h) hosts.set(host, h = { writing: 0, until: 0, changed: new Map(), retry: false, timer: null, how });
       h.how = how;
       h.writing++;
-      try { h.changed.set(id, how.has(id) === true); } catch (_) { /* checked without it */ }
+      try { h.changed.set(id, how.has(id) === true); } catch (_) { /* this mark is then not checked */ }
       const settle = () => {
         if (--h.writing > 0) return;
         h.until = now() + SETTLE_MS;
