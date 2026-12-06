@@ -214,7 +214,10 @@ async function run() {
 
     /* Notices: this window's unread reply, and a permission prompt in a folder no window here has open. */
     globalThis.__cceStatesHook([], '', [], [SID]);
-    const tipNow = () => String((control.state.status.find((i) => i.id === 'agentPlus.conversations' && !i.disposed && i.shown) || {}).tooltip || '');
+    /* The entry's hover as plain text: a string, or a Markdown one with its headings in bold and its text escaped. */
+    const plainTip = (t) => (t && typeof t === 'object' && typeof t.value === 'string'
+      ? t.value.replace(/\*\*/g, '').replace(/\\([\\`*_{}[\]()#+\-.!:|<>~])/g, '$1') : String(t || ''));
+    const tipNow = () => plainTip((control.state.status.find((i) => i.id === 'agentPlus.conversations' && !i.disposed && i.shown) || {}).tooltip);
     /* Agent Plus's list of the conversations that need the user. */
     const needing = async () => {
       let rows = [];
