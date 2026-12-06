@@ -18580,8 +18580,9 @@ if (section('Claude Code\'s own source')) {
       let fired = 0;
       w.source.onDidChangeStewards(() => fired++);
       const ask = (sid) => [w.source.stewardsOf('opencode-plus', sid), w.source.stewardOf('opencode-plus', sid)];
-      const counts = () => ['three', 'none', 'below', 'part', 'text', 'nothing', 'huge', 'boom', 'unknown'].map((sid) => w.source.managesOf('codex', sid))
-        .concat(w.source.managesOf('opencode-plus', 'three'));
+      const counts = () => (typeof w.source.managesOf !== 'function' ? 'no managesOf'
+        : ['three', 'none', 'below', 'part', 'text', 'nothing', 'huge', 'boom', 'unknown'].map((sid) => w.source.managesOf('codex', sid))
+          .concat(w.source.managesOf('opencode-plus', 'three')));
       out.stewards = [JSON.stringify(w.source.features), ...ask('ses_A1'), ...ask('ses_B2'), ...ask('bad'), ...ask('boom'), ...ask('ses_C3')];
       out.counts = [counts()];
       on = false; out.stewards.push(JSON.stringify(w.source.features), ...ask('ses_A1')); out.counts.push(counts()); on = true;
