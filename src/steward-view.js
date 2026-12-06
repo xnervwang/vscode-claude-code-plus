@@ -66,7 +66,7 @@ const GONE_MS = 10 * 60000;
 /* Whether the newer notice entry x supersedes c. For a conversation's state only the newest change is kept; each ended
    job and each stopped process is kept; for the processes running a conversation and for the questions it no longer
    asks, the newest. */
-const STATE_KINDS = new Set(['done', 'waiting']);
+const STATE_KINDS = new Set(['done', 'waiting', 'unwoken']);
 /* Of these the newest is kept. A typed-turn notice replaces the plain notice of the turn that ended. A newer notice of
    closed rows lists every row the older one did, as the record of them moves on only once a notice is sent. */
 const NEWEST_KINDS = new Set(['twice', 'answered', 'stalled', 'typed', 'closed']);
@@ -1038,6 +1038,25 @@ function create(vscode, deps) {
     for (const id of begun.keys()) if (!ids.has(id)) begun.delete(id);
     return out;
   };
+  /* The Claude Code conversations among `ids` running background work at the last pass and stopped now, with no turn
+     begun since that work was first seen: a `claude -p` worker, for one, does not wake its conversation when it ends. */
+  const bgTurn = new Map();
+  const turnAt = (id) => { const b = relay.turnBegan(deps.transcriptOf(id)); return b ? b.at : null; };
+  const endedUnwoken = (ids, after) => {
+    const out = new Set();
+    for (const id of ids) {
+      if (!keys.isClaude(id)) continue;
+      const s = after.get(id);
+      if (s === 'background') { if (!bgTurn.has(id)) bgTurn.set(id, turnAt(id)); continue; }
+      const began = bgTurn.has(id) ? bgTurn.get(id) : null;
+      bgTurn.delete(id);
+      if (began === null || states.get(id) !== 'background' || !STOPPED.has(s)) continue;
+      const at = turnAt(id);
+      if (at !== null && at <= began) out.add(id);
+    }
+    for (const id of bgTurn.keys()) if (!ids.has(id)) bgTurn.delete(id);
+    return out;
+  };
   const stallOf = (id, after, t, now) => {
     const c = last.get(id);
     if (!c || !c.running || !STOPPED.has(c.state) || !STOPPED.has(after.get(id)) || c.questions || !(c.doingAt || []).length) return null;
@@ -1144,7 +1163,9 @@ function create(vscode, deps) {
     const st = stewards.state(deps.dir), table = st.table;
     const after = settled(now);
     const { fresh, waits } = firstSeen(after, now);
-    const quick = quickTurns(new Set(Object.keys(table).filter((s) => actsFor(s, table)).flatMap((s) => table[s].manages)), after, now, fresh);
+    const watched = new Set(Object.keys(table).filter((s) => actsFor(s, table)).flatMap((s) => table[s].manages));
+    const quick = quickTurns(watched, after, now, fresh);
+    const unwoken = endedUnwoken(watched, after);
     let records = null;
     const live = () => records || (records = deps.records());
     const starters = new Map();
@@ -1175,12 +1196,12 @@ function create(vscode, deps) {
         return !!cur && ownerOf(id) === steward && (cur.asks || []).some((q) => !before.includes(q));
       };
       const waited = waitedOn(readPlan(steward), manages, table[steward].names);
-      const changed = stewards.changes(states, after, manages);
+      const changed = stewards.changes(states, after, manages).map((c) => (c.what === 'done' && unwoken.has(c.id) ? { id: c.id, what: 'unwoken' } : c));
       for (const id of manages) if (quick.has(id) && !changed.some((c) => c.id === id)) changed.push({ id, what: 'done' });
       for (const id of manages) if (waits.has(id) && !changed.some((c) => c.id === id)) changed.push({ id, what: 'waiting' });
       let list = changed
         .filter((c) => (c.what === 'waiting' && ownerOf(c.id) === steward) || more(c.id) || untold(c.id) || waited.has(c.id)
-          || (c.what === 'done' && starterOf(c.id) === steward));
+          || ((c.what === 'done' || c.what === 'unwoken') && starterOf(c.id) === steward));
       /* Questions told to this supervisor that the conversation has stopped asking: the user answered them there, or
          the conversation took them back. They stay in the list until a notice names them; that notice records the questions
          still asked. */
