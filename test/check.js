@@ -5521,15 +5521,15 @@ if (section('the waiting, paired out of the official log')) {
     else bad(`prune removed ${gone}, leaving ${JSON.stringify(left)}`);
     fs.rmSync(dir, { recursive: true, force: true });
   }
-  /* Folding exited windows' files into this one's as it starts. The process probe runs for real, since it is the part
-     that differs between systems; the windows' own pids are only names for their files. */
+  /* foldGone(), run as a window starts. The process probe runs for real, since it is the part that differs between
+     systems; the windows' own pids are only names for their files. */
   const fold = (opts) => (typeof L.foldGone === 'function' ? L.foldGone(opts) : null);
   const exitedPids = (k) => {
     const out = [];
     while (out.length < k) { const pid = cp.spawnSync(process.execPath, ['-e', '']).pid; if (!out.includes(pid)) out.push(pid); }
     return out;
   };
-  /* Names for the windows' own files: past every system's largest pid and no multiple of 4, so no real process has one. */
+  /* Above every system's largest pid and not multiples of 4, so no real process has one. */
   const A = 4194309, B = 4194310, C = 4194311;
   const DAY = L.GONE_MS || 24 * 60 * 60 * 1000;
   const sleeper = () => cp.spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
@@ -5544,8 +5544,8 @@ if (section('the waiting, paired out of the official log')) {
     let got = null;
     try { if (typeof L.exited === 'function') got = [L.exited(dead), L.exited(process.pid), L.exited(running.pid)]; }
     finally { running.kill(); running.unref(); }
-    if (got && got.join() === 'true,false,false') ok('a process that has exited reads as exited, and this one and a running one do not');
-    else bad(`exited() gave ${JSON.stringify(got)} for an exited process, this process and a running one`);
+    if (got && got.join() === 'true,false,false') ok('exited() tells an exited process from this one and a running one');
+    else bad(`exited() gave ${JSON.stringify(got)}, expected [true, false, false]`);
   }
   {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-lat14-'));
@@ -5568,13 +5568,13 @@ if (section('the waiting, paired out of the official log')) {
       const folded = ours.slice(1);
       if (r && r.files === 2 && r.records === 4 && ours.length === 5 && ours[0].tag === 'mine'
           && json(folded) === json(goneRows.concat(claimedRows))) {
-        ok('an exited window\'s file unwritten for a day, and a claim left by one, move into this window\'s file whole and once');
+        ok('each record from an exited window\'s file, and from a claim left by one, is added to this window\'s file exactly once');
       } else bad(`folding gave ${JSON.stringify(r)} and this window's file holds ${JSON.stringify(ours)}`);
       const names = fs.readdirSync(dir).sort();
       const want = [fresh, alive, mine].map((f) => path.basename(f)).sort();
       if (!fs.existsSync(gone) && !fs.existsSync(claimed) && names.join() === want.join()
           && before(fresh) === freshText && before(alive) === aliveText) {
-        ok('their files are gone, and those of an exited window written within the day and of a running one are left as they were');
+        ok('their files are gone, and an exited window\'s file written within the day and a running window\'s are left as they were');
       } else bad(`after folding the folder holds ${JSON.stringify(names)}`);
     } finally { running.kill(); running.unref(); fs.rmSync(dir, { recursive: true, force: true }); }
   }
@@ -5596,12 +5596,11 @@ if (section('the waiting, paired out of the official log')) {
     const strays = fs.readdirSync(dir).filter((n) => !L.NAME.test(n));
     if (first && first.files === 0 && other && other.files === 1 && !a.length
         && JSON.stringify(b) === JSON.stringify(rows) && !fs.existsSync(shared) && !strays.length) {
-      ok('two windows folding the same file at once: one takes it, the other leaves it, and no record is doubled');
-    } else bad(`A folded ${JSON.stringify(first)} keeping ${a.length}, B ${JSON.stringify(other)} keeping ${b.length}, left ${JSON.stringify(strays)}`);
+      ok('two windows folding the same file at once: its records end up in one window\'s file, with no duplicates');
+    } else bad(`A: ${JSON.stringify(first)}, kept ${a.length}; B: ${JSON.stringify(other)}, kept ${b.length}; strays: ${JSON.stringify(strays)}`);
     fs.rmSync(dir, { recursive: true, force: true });
   }
   {
-    /* Folded records count toward KEEP, and trimming keeps the newest of them by time, whichever file each came from. */
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-lat16-'));
     const now = Date.now(), n = L.TRIM_AT + 50, start = Date.UTC(2026, 0, 1);
     const halves = [[], []];
@@ -5611,7 +5610,7 @@ if (section('the waiting, paired out of the official log')) {
     const kept = L.readRecords(L.recordFile(dir, C)).map((x) => x.i);
     const want = Array.from({ length: L.KEEP }, (_, k) => n - L.KEEP + k);
     if (r && r.records === n && kept.join() === want.join()) ok(`${n} folded records are trimmed to the newest ${L.KEEP}`);
-    else bad(`folding ${n} records gave ${JSON.stringify(r)} and kept ${kept.length}, from ${kept[0]} to ${kept[kept.length - 1]}`);
+    else bad(`folding ${n} records gave ${JSON.stringify(r)}; kept ${kept.length}, ${kept[0]} to ${kept[kept.length - 1]}`);
     fs.rmSync(dir, { recursive: true, force: true });
   }
   {

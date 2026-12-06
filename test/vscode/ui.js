@@ -9708,8 +9708,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       }
     });
 
-    /* As a window starts, the open-latency file of a window that exited and has not written it for a day is folded into
-       the new window's own (src/openlatency.js); one written within the day is left. The reload starts that window. */
+    /* After the reload, the new window folds in an exited window's open-latency file only if nobody has written it for
+       a day (foldGone in src/openlatency.js). */
     await step('open-latency files of exited windows', async () => {
       const dir = path.join(profile.user, 'User', 'globalStorage', 'xnervwang.claude-code-plus');
       const exited = [];
@@ -9736,11 +9736,11 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const own = host ? path.join(dir, `open-latency-${host}.jsonl`) : '';
       const count = (tag) => { try { return fs.readFileSync(own, 'utf8').split('\n').filter((l) => l.includes(`"tag":"${tag}"`)).length; } catch (_) { return 0; } };
       const folded = !!host && await until(() => !fs.existsSync(gone) && count('exited-two-days-ago') === 2, 15000, 500);
-      check(!!folded, 'after a reload, the records of a window that exited two days ago are in the new window\'s file, each once, and its own file is gone',
+      check(!!folded, 'each record of a window that exited two days ago is in the new window\'s file exactly once, and the old file is gone',
         { host, gone: fs.existsSync(gone), folded: count('exited-two-days-ago'), files: files() });
       let leftNow = null;
       try { leftNow = fs.readFileSync(left, 'utf8'); } catch (_) { /* taken */ }
-      check(leftNow === leftText && count('exited-an-hour-ago') === 0, 'and the file of a window that exited an hour ago is left as it was',
+      check(leftNow === leftText && count('exited-an-hour-ago') === 0, 'the hour-old file of another exited window is left as it was',
         { left: leftNow, taken: count('exited-an-hour-ago'), files: files() });
       fs.rmSync(left, { force: true });
     });

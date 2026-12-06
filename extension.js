@@ -742,7 +742,7 @@ function start(context, log, renamed, handing = false) {
       log.appendLine('open latency: ' + e.message);
     }
   }
-  /* Once per start, not on the timer: the files of windows that have exited are folded into this one's. */
+  /* Once per start, not on the timer. */
   if (cfg().get(LATENCY_ON_SETTING, true)) {
     try {
       const r = latency.foldGone({ dir: latencyDir() });
