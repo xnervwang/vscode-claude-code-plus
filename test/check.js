@@ -17817,7 +17817,7 @@ if (section('answering from the Conversations tab')) {
         mp.env.out.ensure();
         const leading = [{ sourceId: 'claude-code', sessionId: 'M1', title: 'Export', open: true }];
         const observing = [{ sourceId: 'codex', sessionId: 'M2', title: 'Import', open: false }];
-        mp.tell('S1', Object.assign({}, SUM, { supervisors: { lead: null, observers: [], manages: 2, leading, observing } }));
+        mp.tell('S1', Object.assign({}, SUM, { supervisors: { lead: null, observers: [], manages: 2, leading, observing, self: { sourceId: 'claude-code', sessionId: 'S1' } } }));
         const o = mp.env.out.options || {};
         if (typeof o.onManaged === 'function') o.onManaged({ sourceId: 'claude-code', sessionId: 'S1' });
         same([typeof o.onManaged, mp.sent.filter((m) => m.type === 'cce_plan_bar_open')], ['function', [{ type: 'cce_plan_bar_open', sessionId: 'S1', part: 'managed' }]],
