@@ -14,7 +14,8 @@
   /*
    * The lists drawn here, as the extension host last sent them (src/live-data.js): a conversation's scheduled prompts,
    * the `claude --bg` sessions and `claude -p` workers it started, and the commands it left running detached. The host
-   * reads them from files the panel cannot reach, and sends a conversation's panel its part whenever that part changes.
+   * reads them from files the panel cannot reach, and sends each panel its own conversation's lists whenever they
+   * change.
    *
    * Held by conversation, since a panel can move to another in place: a part sent for a conversation the page does not
    * show yet is kept with the one for the conversation it shows, and nothing older.
@@ -43,10 +44,10 @@
       if (m && m.type === 'cce_live') window.__cceLive(m);
     });
   } catch (e) { /* nothing of the host's is listed then */ }
-  /* Run on the page's timer (99-sweep.js): the page asks for its conversation's part once it knows the conversation,
-     and again when it moves to one it holds nothing for. Once per conversation, so an ask that goes unanswered is not
-     repeated every tick; the host sends every panel its part on its first refresh, which answers an ask made before it
-     ran. */
+  /* Called on each tick of the page's timer (99-sweep.js). It asks for the shown conversation's lists when the page
+     holds none, and not again for that conversation until it has asked for another, so an ask that goes unanswered is
+     not repeated every tick. The host sends every panel its part on its first refresh, which answers an ask made
+     before the host ran. */
   var liveAskedFor = '';
   var liveWanted = function(){
     var sid = sigValue('sessionId');
@@ -501,8 +502,8 @@
     return out;
   };
   /* The panel renders the footer button and the agent map from its own state, which the host's lists do not touch.
-     Reading a signal during those renders subscribes them to it, so bumping it redraws them when what they show changes:
-     the lists, or a new stylesheet's switch that leaves one of them out (05-page-setup.js calls this for each). */
+     Reading a signal during those renders subscribes them to it, so bumping it redraws them when the lists change or a
+     new stylesheet switches one of them off (05-page-setup.js calls this as each stylesheet arrives). */
   var mapTick = null, mapSeen = null;
   var mapRenders = function(){
     if (!mapTick && typeof window.__cceSignal === 'function') mapTick = window.__cceSignal(0);
@@ -524,7 +525,7 @@
     var t = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
     return d.toDateString() === now.toDateString() ? t : MONTHS[d.getMonth()] + ' ' + d.getDate() + ' ' + t;
   };
-  /* The title is the host's (titleOf in src/detached.js); a command it has none for is titled by its command line. */
+  /* The title is the host's (titleOf in src/detached.js); without one, the card shows the command line. */
   var detachedRow = function(h, j){
     var cmd = String(j.command || ''), meta = ['pid ' + j.pid];
     if (j.startedAt > 0) meta.push('started ' + startText(j.startedAt), bgSpan(Date.now() - j.startedAt));

@@ -8,8 +8,8 @@
  * projects/<the opened folder, as Claude Code names it>/<session>.jsonl, written as Claude Code's VS Code panel writes
  * one, with the folder the window opens as each record's cwd, since the session list shows only conversations started
  * in the workspace. The entry point is claude-vscode: a transcript whose first record says sdk-cli, as one written by
- * `claude -p` does, is a background session, and this extension takes those out of the list. Each one ends as the
- * transcript of a conversation whose process has ended does, with the cost-state record (costState).
+ * `claude -p` does, is a background session, and this extension takes those out of the list. Each one ends with the
+ * cost-state record (costState), as a transcript does once the conversation's process has ended.
  *
  * Claude Code has no account here. run.js turns its login prompt off and points its CLI at fake-model.js with KEY, a
  * fake key. Started from the panel, the CLI uses an ANTHROPIC_API_KEY only once its last 20
@@ -73,11 +73,11 @@ const uuid = (thread, n) => `${thread.id.slice(0, 24)}${String(n).padStart(12, '
 const PRICE = { input: 2, output: 10, cacheRead: 0.1 };
 
 /*
- * The cost-state record Claude Code's CLI writes after a conversation's last reply as its process ends, with the
- * session's cost and each model's tokens and cost. A CLI that resumes the conversation starts its cost from it, and
- * a panel opened on the conversation shows that cost on the newest reply; without it the cost starts from nothing and
- * that reply shows only its context share. `records` are the conversation's records; a message written over several
- * records is one request and counts once.
+ * The cost-state record Claude Code's CLI writes after a conversation's last reply as its process ends: the session's
+ * cost, and each model's tokens and cost. A CLI that resumes the conversation starts its cost from this record, and a
+ * panel opened on the conversation shows that cost on the newest reply; without the record the cost starts at zero
+ * and that reply shows only its context share. A message written over several of `records` is one request and counts
+ * once.
  */
 function costState(sessionId, records) {
   const at = new Map(), seen = new Set(), models = {};

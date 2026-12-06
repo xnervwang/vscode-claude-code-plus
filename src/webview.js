@@ -326,9 +326,9 @@ function liveCss(opts = {}) {
      and a build that predates a switch treats it as on. Written in SWITCHES order so that every window produces the
      same bytes.
 
-     `on` switches only the marks; the off flags and the supervisor badge's data below are written either way. The agent
-     map's lists of each conversation's work are not in this file: they change every few seconds while work runs, and
-     reach each panel in a message of their own (src/live-data.js). */
+     `on` switches only the marks; the lines below are written either way. The agent map's lists of each conversation's
+     work are not in this file: they change every few seconds while work runs, and reach each panel in a message of
+     their own (src/live-data.js). */
   if (off.length) css += ':root{' + off.map((k) => `--cce-off-${k}:1;`).join('') + '}\n';
   css += supervisorProperty(opts.supervisor);
   return css;

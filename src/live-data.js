@@ -13,12 +13,12 @@
  * work runs anywhere, and every panel concerned would load it again. The settings it carries change only when someone
  * changes them.
  *
- * A panel is sent its own conversation's part, and only when that part differs from the one last sent to it. When a
- * page starts, and when it moves to another conversation, it asks for its part (ask below), which is sent whether or not
- * it has changed: a page that has just started holds nothing.
+ * A panel is sent its own conversation's part, then again only when that part changes. When a page starts, and when it
+ * moves to another conversation, it asks for its part (ask below), which is sent whether or not it has changed: a page
+ * that has just started holds nothing.
  */
 
-/* What the page shows of a detached command, which keeps each message to what is drawn. */
+/* The fields of a detached command that the page draws. */
 function detachedRow(j) {
   return Object.assign({ session: j.session, pid: j.pid, startedAt: j.startedAt, command: j.command },
     typeof j.title === 'string' && j.title ? { title: j.title } : {},
@@ -29,7 +29,7 @@ function detachedRow(j) {
 const pick = (list, keep) => (Array.isArray(list) ? list.filter((e) => e && keep(e)) : []);
 
 /**
- * The part of `lists` ({ tasks, background, workers, detached }, every conversation's) for conversation `sid`. A
+ * Conversation `sid`'s part of `lists`, which holds { tasks, background, workers, detached } for every conversation. A
  * detached command that a worker left running also belongs to the conversation that started the worker, which the
  * command names as `launcher` (jobRows in src/background.js).
  */
@@ -43,7 +43,6 @@ function sliceFor(lists, sid) {
   };
 }
 
-/** The message for the panel of conversation `sid`. */
 const message = (sid, slice) => Object.assign({ type: 'cce_live', sessionId: sid }, slice);
 
 /**

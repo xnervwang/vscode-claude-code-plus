@@ -446,8 +446,8 @@ function start(context, log, renamed, handing = false) {
     foldLines: cfg().get(PREFIX + webview.FOLD_LINES_SETTING, webview.FOLD_LINES),
   });
   /* The agent map's lists of every conversation on the machine; src/live-data.js sends each panel of this window its own
-     conversation's part. Each window reads them itself and sends them to its own panels only, so a window that leaves
-     the shared files to another still does this; Remove and uninstalling stop it. */
+     conversation's part. A window that leaves the shared files to another sends them to its panels too. Remove and
+     uninstalling stop the sending. */
   const liveLists = () => {
     const off = switchedOff();
     return {
@@ -1894,8 +1894,7 @@ function start(context, log, renamed, handing = false) {
     } finally { bgReading = false; }
     if (Date.now() - began > SLOW_SCAN_MS) log.appendLine(`work running: a scan took ${Math.round((Date.now() - began) / 1000)} s`);
     if (keepsWork()) shareWorking(next);
-    /* With claudeCodePlus.enabled off here, the notices are left to the windows that have it on. A window that leaves
-       them to another still sends its own panels their lists, from the scan it just made. */
+    /* With claudeCodePlus.enabled off here, the notices are left to the windows that have it on. */
     if (keepsWork() && enabled()) noteDetached();
     else if (enabled()) pushLive();
     if (next.size === bgWorking.size && [...next].every((id) => bgWorking.has(id))) return;
