@@ -47,10 +47,9 @@ const THRESHOLD_MS = 10000;
 const KEEP = 2000;
 /* Trimming rewrites the file, so it is done in batches rather than on every append. */
 const TRIM_AT = Math.floor(KEEP * 1.5);
-/* A window's file is removed this long after that window last wrote to it, even while its pid still answers: by then
-   the pid may belong to another process. */
+/* A window's file is removed once it has gone this long without a write, even if its pid is still in use: by then the
+   pid may belong to another process. */
 const STALE_MS = 30 * 24 * 60 * 60 * 1000;
-/* An exited window's file is folded into a running window's once it has also gone this long unwritten. */
 const GONE_MS = 24 * 60 * 60 * 1000;
 
 /* The editor's log writes the extension host's local time with no zone, so it is read back as local time. Read as UTC
@@ -239,7 +238,6 @@ function readAll(dir) {
   return out;
 }
 
-/** Drop the files nobody has written for STALE_MS, including those foldGone() leaves because their pid still answers. */
 function prune(dir, now = Date.now(), keepFile = '') {
   let names;
   try { names = fs.readdirSync(dir); } catch (_) { return 0; }
@@ -256,19 +254,19 @@ function prune(dir, now = Date.now(), keepFile = '') {
   return gone;
 }
 
-/* A window's file, or one a window claimed for folding: `open-latency-<pid>.jsonl.<claimer>.folding`. */
+/* `open-latency-<pid>.jsonl`, or `open-latency-<pid>.jsonl.<claimer>.folding` once a window has claimed it. */
 const FOLDABLE = /^open-latency-(\d+)\.jsonl(?:\.(\d+)\.folding)?$/;
 
-/** Whether process `pid` has exited. Only ESRCH says so; EPERM is a process that is there but is not ours. */
+/** Whether process `pid` has exited. EPERM means it exists and belongs to another user. */
 function exited(pid) {
   try { process.kill(pid, 0); return false; } catch (e) { return !!e && e.code === 'ESRCH'; }
 }
 
 /**
- * Move the records of exited windows into this window's file and remove their files. Run once when the window starts.
+ * Append the records of exited windows to this window's file and delete theirs. Run once at startup.
  *
- * Windows starting together see the same files, so each is renamed to a name of this process's before it is read, and a
- * window whose rename fails leaves it. A claim left by a window that stopped midway is claimed again once it has exited.
+ * Windows starting together see the same files. A `.folding` file left by a window that stopped midway is taken again
+ * once that window has exited.
  */
 function foldGone(opts = {}) {
   const { dir, now = Date.now(), pid = process.pid, gone = exited } = opts;
@@ -281,8 +279,8 @@ function foldGone(opts = {}) {
     if (!m || owner === pid) continue;
     const file = path.join(dir, name);
     try {
-      /* A pid also reads as gone when this folder is shared with another machine, whose processes this one cannot
-         see; the age keeps a window there that is still writing from having its file taken. */
+      /* A pid also reads as gone when this folder is shared with another machine, since that machine's processes are
+         not visible here. The age check leaves the file of a window that is still writing. */
       if (now - fs.statSync(file).mtimeMs < GONE_MS || !gone(owner)) continue;
       const mine = path.join(dir, `open-latency-${m[1]}.jsonl.${pid}.folding`);
       fs.renameSync(file, mine);
@@ -292,7 +290,7 @@ function foldGone(opts = {}) {
   if (!claimed.length) return { files: 0, records: 0, why: '' };
   const records = [];
   for (const file of claimed) records.push(...readRecords(file));
-  /* Oldest first, so that trim(), which keeps the last lines of the file, keeps the newest of them. */
+  /* Oldest first, because trim() keeps the last lines of the file. */
   const when = (r) => String((r && (r.at || r.day)) || '');
   records.sort((a, b) => when(a).localeCompare(when(b)));
   const into = recordFile(dir, pid);
