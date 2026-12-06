@@ -13642,8 +13642,8 @@ if (section('the Supervisor panel')) {
 
     /* A full list makes room (src/steward-view.js roomOf, src/stewards.js tick): a conversation ticked or added to it takes
        the place of the one on it idle longest, by when its transcript was last written. One waiting for the user, one with
-       background work (by its state, or a claude --bg job it started), one open in a window, and another agent's
-       conversation that is closed keep their places. Every way onto a list makes room: New conversations, a tick in the
+       background work (by its state, or a claude --bg job it started), one open in a window, one put on the list in the
+       last hour, and another agent's conversation that is closed keep their places. Every way onto a list makes room: New conversations, a tick in the
        panel, a take, the tick after an open, and a move to another supervisor. The one that made room does not go into
        newSkip and loses its lead, and a candidate that left the list before the lock was taken is passed over. The
        panel's line says the list is full only while none can make room. */
@@ -13661,7 +13661,7 @@ if (section('the Supervisor panel')) {
         const now = Date.now(), DAY = 24 * 3600e3, MIN = 60000, since0 = now - 20 * DAY, S = E(0), T = E(200), U = E(500);
         const head = (id, ms) => fs.writeFileSync(path.join(tdir, id + '.jsonl'), JSON.stringify({ type: 'user', timestamp: new Date(ms).toISOString(), message: { content: 'hi' } }) + '\\n');
         head(N(1), now - 30000);
-        for (const n of [2, 3, 4, 5]) head(N(n), since0 - DAY);
+        for (const n of [2, 3, 4, 5, 9, 10]) head(N(n), since0 - DAY);
         // S: 99 conversations and a closed Codex conversation, New conversations on. T: 100 closed ones. U: 100 open ones.
         st.setManaged(S, Array.from({ length: 99 }, (_, i) => E(i + 1)).concat(CODEX), {}, { dir, now: since0, later: true });
         st.setManaged(T, Array.from({ length: 100 }, (_, i) => E(300 + i)), {}, { dir, now: since0 });
@@ -13674,6 +13674,8 @@ if (section('the Supervisor panel')) {
         for (let n = 9; n < 100; n++) written[E(n)] = now - n * MIN;
         for (let n = 300; n < 400; n++) written[E(n)] = now - (400 - n) * MIN;
         for (let n = 1; n <= 5; n++) written[N(n)] = now;
+        written[N(9)] = now - 30 * DAY;
+        written[N(10)] = now;
         const plans = { [E(1)]: { nodes: [{ title: 'Which name?', state: 'waiting', waitingOn: 'user' }] } };
         fs.writeFileSync(path.join(dir, E(4) + '.background'), JSON.stringify({ ids: ['abcdef12'] }));
         const names = { [E(7)]: 'Seven', [E(8)]: 'Eight', [E(300)]: 'Three hundred', [S]: 'Supervisor', [T]: 'Target', [U]: 'Busy supervisor' };
@@ -13702,6 +13704,11 @@ if (section('the Supervisor panel')) {
           out.opened = v._tickOpened(S, N(4), 'Opened one');
           out.openedOn = [on(S).length, on(S).includes(N(4)), on(S).includes(E(8))];
           out.kept = [E(1), E(2), E(3), E(4), CODEX].map((k) => on(S).includes(k));
+          // N(9), closed and idle longest of all, is taken and so put on the list just now: the next take passes it over.
+          v._listChange(S, 'take', N(9));
+          const justTaken = [on(S).includes(N(9)), on(S).includes(E(99))];
+          v._listChange(S, 'take', N(10));
+          out.justTaken = justTaken.concat([on(S).length, on(S).includes(N(9)), on(S).includes(N(10)), on(S).includes(E(98))]);
           const mS = v._model(v._last(), S), mU = v._model(v._last(), U);
           out.lines = [on(S).length, mS.full, /data-cce-full/.test(sv.body(mS)), mU.full, /data-cce-full/.test(sv.body(mU))];
           out.refused = v._listChange(U, 'take', N(5)).reason;
@@ -13710,10 +13717,10 @@ if (section('the Supervisor panel')) {
           out.moved = [moved.targetLine, on(T).length, on(T).includes(E(9)), on(T).includes(E(300))];
           // Under the lock a candidate that has left the list is passed over for the next one.
           st.tick(dir, S, N(8), {});
-          st.setManaged(S, on(S).filter((x) => x !== E(98)), {}, { dir });
+          st.setManaged(S, on(S).filter((x) => x !== E(96)), {}, { dir });
           st.tick(dir, S, N(6), {});
-          const r = st.tick(dir, S, N(7), { room: [E(98), E(97)] });
-          out.lock = [r.outcome, r.unticked, on(S).includes(N(7)), on(S).includes(E(97)), on(S).length];
+          const r = st.tick(dir, S, N(7), { room: [E(96), E(95)] });
+          out.lock = [r.outcome, r.unticked, on(S).includes(N(7)), on(S).includes(E(95)), on(S).length];
           process.stdout.write(JSON.stringify(out));
         })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack }))).finally(() => v.dispose());`], { encoding: 'utf8', timeout: 60000 }));
       const rr = roomRun, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -13725,9 +13732,10 @@ if (section('the Supervisor panel')) {
           && same(rr.opened, { unticked: E(8), title: 'Eight' }) && same(rr.openedOn, [100, true, false]) && same(rr.kept, [true, true, true, true, true])
           && rr.moved && /^"Target" .* Its list was full, so the conversation on it idle longest left it to make room: "Three hundred" \(/.test(rr.moved[0])
           && same(rr.moved.slice(1), [100, true, false]) && same(rr.lines, [100, false, false, true, true]) && rr.refused === refusedWords && rr.busyKept
-          && same(rr.lock, ['ticked', E(97), true, false, 100])) {
+          && same(rr.justTaken, [true, false, 100, true, true, false]) && same(rr.lock, ['ticked', E(95), true, false, 100])) {
         ok('a conversation ticked or added to a full list takes the place of the one on it idle longest, by when its transcript was last written; one waiting for the user, '
-          + 'one with background work or a claude --bg job, one open in a window and another agent\'s closed conversation keep theirs. New conversations, a tick in the '
+          + 'one with background work or a claude --bg job, one open in a window, one put on the list in the last hour and another agent\'s closed conversation keep '
+          + 'theirs, so a closed conversation just taken stays at the next take though its transcript is the oldest. New conversations, a tick in the '
           + 'panel, a take, the tick after an open and a move each make room, the take\'s answer names the one that left, which keeps out of newSkip and loses its lead; '
           + 'a candidate gone from the list is passed over, and the panel\'s line shows only while none can make room');
       } else bad(`making room on a full list gave ${JSON.stringify(rr)}`);

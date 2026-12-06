@@ -5818,9 +5818,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         await frame.locator('button[data-act="none"]').click();
         await until(async () => (await claudeTabs()).find((x) => x.active && titled(x.label, front.title)), 10000, 300);
         /* A full list (MAX_MANAGED in src/stewards.js): a box ticked in the panel takes the place of the conversation on the
-           list idle longest, here one of 100 made-up conversations that are open in no window and have no transcript, the
-           one put on the list first. Once every conversation on the list waits for the user, none can give up its place:
-           the tick is not saved, and the panel says so in a line. */
+           list idle longest, here one of 100 made-up conversations that are open in no window, have no transcript and
+           were put on the list over an hour ago, the one put on it first. Once every conversation on the list waits for
+           the user, none can give up its place: the tick is not saved, and the panel says so in a line. */
         {
           const { withLock, writeLocked } = require('../../src/file-lock');
           const fake = (n) => '0f0f0f0f-0000-4000-8000-' + String(n).padStart(12, '0');
@@ -5831,7 +5831,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             const at = Date.now();
             t.version = 5;
             t.stewards = Object.assign({}, t.stewards, { [front.id]: { manages: list, names: {}, at, title: front.title,
-              since: Object.fromEntries(list.map((id, i) => [id, at - (list.length - i) * 1000])) } });
+              since: Object.fromEntries(list.map((id, i) => [id, at - 2 * 3600e3 - (list.length - i) * 1000])) } });
             t.rev = (t.rev || 0) + 1;
             writeLocked(file, JSON.stringify(t, null, 1) + '\n');
           });

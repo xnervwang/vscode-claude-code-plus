@@ -591,7 +591,7 @@ function tick(dir, steward, key, { names = {}, paths = {}, title, now = Date.now
 
 /* Why a full list has no conversation that can make room (src/steward-view.js roomOf). */
 const ROOMLESS = 'none of them can make room, as each is open in a VS Code window, at work, waiting for the user, '
-  + 'or another agent\'s conversation that is closed';
+  + 'put on the list in the last hour, or another agent\'s conversation that is closed';
 /* The first conversation of `room` that is on supervisor `t`'s list and not among `keep`, or ''. */
 const roomIn = (t, room, keep = []) => (Array.isArray(room) ? room.map((x) => keys.managedId(x))
   .find((x) => x && !keep.includes(x) && t.manages.includes(x)) : '') || '';

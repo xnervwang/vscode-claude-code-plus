@@ -276,8 +276,8 @@ function observerWhy(c) {
 const STALE_WHY = 'Reload the window first: it runs an earlier build of Claude Code Plus than the one now installed, so a change made here would not be saved';
 const MANAGED_WHY = 'Another supervisor manages this conversation, so it cannot be a supervisor until it leaves that supervisor\'s list';
 /* The hover label of the line a full list shows when none of its conversations can make room for another. */
-const FULL_WHY = 'In use: open in a VS Code window, at work, or waiting for you. Another agent\'s conversation that is closed also '
-  + 'keeps its place, as its last activity is not known here.';
+const FULL_WHY = 'In use: open in a VS Code window, at work, waiting for you, or put on the list in the last hour. Another agent\'s '
+  + 'conversation that is closed also keeps its place, as its last activity is not known here.';
 function takeWhy(c) {
   if (c.pending) return c.pending.mine ? observerWhy(c) : `It is being handed over to ${quoted(c.pending.name, c.pending.to)}`;
   return c.lead ? `Makes this supervisor its lead once you confirm; ${quoted(c.leadName, c.lead)} then observes it` : 'Makes this supervisor its lead once you confirm';
@@ -915,9 +915,11 @@ function create(vscode, deps) {
    * longest idle first. One open in a VS Code window, running a turn or background work, or waiting for the user stays,
    * each judged as the panel's list and its notices judge it: the window entries, and the state and plan questions
    * gather() read for the list, with watch.runningWork for the claude --bg jobs and claude -p workers a conversation
-   * started. A Claude Code conversation the list does not hold has no process, unless a live session record shows one
-   * that the list has not taken in yet, and its plan is read for questions. Idle is from when its transcript was last
-   * written: the list's lastActiveAt, or else a stat of the file. Another agent's conversation stays: Agent Plus lists
+   * started. One put on the list less than JUST_TICKED_MS ago stays too, by its "since" alone: a conversation the
+   * supervisor has just taken can be closed and long idle, and would otherwise leave at the next tick. A Claude Code
+   * conversation the list does not hold has no process, unless a live session record shows one that the list has not
+   * taken in yet, and its plan is read for questions. Idle is from when its transcript was last written: the list's
+   * lastActiveAt, or else a stat of the file. Another agent's conversation stays: Agent Plus lists
    * the open ones only (src/steward-core.js), and a closed one has no time of its last activity to read here. A
    * supervisor with "All, including new ones" on has none, as it manages every conversation whatever its list holds.
    *
@@ -934,7 +936,8 @@ function create(vscode, deps) {
     roomKept.set(steward, { at: now, list });
     return list;
   };
-  const roomNow = (steward, table) => {
+  const JUST_TICKED_MS = 60 * 60000;
+  const roomNow = (steward, table, now = Date.now()) => {
     const t = table[steward];
     if (!t || t.all) return [];
     const wins = windows(), shown = new Set(wins.flatMap((w) => w.sessions || []));
@@ -942,7 +945,7 @@ function create(vscode, deps) {
     const recs = () => records || (records = deps.records() || []);
     const out = [];
     for (const id of t.manages) {
-      if (!keys.isClaude(id) || shown.has(id)) continue;
+      if (!keys.isClaude(id) || shown.has(id) || now - (t.since[id] || 0) < JUST_TICKED_MS) continue;
       const c = last.get(id);
       if (c ? hostWindow(c, wins) || BUSY_NOW[c.state] || c.questions : recs().some((r) => r && r.sessionId === id)) continue;
       if (!c && planQuestions((readPlan(id) || {}).nodes).length) continue;
