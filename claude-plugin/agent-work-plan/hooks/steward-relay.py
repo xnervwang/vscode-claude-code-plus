@@ -153,6 +153,7 @@ Prints what happened and exits 0 when it was done, 1 otherwise.
 import json
 import os
 import re
+import stat
 import sys
 import time
 import uuid
@@ -206,6 +207,9 @@ SHARED = {"": "relay", "--rename": "relay", "--take": "manage", "--drop": "manag
 TEMPORARY = " It is a temporary conversation: the session list does not show it, and it is deleted from disk a while after it is closed."
 NOT_TEMPORARY = " It could not be made temporary (%s)."
 LEADS = " You are its lead supervisor."
+# For a conversation the window opened without ticking it.
+NOT_TICKED = (" It was not ticked for you in the Supervisor panel (%s), so you do not manage it. Untick another with "
+              "--drop, then run --take for this one.")
 DONE = {
     "--close": "Closed: the conversation's tab was closed; it is not deleted and can be opened again from the session list.",
     "--open": "Opened: a new conversation was started and its first message sent.",
@@ -335,11 +339,28 @@ def taken_by(directory, rid):
     return next((n.rsplit("-", 1)[1] for n in names if n.startswith(rid + ".") and ".taken-" in n), "")
 
 
+def ticked_said(r):
+    if r.get("ticked") is True:
+        return TICKED + LEADS
+    if r.get("ticked") is False:
+        return NOT_TICKED % str(r.get("tickedReason") or "the window did not say why").rstrip(".")
+    return ""
+
+
+def input_given():
+    """Whether standard input may hold a here-document. A terminal cannot, and neither can a socket: when one command
+    on a line has a here-document, the others read the agent's own input, a socket that never ends."""
+    try:
+        return not sys.stdin.isatty() and not stat.S_ISSOCK(os.fstat(sys.stdin.fileno()).st_mode)
+    except (OSError, ValueError):
+        return False
+
+
 def resume_said(r, name, text):
     """What a resume's answer says, and whether it was all done."""
     outcome, reason = r.get("outcome", ""), r.get("reason") or r.get("outcome", "")
     where = 'the VS Code window "%s"' % name if name else "a VS Code window"
-    ticked = (TICKED if r.get("ticked") is True else "") + LEADS
+    ticked = ticked_said(r)
     if outcome == "submitted":
         return ("Opened: the conversation was opened in an editor tab in %s%s%s" % (where, (
             ", and the message was typed into its input and sent as the user's message." if text else "."), ticked)), True
@@ -688,10 +709,11 @@ def main(argv):
     giving = action == "--hand-over"
     drafting = action == "--draft"
     row = rest.pop(1) if drafting and len(rest) > 1 else ""
-    named = " ".join(read_input().split()) if naming and not sys.stdin.isatty() else ""
-    # With --handoff, --all, --new, or a conversation named in a here-document, the first argument, if any, is the
-    # plugin data directory.
-    if handing or switching or named:
+    # A here-document names the conversation only when no argument does.
+    unnamed = naming and all(os.path.isabs(a) for a in rest)
+    named = " ".join(read_input().split()) if unnamed and input_given() else ""
+    # For these the first argument, if any, is the plugin data directory.
+    if handing or switching or unnamed:
         rest = [""] + rest
     target = named or (rest[0] if rest else "")
     opening = action == "--open"
@@ -719,8 +741,8 @@ def main(argv):
     me = steward.lower()
     resuming = action == "--resume"
     text = ""
-    # A resume's message is optional, and a terminal would wait for one.
-    if action not in ("--close", "--take-lead") + LIST and not (resuming and sys.stdin.isatty()):
+    # A resume's message is optional. Without a here-document or a pipe, the read would wait forever.
+    if action not in ("--close", "--take-lead") + LIST and input_given():
         text = read_input()
     if not text and action not in ("--close", "--resume", "--take-lead") + LIST:
         print("Not done: nothing on standard input.")
@@ -804,8 +826,8 @@ def main(argv):
             if outcome == "submitted":
                 made = "" if not temporary else TEMPORARY if r.get("temporary") is True \
                     else NOT_TEMPORARY % (r.get("temporaryReason") or "the window did not say why")
-                print(DONE.get(action, SAID["submitted"]) + (TICKED if r.get("ticked") is True else "")
-                      + (LEADS if opening else "") + made)
+                print(DONE.get(action, SAID["submitted"])
+                      + (ticked_said(r) if opening else TICKED if r.get("ticked") is True else "") + made)
                 dropped = [d for d in r.get("dropped") or [] if isinstance(d, str)]
                 if dropped:
                     print(DROPPED % ", ".join('"%s"' % d for d in dropped))
