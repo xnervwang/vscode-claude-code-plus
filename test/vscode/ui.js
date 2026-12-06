@@ -10584,6 +10584,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           /* A label without room for the word before the title leaves it out. */
           const names = (l) => !!l && (l.text === LEAD.title || l.text === `Supervisor: ${LEAD.title}`) && l.role === 'button';
           fakeHome.writeThreads(profile.home, profile.folder, [LEAD]);
+          /* The supervisor's plan, for its own bar below, is there before its tab opens: the first summary its panel is
+             sent then has the plan in it. */
+          fs.writeFileSync(leadPlan, JSON.stringify({ nodes: [{ title: 'Watch the export work', state: 'doing' }] }, null, 2));
           try {
             st.setManaged(LEAD.id, [tab0.id], { [tab0.id]: tab0.title }, { dir: sv.dataDir, title: LEAD.title });
             const away = await until(async () => { const l = await label(); return names(l) && l.dim === 'not open' && l; }, 60000, 500);
@@ -10610,10 +10613,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
               if (!p) return { panel: false };
               return p.evaluate(() => {
                 const b = document.querySelector('[data-agent-plus-plan-bar]'), l = b && b.querySelector('.apb-sup'), t = l && l.querySelector('.apb-text');
-                return { panel: true, bar: !!b && !!b.offsetParent, label: !!l && !!l.offsetParent, text: t ? t.textContent : '', role: l ? l.getAttribute('role') : null };
+                return { panel: true, there: !!b, display: b ? b.style.display : null, bar: !!b && !!b.offsetParent, label: !!l && !!l.offsetParent,
+                  text: t ? t.textContent : '', role: l ? l.getAttribute('role') : null, session: new URLSearchParams(location.search).get('session') };
               });
             };
-            fs.writeFileSync(leadPlan, JSON.stringify({ nodes: [{ title: 'Watch the export work', state: 'doing' }] }, null, 2));
             if (!apSources.includes('\'stewardManaged\'')) {
               note(`the Agent Plus installed (${apDir}) has no stewardManaged, so the supervisor's own bar was not checked against its list`);
             } else {
@@ -10623,9 +10626,12 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
               const parts = () => call(`const ap = vscode.extensions.getExtension('xnervwang.agent-plus').exports.agentPlus;
                 const s = ap.planSummary('claude-code', arg), p = s && s.supervisors;
                 return p ? { leading: (p.leading || []).map((x) => x.sessionId), observing: (p.observing || []).map((x) => x.sessionId), manages: p.manages } : null;`, LEAD.id);
+              /* The bar first, then the summary: Agent Plus keeps each summary it is asked for as the one last sent, so
+                 reading the new one here first would leave the change unreported to the bar. "Leads 2" has two short
+                 forms for a narrow bar. */
+              const drawn = await until(async () => { const b = await ownBar(); return b.label && /^(Leads 2|Lead 2|L2)$/.test(b.text) && b; }, 60000, 500);
               const summed = await until(async () => { const p = await parts(); return JSON.stringify(p) === JSON.stringify(want) && p; }, 30000, 500);
-              const drawn = await until(async () => { const b = await ownBar(); return b.label && b; }, 60000, 500);
-              check(!!summed && !!drawn, 'with a closed conversation on its list that no list shows, the supervisor\'s own plan summary lists both conversations it leads, and its bar ends with its supervisor label',
+              check(!!summed && !!drawn, 'with a closed conversation on its list that no list shows, the supervisor\'s own bar says it leads 2, and its plan summary lists both',
                 { summary: summed || await parts(), bar: drawn || await ownBar() });
             }
             /* A click on that label brings the Supervisor panel forward at this supervisor's list, once this extension's copy
