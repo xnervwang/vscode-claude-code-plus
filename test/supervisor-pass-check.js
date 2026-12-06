@@ -338,6 +338,61 @@ const path = require('path');
       of(told, S(3)) === 1 && of(told, S(4)) === 0 && of(again, S(3)) === 0 && of(again, S(4)) === 0, { told, again });
     }
 
+    /* Resuming a conversation, Claude Code records the notice of a background command the previous process left running
+       without starting a turn with it (queueTranscriptOnly). The supervisor's plan names both conversations, so a turn
+       either of them ends reaches it whoever started that turn. */
+    const notice = (status, ms, extra) => row(Object.assign({ type: 'user', uuid: 'n' + ms, timestamp: new Date(ms).toISOString(),
+      message: { role: 'user', content: `<task-notification>\n<task-id>b${ms}</task-id>\n<status>${status}</status>\n</task-notification>` },
+      origin: { kind: 'task-notification' } }, extra || {}));
+    const naming = (...ids) => (id) => (id === S(1) ? { nodes: ids.map((x) => ({ title: 'Wait for ' + x, state: 'waiting' })) } : null);
+    {
+      const d = fresh(), now0 = Date.now();
+      st.setManaged(S(1), [S(3), S(4)], {}, { dir: d, now: 5 });
+      for (const id of [S(3), S(4)]) fs.writeFileSync(tfile(id), user(st.withFrom(S(1), 'Lead', 'Watch the job'), now0 - 3600e3) + reply('Watching it.', now0 - 3599e3));
+      let records = [rec(S(1))];
+      const { v, posts } = view(d, { records: () => records, shown: [S(1)], deps: { readPlan: naming(S(3), S(4)) } });
+      await v._pass();
+      const t1 = Date.now() + 5;
+      fs.appendFileSync(tfile(S(3)), notice('stopped', t1, { promptSource: 'system', queueTranscriptOnly: true, queueSkipAttachments: true }));
+      fs.appendFileSync(tfile(S(4)), notice('completed', t1) + reply('The job is done.', t1 + 10));
+      records = [rec(S(1)), rec(S(3)), rec(S(4))];
+      await v._pass();
+      await v._notify(Date.now() + activity.STABLE_MS + 10);
+      const told = posts.splice(0);
+      v.dispose();
+      const of = (list, id) => list.filter(([a, t]) => a === 'uds:/s01' && t.includes(`(${id}) finished its turn.`)).length;
+      expect('a notice Claude Code only recorded when it resumed a conversation is not a turn, so a conversation listed '
+        + 'after the window\'s first look with only that new in its transcript is not reported as having finished one; '
+        + 'one whose transcript gained a real turn is',
+      of(told, S(3)) === 0 && of(told, S(4)) === 1 && relay.turnBegan(tfile(S(3))).at === now0 - 3600e3, { told });
+    }
+
+    /* Background work that ends with no turn after it, as a `claude -p` worker's does, next to work whose end woke its
+       conversation for a turn. */
+    {
+      const d = fresh(), now0 = Date.now();
+      st.setManaged(S(1), [S(3), S(4)], {}, { dir: d, now: 5 });
+      for (const id of [S(3), S(4)]) fs.writeFileSync(tfile(id), user(st.withFrom(S(1), 'Lead', 'Start the job'), now0 - 60000) + reply('Started it.', now0 - 59000));
+      const acts = { [S(3)]: 'background', [S(4)]: 'background' };
+      const records = [S(1), S(3), S(4)].map(rec);
+      const { v, posts } = view(d, { records: () => records, shown: [S(1)], acts, deps: { readPlan: naming(S(3), S(4)) } });
+      await v._pass();
+      await v._pass();
+      const t1 = Date.now();
+      fs.appendFileSync(tfile(S(4)), notice('completed', t1) + reply('The job is done.', t1 + 10));
+      acts[S(3)] = 'stopped';
+      acts[S(4)] = 'stopped';
+      await v._pass();
+      await v._notify(Date.now() + activity.STABLE_MS + 10);
+      const told = posts.splice(0);
+      v.dispose();
+      const text = told.filter(([a]) => a === 'uds:/s01').map(([, t]) => t).join('\n');
+      expect('when background work ends and no turn runs after it, the supervisor is told that, not that the conversation '
+        + 'finished its turn; one whose work woke it for a turn finished that turn',
+      text.includes(`(${S(3)}): its background work has ended and no turn has run since, so it has not seen how that work ended.`)
+        && !text.includes(`(${S(3)}) finished its turn.`) && text.includes(`(${S(4)}) finished its turn.`), { told });
+    }
+
     /* "All, including new ones": a conversation dropped from the list is forgotten there too. */
     {
       const d = fresh();
