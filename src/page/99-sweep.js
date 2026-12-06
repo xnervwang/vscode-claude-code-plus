@@ -519,7 +519,7 @@
 
   /* Nodes this script adds (labels, lists, menus, boxes, footer buttons): their children change constantly, the tool
      clock's every second, and none of them holds a message. */
-  var OWN_NODES = '[data-cce-toolclock],[data-cce-label],[data-cce-info],[data-cce-mute],[data-cce-view],[data-cce-focus-btn],[id^="cce-"],'
+  var OWN_NODES = '[data-cce-toolclock],[data-cce-label],[data-cce-info],[data-cce-mute],[data-cce-view],[data-cce-focus-btn],[data-cce-fit],[id^="cce-"],'
     + '[data-agent-plus-plan-bar],[data-agent-plus-plan-bar-list]';
   var ours = function(n){
     var el = n && (n.nodeType === 1 ? n : n.parentElement);
@@ -713,7 +713,8 @@
      * meter's window, the efforts, the agent map's lists and the model kept for the conversation, which a panel out of
      * sight needs as well when a message is delivered to it. The drawing waits for an animation frame, which a panel
      * out of sight does not get, and leaves alone what a sweep in the last tick did. It covers the meter's arc and
-     * outline, the footer controls, the tool clock, the plan bar and the boxes of messages from other conversations.
+     * outline, the footer controls, the tool clock, the plan bar and the boxes of messages from other conversations,
+     * and the fit of Claude Code's footer row made while the panel was out of sight (89-footer-fit.js).
      */
     var TICK_MS = 700, drawQueued = false;
     var drawTick = function(){
@@ -725,6 +726,7 @@
       try { paintToolClock(); } catch (e) {}
       /* Always: the mute button is made only here, and put in its place in the same frame, before the page is idle. */
       try { orderControls(); } catch (e) {}
+      try { refitFooter(); } catch (e) {}
       if (!fed) { try { ensurePlanBar(); } catch (e) {} try { peerSweep(); } catch (e) {} }
       tickMs += clock() - t0;
     };
