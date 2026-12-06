@@ -10,13 +10,12 @@
    * right before the input's form, in the wrapper that also holds the panel's own banners above the form, so it is as
    * wide as the input box, and the room Claude Code keeps under the messages for the input area grows with it. The
    * extension sends the summary of this panel's conversation (cce_plan_bar, src/plan-bar.js) when asked and whenever it
-   * changes; a summary of another conversation is ignored. A click goes back to the extension, which opens Agent Plus's
-   * work plan view, or its Answer view for the questions part, at this conversation; a click on the supervisor label at
-   * the right end, when it names the lead supervisor, opens that supervisor's conversation, and in a supervisor's own
-   * conversation opens the Supervisor panel at its list (onManaged, which a bar from an Agent Plus without it ignores,
-   * opening the plan as before). The label's words follow the
-   * language of the supervisor badge (supLangNow, 97-supervisor-rows.js). Switched off (claudeCodePlus.show.planBar), or
-   * with the extension switched off, the bar is taken out and the panel stops asking for summaries.
+   * changes; a summary of another conversation is ignored. A click goes back to the extension, and src/plan-bar.js says
+   * what each one opens. For a click on a supervisor's own label this hands the bar onManaged; a bar copied from an
+   * Agent Plus that does not know that option takes the click as one on the rest of the bar. The label's words follow
+   * the language of the supervisor badge (supLangNow, 97-supervisor-rows.js). Switched off
+   * (claudeCodePlus.show.planBar), or with the extension switched off, the bar is taken out and the panel stops asking
+   * for summaries.
    */
   var PLANBAR = null, planBarSession = '', planBarSummary = null, planBarHas = '', planBarAsks = 0, planBarAskedAt = 0, planBarWired = false;
   var planBarWasOff = false;
@@ -86,7 +85,6 @@
         onAnswer: function(){ planBarPost({ type: 'cce_plan_bar_open', sessionId: planBarSession, part: 'answer' }); },
         /* The extension looks up the lead in its own copy of this conversation's summary, so the page sends no ids. */
         onSupervisor: function(){ planBarPost({ type: 'cce_plan_bar_open', sessionId: planBarSession, part: 'supervisor' }); },
-        /* The supervisor is this panel's conversation, so the page sends no ids here either. */
         onManaged: function(){ planBarPost({ type: 'cce_plan_bar_open', sessionId: planBarSession, part: 'managed' }); },
         lang: lang,
         css: 'border-radius:var(--corner-radius-large, 6px);background:var(--app-input-secondary-background, var(--vscode-input-background, #252526))'

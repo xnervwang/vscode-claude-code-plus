@@ -1847,8 +1847,8 @@ const STEPS = [
     name: 'steward-ticked', features: ['steward-marks', 'steward-panel'],
     expect: 'One conversation has been ticked in the Supervisor panel, so the conversation in front is now its supervisor: its tab\'s '
       + 'title ends with a crown, one only, and the panel shows the tick. Nothing else in the tab bar changed. In the panel, '
-      + 'the rows show no blue dot. The plan bar above the message box now ends with a compass and "Leads 1", the one '
-      + 'conversation it leads, just before its arrow.',
+      + 'the rows show no blue dot. The plan bar above the message box now ends with a compass and "Leads 1" just '
+      + 'before its arrow.',
     unchanged: 'The Supervisor panel lists the same rows as before.',
     act: async (d) => {
       if (!d.steward) throw new Error('the Supervisor panel is not open');

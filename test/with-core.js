@@ -214,7 +214,7 @@ async function run() {
 
     /* Notices: this window's unread reply, and a permission prompt in a folder no window here has open. */
     globalThis.__cceStatesHook([], '', [], [SID]);
-    /* The entry's hover as plain text: a string, or a Markdown one with its headings in bold and its text escaped. */
+    /* The entry's hover as plain text: a string, or a MarkdownString with its headings in bold and its text escaped. */
     const plainTip = (t) => (t && typeof t === 'object' && typeof t.value === 'string'
       ? t.value.replace(/\*\*/g, '').replace(/\\([\\`*_{}[\]()#+\-.!:|<>~])/g, '$1') : String(t || ''));
     const tipNow = () => plainTip((control.state.status.find((i) => i.id === 'agentPlus.conversations' && !i.disposed && i.shown) || {}).tooltip);
@@ -362,10 +362,9 @@ async function run() {
     if (!(Array.isArray(ap.features) && ap.features.includes('stewardManaged') && typeof ap.planSummary === 'function')) {
       note('this Agent Plus has no \'stewardManaged\': the conversations on a supervisor\'s own plan bar were not checked');
     } else {
-      /* A Claude Code supervisor and an OpenCode Agent Plus one, each with a Claude Code conversation on its list that no
-         process runs and no list shows. Going by its last pass over the lists, Agent Plus would leave that one out;
-         managedBy names it. Each conversation is led by the supervisor that started managing it first, and observed by
-         the other. */
+      /* Each supervisor has a Claude Code conversation on its list that no process runs and no list shows. Going by its
+         last pass over the lists, Agent Plus would leave that one out; managedBy names it. Each conversation is led by
+         the supervisor that started managing it first, and observed by the other. */
       const CLOSED = 'b2b2b2b2-1111-4222-8333-444444444444', OCSUP = 'ses_WithCoreSup01', OCKEY = `opencode-plus:${OCSUP}`;
       fs.writeFileSync(path.join(plans, `${STEWARD}.json`), JSON.stringify({ nodes: [{ title: 'Watch the parser port', state: 'doing' }] }));
       fs.mkdirSync(path.join(home, 'oc-plans'), { recursive: true });
@@ -388,14 +387,15 @@ async function run() {
       const listed = await until(() => changes > 0 && same(both(), first), 10000);
       const s0 = ap.planSummary('claude-code', STEWARD), lead0 = s0 && s0.supervisors && s0.supervisors.leading;
       eq([!!listed, both(), Array.isArray(lead0) && lead0[0] ? lead0[0].title : null], [true, first, 'Port the parser'],
-        'with Agent Plus\'s stewardManaged, the plan summary of a Claude Code supervisor and of an OpenCode Agent Plus one lists every conversation on its list, '
-          + 'including a closed one that no list shows, those it leads apart from those it observes, with the title its list keeps, and the change reached onDidChangeStewards');
+        'with Agent Plus\'s stewardManaged, the plan summary of a Claude Code supervisor and of an OpenCode Agent Plus one names every conversation on that '
+          + 'supervisor\'s list, split into those it leads and those it observes, with the title its list keeps; '
+          + 'the change reached onDidChangeStewards');
       changes = 0;
       fs.writeFileSync(path.join(plans, 'stewards.json'), table({ [SID]: { lead: OCKEY, term: 1, at: Date.now(), why: 'panel', was: STEWARD } }));
       const moved = [[[OC, CLOSED], [SID], 3], [[SID], [CLOSED], 2]];
       const handed = await until(() => changes > 0 && same(both(), moved), 10000);
       eq([!!handed, both()], [true, moved],
-        'a new lead fires onDidChangeStewards, and the conversation moves from the old lead\'s leading list to its observing one and the other way for the new lead');
+        'a new lead fires onDidChangeStewards, and the conversation moves to the old lead\'s observing list and to the new lead\'s leading list');
     }
     if (!(Array.isArray(ap.features) && ap.features.includes('sessionList') && typeof ap.sessionDeletionDue === 'function')) {
       note('this Agent Plus has no \'sessionList\': its session list was not run with Claude Code\'s conversations');

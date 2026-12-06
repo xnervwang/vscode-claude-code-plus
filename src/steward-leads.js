@@ -172,8 +172,8 @@ function leadNow(table, leads, key, supervisors = []) {
   return supervisors.length ? first(table, supervisors, key) : '';
 }
 
-/* The conversations on supervisor `s`'s list, in list order, as { leads, observes }: those it leads by leadNow, the lead
-   each one's own supervisors are told of, and the rest. null when `s` is not a supervisor. */
+/* The conversations on supervisor `s`'s list, in list order, as { leads, observes }. `leads` holds those whose lead is
+   `s` by leadNow; `observes` holds the rest. null when `s` is not a supervisor. */
 function listOf(table, leads, s) {
   const t = table && table[s];
   if (!t) return null;

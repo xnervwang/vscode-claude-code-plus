@@ -6,25 +6,25 @@
 /*
  * The plan bar above the input box of each Claude Code panel (src/page/96-plan-bar.js, drawn by Agent Plus's fragment
  * in src/page/04-plan-bar.js): the summary of each panel's conversation, from Agent Plus's planSummary() (Plan bar in
- * its docs/protocol.md), and where the bar's two clicks go.
+ * its docs/protocol.md), and where a click on the bar goes.
  *
  * A panel asks for its conversation's summary when it starts to show one and when the bar is switched back on. The
- * extension answers, and sends it again whenever Agent Plus reports that summary changed, to the panel showing that
- * conversation; when no panel is found by the conversation's id, the message goes to every panel, and each page keeps
- * only its own conversation's. A click on the bar runs agentPlus.showWorkPlanOf, one on its questions part
- * agentPlus.answerQuestionOf, and one on the supervisor label agentPlus.openConversation for the lead supervisor; in a
- * supervisor's own conversation, a click on that label runs SHOW_SUPERVISOR, which brings the Supervisor panel forward
- * at that supervisor's list.
+ * extension answers, and whenever Agent Plus reports that the summary changed, it sends the new one to the panel
+ * showing that conversation. When no panel is found by the conversation's id, the message goes to every panel, and each
+ * page keeps only its own conversation's. A click on the bar runs agentPlus.showWorkPlanOf, a click on its questions
+ * part runs agentPlus.answerQuestionOf, and a click on the supervisor label runs agentPlus.openConversation for the
+ * lead supervisor; in a supervisor's own conversation, a click on that label runs SHOW_SUPERVISOR, which brings the
+ * Supervisor panel forward at that supervisor's list.
  *
- * The supervisor label comes from `supervisors` in the summary, which Agent Plus works out from the supervisors this
- * extension gives it (stewardsOf in src/claude-source.js). An Agent Plus whose summaries lack that field gets no label
- * drawn.
+ * The supervisor label comes from the summary's `supervisors` field, which Agent Plus fills from what this extension
+ * tells it (stewardsOf and managedBy in src/claude-source.js). An Agent Plus whose summaries lack that field gets no
+ * label drawn.
  *
- * Nothing is asked or sent while claudeCodePlus.show.planBar is off, nor with an Agent Plus that lacks planSummary: the
- * page then has no summary and draws no bar. No editor API here: the tests load it directly.
+ * Nothing is asked or sent while claudeCodePlus.show.planBar is off or when Agent Plus lacks planSummary: the page then
+ * has no summary and draws no bar. No editor API here: the tests load it directly.
  */
 const SOURCE = 'claude-code';
-/* The command extension.js registers for a click on a supervisor's own label; not in the command palette. */
+/* The command a click on a supervisor's own label runs. extension.js registers it; it is not in the command palette. */
 const SHOW_SUPERVISOR = 'claudeCodePlus.showSupervisor';
 /* At most this many conversations have their summaries followed for changes, those panels asked about most recently. A
    window shows a few at a time. */
@@ -94,9 +94,9 @@ function create({ on, sendTo, sendAll, run, log = () => {} }) {
       follow();
       post(sessionId);
     },
-    /* `part` is 'plan', 'answer', 'supervisor' or 'managed'. For 'supervisor' it is the lead in the conversation's
-       summary now that opens, so a label drawn just before the lead changed opens the new lead; without one nothing
-       opens. 'managed' comes from the label of a supervisor's own conversation. */
+    /* `part` is 'plan', 'answer', 'supervisor' or 'managed'. For 'supervisor' the lead is read from the conversation's
+       summary at the click; with no lead, nothing opens. 'managed' comes from the label of a supervisor's own
+       conversation. */
     async open(sessionId, part) {
       if (closed || !usable(sessionId) || !usesCore()) return;
       if (part === 'managed') {

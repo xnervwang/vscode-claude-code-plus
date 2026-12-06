@@ -1499,7 +1499,6 @@ function start(context, log, renamed, handing = false) {
     log: (m) => log.appendLine(m),
   });
   context.subscriptions.push(planBar);
-  /* A click on the label of a supervisor's own plan bar: the Supervisor panel at that supervisor's list. */
   context.subscriptions.push(vscode.commands.registerCommand(planBars.SHOW_SUPERVISOR, (arg) => {
     const key = arg && typeof arg === 'object' ? stewardKeys.keyOf(String(arg.sourceId || ''), String(arg.sessionId || '')) : '';
     return key ? steward.show(key) : undefined;

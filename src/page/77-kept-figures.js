@@ -52,8 +52,8 @@
     var id = m && typeof m.uuid === 'string' ? m.uuid.toLowerCase() : '';
     return id ? (FILLED.get(id) || KEPT.get(id) || null) : null;
   };
-  /* What a reply shows once a newer one takes its place is `f` as a whole, even when what goes to the file is unchanged:
-     a share from a guessed window that came after the cost was kept is not sent, but it is shown. */
+  /* `f` goes into KEPT before the check against what was last sent: a share from a guessed window that arrives after
+     the cost was kept changes nothing that is sent, and the reply still shows it once a newer one takes its place. */
   var keepOne = function(id, f){
     if (!keptFor || !f) return;
     KEPT.set(id, f);
