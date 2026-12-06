@@ -6248,6 +6248,17 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         'once the list names the senders, the messages are drawn again: the supervisor\'s says it is the supervisor\'s and not the user\'s with a purple bar, '
           + 'the other conversation\'s names it with a link and a bar in its title colour, and a sender not in the list keeps its session name and grey bar',
         { found: found || (await rows() || []).filter((x) => x.row === 'message'), purple, blue, grey });
+      /* Each box's label starts with the time its message came, as a supervisor's message does; the three were sent a
+         minute apart. */
+      const stamps = await conv.evaluate(() => [...document.querySelectorAll('[data-cce-peer] > [data-cce-peer-head]')].map((h) => {
+        const b = getComputedStyle(h, '::before');
+        return { mark: (h.getAttribute('data-cce-ts') || '').replace(/\u2060/g, ''),
+          drawn: b.display !== 'none' && !/^(none|normal|""|'')$/.test(b.content) };
+      })).catch(() => []);
+      const secs = stamps.map((s) => { const m = /(\d\d):(\d\d):(\d\d)$/.exec(s.mark); return m ? (+m[1] * 60 + +m[2]) * 60 + +m[3] : NaN; });
+      check(stamps.length === 3 && stamps.every((s) => new RegExp(`^${STAMP}$`).test(s.mark) && s.drawn)
+          && secs.slice(1).every((s, i) => (s - secs[i] + 86400) % 86400 === 60),
+        'each box starts with the time its message came, in front of its label, a minute apart as they were sent', stamps);
       await call('if (typeof globalThis.__cceConversationsAskHook === "function") globalThis.__cceConversationsAskHook(); return true;').catch(() => {});
       /* The page judges that turn itself (src/page/27-quiet-reply.js) from the panel's list of messages, in which a
          tool's result is a message of its own; src/quiet-reply.js judges the transcript the same way. Earlier

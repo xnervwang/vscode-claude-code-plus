@@ -36,6 +36,7 @@
    */
   var resetMarks = function(){
     PROMPT_OF = new WeakMap();
+    PEER_MSG_OF = new WeakMap();
     var owned = document.querySelectorAll('[' + OWNER_ATTR + ']');
     for (var i = 0; i < owned.length; i++) { owned[i].removeAttribute(OWNER_ATTR); owned[i].removeAttribute(SETTLED_ATTR); }
     var held = document.querySelectorAll('[' + ATTR + ']');
@@ -99,19 +100,20 @@
 
   /*
    * The elements a sweep goes through, from one walk of the page: your messages, their pinned copies, the replies, the
-   * panel's lines in user messages and the compaction blocks. One walk serves all of them, since none of the selectors
-   * has a fast path. The tests below are the selectors' own, an element may pass more than one, and each list keeps
-   * document order, which turnStartFor's binary search depends on.
+   * panel's lines in user messages, the compaction blocks and the labels of messages from other conversations. One walk
+   * serves all of them, since none of the selectors has a fast path. The tests below are the selectors' own, an element
+   * may pass more than one, and each list keeps document order, which turnStartFor's binary search depends on.
    */
-  var PAGE_PARTS = [USER, PINNED, ASSIST, META, INTERRUPTED, COMPACT].join(',');
+  var PAGE_PARTS = [USER, PINNED, ASSIST, META, INTERRUPTED, COMPACT, PEER_LABEL].join(',');
   var pageParts = function(){
-    var all = document.querySelectorAll(PAGE_PARTS), out = { users: [], pinned: [], replies: [], metas: [], compacts: [] };
+    var all = document.querySelectorAll(PAGE_PARTS), out = { users: [], pinned: [], replies: [], metas: [], compacts: [], peers: [] };
     for (var i = 0; i < all.length; i++) {
       var el = all[i], cls = el.getAttribute('class') || '';
       if (cls.indexOf('userMessage_') >= 0) (el.hasAttribute('data-pinned-line') ? out.pinned : out.users).push(el);
       if (el.getAttribute('data-testid') === 'assistant-message') out.replies.push(el);
       if (cls.indexOf('metaMessage_') >= 0 || cls.indexOf('interruptedMessage_') >= 0) out.metas.push(el);
       if (el.localName === 'details' && cls.indexOf('compact') >= 0) out.compacts.push(el);
+      if (cls.indexOf('label_') === 0 && el.matches(PEER_LABEL)) out.peers.push(el);
     }
     return out;
   };
@@ -357,6 +359,7 @@
       applyOwner(copies[pq], 'main');
       if (markOf[cu]) set(copies[pq], markOf[cu]);
     }
+    try { peerStamps(parts.peers); } catch (e) {}
     if (!isOff('footerViewFilter')) foldsFollowView();
     SEEN = seen;
     showNote(VIEW !== 'all' && VIEW !== 'main' && shownRows === 0);

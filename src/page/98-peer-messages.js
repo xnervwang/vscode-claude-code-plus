@@ -279,6 +279,29 @@
     for (var j = 0; j < heads.length; j++) { try { msgRefresh(heads[j]); } catch (e) { /* left as drawn */ } }
   };
 
+  /* Claude Code's "Message from" label, and the new look's "Report from" of a helper's report; its notices use
+     noticeLabel_ in the same row. A build that renames the class or the row leaves these messages without a time. */
+  var PEER_LABEL = 'details > summary > [class^="label_"]';
+  /* The message of each label, kept once it has a uuid, as COPY_OF is (99-sweep.js). */
+  var PEER_MSG_OF = new WeakMap();
+  /* Called by each sweep with the labels on the page: the time and agent tag a supervisor's message gets, on peerRow's
+     label where the row is in its box, otherwise in front of Claude Code's. */
+  var peerStamps = function(labels){
+    for (var i = 0; i < labels.length; i++) {
+      var lab = labels[i], m = PEER_MSG_OF.get(lab);
+      if (!m) {
+        m = ctxOf(lab).message;
+        if (!m) continue;
+        if (m.uuid) PEER_MSG_OF.set(lab, m);
+      }
+      var mark = isOff('timestamps') ? '' : fmt(m.timestamp);
+      if (!isOff('subAgentTags')) mark += agentTag(agentOf(m));
+      var row = lab.parentElement && lab.parentElement.parentElement, box = row && row.parentElement;
+      var head = box && box.hasAttribute('data-cce-peer') ? box.firstElementChild : null;
+      set(head && head.hasAttribute('data-cce-peer-head') ? head : lab, lead(mark), true);
+    }
+  };
+
   if (typeof module === 'object' && module && module.exports) {
     module.exports = { peerKind: peerKind, PEER_EN: PEER_EN, PEER_COLORS: PEER_COLORS, msgInfo: msgInfo };
   }

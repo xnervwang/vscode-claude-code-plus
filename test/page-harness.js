@@ -405,6 +405,46 @@ const SETUP = String.raw`
       list.insertBefore(row, list.children[2 + n * 4] || null);
     });
   }
+  /* With peerRows, after the last turn and a minute apart: a message in peerRow's box, a sub-agent's message, a report with
+     the new look's added classes and a notice, then a message of yours with the first one's time. */
+  var peerRows = null;
+  if (CFG.peerRows) {
+    var tsp = t0 + CFG.turns * 600000;
+    var peerAt = function(n, labelClass, text, said, boxed){
+      var holder = document.createElement('div');
+      holder.setAttribute('data-transcript-message', '');
+      holder.className = 'message_p1 userMessageContainer_p1';
+      var row = document.createElement('details');
+      row.className = 'row_p1';
+      row.innerHTML = '<summary class="summary_p1"><span class="' + labelClass + '">' + text + '</span>'
+        + '<span class="preview_p1">Check the dry run</span></summary><div class="body_p1">Check the dry run.</div>';
+      var label = row.querySelector('summary > span');
+      said.timestamp = tsp + n * 60000;
+      said.uuid = 'u' + (++uuid);
+      label[FIBER] = { memoizedProps: {}, return: { memoizedProps: { message: { kind: 'cross-session', body: 'Check the dry run.' } },
+        return: { memoizedProps: { message: said }, return: sessionFiber } } };
+      var head = null;
+      if (boxed) {
+        var box = document.createElement('div');
+        box.setAttribute('data-cce-peer', 'session');
+        box.innerHTML = '<div data-cce-peer-head=""><span data-cce-peer-pre=""></span><a data-cce-peer-name="" data-cce-peer-title="@Lead"></a>'
+          + '<span data-cce-peer-post=""></span></div>';
+        head = box.firstElementChild;
+        box.appendChild(row);
+        holder.appendChild(box);
+      } else holder.appendChild(row);
+      list.appendChild(holder);
+      return { holder: holder, row: row, label: label, head: head };
+    };
+    peerRows = {
+      boxed: peerAt(0, 'label_p1', 'Message from @Lead:', { type: 'user', origin: { kind: 'peer', from: 'uds:/tmp/lead.sock', name: 'Lead' } }, true),
+      helper: peerAt(1, 'label_p1', 'Message from @main:', { type: 'user', parentToolUseId: SUB }, false),
+      report: peerAt(2, 'label_p1 label_q2 label_r3', 'Report from “Survey the hooks”', { type: 'user', origin: { kind: 'peer', handback: true } }, false),
+      notice: peerAt(3, 'noticeLabel_p1', 'Sender not recorded: a notice', { type: 'user', origin: { kind: 'peer' } }, false),
+    };
+    user(CFG.turns, tsp);
+    peerRows.mine = list.lastElementChild;
+  }
   var addTurn = function(){ turn(CFG.turns); };
   /* Switch conversations in place, as New and Resume do: a new session object, its own messages, and the footer given
      the new session. */
@@ -463,6 +503,11 @@ const PHASES = String.raw`
     }
     R['times' + suffix] = { replies: rs.length, text: text, first: first, firstFigures: firstFigures, prompts: us.length, prompt: prompt,
       bars: bars, copies: copies.length, copyMarks: copyMarks, copyBars: copyBars, copyClear: copyClear, tocRows: tocRows().length };
+    if (peerRows) {
+      var at = function(el){ return el.getAttribute('data-cce-ts') || ''; };
+      R['peer' + suffix] = { boxed: at(peerRows.boxed.head), boxedLabel: at(peerRows.boxed.label), helper: at(peerRows.helper.label),
+        report: at(peerRows.report.label), notice: peerRows.notice.holder.querySelectorAll('[data-cce-ts]').length, mine: labelOf(peerRows.mine) };
+    }
   };
   /* Idle starts once the boot has finished, judged by the sweep count holding still for a second after the first sweep
      - a fixed moment would sometimes land before the script had put its controls in, and a count still at zero is a
@@ -870,6 +915,18 @@ const PHASES = String.raw`
   if (CFG.pickView) STEPS.push(pickView);
   if (CFG.otherViews) STEPS.push(otherViews);
   if (CFG.viewBack) STEPS.push(viewBack);
+  /* Claude Code's row taken out of its box, and the sub-agent's message off the page. */
+  var peerGone = function(){
+    var p = peerRows;
+    p.boxed.row.parentNode.removeChild(p.boxed.row);
+    p.helper.holder.parentNode.removeChild(p.helper.holder);
+    later(1500, function(){
+      R.peerGone = { head: p.boxed.head.getAttribute('data-cce-ts') || '', helper: p.helper.label.getAttribute('data-cce-ts') || '',
+        report: p.report.label.getAttribute('data-cce-ts') || '' };
+      next();
+    });
+  };
+  if (CFG.peerRows && CFG.peerGone) STEPS.push(peerGone);
   if (CFG.flip) STEPS.push(flipped);
   later(500, function(){ settle(-1, 0, 500); });
 `;
@@ -919,7 +976,8 @@ function page(cfg, script) {
  * the last turn; needs listMessages), taskLine (Claude Code's line in a user message of the main thread that a
  * background command has ended), stopLine (a "Tool interrupted" line there), holders (each of your messages and those
  * lines inside a padded container), ownFolds (one fold row for the main thread and one for the sub-agent), otherViews
- * (Main and All picked after pickView), and the phase lengths. Resolves to the page's counts or { error }.
+ * (Main and All picked after pickView), peerRows (rows of messages from other conversations) and peerGone (two of them
+ * taken off afterwards), and the phase lengths. Resolves to the page's counts or { error }.
  */
 const DEFAULTS = { turns: 100, compactEvery: 20, focus: true, subagent: true, settleCapMs: 6000, idleMs: 3000, grows: 8 };
 
@@ -946,7 +1004,7 @@ function run(browser, cfg, script) {
     }
     const steps = (full.muteBack ? 2000 : 0) + (full.tocFit ? 2500 : 0) + (full.editNewest ? 1500 : 0) + (full.reorder ? 2000 : 0) + (full.hidden ? 5500 : 0) + (full.clickFocus ? 1000 : 0) + (full.handFolds ? 1000 : 0) + (full.switchSession ? 2000 : 0) + (full.pickView ? 1000 : 0) + (full.otherViews ? 1500 : 0)
       + (full.viewBack ? 6000 : 0)
-      + (full.flip ? 8500 : 0) + (full.redraw ? 2000 : 0) + (full.foldBack ? 3500 : 0);
+      + (full.flip ? 8500 : 0) + (full.redraw ? 2000 : 0) + (full.foldBack ? 3500 : 0) + (full.peerGone ? 2000 : 0);
     const budget = full.settleCapMs + full.idleMs + full.grows * 300 + 3000 + steps;
     /* No --user-data-dir. Headless already starts from a temporary profile of its own, which is what keeps it apart
        from a browser the person is using; naming a directory instead makes it set that up as a lasting profile, and
