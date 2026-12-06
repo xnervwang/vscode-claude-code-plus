@@ -17760,7 +17760,7 @@ if (section('answering from the Conversations tab')) {
         sp.env.out.ensure();
         const zh = sp.bar().find('apb-sup') && sp.bar().find('apb-sup').textContent;
         same([none, en, opened, langs, zh], [null, 'Supervisor: Release lead', [{ type: 'cce_plan_bar_open', sessionId: 'S1', part: 'supervisor' }], ['zh'], '主管：Release lead'],
-          'a summary without supervisors draws no supervisor label; with a lead, a click on the label asks the extension to open the lead, and when the supervisor badge\'s language changes the label is drawn again in it');
+          'a summary without supervisors draws no supervisor label; with a lead, a click on the label asks the extension to open the lead, and when the supervisor badge\'s language changes the label is drawn again in the new language');
         const zp = make();
         zp.env.supLangNow = () => 'zh';
         zp.env.out.wire();

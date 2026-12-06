@@ -2793,9 +2793,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const grey = await until(async () => { const f = await footer(); return (!f || (f.dot !== 'running' && f.colour !== GREEN)) && { f }; }, 30000, 1000);
       check(!!grey, 'and the agents button\'s dot is no longer green', { drawn: await footer(), now: await footerNow(), after: Date.now() - greyFrom });
 
-      /* When the user turns down a tool call of the main thread, Claude Code draws "Tool interrupted" in a container of
-         the user message that answers the call, with no box of user text. The helper's view below hides that container
-         too. */
+      /* When the user turns down a tool call of the main thread, Claude Code answers the call with a user message whose
+         container holds only the "Tool interrupted" line. The helper's view below hides that container too. */
       const stops = () => conv.evaluate(() => document.querySelectorAll('[class*="interruptedMessage_"]').length);
       const stopsBefore = await stops(), asked = model.seen.length;
       await conv.locator('[contenteditable][role="textbox"]').first().click();
@@ -2806,7 +2805,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       if (question) await conv.locator('button, [role="button"]').filter({ hasText: /^\s*3\s*No\s*$/ }).first().click({ timeout: 5000 });
       const cut = await until(async () => status() === 'idle' && await stops() > stopsBefore
         && await conv.evaluate(() => !/Allow this bash command\?/.test(document.body.innerText)), 30000, 500);
-      check(!!cut, 'answering No closes the question, ends the turn and draws Claude Code\'s line that the tool call was interrupted',
+      check(!!cut, 'answering No closes the question, ends the turn, and Claude Code marks the tool call as interrupted',
         { status: status(), before: stopsBefore, now: await stops() });
 
       /* The helper's view hides the main thread's messages, which leaves the list shorter than the panel; back to All,
@@ -5929,7 +5928,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             const kept = listNow();
             check(/^This list is full at 100 conversations, all of them in use; untick one first\.$/.test(line || '')
               && kept.length === 100 && !kept.includes(chosen),
-              'once every conversation on a full list waits for the user, a ticked box is not saved and the panel says the list is full and in use',
+              'once every conversation on a full list waits for the user, a ticked box is not saved, and the panel says every conversation on the full list is in use',
               { line, size: kept.length, ticked: kept.includes(chosen) });
             await shot('steward-full');
           } finally {
@@ -10403,8 +10402,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
      * in a narrow panel, and gone without a plan or with claudeCodePlus.show.planBar off; it is redrawn when the plan
      * changes; and it stays as wide as the input box, with the same height, however many rows the plan has. A click on it
      * opens Agent Plus's Work plan view at this conversation, and a click on "to decide" opens the Answer view at this
-     * conversation's question. With a lead supervisor, the bar ends with the supervisor's title; clicking it brings the
-     * supervisor's conversation to the front.
+     * conversation's question.
      */
     await step('the plan bar', async () => {
       if (!conv) throw new Error('the conversation did not open');

@@ -318,7 +318,7 @@ const SETUP = String.raw`
     list.appendChild(told);
   }
   /* With stopLine set, the main thread gets the line Claude Code draws in a user message that answers a tool call
-     turned down, "Tool interrupted", in a container of its own with no box of user text, as taskLine's line is. */
+     turned down, "Tool interrupted", in a container of its own with no box of user text. */
   var stopLine = null;
   if (CFG.stopLine) {
     var stopped = document.createElement('div');

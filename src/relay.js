@@ -899,8 +899,8 @@ const HOOK_TEXT = /^[A-Za-z]+(?::\S+)? hook (?:feedback|additional context|block
 /* A row Claude Code wrote (isMeta) that starts a turn, such as a timer's prompt. Unlike a hook's output or a skill's
    text, it says where the turn came from. */
 const metaStart = (r) => !!r.isMeta && (typeof r.turnOrigin === 'string' || !!(r.origin && typeof r.origin.kind === 'string'));
-/* A row Claude Code writes without starting a turn with it, such as the notice of a background task the previous process
-   left running, written when the conversation is resumed. */
+/* A row Claude Code writes without starting a turn with it, such as the notice it writes on resuming a conversation for
+   a background task the previous process left running. */
 const recordedOnly = (r) => r.queueTranscriptOnly === true;
 
 /*

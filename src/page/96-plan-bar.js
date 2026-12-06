@@ -11,7 +11,7 @@
    * wide as the input box, and the room Claude Code keeps under the messages for the input area grows with it. The
    * extension sends the summary of this panel's conversation (cce_plan_bar, src/plan-bar.js) when asked and whenever it
    * changes; a summary of another conversation is ignored. A click goes back to the extension, which opens Agent Plus's
-   * work plan view, or its Answer view for the questions part, at this conversation; a click on the supervisor label at
+   * work plan view, or its Answer view for the questions part, at this conversation. A click on the supervisor label at
    * the right end, when it names the lead supervisor, opens that supervisor's conversation. The label's words follow the
    * language of the supervisor badge (supLangNow, 97-supervisor-rows.js). Switched off (claudeCodePlus.show.planBar), or
    * with the extension switched off, the bar is taken out and the panel stops asking for summaries.

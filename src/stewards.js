@@ -43,9 +43,8 @@
  * Every write takes the file's lock (src/file-lock.js) and reads the file again while holding it, so two windows that
  * write the table at the same moment both keep their edits, and a lead changes only once. setManaged replaces a
  * supervisor's list with the one it is given, so a caller that adds one conversation uses tick(), which works the new
- * list out from the file it read under the lock. A list holds at most MAX_MANAGED conversations: to add one more,
- * tick() unticks the longest idle of those the window found may make room, and refuses when none may; setManaged
- * keeps the first MAX_MANAGED of what it is given.
+ * list out from the file it read under the lock. A list holds at most MAX_MANAGED conversations;
+ * setManaged keeps the first MAX_MANAGED of what it is given.
  *
  * "all" is there only when the user ticked "All, including new ones": the panel in the supervisor's window then keeps
  * "manages" equal to every conversation open in a VS Code window that is no supervisor and not in "allSkip"
@@ -372,8 +371,8 @@ function takeLead(dir, key, sup, { by = 'panel', now = Date.now() } = {}) {
  * which takes it off every list it was on (settle). `names` and `paths` give titles and plan files for `to`'s list, and
  * `title` is `to`'s own title. Only conversations `from` manages and leads, or that have no lead, are moved; each
  * result is { key, outcome: 'moved' | 'refused', reason }, and `label(id)` names a supervisor in a reason. When `to`'s
- * list is full, each conversation moved takes the place of the first one listed in `room` that is still on that list
- * and is not being moved, as in tick(). Returns { results, supervisor, unticked }, `supervisor` saying whether `to`
+ * list is full, each conversation moved takes the place of the first one listed in `room` that is not being moved,
+ * as in tick(). Returns { results, supervisor, unticked }, `supervisor` saying whether `to`
  * was a supervisor before and `unticked` listing the conversations that made room.
  */
 function transfer(dir, from, to, list, { names = {}, paths = {}, title = '', now = Date.now(), label = (id) => id, room } = {}) {
@@ -589,9 +588,9 @@ function tick(dir, steward, key, { names = {}, paths = {}, title, now = Date.now
   return out;
 }
 
-/* Why a full list has no conversation that can make room (src/steward-view.js roomOf). */
-const ROOMLESS = 'none of them can make room, as each is open in a VS Code window, at work, waiting for the user, '
-  + 'put on the list in the last hour, or another agent\'s conversation that is closed';
+/* The reason given when no conversation on a full list can make room (src/steward-view.js roomOf). */
+const ROOMLESS = 'none of them can make room: each is in use (open in a VS Code window, at work or waiting for the user), '
+  + 'was put on the list in the last hour, or is another agent\'s closed conversation';
 /* The first conversation of `room` that is on supervisor `t`'s list and not among `keep`, or ''. */
 const roomIn = (t, room, keep = []) => (Array.isArray(room) ? room.map((x) => keys.managedId(x))
   .find((x) => x && !keep.includes(x) && t.manages.includes(x)) : '') || '';

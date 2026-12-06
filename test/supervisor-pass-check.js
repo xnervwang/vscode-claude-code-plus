@@ -362,7 +362,7 @@ const path = require('path');
       v.dispose();
       const of = (list, id) => list.filter(([a, t]) => a === 'uds:/s01' && t.includes(`(${id}) finished its turn.`)).length;
       expect('a notice Claude Code only recorded when it resumed a conversation is not a turn, so a conversation listed '
-        + 'after the window\'s first look with only that new in its transcript is not reported as having finished one; '
+        + 'after the window\'s first look whose transcript gained only that row is not reported as having finished a turn; '
         + 'one whose transcript gained a real turn is reported',
       of(told, S(3)) === 0 && of(told, S(4)) === 1 && relay.turnBegan(tfile(S(3))).at === now0 - 3600e3, { told });
     }
