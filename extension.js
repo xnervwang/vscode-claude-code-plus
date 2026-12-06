@@ -98,6 +98,7 @@ const claudeLogin = require('./src/claude-login');
 const claudeElsewhere = require('./src/claude-elsewhere');
 const catchUp = require('./src/catch-up');
 const sessionTotalsOf = require('./src/session-totals');
+const unreadHoldOf = require('./src/unread-hold');
 const PACKAGE = require('./package.json');
 
 /* <publisher>.<name>, which is also how the editor names this extension's folders. Read from the manifest rather than
@@ -897,6 +898,16 @@ function start(context, log, renamed, handing = false) {
       } else if (!statesTimer) statesTimer = setTimeout(() => { statesTimer = 0; claude.changed(); noteAccount(); }, 300);
     } catch (_) { /* the next update */ }
   };
+  /* Claude Code keeps the unread marks it just wrote until VS Code has them (src/unread-hold.js). */
+  const unreadHold = unreadHoldOf.create();
+  const unreadHeld = (h) => unreadHold.held(h), unreadWritten = (h, id, done, how) => unreadHold.written(h, id, done, how);
+  globalThis.__cceUnreadHeld = unreadHeld;
+  globalThis.__cceUnreadWritten = unreadWritten;
+  context.subscriptions.push({ dispose: () => {
+    unreadHold.dispose();
+    if (globalThis.__cceUnreadHeld === unreadHeld) delete globalThis.__cceUnreadHeld;
+    if (globalThis.__cceUnreadWritten === unreadWritten) delete globalThis.__cceUnreadWritten;
+  } });
   /* The info box asks for its conversation's process id, and the context meter's hover asks the same to get the work
      plan's figures. `claude agents` is run for the process id unless the last run is under half a minute old. The work
      plan's figures and the token mode are sent separately, without waiting for it. */
