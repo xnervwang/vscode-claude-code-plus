@@ -44,7 +44,7 @@
  * write the table at the same moment both keep their edits, and a lead changes only once. setManaged replaces a
  * supervisor's list with the one it is given, so a caller that adds one conversation uses tick(), which works the new
  * list out from the file it read under the lock. A list holds at most MAX_MANAGED conversations;
- * setManaged keeps the first MAX_MANAGED of what it is given.
+ * setManaged drops any conversations past the first MAX_MANAGED.
  *
  * "all" is there only when the user ticked "All, including new ones": the panel in the supervisor's window then keeps
  * "manages" equal to every conversation open in a VS Code window that is no supervisor and not in "allSkip"

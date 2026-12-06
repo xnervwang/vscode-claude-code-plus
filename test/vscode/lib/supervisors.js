@@ -33,8 +33,8 @@ const PYTHON = process.platform === 'win32' ? 'python' : 'python3';
 /* How long request() waits for the window's answer: src/relay.js drops a request after a minute. */
 const ANSWER_MS = 60000;
 
-/* cp.spawn with `input` on standard input from a file, as a shell gives a here-document: on Linux and macOS Node's
-   own pipe is a socket, and steward-relay.py reads nothing from a socket. */
+/* cp.spawn with `input` on standard input from a file, as a shell gives a here-document: steward-relay.py reads
+   nothing from a socket, and on Linux and macOS Node's own pipe to a child process is one. */
 let inputs = 0, inputDir = '';
 function spawnWithInput(command, args, options, input) {
   inputDir = inputDir || fs.mkdtempSync(path.join(os.tmpdir(), 'cce-relay-input-'));

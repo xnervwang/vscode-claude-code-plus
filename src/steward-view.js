@@ -274,7 +274,7 @@ function observerWhy(c) {
 const STALE_WHY = 'Reload the window first: it runs an earlier build of Claude Code Plus than the one now installed, so a change made here would not be saved';
 const MANAGED_WHY = 'Another supervisor manages this conversation, so it cannot be a supervisor until it leaves that supervisor\'s list';
 const FULL_WHY = 'In use: open in a VS Code window, at work, waiting for you, or put on the list in the last hour. Another agent\'s '
-  + 'conversation that is closed also keeps its place, as its last activity is not known here.';
+  + 'closed conversation also keeps its place, since Claude Code Plus cannot tell when it was last active.';
 function takeWhy(c) {
   if (c.pending) return c.pending.mine ? observerWhy(c) : `It is being handed over to ${quoted(c.pending.name, c.pending.to)}`;
   return c.lead ? `Makes this supervisor its lead once you confirm; ${quoted(c.leadName, c.lead)} then observes it` : 'Makes this supervisor its lead once you confirm';
@@ -1140,8 +1140,7 @@ function create(vscode, deps) {
     for (const id of replyMarks.keys()) if (!ids.has(id)) replyMarks.delete(id);
     return out;
   };
-  /* The Claude Code conversations among `ids` whose background work ended without waking them. A `claude -p` worker
-     does not wake its conversation when it ends. */
+  /* A `claude -p` worker does not wake its conversation when it ends. */
   const bgTurn = new Map();
   const turnAt = (id) => { const b = relay.turnBegan(deps.transcriptOf(id)); return b ? b.at : null; };
   const endedUnwoken = (ids, after) => {
@@ -1695,8 +1694,8 @@ function create(vscode, deps) {
     const moved = results.filter((r) => r.outcome === 'moved').length, them = moved === 1 ? 'it' : 'them';
     if (moved) { deps.changed(); render(true); }
     if (out.unticked.length) deps.log(`supervisor panel: ${out.unticked.map(who).join(', ')} left the full list of ${who(target)} to make room`);
-    const made = out.unticked.length ? ` Its list was full, so ${out.unticked.length === 1 ? 'the conversation' : `the ${out.unticked.length} conversations`} on it idle `
-      + `longest left it to make room: ${out.unticked.map(who).join(', ')}.` : '';
+    const made = out.unticked.length ? ` Its list was full, so ${out.unticked.length === 1 ? 'the conversation idle longest on it was' : `the ${out.unticked.length} conversations idle longest on it were`} `
+      + `unticked to make room: ${out.unticked.map(who).join(', ')}.` : '';
     return { outcome: 'submitted', reason: '', results,
       targetLine: moved ? `${who(target)} ${out.supervisor ? '' : 'is a supervisor now and '}leads ${them}; Claude Code Plus sent it one notice that lists ${them}.${made}` : '' };
   };

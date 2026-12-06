@@ -13772,7 +13772,7 @@ if (section('the Supervisor panel')) {
         + `and ${st.ROOMLESS}; untick one first`;
       if (rr.size === 100 && same(rr.auto, [100, true, false, false, false]) && same(rr.hand, [100, true, false]) && rr.take === took && same(rr.taken, [100, true, false])
           && same(rr.opened, { unticked: E(8), title: 'Eight' }) && same(rr.openedOn, [100, true, false]) && same(rr.kept, [true, true, true, true, true])
-          && rr.moved && /^"Target" .* Its list was full, so the conversation on it idle longest left it to make room: "Three hundred" \(/.test(rr.moved[0])
+          && rr.moved && /^"Target" .* Its list was full, so the conversation idle longest on it was unticked to make room: "Three hundred" \(/.test(rr.moved[0])
           && same(rr.moved.slice(1), [100, true, false]) && same(rr.lines, [100, false, false, true, true]) && rr.refused === refusedWords && rr.busyKept
           && same(rr.justTaken, [true, false, 100, true, true, false]) && same(rr.lock, ['ticked', E(95), true, false, 100])) {
         ok('a conversation ticked or added to a full list takes the place of the one idle longest, by when its transcript was last written. Conversations '
