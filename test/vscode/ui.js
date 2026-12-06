@@ -2793,6 +2793,21 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const grey = await until(async () => { const f = await footer(); return (!f || (f.dot !== 'running' && f.colour !== GREEN)) && { f }; }, 30000, 1000);
       check(!!grey, 'and the agents button\'s dot is no longer green', { drawn: await footer(), now: await footerNow(), after: Date.now() - greyFrom });
 
+      /* A tool call of the main thread turned down: Claude Code draws "Tool interrupted" in a container of the user
+         message that answers the call, with no box of user text. The helper's view below hides that container too. */
+      const stops = () => conv.evaluate(() => document.querySelectorAll('[class*="interruptedMessage_"]').length);
+      const stopsBefore = await stops(), asked = model.seen.length;
+      await conv.locator('[contenteditable][role="textbox"]').first().click();
+      await page.keyboard.type(`Please ${ASK_TO_RUN}.`);
+      await page.keyboard.press('Enter');
+      const question = await until(() => conv.evaluate((cmd) => /Allow this bash command\?/.test(document.body.innerText) && document.body.innerText.includes(cmd), RUN), 30000, 500);
+      check(!!question, `a message asking to run the tests gets Claude Code's question whether to run ${RUN}`, model.seen.slice(asked));
+      if (question) await conv.locator('button, [role="button"]').filter({ hasText: /^\s*3\s*No\s*$/ }).first().click({ timeout: 5000 });
+      const cut = await until(async () => status() === 'idle' && await stops() > stopsBefore
+        && await conv.evaluate(() => !/Allow this bash command\?/.test(document.body.innerText)), 30000, 500);
+      check(!!cut, 'answering No closes the question, ends the turn and draws Claude Code\'s line that the tool call was interrupted',
+        { status: status(), before: stopsBefore, now: await stops() });
+
       /* The helper's view hides the main thread's messages, which leaves the list shorter than the panel; back to All,
          the list is where it was. The view menu lists the sub-agents after All and Main, so its last row is a helper. */
       const list = () => conv.evaluate(() => {
