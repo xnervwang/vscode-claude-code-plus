@@ -127,12 +127,12 @@ const EDITS = [
    * conversations it can link (src/page/93-steward-links.js and 95-conversation-links.js, for
    * src/conversation-links.js), a request for the revisions of the files beside the panel (src/page/05-page-setup.js,
    * for extension.js), a request for a plan summary and a click on a plan bar, its questions part or its supervisor
-   * label (src/page/96-plan-bar.js, for src/plan-bar.js), a reply's figures to keep and a request for those kept for a conversation
-   * (src/page/77-kept-figures.js, for src/reply-figures.js), a request for the model kept for a conversation and a
-   * model to keep for it (src/page/96-model-memory.js, for src/model-memory.js), a click on Stop in the agent map with
-   * what it stops (src/page/82-scheduled-tasks.js, for src/map-stop.js), and the state a panel reports for its
-   * conversation: whether a turn runs, and what the conversation waits for (src/webview.js, for src/activity.js and
-   * src/waiting-for.js).
+   * label (src/page/96-plan-bar.js, for src/plan-bar.js), a reply's figures to keep and a request for those kept for a
+   * conversation (src/page/77-kept-figures.js, for src/reply-figures.js), a request for the model kept for a
+   * conversation and a model to keep for it (src/page/96-model-memory.js, for src/model-memory.js), a click on Stop in
+   * the agent map with what it stops (src/page/82-scheduled-tasks.js, for src/map-stop.js), and the state a panel
+   * reports for its conversation: whether a turn runs, and what the conversation waits for (src/webview.js, for
+   * src/activity.js and src/waiting-for.js).
    *
    * Every message a panel sends passes through the one function that logs it, before anything decides what the message
    * is, and Claude Code itself ignores all of these types. A global is how each reaches this extension - both run in one

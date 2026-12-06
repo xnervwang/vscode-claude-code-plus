@@ -339,8 +339,8 @@ const path = require('path');
     }
 
     /* Resuming a conversation, Claude Code records the notice of a background command the previous process left running
-       without starting a turn with it (queueTranscriptOnly). The supervisor's plan names both conversations, so a turn
-       either of them ends reaches it whoever started that turn. */
+       without starting a turn with it (queueTranscriptOnly). The supervisor's plan names both conversations, so it is
+       told of a turn either one ends, whoever started that turn. */
     const notice = (status, ms, extra) => row(Object.assign({ type: 'user', uuid: 'n' + ms, timestamp: new Date(ms).toISOString(),
       message: { role: 'user', content: `<task-notification>\n<task-id>b${ms}</task-id>\n<status>${status}</status>\n</task-notification>` },
       origin: { kind: 'task-notification' } }, extra || {}));
@@ -362,8 +362,8 @@ const path = require('path');
       v.dispose();
       const of = (list, id) => list.filter(([a, t]) => a === 'uds:/s01' && t.includes(`(${id}) finished its turn.`)).length;
       expect('a notice Claude Code only recorded when it resumed a conversation is not a turn, so a conversation listed '
-        + 'after the window\'s first look with only that new in its transcript is not reported as having finished one; '
-        + 'one whose transcript gained a real turn is',
+        + 'after the window\'s first look whose transcript gained only that row is not reported as having finished a turn; '
+        + 'one whose transcript gained a real turn is reported',
       of(told, S(3)) === 0 && of(told, S(4)) === 1 && relay.turnBegan(tfile(S(3))).at === now0 - 3600e3, { told });
     }
 
@@ -387,8 +387,8 @@ const path = require('path');
       const told = posts.splice(0);
       v.dispose();
       const text = told.filter(([a]) => a === 'uds:/s01').map(([, t]) => t).join('\n');
-      expect('when background work ends and no turn runs after it, the supervisor is told that, not that the conversation '
-        + 'finished its turn; one whose work woke it for a turn finished that turn',
+      expect('background work that ends with no turn after it is reported to the supervisor as such, and work that woke its '
+        + 'conversation for a turn is reported as a finished turn',
       text.includes(`(${S(3)}): its background work has ended and no turn has run since, so it has not seen how that work ended.`)
         && !text.includes(`(${S(3)}) finished its turn.`) && text.includes(`(${S(4)}) finished its turn.`), { told });
     }
@@ -412,7 +412,7 @@ const path = require('path');
       const later = posts.splice(0);
       v.dispose();
       const of = (list) => list.filter(([a, t]) => a === 'uds:/s01' && t.includes(`(${S(3)}) finished its turn.`)).length;
-      expect('a turn that has begun but has no reply yet is not reported as finished, and once its reply is written it is, once',
+      expect('a turn that has begun but has no reply yet is not reported as finished; after its reply is written it is reported once',
         of(early) === 0 && of(later) === 1, { early, later });
     }
 

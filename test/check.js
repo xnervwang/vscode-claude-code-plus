@@ -33,8 +33,8 @@ const vm = require('vm');
 const SHARED_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-shared-home-'));
 process.env.AGENT_WORK_PLAN_HOME = SHARED_HOME;
 
-/* steward-relay.py reads nothing from a socket, which Node's own pipe to a child is on Linux and macOS, so the checks
-   give it its input in a file, as a shell gives a here-document. Returns the file's path. */
+/* steward-relay.py reads nothing from a socket, and on Linux and macOS Node's pipe to a child process is one, so the
+   checks pass its input in a file, as a shell does for a here-document. */
 let relayInputs = 0, relayInputDir = '';
 const relayInput = (text) => {
   relayInputDir = relayInputDir || fs.mkdtempSync(path.join(os.tmpdir(), 'cce-relay-input-'));
@@ -491,7 +491,7 @@ if (section('what the page costs, in a browser')) {
       } else bad('the containers of the main thread\'s messages in a sub-agent\'s view: ' + (room.error || JSON.stringify({ picked: room.picked, view: rv, main: rm, all: ra })));
       const stopShown = (s) => !!s && s.line && s.box, stopGone = (s) => !!s && !s.line && !s.box;
       if (!room.error && room.picked && stopGone(room.stopInView) && stopShown(room.stopInMain) && stopShown(room.stopInAll)) {
-        ok('a sub-agent\'s view hides the line Claude Code draws in a main-thread message when a tool call is interrupted, with its container, and Main and All draw them');
+        ok('a sub-agent\'s view draws neither the main thread\'s line that a tool call was interrupted nor its container, and Main and All draw both');
       } else bad('the main thread\'s line that a tool call was interrupted, in each view: '
         + (room.error || JSON.stringify({ picked: room.picked, view: room.stopInView, main: room.stopInMain, all: room.stopInAll })));
       const foldsIn = (v) => JSON.stringify(v.folds || []);
@@ -13608,11 +13608,9 @@ if (section('the Supervisor panel')) {
       } else bad(`list changes in the panel gave ${JSON.stringify(changed)}`);
     }
 
-    /* A supervisor's list holds at most MAX_MANAGED conversations (src/stewards.js tick). With every conversation on a
-       full list open in a window, none can make room: a take is refused with the reason and writes nothing; so is the tick
-       after the supervisor opened a conversation, until it unticks one; and New conversations neither adds to the list
-       nor writes the table again at every pass. A take works the list out from the table read under the lock, so a
-       conversation another window ticked while this one waited for the lock stays on the list. */
+    /* A supervisor's list holds at most MAX_MANAGED conversations (src/stewards.js tick). Every conversation on this
+       full list is open in a window, so none can make room, and another window holds the table's lock while a take waits
+       for it. */
     {
       const fdir = path.join(root, 'full-list'), ftdir = path.join(root, 'full-list-transcripts');
       fs.mkdirSync(fdir, { recursive: true });
@@ -13677,7 +13675,7 @@ if (section('the Supervisor panel')) {
           out.third = st.read(dir)[F(300)].manages.slice().sort();
           process.stdout.write(JSON.stringify(out));
         })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack }))).finally(() => v.dispose());`], { encoding: 'utf8', timeout: 60000 }));
-      const lab = (n, t) => `"${t}" (${F(n)})`, FULL = `this supervisor's list has ${st.MAX_MANAGED} conversations already, the most it holds, and ${st.ROOMLESS}`;
+      const lab = (n, t) => `"${t}" (${F(n)})`, FULL = `this supervisor's list is full at ${st.MAX_MANAGED} conversations, and ${st.ROOMLESS}`;
       if (full.writes === 0 && full.newOnes === false && full.take === `refused: ${lab(150, 'Started later')} was not ticked: ${FULL}; untick one first`
           && full.takeWrites === 0 && full.kept === st.MAX_MANAGED && full.opened === FULL
           && full.drop === `submitted: ${lab(1, 'First on the list')} is no longer ticked for this supervisor in the Supervisor panel`
@@ -13685,18 +13683,12 @@ if (section('the Supervisor panel')) {
           && full.held === true && full.raced === `submitted: ${lab(3, 'Ticked here')} is now ticked for this supervisor in the Supervisor panel`
           && JSON.stringify(full.third) === JSON.stringify([F(1), F(2), F(3)].sort())) {
         ok(`a supervisor's list keeps at most ${st.MAX_MANAGED} conversations: with every one of them open in a window, a take on the full list is refused with the reason `
-          + 'and writes nothing, the tick after the supervisor opened a conversation gives the reason until it unticks one and then makes it the lead, and New '
+          + 'and writes nothing, the tick after the supervisor opened a conversation gives the reason until the supervisor unticks one and then makes the supervisor its lead, and New '
           + 'conversations neither adds to the list nor writes the table at every pass; a take made while another window holds the lock keeps what that window ticked');
       } else bad(`a full supervisor's list gave ${JSON.stringify(full)}`);
     }
 
-    /* A full list makes room (src/steward-view.js roomOf, src/stewards.js tick): a conversation ticked or added to it takes
-       the place of the one on it idle longest, by when its transcript was last written. One waiting for the user, one with
-       background work (by its state, or a claude --bg job it started), one open in a window, one put on the list in the
-       last hour, and another agent's conversation that is closed keep their places. Every way onto a list makes room: New conversations, a tick in the
-       panel, a take, the tick after an open, and a move to another supervisor. The one that made room does not go into
-       newSkip and loses its lead, and a candidate that left the list before the lock was taken is passed over. The
-       panel's line says the list is full only while none can make room. */
+    /* Making room on a full list (src/steward-view.js roomOf, src/stewards.js tick). */
     {
       const rdir = path.join(root, 'room-list'), rtdir = path.join(root, 'room-list-transcripts');
       fs.mkdirSync(rdir, { recursive: true });
@@ -13754,7 +13746,7 @@ if (section('the Supervisor panel')) {
           out.opened = v._tickOpened(S, N(4), 'Opened one');
           out.openedOn = [on(S).length, on(S).includes(N(4)), on(S).includes(E(8))];
           out.kept = [E(1), E(2), E(3), E(4), CODEX].map((k) => on(S).includes(k));
-          // N(9), closed and idle longest of all, is taken and so put on the list just now: the next take passes it over.
+          // N(9) is closed and idle longest of all, but this take puts it on the list, so the next take passes it over.
           v._listChange(S, 'take', N(9));
           const justTaken = [on(S).includes(N(9)), on(S).includes(E(99))];
           v._listChange(S, 'take', N(10));
@@ -13776,18 +13768,19 @@ if (section('the Supervisor panel')) {
       const rr = roomRun, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
       const took = `"${E(1003)}" (${E(1003)}) is now ticked for this supervisor in the Supervisor panel; to make room, "Seven" (${E(7)}), `
         + 'the conversation on the list idle longest, was unticked';
-      const refusedWords = `"${E(1005)}" (${E(1005)}) was not ticked: this supervisor's list has ${st.MAX_MANAGED} conversations already, the most it holds, `
+      const refusedWords = `"${E(1005)}" (${E(1005)}) was not ticked: this supervisor's list is full at ${st.MAX_MANAGED} conversations, `
         + `and ${st.ROOMLESS}; untick one first`;
       if (rr.size === 100 && same(rr.auto, [100, true, false, false, false]) && same(rr.hand, [100, true, false]) && rr.take === took && same(rr.taken, [100, true, false])
           && same(rr.opened, { unticked: E(8), title: 'Eight' }) && same(rr.openedOn, [100, true, false]) && same(rr.kept, [true, true, true, true, true])
-          && rr.moved && /^"Target" .* Its list was full, so the conversation on it idle longest left it to make room: "Three hundred" \(/.test(rr.moved[0])
+          && rr.moved && /^"Target" .* Its list was full, so the conversation idle longest on it was unticked to make room: "Three hundred" \(/.test(rr.moved[0])
           && same(rr.moved.slice(1), [100, true, false]) && same(rr.lines, [100, false, false, true, true]) && rr.refused === refusedWords && rr.busyKept
           && same(rr.justTaken, [true, false, 100, true, true, false]) && same(rr.lock, ['ticked', E(95), true, false, 100])) {
-        ok('a conversation ticked or added to a full list takes the place of the one on it idle longest, by when its transcript was last written; one waiting for the user, '
-          + 'one with background work or a claude --bg job, one open in a window, one put on the list in the last hour and another agent\'s closed conversation keep '
-          + 'theirs, so a closed conversation just taken stays at the next take though its transcript is the oldest. New conversations, a tick in the '
-          + 'panel, a take, the tick after an open and a move each make room, the take\'s answer names the one that left, which keeps out of newSkip and loses its lead; '
-          + 'a candidate gone from the list is passed over, and the panel\'s line shows only while none can make room');
+        ok('a conversation ticked or added to a full list takes the place of the one idle longest, by when its transcript was last written. Conversations '
+          + 'that wait for the user, have background work or a claude --bg job, are open in a window, were put on the list in the last hour, or are another '
+          + 'agent\'s and closed keep their places, so a closed conversation just taken stays at the next take though its transcript is the oldest. New '
+          + 'conversations, a tick in the panel, a take, the tick after an open and a move each make room, and the take\'s answer names the conversation that '
+          + 'left. That conversation stays out of newSkip and loses its lead. A candidate gone from the list is passed over, and the panel\'s line shows only '
+          + 'while none can make room');
       } else bad(`making room on a full list gave ${JSON.stringify(rr)}`);
     }
 
@@ -14825,9 +14818,8 @@ if (section('the Supervisor panel')) {
         } else bad(`late resume notices: ${JSON.stringify({ lateRun, scriptWaits })}`);
       }
 
-      /* A supervisor whose list is full (MAX_MANAGED in src/stewards.js) is refused an open, and a resume of a conversation
-         it would not manage, before anything is opened, since what it opens is ticked for it. One with All on goes past
-         that check, and a tick that fails once the conversation is open is answered with ticked false and its reason. */
+      /* Opens and resumes for supervisors with full lists (MAX_MANAGED in src/stewards.js). What a supervisor opens is
+         ticked for it, so the request is checked before anything is opened. */
       {
         const fxdir = path.join(root, 'relay-full');
         fs.mkdirSync(path.join(fxdir, relay.RELAY_DIR), { recursive: true });
@@ -14865,19 +14857,18 @@ if (section('the Supervisor panel')) {
             process.stdout.write(JSON.stringify({ got, did }));
           })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack })));`], { encoding: 'utf8', timeout: 30000 }));
         const fg = fullRun.got || {};
-        const FULL = 'refused: this supervisor\'s list has 100 conversations already, the most it holds, and a conversation it opens is ticked for it; untick one first with --drop';
+        const FULL = 'refused: this supervisor\'s list is full at 100 conversations, and a conversation it opens is ticked for it; untick one first with --drop';
         if (why(fg[R2(1)]) === FULL && why(fg[R2(2)]) === FULL && fg[R2(3)] && fg[R2(3)].outcome === 'submitted' && fg[R2(3)].ticked === true
             && fg[R2(4)] && fg[R2(4)].outcome === 'submitted' && fg[R2(4)].opened === true && fg[R2(4)].ticked === false
             && fg[R2(4)].tickedReason === 'the list could not take it'
             && JSON.stringify((fullRun.did || []).slice().sort()) === JSON.stringify([['manage', M(202), M(101)], ['manage', M(203), M(102)], ['resume', M(101)], ['resume', M(102)]])) {
-          ok('a supervisor whose list is full is refused an open and a resume before anything is opened, unless All on covers the conversation, and a tick '
-            + 'that fails once a conversation is open is answered with ticked false and the reason');
+          ok('a supervisor whose list is full is refused an open and a resume before anything is opened, unless All on covers the conversation, and when '
+            + 'the tick fails after a conversation is opened, the answer has ticked false and the reason');
         } else bad(`opens and resumes for a full list gave ${JSON.stringify(fullRun)}`);
       }
 
-      /* With deps.room, which the window gives (src/steward-view.js roomOf), a full list on which a conversation can make
-         room lets the resume through, and the answer names the one that made room for it (madeRoom); a full list on which
-         none can is refused before anything is opened, with the reason. */
+      /* The same with deps.room, which the window gives (src/steward-view.js roomOf): how many conversations on a
+         supervisor's list can make room. */
       {
         const frdir = path.join(root, 'relay-room');
         fs.mkdirSync(path.join(frdir, relay.RELAY_DIR), { recursive: true });
@@ -14911,13 +14902,13 @@ if (section('the Supervisor panel')) {
             process.stdout.write(JSON.stringify({ got, did }));
           })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack })));`], { encoding: 'utf8', timeout: 30000 }));
         const rg = roomRun.got || {};
-        const NONE = `refused: this supervisor's list has 100 conversations already, the most it holds, and ${require('../src/stewards').ROOMLESS}, and a conversation it opens is `
+        const NONE = `refused: this supervisor's list is full at 100 conversations, and ${require('../src/stewards').ROOMLESS}, and a conversation it opens is `
           + 'ticked for it; untick one first with --drop';
         if (rg[R2(1)] && rg[R2(1)].outcome === 'submitted' && rg[R2(1)].ticked === true && JSON.stringify(rg[R2(1)].madeRoom) === JSON.stringify({ key: M(5), title: 'Five' })
             && why(rg[R2(2)]) === NONE
             && JSON.stringify(roomRun.did) === JSON.stringify([['resume', M(111)], ['manage', M(211), M(111)]])) {
-          ok('a full list on which a conversation can make room lets a resume through, and the answer names the conversation that made room; '
-            + 'one on which none can is refused before anything is opened, saying why');
+          ok('a resume for a full list that has a conversation able to make room goes through, and the answer names the conversation that made room; '
+            + 'with none able to, the resume is refused before anything is opened, with the reason');
         } else bad(`resumes for full lists with and without room gave ${JSON.stringify(roomRun)}`);
       }
 
@@ -17769,14 +17760,14 @@ if (section('answering from the Conversations tab')) {
         sp.env.out.ensure();
         const zh = sp.bar().find('apb-sup') && sp.bar().find('apb-sup').textContent;
         same([none, en, opened, langs, zh], [null, 'Supervisor: Release lead', [{ type: 'cce_plan_bar_open', sessionId: 'S1', part: 'supervisor' }], ['zh'], '主管：Release lead'],
-          'a summary without supervisors draws no supervisor label; with a lead, a click on the label asks the extension to open the lead, not the work plan view, and when the supervisor badge\'s language changes the label is drawn again in it');
+          'a summary without supervisors draws no supervisor label; with a lead, a click on the label asks the extension to open the lead, and when the supervisor badge\'s language changes the label is drawn again in the new language');
         const zp = make();
         zp.env.supLangNow = () => 'zh';
         zp.env.out.wire();
         zp.env.out.ensure();
         zp.tell('S1', Object.assign({}, SUM, { supervisors: { lead, observers: [], manages: 0 } }));
         same(zp.bar().find('apb-sup') && zp.bar().find('apb-sup').textContent, '主管：Release lead',
-          'a bar made while the supervisor badge is in Chinese draws its label in Chinese from the start');
+          'a new bar takes the language of the supervisor badge, here Chinese, from the start');
       }
       p.wrapper.insertBefore(new N('div', { banner: '2' }), p.form);
       p.env.out.ensure();
@@ -17826,7 +17817,7 @@ if (section('answering from the Conversations tab')) {
         + 'eT({info(){}},{type:"cce_plan_bar_open",sessionId:"s1",part:"answer"});eT({info(){}},{type:"cce_plan_bar_open",sessionId:"s1",part:"x"});'
         + 'eT({info(){}},{type:"cce_plan_bar_open",sessionId:"s1",part:"supervisor"});', henv);
       same([r.error || '', got], ['', [['ask', 's1'], ['open', 's1', 'answer'], ['open', 's1', 'plan'], ['open', 's1', 'supervisor']]],
-        'in the patched host, a panel asking for its plan summary and a click on its plan bar each reach their hook, a click on anything but the questions part or the supervisor label as the bar');
+        'in the patched host, a panel asking for its plan summary and a click on its plan bar each reach their hook, and a click on a part other than the questions part or the supervisor label is taken as a click on the bar');
     } catch (e) { bad(`the plan bar's messages in the host threw: ${(e && e.stack) || e}`); }
   }
 

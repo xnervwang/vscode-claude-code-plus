@@ -317,8 +317,8 @@ const SETUP = String.raw`
     told.appendChild(taskLine);
     list.appendChild(told);
   }
-  /* With stopLine set, the line Claude Code draws in the main thread's user message that answers a tool call turned
-     down, "Tool interrupted", in a container of its own with no box of user text, as taskLine's is. */
+  /* With stopLine set, the main thread gets the line Claude Code draws in a user message that answers a tool call
+     turned down, "Tool interrupted", in a container of its own with no box of user text. */
   var stopLine = null;
   if (CFG.stopLine) {
     var stopped = document.createElement('div');
@@ -917,10 +917,9 @@ function page(cfg, script) {
  * the new look), muteBack (the mute button taken out as a reply grows), reorder (a footer control put out of order),
  * hidden (the panel out of sight for a while), notice (the origin of a message with no box, and a reply to it, after
  * the last turn; needs listMessages), taskLine (Claude Code's line in a user message of the main thread that a
- * background command has ended), stopLine (its line there that a tool call was interrupted), holders (each of your
- * messages and those lines inside a padded container), ownFolds (one fold row for the main thread and one for the
- * sub-agent), otherViews (Main and All picked after pickView), and the phase lengths. Resolves to the page's counts or
- * { error }.
+ * background command has ended), stopLine (a "Tool interrupted" line there), holders (each of your messages and those
+ * lines inside a padded container), ownFolds (one fold row for the main thread and one for the sub-agent), otherViews
+ * (Main and All picked after pickView), and the phase lengths. Resolves to the page's counts or { error }.
  */
 const DEFAULTS = { turns: 100, compactEvery: 20, focus: true, subagent: true, settleCapMs: 6000, idleMs: 3000, grows: 8 };
 

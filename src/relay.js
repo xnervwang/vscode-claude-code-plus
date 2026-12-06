@@ -87,10 +87,10 @@
  * tick it in the Supervisor panel, and the supervisor leads it unless another one already does. The window that opened
  * it does this, if that window may write the table (writesTable in src/steward-view.js); a supervisor of all
  * conversations gets the tick too, which would otherwise wait for the next pass of the panel in its own window. On a
- * full list (MAX_MANAGED in src/stewards.js) the tick takes the place of the conversation on it idle longest that is not
- * in use (deps.room counts those, src/steward-view.js roomOf), and the answer names it in `madeRoom`. A supervisor whose
- * list is full with none of them able to make room, and that would not manage the conversation by "All, including new
- * ones", is refused the open or the resume before anything is opened. When the tick fails anyway, the answer has
+ * full list (MAX_MANAGED in src/stewards.js) the conversation opened takes the place of the longest idle one not in
+ * use (deps.room counts those, src/steward-view.js roomOf), and the answer names that one in `madeRoom`. When the list
+ * is full and none of it can make room, an open or a resume is refused before anything is opened, unless the supervisor
+ * manages that conversation already or would by "All, including new ones". When the tick fails anyway, the answer has
  * `ticked` false and, when the window knows it, `tickedReason`.
  *
  *   <plan dir>/relay/<id>.v4.json       { id, steward, from, action, to, text, row, confirmed, ask, temp, term, seq, at }
@@ -899,8 +899,8 @@ const HOOK_TEXT = /^[A-Za-z]+(?::\S+)? hook (?:feedback|additional context|block
 /* A row Claude Code wrote (isMeta) that starts a turn, such as a timer's prompt. Unlike a hook's output or a skill's
    text, it says where the turn came from. */
 const metaStart = (r) => !!r.isMeta && (typeof r.turnOrigin === 'string' || !!(r.origin && typeof r.origin.kind === 'string'));
-/* A row Claude Code writes without starting a turn with it, such as the notice of a background task the previous process
-   left running, written when the conversation is resumed. */
+/* A row Claude Code writes without starting a turn with it, such as the notice it writes on resuming a conversation for
+   a background task the previous process left running. */
 const recordedOnly = (r) => r.queueTranscriptOnly === true;
 
 /*
@@ -922,7 +922,7 @@ function turnBegan(file) {
 }
 
 /* Whether the current turn of transcript `file` has ended: its newest message is a reply that calls no tool, or the
-   user's interruption. A turn still waiting for its first reply, or for the reply after a tool's result, has not. */
+   user's interruption. */
 function turnEnded(file) {
   const lines = file ? sentCheck.tail(file, TAIL_BYTES) : [];
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -1740,8 +1740,8 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
      Supervisor panel; a resumed one once it is open, also when its text was then not sent. */
   const opened = action === 'open' ? (r && r.outcome === 'submitted' && typeof r.sessionId === 'string' && SESSION.test(r.sessionId) ? r.sessionId.toLowerCase() : '')
     : action === 'resume' && r && r.opened === true ? to : '';
-  /* deps.manage gives false, or the reason as a string, when it did not tick it, and { unticked, title } when another
-     conversation left the full list to make room for it. */
+  /* deps.manage returns false, or the reason as a string, when the conversation was not ticked, and { unticked, title }
+     when another conversation left the full list to make room for it. */
   let ticked = false, unticked = '', room = null;
   if (opened && deps.manage) {
     try {
