@@ -12542,7 +12542,7 @@ if (section('the Supervisor panel')) {
       const S5 = (n) => '5f5f5f5f-0000-4000-8000-00000000000' + n, focus5 = 'claudeCodePlus.steward.focus';
       const want5 = { other: [S5(2), [[focus5]]], own: '', codex: 'codex:0199a213-81c0-7800-8aa1-bbab2a035a53', odd: '', focus: [focus5, focus5, focus5, focus5] };
       if (JSON.stringify(out5) === JSON.stringify(want5)) {
-        ok('show() brings the Supervisor panel forward at the list of the supervisor it is given, whatever its agent; given the Claude Code '
+        ok('show() brings the Supervisor panel forward at the list of the supervisor it is given, whatever its agent; for the Claude Code '
           + 'conversation in front, it leaves the choice on "The conversation in front"');
       } else bad(`show() of the Supervisor panel: got ${JSON.stringify(out5)}, want ${JSON.stringify(want5)}`);
 
@@ -17710,7 +17710,8 @@ if (section('answering from the Conversations tab')) {
           setTimeout, clearTimeout, Date, out: {},
           acquireVsCodeApi: () => ({ postMessage: (m) => sent.push(m) }), sigValue: (n) => (n === 'sessionId' ? s.sid : undefined),
           isOff: (k) => !!off[k], isOn: () => s.on };
-        /* `out.options` keeps what the page hands the bar, for the options a bar copied from an older Agent Plus does not know. */
+        /* `out.options` holds the options the page passes to the bar, so a check can call one that a bar copied from an
+           older Agent Plus does not know. */
         const keepOptions = ';(function(){ var made = agentPlusPlanBar.create; agentPlusPlanBar.create = function(d, o){ out.options = o; return made.call(agentPlusPlanBar, d, o); }; })();';
         new vm.Script(`(function(){${BAR}\n${keepOptions}\n${fragment}\n;out.ensure = ensurePlanBar; out.wire = wirePlanBar; out.planBar = function(){ return PLANBAR; };})()`, { filename: '96-plan-bar.js' }).runInNewContext(env);
         const tell = (sessionId, summary) => listeners.message({ data: { type: 'from-extension', message: { type: 'cce_plan_bar', sessionId, summary } } });
@@ -21711,7 +21712,6 @@ if (section('each reply\'s figures, kept for when its conversation is opened aga
       [['ctx 21% · cost $0.070 · opus-5-5', 'ctx 21% · cost $0.070 · opus-5-5', 'ctx 25% · cost $0.090 · opus-5-5', 'ctx 21% · cost $0.070 · opus-5-5'], []],
       'the newest reply from the file shows the share or the cost the file lacks as worked out now, still shows it while the next turn runs and once overtaken, and none of it is kept');
 
-    // A conversation opened again gets its report's cost before the panel knows its window; the window is guessed later.
     state.sid = '88888888-8888-4888-8888-888888888888';
     box.out.follow();
     answer(state.sid, []);
@@ -24916,7 +24916,7 @@ const repo = path.join(__dirname, '..');
         'a click on a supervisor\'s own label runs claudeCodePlus.showSupervisor');
       const extShow = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
       eq(/registerCommand\(planBars\.SHOW_SUPERVISOR, \(arg\) => \{[^}]*stewardKeys\.keyOf\([^}]*steward\.show\(key\)/.test(extShow), true,
-        'extension.js registers that command, which hands the supervisor\'s key to the Supervisor panel');
+        'extension.js registers claudeCodePlus.showSupervisor, which hands the supervisor\'s key to the Supervisor panel');
       on = false;
       b.settingChanged();
       const n = toPanel.length;

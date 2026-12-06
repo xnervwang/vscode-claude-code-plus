@@ -595,8 +595,8 @@ function createClaudeSource(deps) {
       const lead = source.stewardsOf(sourceId, sessionId).find((o) => o.lead);
       return lead ? { sourceId: lead.sourceId, sessionId: lead.sessionId } : null;
     },
-    /* Agent Plus asks this for a supervisor's own plan bar; the supervisor can be any agent's. A conversation named
-       twice is kept where it first comes, leads before observes. */
+    /* Agent Plus asks this for a supervisor's own plan bar. A conversation named twice is kept only the first time, so
+       one in both lists stays in leads. */
     managedBy(sourceId, sessionId) {
       if (!enabled() || typeof deps.stewardsOf !== 'function' || typeof deps.managedBy !== 'function') return null;
       let got = null;

@@ -24,7 +24,7 @@
  * has no summary and draws no bar. No editor API here: the tests load it directly.
  */
 const SOURCE = 'claude-code';
-/* The command extension.js registers for a click on a supervisor's own label; not in the command palette. */
+/* The command a click on a supervisor's own label runs. extension.js registers it; it is not in the command palette. */
 const SHOW_SUPERVISOR = 'claudeCodePlus.showSupervisor';
 /* At most this many conversations have their summaries followed for changes, those panels asked about most recently. A
    window shows a few at a time. */
@@ -95,8 +95,8 @@ function create({ on, sendTo, sendAll, run, log = () => {} }) {
       post(sessionId);
     },
     /* `part` is 'plan', 'answer', 'supervisor' or 'managed'. For 'supervisor' the lead is read from the conversation's
-       summary at the click, so a label drawn just before the lead changed opens the new lead; with no lead, nothing
-       opens. 'managed' comes from the label of a supervisor's own conversation. */
+       summary at the click; with no lead, nothing opens. 'managed' comes from the label of a supervisor's own
+       conversation. */
     async open(sessionId, part) {
       if (closed || !usable(sessionId) || !usesCore()) return;
       if (part === 'managed') {

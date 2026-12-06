@@ -10605,14 +10605,12 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             const front = await until(async () => { const t = await tabOf(LEAD); return t && t.active && t; }, 20000, 300);
             check(!!front, 'a click on the supervisor\'s title brings its conversation to the front', await claudeTabs());
             /* Checks the supervisor's own bar when the Agent Plus installed asks this extension for the conversations
-               on its list (managedBy, 'stewardManaged'): those it leads and those it observes, the closed conversation
-               on its list included. Without that, Agent Plus goes by the conversations it read on its last pass over
-               the lists. */
+               on its list: those it leads and those it observes, the closed conversation on its list included. Without
+               that, Agent Plus goes by the conversations it read on its last pass over the lists. */
             const apSources = (() => { try { return fs.readFileSync(path.join(profile.exts, apDir, 'src', 'sources.js'), 'utf8'); } catch (_) { return ''; } })();
             /* The supervisor's own label: { label: true when it is on screen, text, role, hiddenBy, frame }, with
-               `pages`, what every page of the session shows, for the record when a check fails. `hiddenBy` names the
-               nearest element that keeps the bar off the screen. VS Code can keep a hidden page of a session beside the
-               one on screen. */
+               `pages`, what every page of the session shows. `hiddenBy` names the nearest element that keeps the bar
+               off the screen. VS Code can keep a hidden page of a session beside the one on screen. */
             const ownBar = async () => {
               const pages = [];
               let best = null;

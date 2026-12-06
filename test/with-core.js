@@ -395,7 +395,7 @@ async function run() {
       const moved = [[[OC, CLOSED], [SID], 3], [[SID], [CLOSED], 2]];
       const handed = await until(() => changes > 0 && same(both(), moved), 10000);
       eq([!!handed, both()], [true, moved],
-        'a new lead fires onDidChangeStewards, and the conversation moves from the old lead\'s leading list to its observing one and the other way for the new lead');
+        'a new lead fires onDidChangeStewards, and the conversation moves to the old lead\'s observing list and to the new lead\'s leading list');
     }
     if (!(Array.isArray(ap.features) && ap.features.includes('sessionList') && typeof ap.sessionDeletionDue === 'function')) {
       note('this Agent Plus has no \'sessionList\': its session list was not run with Claude Code\'s conversations');
