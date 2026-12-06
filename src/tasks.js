@@ -79,7 +79,7 @@ function armedOf(t, lock, project, sys) {
  *
  * The directories are read in sorted order, which keeps the answer the same from one pass to the next. They arrive most
  * recently opened first, an order that changes between passes; both the order of this list and, through the cap below,
- * its membership would follow it, and each such change would be sent to the panels as a new list.
+ * its membership would follow it.
  *
  * Sorting the input rather than the output, on purpose: collecting everything and ordering it afterwards would turn the
  * early stop at the cap into reading every directory on every pass, which is real file work on a path that runs on a
@@ -124,9 +124,8 @@ const MAX_DIRS = 30;
  * session, from its record in ~/.claude/sessions. Claude Code keeps a session's task file under the directory the
  * session was started in, open in a window or not.
  *
- * A panel is sent its own conversation's prompts wherever that conversation was started, so the list covers every
- * running session rather than the folders a window has open. The session records are the same files for every window,
- * and the list is sorted.
+ * A panel can show a conversation started in a folder its window does not have open, so the list takes the folder of
+ * every running session.
  */
 const isDirectory = (d) => { try { return fs.statSync(d).isDirectory(); } catch (_) { return false; } };
 function taskDirs(records, { isDir = isDirectory, max = MAX_DIRS } = {}) {

@@ -117,8 +117,9 @@ function runningWork(session, records, dir) {
     if (!d) continue;
     const job = d.kind === 'bg' && typeof d.jobId === 'string' ? d.jobId : '';
     if (job) jobs.add(job);
-    // The link file can hold a `claude --bg` session's id among the workers too; that process is its job. A job id is
-    // only the session id's first eight characters, and a `claude -p` worker can resume a stopped job's session.
+    // The link file can hold a `claude --bg` session's id among the workers too; that process is its job and counts
+    // only as the job. A worker whose session id starts with a job id is still a worker: a `claude -p` worker can
+    // resume a stopped job's session.
     if (typeof d.sessionId === 'string' && !(job && link.ids.includes(job))) sessions.add(d.sessionId.toLowerCase());
   }
   return link.ids.filter((id) => jobs.has(id)).map((id) => 'job:' + id)

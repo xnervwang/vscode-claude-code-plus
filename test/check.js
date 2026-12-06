@@ -54,7 +54,7 @@ const liveData = require('../src/live-data');
 /* Hands a page (82-scheduled-tasks.js, run on its own) what the extension host sends the panel of conversation `sid`:
    that conversation's part of `lists` ({ tasks, background, workers, detached }), as its message listener does. */
 const feedLive = (win, sid, lists) => { win.__cceLive(liveData.message(sid, liveData.sliceFor(lists, sid))); return win; };
-/* A list of a conversation's work in the live stylesheet, which must carry none: they go to its panel in a message. */
+/* The live stylesheet must carry none: the panel gets the lists in a message. */
 const WORK_PROPS = /--cce-(?:schedule|background|workers|detached):/;
 const ADAPTERS = require('../src/adapters');
 const supported = require('../build/supported');
@@ -2325,7 +2325,7 @@ if (section('scheduled prompts')) {
     sandbox.sigValue = (name) => (name === 'sessionId' ? 'someone-else' : undefined);
     const otherTree = api.__cceSchedule(h);
     if (!otherTree || otherTree.props.children.length !== 1) bad("another conversation's tasks were shown in this panel");
-    else ok("a panel shows only the tasks sent for the conversation it shows");
+    else ok("a panel that moves to another conversation does not show the tasks sent for the first");
     sandbox.sigValue = (name) => (name === 'sessionId' ? 'sess-1' : undefined);
   }
   /* The agent map and the footer read the lists on every render; held from the message, they cost no style
@@ -2335,7 +2335,7 @@ if (section('scheduled prompts')) {
     for (let i = 0; i < 5; i++) { api.__cceSchedule(h); api.__cceScheduleCount(); }
     const setup = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '05-page-setup.js'), 'utf8');
     const named = WORK_PROPS.test(fragment) || WORK_PROPS.test(setup) || /readProp\(/.test(fragment);
-    if (styleReads === 0 && !named) ok('five renders of the agent map and its button read no computed style, and the page names none of the old list properties');
+    if (styleReads === 0 && !named) ok('five renders of the agent map and its button read no computed style, and the page reads no list of work from the stylesheet');
     else bad(`five renders read the computed style ${styleReads} time(s); the page names a list property or readProp: ${named}`);
   }
 
@@ -3271,7 +3271,7 @@ if (section('detached commands in the agent map')) {
   const calls = [];
   const h = (type, props) => { calls.push({ type, props }); return { type, props }; };
   const offNow = { on: false };
-  /* A page of conversation `sid` that the host has sent its part of `lists`. */
+  /* A page showing conversation `sid`, after the host has sent it that conversation's part of `lists`. */
   const make = (sid, lists = { detached: jobs }) => {
     const env = {
       window: {}, document: { documentElement: {} }, navigator: {}, console,
@@ -3299,7 +3299,7 @@ if (section('detached commands in the agent map')) {
   same([bare.length, api.__cceAgentsLabel('3 agents', 3), api.__cceAgentsLabel('0 agents', 0), api.__cceScheduleCount()],
     [0, '3 agents · 2 detached', '2 detached', 2], 'the Agents button counts them first and opens for them alone');
   {
-    // The signal the footer reads during its render; each message from the host with different lists moves it.
+    // The signal the footer reads during its render; a message from the host with different lists bumps it.
     let made = null;
     const fresh = make(SID, {});
     fresh.__cceSignal = (v) => (made = { value: v });
@@ -3307,10 +3307,8 @@ if (section('detached commands in the agent map')) {
     const ticks = [];
     feedLive(fresh, SID, { detached: jobs }); ticks.push(made && made.value);
     feedLive(fresh, SID, { detached: jobs }); ticks.push(made && made.value);
-    same(ticks, [1, 1], 'lists from the host with different commands make the footer and the map render again, and the same lists again do not');
-    /* A scheduled prompt of this conversation arriving in a later message redraws them too; a message for another
-       conversation does not, and neither does it take the place of this conversation's lists. A stylesheet that switches
-       the commands off redraws them as well. */
+    same(ticks, [1, 1], 'lists from the host with different commands make the footer and the map render again, and a repeat of the same lists does not');
+    /* A message for another conversation leaves this conversation's lists in place. */
     const sched = (session) => ({ id: 'a1b2c3d4', cron: '*/5 * * * *', recurring: true, session, project: '/p', prompt: 'check the jobs' });
     feedLive(fresh, OTHER, { detached: jobs, tasks: [sched(OTHER)] }); ticks.push(made && made.value);
     feedLive(fresh, SID, { detached: jobs, tasks: [sched(SID)] }); ticks.push(made && made.value);
@@ -3636,7 +3634,7 @@ if (section('the agent map: headings, sections and cards')) {
   /* The page reads Claude Code's headings in a microtask after the render; here that task is run by hand. */
   const queued = [];
   const microtask = { resolve: () => ({ then: (fn) => { queued.push(fn); } }) };
-  /* A page of conversation `sid` that the host has sent its part of `lists`. */
+  /* A page showing conversation `sid`, after the host has sent it that conversation's part of `lists`. */
   const make = (lists, sid = SID, withDom = true) => {
     const env = {
       window: {}, navigator: {}, console, Promise: microtask,
@@ -9124,7 +9122,7 @@ if (section('a window whose install was replaced by a rebuild of the same versio
 
 /* Until a window of the newly installed build is open, a window still running the replaced build keeps the live
    stylesheet current; once one is open it leaves the file to that window. Either way it sends its own panels the agent
-   map's lists, so the map follows the work that runs, also a background session started afterwards. */
+   map's lists, so the map follows the work that runs. */
 if (section('the live stylesheet in a window whose build was replaced')) {
   const SID = 'dddddddd-1111-4222-8333-444444444444', JOB = '9a8b7c6d';
   const DATA = '.claude/plugins/data/agent-work-plan-claude-code-extras/';
@@ -9136,7 +9134,6 @@ if (section('the live stylesheet in a window whose build was replaced')) {
   const preamble = `require(${JSON.stringify(path.join(__dirname, '..', 'src', 'removal.js'))}).standing = () => 'replaced';`
     + `globalThis.__cceSessionsShown = () => [${JSON.stringify(SID)}]; globalThis.__cceSessionsElsewhere = () => [];`
     + 'globalThis.__cceToPanel = (id, m) => { (globalThis.__cceTold || (globalThis.__cceTold = [])).push([id, m]); return true; };';
-  /* What the panel was sent, and then what a page asking for its lists is sent, nothing having changed since. */
   const report = '(() => { const told = (globalThis.__cceTold || []).slice(); if (typeof globalThis.__cceLiveAskHook === "function") '
     + `globalThis.__cceLiveAskHook(${JSON.stringify(SID)}); return { told, asked: (globalThis.__cceTold || []).slice(told.length) }; })()`;
   const run = (extra, early) => activateStub({ extensions: { 'anthropic.claude-code': cc }, files: Object.assign({}, files, extra || {}), preamble,
@@ -15770,9 +15767,7 @@ if (section('the Supervisor panel')) {
           && ends[9] === '' && ends[10] === '') {
         ok('background work that stops running ended without finishing unless it was done, also when its record went after that, the conversation stopped or removed it itself, by name, through a variable or in a loop, or the worker\'s last reply ends its turn; still blocked counts as not finished; a worker with no transcript cannot be told');
       } else bad(`running ${JSON.stringify(run)}, ended ${JSON.stringify(ends)}`);
-      /* A job id is only the first eight characters of its session id. Workers whose ids start like jobs of the link
-         file: one beside an old job, one that resumed a stopped job's session, one beside a live job; and a live job whose
-         own session id the link file also lists among the workers. */
+      /* A job id is only the first eight characters of its session id. */
       {
         const J = (head, n) => `${head}-0000-4000-8000-00000000000${n}`;
         const sdk = (sessionId) => ({ kind: 'interactive', entrypoint: 'sdk-cli', status: 'busy', sessionId });
@@ -15783,7 +15778,7 @@ if (section('the Supervisor panel')) {
           { kind: 'bg', jobId: 'babababa', sessionId: J('babababa', 1) }], wdir);
         const want = ['job:cdcdcdcd', 'job:babababa', 'worker:' + J('dededede', 2), 'worker:' + J('efefefef', 1), 'worker:' + J('cdcdcdcd', 2)];
         if (JSON.stringify(run2) === JSON.stringify(want)) {
-          ok('a claude -p worker whose session id starts with the id of a job in the link file still runs, whether that job is old, was the session it resumed, or runs beside it; a running job whose session id is also listed among the workers counts once');
+          ok('a claude -p worker whose session id starts with the id of a job in the link file still runs, whether that job has ended, the worker resumed that job\'s session, or the job still runs; a running job whose session id is also listed among the workers counts once');
         } else bad(`running ${JSON.stringify(run2)}, want ${JSON.stringify(want)}`);
       }
       const ST = path.join(root, 'watch-notices');
@@ -18341,8 +18336,7 @@ if (section('the window test\'s own parts')) {
       'today\'s conversation stays within today, in order, even just after midnight', JSON.stringify(today.map((t) => new Date(t).toISOString())));
     const titles = made.files.map((f) => require('../src/waiting').transcriptTitles(f).ai);
     expect(JSON.stringify(titles) === JSON.stringify(made.threads.map((t) => t.title)), 'each one carries its title where this extension reads it', JSON.stringify(titles));
-    /* A conversation whose process has ended: Claude Code's CLI resuming it starts its cost from the last record, and
-       this extension hands that cost to a panel opened on it (src/session-totals.js). */
+    /* Claude Code's CLI, resuming a conversation whose process has ended, starts its cost from the last record. */
     const ended = [...made.files, ...made.background.map((b) => b.file)].map((f) => {
       const rs = records(f), c = rs[rs.length - 1] || {}, models = Object.values(c.modelUsage || {});
       const asked = new Map();
@@ -18352,7 +18346,7 @@ if (section('the window test\'s own parts')) {
         tokens: [models.reduce((a, m) => a + m.inputTokens, 0), used('input_tokens'), models.reduce((a, m) => a + m.outputTokens, 0), used('output_tokens')] };
     });
     expect(ended.every((e) => e.type === 'cost-state' && e.usd > 0 && Math.abs(e.models - e.usd) < 1e-12 && e.handed === e.usd),
-      'each one ends with the cost-state record Claude Code\'s CLI writes as its process ends, its cost the sum of its models\' costs, and that cost is what this extension hands a panel opened on it',
+      'each one ends with the cost-state record Claude Code\'s CLI writes as its process ends; its cost is the sum of its models\' costs, and it is the cost this extension gives a panel opened on the conversation',
       JSON.stringify(ended));
     expect(ended.every((e) => e.tokens[0] === e.tokens[1] && e.tokens[2] === e.tokens[3]),
       'and its tokens are those of the conversation\'s requests, a reply written over several records counted once', JSON.stringify(ended.map((e) => e.tokens)));
@@ -21503,7 +21497,7 @@ if (section('each reply\'s figures, kept for when its conversation is opened aga
     box.out.follow();
     same(box.out.usageHere(), null, 'a panel moving to another conversation drops the report of the one it showed');
 
-    // A reply whose kept figures lack the share, kept while its window was a guess, or the cost.
+    // Two replies from the file: one kept without its share, as when its window was a guess, and one without its cost.
     state.sid = '77777777-7777-4777-8777-777777777777';
     box.out.follow();
     answer(state.sid, [[U(40), null, 0.07], [U(41), 25, null]]);
@@ -23316,7 +23310,6 @@ const repo = path.join(__dirname, '..');
         + 'and still replaces what another window put there');
     fs.rmSync(inst, { recursive: true, force: true });
 
-    /* The page loads each revision of the stylesheet it hears once. */
     const setup = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '05-page-setup.js'), 'utf8');
     const heard = (/  var heardRevs = function\(w, h\)\{[\s\S]*?\n  \};\n/.exec(setup) || [''])[0];
     const env = { lastRev: -1, revsHeard: 0, loads: [], probes: [] };
@@ -23326,7 +23319,7 @@ const repo = path.join(__dirname, '..');
     for (const [w, h] of [[5, 1], [5, 1], [6, 2], [6, 3], [7, 3], [0, 3]]) env.hear(w, h);
     const listener = /heardRevs\(m\.w, typeof m\.h === 'number' \? m\.h : 0\);/.test(setup);
     eq([env.loads, env.lastRev, env.revsHeard, env.probes, listener], [[5, 6, 7], 7, 6, [1, 1, 2, 3, 3, 3], true],
-      'the page loads each revision of the stylesheet it hears once, and hands every message\'s efforts revision on');
+      'the page loads the stylesheet once for each revision it hears, and hands every message\'s efforts revision on');
     const extText = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
     eq([/const styleRev = \(\) => \{[\s\S]{0,300}?return \{ type: 'cce_style_rev', w: r\.w, h: r\.h \};\s*\};/.test(extText),
       /tellSession: \(id\) => \{[^}]*__cceToPanel\(id, styleRev\(\)\)/.test(extText),
@@ -23337,9 +23330,7 @@ const repo = path.join(__dirname, '..');
   }
 
   /* ── the agent map's lists, sent to each panel ──
-     Each panel of a window is sent its own conversation's part of the lists (src/live-data.js), only when that part
-     changed, and as it stands when the page asks. The page keeps what it was sent, and asks once it knows its
-     conversation and again when it moves to one it holds nothing for (src/page/82-scheduled-tasks.js). */
+     The host's side is src/live-data.js, the page's src/page/82-scheduled-tasks.js. */
   if (section('the agent map\'s lists, sent to each panel')) {
     const A = 'aaaaaaaa-0000-4000-8000-00000000000a', B = 'bbbbbbbb-0000-4000-8000-00000000000b', C = 'cccccccc-0000-4000-8000-00000000000c';
     const job = (session, pid, extra) => Object.assign({ session, pid, start: '9', kind: 'leader', startedAt: 1, command: 'sleep ' + pid }, extra || {});
@@ -23355,7 +23346,7 @@ const repo = path.join(__dirname, '..');
       Object.keys(liveData.message(A, slice)).sort()],
     [['t1'], ['11111111'], [C], [[1, ['command', 'pid', 'session', 'startedAt']], [3, ['command', 'launcher', 'pid', 'session', 'startedAt', 'title']]],
       [2], { schedule: [], background: [], workers: [], detached: [] }, ['background', 'detached', 'schedule', 'sessionId', 'type', 'workers']],
-    'a conversation\'s part holds its own prompts, sessions, workers and commands, with a command a worker of it left running, and of each command only what '
+    'a conversation\'s part holds its own prompts, sessions, workers and commands, including a command left running by one of its workers, and of each command only what '
       + 'the page shows');
 
     let shown = [A, B], reads = 0;
@@ -23383,8 +23374,8 @@ const repo = path.join(__dirname, '..');
     const nothing = [l.push(), reads - readsBefore];
     eq([first, again, theirs, launched, asked, back, missing, retried, nothing],
       [[2, [A, B]], [0, []], [1, [B]], [1, [A]], [true, [A]], [1, [B]], [1, [A]], [1, [B]], [0, 0]],
-      'each shown conversation\'s panel is sent its part at the first push and after that only when the part changed, so another conversation\'s change is '
-        + 'not sent to it and a command its worker left going away is; a page that asks is sent its part as it stands; a conversation shown again, or whose '
+      'each shown conversation\'s panel is sent its part at the first push and after that only when the part changed, so a change in another conversation is '
+        + 'not sent to it, but the end of a command its worker left running is; a page that asks is sent its part as it stands; a conversation shown again, or whose '
         + 'panel was missing, is sent it again; with no panel shown nothing is read');
 
     /* The page. liveWanted runs on the page's timer (99-sweep.js), inside the closure, so a line added after the fragment
@@ -23417,13 +23408,12 @@ const repo = path.join(__dirname, '..');
     const ask = (id) => [['cce_live_ask', id]];
     eq([steps, styleReads], [[[], ask(A), 2, 2, [1, []], [2, []], [0, ask(C)], [], [0, ask(A)]], 0],
       'the page asks for its conversation\'s part once it knows the conversation, and once only; shows what it was sent; keeps a part sent for another '
-        + 'conversation beside its own and shows it, without asking, when it moves there; asks when it moves to one it holds nothing for; keeps nothing '
+        + 'conversation beside its own and shows it, without asking, when it moves there; asks when it moves to a conversation it holds nothing for; keeps nothing '
         + 'older than the two; ignores a message that names no conversation; and reads nothing from the stylesheet for any of it');
     const sweep = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '99-sweep.js'), 'utf8');
     eq(/setInterval\(function\(\)\{[\s\S]{0,400}try \{ liveWanted\(\); \} catch \(e\) \{\}[\s\S]{0,300}\}, TICK_MS\);/.test(sweep), true,
-      'the page\'s timer runs that ask');
+      'liveWanted runs on the page\'s timer');
 
-    /* The patched host hands the ask to this extension, with the conversation it names. */
     const r = require('../src/edits').applyEdits('function eT($,J){let Q=`Received message from webview: ${bl0(J)}`;$.info(Q)}',
       [host.EDITS.find((e) => e.name === 'panel messages')]);
     const got = [];
@@ -23431,7 +23421,7 @@ const repo = path.join(__dirname, '..');
     henv.globalThis = henv;
     vm.createContext(henv);
     if (!r.error) vm.runInContext(r.out + ';eT({info(){}},{type:"cce_live_ask",sessionId:"s1"});eT({info(){}},{type:"cce_live_ask"});', henv);
-    eq([r.error || '', got], ['', ['s1']], 'in the patched host, a page asking for its lists reaches the extension with its conversation, and an ask naming none does not');
+    eq([r.error || '', got], ['', ['s1']], 'in the patched host, an ask for the lists reaches the extension with the conversation it names; an ask without a conversation is dropped');
   }
 
   /* ── temporary conversations ──

@@ -76,8 +76,8 @@ const MAX_OUTPUT_BYTES = 1 << 20;
 /* Bump this when the scan starts recognising a launch it used to miss: link files written by an older version are then
    read again from the start, once. */
 const READER = 5;
-/* Every refresh reads all of this and sends each panel its part (src/live-data.js), so the caps are about that size,
-   not about how many sessions anyone starts. */
+/* Every refresh reads all of this and sends each panel its part, so the caps are about that size, not about how many
+   sessions anyone starts. */
 const MAX_SESSIONS = 10;
 const MAX_PER_SESSION = 20;
 const MAX_ENTRIES = 40;
@@ -382,8 +382,8 @@ const when = (v) => {
   return isFinite(t) ? t : null;
 };
 /* A session's token count rounded to the nearest 1,000 below 10,000 and to the nearest 10,000 above. A panel is sent
-   its conversation's sessions each time they change (src/live-data.js), and an exact count changes every few seconds
-   while the session works. */
+   its conversation's sessions each time they change, and an exact count changes every few seconds while the session
+   works. */
 const tokenStep = (n) => {
   if (typeof n !== 'number' || !isFinite(n)) return null;
   const step = n < 10000 ? 1000 : 10000;
@@ -428,10 +428,10 @@ function launchedFor(file, link, jobs) {
 }
 
 /**
- * Every recorded session, trimmed to what the panel shows, for the agent map (src/live-data.js).
+ * Every recorded session, trimmed to what the panel shows, for the agent map.
  *
  * Newest launch first, not by the files' modification times: a file is rewritten as its transcript is read, which says
- * nothing about its sessions, and every rewrite would reorder the list, which the panels would then be sent again.
+ * nothing about its sessions, and every rewrite would reorder the list.
  */
 function collect(opts = {}) {
   const dir = opts.dir || planDir();

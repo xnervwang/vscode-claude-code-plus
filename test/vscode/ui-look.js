@@ -293,12 +293,9 @@ function ownPage(q) {
 }
 const ownPageOf = (t, box = false) => ({ n: t.turns.length, ask: t.turns[0][0], box });
 /*
- * Posts `list`, a list in the form src/conversation-links.js gives conversations whose processes run, to the page of
- * `frame` as revision `rev`, until each [selector, count] of `need` matches at least that many elements; false when
- * that has not happened in `ms`. The host sends its own list whenever it changes, also after that, and the page draws
- * from the one that came last; so once `need` is met, a listener added after the page's own hands the page the test's
- * list again each time another one arrives, before anything is drawn from that one. The listener lasts as long as the
- * page, and a later call on the same page gives it its own list.
+ * `list` has the form src/conversation-links.js gives the conversations whose processes run. The host keeps sending its
+ * own list whenever that changes, and the page draws from the list that came last. The listener added here lasts as
+ * long as the page, and a later call on the same page gives it its own list.
  */
 async function holdConversations(d, frame, list, rev, need, ms) {
   const drawn = () => frame.evaluate(({ l, rev, need }) => {
@@ -306,8 +303,7 @@ async function holdConversations(d, frame, list, rev, need, ms) {
     if (!need.every(([sel, n]) => document.querySelectorAll(sel).length >= n)) { window.postMessage(data, '*'); return false; }
     if (!window.__cceLookHolding) {
       window.__cceLookHolding = true;
-      // Added after the page's own listener, so it runs after that one; dispatchEvent delivers synchronously, before
-      // the page draws.
+      // dispatchEvent delivers synchronously, so the page has the test's list again before it draws.
       window.addEventListener('message', (ev) => {
         const m = ev.data && ev.data.type === 'from-extension' ? ev.data.message : null, held = window.__cceLookHeld;
         if (m && m.type === 'cce_conversations' && m.rev !== held.message.rev) window.dispatchEvent(new MessageEvent('message', { data: held }));

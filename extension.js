@@ -446,8 +446,7 @@ function start(context, log, renamed, handing = false) {
     foldLines: cfg().get(PREFIX + webview.FOLD_LINES_SETTING, webview.FOLD_LINES),
   });
   /* The agent map's lists of every conversation on the machine; src/live-data.js sends each panel of this window its own
-     conversation's part. Each window reads them itself and sends them to its own panels only, so a window that leaves
-     the shared files to another still does this; Remove and uninstalling stop it. */
+     conversation's part. */
   const liveLists = () => {
     const off = switchedOff();
     return {
@@ -504,9 +503,9 @@ function start(context, log, renamed, handing = false) {
   /* Panels restored with the window can start, and ask, before this extension is running to answer; they are told once
      the first write is done. */
   let revsToldOnce = false;
-  /* Sends this window's panels their lists (pushLive), then writes the stylesheet. Written by a replaced window too:
-     until a window runs the installed build, nobody else writes it, and the panels would keep the settings as they were
-     at the install. A window of the installed build that writes it first is not overwritten (writeLive). */
+  /* Written by a replaced window too: until a window runs the installed build, nobody else writes it, and the panels
+     would keep the settings as they were at the install. A window of the installed build that writes it first is not
+     overwritten (writeLive). */
   const writeLiveNow = () => {
     pushLive();
     if (!keepsWork()) { revWatch.watch([]); return; }
@@ -1894,8 +1893,7 @@ function start(context, log, renamed, handing = false) {
     } finally { bgReading = false; }
     if (Date.now() - began > SLOW_SCAN_MS) log.appendLine(`work running: a scan took ${Math.round((Date.now() - began) / 1000)} s`);
     if (keepsWork()) shareWorking(next);
-    /* With claudeCodePlus.enabled off here, the notices are left to the windows that have it on. A window that leaves
-       them to another still sends its own panels their lists, from the scan it just made. */
+    /* With claudeCodePlus.enabled off here, the notices are left to the windows that have it on. */
     if (keepsWork() && enabled()) noteDetached();
     else if (enabled()) pushLive();
     if (next.size === bgWorking.size && [...next].every((id) => bgWorking.has(id))) return;
@@ -2596,8 +2594,8 @@ function start(context, log, renamed, handing = false) {
    * A single 30-second timer has the next list of conversations run `claude agents` again and sweeps abandoned plans;
    * while the additions are on and this window keeps the shared files (keepsWork), it also re-checks the transcript,
    * the agent map's lists, the live stylesheet and the log. Task files are written by another process, so nothing else
-   * would notice them change. A panel is sent its lists only when they changed, and the stylesheet is rewritten, and the
-   * page's revision moved, only when the settings did. While the additions are off the transcript is not watched.
+   * would notice them change. A panel is sent its lists only when they change, and the stylesheet is rewritten, and the
+   * page's revision moved, only when the settings do. While the additions are off the transcript is not watched.
    */
   const tick = setInterval(() => {
     claude.invalidate();
@@ -2619,7 +2617,7 @@ function start(context, log, renamed, handing = false) {
     scanEffort(effortWatch.sub && effortWatch.id === activeChat() ? { subagents: false } : undefined);
     watchEffort();
     /* The 10-second scan of running work is due at the same time as this timer and runs right after it. Until it ends,
-       the detached commands held here come from the scan before, so the panels are sent their lists once it has. */
+       the detached commands held here come from the scan before, so the panels are sent their lists when it ends. */
     if (liveAfterScan) writeLiveNow(); else liveAfterScan = true;
     sampleLatency();
   }, REFRESH_MS);

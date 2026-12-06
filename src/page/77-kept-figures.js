@@ -13,12 +13,12 @@
    * What is kept is what the page shows: the newest reply's figures whenever no turn runs, and a reply's last figures
    * when a newer reply takes its place, each time only if they differ from what was last sent for it. The exception is
    * a reply whose figures were in the file when the page loaded. What the page works out for such a reply now is not
-   * what it showed when its turn ended: a conversation opened again can start its cost from nothing, and its share from
-   * a guessed window. So it shows the kept figures, even while it is the newest, and is not kept again unless it grows
-   * during a turn. A share or a cost the file does not have for it is shown as worked out while it is the newest and no
-   * turn runs, as for a reply with nothing kept, and is not kept either. Nothing is kept before the file's figures have
-   * arrived, since until then the page cannot tell such a reply from any other. A reply from before anything was kept
-   * has nothing in the file, so it shows no figures (75-turn-stats.js).
+   * what it showed when its turn ended: the CLI of a conversation opened again can count its cost from zero, and the
+   * page can work out its share from a guessed window. So it shows the kept figures, even while it is the newest, and
+   * is not kept again unless it grows during a turn. If the file lacks the share or the cost of such a reply, that
+   * figure is worked out while the reply is the newest and no turn runs, and shown from then on, but it is not kept.
+   * Nothing is kept before the file's figures have arrived, since until then the page cannot tell such a reply from any
+   * other. A reply from before anything was kept has nothing in the file, so it shows no figures (75-turn-stats.js).
    *
    * With both claudeCodePlus.show.contextShare and claudeCodePlus.show.cost off, nothing is asked or kept: there is
    * nothing to show. With only one of them off, both numbers are still kept, so that the one turned off shows if it is
@@ -37,7 +37,6 @@
    * closed the turn has neither until its next turn closes; 70-meter.js and 75-turn-stats.js use these until then. A
    * new report is sent to the panel showing the conversation as it comes.
    */
-  /* FILLED holds what a reply from the file shows with the figure the file lacks worked out (keptLive). */
   var KEPT = new Map(), FROM_DISK = new Set(), GREW = new Set(), keptSent = new Map(), FILLED = new Map();
   var keptFor = '', keptHas = '', keptAsks = 0, keptAskedAt = 0, keptWired = false;
   var liveUuid = '', liveLast = null, liveBase = null;

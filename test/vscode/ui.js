@@ -1190,7 +1190,6 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       check(drawn.length === tab0.turns.length && drawn.every((x) => x === 'drawn'), 'and the time is drawn in front of the message', drawn);
       check(!!st && s.reply.length === tab0.turns.length && s.reply.every((x) => new RegExp(`^${STAMP} {2}\\d+s(${SEP}ctx${NB}\\d+%)?(${SEP}cost${NB}\\$\\d+\\.\\d+)?${SEP}sonnet-5-5$`).test(x)),
         'each reply carries its time, how long it took and its model', s.reply);
-      /* The transcript ends with the cost-state record its CLI wrote as it last ended (lib/fake-home.js). */
       const newest = async () => { const r = (await stampsIn(conv)).reply; return r[r.length - 1] || ''; };
       const priced = await until(async () => { const x = await newest(); return new RegExp(`${SEP}cost${NB}\\$\\d+\\.\\d+${SEP}`).test(x) && x; }, 20000, 500);
       check(!!priced, 'and the newest one shows the cost recorded when its conversation last ended', priced || await newest());
