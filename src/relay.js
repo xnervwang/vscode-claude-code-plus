@@ -916,6 +916,23 @@ function turnBegan(file) {
   return got || null;
 }
 
+/* Whether the current turn of transcript `file` has ended: its newest message is a reply that calls no tool, or the
+   user's interruption. A turn still waiting for its first reply, or for the reply after a tool's result, has not. */
+function turnEnded(file) {
+  const lines = file ? sentCheck.tail(file, TAIL_BYTES) : [];
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const l = lines[i];
+    if (l.indexOf('"assistant"') === -1 && l.indexOf('"user"') === -1) continue;
+    let r;
+    try { r = JSON.parse(l); } catch (_) { continue; }
+    if (!r || r.isSidechain || r.isMeta || recordedOnly(r)) continue;
+    if (r.type === 'assistant') return !!r.message && r.message.stop_reason !== 'tool_use' && !blocksOf(r).some((b) => b && b.type === 'tool_use');
+    if (r.type !== 'user') continue;
+    return !isToolResult(r) && ownText(r.message && r.message.content).trim().startsWith('[Request interrupted');
+  }
+  return false;
+}
+
 /* turnBegan()'s text, or ''. */
 const turnStart = (file) => { const b = turnBegan(file); return b ? b.text : ''; };
 
@@ -1796,6 +1813,6 @@ async function handOff(stewards, from, text, table, deps) {
   return { outcome: 'notReceived', reason: `no supervisor of this conversation could be reached (${missed.join('; ')})` };
 }
 
-module.exports = { CLAUDE_ONLY, CONFIRM_UPDATE, take, release, settled, retryQueued, notLead, managersOf, lastTurnByUser, turnByUserCache, notTypedText, typedTurn, QUEUED_DIR, QUEUE_GIVE_UP_MS, QUEUE_RETRY_MS, QUEUE_IDLE_RETRY_MS, QUEUE_KEEP_MS, handOverAsked, introWhy, saidBefore, SAID_MS, TRANSFER_MAX, ranBy, resume, heldBy, opensHere, handoffText, lastUserAt, lastUserCache, turnBegan, turnStart, turnStarter, turnsSince,
+module.exports = { CLAUDE_ONLY, CONFIRM_UPDATE, take, release, settled, retryQueued, notLead, managersOf, lastTurnByUser, turnByUserCache, notTypedText, typedTurn, QUEUED_DIR, QUEUE_GIVE_UP_MS, QUEUE_RETRY_MS, QUEUE_IDLE_RETRY_MS, QUEUE_KEEP_MS, handOverAsked, introWhy, saidBefore, SAID_MS, TRANSFER_MAX, ranBy, resume, heldBy, opensHere, handoffText, lastUserAt, lastUserCache, turnBegan, turnEnded, turnStart, turnStarter, turnsSince,
   typedBefore, noteTyped, typedForOthers, RELAY_DIR, MAX_AGE_MS, RAN_MS, RAN_WAITS_MS, SENT_FILE, SENDS_FILE, SENDS_KEEP_MS, TYPED_DIR,
   TYPED_KEEP_MS, FLAGS, LIST, USER_ONLY, ARCHIVE_MAX, RESUME_LOAD_MS, RESUME_SHOW_MS, RESUME_SEND_MS, RESUME_SCRIPT_WAIT_MS, lateText, tellLate };

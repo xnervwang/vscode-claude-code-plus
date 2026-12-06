@@ -1032,6 +1032,8 @@ function create(vscode, deps) {
       const b = relay.turnBegan(file), at = b ? b.at : 0;
       if (!was || at <= was.at || BUSY.has(states.get(id))) { begun.set(id, { mark, at: Math.max(at, was ? was.at : 0) }); continue; }
       if (!STOPPED.has(after.get(id)) || now - stat.mtimeMs < activity.STABLE_MS) continue;
+      /* `claude agents` can still call a conversation idle for half a minute after its turn has begun. */
+      if (!relay.turnEnded(file)) { begun.set(id, { mark, at: was.at }); continue; }
       begun.set(id, { mark, at });
       out.add(id);
     }

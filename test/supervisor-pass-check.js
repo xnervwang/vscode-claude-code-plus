@@ -393,6 +393,29 @@ const path = require('path');
         && !text.includes(`(${S(3)}) finished its turn.`) && text.includes(`(${S(4)}) finished its turn.`), { told });
     }
 
+    /* A turn the supervisor's message began, still waiting for its first reply when a pass finds the conversation idle,
+       as `claude agents` can report it for a while after a turn begins. */
+    {
+      const d = fresh(), now0 = Date.now();
+      st.setManaged(S(1), [S(3)], {}, { dir: d, now: 5 });
+      fs.writeFileSync(tfile(S(3)), user(st.withFrom(S(1), 'Lead', 'Earlier'), now0 - 3600e3) + reply('ok', now0 - 3599e3));
+      const records = [rec(S(1)), rec(S(3))];
+      const { v, posts } = view(d, { records: () => records, shown: [S(1)] });
+      await v._pass();
+      fs.appendFileSync(tfile(S(3)), user(st.withFrom(S(1), 'Lead', 'Publish it'), Date.now() + 5));
+      await v._pass();
+      await v._notify(Date.now() + activity.STABLE_MS + 10);
+      const early = posts.splice(0);
+      fs.appendFileSync(tfile(S(3)), reply('Published.', Date.now()));
+      await v._pass();
+      await v._notify(Date.now() + 120000);
+      const later = posts.splice(0);
+      v.dispose();
+      const of = (list) => list.filter(([a, t]) => a === 'uds:/s01' && t.includes(`(${S(3)}) finished its turn.`)).length;
+      expect('a turn that has begun but has no reply yet is not reported as finished, and once its reply is written it is, once',
+        of(early) === 0 && of(later) === 1, { early, later });
+    }
+
     /* "All, including new ones": a conversation dropped from the list is forgotten there too. */
     {
       const d = fresh();
