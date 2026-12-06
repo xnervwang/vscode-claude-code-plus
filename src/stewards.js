@@ -721,7 +721,8 @@ function noticeText(list, names, details = {}, { tools = false } = {}) {
                   : c.what === 'closed' ? `- ${name} (${c.id}) closed ${c.rows.length === 1 ? 'a top-level row' : `${c.rows.length} top-level rows`} `
                     + 'of its plan while woken by something other than you or the user, such as its background work or a subagent: '
                     + `${c.rows.map((r) => `${r.num} "${String(r.title || '').slice(0, ROW_TITLE)}" (${r.state})`).join('; ')}.`
-                    : `- ${name} (${c.id}) finished its turn.`;
+                    : c.what === 'unwoken' ? `- ${name} (${c.id}): its background work has ended and no turn has run since, so it has not seen how that work ended.`
+                      : `- ${name} (${c.id}) finished its turn.`;
     if (!d || said.has(c.id)) return head;
     said.add(c.id);
     const more = [`  Now: ${d.state}${d.doing && d.doing.length ? '; doing: ' + d.doing.join(' · ') : ''}`];

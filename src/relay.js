@@ -894,6 +894,9 @@ const HOOK_TEXT = /^[A-Za-z]+(?::\S+)? hook (?:feedback|additional context|block
 /* A row Claude Code wrote (isMeta) that starts a turn, such as a timer's prompt. Unlike a hook's output or a skill's
    text, it says where the turn came from. */
 const metaStart = (r) => !!r.isMeta && (typeof r.turnOrigin === 'string' || !!(r.origin && typeof r.origin.kind === 'string'));
+/* A row Claude Code writes without starting a turn with it, such as the notice of a background task the previous process
+   left running, written when the conversation is resumed. */
+const recordedOnly = (r) => r.queueTranscriptOnly === true;
 
 /*
  * The message that started the current turn in transcript `file`, as { at, text }: `text` without the blocks about the
@@ -906,11 +909,28 @@ function turnBegan(file) {
     if (line.indexOf('"user"') === -1) return undefined;
     let r;
     try { r = JSON.parse(line); } catch (_) { return undefined; }
-    if (!r || r.type !== 'user' || r.isSidechain || (r.isMeta && !metaStart(r)) || r.isCompactSummary || isToolResult(r)) return undefined;
+    if (!r || r.type !== 'user' || r.isSidechain || (r.isMeta && !metaStart(r)) || r.isCompactSummary || isToolResult(r) || recordedOnly(r)) return undefined;
     const text = ownText(r.message && r.message.content).trim();
     return text && !text.startsWith('[Request interrupted') ? { at: Date.parse(r.timestamp) || 0, text } : undefined;
   }, TAIL_BYTES);
   return got || null;
+}
+
+/* Whether the current turn of transcript `file` has ended: its newest message is a reply that calls no tool, or the
+   user's interruption. A turn still waiting for its first reply, or for the reply after a tool's result, has not. */
+function turnEnded(file) {
+  const lines = file ? sentCheck.tail(file, TAIL_BYTES) : [];
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const l = lines[i];
+    if (l.indexOf('"assistant"') === -1 && l.indexOf('"user"') === -1) continue;
+    let r;
+    try { r = JSON.parse(l); } catch (_) { continue; }
+    if (!r || r.isSidechain || r.isMeta || recordedOnly(r)) continue;
+    if (r.type === 'assistant') return !!r.message && r.message.stop_reason !== 'tool_use' && !blocksOf(r).some((b) => b && b.type === 'tool_use');
+    if (r.type !== 'user') continue;
+    return !isToolResult(r) && ownText(r.message && r.message.content).trim().startsWith('[Request interrupted');
+  }
+  return false;
 }
 
 /* turnBegan()'s text, or ''. */
@@ -933,7 +953,7 @@ function typedTurn(file, planDir, now = Date.now()) {
     if (lines[i].indexOf('"user"') === -1) continue;
     let r;
     try { r = JSON.parse(lines[i]); } catch (_) { continue; }
-    if (!r || r.type !== 'user' || r.isSidechain || (r.isMeta && !metaStart(r)) || r.isCompactSummary || isToolResult(r)) continue;
+    if (!r || r.type !== 'user' || r.isSidechain || (r.isMeta && !metaStart(r)) || r.isCompactSummary || isToolResult(r) || recordedOnly(r)) continue;
     const text = ownText(r.message && r.message.content).trim();
     if (!text || text.startsWith('[Request interrupted')) continue;
     if (r.isMeta || stewardTable.senderOf(text) || notTyped(lines[i], text, planDir, now)) return null;
@@ -975,7 +995,7 @@ function turnsSince(file, since, planDir, now = Date.now()) {
       if (l.indexOf('"user"') === -1) continue;
       let r;
       try { r = JSON.parse(l); } catch (_) { continue; }
-      if (!r || r.type !== 'user' || r.isSidechain || (r.isMeta && !metaStart(r)) || r.isCompactSummary || isToolResult(r)) continue;
+      if (!r || r.type !== 'user' || r.isSidechain || (r.isMeta && !metaStart(r)) || r.isCompactSummary || isToolResult(r) || recordedOnly(r)) continue;
       const text = ownText(r.message && r.message.content).trim();
       if (!text || text.startsWith('[Request interrupted') || HOOK_TEXT.test(text)) continue;
       const f = r.isMeta ? null : stewardTable.senderOf(text);
@@ -1206,7 +1226,7 @@ function turnByUserIn(lines) {
     let text = '', origin = null, meta = !!r.isMeta;
     if (r.type === 'user' && r.message) {
       if (isToolResult(r) && answered(r)) return { by: true, seen: true };
-      if (r.isCompactSummary || r.turnCompanion || isToolResult(r) || isSkillText(r)) continue;
+      if (r.isCompactSummary || r.turnCompanion || isToolResult(r) || isSkillText(r) || recordedOnly(r)) continue;
       text = textOf(r.message.content).trim();
       origin = r.origin;
     } else if (r.type === 'attachment' && r.attachment && r.attachment.type === 'queued_command') {
@@ -1793,6 +1813,6 @@ async function handOff(stewards, from, text, table, deps) {
   return { outcome: 'notReceived', reason: `no supervisor of this conversation could be reached (${missed.join('; ')})` };
 }
 
-module.exports = { CLAUDE_ONLY, CONFIRM_UPDATE, take, release, settled, retryQueued, notLead, managersOf, lastTurnByUser, turnByUserCache, notTypedText, typedTurn, QUEUED_DIR, QUEUE_GIVE_UP_MS, QUEUE_RETRY_MS, QUEUE_IDLE_RETRY_MS, QUEUE_KEEP_MS, handOverAsked, introWhy, saidBefore, SAID_MS, TRANSFER_MAX, ranBy, resume, heldBy, opensHere, handoffText, lastUserAt, lastUserCache, turnBegan, turnStart, turnStarter, turnsSince,
+module.exports = { CLAUDE_ONLY, CONFIRM_UPDATE, take, release, settled, retryQueued, notLead, managersOf, lastTurnByUser, turnByUserCache, notTypedText, typedTurn, QUEUED_DIR, QUEUE_GIVE_UP_MS, QUEUE_RETRY_MS, QUEUE_IDLE_RETRY_MS, QUEUE_KEEP_MS, handOverAsked, introWhy, saidBefore, SAID_MS, TRANSFER_MAX, ranBy, resume, heldBy, opensHere, handoffText, lastUserAt, lastUserCache, turnBegan, turnEnded, turnStart, turnStarter, turnsSince,
   typedBefore, noteTyped, typedForOthers, RELAY_DIR, MAX_AGE_MS, RAN_MS, RAN_WAITS_MS, SENT_FILE, SENDS_FILE, SENDS_KEEP_MS, TYPED_DIR,
   TYPED_KEEP_MS, FLAGS, LIST, USER_ONLY, ARCHIVE_MAX, RESUME_LOAD_MS, RESUME_SHOW_MS, RESUME_SEND_MS, RESUME_SCRIPT_WAIT_MS, lateText, tellLate };
