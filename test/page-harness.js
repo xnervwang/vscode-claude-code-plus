@@ -918,9 +918,9 @@ function page(cfg, script) {
  * hidden (the panel out of sight for a while), notice (the origin of a message with no box, and a reply to it, after
  * the last turn; needs listMessages), taskLine (Claude Code's line in a user message of the main thread that a
  * background command has ended), stopLine (its line there that a tool call was interrupted), holders (each of your
- * messages and those lines inside a padded container), ownFolds (one
- * fold row for the main thread and one for the sub-agent), otherViews (Main and All picked after pickView), and the
- * phase lengths. Resolves to the page's counts or { error }.
+ * messages and those lines inside a padded container), ownFolds (one fold row for the main thread and one for the
+ * sub-agent), otherViews (Main and All picked after pickView), and the phase lengths. Resolves to the page's counts or
+ * { error }.
  */
 const DEFAULTS = { turns: 100, compactEvery: 20, focus: true, subagent: true, settleCapMs: 6000, idleMs: 3000, grows: 8 };
 
