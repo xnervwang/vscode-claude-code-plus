@@ -13558,11 +13558,11 @@ if (section('the Supervisor panel')) {
       } else bad(`list changes in the panel gave ${JSON.stringify(changed)}`);
     }
 
-    /* A supervisor's list holds at most MAX_MANAGED conversations (src/stewards.js tick). A take on a full list is refused
-       with the reason and writes nothing; so is the tick after the supervisor opened a conversation, until it unticks one;
-       and New conversations neither adds to a full list nor writes the table again at every pass. A take works the list
-       out from the table read under the lock, so a conversation another window ticked while this one waited for the lock
-       stays on the list. */
+    /* A supervisor's list holds at most MAX_MANAGED conversations (src/stewards.js tick). With every conversation on a
+       full list open in a window, none can make room: a take is refused with the reason and writes nothing; so is the tick
+       after the supervisor opened a conversation, until it unticks one; and New conversations neither adds to the list
+       nor writes the table again at every pass. A take works the list out from the table read under the lock, so a
+       conversation another window ticked while this one waited for the lock stays on the list. */
     {
       const fdir = path.join(root, 'full-list'), ftdir = path.join(root, 'full-list-transcripts');
       fs.mkdirSync(fdir, { recursive: true });
@@ -13590,13 +13590,15 @@ if (section('the Supervisor panel')) {
         const names = { [F(0)]: 'Full supervisor', [F(200)]: 'New ones supervisor', [F(300)]: 'Third supervisor', [F(150)]: 'Started later',
           [F(1)]: 'First on the list', [F(2)]: 'Ticked elsewhere', [F(3)]: 'Ticked here' };
         const records = Object.keys(names).map((id) => ({ sessionId: id, kind: 'interactive', cwd: '/w', name: names[id], status: 'idle' }));
+        const hundred = Array.from({ length: st.MAX_MANAGED }, (_, i) => F(i + 1));
         const v = sv.create({ window: { registerWebviewViewProvider: () => ({ dispose() {} }), showInformationMessage() {} } }, {
           activeChat: () => F(0), freshAgents: async () => ({ records }), readPlan: () => null, titles: () => ({ custom: '', ai: '' }),
           since: () => 0, live: () => new Map(), unread: () => new Set(), reveal: async () => true,
           shownHere: (id) => id === F(0) || id === F(200) || id === F(300),
           canWrite: () => true, canShare: () => true, enabled: () => true, log: () => {}, home: '/', dir, records: () => [],
           transcriptOf: (id) => { const f = path.join(${JSON.stringify(ftdir)}, id + '.jsonl'); return fs.existsSync(f) ? f : ''; },
-          post: async () => true, windowName: () => 'here', windowFolders: () => [], shownList: () => records.map((r) => r.sessionId), alive: () => false });
+          post: async () => true, windowName: () => 'here', windowFolders: () => [],
+          shownList: () => [...new Set(records.map((r) => r.sessionId).concat(hundred))], alive: () => false });
         const rev = () => JSON.parse(fs.readFileSync(path.join(dir, 'stewards.json'), 'utf8')).rev;
         const L = (s, a, t) => { const r = v._listChange(s, a, t); return r.outcome + ': ' + r.reason; };
         (async () => {
@@ -13625,17 +13627,110 @@ if (section('the Supervisor panel')) {
           out.third = st.read(dir)[F(300)].manages.slice().sort();
           process.stdout.write(JSON.stringify(out));
         })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack }))).finally(() => v.dispose());`], { encoding: 'utf8', timeout: 60000 }));
-      const lab = (n, t) => `"${t}" (${F(n)})`, FULL = `this supervisor's list has ${st.MAX_MANAGED} conversations already, the most it holds`;
+      const lab = (n, t) => `"${t}" (${F(n)})`, FULL = `this supervisor's list has ${st.MAX_MANAGED} conversations already, the most it holds, and ${st.ROOMLESS}`;
       if (full.writes === 0 && full.newOnes === false && full.take === `refused: ${lab(150, 'Started later')} was not ticked: ${FULL}; untick one first`
           && full.takeWrites === 0 && full.kept === st.MAX_MANAGED && full.opened === FULL
           && full.drop === `submitted: ${lab(1, 'First on the list')} is no longer ticked for this supervisor in the Supervisor panel`
           && full.openedAfter === true && JSON.stringify(full.lead) === JSON.stringify([F(0), 'opened'])
           && full.held === true && full.raced === `submitted: ${lab(3, 'Ticked here')} is now ticked for this supervisor in the Supervisor panel`
           && JSON.stringify(full.third) === JSON.stringify([F(1), F(2), F(3)].sort())) {
-        ok(`a supervisor's list keeps at most ${st.MAX_MANAGED} conversations: a take on a full list is refused with the reason and writes nothing, the tick after the `
-          + 'supervisor opened a conversation gives the reason until it unticks one and then makes it the lead, and New conversations neither adds to a full list nor '
-          + 'writes the table at every pass; a take made while another window holds the lock keeps what that window ticked');
+        ok(`a supervisor's list keeps at most ${st.MAX_MANAGED} conversations: with every one of them open in a window, a take on the full list is refused with the reason `
+          + 'and writes nothing, the tick after the supervisor opened a conversation gives the reason until it unticks one and then makes it the lead, and New '
+          + 'conversations neither adds to the list nor writes the table at every pass; a take made while another window holds the lock keeps what that window ticked');
       } else bad(`a full supervisor's list gave ${JSON.stringify(full)}`);
+    }
+
+    /* A full list makes room (src/steward-view.js roomOf, src/stewards.js tick): a conversation ticked or added to it takes
+       the place of the one on it idle longest, by when its transcript was last written. One waiting for the user, one with
+       background work (by its state, or a claude --bg job it started), one open in a window, and another agent's
+       conversation that is closed keep their places. Every way onto a list makes room: New conversations, a tick in the
+       panel, a take, the tick after an open, and a move to another supervisor. The one that made room does not go into
+       newSkip and loses its lead, and a candidate that left the list before the lock was taken is passed over. The
+       panel's line says the list is full only while none can make room. */
+    {
+      const rdir = path.join(root, 'room-list'), rtdir = path.join(root, 'room-list-transcripts');
+      fs.mkdirSync(rdir, { recursive: true });
+      fs.mkdirSync(rtdir, { recursive: true });
+      const E = (n) => '7e7e7e7e-0000-4000-8000-' + (0x700000000000 + n).toString(16), CODEX = 'codex:7e7e7e7e-0000-4000-8000-7000000000aa';
+      const roomRun = JSON.parse(cp.execFileSync(process.execPath, ['-e', `
+        const fs = require('fs'), path = require('path');
+        const sv = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'steward-view.js'))});
+        const st = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'stewards.js'))});
+        const E = (n) => '7e7e7e7e-0000-4000-8000-' + (0x700000000000 + n).toString(16), N = (n) => E(1000 + n), CODEX = ${JSON.stringify(CODEX)};
+        const dir = ${JSON.stringify(rdir)}, tdir = ${JSON.stringify(rtdir)};
+        const now = Date.now(), DAY = 24 * 3600e3, MIN = 60000, since0 = now - 20 * DAY, S = E(0), T = E(200), U = E(500);
+        const head = (id, ms) => fs.writeFileSync(path.join(tdir, id + '.jsonl'), JSON.stringify({ type: 'user', timestamp: new Date(ms).toISOString(), message: { content: 'hi' } }) + '\\n');
+        head(N(1), now - 30000);
+        for (const n of [2, 3, 4, 5]) head(N(n), since0 - DAY);
+        // S: 99 conversations and a closed Codex conversation, New conversations on. T: 100 closed ones. U: 100 open ones.
+        st.setManaged(S, Array.from({ length: 99 }, (_, i) => E(i + 1)).concat(CODEX), {}, { dir, now: since0, later: true });
+        st.setManaged(T, Array.from({ length: 100 }, (_, i) => E(300 + i)), {}, { dir, now: since0 });
+        const busy = Array.from({ length: 100 }, (_, i) => E(600 + i));
+        st.setManaged(U, busy, {}, { dir, now: since0 });
+        // Idle longest first: E(1) waits for the user, E(2) runs background work, E(3) is open, E(4) has a claude --bg job
+        // running; E(5) to E(8) may make room, in that order, and then E(99) down to E(9).
+        const written = { [E(1)]: now - 10 * DAY, [E(2)]: now - 9 * DAY, [E(3)]: now - 8 * DAY, [E(4)]: now - 7 * DAY,
+          [E(5)]: now - 6 * DAY, [E(6)]: now - 5 * DAY, [E(7)]: now - 4 * DAY, [E(8)]: now - 3 * DAY };
+        for (let n = 9; n < 100; n++) written[E(n)] = now - n * MIN;
+        for (let n = 300; n < 400; n++) written[E(n)] = now - (400 - n) * MIN;
+        for (let n = 1; n <= 5; n++) written[N(n)] = now;
+        const plans = { [E(1)]: { nodes: [{ title: 'Which name?', state: 'waiting', waitingOn: 'user' }] } };
+        fs.writeFileSync(path.join(dir, E(4) + '.background'), JSON.stringify({ ids: ['abcdef12'] }));
+        const names = { [E(7)]: 'Seven', [E(8)]: 'Eight', [E(300)]: 'Three hundred', [S]: 'Supervisor', [T]: 'Target', [U]: 'Busy supervisor' };
+        const rec = (id) => ({ sessionId: id, kind: 'interactive', cwd: '/w', name: names[id] || '', status: 'idle' });
+        const shown = [S, T, U, E(3), N(1), N(2)].concat(busy);
+        const records = () => [S, T, U, E(2), E(3), N(1), N(2)].concat(busy).map(rec)
+          .concat([{ kind: 'bg', jobId: 'abcdef12', sessionId: 'abcdef12-0000-4000-8000-000000000001', status: 'working' }]);
+        const v = sv.create({ window: { registerWebviewViewProvider: () => ({ dispose() {} }), showInformationMessage() {} } }, {
+          activeChat: () => S, freshAgents: async () => ({ records: records() }), readPlan: (id) => plans[id] || null,
+          titles: (s) => ({ custom: names[s.sessionId] || '', ai: '' }), since: (s) => written[s.sessionId] || 0,
+          activity: (id) => (id === E(2) ? 'background' : ''), live: () => new Map(), unread: () => new Set(), reveal: async () => true,
+          shownHere: (id) => id === S || id === T || id === U, canWrite: () => true, canShare: () => true, enabled: () => true, log: () => {}, home: '/', dir,
+          records, transcriptOf: (id) => { const f = path.join(tdir, id + '.jsonl'); return fs.existsSync(f) ? f : ''; },
+          post: async () => true, windowName: () => 'here', windowFolders: () => [], shownList: () => shown, alive: () => false });
+        const on = (s) => st.read(dir)[s].manages;
+        (async () => {
+          const out = {};
+          out.size = on(S).length;
+          await v._pass();
+          const s1 = st.state(dir);
+          out.auto = [on(S).length, on(S).includes(N(1)), on(S).includes(E(5)), s1.table[S].newSkip.includes(E(5)), !!s1.leads[E(5)]];
+          await v._onMessage({ type: 'toggle', id: N(2), on: true });
+          out.hand = [on(S).length, on(S).includes(N(2)), on(S).includes(E(6))];
+          out.take = v._listChange(S, 'take', N(3)).reason;
+          out.taken = [on(S).length, on(S).includes(N(3)), on(S).includes(E(7))];
+          out.opened = v._tickOpened(S, N(4), 'Opened one');
+          out.openedOn = [on(S).length, on(S).includes(N(4)), on(S).includes(E(8))];
+          out.kept = [E(1), E(2), E(3), E(4), CODEX].map((k) => on(S).includes(k));
+          const mS = v._model(v._last(), S), mU = v._model(v._last(), U);
+          out.lines = [on(S).length, mS.full, /data-cce-full/.test(sv.body(mS)), mU.full, /data-cce-full/.test(sv.body(mU))];
+          out.refused = v._listChange(U, 'take', N(5)).reason;
+          out.busyKept = on(U).length === 100 && !on(U).includes(N(5));
+          const moved = await v._transfer(S, T, [E(9)]);
+          out.moved = [moved.targetLine, on(T).length, on(T).includes(E(9)), on(T).includes(E(300))];
+          // Under the lock a candidate that has left the list is passed over for the next one.
+          st.tick(dir, S, N(8), {});
+          st.setManaged(S, on(S).filter((x) => x !== E(98)), {}, { dir });
+          st.tick(dir, S, N(6), {});
+          const r = st.tick(dir, S, N(7), { room: [E(98), E(97)] });
+          out.lock = [r.outcome, r.unticked, on(S).includes(N(7)), on(S).includes(E(97)), on(S).length];
+          process.stdout.write(JSON.stringify(out));
+        })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack }))).finally(() => v.dispose());`], { encoding: 'utf8', timeout: 60000 }));
+      const rr = roomRun, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+      const took = `"${E(1003)}" (${E(1003)}) is now ticked for this supervisor in the Supervisor panel; to make room, "Seven" (${E(7)}), `
+        + 'the conversation on the list idle longest, was unticked';
+      const refusedWords = `"${E(1005)}" (${E(1005)}) was not ticked: this supervisor's list has ${st.MAX_MANAGED} conversations already, the most it holds, `
+        + `and ${st.ROOMLESS}; untick one first`;
+      if (rr.size === 100 && same(rr.auto, [100, true, false, false, false]) && same(rr.hand, [100, true, false]) && rr.take === took && same(rr.taken, [100, true, false])
+          && same(rr.opened, { unticked: E(8), title: 'Eight' }) && same(rr.openedOn, [100, true, false]) && same(rr.kept, [true, true, true, true, true])
+          && rr.moved && /^"Target" .* Its list was full, so the conversation on it idle longest left it to make room: "Three hundred" \(/.test(rr.moved[0])
+          && same(rr.moved.slice(1), [100, true, false]) && same(rr.lines, [100, false, false, true, true]) && rr.refused === refusedWords && rr.busyKept
+          && same(rr.lock, ['ticked', E(97), true, false, 100])) {
+        ok('a conversation ticked or added to a full list takes the place of the one on it idle longest, by when its transcript was last written; one waiting for the user, '
+          + 'one with background work or a claude --bg job, one open in a window and another agent\'s closed conversation keep theirs. New conversations, a tick in the '
+          + 'panel, a take, the tick after an open and a move each make room, the take\'s answer names the one that left, which keeps out of newSkip and loses its lead; '
+          + 'a candidate gone from the list is passed over, and the panel\'s line shows only while none can make room');
+      } else bad(`making room on a full list gave ${JSON.stringify(rr)}`);
     }
 
     /* New conversations for two supervisors at once (src/steward-view.js syncEvery): a conversation that starts after the
@@ -14717,6 +14812,52 @@ if (section('the Supervisor panel')) {
           ok('a supervisor whose list is full is refused an open and a resume before anything is opened, unless All on covers the conversation, and a tick '
             + 'that fails once a conversation is open is answered with ticked false and the reason');
         } else bad(`opens and resumes for a full list gave ${JSON.stringify(fullRun)}`);
+      }
+
+      /* With deps.room, which the window gives (src/steward-view.js roomOf), a full list on which a conversation can make
+         room lets the resume through, and the answer names the one that made room for it (madeRoom); a full list on which
+         none can is refused before anything is opened, with the reason. */
+      {
+        const frdir = path.join(root, 'relay-room');
+        fs.mkdirSync(path.join(frdir, relay.RELAY_DIR), { recursive: true });
+        const M = (n) => '5e5e5e5e-0000-4000-8000-' + (0x600000000000 + n).toString(16);
+        const R2 = (n) => 'dddddddd-0000-4000-8000-00000000011' + n;
+        started(M(111), proj);
+        fs.writeFileSync(T(M(211)), lines([call('g1', 'toolu_g1', `${py} --resume ${M(111)} <<'EOF'\n${words}\nEOF`)]));
+        fs.writeFileSync(T(M(212)), lines([call('g2', 'toolu_g2', `${py} --resume ${M(111)} <<'EOF'\n${words}\nEOF`)]));
+        const files = Object.fromEntries([M(111), M(211), M(212)].map((id) => [id, T(id)]));
+        const roomRun = JSON.parse(cp.execFileSync(process.execPath, ['-e', `
+          const fs = require('fs'), path = require('path');
+          const relay = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'relay.js'))});
+          const M = (n) => '5e5e5e5e-0000-4000-8000-' + (0x600000000000 + n).toString(16), dir = ${JSON.stringify(frdir)}, now = ${now};
+          const R = (n) => 'dddddddd-0000-4000-8000-00000000011' + n, files = ${JSON.stringify(files)}, proj = ${JSON.stringify(proj)};
+          const hundred = Array.from({ length: 100 }, (_, i) => M(i + 1));
+          // Both lists are full; on M(211)'s two conversations can make room, on M(212)'s none.
+          const table = { [M(211)]: { manages: hundred, names: {}, at: 0, all: false }, [M(212)]: { manages: hundred, names: {}, at: 0, all: false } };
+          const put = (id, req) => fs.writeFileSync(path.join(dir, relay.RELAY_DIR, id + '.json'), JSON.stringify(Object.assign({ id, at: now }, req)));
+          put(R(1), { action: 'resume', steward: M(211), to: M(111), text: ${JSON.stringify(words)} });
+          put(R(2), { action: 'resume', steward: M(212), to: M(111), text: ${JSON.stringify(words)} });
+          const did = [];
+          const deps = { shownHere: () => false, folders: () => [proj], stewards: () => table, pid: 79, now: () => now, sleep: async () => {},
+            transcriptOf: (id) => (files[id] && fs.existsSync(files[id]) ? files[id] : ''),
+            windows: () => [{ pid: 79, name: 'proj', folders: [proj], sessions: [] }], agents: async () => ({ records: [] }),
+            resume: async (id) => { did.push(['resume', id]); return { outcome: 'submitted', reason: '', opened: true }; },
+            deliver: async () => ({ outcome: 'submitted' }),
+            room: (steward) => (steward === M(211) ? 2 : 0),
+            manage: (steward, id) => { did.push(['manage', steward, id]); return { unticked: M(5), title: 'Five' }; } };
+          (async () => {
+            const got = Object.fromEntries((await relay.take(dir, deps)).map((r) => [r.id, r]));
+            process.stdout.write(JSON.stringify({ got, did }));
+          })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack })));`], { encoding: 'utf8', timeout: 30000 }));
+        const rg = roomRun.got || {};
+        const NONE = `refused: this supervisor's list has 100 conversations already, the most it holds, and ${require('../src/stewards').ROOMLESS}, and a conversation it opens is `
+          + 'ticked for it; untick one first with --drop';
+        if (rg[R2(1)] && rg[R2(1)].outcome === 'submitted' && rg[R2(1)].ticked === true && JSON.stringify(rg[R2(1)].madeRoom) === JSON.stringify({ key: M(5), title: 'Five' })
+            && why(rg[R2(2)]) === NONE
+            && JSON.stringify(roomRun.did) === JSON.stringify([['resume', M(111)], ['manage', M(211), M(111)]])) {
+          ok('a full list on which a conversation can make room lets a resume through, and the answer names the conversation that made room; '
+            + 'one on which none can is refused before anything is opened, saying why');
+        } else bad(`resumes for full lists with and without room gave ${JSON.stringify(roomRun)}`);
       }
 
       /* A message whose panel did not answer, as when its window has lost its connection or its Mac's screen is off: it is

@@ -5817,6 +5817,53 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         await until(() => frame.evaluate(() => [...document.querySelectorAll('input[data-id]')].every((b) => !b.disabled)), 10000, 300);
         await frame.locator('button[data-act="none"]').click();
         await until(async () => (await claudeTabs()).find((x) => x.active && titled(x.label, front.title)), 10000, 300);
+        /* A full list (MAX_MANAGED in src/stewards.js): a box ticked in the panel takes the place of the conversation on the
+           list idle longest, here one of 100 made-up conversations that are open in no window and have no transcript, the
+           one put on the list first. Once every conversation on the list waits for the user, none can give up its place:
+           the tick is not saved, and the panel says so in a line. */
+        {
+          const { withLock, writeLocked } = require('../../src/file-lock');
+          const fake = (n) => '0f0f0f0f-0000-4000-8000-' + String(n).padStart(12, '0');
+          const fakes = Array.from({ length: 100 }, (_, i) => fake(i + 1));
+          const putList = (list) => withLock(file, () => {
+            let t = {};
+            try { t = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { t = {}; }
+            const at = Date.now();
+            t.version = 5;
+            t.stewards = Object.assign({}, t.stewards, { [front.id]: { manages: list, names: {}, at, title: front.title,
+              since: Object.fromEntries(list.map((id, i) => [id, at - (list.length - i) * 1000])) } });
+            t.rev = (t.rev || 0) + 1;
+            writeLocked(file, JSON.stringify(t, null, 1) + '\n');
+          });
+          const listNow = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')).stewards[front.id].manages; } catch (_) { return []; } };
+          const fullLine = () => frame.evaluate(() => { const p = document.querySelector('p[data-cce-full]'); return p ? p.textContent.replace(/\s+/g, ' ').trim() : ''; }).catch(() => '');
+          const box = frame.locator(`input[data-id="${chosen}"]`).first();
+          putList(fakes);
+          await until(async () => /\b100\b/.test(await frame.evaluate(() => (document.querySelector('.who') || {}).textContent || '').catch(() => '')), 20000, 500);
+          await box.click();
+          const roomy = await until(() => { const l = listNow(); return l.length === 100 && l.includes(chosen) && !l.includes(fakes[0]) && l; }, 15000, 300);
+          check(!!roomy && (roomy || []).filter((id) => fakes.includes(id)).length === 99 && !await fullLine(),
+            'ticking a box on a full list takes the place of the conversation on it idle longest, and the panel shows no line about a full list while one can make room',
+            { first: fakes[0], has: (roomy || listNow()).filter((id) => !fakes.includes(id)), size: listNow().length, line: await fullLine() });
+          const plans = fakes.map((id) => path.join(dataDir, id + '.json'));
+          for (const p of plans) fs.writeFileSync(p, JSON.stringify({ title: 'Asks the user', nodes: [{ title: 'Which name?', state: 'waiting', waitingOn: 'user' }] }));
+          try {
+            putList(fakes);
+            await until(() => frame.evaluate((id) => { const b = document.querySelector(`input[data-id="${id}"]`); return !!b && !b.checked; }, chosen).catch(() => false), 20000, 500);
+            await box.click();
+            const line = await until(fullLine, 20000, 500);
+            const kept = listNow();
+            check(/^This list is full at 100 conversations, all of them in use, so no other can be added; untick one first\.$/.test(line || '')
+              && kept.length === 100 && !kept.includes(chosen),
+              'once every conversation on a full list waits for the user, a ticked box is not saved and the panel says the list is full and in use',
+              { line, size: kept.length, ticked: kept.includes(chosen) });
+            await shot('steward-full');
+          } finally {
+            for (const p of plans) { try { fs.unlinkSync(p); } catch (_) { /* not written */ } }
+          }
+          await frame.locator('button[data-act="none"]').click();
+          await until(async () => !listNow().length && (await claudeTabs()).find((x) => x.active && titled(x.label, front.title)), 15000, 300);
+        }
       }
       /* A supervisor link that Claude Code drew in a reply, clicked, should bring up the linked conversation's tab. */
       const other = threads[1], frontPanel = await conversation(front);
