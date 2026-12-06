@@ -1570,7 +1570,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       if (!conv) throw new Error('the conversation did not open');
       const line = require('../../src/message-line');
       const relay = require('../../src/relay');
-      const SUP = 'aca6238e-6640-4377-beec-cf1363596a9d', CODEX = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61', OPEN = 'ses_Peer0001';
+      const SUP = '3b8e1f4a-2c6d-4e5f-9a7b-1c2d3e4f5a6b', CODEX = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61', OPEN = 'ses_Peer0001';
       const senders = [
         { sourceId: 'codex', sessionId: CODEX, title: 'Codex review', color: 'red', kind: 'session', label: 'Message from Codex review', text: 'The review found one typo in the parser.' },
         { sourceId: 'opencode-plus', sessionId: OPEN, title: 'OpenCode docs', color: 'cyan', kind: 'session', label: 'Message from OpenCode docs', text: 'The docs build passed on all three systems.' },

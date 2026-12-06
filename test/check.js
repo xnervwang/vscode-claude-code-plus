@@ -10951,7 +10951,7 @@ if (section('a supervisor that is another agent\'s conversation, and Codex conve
     const read = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', 'page', f), 'utf8');
     const rows = require('../src/page/97-supervisor-rows.js').withLine(require('../src/supervisor-line'));
     class Block { constructor(e) { this.content = e; this.partial = false; } }
-    const CX = 'codex:0199a213-81c0-7800-8aa1-bbab2a035a53', OC = 'opencode-plus:ses_AbC1xYz', CL = 'aca6238e-6640-4377-beec-cf1363596a9d';
+    const CX = 'codex:0199a213-81c0-7800-8aa1-bbab2a035a53', OC = 'opencode-plus:ses_AbC1xYz', CL = '3b8e1f4a-2c6d-4e5f-9a7b-1c2d3e4f5a6b';
     const line = (key, title) => `Sent by the supervisor ${title ? `"${title}" ` : ''}(${key}) for the user:`;
     const info = (key, title) => { const i = rows.supInfo(new Block({ type: 'text', text: line(key, title) + '\nRun the tests.' })); return i && [i.steward, i.sourceId, i.sessionId, i.title, i.rest]; };
     const st = require('../src/stewards');
@@ -10979,7 +10979,7 @@ if (section('a supervisor that is another agent\'s conversation, and Codex conve
     const L = 'vscode://xnervwang.claude-code-plus/open?';
     if (JSON.stringify(heads) === JSON.stringify([[CX, `${L}session=${CX.slice(6)}&source=codex`, `${L}session=${CX.slice(6)}&source=codex`, '0199a213'],
       [OC, `${L}session=ses_AbC1xYz&source=opencode-plus`, `${L}session=ses_AbC1xYz&source=opencode-plus`, 'Port lead'],
-      [CL, `${L}session=${CL}&source=claude-code`, `${L}session=${CL}&source=claude-code`, 'aca6238e']])) {
+      [CL, `${L}session=${CL}&source=claude-code`, `${L}session=${CL}&source=claude-code`, '3b8e1f4a']])) {
       ok('the badge on a message from another agent\'s supervisor links to its conversation through that agent, with '
         + 'the session id as that agent writes it, and shows the start of that id when it has no title');
     } else bad(`the badge of another agent's supervisor: ${JSON.stringify(heads)}`);
@@ -11009,7 +11009,7 @@ if (section('a supervisor that is another agent\'s conversation, and Codex conve
     vm.createContext(ctx);
     let fromPage = null;
     try { vm.runInContext(webview.SCRIPT.slice(webview.SCRIPT.indexOf('var SUP_LINE = '), webview.SCRIPT.indexOf('return module.exports; })();') + 30) + '\nout.L = SUP_LINE;', ctx); fromPage = ctx.out.L; } catch (e) { fromPage = null; }
-    const lines = ['Sent by the supervisor "T" (codex:0199a213-81c0-7800-8aa1-bbab2a035a53) for the user:', 'SENT BY THE STEWARD (ACA6238E-6640-4377-BEEC-CF1363596A9D) FOR THE USER:\r',
+    const lines = ['Sent by the supervisor "T" (codex:0199a213-81c0-7800-8aa1-bbab2a035a53) for the user:', 'SENT BY THE STEWARD (3B8E1F4A-2C6D-4E5F-9A7B-1C2D3E4F5A6B) FOR THE USER:\r',
       'Sent by the supervisor (Codex:x) for the user:', 'Sent by the supervisor "a (b)" (opencode-plus:ses_AbC) for the user:  '];
     const host = require('../src/supervisor-line');
     if (webview.SCRIPT.includes(lineFile) && fromPage && JSON.stringify(lines.map((l) => fromPage.parse(l))) === JSON.stringify(lines.map((l) => host.parse(l)))
@@ -11018,8 +11018,8 @@ if (section('a supervisor that is another agent\'s conversation, and Codex conve
         + 'supervisor\'s line alike');
     } else bad(`the line in the page and the host: ${JSON.stringify({ inPage: webview.SCRIPT.includes(lineFile), page: fromPage && lines.map((l) => fromPage.parse(l)), host: lines.map((l) => host.parse(l)) })}`);
     const keysMod = require('../src/steward-keys');
-    const samples = ['aca6238e-6640-4377-beec-cf1363596a9d', 'ACA6238E-6640-4377-BEEC-CF1363596A9D', 'codex:0199a213-81c0-7800-8aa1-bbab2a035a53', 'opencode-plus:ses_AbC_1',
-      'claude-code:aca6238e-6640-4377-beec-cf1363596a9d', 'claude-code:x', 'Codex:x', 'codex:', 'a b:c', ''];
+    const samples = ['3b8e1f4a-2c6d-4e5f-9a7b-1c2d3e4f5a6b', '3B8E1F4A-2C6D-4E5F-9A7B-1C2D3E4F5A6B', 'codex:0199a213-81c0-7800-8aa1-bbab2a035a53', 'opencode-plus:ses_AbC_1',
+      'claude-code:3b8e1f4a-2c6d-4e5f-9a7b-1c2d3e4f5a6b', 'claude-code:x', 'Codex:x', 'codex:', 'a b:c', ''];
     const py = cp.spawnSync('python3', ['-c', 'import json, sys; sys.path.insert(0, sys.argv[1]); import steward_table as t; print(json.dumps([t.file_name(k) for k in json.load(sys.stdin)]))',
       path.join(__dirname, '..', 'claude-plugin', 'agent-work-plan', 'hooks')], { input: JSON.stringify(samples), encoding: 'utf8' });
     const js = samples.map((k) => keysMod.fileNameOf(k));
@@ -22263,10 +22263,10 @@ let supervisorSends = Promise.resolve();
   const settle = () => new Promise((r) => setTimeout(r, 30));
   supervisorSends = (async () => {
     const draft = page({ draft: 'half a sentence' });
-    draft.host({ text: 'Sent by the supervisor "Lead" (aca6238e-6640-4377-beec-cf1363596a9d) for the user:\r\nCheck the cache.', id: 'd1' });
+    draft.host({ text: 'Sent by the supervisor "Lead" (3b8e1f4a-2c6d-4e5f-9a7b-1c2d3e4f5a6b) for the user:\r\nCheck the cache.', id: 'd1' });
     await settle();
     if (JSON.stringify(draft.results()) === JSON.stringify([['d1', true, 'direct', '']])
-        && JSON.stringify(draft.sent) === JSON.stringify([['Sent by the supervisor "Lead" (aca6238e-6640-4377-beec-cf1363596a9d) for the user:\nCheck the cache.', [], false, { kind: 'human' }, { expandMentions: false }]])
+        && JSON.stringify(draft.sent) === JSON.stringify([['Sent by the supervisor "Lead" (3b8e1f4a-2c6d-4e5f-9a7b-1c2d3e4f5a6b) for the user:\nCheck the cache.', [], false, { kind: 'human' }, { expandMentions: false }]])
         && draft.input.textContent === 'half a sentence') {
       ok('with the user\'s draft in the input, a message goes to the panel\'s send() as the user\'s own, with its line breaks, without mentions expanded, and the draft is left as it was');
     } else bad(`a message beside a draft: ${JSON.stringify({ results: draft.results(), sent: draft.sent, input: draft.input.textContent })}`);
@@ -22313,15 +22313,15 @@ let supervisorSends = Promise.resolve();
   })().catch((e) => bad(`the direct send checks threw: ${(e && e.stack) || e}`));
 
   const rows = require('../src/page/97-supervisor-rows.js').withLine(require('../src/supervisor-line'));
-  const LINE = 'Sent by the supervisor "Multi lead" (aca6238e-6640-4377-beec-cf1363596a9d) for the user:';
+  const LINE = 'Sent by the supervisor "Multi lead" (3b8e1f4a-2c6d-4e5f-9a7b-1c2d3e4f5a6b) for the user:';
   class Block { constructor(e, t = false, n, o = Math.random()) { this.content = e; this.partial = t; this.narrationHint = n; this.key = o; } }
   const b1 = new Block({ type: 'text', text: LINE + '\nThe desktop restarted.\nLook where it stopped.' });
   const body = rows.supBody(b1);
   const notes = ['Supervisor notice from Claude Code Plus: x', 'Handoff from "a" (b): x', 'just a line naming no one'];
   if (body instanceof Block && body.content.text === 'The desktop restarted.\nLook where it stopped.' && rows.supBody(b1) === body
-      && b1.content.text.startsWith(LINE) && rows.supInfo(b1).title === 'Multi lead' && rows.supInfo(b1).steward === 'aca6238e-6640-4377-beec-cf1363596a9d'
+      && b1.content.text.startsWith(LINE) && rows.supInfo(b1).title === 'Multi lead' && rows.supInfo(b1).steward === '3b8e1f4a-2c6d-4e5f-9a7b-1c2d3e4f5a6b'
       && notes.every((t) => rows.supBody(new Block({ type: 'text', text: t })) === null) && rows.supBody(new Block({ type: 'image' })) === null
-      && rows.supInfo(new Block({ type: 'text', text: 'Sent by the steward (aca6238e-6640-4377-beec-cf1363596a9d) for the user:' })).title === '') {
+      && rows.supInfo(new Block({ type: 'text', text: 'Sent by the steward (3b8e1f4a-2c6d-4e5f-9a7b-1c2d3e4f5a6b) for the user:' })).title === '') {
     ok('a block that starts with a supervisor\'s line is drawn as a block of its own class without the line, the same object every time; the block itself keeps the line, and other blocks get nothing');
   } else bad(`the block without the line: ${JSON.stringify({ body: body && body.content, info: rows.supInfo(b1) })}`);
   /* The copy of a message Claude Code's new look keeps in a turn's sticky header is drawn from the message's text, so a
@@ -22393,10 +22393,10 @@ let supervisorSends = Promise.resolve();
   const exp = { zh: [zhFull, '打开主管对话 ↗'], en: [enFull, 'Open the supervisor ↗'], zhTypedEnUi: [enFull], enTypedZhUi: [zhFull], setEn: [enFull], setZh: [zhFull],
     tw: ['主管「Multi lead」的指示', '打開主管對話 ↗'], oldSheet: [enFull], noWords: [enFull] };
   const off = Object.keys(exp).filter((k) => !cases[k] || cases[k].full !== exp[k][0] || (exp[k][1] && cases[k].open !== exp[k][1]));
-  if (!off.length && cases.zh.short === 'Multi lead' && cases.zh.steward === 'aca6238e-6640-4377-beec-cf1363596a9d'
+  if (!off.length && cases.zh.short === 'Multi lead' && cases.zh.steward === '3b8e1f4a-2c6d-4e5f-9a7b-1c2d3e4f5a6b'
       && cases.zh.icon && cases.zh.icon.type === 'svg' && cases.zh.icon.props.viewBox === '0 0 16 16' && cases.zh.icon.first
       && JSON.stringify(cases.zh.icon.parts) === '["circle","path"]' && !/\\ud83e\\udded/.test(read('97-supervisor-rows.js'))
-      && cases.zh.href === 'vscode://xnervwang.claude-code-plus/open?session=aca6238e-6640-4377-beec-cf1363596a9d&source=claude-code' && cases.zh.badgeHref === cases.zh.href && cases.zh.lang === 'zh' && cases.en.lang === 'en') {
+      && cases.zh.href === 'vscode://xnervwang.claude-code-plus/open?session=3b8e1f4a-2c6d-4e5f-9a7b-1c2d3e4f5a6b&source=claude-code' && cases.zh.badgeHref === cases.zh.href && cases.zh.lang === 'zh' && cases.en.lang === 'en') {
     ok('the badge reads Instruction from supervisor <title> in VS Code\'s display language, whatever the user writes in the conversation, unless the setting '
       + 'names another; it is in traditional Chinese with a traditional display language and in English when the stylesheet has no words; the words are '
       + 'the page\'s own generated content, after a drawn compass rather than an emoji. The link and the badge open the supervisor through Agent Plus, and in a '
@@ -22595,8 +22595,8 @@ if (section('a message from another conversation drawn as a message of its own')
   try {
     const read = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', 'page', f), 'utf8');
     const words = require('../src/supervisor-badge').words();
-    const SUP = 'aca6238e-6640-4377-beec-cf1363596a9d', OTHER = '5e989b1c-6e39-402f-9854-b7f69d606a63', SELF = '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e6f3';
-    const BLUE = '0f75bce8-e7ce-49e1-ac94-9d236edbf331';
+    const SUP = '3b8e1f4a-2c6d-4e5f-9a7b-1c2d3e4f5a6b', OTHER = '9e4f2a6b-7c1d-4e8f-a3b5-6d7e8f9a0b1c', SELF = '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e6f3';
+    const BLUE = '6c2d9e1f-4a3b-4c5d-8e7f-2a3b4c5d6e7f';
     const origins = {
       supervisor: { kind: 'peer', from: 'uds:/tmp/cc-socks/81756.sock', verifiedPeerPid: 81756, verifiedPeerProcStart: '7783683', name: 'claude-ca', msg_id: 'm1' },
       other: { kind: 'peer', from: 'uds:/tmp/cc-socks/4242.sock', verifiedPeerPid: 4242, verifiedPeerProcStart: '99', name: 'Release notes', msg_id: 'm2' },
@@ -22612,7 +22612,7 @@ if (section('a message from another conversation drawn as a message of its own')
       { sourceId: 'claude-code', label: 'Claude Code', sessionId: SUP, title: 'Lead \u{1F451}', cwd: '/w', lastActiveAt: 1, color: 'green', procs: [[81756, '7783683']] },
       { sourceId: 'claude-code', label: 'Claude Code', sessionId: OTHER, title: 'Release notes for 1.20', cwd: '/w', lastActiveAt: 1, procs: [[4242, '99']] },
       { sourceId: 'claude-code', label: 'Claude Code', sessionId: BLUE, title: 'Nightly export', cwd: '/w', lastActiveAt: 1, color: 'blue', procs: [[5151, '']] },
-      { sourceId: 'claude-code', label: 'Claude Code', sessionId: '16579333-2581-4e1c-bc1c-e04cb1262420', title: 'Pid taken over', cwd: '/w', lastActiveAt: 1, procs: [[6161, '2']] },
+      { sourceId: 'claude-code', label: 'Claude Code', sessionId: '2f7a5c3e-8b4d-4a6f-b1c9-0e2d3f4a5b6c', title: 'Pid taken over', cwd: '/w', lastActiveAt: 1, procs: [[6161, '2']] },
     ];
     /* 95, 97 and 98 in a context of their own, with stand-ins for the live stylesheet, this panel's conversation and the
        panel's element function. */
@@ -23067,7 +23067,7 @@ if (section('messages between conversations through Agent Plus')) {
     /* The page draws the message with the sender's label, as a SendMessage from that conversation. */
     const read = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', 'page', f), 'utf8');
     const words = require('../src/supervisor-badge').words();
-    const SELF = '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e6f3', SUP = 'aca6238e-6640-4377-beec-cf1363596a9d', BLUE = '0f75bce8-e7ce-49e1-ac94-9d236edbf331';
+    const SELF = '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e6f3', SUP = '3b8e1f4a-2c6d-4e5f-9a7b-1c2d3e4f5a6b', BLUE = '6c2d9e1f-4a3b-4c5d-8e7f-2a3b4c5d6e7f';
     const CODEX = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61';
     const LIST = [
       { sourceId: 'claude-code', sessionId: SELF, title: 'Add a dry-run flag', cwd: '/w', supervisors: [SUP] },
