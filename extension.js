@@ -898,7 +898,7 @@ function start(context, log, renamed, handing = false) {
       } else if (!statesTimer) statesTimer = setTimeout(() => { statesTimer = 0; claude.changed(); noteAccount(); }, 300);
     } catch (_) { /* the next update */ }
   };
-  /* Claude Code keeps the unread marks it just wrote until VS Code has them (src/unread-hold.js). */
+  /* src/host.js's unread-mark patches call these two globals. */
   const unreadHold = unreadHoldOf.create();
   const unreadHeld = (h) => unreadHold.held(h), unreadWritten = (h, id, done, how) => unreadHold.written(h, id, done, how);
   globalThis.__cceUnreadHeld = unreadHeld;

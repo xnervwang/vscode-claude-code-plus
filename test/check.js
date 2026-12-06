@@ -23353,7 +23353,7 @@ const repo = path.join(__dirname, '..');
       + 'this.unreadSessionKeys.delete(s)}this.unreadSessionKeys.add(e)}else this.unreadSessionKeys.delete(e);this.settings.setUnreadSessionKeys?.([...this.unreadSessionKeys])'
       + '.catch((s)=>{this.output.error(`Failed to persist unread marks: ${s}`)});for(let s of this.allComms)s.refreshTabIcon();return this.broadcastSessionStates(),!0}}';
     const patched = edits.every(Boolean) ? applyEdits(CLASS, edits) : { error: 'no such edit: ' + names.filter((n, i) => !edits[i]).join(', ') };
-    /* VS Code's copy of the marks, which a write reaches only when the test says so. */
+    /* VS Code's copy of the marks. Writes do not change it; the test does, and settles each write when it chooses. */
     const store = (keys) => {
       const s = { keys: keys.slice(), writes: [] };
       s.settings = { getUnreadSessionKeys: () => s.keys.slice(),
@@ -23388,8 +23388,8 @@ const repo = path.join(__dirname, '..');
     };
     const plain = race(hostClass(CLASS, {}));
     eq(plain.got, [[], [['B', 'A'], []]],
-      'unpatched, Claude Code drops a reply it has just marked unread when another conversation comes into view before VS Code stored the mark');
-    if (patched.error) bad('the unread marks edits did not apply: ' + patched.error);
+      'unpatched, Claude Code loses the unread mark of a reply if another conversation comes into view before VS Code has stored it');
+    if (patched.error) bad('the edits for the unread marks did not apply: ' + patched.error);
     else {
       const H = hostClass(patched.out, hooks);
       const one = race(H);
@@ -23401,7 +23401,7 @@ const repo = path.join(__dirname, '..');
       one.s.keys = ['A', 'C'];
       one.x.setSessionUnread('D', true);
       eq([during, checked, [...one.x.unreadSessionKeys]], [[['A'], [['B', 'A'], ['A']]], 2, ['A', 'C', 'D']],
-        'patched, the host keeps the mark it has just set while its write is on its way, and once VS Code holds both writes it reads the marks back again, those of other windows too');
+        'patched, the host keeps a mark it has just set while the write is pending, and once VS Code has stored both writes it picks up the marks of other windows again');
 
       const two = store(['B']), y = new H(two.settings, ['B']);
       y.setSessionUnread('A', true);
@@ -23414,7 +23414,7 @@ const repo = path.join(__dirname, '..');
       if (two.writes[1]) two.writes[1].resolve();
       await pass(unreadHold.SETTLE_MS);
       eq([kept, again, two.writes.length, [...y.unreadSessionKeys]], [['B', 'A'], [['B', 'A'], ['B', 'A']], 2, ['B', 'A']],
-        'a mark VS Code lost although its write settled is kept for a moment and then written once more, and not again when it is lost a second time');
+        'a mark VS Code lost after its write settled stays in the host\'s set and is written again, once');
 
       const three = store(['B']), z = new H(three.settings, ['B']);
       z.setSessionUnread('A', true);
@@ -23425,19 +23425,19 @@ const repo = path.join(__dirname, '..');
       three.keys = ['C'];
       z.refreshUnreadFromStore();
       eq([three.writes.length, hold.held(z), [...z.unreadSessionKeys]], [2, false, ['C']],
-        'a write that fails is tried once more, and after that the host reads its marks back as it did before');
+        'a write that fails is tried once more, and after that the host reads global state again');
 
       const gone = unreadHold.create({ now: () => clock, later: () => 0, cancel: () => {} });
       const host1 = {};
       gone.written(host1, 'A', new Promise(() => {}), { stored: () => [], has: () => true, set: () => {} });
       const before = gone.held(host1);
       gone.dispose();
-      eq([before, gone.held(host1)], [true, false], 'once this extension is gone, Claude Code reads its marks back as it always did');
+      eq([before, gone.held(host1)], [true, false], 'once this extension stops, its hold on the marks ends even with a write still pending');
     }
     const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
     if (/globalThis\.__cceUnreadHeld = unreadHeld;/.test(ext) && /globalThis\.__cceUnreadWritten = unreadWritten;/.test(ext)
         && /const unreadHold = unreadHoldOf\.create\(\);/.test(ext) && /unreadHold\.dispose\(\);/.test(ext)) {
-      ok('this extension hands the patched host the hold on its unread marks and takes it back when it stops');
+      ok('extension.js creates the hold, sets the globals the patches call, and disposes of the hold when it stops');
     } else bad('the hold on Claude Code\'s unread marks is not wired in extension.js');
   }
 
