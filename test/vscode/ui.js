@@ -385,10 +385,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     { preview: false, ...(arg ? { viewColumn: arg } : {}) }); return true;`, column);
   /* A tab's label as Claude Code shortens it: the title's first characters and an ellipsis. */
   const titled = (label, title) => !!label && title.startsWith(label.replace(/…$/, '')) && label.length >= 12;
-  /* Run in a panel on element `e`: whether what is on top at every point along the middle of each of its line boxes, 3
-     pixels apart and a pixel in from either end, is in the row `e` is in. At an end the element beside `e` in that row
-     may be the one hit. If not, the first point where it is not, with what is there and the rectangles of that line
-     box and of the actions button of the message `e` is in. */
+  /* Run in a panel on element `e`: it checks what lies on top at points along the middle of each line box of `e`, 3
+     pixels apart and a pixel in from either end, and counts anything inside the row `e` is in as clear, since at an
+     end the element beside `e` may be the one hit. If a point is covered, it returns that point, what covers it, and
+     the rectangles of that line box and of the actions button of the message `e` is in. */
   const clearAlong = (e) => {
     const box = (n) => [n.left, n.top, n.right, n.bottom].map(Math.round), own = e.parentElement || e;
     const rects = [...e.getClientRects()].filter((r) => r.width > 2 && r.height > 0);
@@ -1663,7 +1663,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           const c = await names.nth(i).evaluate(clearAlong).catch((e) => ({ clear: false, error: String(e) }));
           if (!c || !c.clear) covered.push(c);
         }
-        check(named >= 3 && covered.length === 0, 'nothing lies over any part of a label\'s link, such as the actions button the new look keeps at a message\'s top right',
+        check(named >= 3 && covered.length === 0, 'nothing lies over any part of a label\'s link',
           { named, covered });
         check(relay.lastTurnByUser(file) === false && relay.lastUserAt(file) === userBefore && (!attentionBefore || userAt() === attentionBefore),
           'the turns they started are not the user\'s, and the time of the user\'s last message stays where it was',
@@ -2820,8 +2820,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         await sleep(800);
         const midView = await viewTo(true), midBack = await viewTo(false);
         check(!!midBack && Math.abs(midBack.top - mid) <= 6, 'and one left half way down goes back there too', { mid, midView, midBack });
-        /* The helper ran in the background, so none of its messages are on the page and its view should draw nothing of
-           the main thread: not the padded container around each message, and in Focus view not the fold rows either. */
+        /* The helper ran in the background, so none of its messages are on the page, and its view should draw nothing
+           of the main thread, padded containers and Focus view fold rows included. */
         const drawnIn = () => conv.evaluate(() => {
           const of = (sel) => [...document.querySelectorAll(sel)], drawn = (sel) => of(sel).filter((e) => e.getClientRects().length > 0).length;
           return { held: drawn('[data-transcript-message]'), messages: of('[data-transcript-message]').length,
@@ -2829,7 +2829,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         });
         await viewTo(true);
         const plainView = await drawnIn();
-        check(!!plainView && plainView.messages > 0 && plainView.held === 0, 'in the helper\'s view no container of a main-thread message is drawn, so none leaves a gap', plainView);
+        check(!!plainView && plainView.messages > 0 && plainView.held === 0, 'in the helper\'s view no container of a main-thread message is drawn', plainView);
         await viewTo(false);
         const focus = conv.locator('[data-cce-focus-btn]').first();
         const wasOn = await focus.getAttribute('data-cce-fold') === 'folded';
@@ -2842,7 +2842,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           check(!!helperFolded, 'and the helper\'s view draws none of them', await drawnIn());
           await viewTo(false);
           const backFolded = await until(async () => { const d = await drawnIn(); return d && d.folds === allFolded.folds && d; }, 10000, 500);
-          check(!!backFolded, 'and back on All draws the same ones again', { before: allFolded, now: await drawnIn() });
+          check(!!backFolded, 'and back on All the same ones are drawn again', { before: allFolded, now: await drawnIn() });
         }
         if (!wasOn) await focus.click();
         await sleep(800);

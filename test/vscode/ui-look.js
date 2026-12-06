@@ -3184,9 +3184,9 @@ const STEPS = [
   },
   {
     name: 'view-filter-helper-focus', features: ['view-filter', 'focus-view'],
-    expect: 'Focus view is on, and the footer filter shows the start of the helper\'s task as its name. Nothing of the main '
-      + 'thread is drawn in the conversation: no message and no folded row such as "Ran an agent" or "1 tool call", only the '
-      + 'note near the top that no messages are loaded for this agent.',
+    expect: 'Focus view is on, and the footer filter is named after the start of the helper\'s task. Nothing of the main '
+      + 'thread is drawn in the conversation, not even a folded row such as "Ran an agent" or "1 tool call"; there is only '
+      + 'the note near the top that no messages are loaded for this agent.',
     unchanged: 'The tab bar, side bar and message box are as before, and the filter control is back in the footer.',
     act: async (d) => {
       const frame = await live(d);

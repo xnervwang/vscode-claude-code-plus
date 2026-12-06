@@ -332,9 +332,9 @@ function liveCss(opts = {}) {
      places, and a reply's tool calls a third format - so while this script's times are on, Claude Code's are hidden and
      one kind of time is shown everywhere. Its date line where the day changes is another element and stays. A
      supervisor's badge row and another conversation's label then leave room only for the message's actions button
-     (97-supervisor-rows.js, 98-peer-messages.js). The new look places that button --stamp-room from the message's
-     edge, beside where its time was, and the button takes clicks while it is see-through; on a message with either
-     row it is put at the edge, in the room the row leaves. */
+     (97-supervisor-rows.js, 98-peer-messages.js). The new look places that button --stamp-room in from the message's
+     edge, beside where its time was, and there it lies over the row's link and takes its clicks even while
+     transparent. On a message with either row it is moved to the edge. */
   if (on && !off.includes('timestamps')) {
     css += '[data-message-stamp] time{display:none !important;}[data-pinned-line] [data-time]{display:none !important;}:root{--cce-stamp-room:0px;}'
       + '[class*="container_"]:has(+ [class*="userMessage_"] > :is([data-cce-sup-head],[data-cce-peer-head])){--stamp-room:0px !important;}\n';

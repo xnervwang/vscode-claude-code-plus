@@ -664,7 +664,7 @@ const path = require('path');
       const pass = async () => { await new Promise((r) => setTimeout(r, 20)); await v._pass(); };
       await pass(); await pass();
       await v._notify(T);
-      expect('the turns that the files beside a Codex and an OpenCode conversation\'s plans hold when the window first looks at them are not reported',
+      expect('when the window first looks at a Codex and an OpenCode conversation, the turns already recorded in the files beside their plans are not reported',
         delivered.length === 0, delivered);
       ended(U(7), T + 30000, sent('Run the tests once more.'));
       ended('ses_Quick01x', T + 30000, sent('Fix the broken link.'));
@@ -695,13 +695,13 @@ const path = require('path');
       await pass();
       await v._notify(T + 244000);
       const seen = delivered.slice(1).map((x) => x.text).join('\n');
-      expect('a turn some pass saw working is reported once, when it ends, also when its agent writes the file beside the plan only '
+      expect('a turn some pass saw working is reported once when it ends, even when its agent writes the file beside the plan only '
         + 'after that pass', delivered.length === 2 && seen.includes(`(${CXM}) finished its turn.`) && seen.includes(`(${OCM}) finished its turn.`),
       delivered.slice(1));
       ended(U(7), T + 280000, 'Thanks, that is all.');
       await pass();
       await v._notify(T + 305000);
-      expect('a turn the supervisor did not begin in a Codex conversation, ended between two passes, does not go to it as a finished turn',
+      expect('a Codex turn that ended between two passes and was not begun by the supervisor is not reported',
         delivered.length === 2, delivered.slice(2));
       v.dispose();
       st.setLiveness(null);

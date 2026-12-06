@@ -184,7 +184,8 @@ const SETUP = String.raw`
     hang(u, { content: { type: 'text', text: 'question ' + i } }, said);
     if (CFG.listMessages) session.messages.value.push(Object.assign({ type: 'user' }, said));
     // Claude Code's own time on a prompt sits in the message's container, ahead of the box this script marks.
-    /* With holders, that container is padded as Claude Code pads a turn's header, so the box hidden alone leaves room. */
+    /* With holders, the container gets the padding Claude Code gives a turn's header, so hiding only the box would
+       still leave a gap. */
     if (CFG.panelStamp === 'time' || CFG.newLook || CFG.holders) {
       var holder = document.createElement('div');
       holder.setAttribute('data-transcript-message', '');
@@ -372,8 +373,9 @@ const SETUP = String.raw`
       handRows.push(row);
     });
   }
-  /* With ownFolds, two fold rows as Claude Code draws them in Focus view, among the turns: one folding a main-thread
-     reply, one folding the sub-agent's. The fold's component, with the folded messages, sits one fiber above the row. */
+  /* With ownFolds, two fold rows are put among the turns as Claude Code draws them in Focus view: one folds a
+     main-thread reply and one the sub-agent's. The fold's component, with the folded messages, sits one fiber above
+     the row. */
   if (CFG.ownFolds) {
     [['main', null], ['sub', SUB]].forEach(function(o, n){
       var row = document.createElement('div');
@@ -624,8 +626,8 @@ const PHASES = String.raw`
     var p = document.getElementById('cce-toc'), l = p && p.children[1];
     return l ? Array.prototype.map.call(l.children, function(r){ return r.textContent; }) : [];
   };
-  /* What a view leaves on the page of the padded containers (holders) and the fold rows (ownFolds): how many of the
-     containers take room, and for each fold row whose it is and whether it is drawn. */
+  /* For holders and ownFolds: how many of the padded containers still take room, and for each fold row whose it is
+     and whether it is drawn. */
   var drawn = function(e){ return e.getClientRects().length > 0; };
   var roomIn = function(){
     var hs = document.querySelectorAll('[data-harness-holder]');
@@ -651,7 +653,7 @@ const PHASES = String.raw`
       next();
     });
   };
-  /* After pickView, Main and then All picked, each read as the sub-agent's view is. */
+  /* Run after pickView: picks Main, then All, and reads each the way pickView reads the sub-agent's view. */
   var otherViews = function(){
     pickRow('Main');
     later(600, function(){
@@ -900,7 +902,7 @@ function page(cfg, script) {
  * the new look), muteBack (the mute button taken out as a reply grows), reorder (a footer control put out of order),
  * hidden (the panel out of sight for a while), notice (the origin of a message with no box, and a reply to it, after
  * the last turn; needs listMessages), taskLine (Claude Code's line in a user message of the main thread that a
- * background command has ended), holders (each of your messages and that line in a padded container of its message),
+ * background command has ended), holders (each of your messages and that line inside a padded container),
  * ownFolds (a fold row of the main thread and one of the sub-agent), otherViews (Main and All picked after pickView),
  * and the phase lengths. Resolves to the page's counts or { error }.
  */

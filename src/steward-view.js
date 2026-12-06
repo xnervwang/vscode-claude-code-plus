@@ -1040,11 +1040,10 @@ function create(vscode, deps) {
   };
   /*
    * See quickTurns() for turns missed between passes. It uses the start time from the Claude Code transcript. For Codex
-   * and OpenCode, `ids` holds only conversations managed by supervisors this window sends notices for. Beside the plan,
-   * <session id>.reply.json records only the latest turn end (`at`, in epoch milliseconds). OpenCode Agent Plus writes
-   * it at turn end. Codex Plus writes it from a later worker snapshot; Codex rounds `at` down to a whole second. Use
-   * pass time as the cutoff on first look and for ends stewards.changes() reports. A late snapshot for an end already
-   * seen has `at` at or before that cutoff, so it cannot cause a second notice.
+   * and OpenCode, <session id>.reply.json beside the plan records only the latest turn end (`at`, in epoch
+   * milliseconds). OpenCode Agent Plus writes it at turn end; Codex Plus writes it later, from a worker snapshot, with
+   * `at` rounded down to the second. Use pass time as the cutoff on first look and for ends stewards.changes() reports.
+   * A snapshot written late for an end already seen is then never later than the cutoff, so it is not reported twice.
    */
   const ends = new Map(), replyMarks = new Map();
   const replyEnd = (id) => {

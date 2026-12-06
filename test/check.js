@@ -466,17 +466,18 @@ if (section('what the page costs, in a browser')) {
       if (!copyView.error && copyView.picked && cv.all > 0 && cv.hidden === cv.all) {
         ok(`in the new look a sub-agent's view hides the ${cv.all} copies in the turns' headers along with their messages`);
       } else bad('the new look\'s copies in a sub-agent\'s view: ' + (copyView.error || JSON.stringify({ picked: copyView.picked, copies: cv })));
-      /* Claude Code pads a container around each of your messages and around each of its lines in a user message, so a
-         box hidden alone leaves a gap; Focus view's fold rows belong to the thread whose messages they fold. */
+      /* Each of your messages, and each line Claude Code draws in a user message, sits in a container that Claude Code
+         pads, so a box hidden alone leaves a gap. A fold row in Focus view belongs to the thread of the messages it
+         folds. */
       const room = harness.run(browser, { turns: 30, pickView: true, taskLine: true, holders: true, ownFolds: true, otherViews: true });
       const rv = room.roomInView || {}, rm = room.roomInMain || {}, ra = room.roomInAll || {};
       if (!room.error && room.picked && rv.holders > 0 && rv.holdersDrawn === 0 && rm.holdersDrawn === rm.holders && ra.holdersDrawn === ra.holders) {
-        ok(`a sub-agent's view also hides the ${rv.holders} padded containers of the main thread's messages and lines, so they leave no gap; Main and All show them`);
+        ok(`a sub-agent's view also hides the ${rv.holders} padded containers of the main thread's messages and lines, and Main and All show them`);
       } else bad('the containers of the main thread\'s messages in a sub-agent\'s view: ' + (room.error || JSON.stringify({ picked: room.picked, view: rv, main: rm, all: ra })));
       const foldsIn = (v) => JSON.stringify(v.folds || []);
       if (!room.error && room.picked && foldsIn(rv) === '["main:hidden","sub:shown"]' && foldsIn(rm) === '["main:shown","sub:shown"]'
           && foldsIn(ra) === '["main:shown","sub:shown"]') {
-        ok('a sub-agent\'s view hides the main thread\'s Focus view fold rows and keeps its own; Main and All show every fold row');
+        ok('a sub-agent\'s view hides the main thread\'s Focus view fold rows but not its own, and Main and All show both');
       } else bad('Focus view fold rows in each view: ' + (room.error || JSON.stringify({ picked: room.picked, view: rv.folds, main: rm.folds, all: ra.folds })));
       /* A write the page answers with a sweep that makes the write again keeps an idle page sweeping four times a second.
          Such a page never holds still long enough to count as settled, and changes things while idle. */
@@ -3069,15 +3070,15 @@ if (section('background sessions')) {
     if (dflt.includes(HIDE) && !noTimes.includes(HIDE) && !allOff.includes(HIDE)) {
       ok('Claude Code\'s own message times are hidden while ours are on, and come back when ours or the whole extension is off');
     } else bad(`the rule hiding Claude Code's times: on ${dflt.includes(HIDE)}, times off ${noTimes.includes(HIDE)}, all off ${allOff.includes(HIDE)}`);
-    /* The new look places a message's actions button beside its time, which takes clicks while it is see-through. A
-       supervisor's badge row and another conversation's label leave room only for the button when the time is hidden,
-       so their message's button is then put at the edge. */
+    /* In the new look a message's actions button sits beside its time and takes clicks even while transparent. With
+       the time hidden, a supervisor's badge row and another conversation's label leave room only for the button, so on
+       their messages it is moved to the edge. */
     const ROOM = ':root{--cce-stamp-room:0px;}';
     const EDGE = '[class*="container_"]:has(+ [class*="userMessage_"] > :is([data-cce-sup-head],[data-cce-peer-head])){--stamp-room:0px !important;}';
     const rooms = [dflt, noTimes, allOff].map((c) => [c.includes(ROOM), c.includes(EDGE)]);
     if (JSON.stringify(rooms) === JSON.stringify([[true, true], [false, false], [false, false]])) {
-      ok('while Claude Code\'s time is hidden, a supervisor\'s badge row and another conversation\'s label leave room only for the actions button, and that button is put at the edge of their message, in that room');
-    } else bad(`the room the badge row and the label leave, and the rule putting the button there, with times on, times off and all off: ${JSON.stringify(rooms)}`);
+      ok('while Claude Code\'s time is hidden, a supervisor\'s badge row and another conversation\'s label leave room only for the actions button, and that button is moved to the edge of their message');
+    } else bad(`the room left for the actions button and the rule moving it to the edge, with times on, times off and all off: ${JSON.stringify(rooms)}`);
     /* From 2.1.336 the new look puts a helper's transcript link at the top left of its line in a wide column, where the
        stamp of that line is drawn. */
     const LINK = 'body [data-testid="background-agent-line"][data-link][data-cce-ts]{--link-side:initial;--link-gap:initial;--link-place:initial;}';
