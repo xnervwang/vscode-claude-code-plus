@@ -25,6 +25,9 @@
   /* A line the panel draws in a user message that holds no text of yours: that a background command or a helper has
      ended, that the prompt cache has likely expired. */
   var META = '[class*="metaMessage_"]';
+  /* The line the panel draws in a user message that answers a tool call cut short or turned down: "Tool interrupted",
+     or "Interrupted" in the new look. It holds no text of yours either. */
+  var INTERRUPTED = '[class*="interruptedMessage_"]';
   var COMPACT = 'details[class*="compact"]';
   // The send button is the footer toolbar's stable anchor: the permission-mode selector is its previous sibling, every
   // control this extension adds is placed against it, and it is the one element of the panel that is present before
