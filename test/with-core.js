@@ -356,6 +356,34 @@ async function run() {
         'with Agent Plus\'s stewardList and a table that names no lead, stewardsOf lists both supervisors of an OpenCode Agent Plus conversation with their titles, '
           + 'starting with its lead, the supervisor that managed it earlier; stewardOf gives that supervisor, though the user typed to the other one last; the change reached onDidChangeStewards');
     }
+    if (!(Array.isArray(ap.features) && ap.features.includes('stewardCount') && typeof ap.planSummary === 'function')) {
+      note('this Agent Plus has no \'stewardCount\': the count on a supervisor\'s own plan bar was not checked');
+    } else {
+      /* A Claude Code supervisor and an OpenCode Agent Plus one, each with a Claude Code conversation on its list that no
+         process runs and no list shows. Counting the conversations of its last pass over the lists, Agent Plus would
+         leave that one out; managesOf counts it. */
+      const CLOSED = 'b2b2b2b2-1111-4222-8333-444444444444', OCSUP = 'ses_WithCoreSup01';
+      fs.writeFileSync(path.join(plans, `${STEWARD}.json`), JSON.stringify({ nodes: [{ title: 'Watch the parser port', state: 'doing' }] }));
+      fs.mkdirSync(path.join(home, 'oc-plans'), { recursive: true });
+      fs.writeFileSync(path.join(home, 'oc-plans', `${OCSUP}.json`), JSON.stringify({ nodes: [{ title: 'Watch the merge', state: 'doing' }] }));
+      const table = (mine) => JSON.stringify({ version: 5, stewards: {
+        [STEWARD]: { manages: mine, names: { [KEY]: 'Port the parser' }, at: Date.now() - 5000, title: 'Docs supervisor' },
+        [`opencode-plus:${OCSUP}`]: { manages: [SID, CLOSED], names: {}, at: Date.now(), title: 'Merge supervisor' } } });
+      const count = (sourceId, sessionId) => { const s = ap.planSummary(sourceId, sessionId); return s && s.supervisors ? s.supervisors.manages : null; };
+      let changes = 0;
+      const sub = ap.onDidChangeStewards(() => changes++);
+      selfContext.subscriptions.push(sub);
+      fs.writeFileSync(path.join(plans, 'stewards.json'), table([KEY, SID, CLOSED]));
+      const counted = await until(() => changes > 0 && count('claude-code', STEWARD) === 3 && count('opencode-plus', OCSUP) === 2, 10000);
+      eq([!!counted, count('claude-code', STEWARD), count('opencode-plus', OCSUP)], [true, 3, 2],
+        'with Agent Plus\'s stewardCount, the plan summary of a Claude Code supervisor and of an OpenCode Agent Plus one counts every conversation on its list, '
+          + 'including a closed one that no list shows, and the change reached onDidChangeStewards');
+      changes = 0;
+      fs.writeFileSync(path.join(plans, 'stewards.json'), table([KEY, CLOSED]));
+      const fewer = await until(() => changes > 0 && count('claude-code', STEWARD) === 2, 10000);
+      eq([!!fewer, count('claude-code', STEWARD), count('opencode-plus', OCSUP)], [true, 2, 2],
+        'a shorter list fires onDidChangeStewards and the supervisor\'s count follows it');
+    }
     if (!(Array.isArray(ap.features) && ap.features.includes('sessionList') && typeof ap.sessionDeletionDue === 'function')) {
       note('this Agent Plus has no \'sessionList\': its session list was not run with Claude Code\'s conversations');
     } else {

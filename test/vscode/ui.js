@@ -10567,6 +10567,12 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           const st = require('../../src/stewards');
           const LEAD = { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e750', title: 'Look after the export work', days: 0,
             turns: [['Look after the export work.', 'I will watch it for you.']] };
+          /* A conversation on the supervisor's list that no window shows and no process runs: no list Agent Plus reads
+             has it. */
+          const GONE = { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e751', title: 'Check the nightly export', days: 3,
+            turns: [['Check the nightly export.', 'It ran without errors.']] };
+          const leadPlan = path.join(sv.dataDir, `${LEAD.id}.json`);
+          const goneFile = path.join(profile.home, '.claude', 'projects', fakeHome.folderName(profile.folder), `${GONE.id}.jsonl`);
           const tabOf = async (t) => (await claudeTabs()).find((x) => titled(String(x.label || '').replace(TRAILING_MARKS, '').replace(ENVELOPE, ''), t.title));
           const here = async () => await conversation(tab0, 20000).catch(() => null) || panel;
           const label = async () => (await here()).evaluate(() => {
@@ -10594,8 +10600,33 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             await (await here()).locator('[data-agent-plus-plan-bar] .apb-sup').first().click({ timeout: 10000 });
             const front = await until(async () => { const t = await tabOf(LEAD); return t && t.active && t; }, 20000, 300);
             check(!!front, 'a click on the supervisor\'s title brings its conversation to the front', await claudeTabs());
+            /* The supervisor's own bar counts its list, the closed conversation on it included, when the Agent Plus
+               installed asks this extension for the number (managesOf, 'stewardCount'); otherwise it counts only the
+               conversations it read on its last pass over the lists. */
+            const apSources = (() => { try { return fs.readFileSync(path.join(profile.exts, apDir, 'src', 'sources.js'), 'utf8'); } catch (_) { return ''; } })();
+            if (!apSources.includes('\'stewardCount\'')) {
+              note(`the Agent Plus installed (${apDir}) has no stewardCount, so the supervisor's own bar was not checked against the length of its list`);
+            } else {
+              fakeHome.writeThreads(profile.home, profile.folder, [GONE]);
+              fs.writeFileSync(leadPlan, JSON.stringify({ nodes: [{ title: 'Watch the export work', state: 'doing' }] }, null, 2));
+              st.setManaged(LEAD.id, [tab0.id, GONE.id], { [tab0.id]: tab0.title, [GONE.id]: GONE.title }, { dir: sv.dataDir, title: LEAD.title });
+              const listed = (st.read(sv.dataDir)[LEAD.id] || { manages: [] }).manages.length;
+              const own = async () => {
+                const p = await conversation(LEAD, 20000).catch(() => null);
+                return p ? p.evaluate(() => {
+                  const l = document.querySelector('[data-agent-plus-plan-bar] .apb-sup');
+                  if (!l || !l.offsetParent) return null;
+                  const t = l.querySelector('.apb-text');
+                  return { text: t ? t.textContent : '', role: l.getAttribute('role') };
+                }) : null;
+              };
+              const counted = await until(async () => { const l = await own(); return l && (l.text === `Manages ${listed} conversations` || l.text === String(listed)) && l; }, 60000, 500);
+              check(listed === 2 && !!counted, `with a closed conversation on its list that no list shows, the supervisor's own bar says it manages ${listed}, the length of its list`,
+                { listed, label: counted || await own() });
+            }
           } finally {
             try { st.setManaged(LEAD.id, [], {}, { dir: sv.dataDir }); } catch (_) { /* the steps after this one say what is left */ }
+            for (const f of [leadPlan, goneFile]) { try { fs.unlinkSync(f); } catch (_) { /* never written */ } }
             if (await tabOf(LEAD)) await closeTabTitled(LEAD.title).catch(() => false);
             await exec('claude-vscode.editor.open', tab0.id).catch(() => {});
           }

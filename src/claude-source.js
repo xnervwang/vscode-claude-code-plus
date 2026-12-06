@@ -198,6 +198,9 @@ const isPanelTab = (tab) => !!tab && tab.input instanceof vscode.TabInputWebview
  *   stewardsOf(sourceId, sessionId) optional: the supervisors that look after that conversation, as [{ key, title, lead }],
  *                                   the lead first; `key` is the supervisor's (src/steward-keys.js), which for one of
  *                                   another agent names that agent
+ *   managesOf(sourceId, sessionId)  optional, with stewardsOf: how many conversations are on that supervisor's list, of
+ *                                   any agent, closed ones included, or null when it is not a supervisor. Read from the
+ *                                   table the window already holds, which is read again only when the file changes
  *   prefillTo(sessionId, text, key) optional, with go(): gives a prefill to the panel showing the conversation, which
  *                                   says when it is ready, through answered(), and types it on go(key); false if no
  *                                   panel was given it. Without both, 'prefill' is not among the features
@@ -549,10 +552,12 @@ function createClaudeSource(deps) {
        conversation can be a supervisor, with the plugin's supervisor skill and steward-relay.py. 'prefill': its Work plan
        view's rows get a pen that calls prefill(). 'temporary': the session list's create and delete take temporary,
        and the tab of a temporary conversation is marked (src/temporary.js). 'messages': it reads messaging and madeRequest,
-       and hands this source messages from other conversations (src/conversation-messages.js). */
+       and hands this source messages from other conversations (src/conversation-messages.js). 'stewardCount': a
+       supervisor's own plan bar counts its list through managesOf(), closed conversations included. */
     get features() {
-      const on = enabled();
-      return ['shows'].concat(on && briefOn() ? ['brief'] : [], on && typeof deps.stewardsOf === 'function' ? ['stewards', 'stewardList', 'supervise'] : [],
+      const on = enabled(), sup = on && typeof deps.stewardsOf === 'function';
+      return ['shows'].concat(on && briefOn() ? ['brief'] : [], sup ? ['stewards', 'stewardList', 'supervise'] : [],
+        sup && typeof deps.managesOf === 'function' ? ['stewardCount'] : [],
         prefills ? ['prefill'] : [], list ? LIST_FEATURES : [], list && typeof deps.temporary === 'function' && deps.temporary() ? ['temporary'] : [],
         messages ? ['messages'] : []);
     },
@@ -588,6 +593,13 @@ function createClaudeSource(deps) {
     stewardOf(sourceId, sessionId) {
       const lead = source.stewardsOf(sourceId, sessionId).find((o) => o.lead);
       return lead ? { sourceId: lead.sourceId, sessionId: lead.sessionId } : null;
+    },
+    /* Agent Plus asks this for the count on a supervisor's own plan bar, about a supervisor of any agent. */
+    managesOf(sourceId, sessionId) {
+      if (!enabled() || typeof deps.stewardsOf !== 'function' || typeof deps.managesOf !== 'function') return null;
+      let n = null;
+      try { n = deps.managesOf(String(sourceId || ''), String(sessionId || '')); } catch (_) { n = null; }
+      return Number.isInteger(n) && n >= 0 ? n : null;
     },
 
     /* The session of the tab's panel; '' for a Claude Code tab with no conversation yet, or whose panel has not been

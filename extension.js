@@ -1124,6 +1124,11 @@ function start(context, log, renamed, handing = false) {
     timeZone: () => clientZone(),
     isSteward: (id) => enabled() && !removed() && stewardMarks.stewardIds(stewardTable()).includes(String(id).toLowerCase()),
     stewardsOf: (sourceId, sessionId) => (enabled() && !removed() ? stewardsOfKey(stewardKeys.keyOf(sourceId, sessionId)) : []),
+    managesOf: (sourceId, sessionId) => {
+      if (!enabled() || removed()) return null;
+      const key = stewardKeys.keyOf(sourceId, sessionId), t = key ? stewardTable()[key] : null;
+      return t ? t.manages.length : null;
+    },
     temporary: () => !removed(),
     typed: (text) => relay.noteTyped(planDir(), text),
     listAgents: (notBefore) => waiting.listAgents(pluginInstall.findClaude(claudeFolders()), undefined,
