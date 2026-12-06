@@ -28,8 +28,8 @@
   };
   var planBarPost = function(m){ try { acquireVsCodeApi().postMessage(m); } catch (e) { /* asked again on a later sweep */ } };
   var planBarSelf = function(){ var s = sigValue('sessionId'); return typeof s === 'string' ? s : ''; };
-  /* 'zh' or 'en', as the supervisor badge has it; the live stylesheet carries the setting and VS Code's language, so a
-     change reaches here on the sweep that follows its arrival. */
+  /* 'zh' or 'en', as the supervisor badge has it. The setting and VS Code's language come in the live stylesheet, so
+     the sweep after a change picks it up. */
   var planBarLang = '';
   var planBarLangNow = function(){
     try { return typeof supLangNow === 'function' ? supLangNow() : 'en'; } catch (e) { return 'en'; }
@@ -82,7 +82,7 @@
       PLANBAR = agentPlusPlanBar.create(document, {
         onOpen: function(){ planBarPost({ type: 'cce_plan_bar_open', sessionId: planBarSession, part: 'plan' }); },
         onAnswer: function(){ planBarPost({ type: 'cce_plan_bar_open', sessionId: planBarSession, part: 'answer' }); },
-        /* The extension opens the lead of this conversation's summary as it has it, so the page sends no ids. */
+        /* The extension looks up the lead in its own copy of this conversation's summary, so the page sends no ids. */
         onSupervisor: function(){ planBarPost({ type: 'cce_plan_bar_open', sessionId: planBarSession, part: 'supervisor' }); },
         lang: lang,
         css: 'border-radius:var(--corner-radius-large, 6px);background:var(--app-input-secondary-background, var(--vscode-input-background, #252526))'

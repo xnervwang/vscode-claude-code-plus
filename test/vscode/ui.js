@@ -2793,15 +2793,16 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const grey = await until(async () => { const f = await footer(); return (!f || (f.dot !== 'running' && f.colour !== GREEN)) && { f }; }, 30000, 1000);
       check(!!grey, 'and the agents button\'s dot is no longer green', { drawn: await footer(), now: await footerNow(), after: Date.now() - greyFrom });
 
-      /* A tool call of the main thread turned down: Claude Code draws "Tool interrupted" in a container of the user
-         message that answers the call, with no box of user text. The helper's view below hides that container too. */
+      /* When the user turns down a tool call of the main thread, Claude Code draws "Tool interrupted" in a container of
+         the user message that answers the call, with no box of user text. The helper's view below hides that container
+         too. */
       const stops = () => conv.evaluate(() => document.querySelectorAll('[class*="interruptedMessage_"]').length);
       const stopsBefore = await stops(), asked = model.seen.length;
       await conv.locator('[contenteditable][role="textbox"]').first().click();
       await page.keyboard.type(`Please ${ASK_TO_RUN}.`);
       await page.keyboard.press('Enter');
       const question = await until(() => conv.evaluate((cmd) => /Allow this bash command\?/.test(document.body.innerText) && document.body.innerText.includes(cmd), RUN), 30000, 500);
-      check(!!question, `a message asking to run the tests gets Claude Code's question whether to run ${RUN}`, model.seen.slice(asked));
+      check(!!question, `a message asking to run the tests brings Claude Code's prompt to allow ${RUN}`, model.seen.slice(asked));
       if (question) await conv.locator('button, [role="button"]').filter({ hasText: /^\s*3\s*No\s*$/ }).first().click({ timeout: 5000 });
       const cut = await until(async () => status() === 'idle' && await stops() > stopsBefore
         && await conv.evaluate(() => !/Allow this bash command\?/.test(document.body.innerText)), 30000, 500);
@@ -5892,9 +5893,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         await frame.locator('button[data-act="none"]').click();
         await until(async () => (await claudeTabs()).find((x) => x.active && titled(x.label, front.title)), 10000, 300);
         /* A full list (MAX_MANAGED in src/stewards.js): a box ticked in the panel takes the place of the conversation on the
-           list idle longest, here one of 100 made-up conversations that are open in no window, have no transcript and
-           were put on the list over an hour ago, the one put on it first. Once every conversation on the list waits for
-           the user, none can give up its place: the tick is not saved, and the panel says so in a line. */
+           list idle longest. Here the list holds 100 made-up conversations that are open in no window, have no transcript
+           and joined the list over an hour ago, so the one that joined first leaves. */
         {
           const { withLock, writeLocked } = require('../../src/file-lock');
           const fake = (n) => '0f0f0f0f-0000-4000-8000-' + String(n).padStart(12, '0');
@@ -5917,7 +5917,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           await box.click();
           const roomy = await until(() => { const l = listNow(); return l.length === 100 && l.includes(chosen) && !l.includes(fakes[0]) && l; }, 15000, 300);
           check(!!roomy && (roomy || []).filter((id) => fakes.includes(id)).length === 99 && !await fullLine(),
-            'ticking a box on a full list takes the place of the conversation on it idle longest, and the panel shows no line about a full list while one can make room',
+            'a box ticked on a full list takes the place of the conversation idle longest, and while one can make room the panel shows no line saying the list is full',
             { first: fakes[0], has: (roomy || listNow()).filter((id) => !fakes.includes(id)), size: listNow().length, line: await fullLine() });
           const plans = fakes.map((id) => path.join(dataDir, id + '.json'));
           for (const p of plans) fs.writeFileSync(p, JSON.stringify({ title: 'Asks the user', nodes: [{ title: 'Which name?', state: 'waiting', waitingOn: 'user' }] }));
@@ -5927,7 +5927,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             await box.click();
             const line = await until(fullLine, 20000, 500);
             const kept = listNow();
-            check(/^This list is full at 100 conversations, all of them in use, so no other can be added; untick one first\.$/.test(line || '')
+            check(/^This list is full at 100 conversations, all of them in use; untick one first\.$/.test(line || '')
               && kept.length === 100 && !kept.includes(chosen),
               'once every conversation on a full list waits for the user, a ticked box is not saved and the panel says the list is full and in use',
               { line, size: kept.length, ticked: kept.includes(chosen) });
@@ -10403,7 +10403,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
      * in a narrow panel, and gone without a plan or with claudeCodePlus.show.planBar off; it is redrawn when the plan
      * changes; and it stays as wide as the input box, with the same height, however many rows the plan has. A click on it
      * opens Agent Plus's Work plan view at this conversation, and a click on "to decide" opens the Answer view at this
-     * conversation's question. With a lead supervisor, the bar ends with its title, and a click on the title brings the
+     * conversation's question. With a lead supervisor, the bar ends with the supervisor's title; clicking it brings the
      * supervisor's conversation to the front.
      */
     await step('the plan bar', async () => {
@@ -10575,13 +10575,13 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             const t = l.querySelector('.apb-text'), d = l.querySelector('.apb-sup-dim');
             return { text: t ? t.textContent : '', dim: d ? d.textContent : '', role: l.getAttribute('role') };
           });
-          /* A label without room for the word before the title leaves it out. */
+          /* A label too narrow for "Supervisor: " shows the title alone. */
           const names = (l) => !!l && (l.text === LEAD.title || l.text === `Supervisor: ${LEAD.title}`) && l.role === 'button';
           fakeHome.writeThreads(profile.home, profile.folder, [LEAD]);
           try {
             st.setManaged(LEAD.id, [tab0.id], { [tab0.id]: tab0.title }, { dir: sv.dataDir, title: LEAD.title });
             const away = await until(async () => { const l = await label(); return names(l) && l.dim === 'not open' && l; }, 60000, 500);
-            check(!!away, 'with a lead supervisor, the bar ends with Supervisor: and its title, and not open after it while no window shows the supervisor\'s conversation', away || await label());
+            check(!!away, 'with a lead supervisor, the bar ends with "Supervisor:" and its title, followed by "not open" while no window shows the supervisor\'s conversation', away || await label());
             await openTab(LEAD.id);
             const opened = await until(() => tabOf(LEAD), 30000, 500);
             await exec('claude-vscode.editor.open', tab0.id);

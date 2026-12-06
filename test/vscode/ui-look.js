@@ -1784,7 +1784,7 @@ const STEPS = [
     name: 'steward-full', features: ['steward-panel'],
     expect: 'The Supervisor panel for the conversation in front, whose list is now full: the header reads "Managed by", the title and '
       + '": 100". Under the header, in the same faint text as the panel\'s other notes, one line reads "This list is full at 100 '
-      + 'conversations, all of them in use, so no other can be added; untick one first.", and another says that 100 ticked '
+      + 'conversations, all of them in use; untick one first.", and another says that 100 ticked '
       + 'conversations are not open in any VS Code window, with an "Untick them" button. Text is readable and nothing overlaps.',
     unchanged: 'The panel lists the same two conversations as before, both unticked.',
     act: async (d) => {

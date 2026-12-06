@@ -12,7 +12,7 @@
  * extension answers, and sends it again whenever Agent Plus reports that summary changed, to the panel showing that
  * conversation; when no panel is found by the conversation's id, the message goes to every panel, and each page keeps
  * only its own conversation's. A click on the bar runs agentPlus.showWorkPlanOf, one on its questions part
- * agentPlus.answerQuestionOf, and one on the supervisor label agentPlus.openConversation for the lead supervisor.
+ * agentPlus.answerQuestionOf. A click on the supervisor label runs agentPlus.openConversation for the lead supervisor.
  *
  * The supervisor label comes from `supervisors` in the summary, which Agent Plus works out from the supervisors this
  * extension gives it (stewardsOf in src/claude-source.js). An Agent Plus whose summaries lack that field gets no label
@@ -90,8 +90,8 @@ function create({ on, sendTo, sendAll, run, log = () => {} }) {
       follow();
       post(sessionId);
     },
-    /* `part` is 'plan', 'answer' or 'supervisor'. For 'supervisor' it is the lead in the conversation's summary now
-       that opens, so a label drawn just before the lead changed opens the new lead; without one nothing opens. */
+    /* `part` is 'plan', 'answer' or 'supervisor'. For 'supervisor' the lead is read from the conversation's summary at
+       the click, so a label drawn just before the lead changed opens the new lead; with no lead, nothing opens. */
     async open(sessionId, part) {
       if (closed || !usable(sessionId) || !usesCore()) return;
       if (part === 'supervisor') {

@@ -26,7 +26,7 @@
      ended, that the prompt cache has likely expired. */
   var META = '[class*="metaMessage_"]';
   /* The line the panel draws in a user message that answers a tool call cut short or turned down: "Tool interrupted",
-     or "Interrupted" in the new look. It holds no text of yours either. */
+     or "Interrupted" in the new look. Like META, it holds none of the user's text. */
   var INTERRUPTED = '[class*="interruptedMessage_"]';
   var COMPACT = 'details[class*="compact"]';
   // The send button is the footer toolbar's stable anchor: the permission-mode selector is its previous sibling, every

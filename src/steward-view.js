@@ -10,7 +10,7 @@
  * are what that conversation manages (src/stewards.js). A conversation open in no window is not listed, since a
  * supervisor has no way to reach it; ticked ones among them are counted, with a button to untick them. A list holds at
  * most MAX_MANAGED conversations (src/stewards.js). A conversation ticked or added to a full one takes the place of the
- * one on it idle longest that is not in use (roomOf), and a line says so when every one of them is.
+ * one idle longest among those not in use (roomOf); when all of them are in use, a line in the panel says so.
  *
  * Of the supervisors that manage a conversation one leads it, and only the lead acts on it; the others observe it
  * (src/steward-leads.js). Each row the supervisor in front manages says whether that supervisor leads or observes it.
@@ -65,8 +65,7 @@ const NOTICE_GAP_MS = 60000;
 /* How long a conversation managed under "All, including new ones" may be out of every window before it leaves the
    list (syncEvery). */
 const GONE_MS = 10 * 60000;
-/* How long the conversations that may make room on a full list (roomOf) are kept once worked out, when none may or when
-   nothing acts on them. */
+/* How long a list that roomOf worked out is kept. */
 const ROOM_MS = 60000;
 /* Whether the newer notice entry x supersedes c. For a conversation's state only the newest change is kept; each ended
    job and each stopped process is kept; for the processes running a conversation and for the questions it no longer
@@ -275,7 +274,7 @@ function observerWhy(c) {
 /* The hover label of every control that would change the supervisors table while this window may not write it. */
 const STALE_WHY = 'Reload the window first: it runs an earlier build of Claude Code Plus than the one now installed, so a change made here would not be saved';
 const MANAGED_WHY = 'Another supervisor manages this conversation, so it cannot be a supervisor until it leaves that supervisor\'s list';
-/* The hover label of the line a full list shows when none of its conversations can make room for another. */
+/* The hover label of the panel's line about a full list (fullLine in body). */
 const FULL_WHY = 'In use: open in a VS Code window, at work, waiting for you, or put on the list in the last hour. Another agent\'s '
   + 'conversation that is closed also keeps its place, as its last activity is not known here.';
 function takeWhy(c) {
@@ -428,7 +427,7 @@ function body(model) {
       ticks made here cannot be saved and the boxes are greyed out${model.every ? '; new conversations are not added to this supervisor either' : ''}.
       <button data-act="reload">Reload Window</button></p>` : '';
   const fullLine = model.full ? `<p class="full" data-cce-full="1" data-why="${esc(FULL_WHY)}">This list is full at ${stewards.MAX_MANAGED}
-      conversations, all of them in use, so no other can be added; untick one first.</p>` : '';
+      conversations, all of them in use; untick one first.</p>` : '';
   const away = model.hidden ? `<p class="away">${model.hidden} ticked conversation${model.hidden === 1 ? ' is' : 's are'} not open in any
       VS Code window, so the supervisor cannot send ${model.hidden === 1 ? 'it' : 'them'} anything; not listed.
       ${stale ? `<span data-why="${esc(lockWhy)}">` : ''}<button data-act="drop-hidden" ${stale ? 'disabled' : ''}>Untick ${model.hidden === 1 ? 'it' : 'them'}</button>${stale ? '</span>' : ''}</p>` : '';
@@ -744,8 +743,7 @@ function create(vscode, deps) {
       observers: of.filter((s) => s !== lead).map((s) => ({ id: s, name: nameOf(s, all) })) } : null;
     const subjects = subjectsOf(all, table);
     const choose = subject || subjects.some((c) => keys.isOther(c.key)) ? { subject: front && front === subject ? subject : '', list: subjects } : null;
-    /* A list that is full and has no conversation that may make room for another (roomOf). With All on the supervisor
-       manages every conversation whatever its list holds. */
+    /* With All on the supervisor manages every conversation, whatever its list holds. */
     const full = !every && mine.size >= stewards.MAX_MANAGED && !roomOf(front).length;
     return { front: front ? { id: front, title } : null, other, rows, groups, managed: mine.size, hidden: hidden.length, hiddenIds: hidden, choose,
       observed: [...mine].filter((id) => leadsMod.roleOf(table, st.leads, front, id) === 'observer').length, roles: mine.size > 0, ledBy,
@@ -912,9 +910,9 @@ function create(vscode, deps) {
   };
   /*
    * The conversations on supervisor `steward`'s list that may leave it to make room for another (stewards.js tick), the
-   * longest idle first. One open in a VS Code window, running a turn or background work, or waiting for the user stays,
-   * each judged as the panel's list and its notices judge it: the window entries, and the state and plan questions
-   * gather() read for the list, with watch.runningWork for the claude --bg jobs and claude -p workers a conversation
+   * longest idle first. A conversation stays if it is open in a VS Code window, running a turn or background work, or
+   * waiting for the user, by the same tests as the panel's list and its notices: the window entries, the state and plan
+   * questions gather() read for the list, and watch.runningWork for the claude --bg jobs and claude -p workers it
    * started. One put on the list less than JUST_TICKED_MS ago stays too, by its "since" alone: a conversation the
    * supervisor has just taken can be closed and long idle, and would otherwise leave at the next tick. A Claude Code
    * conversation the list does not hold has no process, unless a live session record shows one that the list has not
@@ -923,9 +921,9 @@ function create(vscode, deps) {
    * the open ones only (src/steward-core.js), and a closed one has no time of its last activity to read here. A
    * supervisor with "All, including new ones" on has none, as it manages every conversation whatever its list holds.
    *
-   * A result is kept ROOM_MS. With `act`, a kept one is taken only when it is empty, so that "New conversations" does not
-   * work it out at every pass while none may leave, and the list it unticks from is never older than the pass; `fresh`
-   * always works it out. The panel's line takes any kept one.
+   * A result is kept for ROOM_MS. With `act`, a kept list is used only while it is empty, so that "New conversations"
+   * does not work it out at every pass while none may leave, and the list it unticks from is never older than the pass;
+   * `fresh` always works it out. The panel's line uses any kept list.
    */
   const roomKept = new Map();
   const roomOf = (steward, { act = false, fresh = false } = {}) => {
@@ -1144,8 +1142,9 @@ function create(vscode, deps) {
     for (const id of replyMarks.keys()) if (!ids.has(id)) replyMarks.delete(id);
     return out;
   };
-  /* The Claude Code conversations among `ids` running background work at the last pass and stopped now, with no turn
-     begun since that work was first seen: a `claude -p` worker, for one, does not wake its conversation when it ends. */
+  /* The Claude Code conversations among `ids` whose background work ended without waking them: running background work
+     at the last pass, stopped now, and no turn begun since that work was first seen. A `claude -p` worker does not wake
+     its conversation when it ends. */
   const bgTurn = new Map();
   const turnAt = (id) => { const b = relay.turnBegan(deps.transcriptOf(id)); return b ? b.at : null; };
   const endedUnwoken = (ids, after) => {
@@ -1664,9 +1663,9 @@ function create(vscode, deps) {
 
   /*
    * Ticks `id`, titled `title`, for supervisor `steward`, which has just opened it with --open or --resume
-   * (src/relay.js). Returns true once `id` is on its list, or when "All, including new ones" covers it although the list
-   * is full, and { unticked, title } instead when a conversation left the full list to make room for it; otherwise
-   * false, or the reason as a string.
+   * (src/relay.js). Returns { unticked, title } when a conversation left the full list to make room for `id`; true
+   * when `id` is on the list, or when the list is full but "All, including new ones" covers `id`; otherwise false, or
+   * the reason as a string.
    */
   const tickOpened = (steward, id, title) => {
     if (!writes()) return false;
@@ -2048,8 +2047,8 @@ function create(vscode, deps) {
     else if (m.type === 'none') mine.clear();
     else if (m.type === 'drop-hidden') for (const id of model(last, front).hiddenIds) mine.delete(id);
     else return;
-    /* Ticks that would take a supervisor's list past MAX_MANAGED go one at a time, each making room on it while one may
-       (roomOf); the ones left over stay unticked. */
+    /* Ticks that would take a supervisor's list past MAX_MANAGED go one at a time, each unticking a conversation that
+       may make room (roomOf); once none may, the rest stay unticked. */
     const had = table[front] ? table[front].manages : [], adding = [...mine].filter((id) => !had.includes(id));
     if (table[front] && adding.length && had.length + adding.length > stewards.MAX_MANAGED) {
       const room = roomOf(front, { fresh: true });

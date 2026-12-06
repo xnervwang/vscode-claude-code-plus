@@ -43,9 +43,9 @@
  * Every write takes the file's lock (src/file-lock.js) and reads the file again while holding it, so two windows that
  * write the table at the same moment both keep their edits, and a lead changes only once. setManaged replaces a
  * supervisor's list with the one it is given, so a caller that adds one conversation uses tick(), which works the new
- * list out from the file it read under the lock. A list holds at most MAX_MANAGED conversations: for one more, tick()
- * unticks one that the window found may make room, the longest idle, and refuses it when none may; setManaged keeps the
- * first MAX_MANAGED of what it is given.
+ * list out from the file it read under the lock. A list holds at most MAX_MANAGED conversations: to add one more,
+ * tick() unticks the longest idle of those the window found may make room, and refuses when none may; setManaged
+ * keeps the first MAX_MANAGED of what it is given.
  *
  * "all" is there only when the user ticked "All, including new ones": the panel in the supervisor's window then keeps
  * "manages" equal to every conversation open in a VS Code window that is no supervisor and not in "allSkip"
@@ -372,9 +372,9 @@ function takeLead(dir, key, sup, { by = 'panel', now = Date.now() } = {}) {
  * which takes it off every list it was on (settle). `names` and `paths` give titles and plan files for `to`'s list, and
  * `title` is `to`'s own title. Only conversations `from` manages and leads, or that have no lead, are moved; each
  * result is { key, outcome: 'moved' | 'refused', reason }, and `label(id)` names a supervisor in a reason. When `to`'s
- * list is full, a conversation of `room` on it that is not being moved makes room for each, as in tick(). Returns {
- * results, supervisor, unticked }, `supervisor` saying whether `to` was a supervisor before and `unticked` listing the
- * conversations that made room.
+ * list is full, each conversation moved takes the place of the first one listed in `room` that is still on that list
+ * and is not being moved, as in tick(). Returns { results, supervisor, unticked }, `supervisor` saying whether `to`
+ * was a supervisor before and `unticked` listing the conversations that made room.
  */
 function transfer(dir, from, to, list, { names = {}, paths = {}, title = '', now = Date.now(), label = (id) => id, room } = {}) {
   const results = [], unticked = [];
@@ -540,23 +540,23 @@ function setManaged(steward, list, names = {}, { dir = planDir(), now = Date.now
 
 /* Why supervisor `t`'s list cannot take one more conversation, or ''. */
 const fullReason = (t) => (t && t.manages.length >= MAX_MANAGED
-  ? `this supervisor's list has ${MAX_MANAGED} conversations already, the most it holds` : '');
+  ? `this supervisor's list is full at ${MAX_MANAGED} conversations` : '');
 
 /*
  * Ticks `key` for supervisor `steward`, as setManaged would with `key` added to its list, but decides from the table
  * read under the lock: a caller that read the list earlier and passed it whole to setManaged would drop what another
  * window ticked in between. `names`, `paths` and `title` are as for setManaged; `opened` records that `steward` has
- * just opened `key`, so that it leads `key` when nobody does.
+ * just opened `key`, so that `steward` leads it when nobody else does.
  *
- * `room` lists the conversations on the list that may leave it to make room, the longest idle first; src/steward-view.js
- * works it out from what the windows show (roomOf). When the list holds MAX_MANAGED conversations, the first of them
- * still on it in the table read under the lock is unticked, as an untick in the panel would untick it, and `key` takes
- * its place in the same write. It does not go into "newSkip", which holds the conversations the user unticked: one that
+ * `room` lists the conversations that may give up their place, the longest idle first; src/steward-view.js works it
+ * out from what the windows show (roomOf). When the list holds MAX_MANAGED conversations, the first of them still on
+ * it in the table read under the lock leaves it, with the same effects as an untick in the panel, and `key` takes its
+ * place in the same write. It does not go into "newSkip", which holds the conversations the user unticked: one that
  * only made room is taken in again by "New conversations" when it is open in a window again, and the user's own
  * unticks are not pushed out of that list.
  *
  * Returns { outcome, reason, unticked }: 'ticked', with `unticked` the key that made room or ''; 'already' (on the list
- * before); 'full' (the list is full and no conversation of `room` is on it, so nothing was written); or 'refused'.
+ * before); 'full' (the list is full and none of `room` is still on it, so nothing was written); or 'refused'.
  */
 function tick(dir, steward, key, { names = {}, paths = {}, title, now = Date.now(), opened = false, room } = {}) {
   const id = keys.managedId(steward), k = keys.managedId(key);
