@@ -875,7 +875,7 @@ function create(vscode, deps) {
         absentSince.delete(k);
         return false;
       });
-      const want = kept.concat([...open].filter((id) => !kept.includes(id)));
+      const want = kept.concat([...open].filter((id) => !kept.includes(id))).slice(0, stewards.MAX_MANAGED);
       if (want.length === t.manages.length && want.every((id) => t.manages.includes(id))) continue;
       const names = titlesOf(want);
       for (const id of want) if (!names[id] && t.names && t.names[id]) names[id] = t.names[id];
@@ -884,12 +884,12 @@ function create(vscode, deps) {
     }
     const now_ = stewards.state(deps.dir), former = new Set(now_.former);
     for (const [steward, t] of Object.entries(now_.table)) {
-      if (!t.newSince || t.all || !actsFor(steward, now_.table)) continue;
-      const add = newIds(steward, t, table, former);
-      if (!add.length) continue;
-      const want = t.manages.concat(add), names = Object.assign({}, t.names, titlesOf(add));
-      stewards.setManaged(steward, want, names, { dir: deps.dir, paths: plansOf(add), title: nameOf(steward) });
-      changed = true;
+      if (!t.newSince || t.all || !actsFor(steward, now_.table) || stewards.fullReason(t)) continue;
+      for (const id of newIds(steward, t, table, former)) {
+        const r = stewards.tick(deps.dir, steward, id, { names: titlesOf([id]), paths: plansOf([id]), title: nameOf(steward) });
+        if (r.outcome === 'ticked') changed = true;
+        else if (r.outcome === 'full') break;
+      }
     }
     if (changed) deps.changed();
   };
@@ -1522,14 +1522,31 @@ function create(vscode, deps) {
       if (!keys.isClaude(id) && !keys.allowed(id)) return refuse(`a supervisor cannot manage ${keys.labelOf(id)} conversations`);
       if (t.manages.includes(id)) return { outcome: 'submitted', reason: `${label} was already ticked for this supervisor` };
       if (t.all && !(t.allSkip || []).includes(id)) return { outcome: 'submitted', reason: `All, including new ones, is on, so this supervisor manages ${label} already` };
-      stewards.setManaged(steward, t.manages.concat(id), Object.assign(titlesOf(t.manages), { [id]: nameOf(id) }),
-        { dir: deps.dir, ticked: t.ticked.concat(id), paths: plansOf([id]), title: nameOf(steward) });
+      const r = stewards.tick(deps.dir, steward, id, { names: Object.assign(titlesOf(t.manages), { [id]: nameOf(id) }), paths: plansOf([id]), title: nameOf(steward) });
+      if (r.outcome === 'already') return { outcome: 'submitted', reason: `${label} was already ticked for this supervisor` };
+      if (r.outcome !== 'ticked') return refuse(`${label} was not ticked: ${r.reason}`);
       return done(`${label} is now ticked for this supervisor in the Supervisor panel`);
     }
     if (t.all) return refuse('All, including new ones, is on, so this supervisor manages every conversation; turn it off first with --all off');
     if (!t.manages.includes(id)) return refuse(`${label} is not on this supervisor's list`);
     stewards.setManaged(steward, t.manages.filter((x) => x !== id), titlesOf(t.manages), { dir: deps.dir, paths: plansOf(t.manages), title: nameOf(steward) });
     return done(`${label} is no longer ticked for this supervisor in the Supervisor panel`);
+  };
+
+  /*
+   * Ticks `id`, titled `title`, for supervisor `steward`, which has just opened it with --open or --resume
+   * (src/relay.js). Returns true once `id` is on its list, or when "All, including new ones" covers it although the list
+   * is full; otherwise false, or the reason as a string.
+   */
+  const tickOpened = (steward, id, title) => {
+    if (!writes()) return false;
+    const t = stewards.read(deps.dir)[steward];
+    if (!t) return false;
+    const r = t.manages.includes(id) ? { outcome: 'already' }
+      : stewards.tick(deps.dir, steward, id, { names: Object.assign(titlesOf(t.manages), { [id]: title }), title: nameOf(steward), opened: true });
+    deps.changed();
+    const managed = r.outcome === 'full' && stewards.manages(stewards.read(deps.dir), steward, id);
+    return r.outcome === 'ticked' || r.outcome === 'already' || managed ? true : r.reason || false;
   };
 
   /*
@@ -1703,16 +1720,7 @@ function create(vscode, deps) {
         renameOther: (key, title, how) => stewardCore.renameIn(core(), key, title, how),
         draft: (key, row, text, from) => stewardCore.draftIn(core(), key, row, text, from),
         later: (r) => deps.log(`supervisor relay to ${r.to}: ${r.outcome}${r.reason ? ' (' + r.reason + ')' : ''}`),
-        manage: (steward, id) => {
-          if (!writes()) return false;
-          const t = stewards.read(deps.dir)[steward];
-          if (!t) return false;
-          const after = t.manages.includes(id) ? stewards.read(deps.dir)
-            : stewards.setManaged(steward, t.manages.concat(id), Object.assign(titlesOf(t.manages), { [id]: titleOf(id) }),
-              { dir: deps.dir, ticked: t.ticked.concat(id), title: nameOf(steward), opened: id });
-          deps.changed();
-          return !!(after[steward] && after[steward].manages.includes(id));
-        },
+        manage: (steward, id) => tickOpened(steward, id, titleOf(id)),
         list: listChange,
         misnamed,
         archive: archiveFor,
@@ -1947,7 +1955,7 @@ function create(vscode, deps) {
     /* The title the panel uses for a conversation. */
     titleOf: (id) => nameOf(id),
     _gather: gather, _model: model, _notify: notify, _pass: pass, _onMessage: onMessage, _takeRequest: takeRequest, _syncEvery: syncEvery,
-    _takeRelays: takeRelays, _absentSince: () => absentSince, _archive: archiveFor, _transfer: transferFor, _writes: writes, _last: () => last, _listening: () => link.listening(), _listChange: listChange, _misnamed: misnamed,
+    _takeRelays: takeRelays, _absentSince: () => absentSince, _archive: archiveFor, _transfer: transferFor, _writes: writes, _last: () => last, _listening: () => link.listening(), _listChange: listChange, _tickOpened: tickOpened, _misnamed: misnamed,
     _takeOver: takeOver,
   };
 }

@@ -86,14 +86,17 @@
  * A conversation a supervisor opened with `open` or `resume` is then ticked for it in stewards.json, as the user would
  * tick it in the Supervisor panel, and the supervisor leads it unless another one already does. The window that opened
  * it does this, if that window may write the table (writesTable in src/steward-view.js); a supervisor of all
- * conversations gets the tick too, which would otherwise wait for the next pass of the panel in its own window.
+ * conversations gets the tick too, which would otherwise wait for the next pass of the panel in its own window. A
+ * supervisor whose list is full (MAX_MANAGED in src/stewards.js) and would not manage the conversation by "All,
+ * including new ones" is refused the open or the resume before anything is opened. When the tick fails anyway, the
+ * answer has `ticked` false and, when the window knows it, `tickedReason`.
  *
  *   <plan dir>/relay/<id>.v4.json       { id, steward, from, action, to, text, row, confirmed, ask, temp, term, seq, at }
  *                                       written by steward-relay.py (an older script wrote <id>.json, with no term)
  *   <plan dir>/relay/<id>.taken-<pid>   the request, claimed by window <pid> with a rename
  *   <plan dir>/relay/<id>.doing-<pid>   the same once the window has started to act on the conversation
  *   <plan dir>/relay/<id>.opening       the window process opening conversation <id> for a resume
- *   <plan dir>/relay/<id>.result.json   { outcome, reason, sessionId, opened, ticked, temporary, temporaryReason, window,
+ *   <plan dir>/relay/<id>.result.json   { outcome, reason, sessionId, opened, ticked, tickedReason, temporary, temporaryReason, window,
  *                                       steward, stewardTitle, said }
  *                                       read and removed by steward-relay.py
  *   <plan dir>/relay/sent.json          { "<asker> <to> <tool call id> <action>": <ms> }
@@ -1505,6 +1508,8 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
     if (!SESSION.test(to) && !keys.isOther(to)) return { outcome: 'refused', reason: 'no conversation was named' };
   } else if (action === 'open' || action === 'resume') {
     if (!t) return { outcome: 'refused', reason: 'the one asking is not a supervisor' };
+    const full = action === 'open' ? !t.all && stewardTable.fullReason(t) : !manages(table, asker, to) && stewardTable.fullReason(t);
+    if (full) return { outcome: 'refused', reason: `${full}, and a conversation it opens is ticked for it; untick one first with ${FLAGS.drop}` };
   } else if (archiving) {
     if (!t) return { outcome: 'refused', reason: 'the one asking is not a supervisor' };
     if (!ids.length || ids.some((x) => !SESSION.test(x)) || ids[0] !== to) return { outcome: 'refused', reason: 'the request names no Claude Code conversations' };
@@ -1709,14 +1714,23 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
      Supervisor panel; a resumed one once it is open, also when its text was then not sent. */
   const opened = action === 'open' ? (r && r.outcome === 'submitted' && typeof r.sessionId === 'string' && SESSION.test(r.sessionId) ? r.sessionId.toLowerCase() : '')
     : action === 'resume' && r && r.opened === true ? to : '';
-  let ticked = false;
+  /* deps.manage gives false, or the reason as a string, when it did not tick it. */
+  let ticked = false, unticked = '';
   if (opened && deps.manage) {
-    try { ticked = deps.manage(asker, opened) !== false; } catch (_) { /* the user ticks it in the panel */ }
+    try {
+      const m = deps.manage(asker, opened);
+      ticked = m !== false && typeof m !== 'string';
+      if (typeof m === 'string') unticked = m;
+    } catch (_) { /* the user ticks it in the panel */ }
   }
   const out = { outcome: (r && r.outcome) || 'uncertain', reason: (r && r.reason) || '' };
   if (r && typeof r.sessionId === 'string' && r.sessionId) out.sessionId = r.sessionId;
   if (r && r.opened === true) out.opened = true;
   if (ticked) out.ticked = true;
+  else if (opened) {
+    out.ticked = false;
+    if (unticked) out.tickedReason = unticked;
+  }
   if (r && r.said && typeof r.said === 'object') out.said = { at: Number(r.said.at) || 0, text: String(r.said.text || '') };
   /* A conversation opened with `temp` is registered with Agent Plus as temporary once it has its id (src/temporary.js). */
   if (action === 'open' && req.temp === true) {

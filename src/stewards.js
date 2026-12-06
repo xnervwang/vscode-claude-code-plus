@@ -41,7 +41,10 @@
  * "tickets" are the take-over questions a supervisor asked the user (src/relay.js), and "rev" counts the writes.
  *
  * Every write takes the file's lock (src/file-lock.js) and reads the file again while holding it, so two windows that
- * write the table at the same moment both keep their edits, and a lead changes only once.
+ * write the table at the same moment both keep their edits, and a lead changes only once. setManaged replaces a
+ * supervisor's list with the one it is given, so a caller that adds one conversation uses tick(), which works the new
+ * list out from the file it read under the lock. A list holds at most MAX_MANAGED conversations: tick() refuses one
+ * more, and setManaged keeps the first MAX_MANAGED of what it is given.
  *
  * "all" is there only when the user ticked "All, including new ones": the panel in the supervisor's window then keeps
  * "manages" equal to every conversation open in a VS Code window that is no supervisor and not in "allSkip"
@@ -520,6 +523,40 @@ function setManaged(steward, list, names = {}, { dir = planDir(), now = Date.now
     { now, opened: key ? { [key]: id } : {} }).table;
 }
 
+/* Why supervisor `t`'s list cannot take one more conversation, or ''. */
+const fullReason = (t) => (t && t.manages.length >= MAX_MANAGED
+  ? `this supervisor's list has ${MAX_MANAGED} conversations already, the most it holds` : '');
+
+/*
+ * Ticks `key` for supervisor `steward`, as setManaged would with `key` added to its list, but decides from the table
+ * read under the lock: a caller that read the list earlier and passed it whole to setManaged would drop what another
+ * window ticked in between. `names`, `paths` and `title` are as for setManaged; `opened` records that `steward` has
+ * just opened `key`, so that it leads `key` when nobody does. Returns { outcome, reason }: 'ticked', 'already' (on the
+ * list before), 'full' (the list holds MAX_MANAGED conversations, so nothing was written) or 'refused'.
+ */
+function tick(dir, steward, key, { names = {}, paths = {}, title, now = Date.now(), opened = false } = {}) {
+  const id = keys.managedId(steward), k = keys.managedId(key);
+  let out = { outcome: 'refused', reason: 'that is not a conversation' };
+  if (!id || !k) return out;
+  const after = update(dir, ({ table }) => {
+    const t = table[id];
+    if (!t) out = { outcome: 'refused', reason: 'this conversation is not a supervisor' };
+    else if (k === id) out = { outcome: 'refused', reason: 'a supervisor does not manage itself' };
+    else if (table[k]) out = { outcome: 'refused', reason: 'it is a supervisor, so no supervisor can manage it' };
+    else if (t.manages.includes(k)) out = { outcome: 'already', reason: '' };
+    else if (fullReason(t)) out = { outcome: 'full', reason: fullReason(t) + '; untick one first' };
+    else {
+      out = { outcome: 'ticked', reason: '' };
+      return setIn(table, id, t.manages.concat(k), names, { now, ticked: t.ticked.concat(k), paths, title });
+    }
+    return undefined;
+  }, { now, opened: opened ? { [k]: id } : {} });
+  if (out.outcome === 'ticked' && !(after.table[id] && after.table[id].manages.includes(k))) {
+    out = { outcome: 'refused', reason: 'the supervisors table did not keep it' };
+  }
+  return out;
+}
+
 /* Applies setManaged's change to `all`, the settled table, and returns it. A conversation another supervisor manages
    is not made a supervisor: it has to come off that list first, by being unticked there or by having conversations
    moved to it (transfer). */
@@ -764,6 +801,6 @@ function post(address, text, { from = 'claude-code-plus', timeoutMs = POST_TIMEO
   });
 }
 
-module.exports = { FROM_HEAD, read, state, former, forget, update, takeLead, transfer, setManaged, rename, migrate, newer, settle, entriesOf, isSteward, manages, stewardsOf, byUser, changes,
+module.exports = { FROM_HEAD, read, state, former, forget, update, takeLead, transfer, setManaged, tick, fullReason, rename, migrate, newer, settle, entriesOf, isSteward, manages, stewardsOf, byUser, changes,
   noticeText, post, setLiveness, onLeadChange, NOTICE_HEAD, isNotice, noticeFrom, fromLine, senderOf, withFrom, withoutFrom, titleOfWords, textHash, FILE,
   VERSION, MAX_MANAGED, HAND_OVER_MS, TICKET_MS };
