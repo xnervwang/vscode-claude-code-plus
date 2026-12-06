@@ -633,6 +633,7 @@ function writeWakeConvo(d) {
     { type: 'ai-title', aiTitle: t.title, sessionId: t.id },
     { type: 'last-prompt', lastPrompt: t.turns[0][0], leafUuid: id(4), sessionId: t.id },
   ];
+  records.push(require('./lib/fake-home').costState(t.id, records));
   const file = path.join(path.dirname(like), `${t.id}.jsonl`);
   fs.writeFileSync(file, records.map((r) => JSON.stringify(r)).join('\n') + '\n');
   return file;
@@ -4457,10 +4458,10 @@ const STEPS = [
   ...(() => {
     /*
      * Conversations these steps write into the demo folder for themselves, with the same records lib/fake-home.js
-     * writes: one turn, its AI title and its last prompt. Their reply is days old, from before Agent Plus began its
-     * record of the folder, so the list counts it as read. Each role has a session id of its own, derived from the
-     * run's root folder: a conversation once closed in this window keeps the grey stripe of a recently closed
-     * one, so a role that must show no stripe is never opened. Every step removes what it wrote.
+     * writes: one turn, its AI title, its last prompt and its cost-state record. Their reply is days old, from before
+     * Agent Plus began its record of the folder, so the list counts it as read. Each role has a session id of its own,
+     * derived from the run's root folder: a conversation once closed in this window keeps the grey stripe of a
+     * recently closed one, so a role that must show no stripe is never opened. Every step removes what it wrote.
      */
     const idOf = (role) => {
       const h = require('crypto').createHash('sha1').update(`ui-look list:${ROOT}:${role}`).digest('hex');
@@ -4509,6 +4510,7 @@ const STEPS = [
           { type: 'ai-title', aiTitle: t.title, sessionId: t.id },
           { type: 'last-prompt', lastPrompt: ask, leafUuid: a, sessionId: t.id },
         ];
+        records.push(require('./lib/fake-home').costState(t.id, records));
         const file = path.join(path.dirname(like), `${t.id}.jsonl`);
         fs.writeFileSync(file, records.map((r) => JSON.stringify(r)).join('\n') + '\n');
         fs.utimesSync(file, new Date(at), new Date(at));

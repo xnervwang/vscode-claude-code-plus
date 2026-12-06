@@ -8,7 +8,8 @@
  * projects/<the opened folder, as Claude Code names it>/<session>.jsonl, written as Claude Code's VS Code panel writes
  * one, with the folder the window opens as each record's cwd, since the session list shows only conversations started
  * in the workspace. The entry point is claude-vscode: a transcript whose first record says sdk-cli, as one written by
- * `claude -p` does, is a background session, and this extension takes those out of the list.
+ * `claude -p` does, is a background session, and this extension takes those out of the list. Each one ends as the
+ * transcript of a conversation whose process has ended does, with the cost-state record (costState).
  *
  * Claude Code has no account here. run.js turns its login prompt off and points its CLI at fake-model.js with KEY, a
  * fake key. Started from the panel, the CLI uses an ANTHROPIC_API_KEY only once its last 20
@@ -67,6 +68,47 @@ const folderName = (cwd) => String(cwd).replace(/[^a-zA-Z0-9]/g, '-');
 
 const uuid = (thread, n) => `${thread.id.slice(0, 24)}${String(n).padStart(12, '0')}`;
 
+/* Dollars per million tokens for MODEL in Claude Code 2.1.337: a turn of fake-model.js (1200 input, 40000 cache-read
+   and 40 output tokens) comes to the $0.007 its reply shows. A cache write costs 1.25 times an input token. */
+const PRICE = { input: 2, output: 10, cacheRead: 0.1 };
+
+/*
+ * The cost-state record Claude Code's CLI writes after a conversation's last reply as its process ends, with the
+ * session's cost and each model's tokens and cost. A CLI that resumes the conversation starts its cost from it, and
+ * a panel opened on the conversation shows that cost on the newest reply; without it the cost starts from nothing and
+ * that reply shows only its context share. `records` are the conversation's records; a message written over several
+ * records is one request and counts once.
+ */
+function costState(sessionId, records) {
+  const at = new Map(), seen = new Set(), models = {};
+  let start = null, end = null, api = 0;
+  for (const r of records) {
+    const t = Date.parse(r.timestamp);
+    if (Number.isFinite(t)) { if (start === null) start = t; end = t; if (r.uuid) at.set(r.uuid, t); }
+    const m = r.type === 'assistant' ? r.message : null, key = m && (m.id || r.uuid);
+    if (!m || !m.usage || !m.model || seen.has(key)) continue;
+    seen.add(key);
+    if (Number.isFinite(t) && at.has(r.parentUuid)) api += t - at.get(r.parentUuid);
+    const u = m.usage, write = u.cache_creation_input_tokens || 0;
+    const k = models[m.model] || (models[m.model] = { inputTokens: 0, outputTokens: 0, thinkingTokens: 0, cacheReadInputTokens: 0,
+      cacheCreationInputTokens: 0, cacheCreationEphemeral5mInputTokens: 0, cacheCreationEphemeral1hInputTokens: 0, webSearchRequests: 0, costUSD: 0 });
+    k.inputTokens += u.input_tokens || 0;
+    k.outputTokens += u.output_tokens || 0;
+    k.cacheReadInputTokens += u.cache_read_input_tokens || 0;
+    k.cacheCreationInputTokens += write;
+    k.cacheCreationEphemeral5mInputTokens += write;
+  }
+  let total = 0;
+  for (const k of Object.values(models)) {
+    k.costUSD = (k.inputTokens * PRICE.input + k.outputTokens * PRICE.output + k.cacheReadInputTokens * PRICE.cacheRead
+      + k.cacheCreationInputTokens * PRICE.input * 1.25) / 1e6;
+    total += k.costUSD;
+  }
+  return { type: 'cost-state', sessionId, totalCostUSD: total, totalAPIDuration: api, totalAPIDurationWithoutRetries: api, totalToolDuration: 0,
+    totalLinesAdded: 0, totalLinesRemoved: 0, totalDuration: start === null ? 0 : end - start, startTime: start === null ? 0 : start,
+    modelUsage: models, hasUnknownModelCost: false };
+}
+
 function transcript(thread, cwd, now) {
   const lines = [];
   const base = { isSidechain: false, userType: 'external', entrypoint: 'claude-vscode', cwd, sessionId: thread.id, version: VERSION, gitBranch: 'main' };
@@ -94,16 +136,19 @@ function transcript(thread, cwd, now) {
         usage: { input_tokens: 1200 + i * 400, cache_creation_input_tokens: 0, cache_read_input_tokens: 18000 + i * 2000, output_tokens: 120, service_tier: 'standard' } } });
     parent = a;
   });
-  let tail = '';
+  let tail = '', quietRecords = [];
   if (thread.quietPeer) {
     const quiet = quietPeerTurn(thread, cwd, start + thread.turns.length * gap);
     tail = quiet.text;
     parent = quiet.leaf;
+    quietRecords = quiet.records;
   }
-  lines.push({ type: 'ai-title', aiTitle: thread.title, sessionId: thread.id });
-  lines.push({ type: 'last-prompt', lastPrompt: thread.turns[thread.turns.length - 1][0], leafUuid: parent, sessionId: thread.id });
-  const head = lines.slice(0, -2).map((l) => JSON.stringify(l)).join('\n') + '\n';
-  return head + tail + lines.slice(-2).map((l) => JSON.stringify(l)).join('\n') + '\n';
+  const said = lines.slice();
+  const ends = [{ type: 'ai-title', aiTitle: thread.title, sessionId: thread.id },
+    { type: 'last-prompt', lastPrompt: thread.turns[thread.turns.length - 1][0], leafUuid: parent, sessionId: thread.id },
+    costState(thread.id, [...said, ...quietRecords])];
+  const head = said.map((l) => JSON.stringify(l)).join('\n') + '\n';
+  return head + tail + ends.map((l) => JSON.stringify(l)).join('\n') + '\n';
 }
 
 /* The words Claude Code puts after a message from another conversation, as recorded by 2.1.323. Its panel knows a
@@ -165,7 +210,7 @@ function quietPeerTurn(thread, cwd, at) {
     name: s.name, fromMode: 'prompting', body: s.body }));
   turn(PEER_SENDERS.length * 60000, PEER_SENDERS.length + 1, 'plain', `Another Claude session sent a message:\n${NOTICE.body}${PEER_TAIL}`,
     { kind: 'peer', from: NOTICE.from, verifiedPeerPid: NOTICE.pid, verifiedPeerProcStart: NOTICE.start });
-  return { text: out.map((l) => JSON.stringify(l)).join('\n') + '\n', leaf: parent };
+  return { text: out.map((l) => JSON.stringify(l)).join('\n') + '\n', leaf: parent, records: out };
 }
 
 /* `folder` as given, and on Windows also with either case of drive letter and with forward slashes. */
@@ -266,4 +311,4 @@ function appendBranch(file, { sessionId, cwd, ask, answer, uuids }) {
   return from;
 }
 
-module.exports = { trustKeys, write, writeThreads, appendToolCall, appendBranch, folderName, THREADS, OTHER_THREADS, BACKGROUND, PEER_SENDERS, NOTICE, MODEL, KEY };
+module.exports = { trustKeys, write, writeThreads, appendToolCall, appendBranch, folderName, costState, THREADS, OTHER_THREADS, BACKGROUND, PEER_SENDERS, NOTICE, MODEL, KEY };

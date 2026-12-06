@@ -18353,6 +18353,21 @@ if (section('the window test\'s own parts')) {
       'today\'s conversation stays within today, in order, even just after midnight', JSON.stringify(today.map((t) => new Date(t).toISOString())));
     const titles = made.files.map((f) => require('../src/waiting').transcriptTitles(f).ai);
     expect(JSON.stringify(titles) === JSON.stringify(made.threads.map((t) => t.title)), 'each one carries its title where this extension reads it', JSON.stringify(titles));
+    /* A conversation whose process has ended: Claude Code's CLI resuming it starts its cost from the last record, and
+       this extension hands that cost to a panel opened on it (src/session-totals.js). */
+    const ended = [...made.files, ...made.background.map((b) => b.file)].map((f) => {
+      const rs = records(f), c = rs[rs.length - 1] || {}, models = Object.values(c.modelUsage || {});
+      const asked = new Map();
+      for (const r of rs) if (r.type === 'assistant' && r.message && r.message.usage) asked.set(r.message.id, r.message.usage);
+      const used = (k) => [...asked.values()].reduce((a, u) => a + (u[k] || 0), 0);
+      return { type: c.type, usd: c.totalCostUSD, models: models.reduce((a, m) => a + m.costUSD, 0), handed: require('../src/session-totals').afterLastReply(f).usd,
+        tokens: [models.reduce((a, m) => a + m.inputTokens, 0), used('input_tokens'), models.reduce((a, m) => a + m.outputTokens, 0), used('output_tokens')] };
+    });
+    expect(ended.every((e) => e.type === 'cost-state' && e.usd > 0 && Math.abs(e.models - e.usd) < 1e-12 && e.handed === e.usd),
+      'each one ends with the cost-state record Claude Code\'s CLI writes as its process ends, its cost the sum of its models\' costs, and that cost is what this extension hands a panel opened on it',
+      JSON.stringify(ended));
+    expect(ended.every((e) => e.tokens[0] === e.tokens[1] && e.tokens[2] === e.tokens[3]),
+      'and its tokens are those of the conversation\'s requests, a reply written over several records counted once', JSON.stringify(ended.map((e) => e.tokens)));
     const settings = JSON.parse(fs.readFileSync(path.join(home, '.claude.json'), 'utf8'));
     expect(JSON.stringify(settings.customApiKeyResponses) === JSON.stringify({ approved: [fakeHome.KEY.trim().slice(-20)], rejected: [] }),
       'and the fake key is approved the way Claude Code\'s CLI records an accepted key', JSON.stringify(settings));
@@ -21499,6 +21514,25 @@ if (section('each reply\'s figures, kept for when its conversation is opened aga
     state.sid = '66666666-6666-4666-8666-666666666666';
     box.out.follow();
     same(box.out.usageHere(), null, 'a panel moving to another conversation drops the report of the one it showed');
+
+    // A reply whose kept figures lack the share, kept while its window was a guess, or the cost.
+    state.sid = '77777777-7777-4777-8777-777777777777';
+    box.out.follow();
+    answer(state.sid, [[U(40), null, 0.07], [U(41), 25, null]]);
+    const f0 = keeps().length;
+    state.guessed = true;
+    usage(41200, 0);
+    const filled = [box.out.statAt(reply(40), true, '', 1)];
+    state.busy = true;
+    usage(43000, 0);
+    filled.push(box.out.statAt(reply(40), true, '', 1));
+    state.busy = false;
+    state.guessed = false;
+    usage(60000, 0.09);
+    filled.push(box.out.statAt(reply(41), true, '', 1), box.out.statAt(reply(40), false, ''));
+    same([filled, keeps().slice(f0)],
+      [['ctx 21% · cost $0.070 · opus-5-5', 'ctx 21% · cost $0.070 · opus-5-5', 'ctx 25% · cost $0.090 · opus-5-5', 'ctx 21% · cost $0.070 · opus-5-5'], []],
+      'the newest reply from the file shows the share or the cost the file lacks as worked out now, still shows it while the next turn runs and once overtaken, and none of it is kept');
   } catch (e) { bad(`the kept figures in a page threw: ${(e && e.stack) || e}`); }
 }
 
