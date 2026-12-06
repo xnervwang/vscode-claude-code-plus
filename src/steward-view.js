@@ -2093,8 +2093,8 @@ function create(vscode, deps) {
       if (published) windowEntries.withdraw(deps.dir);
     },
     refresh() { render(); },
-    /* Brings the panel forward at supervisor `key`'s list, as choosing it under Supervisor at the top would. While `key`
-       is the Claude Code conversation in front, the panel goes on following the conversation in front. */
+    /* Brings the panel forward at supervisor `key`'s list, the same as choosing `key` under Supervisor at the top. When
+       `key` is the Claude Code conversation in front, the choice stays on "The conversation in front". */
     async show(key) {
       const k = keys.managedId(typeof key === 'string' ? key : '');
       subject = k && k !== (deps.otherFront() ? '' : deps.activeChat()) ? k : '';

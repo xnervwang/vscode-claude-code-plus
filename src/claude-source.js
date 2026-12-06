@@ -554,8 +554,7 @@ function createClaudeSource(deps) {
        view's rows get a pen that calls prefill(). 'temporary': the session list's create and delete take temporary,
        and the tab of a temporary conversation is marked (src/temporary.js). 'messages': it reads messaging and madeRequest,
        and hands this source messages from other conversations (src/conversation-messages.js). 'stewardManaged': a
-       supervisor's own plan bar shows the conversations it leads and observes through managedBy(), closed ones
-       included. */
+       supervisor's own plan bar shows the conversations it leads and observes through managedBy(). */
     get features() {
       const on = enabled(), sup = on && typeof deps.stewardsOf === 'function';
       return ['shows'].concat(on && briefOn() ? ['brief'] : [], sup ? ['stewards', 'stewardList', 'supervise'] : [],
@@ -596,9 +595,8 @@ function createClaudeSource(deps) {
       const lead = source.stewardsOf(sourceId, sessionId).find((o) => o.lead);
       return lead ? { sourceId: lead.sourceId, sessionId: lead.sessionId } : null;
     },
-    /* Agent Plus asks this for a supervisor's own plan bar, about a supervisor of any agent: { leads, observes }, each
-       entry { sourceId, sessionId, title } as stewardsOf() names a supervisor, or null. A conversation named twice is
-       kept where it first comes, leads before observes. */
+    /* Agent Plus asks this for a supervisor's own plan bar; the supervisor can be any agent's. A conversation named
+       twice is kept where it first comes, leads before observes. */
     managedBy(sourceId, sessionId) {
       if (!enabled() || typeof deps.stewardsOf !== 'function' || typeof deps.managedBy !== 'function') return null;
       let got = null;

@@ -2,7 +2,7 @@
 // Copyright (c) 2026, Xnerv Wang
 // All rights reserved.
 
-// Claude Code's footer row fitted again once its panel is back in sight, after a fit made while it was out of sight.
+// Claude Code's footer row, fitted again once its panel is in sight.
 // Fragment of the in-page script - see README.md in this folder.
 
   /*
@@ -13,12 +13,12 @@
    * out of sight, so the row's ResizeObserver never reports that width, nor anything when the panel is shown again at the
    * width it had before: the row stays at stage 2, the agents button without its words.
    *
-   * This runs in the page's animation frame (drawTick in 99-sweep.js), which a panel out of sight does not get. Each time
-   * it finds the row at stage 1 or 2 at a width it has not found it at before, it has Claude Code fit the row again.
-   * Claude Code does that when a node other than one of its buttons is added to the row or taken out of it, so an empty
-   * element of ours is put in and taken out in the same task, and the panel's renderer never meets it. A row that does
-   * not fit comes back to the same stage at the same width and is left alone after that. From 2.1.333 Claude Code's new
-   * look checks the width again on the next frame itself; its old look does not.
+   * This runs in drawTick (99-sweep.js), so only while the panel is in sight. When it finds the row at stage 1 or 2, it
+   * has Claude Code fit the row again, unless it last did so for the same row at the same stage and width. Claude Code
+   * does that when a node other than one of its buttons is added to the row or taken out of it, so an empty element of
+   * ours is put in and taken out in the same task and is never drawn. A row too narrow for the words is fitted once and
+   * then left alone. From 2.1.333 Claude Code's new look checks the width again on the next frame itself; its old
+   * look does not.
    */
   var FIT_STAGE = 'data-fit-stage';
   var fitRow = null, fitSeen = '';

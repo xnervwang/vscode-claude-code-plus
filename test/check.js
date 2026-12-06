@@ -12542,8 +12542,8 @@ if (section('the Supervisor panel')) {
       const S5 = (n) => '5f5f5f5f-0000-4000-8000-00000000000' + n, focus5 = 'claudeCodePlus.steward.focus';
       const want5 = { other: [S5(2), [[focus5]]], own: '', codex: 'codex:0199a213-81c0-7800-8aa1-bbab2a035a53', odd: '', focus: [focus5, focus5, focus5, focus5] };
       if (JSON.stringify(out5) === JSON.stringify(want5)) {
-        ok('show() brings the Supervisor panel forward at the supervisor it is given, of any agent, as choosing it under Supervisor would, and goes on '
-          + 'following the conversation in front when that supervisor is the Claude Code conversation in front');
+        ok('show() brings the Supervisor panel forward at the list of the supervisor it is given, whatever its agent; given the Claude Code '
+          + 'conversation in front, it leaves the choice on "The conversation in front"');
       } else bad(`show() of the Supervisor panel: got ${JSON.stringify(out5)}, want ${JSON.stringify(want5)}`);
 
       /* A replaced window that shows a supervisor of all conversations adds a conversation a window's entry lists within
@@ -17799,9 +17799,8 @@ if (section('answering from the Conversations tab')) {
           'a new bar takes the language of the supervisor badge, here Chinese, from the start');
       }
       {
-        /* A supervisor's own label: the page hands the bar onManaged, which asks the extension for the Supervisor panel
-           at this conversation's list. A bar that knows the option calls it on a click on that label, in place of
-           opening the plan; a bar copied from an older Agent Plus ignores it. */
+        /* A supervisor's own label. A bar that knows onManaged calls it on a click on that label instead of opening the
+           plan. */
         const mp = make();
         mp.env.out.wire();
         mp.env.out.ensure();
@@ -17869,8 +17868,8 @@ if (section('answering from the Conversations tab')) {
         + 'eT({info(){}},{type:"cce_plan_bar_open",sessionId:"s1",part:"answer"});eT({info(){}},{type:"cce_plan_bar_open",sessionId:"s1",part:"x"});'
         + 'eT({info(){}},{type:"cce_plan_bar_open",sessionId:"s1",part:"supervisor"});eT({info(){}},{type:"cce_plan_bar_open",sessionId:"s1",part:"managed"});', henv);
       same([r.error || '', got], ['', [['ask', 's1'], ['open', 's1', 'answer'], ['open', 's1', 'plan'], ['open', 's1', 'supervisor'], ['open', 's1', 'managed']]],
-        'in the patched host, a panel asking for its plan summary and a click on its plan bar each reach their hook, a click on anything but the questions part, '
-          + 'the supervisor label or a supervisor\'s own label as the bar');
+        'in the patched host, a panel asking for its plan summary and a click on its plan bar each reach their hook, and a click on anything but the questions '
+          + 'part, the supervisor label or a supervisor\'s own label is taken as a click on the bar');
     } catch (e) { bad(`the plan bar's messages in the host threw: ${(e && e.stack) || e}`); }
   }
 
@@ -18859,9 +18858,9 @@ if (section('Claude Code\'s own source')) {
       const both = { leads: [{ sourceId: 'claude-code', sessionId: SA, title: 'Docs' }, { sourceId: 'opencode-plus', sessionId: 'ses_A1', title: 'ses_A1' }],
         observes: [{ sourceId: 'claude-code', sessionId: SB, title: '' }, { sourceId: 'codex', sessionId: '0199a213-81c0-7800-8aa1-bbab2a035a53', title: '' }] };
       if (JSON.stringify(o.lists) === JSON.stringify([[both, { leads: [], observes: [] }, null, null, null, null, null, null], Array(8).fill(null)])) {
-        ok('managedBy names each conversation a supervisor of any agent leads and observes by its source id and session id, a Claude Code one in lower case, '
-          + 'with the title the table keeps; it leaves out a malformed or repeated one, and gives null for an answer without both lists, for a supervisor '
-          + 'the table does not know and when the request fails; with the work plan off it gives null');
+        ok('managedBy names the conversations a supervisor leads and those it observes, whatever the supervisor\'s agent, each by its source id and session '
+          + 'id (a Claude Code one in lower case) with the title the table keeps. It leaves out a malformed or repeated one, and gives null for an answer '
+          + 'without both lists, for a supervisor the table does not know, when the request fails and with the work plan off');
       } else bad(`managedBy on the source, with the work plan on and off: ${JSON.stringify(o.lists)}`);
     }
     {
@@ -21110,9 +21109,9 @@ if (section('the token mode')) {
 }
 
 /* ── a supervisor's own list for Agent Plus ──
-   managedBy in src/claude-source.js as extension.js wires it to the supervisors table (src/stewards.js), for a
-   supervisor's own plan bar: the conversations on its list that it leads and those it observes, for a supervisor of
-   any agent. No conversation here runs or has a transcript, so every one on a list is a closed one. */
+   managedBy, as extension.js wires it to the supervisors table (src/stewards.js): for a supervisor of any agent, the
+   conversations on its list that it leads and those it observes. No conversation here runs or has a transcript, so
+   every conversation on a list is closed. */
 if (section('a supervisor\'s own list for Agent Plus')) {
   const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-managed-')));
   try {
@@ -21159,8 +21158,8 @@ if (section('a supervisor\'s own list for Agent Plus')) {
         try {
           fs.mkdirSync(dir, { recursive: true });
           const t0 = Date.now();
-          /* C1 is on the lists of S1 and of the Codex supervisor, OA on those of S1 and of the OpenCode one; the one that
-             started managing each first leads it. */
+          /* S1 and the Codex supervisor both have C1 on their lists, and S1 and the OpenCode supervisor both have OA;
+             whichever started managing a conversation first leads it. */
           st.setManaged(S1, [C1, OA, XA], { [C1]: 'Export the CSV', [OA]: 'Port the parser' }, { dir, now: t0 });
           st.setManaged(XS, [C2, OB, C1], { [C2]: 'Import the budget' }, { dir, now: t0 + 1 });
           st.setManaged(OSK, [C3, OA], {}, { dir, now: t0 + 2 });
@@ -21222,11 +21221,10 @@ if (section('a supervisor\'s own list for Agent Plus')) {
     const got = { features: r.features, before: r.before, grew: r.grew, led: r.led, retitled: r.retitled, emptied: r.emptied, off: r.off };
     if (!r.threw && JSON.stringify(got) === JSON.stringify(want)) {
       ok('the source lists stewardManaged, and managedBy gives the conversations on a supervisor\'s list in the table, closed ones included, '
-        + 'those it leads apart from those it observes, each with the title its list keeps: for a Claude Code supervisor by its session id in '
-        + 'either case, for a Codex one and for an OpenCode Agent Plus one by its source id and its session id, whose case counts; null for a '
-        + 'conversation that is not a supervisor and for an id that is not one. A longer list, a new lead and a new title in a list each fire '
-        + 'onDidChangeStewards and show in the next answer, and a supervisor whose list is emptied is not known any more; in a mode without the '
-        + 'work plan the source neither lists stewardManaged nor answers');
+        + 'split into leads and observes, each with the title its list keeps. A Claude Code supervisor is found by its session id in either case, '
+        + 'a Codex or OpenCode Agent Plus one by its source id and its exact session id; a conversation that is not a supervisor and an id that is '
+        + 'not one get null. A longer list, a new lead and a new title in a list each fire onDidChangeStewards and show in the next answer, and a '
+        + 'supervisor whose list is emptied gets null; in a mode without the work plan the source neither lists stewardManaged nor answers');
     } else bad(`managedBy through extension.js: got ${JSON.stringify(got)}, want ${JSON.stringify(want)} ${(r.threw || '').slice(0, 400)}`);
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
@@ -21713,7 +21711,7 @@ if (section('each reply\'s figures, kept for when its conversation is opened aga
       [['ctx 21% · cost $0.070 · opus-5-5', 'ctx 21% · cost $0.070 · opus-5-5', 'ctx 25% · cost $0.090 · opus-5-5', 'ctx 21% · cost $0.070 · opus-5-5'], []],
       'the newest reply from the file shows the share or the cost the file lacks as worked out now, still shows it while the next turn runs and once overtaken, and none of it is kept');
 
-    // A conversation opened again: its report's cost arrives before the panel has a window, which is guessed a moment later.
+    // A conversation opened again gets its report's cost before the panel knows its window; the window is guessed later.
     state.sid = '88888888-8888-4888-8888-888888888888';
     box.out.follow();
     answer(state.sid, []);
@@ -21732,7 +21730,7 @@ if (section('each reply\'s figures, kept for when its conversation is opened aga
     state.guessed = false;
     same([late, keeps().slice(w0)],
       [['cost $0.005 · opus-5-5', 'ctx 10% · cost $0.005 · opus-5-5', 'ctx 10% · cost $0.005 · opus-5-5'], [[state.sid, [[U(50), null, 0.0054]]]]],
-      'a newest reply that gets a share from a guessed window after its cost was kept goes on showing that share once overtaken, and only its cost goes to the file');
+      'when the newest reply gets a share from a guessed window after its cost was kept, it still shows that share once overtaken, and only its cost goes to the file');
   } catch (e) { bad(`the kept figures in a page threw: ${(e && e.stack) || e}`); }
 }
 
@@ -23643,10 +23641,10 @@ const repo = path.join(__dirname, '..');
   }
 
   /* ── the footer fitted again once in sight ──
-     src/page/89-footer-fit.js, against a stand-in for Claude Code's footer row that fits itself as the panel's does:
-     when its width is reported or a node other than one of its buttons comes or goes, and at no other time. The changes
-     of one task reach its observer together, after the task, as they do in the browser. The row needs NEED pixels for
-     the agents button's words; 40 fewer leave room for the button as an icon. */
+     src/page/89-footer-fit.js, against a stand-in for Claude Code's footer row, which fits itself when its width is
+     reported or a node other than one of its buttons comes or goes, and at no other time. The changes of one task reach
+     its observer together, after the task, as they do in the browser. The row needs NEED pixels for the agents button's
+     words; 40 fewer leave room for the button as an icon. */
   if (section('the footer fitted again once in sight')) {
     const NEED = 500;
     const row = {
@@ -23674,18 +23672,15 @@ const repo = path.join(__dirname, '..');
     row.width = 668; steps.push(frames(1), frames(3));
     const nudge = row.met[row.met.length - 1] || {};
     steps.push([row.kids.length, nudge.tag, Object.keys(nudge.attrs || {})]);
-    /* A row too narrow in sight: fitted once more at each new stage or width it is found at, then left alone. */
     row.width = 300; row.fit(); steps.push(frames(3));
     row.width = 470; row.fit(); steps.push(frames(3));
     row.width = 668; row.fit(); steps.push(frames(2));
-    /* With the extension off, or no footer, nothing is done. */
     row.width = 255; row.fit(); row.width = 668; on.v = false; steps.push(frames(2));
     on.v = true; send.v = null; steps.push(frames(1));
     send.v = { closest: () => row }; steps.push(frames(1));
     eq(steps, [['0', 0], '2', ['0', 1], ['0', 0], [0, 'span', ['data-cce-fit']], ['2', 1], ['1', 1], ['0', 0], ['2', 0], ['2', 0], ['0', 1]],
-      'a footer row fitted to a panel out of sight is fitted again on the first frame once in sight, so the agents button shows its words again, by an element '
-        + 'of the page\'s own put into the row and taken out again at once; a row that really does not fit is fitted once more at each new stage or width and then '
-        + 'left alone; with the extension off nothing is done');
+      'a footer row Claude Code laid out for a panel out of sight is fitted again on the panel\'s first frame. A row too narrow in sight is fitted once '
+        + 'more for each new stage or width and then left alone; with the extension off, or with no footer, nothing is done');
     const sweep = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '99-sweep.js'), 'utf8');
     eq([/var drawTick = function\(\)\{[\s\S]{0,900}try \{ refitFooter\(\); \} catch \(e\) \{\}[\s\S]{0,200}\};/.test(sweep),
       /var OWN_NODES = '[^']*\[data-cce-fit\]/.test(sweep)], [true, true],
@@ -24918,7 +24913,7 @@ const repo = path.join(__dirname, '..');
       const r5 = ran.length;
       await b.open('S1', 'managed');
       eq([bars.SHOW_SUPERVISOR, ran.slice(r5)], ['claudeCodePlus.showSupervisor', [['claudeCodePlus.showSupervisor', { sourceId: 'claude-code', sessionId: 'S1' }]]],
-        'a click on a supervisor\'s own label runs the command that brings the Supervisor panel forward at that supervisor\'s list, naming the supervisor');
+        'a click on a supervisor\'s own label runs claudeCodePlus.showSupervisor');
       const extShow = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
       eq(/registerCommand\(planBars\.SHOW_SUPERVISOR, \(arg\) => \{[^}]*stewardKeys\.keyOf\([^}]*steward\.show\(key\)/.test(extShow), true,
         'extension.js registers that command, which hands the supervisor\'s key to the Supervisor panel');

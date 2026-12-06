@@ -712,9 +712,7 @@
      * The timer itself follows these signals whether or not the panel is in sight: the conversation, the chime, the
      * meter's window, the efforts, the agent map's lists and the model kept for the conversation, which a panel out of
      * sight needs as well when a message is delivered to it. The drawing waits for an animation frame, which a panel
-     * out of sight does not get, and leaves alone what a sweep in the last tick did. It covers the meter's arc and
-     * outline, the footer controls, the tool clock, the plan bar and the boxes of messages from other conversations,
-     * and the fit of Claude Code's footer row made while the panel was out of sight (89-footer-fit.js).
+     * out of sight does not get, and leaves alone what a sweep in the last tick did.
      */
     var TICK_MS = 700, drawQueued = false;
     var drawTick = function(){
