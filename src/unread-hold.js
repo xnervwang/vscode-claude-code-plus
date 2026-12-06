@@ -11,7 +11,7 @@
  * mark's own write returns. If the mark's write had not been sent by then, the mark never reaches the main process; and
  * clearing another mark from the old set can erase the new one: an unseen reply loses the envelope in both the tab
  * title and this extension's Supervisor panel. Keep the host's set while writes are pending and for SETTLE_MS after the
- * last settles.
+ * last settles, then set once more, through setSessionUnread, any mark global state did not keep.
  */
 
 const SETTLE_MS = 1500;
