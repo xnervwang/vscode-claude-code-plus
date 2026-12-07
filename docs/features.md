@@ -49,6 +49,7 @@ The bar's colors (names in backticks are VS Code theme colors):
 | "discussing" bubble | Amber (`charts.yellow`) icon | A light tint of the icon color |
 | "to do" bubble | Purple (`charts.purple`) icon | A light tint of the icon color |
 | "to decide" segment | Dark text, white in the light high contrast theme | Solid amber (`charts.yellow`), like the question mark on rows that need an answer in the "Work plan" view |
+| Supervisor label | Text color, with "not open" in grey | A light grey capsule, as tall and round as "to decide", outlined in the high contrast themes |
 
 Rest the pointer on the bar for a moment to open a list of up to 30 rows. Over a bubble, the list shows the rows in that state. Over "to decide", it shows each waiting question with its row [number](work-plan.md#row-numbers). Elsewhere on the bar, except over the supervisor label (see below), the list shows the open rows. If the plan has a current row, this list starts with its number and full title. The current row is the most deeply nested "doing" row. If several share that depth, the first in plan order is current. Parked rows appear in a fainter grey (`disabledForeground`) in hover lists.
 
