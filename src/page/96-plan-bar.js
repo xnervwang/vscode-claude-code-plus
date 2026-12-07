@@ -29,11 +29,17 @@
   };
   var planBarPost = function(m){ try { acquireVsCodeApi().postMessage(m); } catch (e) { /* asked again on a later sweep */ } };
   var planBarSelf = function(){ var s = sigValue('sessionId'); return typeof s === 'string' ? s : ''; };
-  /* 'zh' or 'en', as the supervisor badge has it. The setting and VS Code's language come in the live stylesheet, so
-     the sweep after a change picks it up. */
+  /* Chinese or English, as the supervisor badge has it. For Chinese it is VS Code's display language when that is a
+     Chinese one, so that zh-tw gets the bar's traditional-script words, and 'zh' when only the setting asks for
+     Chinese. The setting and VS Code's language come in the live stylesheet, so the sweep after a change picks it up. */
   var planBarLang = '';
   var planBarLangNow = function(){
-    try { return typeof supLangNow === 'function' ? supLangNow() : 'en'; } catch (e) { return 'en'; }
+    try {
+      var lang = typeof supLangNow === 'function' ? supLangNow() : 'en';
+      if (lang !== 'zh') return lang;
+      var ui = typeof supLive === 'function' ? String(supLive().ui || '').toLowerCase() : '';
+      return /^zh[-_]/.test(ui) ? ui : 'zh';
+    } catch (e) { return 'en'; }
   };
   /* Asked once, then once a second five times, and after that every ten seconds until an answer comes. It is also asked
      at once when the extension says it has registered with Agent Plus (cce_plan_bar_ready), since a panel can open

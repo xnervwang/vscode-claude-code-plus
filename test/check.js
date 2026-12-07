@@ -17807,7 +17807,7 @@ if (section('answering from the Conversations tab')) {
           for (let n = this; n && !ev.stopped; n = n.parentNode) for (const f of n.listeners[type] || []) f(ev); }
         find(cls) { for (const c of this.childNodes) { if ((' ' + c.className + ' ').includes(' ' + cls + ' ')) return c; const d = c.find(cls); if (d) return d; } return null; }
       }
-      const make = (off = {}) => {
+      const make = (off = {}, extra = {}) => {
         const sent = [], listeners = {};
         const head = new N('head'), body = new N('body'), wrapper = new N('div'), form = new N('form'), send = new N('button');
         body.appendChild(wrapper); wrapper.appendChild(new N('div', { banner: '1' })); wrapper.appendChild(form); form.appendChild(send);
@@ -17818,6 +17818,7 @@ if (section('answering from the Conversations tab')) {
           setTimeout, clearTimeout, Date, out: {},
           acquireVsCodeApi: () => ({ postMessage: (m) => sent.push(m) }), sigValue: (n) => (n === 'sessionId' ? s.sid : undefined),
           isOff: (k) => !!off[k], isOn: () => s.on };
+        Object.assign(env, extra);
         /* `out.options` holds the options the page passes to the bar, so a check can call one that a bar copied from an
            older Agent Plus does not know. */
         const keepOptions = ';(function(){ var made = agentPlusPlanBar.create; agentPlusPlanBar.create = function(d, o){ out.options = o; return made.call(agentPlusPlanBar, d, o); }; })();';
@@ -17844,6 +17845,20 @@ if (section('answering from the Conversations tab')) {
       p.env.out.ensure();
       p.env.out.ensure();
       same(p.asks(), ['S1'], 'and once it has one it does not ask again');
+      {
+        /* The bar's words follow VS Code's display language: Traditional Chinese for zh-tw, Simplified when only the
+           setting asks for Chinese. */
+        const langs = [];
+        for (const ui of ['zh-TW', 'en']) {
+          const z = make({}, { supLangNow: () => 'zh', supLive: () => ({ ui }) });
+          z.env.out.wire();
+          z.env.out.ensure();
+          z.tell('S1', SUM);
+          langs.push([(z.env.out.options || {}).lang, z.bar().find('apb-q').textContent]);
+        }
+        same(langs, [['zh-tw', '1 \u5f85\u4f60\u5b9a'], ['zh', '1 \u5f85\u4f60\u5b9a']],
+          'a Chinese supervisor badge hands the bar VS Code\'s Chinese display language, or zh when VS Code is in another language');
+      }
       {
         const drawn = p.env.out.planBar(), real = drawn.update;
         const fed = [];
