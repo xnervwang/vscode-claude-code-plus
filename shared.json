@@ -1,5 +1,5 @@
 {
-  "core": "0d14e0f6d592de3124e5b803d270d2251459ffec",
+  "core": "3ee4bc1a2c2ce60879ef4f6618f7b2f767e29c7f",
   "files": [
     {
       "path": "build/sync-shared.js",
@@ -232,7 +232,7 @@
     {
       "path": "claude-plugin/agent-work-plan/hooks/steward-relay.py",
       "from": "shared/plugin/claude/steward-relay.py",
-      "sha256": "65f5ca7a0bc80c9426cbee01c3459a57ff476f7b874046344cbf3e06fe087ae1"
+      "sha256": "9a7fc339240b3ea121b1551bee13313dc888a6e0786b8e8c023b7644b3580779"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/steward.py",

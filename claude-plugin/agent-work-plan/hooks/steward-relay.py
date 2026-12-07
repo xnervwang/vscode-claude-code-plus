@@ -208,8 +208,10 @@ TEMPORARY = " It is a temporary conversation: the session list does not show it,
 NOT_TEMPORARY = " It could not be made temporary (%s)."
 LEADS = " You are its lead supervisor."
 # For a conversation the window opened without ticking it.
-NOT_TICKED = (" It was not ticked for you in the Supervisor panel (%s), so you do not manage it. Untick another with "
-              "--drop, then run --take for this one.")
+NOT_TICKED = (" It was not ticked for you in the Supervisor panel (%s), so you do not manage it. Act on the reason in "
+              "brackets, then run --take for this one; for a full list, untick another with --drop first.")
+NOT_TICKED_UNSAID = (" It was not ticked for you in the Supervisor panel, so you do not manage it; the window gave no "
+                     "reason. If your list is full, untick another with --drop, then run --take for this one.")
 MADE_ROOM = " To make room, the window unticked %s, the conversation on your list that had been idle longest."
 DONE = {
     "--close": "Closed: the conversation's tab was closed; it is not deleted and can be opened again from the session list.",
@@ -353,7 +355,8 @@ def ticked_said(r):
     if r.get("ticked") is True:
         return TICKED + made_room(r) + LEADS
     if r.get("ticked") is False:
-        return NOT_TICKED % str(r.get("tickedReason") or "the window did not say why").rstrip(".")
+        why = r.get("tickedReason")
+        return NOT_TICKED % why.rstrip(".") if isinstance(why, str) and why.strip() else NOT_TICKED_UNSAID
     return ""
 
 
