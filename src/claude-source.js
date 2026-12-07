@@ -248,8 +248,8 @@ function createClaudeSource(deps) {
   /* listConversations and freshAgents can each have a read of `claude agents` in flight, and the one that started
      earlier can return later with an older list. So a list read before the one held is dropped, and agentsAt records
      when the held list was read, so its age counts from then. A failed read from listConversations replaces the
-     list, so that it reports the error; one from freshAgents keeps it. A list read before the last distrust() is held
-     until a newer one comes, but the next list and the next freshAgents() read again. */
+     list, so that it reports the error; one from freshAgents keeps it. A list read before the last distrust() or
+     rereadSince() is held until a newer one comes, but the next list and the next freshAgents() read again. */
   let notBefore = 0;
   const take = (started, r, keep) => {
     const at = r && Number.isFinite(r.at) ? r.at : started;
@@ -767,6 +767,9 @@ function createClaudeSource(deps) {
     /* For when a process the held list names is about to end: as invalidate(), and the dots stop trusting that list
        now. A list read before now, such as the one another window shared, no longer counts as fresh. */
     distrust() { stale = true; reread = true; agentsAt = 0; notBefore = Date.now(); },
+    /* As invalidate(), and the next read is of a list read after now, so not one another window shared before. The
+       dots go on trusting the held list until it comes. */
+    rereadSince() { stale = true; reread = true; notBefore = Math.max(notBefore, Date.now()); },
     changed(now) { changed.fire(); if (list) list.changed(now === true); },
     /*
      * For the session list's rows: { activity, waitingFor } of a conversation that some process has open, by the latest
