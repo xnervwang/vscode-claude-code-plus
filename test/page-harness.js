@@ -337,10 +337,9 @@ const SETUP = String.raw`
     list.appendChild(stopped);
   }
   /* With notice, a message of that origin five minutes after the last turn, such as the one Claude Code sends when a
-     background command ends: it is in the panel's list only, with no box on the page, and its reply comes 3 s later. */
-  /* noticeMeta marks it notAPrompt, as Claude Code marks such a message in a conversation opened again. noticeAfter puts
-     it in the middle of a turn, after a tool's result ('result') or a reply calling a tool ('call'), both in the list
-     only. */
+     background command ends: it is in the panel's list only, with no box on the page, and its reply comes 3 s later.
+     noticeMeta sets notAPrompt on it, as Claude Code does in a reopened conversation. noticeAfter puts it in the middle
+     of a turn, after a tool's result ('result') or a reply calling a tool ('call'). */
   if (CFG.notice) {
     var tsn = t0 + (CFG.turns - 1) * 600000 + 300000;
     if (CFG.noticeAfter === 'result') session.messages.value.push({ type: 'user', uuid: 'u' + (++uuid), timestamp: tsn - 2000, content: [{ content: { type: 'tool_result' } }] });
