@@ -5797,10 +5797,27 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
               if (/^Opened/.test(resumed)) {
                 const twice = await act(['--resume', newId], later);
                 check(/already open in the VS Code window|already shows it/.test(twice), 'and it does not open one that a window already shows', { twice });
-                for (let i = 0; i < 15; i++) {
-                  if (/^Closed: /.test(await act(['--close', newId]))) break;
-                  await new Promise((r) => setTimeout(r, 2000));
+                const closeNew = async () => {
+                  for (let i = 0; i < 15; i++) {
+                    if (/^Closed: /.test(await act(['--close', newId]))) return;
+                    await new Promise((r) => setTimeout(r, 2000));
+                  }
+                };
+                await closeNew();
+                /* Closed, it stays on the supervisor's list and the supervisor leads it, so resumed again it is ticked already. */
+                const still = manages(newId) === true && (sv.leadOf(newId) || {}).lead === front.id;
+                let again = '';
+                if (still && await until(() => !listedBy().length, 30000, 500)) {
+                  for (let i = 0; i < 15 && !/^Opened/.test(again); i++) {
+                    again = await act(['--resume', newId]);
+                    if (!/^Opened/.test(again)) await new Promise((r) => setTimeout(r, 2000));
+                  }
                 }
+                check(still && /^Opened: /.test(again) && /It is now ticked for you in the Supervisor panel\. You are its lead supervisor\./.test(again)
+                  && !/not ticked for you/.test(again),
+                  'a conversation already on the supervisor\'s list, which it leads, is resumed again: the script says it is ticked and led, not that it was not ticked',
+                  { again, manages: manages(newId), lead: sv.leadOf(newId) });
+                if (/^Opened/.test(again)) await closeNew();
               }
               /* Opened only in the window whose first folder is the one Claude Code keeps the conversation under: one kept
                  under a folder no window has open is refused, and so is one kept under a folder below this window's, which
