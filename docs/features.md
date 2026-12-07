@@ -51,17 +51,25 @@ The bar's colors (names in backticks are VS Code theme colors):
 | "to decide" segment | Dark text, white in the light high contrast theme | Solid amber (`charts.yellow`), like the question mark on rows that need an answer in the "Work plan" view |
 | Supervisor label | Text color, with "not open" in grey | A light grey capsule, as tall and round as "to decide", outlined in the high contrast themes |
 
-Rest the pointer on the bar for a moment to open a list of up to 30 rows. Over a bubble, the list shows the rows in that state. Over "to decide", it shows each waiting question with its row [number](work-plan.md#row-numbers). Elsewhere on the bar, except over the supervisor label (see below), the list shows the open rows. If the plan has a current row, this list starts with its number and full title. The current row is the most deeply nested "doing" row. If several share that depth, the first in plan order is current. Parked rows appear in a fainter grey (`disabledForeground`) in hover lists.
+Click "to decide" to open Agent Plus's "Answer" view at the first waiting question. In a panel narrower than 400 pixels, the bubbles stay visible, "Plan" and the arrow disappear, and "to decide" shows only its question mark and number.
 
-The conversation's agent can record what a waiting row waits for: another row in the same plan or another conversation. When the agent records this, a link appears on a second line beneath the row's title, indented to line up with the title. The link appears wherever the hover list shows the row, both over the "waiting" bubble and elsewhere on the bar. The list stays open for a moment after the pointer leaves the bar so you can reach the link. With Agent Plus versions before 1.21.0, the hover lists omit these lines.
+#### The hover list
 
-For another row, the link reads `waiting for row N "<title>"`. The line ends with "(done)" if that row is done, "(dropped)" if it was dropped, or "(no such row)" if it is missing from the plan. Click the link to open this conversation's plan in Agent Plus's "Work plan" view and select row N. The view expands the rows that contain row N.
+Rest the pointer on the bar for a moment to open a list of up to 30 rows. Over a bubble, the list shows the rows in that state. Over "to decide", it shows each waiting question with its row [number](work-plan.md#row-numbers). Elsewhere on the bar, except over the supervisor label (see below), the list shows the open rows.
 
-For another conversation, the link reads `waiting for "<title>"`. It shows that conversation's current title, or the title recorded in the plan when the row was written if Agent Plus has no current title. Rest the pointer on the link to see `It is doing: <title>`, where `<title>` is the title of that conversation's "doing" row.
+If the plan has a current row, this list starts with its number and full title. The current row is the most deeply nested "doing" row. If several share that depth, the first in plan order is current. Parked rows appear in a fainter grey (`disabledForeground`) in hover lists.
+
+#### Links under waiting rows
+
+The conversation's agent can record which row in the same plan or which other conversation a waiting row depends on. When the agent records that dependency, the hover list shows it as a link on the next line, aligned with the start of the row's title. You see the link wherever the row is listed, whether the pointer is over the "waiting" bubble or elsewhere on the bar. The list stays open for a moment after the pointer leaves the bar so you can reach the link. With Agent Plus versions before 1.21.0, the hover lists omit these lines.
+
+For another row, the link reads `waiting for row N "<title>"`. The link ends with "(done)" if row N is done or "(dropped)" if it was [dropped](work-plan.md#states). If the plan has no row N, the link reads `waiting for row N (no such row)`. Click the link to open this conversation's plan in Agent Plus's "Work plan" view. The view selects row N if it exists and selects no row if it is missing. It expands the rows that contain row N.
+
+A link to another conversation reads `waiting for "<title>"`. Agent Plus uses that conversation's current title if it has one. Otherwise, it uses the one recorded in the plan when the row was written. Rest the pointer on the link to see `It is doing: <title>`, where `<title>` is the title of that conversation's first "doing" row in plan order. If the conversation has no "doing" row, nothing appears on hover.
 
 Click the link to bring that conversation to the front in the VS Code window that shows it. A Codex or OpenCode Agent Plus conversation opens in its own extension. If no window on this machine shows the conversation, Agent Plus tells you in a notification.
 
-Click "to decide" to open Agent Plus's "Answer" view at the first waiting question. In a panel narrower than 400 pixels, the bubbles stay visible, "Plan" and the arrow disappear, and "to decide" shows only its question mark and number.
+#### The supervisor label
 
 The supervisor label sits at the right end of the bar, just before the arrow, and starts with a compass icon in the text color. A conversation can have several supervisors. The lead supervisor acts on it; the others observe it. "Supervisor:" is followed by the lead's title, with "not open" in grey after the title if no VS Code window on this machine shows the lead's conversation. If all supervisors observe the conversation, the label reads "No lead supervisor". When space is tight, the label drops "Supervisor: " before shortening the title with an ellipsis. Below a panel width of 400 pixels, the lead's title follows the compass icon without "Supervisor: ".
 
@@ -71,7 +79,7 @@ In a conversation that has supervisors, rest the pointer on the label to see the
 
 In a supervisor's own conversation, rest the pointer on the label to see "Conversations this supervisor manages", followed by the conversations it leads, each marked "lead", then those it observes, each marked "observing". This list also uses the "not open" marker beside titles. The list shows up to 30 conversations. If there are more, it ends with "and N more". Click a supervisor's own label to open the Supervisor panel at that supervisor's list. You can also focus the label and press Enter or Space. If the label shows a "Manages" count or just the number, resting the pointer on it shows only "Manages 1 conversation" or "Manages N conversations". Clicking it opens this conversation's plan in Agent Plus's "Work plan" view.
 
-`claudeCodePlus.supervisorBadgeLanguage` sets the language of the supervisor label, the links that show what a waiting row waits for, and the badge on a supervisor's message. With the default value, `auto`, they use Chinese when VS Code's display language is Chinese and English otherwise. Set it to `chinese` or `english` to use that language regardless of VS Code's display language. The label appears only with Agent Plus 1.19.0 or later, which includes supervisors in the plan summaries it sends to Claude Code Plus.
+`claudeCodePlus.supervisorBadgeLanguage` sets the language of the supervisor label, the links under waiting rows, and the badge on a supervisor's message. With the default value, `auto`, they use Chinese when VS Code's display language is Chinese and English otherwise. Set it to `chinese` or `english` to use that language regardless of VS Code's display language. The label appears only with Agent Plus 1.19.0 or later, which includes supervisors in the plan summaries it sends to Claude Code Plus.
 
 ### A title of its own
 

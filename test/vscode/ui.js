@@ -146,9 +146,8 @@
  *                  claudeCodePlus.show.planBar is off, its questions part in the status bar's warning colour, and its
  *                  two clicks opening Agent Plus's Work plan view and Answer view at this conversation
  *   links in the plan bar to what a row waits for
- *                  in the bar's hover list, a waiting row's link to the row it waits for, which opens the Work plan view
- *                  with that row selected, and to the conversation it waits for, which brings that conversation's tab
- *                  to the front
+ *                  the links under waiting rows in the bar's hover list: a link to a row selects that row in the Work
+ *                  plan view, and a link to a conversation brings that conversation's tab to the front
  *   writing about a work plan row
  *                  Agent Plus's pen on a Work plan row: the conversation's tab comes to the front with the row's text in
  *                  its input, after the user's own text with one space between (none when that text ends in a space),
@@ -5808,7 +5807,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
                   }
                 };
                 await closeNew();
-                /* Closed, it stays on the supervisor's list and the supervisor leads it, so resumed again it is ticked already. */
+                /* Closing it leaves it on the supervisor's list as one the supervisor leads, so a second resume finds it ticked. */
                 const still = manages(newId) === true && (sv.leadOf(newId) || {}).lead === front.id;
                 let again = '';
                 if (still && await until(() => !listedBy().length, 30000, 500)) {
@@ -5819,7 +5818,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
                 }
                 check(still && /^Opened: /.test(again) && /It is now ticked for you in the Supervisor panel\. You are its lead supervisor\./.test(again)
                   && !/not ticked for you/.test(again),
-                  'a conversation already on the supervisor\'s list, which it leads, is resumed again: the script says it is ticked and led, not that it was not ticked',
+                  'a conversation already on the supervisor\'s list, which it leads, is resumed: the script says it is ticked and led',
                   { again, manages: manages(newId), lead: sv.leadOf(newId) });
                 if (/^Opened/.test(again)) await closeNew();
               }
@@ -10786,15 +10785,14 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       }
     });
 
-    /* What a waiting row waits for (`awaits` in Agent Plus's docs/protocol.md, Plan files): in the plan bar's hover list,
-       a link to the row of the plan it waits for and one to the conversation. The conversation is open in a tab, so that
-       a click brings it to the front in this window. */
+    /* `awaits` is in Agent Plus's docs/protocol.md, Plan files. The conversation waited for is opened in a tab first,
+       so that this window shows it. */
     await step('links in the plan bar to what a row waits for', async () => {
       if (!conv) throw new Error('the conversation did not open');
       const apDir = fs.readdirSync(profile.exts).find((n) => n.startsWith('xnervwang.agent-plus-'));
       const apPlan = (() => { try { return fs.readFileSync(path.join(profile.exts, apDir, 'src', 'workplan.js'), 'utf8'); } catch (_) { return ''; } })();
       if (!apPlan.includes('awaitsOf')) {
-        note(`the Agent Plus installed (${apDir || 'none'}) reads no awaits in a plan, so the plan bar has no links to what a row waits for`);
+        note(`the Agent Plus installed (${apDir || 'none'}) reads no awaits in a plan, so the plan bar has no links under waiting rows`);
         return;
       }
       const plan = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras', `${tab0.id}.json`);
@@ -10827,7 +10825,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           row('Import the orders', 'waiting', { waitingOn: 'other', awaits: { row: '2.1' } }),
           row('Hand the export over', 'waiting', { waitingOn: 'session', awaits: { session: OTHER.id, title: OTHER.title } })] }, null, 2));
         const panel = await conversation(tab0).catch(() => null) || conv;
-        /* The bar's hover list: its lines and its links, each { row } or { session } and its words. */
+        /* The bar's hover list as { lines, links }, with each link as { row, session, text }. */
         const hovered = async () => {
           await panel.locator('[data-agent-plus-plan-bar] .apb-name').first().hover({ timeout: 10000 });
           return until(() => panel.evaluate(() => {
@@ -10846,11 +10844,11 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           return null;
         }, 60000, 500);
         check(!!shown && shown.lines.includes('3 Import the orders') && shown.lines.includes('4 Hand the export over'),
-          'in the plan bar\'s hover list, the row waiting for another row and the row waiting for another conversation each have a link saying what they wait for',
+          'in the plan bar\'s hover list, rows 3 and 4 each have a link, one to row 2.1 and one to the other conversation',
           shown || await hovered().catch((e) => String(e)));
         await shot('plan-bar-awaits');
-        /* The list stays a moment after the pointer leaves the bar, so the pointer can reach a link. A link the pointer
-           cannot click is clicked from inside the page, which runs the same handler. */
+        /* The list stays up for a moment once the pointer leaves the bar, long enough to move onto a link. When the
+           pointer cannot click a link, click() in the page runs the same handler. */
         const follow = async (sel) => {
           try { await panel.locator(`[data-agent-plus-plan-bar-list] ${sel}`).first().click({ timeout: 5000 }); return 'pointer'; } catch (_) {
             const done = await panel.evaluate((s) => { const a = document.querySelector(`[data-agent-plus-plan-bar-list] ${s}`); if (!a) return false; a.click(); return true; }, sel);
@@ -10860,7 +10858,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const viaRow = shown ? await follow('[role="link"][data-row="2.1"]') : 'none';
         const picked = await until(async () => { const v = await planView(); return v && v.selected === '2.1. Write the CSV exporter' && v; }, 20000, 400);
         check(!!picked && picked.rows.includes('3. Import the orders'),
-          'a click on "waiting for row 2.1" opens Agent Plus\'s Work plan view on this conversation\'s plan with that row selected',
+          'a click on "waiting for row 2.1" selects row 2.1 of this conversation\'s plan in Agent Plus\'s Work plan view',
           { how: viaRow, view: picked || await planView() });
         await shot('plan-bar-awaits-row');
         await exec('workbench.action.closeSidebar');

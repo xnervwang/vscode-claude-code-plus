@@ -14,9 +14,9 @@
  * page keeps only its own conversation's. A click on the bar runs agentPlus.showWorkPlanOf, a click on its questions
  * part runs agentPlus.answerQuestionOf, and a click on the supervisor label runs agentPlus.openConversation for the
  * lead supervisor; in a supervisor's own conversation, a click on that label runs SHOW_SUPERVISOR, which brings the
- * Supervisor panel forward at that supervisor's list. In the bar's hover list, a click on what a row waits for runs
- * agentPlus.showWorkPlanOf with the number of the row waited for, which an Agent Plus older than those links leaves
- * unread, or agentPlus.openConversation for the conversation waited for.
+ * Supervisor panel forward at that supervisor's list. In the bar's hover list, a click on a waiting row's link runs
+ * agentPlus.showWorkPlanOf with the number of the row it waits for, or agentPlus.openConversation for the conversation
+ * it waits for; an Agent Plus without these links ignores the number.
  *
  * The supervisor label comes from the summary's `supervisors` field, which Agent Plus fills from what this extension
  * tells it (stewardsOf and managedBy in src/claude-source.js). An Agent Plus whose summaries lack that field gets no
@@ -100,9 +100,9 @@ function create({ on, sendTo, sendAll, run, log = () => {} }) {
     },
     /* `part` is 'plan', 'answer', 'supervisor', 'managed' or 'conversation'. For 'supervisor' the lead is read from the
        conversation's summary at the click; with no lead, nothing opens. 'managed' comes from the label of a supervisor's
-       own conversation. `more` comes with a click on what a row waits for: `row`, the number of a row of this plan,
-       with 'plan', and the `sourceId` and `sessionId` of a conversation with 'conversation', which opens only while an
-       open row of this conversation's summary waits for it. */
+       own conversation. `more` comes with a click on a waiting row's link. With 'plan' it has `row`, the number of the
+       row it links to; with 'conversation' it has the `sourceId` and `sessionId` of the conversation it links to, which
+       opens only while an open row of this conversation's summary waits for it. */
     async open(sessionId, part, more) {
       if (closed || !usable(sessionId) || !usesCore()) return;
       const m = more && typeof more === 'object' ? more : {};

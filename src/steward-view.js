@@ -272,7 +272,6 @@ function observerWhy(c) {
 }
 /* The hover label of every control that would change the supervisors table while this window may not write it. */
 const STALE_WHY = 'Reload the window first: it runs an earlier build of Claude Code Plus than the one now installed, so a change made here would not be saved';
-/* Why a supervisor's own request to change the table is not carried out while this window may not write it. */
 const NOT_SAVED = 'this window runs an earlier build of Claude Code Plus than the one now installed, so it does not save the list; reload the window';
 const MANAGED_WHY = 'Another supervisor manages this conversation, so it cannot be a supervisor until it leaves that supervisor\'s list';
 const FULL_WHY = 'In use: open in a VS Code window, at work, waiting for you, or put on the list in the last hour. Another agent\'s '
@@ -1663,8 +1662,8 @@ function create(vscode, deps) {
    * Ticks `id` for supervisor `steward`, which has just opened it with --open or --resume
    * (src/relay.js). Returns { unticked, title } when a conversation left the full list to make room for `id`; true
    * when `id` is on the list, or when the list is full but "All, including new ones" covers `id`; otherwise false, or
-   * the reason as a string. A window that may not write the table still answers true for one the supervisor manages
-   * already.
+   * the reason as a string. In a window that may not write the table, it returns true when `steward` already manages
+   * `id`, and the reason otherwise.
    */
   const tickOpened = (steward, id, title) => {
     if (!writes()) return stewards.manages(stewards.read(deps.dir), steward, id) || NOT_SAVED;

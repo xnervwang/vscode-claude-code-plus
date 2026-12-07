@@ -12,12 +12,11 @@
    * extension sends the summary of this panel's conversation (cce_plan_bar, src/plan-bar.js) when asked and whenever it
    * changes; a summary of another conversation is ignored. A click goes back to the extension, and src/plan-bar.js says
    * what each one opens. For a click on a supervisor's own label this hands the bar onManaged; a bar copied from an
-   * Agent Plus that does not know that option takes the click as one on the rest of the bar. In a hover list, a click on
-   * what a row waits for comes back as onOpen with that row's number, or as onConversation; a bar copied from an Agent
-   * Plus older than those links calls onOpen with nothing and never calls onConversation. The label's words follow
-   * the language of the supervisor badge (supLangNow, 97-supervisor-rows.js). Switched off
-   * (claudeCodePlus.show.planBar), or with the extension switched off, the bar is taken out and the panel stops asking
-   * for summaries.
+   * Agent Plus that does not know that option takes the click as one on the rest of the bar. In a hover list, a click
+   * on a waiting row's link comes back as onOpen with the number of the row it waits for, or as onConversation. A bar
+   * without these links calls onOpen with no argument. The label's words follow the language of the supervisor badge
+   * (supLangNow, 97-supervisor-rows.js). Switched off (claudeCodePlus.show.planBar), or with the extension switched
+   * off, the bar is taken out and the panel stops asking for summaries.
    */
   var PLANBAR = null, planBarSession = '', planBarSummary = null, planBarHas = '', planBarAsks = 0, planBarAskedAt = 0, planBarWired = false;
   var planBarWasOff = false;
@@ -89,7 +88,6 @@
       planBarFed = undefined;
       planBarLang = lang;
       PLANBAR = agentPlusPlanBar.create(document, {
-        /* `row` comes with a click on what a row waits for when that is another row of this plan. */
         onOpen: function(a){
           var m = { type: 'cce_plan_bar_open', sessionId: planBarSession, part: 'plan' };
           if (a && typeof a.row === 'string' && a.row) m.row = a.row;

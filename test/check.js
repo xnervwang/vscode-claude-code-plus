@@ -15041,9 +15041,9 @@ if (section('the Supervisor panel')) {
         } else bad(`resumes for full lists with and without room gave ${JSON.stringify(roomRun)}`);
       }
 
-      /* Resumes taken by a window that runs an earlier build than the one installed, so that it does not write the
-         supervisors table (src/steward-view.js writesTable), with the window's own tick (tickOpened) as deps.manage.
-         M(221) manages and so leads M(121); M(122) is on no list. steward-relay.py then reads the two answers. */
+      /* A window that runs an earlier build than the one installed does not write the supervisors table
+         (src/steward-view.js writesTable). Its own tick (tickOpened) is deps.manage here. M(221) manages and so leads
+         M(121); M(122) is on no list. steward-relay.py then reads the two answers. */
       {
         const ldir = path.join(root, 'relay-listed');
         fs.mkdirSync(path.join(ldir, relay.RELAY_DIR), { recursive: true });
@@ -15092,8 +15092,8 @@ if (section('the Supervisor panel')) {
             && JSON.stringify(listedRun.list) === JSON.stringify([M(121)]) && printed.length === 2
             && printed[0].endsWith(' It is now ticked for you in the Supervisor panel. You are its lead supervisor.') && !/not ticked for you/.test(printed[0])
             && printed[1].includes(`It was not ticked for you in the Supervisor panel (${NOT_SAVED}), so you do not manage it.`)) {
-          ok('a window that runs an earlier build, so does not save the supervisors table, answers a resume of a conversation already on the supervisor\'s '
-            + 'list as ticked, and steward-relay.py says it is ticked and led; for one on no list the answer and the script give the reason it was not ticked');
+          ok('a window that does not save the supervisors table answers a resume of a conversation already on the supervisor\'s list as ticked, '
+            + 'and steward-relay.py says it is ticked and led; for one on no list, both give the reason it was not ticked');
         } else bad(`resumes by a window that does not save the table gave ${JSON.stringify({ listedRun, printed, stderr: said.stderr })}`);
       }
 
@@ -17954,8 +17954,8 @@ if (section('answering from the Conversations tab')) {
       same(p.sent.filter((m) => m.type === 'cce_plan_bar_open'), [{ type: 'cce_plan_bar_open', sessionId: 'S1', part: 'plan' }, { type: 'cce_plan_bar_open', sessionId: 'S1', part: 'answer' }],
         'a click on the bar asks for the work plan view at this conversation, one on its questions part for the Answer view');
       {
-        /* What a row waits for, as a link in the bar's hover list (`awaits` in the summary's `open`). The list shows at
-           once here, with no wait for the pointer to rest. */
+        /* Links under waiting rows in the bar's hover list, from `awaits` in the summary's `open`. The list shows at
+           once here. */
         const wp = make({}, { setTimeout: (f) => { f(); return 0; } });
         wp.env.out.wire();
         wp.env.out.ensure();
@@ -17977,7 +17977,7 @@ if (section('answering from the Conversations tab')) {
           ['waiting for row 1 "Export"', 'waiting for "Review the export"', [
             { type: 'cce_plan_bar_open', sessionId: 'S1', part: 'plan', row: '1' },
             { type: 'cce_plan_bar_open', sessionId: 'S1', part: 'conversation', toSourceId: 'codex', toSessionId: 'thr-9' }]],
-          'in the hover list, a click on the row another row waits for asks for the work plan view at that row, and one on the conversation a row waits for asks the extension to open that conversation');
+          'in the hover list, a click on the link to row 1 asks for the work plan view at row 1, and one on the link to a conversation asks the extension to open it');
         const o = wp.env.out.options || {};
         wp.sent.length = 0;
         let threw = '';
@@ -17985,7 +17985,7 @@ if (section('answering from the Conversations tab')) {
         same([threw, wp.sent.filter((m) => m.type === 'cce_plan_bar_open')], ['', [
           { type: 'cce_plan_bar_open', sessionId: 'S1', part: 'plan' },
           { type: 'cce_plan_bar_open', sessionId: 'S1', part: 'conversation', toSourceId: '', toSessionId: 'thr-9' }]],
-          'onOpen with nothing, as from a bar copied from an older Agent Plus, sends no row, and onConversation with no conversation sends nothing');
+          'a bar from an older Agent Plus calls onOpen with nothing, which sends no row; onConversation without a session id sends nothing');
       }
       {
         /* The supervisor label at the bar's right end, from `supervisors` in the summary. */
@@ -18095,8 +18095,8 @@ if (section('answering from the Conversations tab')) {
         ['open', 's1', 'plan', { row: '2.1', sourceId: '', sessionId: '' }], ['open', 's1', 'conversation', { row: '', sourceId: 'codex', sessionId: 'thr-9' }],
         ['open', 's1', 'conversation', { row: '', sourceId: '', sessionId: 'x'.repeat(200) }]]],
         'in the patched host, a panel asking for its plan summary and a click on its plan bar each reach their hook, and a click on anything but the questions '
-          + 'part, the supervisor label, a supervisor\'s own label or the conversation a row waits for is taken as a click on the bar; the number of the row '
-          + 'a row waits for and the ids of the conversation it waits for reach the hook as strings, cut to length, and as empty strings when they are not strings');
+          + 'part, the supervisor label, a supervisor\'s own label or the conversation a row waits for is taken as a click on the bar; a row number and '
+          + 'a conversation\'s ids reach the hook cut to length, or empty when they are not strings');
     } catch (e) { bad(`the plan bar's messages in the host threw: ${(e && e.stack) || e}`); }
   }
 
@@ -25261,11 +25261,11 @@ const repo = path.join(__dirname, '..');
       eq(ran.slice(r7), [['agentPlus.showWorkPlanOf', { sourceId: 'claude-code', sessionId: 'S5', row: '2.1' }],
         ['agentPlus.showWorkPlanOf', { sourceId: 'claude-code', sessionId: 'S5' }], ['agentPlus.showWorkPlanOf', { sourceId: 'claude-code', sessionId: 'S5' }],
         ['agentPlus.openConversation', { sourceId: 'codex', sessionId: 'thr-9', title: 'Review the export' }]],
-      'a click on the row another row waits for runs agentPlus.showWorkPlanOf with that row\'s number, and a number of another shape is left out; one on the conversation a row waits for runs agentPlus.openConversation with the ids and title from the summary, and opens nothing for a conversation no open row of the summary waits for');
+      'a click on the row another row waits for runs agentPlus.showWorkPlanOf with that row\'s number, and a malformed number is left out; a click on the conversation a row waits for runs agentPlus.openConversation with the ids and title from the summary, and nothing opens for a conversation that no open row waits for');
       const extShow = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
       eq(/globalThis\.__ccePlanOpenHook = \(id, part, more\) => \{ planBar\.open\(id, part, more\)\.catch\(/.test(extShow)
         && /run: \(command, arg\) => Promise\.resolve\(vscode\.commands\.executeCommand\(command, arg\)\)\s*\.catch\(/.test(extShow), true,
-        'extension.js hands the plan bar what a click on a waited-for row or conversation names, and a command Agent Plus lacks, or one that fails, goes to the log rather than to the user');
+        'extension.js passes the clicked row or conversation on to the plan bar, and an error from a command Agent Plus lacks or that fails goes only to the log');
       eq(/registerCommand\(planBars\.SHOW_SUPERVISOR, \(arg\) => \{[^}]*stewardKeys\.keyOf\([^}]*steward\.show\(key\)/.test(extShow), true,
         'extension.js registers claudeCodePlus.showSupervisor, which hands the supervisor\'s key to the Supervisor panel');
       on = false;
