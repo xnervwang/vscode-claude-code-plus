@@ -17,7 +17,8 @@
  * area the step is about. expect is what a person should see there, and what must not be there; unchanged is what
  * must look as it did just before the step; undo takes back what act left open; only names the platforms the step runs
  * on. A step may leave out undo and only. An error thrown by act may carry the area as its `area`, for the pictures
- * of the state the step stopped in. Notifications are left on screen: one that should not be there is a finding.
+ * of the state the step stopped in. Notifications are left on screen, all but Agent Plus's first-install token mode
+ * notice (main() says how): one that should not be there is a finding.
  * The root folder differs from readme-shots.js's, so the two can run at once with different --cache folders.
  *
  * <out>/look.json lists the steps run, each with: name, features, expect, unchanged (null when the step that ran before
@@ -93,6 +94,21 @@ const outputShows = (d, starts) => d.page.evaluate((want) => {
 }, starts);
 /* Agent Plus's token mode, and a pause for the extensions to follow it. */
 const modeTo = async (d, mode) => { await setting(d, 'agentPlus.tokenMode', mode); await d.sleep(3000); };
+/* Waits for Agent Plus's first-install notice asking for a token mode. 'close' closes it, which leaves the mode as it
+   is; 'aside' moves it into the list of notifications, unless other notifications show with it. Neither moves the
+   mouse, so the first picture keeps the hover the window opened with. */
+async function modeNotice(d, how) {
+  const toast = d.page.locator('.notifications-toasts .notification-toast-container')
+    .filter({ has: d.page.locator('.monaco-button').filter({ hasText: /^\s*Choose a Mode/ }) }).first();
+  if (!await d.until(() => toast.isVisible(), 30000, 300)) { d.log('no token mode notice from Agent Plus in 30 s'); return; }
+  if (how === 'close') await toast.locator('.codicon-notifications-clear').first().evaluate((e) => e.click());
+  if (how === 'aside') {
+    const toasts = await d.page.evaluate(() => [...document.querySelectorAll('.notifications-toasts .notification-toast-container')].filter((n) => n.offsetParent).length);
+    if (toasts > 1) { d.log('the token mode notice stays at the bottom right: other notifications show with it'); return; }
+    await d.quiet();
+  }
+  if (how && !await d.until(async () => !(await toast.isVisible()), 5000, 200)) d.log(`the token mode notice is still at the bottom right (${how})`);
+}
 
 /* Turns a setting off for one step; the undo puts it back to its default. */
 const off = (key) => ({
@@ -5240,6 +5256,10 @@ async function main() {
     /* Manual, as in run.js, so that a tool call stops for permission: auto mode needs a check the fake model cannot do. */
     settings: { 'claudeCode.initialPermissionMode': 'default' } });
   Object.assign(d, { sleep: demo.sleep, until: demo.until, log: demo.log });
+  /* Each run is a first install, where Agent Plus asks for a token mode in a notice that stays until answered. It is
+     closed before the first picture, or moved into the list of notifications when token-mode-notice runs later. */
+  const noticeStep = steps.find((s) => s.name === 'token-mode-notice');
+  await modeNotice(d, !noticeStep ? 'close' : steps[0] === noticeStep ? '' : 'aside').catch((e) => demo.log('token mode notice', e.message.split('\n')[0]));
   const logs = logReader(d.profile.user);
   const pageLines = [];
   d.page.on('console', (m) => { if (m.type() === 'error') pageLines.push(`page console error: ${short(m.text().replace(/\s+/g, ' '))}`); });
