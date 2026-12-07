@@ -251,13 +251,10 @@ function gather(records, deps) {
 }
 
 /*
- * Another window lists a conversation in its entry (src/window-entries.js) as soon as it opens it, but `claude agents`
- * is read at most every half minute, and the window's process for it can start after the tab. So the panel reads the
- * list again for a Claude Code conversation that `others` (session ids the other windows' entries list) has and
- * `listed` (session ids in the list read last; null when that read failed) does not, at most CHASE_TRIES times for
- * each, CHASE_GAP_MS apart. `tried` maps a session id to { n, at }: how many reads were asked for it and when the last
- * was. Returns { due, tried }: the session ids to read the list again for at `now`, and `tried` after that read, which
- * forgets a conversation no other window lists any more, so it is counted afresh if one lists it again.
+ * Another window lists a conversation in its entry (src/window-entries.js) as soon as it is opened there, but
+ * `claude agents` is read at most every half minute, and the conversation's process can start after its tab. So the
+ * panel reads the list again for such a conversation. `others` holds the session ids the other windows' entries list,
+ * and `listed` those in the list read last, or null when that read failed.
  */
 const CHASE_TRIES = 2, CHASE_GAP_MS = 5000;
 function chaseUnlisted(tried, others, listed, now) {
@@ -642,8 +639,8 @@ function shell(list, nonce) {
 }
 
 /*
- * deps: activeChat(), freshAgents() -> { records }, optionally rereadAgents(), after which the next freshAgents() gives a
- * list read after the call (chaseUnlisted), readPlan(id), titles(s), since(s), live(), unread(), reveal(id),
+ * deps: activeChat(), freshAgents() -> { records }, optionally rereadAgents(), which makes the next freshAgents() give
+ * a list read after the call (chaseUnlisted), readPlan(id), titles(s), since(s), live(), unread(), reveal(id),
  * optionally activity(id) and question(id) for a conversation's dot (src/activity.js), shownHere(id) -> whether this
  * window shows that conversation's panel, canWrite() -> whether this window may write shared files, canShare() ->
  * whether it may still publish its own entry and take relay requests (true also in a window whose build has been
@@ -1549,8 +1546,7 @@ function create(vscode, deps) {
     try {
       requestWatch = fs.watch(path.join(deps.dir, WINDOWS_DIR), { persistent: false }, (event, name) => {
         forgetOthers();
-        /* A window rewrites its entry for each page's heartbeat too, so only an entry that lists a conversation to read
-           the list again for brings the next pass forward. */
+        /* A window rewrites its entry for each page's heartbeat too. */
         if (name && ENTRY_NAME.test(name) && name !== process.pid + '.json') {
           if (agentIds && chaseUnlisted(chased, otherWindows().sessions, agentIds, Date.now()).due.length) changedSoon();
           return;
@@ -1968,8 +1964,7 @@ function create(vscode, deps) {
   };
 
   let lastPassAt = 0;
-  /* For chaseUnlisted: the reads asked for so far, and the session ids of the list the last pass had, or null when that
-     list failed or no pass reads one now. */
+  /* For chaseUnlisted. agentIds is null when the last read of the list failed or passes have stopped reading it. */
   let chased = new Map(), agentIds = null;
   const pass = async () => {
     if (!deps.enabled()) { agentIds = null; link.want(false); return; }
