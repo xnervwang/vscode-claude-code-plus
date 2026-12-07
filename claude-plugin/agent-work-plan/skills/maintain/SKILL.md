@@ -175,6 +175,35 @@ When it is required:
 - **A `waiting` row from before the field** shows `on ?` in the injected block. Give it `--waiting-on` the next time you
   touch it; do not guess one for rows you are not otherwise touching.
 
+**On a `waiting` row, fill in `awaits` when you know which conversation, or which row of this plan, it waits for.** For
+a conversation (`session`), write `{"session": KEY, "title": TITLE}`. The key, copied as the next paragraph says, is the
+session id for Claude Code (`claude-code:<session id>` also works), `codex:<thread id>` for Codex, or
+`opencode-plus:<session id>` for OpenCode. Use the conversation's title at the time you write the row. The Work plan
+tree view and the plan bar above the input box show that title when this VS Code window no longer lists the
+conversation.
+
+Copy the key as it appears in the first line of a message that conversation sent you
+(`Message from "<title>" (<key>), not from the user:`), in the list of conversations you get with the `messages` skill,
+or as the user gave it to you. Never work out a key from a title. Titles repeat and change, and a wrong key sends the
+user to the wrong conversation. If you do not know which conversation it is, leave `awaits` out and keep `waitingOn` at
+`session`.
+
+For a row of this plan (`other`), use `{"row": "NUMBER"}` to name another row in this plan, usually a shared
+prerequisite for several rows. Use the number in front of the row, such as `4` or `2.1`. Row numbers never change:
+closed rows keep their place, so the number still points to the same row after it closes. A row cannot wait for itself
+or for any row it is under. If work belongs to the waiting row and must be finished before that row can be, make that
+work a child row. For work in another conversation's plan, name the conversation with the `session` form. This
+conversation does not know the row numbers in the other conversation's plan.
+
+The Work plan tree view shows `waiting for "<title>"` or `waiting for row N "<title>"` on the waiting row, in Chinese in
+a Chinese editor. The row's hover has a link, and clicking the row opens a dialog with a button. Either control opens
+the conversation the row waits for or selects the row it waits for in the tree view. When the button selects a row, it
+also opens that row's dialog. The plan bar shows the same words as links in its hover list.
+
+If the row you are waiting for is done, dropped, or missing from the plan, the plan shown to you at the start of each
+turn says so for as long as that holds. Carry on with the waiting row, or update what it waits for. Changing the waiting
+row's state or `waitingOn` drops `awaits` unless you give it again in the same change.
+
 ## The three times
 
 `opened` goes on a row when you add it. `since` is an ISO 8601 time for when the row entered its current state; the row
@@ -270,7 +299,9 @@ command line with both paths filled in. Its two forms are:
 
 ```bash
 python3 <path>/plan-row.py <plan file> set <row> [<state>] [--note TEXT] [--detail TEXT] [--waiting-on WHO] [--question TEXT]
+    [--awaits KEY|ROW [--awaits-title TEXT]]
 python3 <path>/plan-row.py <plan file> add <state> <title> [--under <row>] [--note TEXT] [--waiting-on WHO] [--question TEXT]
+    [--awaits KEY|ROW [--awaits-title TEXT]]
 ```
 
 Use the command line from the block as given: it starts Python by the name that works on this machine, which is not
@@ -286,6 +317,15 @@ is refused without changing the file. Omitting `<state>` keeps the row's state; 
 does not.
 
 `--waiting-on ""` removes who a row waits on, and its question with it; `--question ""` removes the question.
+
+In `plan-row.py`, both `set` and `add` accept `--awaits KEY|ROW`. Use a conversation's key or the number of a row in
+this plan. The command requires `--waiting-on` to be `session` for a key and `other` for a row number, and sets it to
+the required value if you omit it. `--awaits ""` removes `awaits`. For a key, the command looks for that conversation's
+title first in the Agent Plus VS Code windows open on this machine, then, for a conversation of this agent or of Claude
+Code, in the title saved beside its plan file. If it finds no title, it refuses the change and asks for
+`--awaits-title TEXT`. If the command refuses a change, it leaves the plan file untouched. Only a `waiting` row can use
+`--awaits`. A key must belong to another conversation. A row number must exist in this plan and cannot refer to the
+waiting row itself or to any row it sits under. `--awaits-title` requires `--awaits`.
 
 The command refuses a row number that does not exist, a state outside the seven fixed keywords, a file that does not
 parse, a file that is not a plan, and plans switched off. It also refuses a move into `waiting` without `--waiting-on`,

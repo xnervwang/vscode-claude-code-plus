@@ -17954,6 +17954,40 @@ if (section('answering from the Conversations tab')) {
       same(p.sent.filter((m) => m.type === 'cce_plan_bar_open'), [{ type: 'cce_plan_bar_open', sessionId: 'S1', part: 'plan' }, { type: 'cce_plan_bar_open', sessionId: 'S1', part: 'answer' }],
         'a click on the bar asks for the work plan view at this conversation, one on its questions part for the Answer view');
       {
+        /* What a row waits for, as a link in the bar's hover list (`awaits` in the summary's `open`). The list shows at
+           once here, with no wait for the pointer to rest. */
+        const wp = make({}, { setTimeout: (f) => { f(); return 0; } });
+        wp.env.out.wire();
+        wp.env.out.ensure();
+        wp.tell('S1', Object.assign({}, SUM, { open: [
+          { number: '1', title: 'Export', state: 'doing', depth: 1 },
+          { number: '2', title: 'Import', state: 'waiting', depth: 1, awaits: { kind: 'row', number: '1', title: 'Export', state: '' } },
+          { number: '3', title: 'Review', state: 'waiting', depth: 1,
+            awaits: { kind: 'session', sourceId: 'codex', sessionId: 'thr-9', title: 'Review the export', doing: 'Read the diff' } }] }));
+        const linkTo = (attr) => {
+          const walk = (n) => { for (const c of n.childNodes) { if (c.getAttribute('role') === 'link' && c.getAttribute(attr) !== null) return c; const d = walk(c); if (d) return d; } return null; };
+          wp.bar().fire('mouseover');
+          return walk(wp.env.document.body);
+        };
+        const toRow = linkTo('data-row'), rowWords = toRow && toRow.textContent;
+        if (toRow) toRow.fire('click');
+        const toConv = linkTo('data-session'), convWords = toConv && toConv.textContent;
+        if (toConv) toConv.fire('click');
+        same([rowWords, convWords, wp.sent.filter((m) => m.type === 'cce_plan_bar_open')],
+          ['waiting for row 1 "Export"', 'waiting for "Review the export"', [
+            { type: 'cce_plan_bar_open', sessionId: 'S1', part: 'plan', row: '1' },
+            { type: 'cce_plan_bar_open', sessionId: 'S1', part: 'conversation', toSourceId: 'codex', toSessionId: 'thr-9' }]],
+          'in the hover list, a click on the row another row waits for asks for the work plan view at that row, and one on the conversation a row waits for asks the extension to open that conversation');
+        const o = wp.env.out.options || {};
+        wp.sent.length = 0;
+        let threw = '';
+        try { o.onOpen(); o.onConversation(); o.onConversation({ sourceId: 'codex' }); o.onConversation({ sourceId: 7, sessionId: 'thr-9' }); } catch (e) { threw = String(e); }
+        same([threw, wp.sent.filter((m) => m.type === 'cce_plan_bar_open')], ['', [
+          { type: 'cce_plan_bar_open', sessionId: 'S1', part: 'plan' },
+          { type: 'cce_plan_bar_open', sessionId: 'S1', part: 'conversation', toSourceId: '', toSessionId: 'thr-9' }]],
+          'onOpen with nothing, as from a bar copied from an older Agent Plus, sends no row, and onConversation with no conversation sends nothing');
+      }
+      {
         /* The supervisor label at the bar's right end, from `supervisors` in the summary. */
         const sp = make();
         let lang = 'en';
@@ -18047,15 +18081,22 @@ if (section('answering from the Conversations tab')) {
       const edit = host.EDITS.find((e) => e.name === 'panel messages');
       const r = require('../src/edits').applyEdits('function eT($,J){let Q=`Received message from webview: ${bl0(J)}`;$.info(Q)}', [edit]);
       const got = [];
-      const henv = { bl0: (m) => JSON.stringify(m), __ccePlanAskHook: (s) => got.push(['ask', s]), __ccePlanOpenHook: (s, part) => got.push(['open', s, part]) };
+      const henv = { bl0: (m) => JSON.stringify(m), __ccePlanAskHook: (s) => got.push(['ask', s]), __ccePlanOpenHook: (s, part, more) => got.push(['open', s, part, more]) };
       henv.globalThis = henv;
       vm.createContext(henv);
       if (!r.error) vm.runInContext(r.out + ';eT({info(){}},{type:"cce_plan_bar_ask",sessionId:"s1"});eT({info(){}},{type:"cce_plan_bar_ask"});'
         + 'eT({info(){}},{type:"cce_plan_bar_open",sessionId:"s1",part:"answer"});eT({info(){}},{type:"cce_plan_bar_open",sessionId:"s1",part:"x"});'
-        + 'eT({info(){}},{type:"cce_plan_bar_open",sessionId:"s1",part:"supervisor"});eT({info(){}},{type:"cce_plan_bar_open",sessionId:"s1",part:"managed"});', henv);
-      same([r.error || '', got], ['', [['ask', 's1'], ['open', 's1', 'answer'], ['open', 's1', 'plan'], ['open', 's1', 'supervisor'], ['open', 's1', 'managed']]],
+        + 'eT({info(){}},{type:"cce_plan_bar_open",sessionId:"s1",part:"supervisor"});eT({info(){}},{type:"cce_plan_bar_open",sessionId:"s1",part:"managed"});'
+        + 'eT({info(){}},{type:"cce_plan_bar_open",sessionId:"s1",part:"plan",row:"2.1"});'
+        + 'eT({info(){}},{type:"cce_plan_bar_open",sessionId:"s1",part:"conversation",toSourceId:"codex",toSessionId:"thr-9"});'
+        + 'eT({info(){}},{type:"cce_plan_bar_open",sessionId:"s1",part:"conversation",row:5,toSourceId:{},toSessionId:"' + 'x'.repeat(300) + '"});', henv);
+      const none = { row: '', sourceId: '', sessionId: '' };
+      same([r.error || '', got], ['', [['ask', 's1'], ['open', 's1', 'answer', none], ['open', 's1', 'plan', none], ['open', 's1', 'supervisor', none], ['open', 's1', 'managed', none],
+        ['open', 's1', 'plan', { row: '2.1', sourceId: '', sessionId: '' }], ['open', 's1', 'conversation', { row: '', sourceId: 'codex', sessionId: 'thr-9' }],
+        ['open', 's1', 'conversation', { row: '', sourceId: '', sessionId: 'x'.repeat(200) }]]],
         'in the patched host, a panel asking for its plan summary and a click on its plan bar each reach their hook, and a click on anything but the questions '
-          + 'part, the supervisor label or a supervisor\'s own label is taken as a click on the bar');
+          + 'part, the supervisor label, a supervisor\'s own label or the conversation a row waits for is taken as a click on the bar; the number of the row '
+          + 'a row waits for and the ids of the conversation it waits for reach the hook as strings, cut to length, and as empty strings when they are not strings');
     } catch (e) { bad(`the plan bar's messages in the host threw: ${(e && e.stack) || e}`); }
   }
 
@@ -25203,7 +25244,28 @@ const repo = path.join(__dirname, '..');
       await b.open('S1', 'managed');
       eq([bars.SHOW_SUPERVISOR, ran.slice(r5)], ['claudeCodePlus.showSupervisor', [['claudeCodePlus.showSupervisor', { sourceId: 'claude-code', sessionId: 'S1' }]]],
         'a click on a supervisor\'s own label runs claudeCodePlus.showSupervisor');
+      /* What a row waits for, from `awaits` in the summary's `open`. */
+      summaries.S5 = { total: 3, done: 0, open: [
+        { number: '1', title: 'Export', state: 'doing', depth: 1 },
+        { number: '2', title: 'Import', state: 'waiting', depth: 1, awaits: { kind: 'row', number: '1', title: 'Export', state: '' } },
+        { number: '3', title: 'Review', state: 'waiting', depth: 1, awaits: { kind: 'session', sourceId: 'codex', sessionId: 'thr-9', title: 'Review the export', doing: '' } }] };
+      const r7 = ran.length;
+      await b.open('S5', 'plan', { row: '2.1' });
+      await b.open('S5', 'plan', { row: '0' });
+      await b.open('S5', 'plan', { row: 3 });
+      await b.open('S5', 'conversation', { sourceId: 'codex', sessionId: 'thr-9' });
+      await b.open('S5', 'conversation', { sourceId: 'codex', sessionId: 'thr-8' });
+      await b.open('S5', 'conversation', { sourceId: 'claude-code', sessionId: 'thr-9' });
+      await b.open('S5', 'conversation');
+      await b.open('S1', 'conversation', { sourceId: 'codex', sessionId: 'thr-9' });
+      eq(ran.slice(r7), [['agentPlus.showWorkPlanOf', { sourceId: 'claude-code', sessionId: 'S5', row: '2.1' }],
+        ['agentPlus.showWorkPlanOf', { sourceId: 'claude-code', sessionId: 'S5' }], ['agentPlus.showWorkPlanOf', { sourceId: 'claude-code', sessionId: 'S5' }],
+        ['agentPlus.openConversation', { sourceId: 'codex', sessionId: 'thr-9', title: 'Review the export' }]],
+      'a click on the row another row waits for runs agentPlus.showWorkPlanOf with that row\'s number, and a number of another shape is left out; one on the conversation a row waits for runs agentPlus.openConversation with the ids and title from the summary, and opens nothing for a conversation no open row of the summary waits for');
       const extShow = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
+      eq(/globalThis\.__ccePlanOpenHook = \(id, part, more\) => \{ planBar\.open\(id, part, more\)\.catch\(/.test(extShow)
+        && /run: \(command, arg\) => Promise\.resolve\(vscode\.commands\.executeCommand\(command, arg\)\)\s*\.catch\(/.test(extShow), true,
+        'extension.js hands the plan bar what a click on a waited-for row or conversation names, and a command Agent Plus lacks, or one that fails, goes to the log rather than to the user');
       eq(/registerCommand\(planBars\.SHOW_SUPERVISOR, \(arg\) => \{[^}]*stewardKeys\.keyOf\([^}]*steward\.show\(key\)/.test(extShow), true,
         'extension.js registers claudeCodePlus.showSupervisor, which hands the supervisor\'s key to the Supervisor panel');
       on = false;
@@ -25237,6 +25299,8 @@ const repo = path.join(__dirname, '..');
       const r4 = ran.length;
       await old.open('S1', 'plan');
       await old.open('S1', 'supervisor');
+      await old.open('S1', 'plan', { row: '1' });
+      await old.open('S1', 'conversation', { sourceId: 'codex', sessionId: 'thr-9' });
       eq([toPanel[toPanel.length - 1][1].summary, ran.length - r4, oldAll], [null, 0, []],
         'with an Agent Plus that lacks planSummary there is no summary, no panel is told it can ask now, and a click does nothing');
       const shownTo = [], told = [];

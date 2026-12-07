@@ -14,7 +14,9 @@
  * page keeps only its own conversation's. A click on the bar runs agentPlus.showWorkPlanOf, a click on its questions
  * part runs agentPlus.answerQuestionOf, and a click on the supervisor label runs agentPlus.openConversation for the
  * lead supervisor; in a supervisor's own conversation, a click on that label runs SHOW_SUPERVISOR, which brings the
- * Supervisor panel forward at that supervisor's list.
+ * Supervisor panel forward at that supervisor's list. In the bar's hover list, a click on what a row waits for runs
+ * agentPlus.showWorkPlanOf with the number of the row waited for, which an Agent Plus older than those links leaves
+ * unread, or agentPlus.openConversation for the conversation waited for.
  *
  * The supervisor label comes from the summary's `supervisors` field, which Agent Plus fills from what this extension
  * tells it (stewardsOf and managedBy in src/claude-source.js). An Agent Plus whose summaries lack that field gets no
@@ -30,6 +32,8 @@ const SHOW_SUPERVISOR = 'claudeCodePlus.showSupervisor';
    window shows a few at a time. */
 const MAX_FOLLOWED = 200;
 const MAX_ID = 200;
+/* A row number as Agent Plus writes it in `awaits`: one to eight dot-separated positions counted from 1. */
+const ROW_NUMBER = /^[1-9][0-9]{0,5}(?:\.[1-9][0-9]{0,5}){0,7}$/;
 
 const usable = (id) => typeof id === 'string' && id.length > 0 && id.length <= MAX_ID;
 
@@ -94,11 +98,14 @@ function create({ on, sendTo, sendAll, run, log = () => {} }) {
       follow();
       post(sessionId);
     },
-    /* `part` is 'plan', 'answer', 'supervisor' or 'managed'. For 'supervisor' the lead is read from the conversation's
-       summary at the click; with no lead, nothing opens. 'managed' comes from the label of a supervisor's own
-       conversation. */
-    async open(sessionId, part) {
+    /* `part` is 'plan', 'answer', 'supervisor', 'managed' or 'conversation'. For 'supervisor' the lead is read from the
+       conversation's summary at the click; with no lead, nothing opens. 'managed' comes from the label of a supervisor's
+       own conversation. `more` comes with a click on what a row waits for: `row`, the number of a row of this plan,
+       with 'plan', and the `sourceId` and `sessionId` of a conversation with 'conversation', which opens only while an
+       open row of this conversation's summary waits for it. */
+    async open(sessionId, part, more) {
       if (closed || !usable(sessionId) || !usesCore()) return;
+      const m = more && typeof more === 'object' ? more : {};
       if (part === 'managed') {
         await run(SHOW_SUPERVISOR, { sourceId: SOURCE, sessionId });
         return;
@@ -109,7 +116,21 @@ function create({ on, sendTo, sendAll, run, log = () => {} }) {
         await run('agentPlus.openConversation', { sourceId: lead.sourceId, sessionId: lead.sessionId, title: typeof lead.title === 'string' ? lead.title : '' });
         return;
       }
-      await run(part === 'answer' ? 'agentPlus.answerQuestionOf' : 'agentPlus.showWorkPlanOf', { sourceId: SOURCE, sessionId });
+      if (part === 'conversation') {
+        const s = summaryOf(sessionId), rows = s && Array.isArray(s.open) ? s.open : [];
+        const a = rows.map((r) => r && r.awaits).find((w) => w && w.kind === 'session' && typeof w.sourceId === 'string' && w.sourceId
+          && w.sourceId === m.sourceId && usable(w.sessionId) && w.sessionId === m.sessionId);
+        if (!a) return;
+        await run('agentPlus.openConversation', { sourceId: a.sourceId, sessionId: a.sessionId, title: typeof a.title === 'string' ? a.title : '' });
+        return;
+      }
+      if (part === 'answer') {
+        await run('agentPlus.answerQuestionOf', { sourceId: SOURCE, sessionId });
+        return;
+      }
+      const arg = { sourceId: SOURCE, sessionId };
+      if (typeof m.row === 'string' && ROW_NUMBER.test(m.row)) arg.row = m.row;
+      await run('agentPlus.showWorkPlanOf', arg);
     },
     followed: () => [...followed],
     dispose() { closed = true; unhook(); },

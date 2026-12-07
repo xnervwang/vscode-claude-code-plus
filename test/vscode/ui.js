@@ -145,6 +145,10 @@
  *                  compact in a narrow panel, redrawn when the plan changes, gone when there is no plan and when
  *                  claudeCodePlus.show.planBar is off, its questions part in the status bar's warning colour, and its
  *                  two clicks opening Agent Plus's Work plan view and Answer view at this conversation
+ *   links in the plan bar to what a row waits for
+ *                  in the bar's hover list, a waiting row's link to the row it waits for, which opens the Work plan view
+ *                  with that row selected, and to the conversation it waits for, which brings that conversation's tab
+ *                  to the front
  *   writing about a work plan row
  *                  Agent Plus's pen on a Work plan row: the conversation's tab comes to the front with the row's text in
  *                  its input, after the user's own text with one space between (none when that text ends in a space),
@@ -10777,6 +10781,100 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       } finally {
         await setBar(null).catch(() => {});
         await exec('workbench.action.editorLayoutSingle').catch(() => {});
+        if (had === null) { try { fs.unlinkSync(plan); } catch (_) { /* never written */ } } else fs.writeFileSync(plan, had);
+        await exec('claude-vscode.editor.open', tab0.id).catch(() => {});
+      }
+    });
+
+    /* What a waiting row waits for (`awaits` in Agent Plus's docs/protocol.md, Plan files): in the plan bar's hover list,
+       a link to the row of the plan it waits for and one to the conversation. The conversation is open in a tab, so that
+       a click brings it to the front in this window. */
+    await step('links in the plan bar to what a row waits for', async () => {
+      if (!conv) throw new Error('the conversation did not open');
+      const apDir = fs.readdirSync(profile.exts).find((n) => n.startsWith('xnervwang.agent-plus-'));
+      const apPlan = (() => { try { return fs.readFileSync(path.join(profile.exts, apDir, 'src', 'workplan.js'), 'utf8'); } catch (_) { return ''; } })();
+      if (!apPlan.includes('awaitsOf')) {
+        note(`the Agent Plus installed (${apDir || 'none'}) reads no awaits in a plan, so the plan bar has no links to what a row waits for`);
+        return;
+      }
+      const plan = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras', `${tab0.id}.json`);
+      const had = fs.existsSync(plan) ? fs.readFileSync(plan, 'utf8') : null;
+      const OTHER = { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e760', title: 'Review the export before it ships', days: 0,
+        turns: [['Review the export before it ships.', 'I will read it through.']] };
+      const otherFile = path.join(profile.home, '.claude', 'projects', fakeHome.folderName(profile.folder), `${OTHER.id}.jsonl`);
+      const row = (title, state, more) => Object.assign({ title, state }, more || {});
+      const tabOf = async (t) => (await claudeTabs()).find((x) => titled(String(x.label || '').replace(TRAILING_MARKS, '').replace(ENVELOPE, ''), t.title));
+      const front0 = () => until(async () => (await claudeTabs()).find((x) => x.active && titled(x.label, tab0.title)), 15000, 300);
+      /* The Work plan view's rows and the selected one, or null while the view is not on screen. */
+      const planView = () => page.evaluate(() => {
+        const pane = [...document.querySelectorAll('.pane')].find((p) => { const h = p.querySelector(':scope > .pane-header'); return h && /^Work plan/.test(h.getAttribute('aria-label') || ''); });
+        if (!pane || !pane.offsetParent) return null;
+        const sel = pane.querySelector('.monaco-list-row.selected .label-name');
+        return { rows: [...pane.querySelectorAll('.monaco-list-row .label-name')].map((e) => e.textContent.trim()), selected: sel ? sel.textContent.trim() : '' };
+      });
+      try {
+        await exec('workbench.action.closeSidebar');
+        await exec('workbench.action.closeAuxiliaryBar');
+        fakeHome.writeThreads(profile.home, profile.folder, [OTHER]);
+        await openTab(OTHER.id);
+        const otherTab = await until(() => tabOf(OTHER), 30000, 500);
+        if (!otherTab) throw new Error('the conversation the row waits for did not open in a tab');
+        await exec('claude-vscode.editor.open', tab0.id);
+        await front0();
+        fs.mkdirSync(path.dirname(plan), { recursive: true });
+        fs.writeFileSync(plan, JSON.stringify({ nodes: [row('Read the code', 'done'),
+          row('Export', 'doing', { children: [row('Write the CSV exporter', 'done'), row('Write the JSON exporter', 'doing')] }),
+          row('Import the orders', 'waiting', { waitingOn: 'other', awaits: { row: '2.1' } }),
+          row('Hand the export over', 'waiting', { waitingOn: 'session', awaits: { session: OTHER.id, title: OTHER.title } })] }, null, 2));
+        const panel = await conversation(tab0).catch(() => null) || conv;
+        /* The bar's hover list: its lines and its links, each { row } or { session } and its words. */
+        const hovered = async () => {
+          await panel.locator('[data-agent-plus-plan-bar] .apb-name').first().hover({ timeout: 10000 });
+          return until(() => panel.evaluate(() => {
+            const l = document.querySelector('[data-agent-plus-plan-bar-list]');
+            if (!l) return null;
+            const links = [...l.querySelectorAll('[role="link"]')].map((a) => ({ row: a.getAttribute('data-row'), session: a.getAttribute('data-session'), text: a.textContent }));
+            return { lines: l.innerText.split('\n').map((x) => x.trim()).filter(Boolean), links };
+          }), 5000, 200);
+        };
+        const want = [{ row: '2.1', session: null, text: 'waiting for row 2.1 "Write the CSV exporter" (done)' },
+          { row: null, session: OTHER.id, text: `waiting for "${OTHER.title}"` }];
+        const shown = await until(async () => {
+          const h = await hovered().catch(() => null);
+          if (h && JSON.stringify(h.links) === JSON.stringify(want)) return h;
+          await page.mouse.move(5, 5);
+          return null;
+        }, 60000, 500);
+        check(!!shown && shown.lines.includes('3 Import the orders') && shown.lines.includes('4 Hand the export over'),
+          'in the plan bar\'s hover list, the row waiting for another row and the row waiting for another conversation each have a link saying what they wait for',
+          shown || await hovered().catch((e) => String(e)));
+        await shot('plan-bar-awaits');
+        /* The list stays a moment after the pointer leaves the bar, so the pointer can reach a link. A link the pointer
+           cannot click is clicked from inside the page, which runs the same handler. */
+        const follow = async (sel) => {
+          try { await panel.locator(`[data-agent-plus-plan-bar-list] ${sel}`).first().click({ timeout: 5000 }); return 'pointer'; } catch (_) {
+            const done = await panel.evaluate((s) => { const a = document.querySelector(`[data-agent-plus-plan-bar-list] ${s}`); if (!a) return false; a.click(); return true; }, sel);
+            return done ? 'event' : 'none';
+          }
+        };
+        const viaRow = shown ? await follow('[role="link"][data-row="2.1"]') : 'none';
+        const picked = await until(async () => { const v = await planView(); return v && v.selected === '2.1. Write the CSV exporter' && v; }, 20000, 400);
+        check(!!picked && picked.rows.includes('3. Import the orders'),
+          'a click on "waiting for row 2.1" opens Agent Plus\'s Work plan view on this conversation\'s plan with that row selected',
+          { how: viaRow, view: picked || await planView() });
+        await shot('plan-bar-awaits-row');
+        await exec('workbench.action.closeSidebar');
+        await exec('claude-vscode.editor.open', tab0.id);
+        await front0();
+        const again = await until(async () => { const h = await hovered().catch(() => null); if (h && h.links.length === 2) return h; await page.mouse.move(5, 5); return null; }, 20000, 500);
+        await exec('notifications.clearAll');
+        const viaConv = again ? await follow(`[role="link"][data-session="${OTHER.id}"]`) : 'none';
+        const front = await until(async () => { const t = await tabOf(OTHER); return t && t.active && t; }, 20000, 300);
+        check(!!front, 'a click on "waiting for" the other conversation\'s title brings that conversation to the front', { how: viaConv, tabs: front || await claudeTabs() });
+      } finally {
+        await page.mouse.move(5, 5).catch(() => {});
+        if (await tabOf(OTHER).catch(() => null)) await closeTabTitled(OTHER.title).catch(() => false);
+        try { fs.unlinkSync(otherFile); } catch (_) { /* never written */ }
         if (had === null) { try { fs.unlinkSync(plan); } catch (_) { /* never written */ } } else fs.writeFileSync(plan, had);
         await exec('claude-vscode.editor.open', tab0.id).catch(() => {});
       }

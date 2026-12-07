@@ -1,5 +1,5 @@
 {
-  "core": "f3e46e8630e84792e8d8a7055bb67005651c9e43",
+  "core": "0d14e0f6d592de3124e5b803d270d2251459ffec",
   "files": [
     {
       "path": "build/sync-shared.js",
@@ -69,7 +69,7 @@
     {
       "path": "src/page/04-plan-bar.js",
       "from": "shared/page/plan-bar.js",
-      "sha256": "6a4e348f580a69f7fb703db29ff0fa828c588ea516893ab8b93f70ad57477585"
+      "sha256": "330dce160c11e5e141637b7be2eb44f243b9f8e9f32bc3da4d82cc9a0cb4b19c"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/plan_path.py",
@@ -79,12 +79,12 @@
     {
       "path": "claude-plugin/agent-work-plan/hooks/plan_common.py",
       "from": "shared/plugin/hooks/plan_common.py",
-      "sha256": "a8fad896e4def9ebda7f5976c5de866c8b3443b3ca270c415160cb5d1bdc78f7"
+      "sha256": "e9126853c5d41d836a2609d4550b63321e99acb436ae49b3eceab285f01bb8cb"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/plan-row.py",
       "from": "shared/plugin/hooks/plan-row.py",
-      "sha256": "61b07243d2915429072884fb5b65ba37958721df65dd1620cc085d0315b50ce2"
+      "sha256": "a57a63b1e705ed1488bb52ce0261ed36647067bac65882e69d281846b6b26818"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/retitle.py",
@@ -109,7 +109,7 @@
     {
       "path": "claude-plugin/agent-work-plan/hooks/inject-work-plan.py",
       "from": "shared/plugin/hooks/inject-work-plan.py",
-      "sha256": "fce7e971611ec0aa62f8922295c6e5081d4ec99d19e9f6cec20f022619449678"
+      "sha256": "d68fae1174fb9b7136e3ccb13bea8dc3bc734a1f50332081901dba3e64565299"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/resume-work-plan.py",
@@ -149,13 +149,13 @@
     {
       "path": "claude-plugin/agent-work-plan/hooks/plan_agent.py",
       "from": "shared/plugin/claude/plan_agent.py",
-      "sha256": "306d425312cd5eccfb4591748bdb16ae9f2e65caa73d5e04c9a5756f891dd884"
+      "sha256": "7d962a8be158fa782dbfb80298c52c1d1e48e792b192b1471494b2fd5163ab48"
     },
     {
       "path": "claude-plugin/agent-work-plan/skills/maintain/SKILL.md",
       "from": "shared/plugin/skills/maintain/SKILL.md",
       "fill": "shared/plugin/claude/maintain-skill.txt",
-      "sha256": "57de03494a416a29c7feb8d372ea428ae865ab39caba75554bdd92b961034951"
+      "sha256": "859bc462031b433888a5a815d060c47f1088e18712bf1ea82c311faabc3b5d3d"
     },
     {
       "path": "claude-plugin/agent-work-plan/skills/retitle/SKILL.md",
