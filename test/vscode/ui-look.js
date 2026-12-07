@@ -1102,10 +1102,10 @@ const STEPS = [
     name: 'plan-bar-awaits', features: ['plan-bar'],
     expect: 'The mouse rests on the word "Plan" in the plan bar. A box next to it shows first "1.2 Write the JSON exporter", '
       + 'then "5 rows not done", then the open rows 1 Export the orders, 1.2 Write the JSON exporter, 2 Import the orders, '
-      + '3 Hand the export over and 4 Document the export, each with its number and a mark for its state, 1.2 indented below 1. '
-      + 'Under "2 Import the orders" a second line, indented to the title and in the link colour, reads waiting for row 1.1 '
-      + '"Write the CSV exporter" (done); under "3 Hand the export over" one reads waiting for "Review the export before it '
-      + 'ships". Nothing in the box is cut off or outside the window.',
+      + '3 Hand the export over and 4 Document the export, each with its number and a mark for its state. 1.2 is indented below 1. '
+      + 'Under "2 Import the orders" a second line reads waiting for row 1.1 "Write the CSV exporter" (done), and under "3 '
+      + 'Hand the export over" one reads waiting for "Review the export before it ships". Both are in the link colour and '
+      + 'start where the row\'s title starts. Nothing in the box is cut off or outside the window.',
     unchanged: 'The conversation above the bar and the message box below it are as before. The bar\'s bubbles and the Work plan '
       + 'view in the side bar, if it is open, now show the plan this step writes instead of the demo\'s.',
     act: async (d) => {
@@ -1125,7 +1125,7 @@ const STEPS = [
         await d.away();
         return false;
       }, 30000, 500);
-      if (!shown) throw new Error(`the plan bar's list shows ${await links()} links to what a row waits for, not 2`);
+      if (!shown) throw new Error(`expected 2 links under waiting rows in the plan bar's list, found ${await links()}`);
       return d.editor();
     },
     undo: async (d) => {
