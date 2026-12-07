@@ -211,16 +211,33 @@
        message. So does one Claude Code itself sends when a background command ends or a scheduled prompt comes due.
        Claude Code draws no user box for such a message, and draws nothing at all when a script posted it. Without its
        time a reply to it would be timed from the last message typed, hours or days before. One folded into a turn
-       already running starts no new turn. */
+       already running starts no new turn.
+       In a conversation opened again, Claude Code marks every such message notAPrompt, and does not fold one that the
+       transcript holds as a record of its own in the middle of a turn. So a notAPrompt one starts a turn only when the
+       main thread's last message before it ended a turn, not when that is a tool's result or a reply whose last block
+       calls a tool. */
     var inbox = sessionRef && sessionRef.messages && sessionRef.messages.value;
     if (Array.isArray(inbox)) {
+      var midTurn = false, isResult = function(b){ return !!(b && b.content && b.content.type === 'tool_result'); };
       for (var li = 0; li < inbox.length; li++) {
         var lm = inbox[li];
-        var lk = lm && lm.origin && lm.origin.kind;
-        if (!lm || lm.type !== 'user' || (lk !== 'peer' && lk !== 'task-notification') || lm.foldedIntoTurn || lm.notAPrompt) continue;
-        if (typeof lm.timestamp !== 'number') continue;
-        ordered = false;
-        promptTs.push(lm.timestamp);
+        if (!lm) continue;
+        var lk = lm.origin && lm.origin.kind;
+        if (lm.type === 'user' && (lk === 'peer' || lk === 'task-notification')) {
+          if (lm.foldedIntoTurn || (lm.notAPrompt && midTurn) || typeof lm.timestamp !== 'number') continue;
+          ordered = false;
+          promptTs.push(lm.timestamp);
+          continue;
+        }
+        if (lm.parentToolUseId || lm.sdkParentToolUseId || lm.foldedIntoTurn) continue;
+        var lc = Array.isArray(lm.content) ? lm.content : [];
+        if (lm.type === 'assistant') {
+          var lb = lc.length ? lc[lc.length - 1] : null, lt = lb && lb.content && lb.content.type;
+          midTurn = lt === 'tool_use' || lt === 'server_tool_use';
+        } else if (lm.type === 'user') {
+          if (lc.some(isResult)) midTurn = true;
+          else if (!lm.notAPrompt) midTurn = false;
+        }
       }
     }
     /* The boxes are in the document in the order they were sent, so their times come sorted; the sort merges in the

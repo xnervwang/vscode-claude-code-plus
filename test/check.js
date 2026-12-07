@@ -2191,14 +2191,24 @@ if (section('reply efforts')) {
        user box for it. The reply to it is timed from that message, not from the message typed five minutes before; a
        message of another origin that has no box does not start a turn, and its reply is timed from the message
        typed. */
-    const noticeLabel = (kind) => {
-      const n = harness.run(browser, { turns: 6, focus: false, subagent: false, listMessages: true, notice: kind });
+    const noticeLabel = (kind, more) => {
+      const n = harness.run(browser, Object.assign({ turns: 6, focus: false, subagent: false, listMessages: true, notice: kind }, more));
       return n.error ? 'error: ' + n.error : plain(n.noticeLabel);
     };
     const fromNotice = noticeLabel('task-notification'), fromTyped = noticeLabel('sdk');
     if (/\s3s(\s|$)/.test(fromNotice) && /\s5m3s(\s|$)/.test(fromTyped)) {
       ok('a reply to the message Claude Code sends when a background command ends is timed from that message');
     } else bad(`the reply to a background command's end notice reads "${fromNotice}", and to a message of another origin "${fromTyped}"`);
+    /* In a conversation opened again, a message another conversation sent with SendMessage is marked notAPrompt. One that
+       came after a turn ended started a turn of its own, so its reply is timed from it; one recorded after a tool's
+       result or a tool call came in the middle of a turn, and the reply is still timed from the message typed. */
+    const peerMeta = { noticeMeta: true };
+    const sentLater = noticeLabel('peer', peerMeta);
+    const midResult = noticeLabel('peer', Object.assign({ noticeAfter: 'result' }, peerMeta));
+    const midCall = noticeLabel('peer', Object.assign({ noticeAfter: 'call' }, peerMeta));
+    if (/\s3s(\s|$)/.test(sentLater) && /\s5m3s(\s|$)/.test(midResult) && /\s5m3s(\s|$)/.test(midCall)) {
+      ok('in a conversation opened again, a reply to a message from another conversation is timed from that message, unless it came in the middle of a turn');
+    } else bad(`a reply to a message from another conversation, opened again, reads "${sentLater}"; after a tool's result "${midResult}", after a tool call "${midCall}"`);
   }
 
   /* The page learns of a change from the revisions the extension sends: no timer and no image of its own. */
