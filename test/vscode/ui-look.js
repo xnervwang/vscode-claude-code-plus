@@ -1106,7 +1106,8 @@ const STEPS = [
       + 'Under "2 Import the orders" a second line, indented to the title and in the link colour, reads waiting for row 1.1 '
       + '"Write the CSV exporter" (done); under "3 Hand the export over" one reads waiting for "Review the export before it '
       + 'ships". Nothing in the box is cut off or outside the window.',
-    unchanged: 'The bar reads as before.',
+    unchanged: 'The conversation above the bar and the message box below it are as before. The bar\'s bubbles and the Work plan '
+      + 'view in the side bar, if it is open, now show the plan this step writes instead of the demo\'s.',
     act: async (d) => {
       const plan = path.join(path.dirname(stewardsFile(d)), `${d.sid}.json`);
       d.awaitsPlan = { file: plan, had: fs.existsSync(plan) ? fs.readFileSync(plan, 'utf8') : null };
