@@ -6287,9 +6287,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       check(!!judged && judged.quiet === true && judged.tail.some((x) => x === 'user:tool_result'),
         'the page judges the turn of a Bash call and then the dash to be quiet, with the call\'s result a separate message in the panel\'s list', judged);
       await shot('quiet-peer-reply');
-      /* With Focus view off, the first reply after each of the three boxes is drawn again, and the turn's duration on it
-         (75-turn-stats.js dur) runs from that box's message, seconds before, not from the message typed six minutes
-         earlier. */
+      /* With Focus view off, the first reply after each box is drawn again, and its marks hold the turn's duration
+         (75-turn-stats.js dur). */
       for (let i = 0; i < 3 && await focus.getAttribute('data-cce-fold') !== 'open'; i++) {
         await focus.click();
         await until(async () => await focus.getAttribute('data-cce-fold') === 'open', 3000, 200);
@@ -6305,7 +6304,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       }).catch(() => []);
       const took = await until(async () => { const d = await tookAfter(); return d.length === 3 && d.every(Boolean) && d; }, 15000, 300);
       check(!!took && took.every((x) => /^\d+s$/.test(x) && parseInt(x, 10) < 60),
-        'with Focus view off, the reply to each message from another conversation is timed from that message, in seconds, not from the message typed minutes before',
+        'with Focus view off, the reply to each message from another conversation is timed from that message, in seconds, not from the one typed minutes before',
         took || await tookAfter());
       if (wasOn) await focus.click();
     });

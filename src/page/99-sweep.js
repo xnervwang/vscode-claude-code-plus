@@ -212,10 +212,8 @@
        Claude Code draws no user box for such a message, and draws nothing at all when a script posted it. Without its
        time a reply to it would be timed from the last message typed, hours or days before. One folded into a turn
        already running starts no new turn.
-       In a conversation opened again, Claude Code marks every such message notAPrompt, and does not fold one that the
-       transcript holds as a record of its own in the middle of a turn. So a notAPrompt one starts a turn only when the
-       main thread's last message before it ended a turn, not when that is a tool's result or a reply whose last block
-       calls a tool. */
+       In a reopened conversation, Claude Code marks every such message notAPrompt, and none that the transcript keeps
+       as its own entry in the middle of a turn is marked foldedIntoTurn. */
     var inbox = sessionRef && sessionRef.messages && sessionRef.messages.value;
     if (Array.isArray(inbox)) {
       var midTurn = false, isResult = function(b){ return !!(b && b.content && b.content.type === 'tool_result'); };
