@@ -31,7 +31,7 @@
   var planBarSelf = function(){ var s = sigValue('sessionId'); return typeof s === 'string' ? s : ''; };
   /* Chinese or English, as the supervisor badge has it. For Chinese it is VS Code's display language when that is a
      Chinese one, so that zh-tw gets the bar's traditional-script words, and 'zh' when only the setting asks for
-     Chinese. The setting and VS Code's language come in the live stylesheet, so the sweep after a change picks it up. */
+     Chinese. The setting and VS Code's language come in the live stylesheet, so the next sweep picks up a change. */
   var planBarLang = '';
   var planBarLangNow = function(){
     try {
