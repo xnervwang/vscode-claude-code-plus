@@ -113,7 +113,6 @@ const WINDOWS_DIR = windowEntries.WINDOWS_DIR;
    ignored, so a window that was busy or closing does not act on one much later. */
 const OPEN_SUFFIX = '.open.json';
 const OPEN_FRESH_MS = 30000;
-const ENTRY_NAME = /^\d+\.json$/;
 const MAX_DOING = 2;
 /* The questions a notice quotes for each conversation, and how much of each. */
 const MAX_ASKS = 3;
@@ -248,29 +247,6 @@ function gather(records, deps) {
       askRows: qs.map((q) => q.num + '\n' + String(q.question || '').slice(0, MAX_ASK)), waitingFor: act === 'waiting' && st ? st.waitingFor : null });
   }
   return out;
-}
-
-/*
- * Another window lists a conversation in its entry (src/window-entries.js) as soon as it opens it, but `claude agents`
- * is read at most every half minute, and the window's process for it can start after the tab. So the panel reads the
- * list again for a Claude Code conversation that `others` (session ids the other windows' entries list) has and
- * `listed` (session ids in the list read last; null when that read failed) does not, at most CHASE_TRIES times for
- * each, CHASE_GAP_MS apart. `tried` maps a session id to { n, at }: how many reads were asked for it and when the last
- * was. Returns { due, tried }: the session ids to read the list again for at `now`, and `tried` after that read, which
- * forgets a conversation no other window lists any more, so it is counted afresh if one lists it again.
- */
-const CHASE_TRIES = 2, CHASE_GAP_MS = 5000;
-function chaseUnlisted(tried, others, listed, now) {
-  const next = new Map();
-  for (const [id, t] of tried) if (others.has(id)) next.set(id, t);
-  if (!listed) return { due: [], tried: next };
-  const due = [...others].filter((id) => {
-    if (!SESSION.test(id) || listed.has(id)) return false;
-    const t = next.get(id);
-    return !t || (t.n < CHASE_TRIES && now - t.at >= CHASE_GAP_MS);
-  });
-  for (const id of due) next.set(id, { n: (next.has(id) ? next.get(id).n : 0) + 1, at: now });
-  return { due, tried: next };
 }
 
 const twiceText = (procs) => `Claude Code runs this conversation in ${procs.length} processes at once, and what is sent to it can reach `
@@ -642,8 +618,7 @@ function shell(list, nonce) {
 }
 
 /*
- * deps: activeChat(), freshAgents() -> { records }, optionally rereadAgents(), after which the next freshAgents() gives a
- * list read after the call (chaseUnlisted), readPlan(id), titles(s), since(s), live(), unread(), reveal(id),
+ * deps: activeChat(), freshAgents() -> { records }, readPlan(id), titles(s), since(s), live(), unread(), reveal(id),
  * optionally activity(id) and question(id) for a conversation's dot (src/activity.js), shownHere(id) -> whether this
  * window shows that conversation's panel, canWrite() -> whether this window may write shared files, canShare() ->
  * whether it may still publish its own entry and take relay requests (true also in a window whose build has been
@@ -1549,12 +1524,6 @@ function create(vscode, deps) {
     try {
       requestWatch = fs.watch(path.join(deps.dir, WINDOWS_DIR), { persistent: false }, (event, name) => {
         forgetOthers();
-        /* A window rewrites its entry for each page's heartbeat too, so only an entry that lists a conversation to read
-           the list again for brings the next pass forward. */
-        if (name && ENTRY_NAME.test(name) && name !== process.pid + '.json') {
-          if (agentIds && chaseUnlisted(chased, otherWindows().sessions, agentIds, Date.now()).due.length) changedSoon();
-          return;
-        }
         if (name && name !== process.pid + OPEN_SUFFIX) return;
         takeRequest().catch((e) => deps.log('supervisor panel: ' + ((e && e.message) || e)));
       });
@@ -1968,11 +1937,8 @@ function create(vscode, deps) {
   };
 
   let lastPassAt = 0;
-  /* For chaseUnlisted: the reads asked for so far, and the session ids of the list the last pass had, or null when that
-     list failed or no pass reads one now. */
-  let chased = new Map(), agentIds = null;
   const pass = async () => {
-    if (!deps.enabled()) { agentIds = null; link.want(false); return; }
+    if (!deps.enabled()) { link.want(false); return; }
     if (busy) return;
     lastPassAt = Date.now();
     passing++;
@@ -2003,21 +1969,10 @@ function create(vscode, deps) {
     const needed = (view && view.visible) || Object.keys(stewards.read(deps.dir))
       .some((id) => (keys.isOther(id) ? hostsOther() || stewardCore.shownBy(core(), id).here : deps.shownHere(id)));
     link.want(needed);
-    if (!needed) { agentIds = null; return; }
+    if (!needed) return;
     busy = true;
     try {
-      let r = await deps.freshAgents();
-      if (typeof deps.rereadAgents === 'function') {
-        const merged = (x) => (x && x.records ? waiting.merge(x.records) : null);
-        agentIds = merged(r);
-        const c = chaseUnlisted(chased, otherWindows().sessions, agentIds, Date.now());
-        chased = c.tried;
-        if (c.due.length) {
-          deps.rereadAgents();
-          r = await deps.freshAgents();
-          agentIds = merged(r);
-        }
-      }
+      const r = await deps.freshAgents();
       if (planSeen.size > 1000) planSeen.clear();
       recorded = recordedPaths();
       last = gather(r && r.records, cached);
@@ -2146,9 +2101,7 @@ function create(vscode, deps) {
       if (relayWatch) { try { relayWatch.close(); } catch (_) { /* closed */ } }
       if (published) windowEntries.withdraw(deps.dir);
     },
-    /* Called when the tab in front changes. The entry is written first, so that other windows learn of a tab
-       just opened here before the next pass. */
-    refresh() { publish(); render(); },
+    refresh() { render(); },
     /* Brings the panel forward at supervisor `key`'s list. When `key` is the Claude Code conversation in front, the
        choice stays on "The conversation in front". */
     async show(key) {
@@ -2170,5 +2123,5 @@ function create(vscode, deps) {
   };
 }
 
-module.exports = { create, gather, grouped, doingRows, waitedOn, otherWait, body, shell, writesTable, frontTitle, chaseUnlisted, VIEW, REFRESH_MS, NOTICE_GAP_MS,
-  WORK_CHECK_MS, WINDOWS_DIR, UNTITLED_FRONT, CHASE_TRIES, CHASE_GAP_MS };
+module.exports = { create, gather, grouped, doingRows, waitedOn, otherWait, body, shell, writesTable, frontTitle, VIEW, REFRESH_MS, NOTICE_GAP_MS,
+  WORK_CHECK_MS, WINDOWS_DIR, UNTITLED_FRONT };
