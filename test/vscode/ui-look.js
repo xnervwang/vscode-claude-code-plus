@@ -1349,10 +1349,11 @@ const STEPS = [
       + 'bar down its left edge, under a label: the first "Message from supervisor Lead", a middle dot and "not from you", with a '
       + 'purple bar; '
       + 'the second "Message from Release notes", with a blue bar; the third "Message from @Build bot", with a grey bar. In the '
-      + 'first two labels the name is a link. Each label starts with the time its message came, in the same small grey type as '
-      + 'the time in front of your message, the three a minute apart. Inside each box is Claude Code\'s own row with the start of the message ("Check '
-      + 'the cleanup script\'s dry run...", "The release notes are drafted...", "The nightly build passed.") and a small arrow '
-      + 'at its end, without the words "Message from", and nothing covers the first letters of that text. '
+      + 'first two labels the name is a link. Each label starts with its message\'s time, in the same small grey type '
+      + 'as the time in front of your message, the three a minute apart. Inside each box is Claude Code\'s own row '
+      + 'with the start of the message ("Check the cleanup script\'s dry run...", "The release notes are drafted...", '
+      + '"The nightly build passed.") and a small arrow at its end, without the words "Message from", and nothing '
+      + 'covers the first letters of that text. '
       + (NEW_LOOK ? 'Each message is followed by its Bash row. The new look draws no row for thinking that has no text.'
         : 'The first is followed by a Thinking row, its Bash row and a second Thinking row; the second and third by their Bash row '
           + 'alone.')
@@ -1381,7 +1382,8 @@ const STEPS = [
   {
     name: 'quiet-peer', features: ['quiet-replies', 'focus-view', 'peer-messages'],
     expect: 'The same short conversation with Focus view on: your message "Add a dry-run flag to the cleanup script." and its '
-      + 'reply, then the three messages from other conversations, each still in its box with its label, the time at the label\'s start, and its bar as in '
+      + 'reply, then the three messages from other conversations, each still in its box with its label, the time at '
+      + 'the label\'s start, and its bar as in '
       + 'quiet-peer-shown.jpg (purple for supervisor Lead, blue for Release notes, grey for @Build bot), each followed by one '
       + 'folded row such as "1 tool call" for what was done in answer to it. The notice from Claude Code Plus is not on screen '
       + 'at all: no fold row for it, no row holding only a dot, no lone dash, no blank gap before the message box.',
