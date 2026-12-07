@@ -4628,6 +4628,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       st.setManaged(sup.id, [one.id, two.id], { [one.id]: one.title, [two.id]: two.title }, { dir: dataDir, title: sup.title });
       const supT = Object.assign({ folder: profile.folder }, sup);
       const supTab = async () => (await claudeTabs()).find((x) => titled(String(x.label || '').replace(TRAILING_MARKS, ''), sup.title));
+      const toTab = async () => (await claudeTabs()).find((x) => titled(String(x.label || '').replace(TRAILING_MARKS, ''), to.title));
       await showSl();
       if (!await until(async () => { const r = await slRows().catch(() => null); return r && slFind(r, one) && slFind(r, two) && slFind(r, to); }, 30000, 500)) {
         throw new Error(`the conversations written for this step are not listed: ${JSON.stringify(await slRows().catch(() => null))}`);
@@ -4654,13 +4655,32 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         'when the user asks for it there, with a notice before the call, a supervisor moves the conversations it leads to another conversation, which becomes '
           + 'their supervisor and lead, and they are off the first supervisor\'s list', { said, table, leads: [leads[one.id], leads[two.id]] });
         await shot('supervisor-moved');
+        /* The Supervisor panel takes running conversations from `claude agents`, which is read at most every half minute.
+           The conversation they were moved to is opened in a tab just after a read, and the panel lists it at once through
+           that tab, while the list held still lacks it. */
+        const parts = (id) => call('return typeof globalThis.__cceActivityParts === "function" ? globalThis.__cceActivityParts(arg) : null;', id);
+        const justRead = await until(async () => { const p = await parts(sup.id); return p && p.listAge !== null && p.listAge < 3000 && p; }, 45000, 250);
+        await openTab(to.id);
+        if (!await until(toTab, 30000, 500)) throw new Error('the conversation they were moved to did not open in a tab');
+        await exec('claude-vscode.editor.open', sup.id);
+        await exec('workbench.view.extension.claudeCodePlusSteward');
+        const panel = await frameWhere((q) => { const b = document.querySelector('.head b'); return !!b && b.textContent.includes(q); }, 30000, sup.title);
+        const greyed = () => panel.evaluate((id) => { const b = document.querySelector(`input[data-id="${id}"]`); return !!b && b.disabled; }, to.id).catch(() => false);
+        const listed = !!panel && !!await until(greyed, 20000, 250);
+        const then = await parts(to.id);
+        check(!!justRead && listed && !!then && !then.agent,
+          'the conversation they were moved to, opened in a tab here just after claude agents was read, is in the Supervisor panel at once, '
+          + 'its box greyed as a supervisor\'s, before claude agents lists it', { justRead: justRead && justRead.listAge, listed, then });
       } finally {
         st.setManaged(sup.id, [], {}, { dir: dataDir });
         st.setManaged(to.id, [], {}, { dir: dataDir });
+        await exec('workbench.action.closePanel').catch(() => {});
         /* The steps after this one count the tabs open here. */
-        if (await supTab()) {
-          const closed = await closeTabTitled(sup.title);
-          check(closed && !!await until(async () => !(await supTab()), 10000, 300), 'the supervisor\'s tab is closed again', await claudeTabs());
+        for (const [t, tab] of [[sup, supTab], [to, toTab]]) {
+          if (await tab()) {
+            const closed = await closeTabTitled(t.title);
+            check(closed && !!await until(async () => !(await tab()), 10000, 300), `the tab of "${t.title}" is closed again`, await claudeTabs());
+          }
         }
       }
     });

@@ -190,6 +190,12 @@ function rowState(s, live, unread, deps) {
  */
 function gather(records, deps) {
   const all = records ? waiting.merge(records) : new Map();
+  const live = deps.live(), unread = deps.unread();
+  /* A conversation opened in a tab here since `claude agents` was read is listed through the panel that shows it, as in
+     Agent Plus's Conversations view (src/claude-source.js), rather than up to half a minute later. */
+  const folder = (deps.windowFolders && deps.windowFolders()[0]) || '';
+  const holds = (id) => typeof deps.shownHere === 'function' && deps.shownHere(id) === true;
+  for (const [id, s] of conversations.shownUnlisted(all, live, holds, { transcriptOf: deps.transcriptOf, folder })) all.set(id, s);
   const twice = (deps.duplicates && deps.duplicates()) || new Map();
   const running = new Map();
   for (const [id, s] of all) {
@@ -199,7 +205,6 @@ function gather(records, deps) {
   const roots = [...new Set([...running.values()].map((s) => path.parse(s.cwd).root).concat(path.parse(deps.home).root))];
   const stopped = deps.stoppedOf ? deps.stoppedOf(records, roots, new Set(all.keys()))
     : conversations.stoppedWithOpenRows(roots, new Set(all.keys()), { dir: deps.dir, readPlan: deps.readPlan });
-  const live = deps.live(), unread = deps.unread();
   const out = new Map();
   const add = (s, on) => {
     const plan = deps.readPlan(s.sessionId);
@@ -226,7 +231,9 @@ function gather(records, deps) {
     });
   };
   for (const s of running.values()) add(s, true);
-  for (const s of stopped.values()) add(s, false);
+  /* The stopped list is kept while `claude agents` gives the same list (create below), so it can still hold a
+     conversation a panel here has opened since. */
+  for (const s of stopped.values()) if (!running.has(s.sessionId)) add(s, false);
   const listed = deps.others ? deps.others() : [];
   const states = listed.length && deps.otherStates ? deps.otherStates() : new Map();
   for (const o of listed) {

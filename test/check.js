@@ -20360,6 +20360,56 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
     } else bad(`supervisor rows ${JSON.stringify(rows)}, dots ${JSON.stringify(dots)}, envelopes ${envs}, long title kept apart ${cut}`);
   }
 
+  /* A conversation opened in a tab here since `claude agents` was last read is in the Supervisor panel at once, as in
+     Agent Plus's Conversations view: the panel here that shows it stands in for it, and a supervisor's box is greyed. */
+  {
+    const sv = require('../src/steward-view');
+    const S = (n) => `6e6e6e6e-0000-4000-8000-00000000000${n}`;
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-panel-unlisted-'));
+    const transcript = path.join(root, 'two.jsonl');
+    fs.writeFileSync(transcript, JSON.stringify({ type: 'user', cwd: '/t/two' }) + '\n');
+    const live = new Map([[S(1), 'idle'], [S(2), 'idle'], [S(3), 'idle'], [S(4), 'idle'], ['not-a-session', 'idle']]);
+    const deps = { isBackground: () => false, home: '/', dir: path.join(root, 'no-plans'), readPlan: () => null, titles: () => ({ custom: '', ai: '' }),
+      since: () => 0, live: () => live, unread: () => new Set(), windowFolders: () => ['/win'],
+      transcriptOf: (id) => (id === S(2) ? transcript : path.join(root, 'none.jsonl')), shownHere: (id) => id !== S(4) };
+    const records = [{ sessionId: S(1), kind: 'interactive', cwd: '/w/one', name: 'One', status: 'idle' }];
+    const listed = (d) => [...sv.gather(records, d).values()].map((c) => `${c.sessionId.slice(-1)} ${c.cwd} ${c.running}`).sort();
+    const got = listed(deps), without = listed(Object.assign({}, deps, { shownHere: undefined }));
+    const pdir = path.join(root, 'panel');
+    fs.mkdirSync(pdir, { recursive: true });
+    let panel;
+    try {
+      panel = JSON.parse(cp.execFileSync(process.execPath, ['-e', `
+        const sv = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'steward-view.js'))});
+        const st = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'stewards.js'))});
+        const dir = ${JSON.stringify(pdir)}, ONE = ${JSON.stringify(S(1))}, TWO = ${JSON.stringify(S(2))};
+        st.setManaged(TWO, [${JSON.stringify(S(5))}], {}, { dir });
+        let provider;
+        const sent = [];
+        const v = sv.create({ window: { registerWebviewViewProvider: (id, p) => { provider = p; return { dispose() {} }; }, showInformationMessage() {} } }, {
+          activeChat: () => ONE, freshAgents: async () => ({ records: [{ sessionId: ONE, kind: 'interactive', cwd: '/w', name: 'One', status: 'idle' }] }),
+          readPlan: () => null, titles: () => ({ custom: '', ai: '' }), since: () => 0, live: () => new Map([[ONE, 'idle'], [TWO, 'idle']]),
+          unread: () => new Set(), reveal: async () => true, shownHere: (id) => id === ONE || id === TWO, canWrite: () => true, canShare: () => true,
+          enabled: () => true, log: () => {}, home: '/', dir, records: () => [], post: async () => true, windowName: () => 'here',
+          windowFolders: () => ['/w'], shownList: () => [ONE, TWO], transcriptOf: () => '', alive: () => false });
+        const view = { visible: true, webview: { options: {}, html: '', onDidReceiveMessage() {}, postMessage: (m) => { sent.push(m); } },
+          onDidChangeVisibility() {}, onDidDispose() {} };
+        (async () => {
+          provider.resolveWebviewView(view);
+          await v._pass();
+          const html = sent.filter((m) => m.type === 'body').map((m) => m.html).pop() || view.webview.html;
+          const box = (/<input type="checkbox" data-id="${S(2)}"[^>]*>/.exec(html) || [''])[0];
+          process.stdout.write(JSON.stringify({ box: !!box, greyed: /\\sdisabled\\s/.test(box) }));
+        })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack }))).finally(() => v.dispose());`], { encoding: 'utf8', timeout: 30000 }));
+    } catch (e) { panel = { error: String(e && e.message) }; }
+    fs.rmSync(root, { recursive: true, force: true });
+    if (JSON.stringify(got) === JSON.stringify(['1 /w/one true', '2 /t/two true', '3 /win true']) && JSON.stringify(without) === JSON.stringify(['1 /w/one true'])
+        && panel.box === true && panel.greyed === true) {
+      ok('the Supervisor panel lists a conversation a tab here shows before claude agents has it, in its transcript\'s folder or the window\'s first one, '
+        + 'and a supervisor among them with its box greyed; one no panel here holds, or a key that is not a session id, is not added');
+    } else bad(`conversations shown here and missing from claude agents: ${JSON.stringify({ got, without, panel })}`);
+  }
+
   /* On a light theme a greyed box in the Supervisor panel is darkened rather than faded, which there would leave it
      almost white on white. */
   {
