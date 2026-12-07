@@ -677,8 +677,6 @@ function createClaudeSource(deps) {
         stoppedLast = enabled() ? conversations.stoppedWithOpenRows(folders, new Set(all.keys()), { readPlan: deps.readPlan }) : new Map();
       }
       const live = deps.live(), unread = deps.unread();
-      /* A conversation opened since `claude agents` was read is listed through the panel here that shows it, in the
-         folder its transcript names, or this window's first folder for one with no transcript yet. */
       const shown = conversations.shownUnlisted(all, live, (id) => yes('canDeliver', id), { transcriptOf: deps.transcriptOf, folder: (folders || [])[0] || '' });
       for (const [k, v] of waiting.inFolders(shown, folders, bg)) running.set(k, v);
       const out = [...running.values()].map((s) => listed(s, true, live, unread))
@@ -697,8 +695,8 @@ function createClaudeSource(deps) {
       const { records, error } = await freshAgents();
       if (!records) { const none = []; none.problem = error; return none; }
       const all = waiting.foreground(waiting.merge(records), deps.isBackground ? { isBackground: deps.isBackground } : undefined);
-      /* A conversation opened since `claude agents` was read is listed through the panel here that shows it, which
-         reports what the conversation waits for. */
+      /* A conversation `claude agents` does not list yet is added through its panel here, which reports what it
+         waits for. */
       for (const [id, s] of conversations.shownUnlisted(all, deps.live(), (id) => deps.canDeliver(id), { folder: (deps.folders() || [])[0] || '' })) all.set(id, s);
       let mine = null;
       try { mine = typeof deps.shown === 'function' ? new Set(deps.shown()) : null; } catch (_) { mine = null; }

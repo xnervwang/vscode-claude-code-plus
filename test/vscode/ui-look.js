@@ -239,10 +239,10 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /* The row titled exactly `title` in Agent Plus's list, outside its Recently closed section. */
 const agentRow = (list, title) => list.locator('.sl-section:not([data-key="closed"]) .sl-row')
   .filter({ has: list.locator('.sl-title', { hasText: new RegExp(`^${escapeRe(title)}$`) }) }).first();
-/* What that row shows: the dot on its logo, its stripe, whether it is dimmed as open somewhere else, how many envelopes
-   and crowns follow its title, the text of its marks, and the text of its count of processes ("· 2 processes"); null
-   while no such row is listed. Agent Plus puts that count among the marks up to 1.19, and from 1.20.0 in a span of its
-   own after them, hidden while there is no count to show. */
+/* What that row shows: the dot on its logo, its stripe, whether it is dimmed, how many envelopes and crowns follow its
+   title, and the text of its marks and of its count of processes ("· 2 processes"); null while no such row is listed.
+   Agent Plus puts that count among the marks up to 1.19, and from 1.20.0 in a span of its own after them, hidden when
+   there is no count to show. */
 const agentRowState = (list, title) => list.evaluate((t) => {
   const r = [...document.querySelectorAll('.sl-section:not([data-key="closed"]) .sl-row')].find((x) => (x.querySelector('.sl-title') || {}).textContent === t);
   if (!r) return null;
