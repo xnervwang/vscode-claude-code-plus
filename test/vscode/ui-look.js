@@ -1357,6 +1357,8 @@ const STEPS = [
       + (NEW_LOOK ? 'Each message is followed by its Bash row. The new look draws no row for thinking that has no text.'
         : 'The first is followed by a Thinking row, its Bash row and a second Thinking row; the second and third by their Bash row '
           + 'alone.')
+      + ' The first row after each box has a line with its time and then how long the turn had taken by then: a few '
+      + 'seconds, such as "3s", not minutes.'
       + ' Below the third comes one more Bash row, the answer to a notice from Claude Code Plus, for which Claude Code draws no '
       + 'row of its own; the message box may cover it. The lone dash each of them got as its reply is not shown anywhere, and '
       + 'no row holds only a dot. The conversation is scrolled so that the first box is just below the copy of your message '
