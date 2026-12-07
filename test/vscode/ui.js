@@ -7359,6 +7359,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           'X, opened in window B just after window A read claude agents, is in A\'s Supervisor panel within 15 seconds, before A would read the list again',
           { panel: !!panelA, listAge: justRead && justRead.listAge, seconds: Math.round((listedAt - openedAt) / 100) / 10,
             sinceRead: justRead ? Math.round((listedAt - readAt) / 100) / 10 : null, agent: (await parts(X.id) || {}).agent || null });
+        if (soon) note(`window A's Supervisor panel listed X ${Math.round((listedAt - openedAt) / 100) / 10} s after it was opened in window B, `
+          + `${Math.round((listedAt - readAt) / 100) / 10} s after A's last read of claude agents`);
         const xInB = await until(() => tabOf(folderB, X), 30000, 500);
         const listed = await until(() => { const e = entryOf(folderB); return e && e.sessions.includes(X.id) ? e : null; }, 30000, 500);
         check(!!xInB && !!listed, 'X is open in a tab of the second window, and that window\'s entry among the windows lists it',
