@@ -240,11 +240,15 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const agentRow = (list, title) => list.locator('.sl-section:not([data-key="closed"]) .sl-row')
   .filter({ has: list.locator('.sl-title', { hasText: new RegExp(`^${escapeRe(title)}$`) }) }).first();
 /* What that row shows: the dot on its logo, its stripe, whether it is dimmed as open somewhere else, how many envelopes
-   and crowns follow its title, and the text of its marks; null while no such row is listed. */
+   and crowns follow its title, the text of its marks, and the text of its count of processes ("· 2 processes"); null
+   while no such row is listed. Agent Plus puts that count among the marks up to 1.19, and from 1.20.0 in a span of its
+   own after them, hidden while there is no count to show. */
 const agentRowState = (list, title) => list.evaluate((t) => {
   const r = [...document.querySelectorAll('.sl-section:not([data-key="closed"]) .sl-row')].find((x) => (x.querySelector('.sl-title') || {}).textContent === t);
-  return r ? { dot: r.dataset.dot, stripe: r.dataset.stripe, dim: r.classList.contains('sl-elsewhere'), unread: r.querySelectorAll('.sl-unread svg').length,
-    crowns: r.querySelectorAll('.sl-crown').length, marks: ((r.querySelector('.sl-marks') || {}).textContent || '').trim() } : null;
+  if (!r) return null;
+  const text = (e) => ((e || {}).textContent || '').trim();
+  return { dot: r.dataset.dot, stripe: r.dataset.stripe, dim: r.classList.contains('sl-elsewhere'), unread: r.querySelectorAll('.sl-unread svg').length,
+    crowns: r.querySelectorAll('.sl-crown').length, marks: text(r.querySelector('.sl-marks')), procs: text(r.querySelector('.sl-procs:not(.sl-hidden)')) };
 }, title).catch(() => null);
 /* Waits up to `ms` for that row to pass `test` and returns its state, or throws with `fails`, the failure in words
    ("is not listed"). Agent Plus draws a change some time after this extension reports it. */
@@ -2756,7 +2760,7 @@ const STEPS = [
       }
       d.twiceFrame = frame;
       const list = await agentList(d);
-      await agentRowWhere(d, list, titleNow(d, t), (s) => /\b2 processes\b/.test(s.marks), 30000, 'does not say 2 processes');
+      await agentRowWhere(d, list, titleNow(d, t), (s) => /\b2 processes\b/.test(s.procs), 30000, 'does not say 2 processes');
       await agentHover(d, list, titleNow(d, t), /Open in 2 processes at once/);
       return d.body();
     },
