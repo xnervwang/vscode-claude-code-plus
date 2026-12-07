@@ -15041,6 +15041,62 @@ if (section('the Supervisor panel')) {
         } else bad(`resumes for full lists with and without room gave ${JSON.stringify(roomRun)}`);
       }
 
+      /* Resumes taken by a window that runs an earlier build than the one installed, so that it does not write the
+         supervisors table (src/steward-view.js writesTable), with the window's own tick (tickOpened) as deps.manage.
+         M(221) manages and so leads M(121); M(122) is on no list. steward-relay.py then reads the two answers. */
+      {
+        const ldir = path.join(root, 'relay-listed');
+        fs.mkdirSync(path.join(ldir, relay.RELAY_DIR), { recursive: true });
+        const M = (n) => '5e5e5e5e-0000-4000-8000-' + (0x600000000000 + n).toString(16);
+        const R2 = (n) => 'dddddddd-0000-4000-8000-00000000012' + n;
+        started(M(121), proj); started(M(122), proj);
+        fs.writeFileSync(T(M(221)), lines([call('l1', 'toolu_l1', `${py} --resume ${M(121)} <<'EOF'\n${words}\nEOF`),
+          call('l2', 'toolu_l2', `${py} --resume ${M(122)} <<'EOF'\n${words}\nEOF`)]));
+        const files = Object.fromEntries([M(121), M(122), M(221)].map((id) => [id, T(id)]));
+        const listedRun = JSON.parse(cp.execFileSync(process.execPath, ['-e', `
+          const fs = require('fs'), path = require('path');
+          const relay = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'relay.js'))});
+          const sv = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'steward-view.js'))});
+          const st = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'stewards.js'))});
+          const M = (n) => '5e5e5e5e-0000-4000-8000-' + (0x600000000000 + n).toString(16), dir = ${JSON.stringify(ldir)}, now = ${now};
+          const R = (n) => 'dddddddd-0000-4000-8000-00000000012' + n, files = ${JSON.stringify(files)}, proj = ${JSON.stringify(proj)};
+          st.setManaged(M(221), [M(121)], {}, { dir, now: now - 60000 });
+          const v = sv.create({ window: { registerWebviewViewProvider: () => ({ dispose() {} }), showInformationMessage() {} } }, {
+            activeChat: () => M(221), freshAgents: async () => ({ records: [] }), readPlan: () => null, titles: () => ({ custom: '', ai: '' }),
+            since: () => 0, live: () => new Map(), unread: () => new Set(), reveal: async () => true, shownHere: (id) => id === M(221),
+            canWrite: () => false, canShare: () => true, enabled: () => true, log: () => {}, home: '/', dir, records: () => [],
+            transcriptOf: () => '', post: async () => true, windowName: () => 'proj', windowFolders: () => [proj], shownList: () => [M(221)], alive: () => false });
+          const put = (id, req) => fs.writeFileSync(path.join(dir, relay.RELAY_DIR, id + '.json'), JSON.stringify(Object.assign({ id, at: now }, req)));
+          put(R(1), { action: 'resume', steward: M(221), to: M(121), text: ${JSON.stringify(words)} });
+          put(R(2), { action: 'resume', steward: M(221), to: M(122), text: ${JSON.stringify(words)} });
+          const deps = { shownHere: () => false, folders: () => [proj], stewards: () => st.read(dir), leadState: () => st.state(dir), pid: 79, now: () => now,
+            sleep: async () => {}, transcriptOf: (id) => (files[id] && fs.existsSync(files[id]) ? files[id] : ''),
+            windows: () => [{ pid: 79, name: 'proj', folders: [proj], sessions: [] }], agents: async () => ({ records: [] }),
+            resume: async () => ({ outcome: 'submitted', reason: '', opened: true }), deliver: async () => ({ outcome: 'submitted' }),
+            manage: (steward, id) => v._tickOpened(steward, id, '') };
+          (async () => {
+            const got = Object.fromEntries((await relay.take(dir, deps)).map((r) => [r.id, r]));
+            process.stdout.write(JSON.stringify({ got, writes: v._writes(), list: st.read(dir)[M(221)].manages }));
+          })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack }))).finally(() => v.dispose());`], { encoding: 'utf8', timeout: 30000 }));
+        const lg = listedRun.got || {};
+        const answers = [lg[R2(1)] || {}, lg[R2(2)] || {}];
+        const said = cp.spawnSync('python3', ['-c', 'import importlib.util, json, sys; '
+          + 's = importlib.util.spec_from_file_location("relay_script", sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); '
+          + 'print(json.dumps([m.resume_said(r, "proj", "x")[0] for r in json.loads(sys.argv[2])]))',
+        path.join(__dirname, '..', 'claude-plugin', 'agent-work-plan', 'hooks', 'steward-relay.py'), JSON.stringify(answers)], { encoding: 'utf8' });
+        let printed = [];
+        try { printed = JSON.parse(said.stdout); } catch (_) { /* reported below */ }
+        const NOT_SAVED = 'this window runs an earlier build of Claude Code Plus than the one now installed, so it does not save the list; reload the window';
+        if (listedRun.writes === false && answers[0].outcome === 'submitted' && answers[0].ticked === true && !('tickedReason' in answers[0])
+            && answers[1].outcome === 'submitted' && answers[1].ticked === false && answers[1].tickedReason === NOT_SAVED
+            && JSON.stringify(listedRun.list) === JSON.stringify([M(121)]) && printed.length === 2
+            && printed[0].endsWith(' It is now ticked for you in the Supervisor panel. You are its lead supervisor.') && !/not ticked for you/.test(printed[0])
+            && printed[1].includes(`It was not ticked for you in the Supervisor panel (${NOT_SAVED}), so you do not manage it.`)) {
+          ok('a window that runs an earlier build, so does not save the supervisors table, answers a resume of a conversation already on the supervisor\'s '
+            + 'list as ticked, and steward-relay.py says it is ticked and led; for one on no list the answer and the script give the reason it was not ticked');
+        } else bad(`resumes by a window that does not save the table gave ${JSON.stringify({ listedRun, printed, stderr: said.stderr })}`);
+      }
+
       /* A message whose panel did not answer, as when its window has lost its connection or its Mac's screen is off: it is
          kept and sent as it is once a panel of the window speaks again, replaced by a newer message of the same supervisor,
          and given up after QUEUE_GIVE_UP_MS with one notice to the supervisor. */

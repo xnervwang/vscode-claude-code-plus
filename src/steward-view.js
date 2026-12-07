@@ -272,6 +272,8 @@ function observerWhy(c) {
 }
 /* The hover label of every control that would change the supervisors table while this window may not write it. */
 const STALE_WHY = 'Reload the window first: it runs an earlier build of Claude Code Plus than the one now installed, so a change made here would not be saved';
+/* Why a supervisor's own request to change the table is not carried out while this window may not write it. */
+const NOT_SAVED = 'this window runs an earlier build of Claude Code Plus than the one now installed, so it does not save the list; reload the window';
 const MANAGED_WHY = 'Another supervisor manages this conversation, so it cannot be a supervisor until it leaves that supervisor\'s list';
 const FULL_WHY = 'In use: open in a VS Code window, at work, waiting for you, or put on the list in the last hour. Another agent\'s '
   + 'closed conversation also keeps its place, since Claude Code Plus cannot tell when it was last active.';
@@ -1624,7 +1626,7 @@ function create(vscode, deps) {
    */
   const listChange = (steward, action, target) => {
     const refuse = (reason) => ({ outcome: 'refused', reason });
-    if (!writes()) return refuse('this window runs an earlier build of Claude Code Plus than the one now installed, so it does not save the list; reload the window');
+    if (!writes()) return refuse(NOT_SAVED);
     const table = stewards.read(deps.dir);
     if (!table[steward]) return refuse(stewards.stewardsOf(table, steward).length ? 'a supervisor manages this conversation' : 'this conversation is not a supervisor');
     const t = table[steward];
@@ -1661,10 +1663,11 @@ function create(vscode, deps) {
    * Ticks `id` for supervisor `steward`, which has just opened it with --open or --resume
    * (src/relay.js). Returns { unticked, title } when a conversation left the full list to make room for `id`; true
    * when `id` is on the list, or when the list is full but "All, including new ones" covers `id`; otherwise false, or
-   * the reason as a string.
+   * the reason as a string. A window that may not write the table still answers true for one the supervisor manages
+   * already.
    */
   const tickOpened = (steward, id, title) => {
-    if (!writes()) return false;
+    if (!writes()) return stewards.manages(stewards.read(deps.dir), steward, id) || NOT_SAVED;
     const t = stewards.read(deps.dir)[steward];
     if (!t) return false;
     const r = t.manages.includes(id) ? { outcome: 'already' }
@@ -1685,7 +1688,7 @@ function create(vscode, deps) {
    * them (leadChanged).
    */
   const transferFor = async (steward, target, ids) => {
-    if (!writes()) return { outcome: 'refused', reason: 'this window runs an earlier build of Claude Code Plus than the one now installed, so it does not save the list; reload the window' };
+    if (!writes()) return { outcome: 'refused', reason: NOT_SAVED };
     const who = (id) => { const n = nameOf(id); return n && n !== id ? `"${n}" (${id})` : id; };
     const into = stewards.read(deps.dir)[target];
     const room = into && into.manages.length + ids.length > stewards.MAX_MANAGED ? roomOf(target, { fresh: true }) : undefined;
