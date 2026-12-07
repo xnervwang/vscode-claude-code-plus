@@ -4656,8 +4656,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           + 'their supervisor and lead, and they are off the first supervisor\'s list', { said, table, leads: [leads[one.id], leads[two.id]] });
         await shot('supervisor-moved');
         /* The Supervisor panel takes running conversations from `claude agents`, which is read at most every half minute.
-           The conversation they were moved to is opened in a tab just after a read, and the panel lists it at once through
-           that tab, while the list held still lacks it. */
+           This step opens the conversation they were moved to in a tab just after a read, so the panel can list it at
+           once only through that tab. */
         const parts = (id) => call('return typeof globalThis.__cceActivityParts === "function" ? globalThis.__cceActivityParts(arg) : null;', id);
         const justRead = await until(async () => { const p = await parts(sup.id); return p && p.listAge !== null && p.listAge < 3000 && p; }, 45000, 250);
         await openTab(to.id);
@@ -4669,8 +4669,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const listed = !!panel && !!await until(greyed, 20000, 250);
         const then = await parts(to.id);
         check(!!justRead && listed && !!then && !then.agent,
-          'the conversation they were moved to, opened in a tab here just after claude agents was read, is in the Supervisor panel at once, '
-          + 'its box greyed as a supervisor\'s, before claude agents lists it', { justRead: justRead && justRead.listAge, listed, then });
+          'the Supervisor panel lists the conversation they were moved to before claude agents does, '
+          + 'with its box greyed as a supervisor\'s', { justRead: justRead && justRead.listAge, listed, then });
       } finally {
         st.setManaged(sup.id, [], {}, { dir: dataDir });
         st.setManaged(to.id, [], {}, { dir: dataDir });

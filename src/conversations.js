@@ -111,10 +111,9 @@ function stoppedWithOpenRows(folders, running, { dir = planDir(), now = Date.now
 }
 
 /*
- * `claude agents` is read at most every half minute, so a conversation opened since is missing from its list. Until the
- * list has it, a panel of this window that shows the conversation stands in for it. Returns, as merge() records, the
- * conversations in `live` (the states this window's panels report) that `all` lacks and that `holds(id)` says a panel
- * here holds, each in the folder its transcript names, or in `folder` while it has no transcript.
+ * `claude agents` is read at most every half minute, so a conversation opened after the last read is not in its list
+ * yet. Returns merge() records for the conversations in `live` that `all` lacks and that `holds(id)` says a panel here
+ * holds.
  */
 function shownUnlisted(all, live, holds, { transcriptOf = null, folder = '' } = {}) {
   const out = new Map();

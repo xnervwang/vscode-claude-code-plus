@@ -20360,8 +20360,8 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
     } else bad(`supervisor rows ${JSON.stringify(rows)}, dots ${JSON.stringify(dots)}, envelopes ${envs}, long title kept apart ${cut}`);
   }
 
-  /* A conversation opened in a tab here since `claude agents` was last read is in the Supervisor panel at once, as in
-     Agent Plus's Conversations view: the panel here that shows it stands in for it, and a supervisor's box is greyed. */
+  /* `claude agents` is read at most every half minute. Until it lists a conversation just opened in a tab here, the
+     tab stands in for it in the Supervisor panel, as in Agent Plus's Conversations view. */
   {
     const sv = require('../src/steward-view');
     const S = (n) => `6e6e6e6e-0000-4000-8000-00000000000${n}`;
@@ -20405,8 +20405,9 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
     fs.rmSync(root, { recursive: true, force: true });
     if (JSON.stringify(got) === JSON.stringify(['1 /w/one true', '2 /t/two true', '3 /win true']) && JSON.stringify(without) === JSON.stringify(['1 /w/one true'])
         && panel.box === true && panel.greyed === true) {
-      ok('the Supervisor panel lists a conversation a tab here shows before claude agents has it, in its transcript\'s folder or the window\'s first one, '
-        + 'and a supervisor among them with its box greyed; one no panel here holds, or a key that is not a session id, is not added');
+      ok('the Supervisor panel lists the conversations tabs here show that claude agents does not have yet, '
+        + 'each in its transcript\'s folder or the window\'s first one, with a supervisor\'s box greyed; '
+        + 'it leaves out a conversation no tab here shows and a key that is not a session id');
     } else bad(`conversations shown here and missing from claude agents: ${JSON.stringify({ got, without, panel })}`);
   }
 
