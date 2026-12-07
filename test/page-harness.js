@@ -405,8 +405,8 @@ const SETUP = String.raw`
       list.insertBefore(row, list.children[2 + n * 4] || null);
     });
   }
-  /* With peerRows, after the last turn and a minute apart: a message in peerRow's box, a sub-agent's message, a report with
-     the new look's added classes and a notice, then a message of yours with the first one's time. */
+  /* A message in peerRow's box, a sub-agent's message, a report whose label has the new look's extra classes, and a
+     notice. */
   var peerRows = null;
   if (CFG.peerRows) {
     var tsp = t0 + CFG.turns * 600000;

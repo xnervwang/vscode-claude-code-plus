@@ -629,8 +629,7 @@ if (section('what the page costs, in a browser')) {
           && /^linear-gradient\(\w+\([^)]*0\.18\)/.test(fd.senderFill || '') && /, linear-gradient\(rgb\(31, 31, 31\)/.test(fd.senderFill || '')) {
         ok('a prompt fired by a timer is left out of the list of your messages, still starts its reply\'s turn and has its time, and the line at the top of its box is on the blue fill');
       } else bad('a prompt fired by a timer: ' + (fired.error || JSON.stringify(fd)));
-      /* A message from another conversation or a sub-agent has its time in front of its label, as a supervisor's message
-         has: in peerRow's box on the box's label, otherwise on Claude Code's. Notices in the same row have none. */
+      /* In peerRow's box the time is on the box's label; outside a box it is on Claude Code's. */
       const peers = harness.run(browser, { turns: 10, peerRows: true, flip: ['timestamps', 'subAgentTags'] });
       const pr = peers.peer || {}, pb = peers.peerBeforeFlip || {}, pa = peers.peerAfterFlip || {};
       const peerDay = '(?:(?:\\d{4}/)?\\d\\d/\\d\\d[ \u00a0])?', stampOnly = new RegExp(`^${peerDay}\\d\\d:\\d\\d:\\d\\d$`);
@@ -638,7 +637,7 @@ if (section('what the page costs, in a browser')) {
           && new RegExp(`^${peerDay}\\d\\d:\\d\\d:\\d\\d #Survey\u00a0the\u00a0hooks$`).test(pr.helper || '') && stampOnly.test(pr.report || '')
           && new Set([pr.boxed, pr.helper.split(' #')[0], pr.report]).size === 3 && pr.notice === 0
           && pb.boxed === pr.boxed && pb.helper === pr.helper && !pa.boxed && !pa.helper && !pa.report && pa.notice === 0) {
-        ok('a message from another conversation, a sub-agent\'s message and its report each carry their own time, in the format of your messages, with the agent\'s tag, in front of their label; a notice in the same row carries none, and with the time switched off none does');
+        ok('a message from another conversation, a sub-agent\'s message and its report each show their own time in front of their label, written as on your messages, and the sub-agent\'s message shows its tag after the time; a notice in the same row shows no time, and switching times and tags off removes them all');
       } else bad('the time on messages from other conversations: ' + (peers.error || JSON.stringify({ idle: pr, beforeFlip: pb, afterFlip: pa })));
       const peerGone = harness.run(browser, { turns: 10, peerRows: true, peerGone: true });
       const pg = peerGone.peerGone || {};
