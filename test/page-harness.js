@@ -338,9 +338,16 @@ const SETUP = String.raw`
   }
   /* With notice, a message of that origin five minutes after the last turn, such as the one Claude Code sends when a
      background command ends: it is in the panel's list only, with no box on the page, and its reply comes 3 s later. */
+  /* noticeMeta marks it notAPrompt, as Claude Code marks such a message in a conversation opened again. noticeAfter puts
+     it in the middle of a turn, after a tool's result ('result') or a reply calling a tool ('call'), both in the list
+     only. */
   if (CFG.notice) {
     var tsn = t0 + (CFG.turns - 1) * 600000 + 300000;
-    session.messages.value.push({ type: 'user', uuid: 'u' + (++uuid), timestamp: tsn, origin: { kind: CFG.notice } });
+    if (CFG.noticeAfter === 'result') session.messages.value.push({ type: 'user', uuid: 'u' + (++uuid), timestamp: tsn - 2000, content: [{ content: { type: 'tool_result' } }] });
+    if (CFG.noticeAfter === 'call') session.messages.value.push({ type: 'assistant', uuid: 'c' + (++uuid), timestamp: tsn - 2000, content: [{ content: { type: 'tool_use', name: 'Bash' } }] });
+    var noticed = { type: 'user', uuid: 'u' + (++uuid), timestamp: tsn, origin: { kind: CFG.notice } };
+    if (CFG.noticeMeta) noticed.notAPrompt = true;
+    session.messages.value.push(noticed);
     reply(tsn + 3000, '');
   }
   // With quietFold, eight folded rows after the last turn, each with its reply. Only the second fold is part of the
@@ -973,7 +980,8 @@ function page(cfg, script) {
  * changed in place), tocFit (the list of your messages open while a reply grows), fired (a prompt fired by a timer, in
  * the new look), muteBack (the mute button taken out as a reply grows), reorder (a footer control put out of order),
  * hidden (the panel out of sight for a while), notice (the origin of a message with no box, and a reply to it, after
- * the last turn; needs listMessages), taskLine (Claude Code's line in a user message of the main thread that a
+ * the last turn; needs listMessages), noticeMeta and noticeAfter (that message marked notAPrompt, and put after a
+ * tool's result or a tool call), taskLine (Claude Code's line in a user message of the main thread that a
  * background command has ended), stopLine (a "Tool interrupted" line there), holders (each of your messages and those
  * lines inside a padded container), ownFolds (one fold row for the main thread and one for the sub-agent), otherViews
  * (Main and All picked after pickView), peerRows (rows of messages from other conversations) and peerGone (two of them

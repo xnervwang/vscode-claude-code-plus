@@ -6287,7 +6287,27 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       check(!!judged && judged.quiet === true && judged.tail.some((x) => x === 'user:tool_result'),
         'the page judges the turn of a Bash call and then the dash to be quiet, with the call\'s result a separate message in the panel\'s list', judged);
       await shot('quiet-peer-reply');
-      if (!wasOn) await focus.click();
+      /* With Focus view off, the first reply after each of the three boxes is drawn again, and the turn's duration on it
+         (75-turn-stats.js dur) runs from that box's message, seconds before, not from the message typed six minutes
+         earlier. */
+      for (let i = 0; i < 3 && await focus.getAttribute('data-cce-fold') !== 'open'; i++) {
+        await focus.click();
+        await until(async () => await focus.getAttribute('data-cce-fold') === 'open', 3000, 200);
+      }
+      const tookAfter = () => conv.evaluate(() => {
+        const replies = [...document.querySelectorAll('[data-testid="assistant-message"]')];
+        return [...document.querySelectorAll('[data-cce-peer]')].map((box) => {
+          const r = replies.find((m) => box.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING);
+          const marks = r ? [...r.querySelectorAll('[data-cce-ts]')].map((e) => (e.getAttribute('data-cce-ts') || '').replace(/\u2060/g, '')) : [];
+          const d = marks.map((x) => /\s(\d+h\d+m|\d+m(?:\d+s)?|\d+s)(?:\s|$)/.exec(x)).find(Boolean);
+          return d ? d[1] : null;
+        });
+      }).catch(() => []);
+      const took = await until(async () => { const d = await tookAfter(); return d.length === 3 && d.every(Boolean) && d; }, 15000, 300);
+      check(!!took && took.every((x) => /^\d+s$/.test(x) && parseInt(x, 10) < 60),
+        'with Focus view off, the reply to each message from another conversation is timed from that message, in seconds, not from the message typed minutes before',
+        took || await tookAfter());
+      if (wasOn) await focus.click();
     });
 
     /* In the first conversation, where the earlier steps' turns left tool calls, which Focus view folds into rows. */
