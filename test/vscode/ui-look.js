@@ -1095,6 +1095,44 @@ const STEPS = [
     },
     undo: (d) => rest(d, d.conv),
   },
+  /* The same list for a plan whose waiting rows say what they wait for (`awaits`): another row of the plan, and a
+     conversation that no source lists, so that its title is the one the row recorded. The demo's plan is put back
+     afterwards. */
+  {
+    name: 'plan-bar-awaits', features: ['plan-bar'],
+    expect: 'The mouse rests on the word "Plan" in the plan bar. A box next to it shows first "1.2 Write the JSON exporter", '
+      + 'then "5 rows not done", then the open rows 1 Export the orders, 1.2 Write the JSON exporter, 2 Import the orders, '
+      + '3 Hand the export over and 4 Document the export, each with its number and a mark for its state, 1.2 indented below 1. '
+      + 'Under "2 Import the orders" a second line, indented to the title and in the link colour, reads waiting for row 1.1 '
+      + '"Write the CSV exporter" (done); under "3 Hand the export over" one reads waiting for "Review the export before it '
+      + 'ships". Nothing in the box is cut off or outside the window.',
+    unchanged: 'The bar reads as before.',
+    act: async (d) => {
+      const plan = path.join(path.dirname(stewardsFile(d)), `${d.sid}.json`);
+      d.awaitsPlan = { file: plan, had: fs.existsSync(plan) ? fs.readFileSync(plan, 'utf8') : null };
+      fs.writeFileSync(plan, JSON.stringify({ nodes: [
+        { title: 'Export the orders', state: 'doing', children: [{ title: 'Write the CSV exporter', state: 'done' }, { title: 'Write the JSON exporter', state: 'doing' }] },
+        { title: 'Import the orders', state: 'waiting', waitingOn: 'other', awaits: { row: '1.1' } },
+        { title: 'Hand the export over', state: 'waiting', waitingOn: 'session',
+          awaits: { session: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e770', title: 'Review the export before it ships' } },
+        { title: 'Document the export', state: 'todo' }] }, null, 2));
+      await demoAt(d, CSV, { focus: true });
+      const links = () => d.conv.evaluate(() => document.querySelectorAll('[data-agent-plus-plan-bar-list] [role="link"]').length);
+      const shown = await d.until(async () => {
+        await d.conv.locator('[data-agent-plus-plan-bar] .apb-name').first().hover({ timeout: 10000 });
+        if (await d.until(async () => (await links()) === 2, 3000, 200)) return true;
+        await d.away();
+        return false;
+      }, 30000, 500);
+      if (!shown) throw new Error(`the plan bar's list shows ${await links()} links to what a row waits for, not 2`);
+      return d.editor();
+    },
+    undo: async (d) => {
+      const p = d.awaitsPlan;
+      if (p) { if (p.had === null) { try { fs.unlinkSync(p.file); } catch (_) { /* never written */ } } else fs.writeFileSync(p.file, p.had); }
+      await rest(d, d.conv);
+    },
+  },
   /* The same bar while one of the demo's threads leads the demo conversation and another observes it (stewards.json),
      which Agent Plus reads through this extension's stewardsOf and puts in the plan summary. The table names the two by
      titles about as long as a conversation's own (at most 32 characters wide), so that the hover box shows their marks. */
