@@ -7297,12 +7297,6 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       try {
         await until(async () => { const st = await call(`const mine = vscode.extensions.getExtension('xnervwang.claude-code-plus'); return !!(mine && mine.isActive);`, undefined, 60000, folderB); return st; }, 60000, 1000);
         await inB('await vscode.commands.executeCommand("workbench.action.closeAuxiliaryBar"); return true;');
-        await inB(`await vscode.commands.executeCommand('claude-vscode.editor.open', arg); return true;`, X.id);
-        const xInB = await until(() => tabOf(folderB, X), 30000, 500);
-        const listed = await until(() => { const e = entryOf(folderB); return e && e.sessions.includes(X.id) ? e : null; }, 30000, 500);
-        check(!!xInB && !!listed, 'X is open in a tab of the second window, and that window\'s entry among the windows lists it',
-          { tab: xInB, entry: entryOf(folderB) });
-        const nameB = listed ? listed.name : '';
         /* Window A has a conversation of its own in front, as a supervisor would be, and the Supervisor panel open. */
         await exec('claude-vscode.editor.open', threads[0].id);
         const own = await conversation(threads[0], 60000).catch(() => null);
@@ -7346,6 +7340,32 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             `${what}: window B comes to the front with X's tab active, window A opens no copy of X, and no other window opens`, seen);
           return seen;
         };
+        /* `claude agents` is read at most every half minute, and the windows share a list one of them read for 20 seconds,
+           so for 20 seconds after a read no window reads it again by itself. X is opened in window B just after window
+           A read it: A's Supervisor panel lists X within 15 seconds only by reading the list again for the conversation
+           B's entry lists. */
+        check(!!await backToA(), 'window A is in front before X is opened in window B', { front: await frontTitle(both), titleA: await page.title() });
+        await exec('workbench.view.extension.claudeCodePlusSteward');
+        const panelA = await frameWhere(() => /Managed by/.test(document.body ? document.body.innerText : ''), 30000);
+        const parts = (id) => call('return typeof globalThis.__cceActivityParts === "function" ? globalThis.__cceActivityParts(arg) : null;', id);
+        const justRead = await until(async () => { const p = await parts(threads[0].id); return p && p.listAge !== null && p.listAge < 3000 && p; }, 90000, 250);
+        const readAt = justRead ? Date.now() - justRead.listAge : 0;
+        const openedAt = Date.now();
+        await inB(`await vscode.commands.executeCommand('claude-vscode.editor.open', arg); return true;`, X.id);
+        const rowInA = () => panelA.evaluate((id) => !!document.querySelector(`a.name[data-open="${id}"]`), X.id).catch(() => false);
+        const soon = panelA && justRead ? await until(rowInA, 15000, 250) : false;
+        const listedAt = Date.now();
+        check(!!justRead && !!soon && listedAt - openedAt <= 15000 && listedAt < readAt + 30000,
+          'X, opened in window B just after window A read claude agents, is in A\'s Supervisor panel within 15 seconds, before A would read the list again',
+          { panel: !!panelA, listAge: justRead && justRead.listAge, seconds: Math.round((listedAt - openedAt) / 100) / 10,
+            sinceRead: justRead ? Math.round((listedAt - readAt) / 100) / 10 : null, agent: (await parts(X.id) || {}).agent || null });
+        if (soon) note(`window A's Supervisor panel listed X ${Math.round((listedAt - openedAt) / 100) / 10} s after it was opened in window B, `
+          + `${Math.round((listedAt - readAt) / 100) / 10} s after A's last read of claude agents`);
+        const xInB = await until(() => tabOf(folderB, X), 30000, 500);
+        const listed = await until(() => { const e = entryOf(folderB); return e && e.sessions.includes(X.id) ? e : null; }, 30000, 500);
+        check(!!xInB && !!listed, 'X is open in a tab of the second window, and that window\'s entry among the windows lists it',
+          { tab: xInB, entry: entryOf(folderB) });
+        const nameB = listed ? listed.name : '';
         const readyA = await backToA();
         check(!!readyA, 'window A is in front before the jump', { front: await frontTitle(both), titleA: await page.title() });
         await exec('workbench.view.extension.claudeCodePlusSteward');

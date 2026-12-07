@@ -1397,7 +1397,7 @@ function start(context, log, renamed, handing = false) {
   context.subscriptions.push({ dispose: () => { delete globalThis.__cceResume; } });
   const steward = stewardView.create(vscode, {
     makeTemporary: (id) => temporary.register(id, 'supervisor'),
-    activeChat, freshAgents: () => claude.freshAgents(), readPlan, titles: readTitles.titles, since: readTitles.since,
+    activeChat, freshAgents: () => claude.freshAgents(), rereadAgents: () => claude.rereadSince(), readPlan, titles: readTitles.titles, since: readTitles.since,
     /* Called before a supervisor's request opens a conversation. Requests that arrive together share one run. */
     agentsFresh: waiting.joined(() => waiting.listAgents(pluginInstall.findClaude(claudeFolders()))), resume: resumeConversation,
     live: () => hostStates(), unread: () => unreadKeys, reveal: (sessionId) => claude.source.reveal(sessionId), shownHere,
