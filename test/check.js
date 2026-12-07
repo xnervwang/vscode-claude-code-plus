@@ -629,6 +629,22 @@ if (section('what the page costs, in a browser')) {
           && /^linear-gradient\(\w+\([^)]*0\.18\)/.test(fd.senderFill || '') && /, linear-gradient\(rgb\(31, 31, 31\)/.test(fd.senderFill || '')) {
         ok('a prompt fired by a timer is left out of the list of your messages, still starts its reply\'s turn and has its time, and the line at the top of its box is on the blue fill');
       } else bad('a prompt fired by a timer: ' + (fired.error || JSON.stringify(fd)));
+      /* A message from another conversation or a sub-agent has its time in front of its label, as a supervisor's message
+         has: in peerRow's box on the box's label, otherwise on Claude Code's. Notices in the same row have none. */
+      const peers = harness.run(browser, { turns: 10, peerRows: true, flip: ['timestamps', 'subAgentTags'] });
+      const pr = peers.peer || {}, pb = peers.peerBeforeFlip || {}, pa = peers.peerAfterFlip || {};
+      const peerDay = '(?:(?:\\d{4}/)?\\d\\d/\\d\\d[ \u00a0])?', stampOnly = new RegExp(`^${peerDay}\\d\\d:\\d\\d:\\d\\d$`);
+      if (!peers.error && stampOnly.test(pr.boxed || '') && pr.boxed === pr.mine && pr.boxedLabel === ''
+          && new RegExp(`^${peerDay}\\d\\d:\\d\\d:\\d\\d #Survey\u00a0the\u00a0hooks$`).test(pr.helper || '') && stampOnly.test(pr.report || '')
+          && new Set([pr.boxed, pr.helper.split(' #')[0], pr.report]).size === 3 && pr.notice === 0
+          && pb.boxed === pr.boxed && pb.helper === pr.helper && !pa.boxed && !pa.helper && !pa.report && pa.notice === 0) {
+        ok('a message from another conversation, a sub-agent\'s message and its report each carry their own time, in the format of your messages, with the agent\'s tag, in front of their label; a notice in the same row carries none, and with the time switched off none does');
+      } else bad('the time on messages from other conversations: ' + (peers.error || JSON.stringify({ idle: pr, beforeFlip: pb, afterFlip: pa })));
+      const peerGone = harness.run(browser, { turns: 10, peerRows: true, peerGone: true });
+      const pg = peerGone.peerGone || {};
+      if (!peerGone.error && stampOnly.test((peerGone.peer || {}).boxed || '') && pg.head === '' && pg.helper === '' && stampOnly.test(pg.report || '')) {
+        ok('a box whose row Claude Code took away, and a row taken off the page, lose their time; the rows left keep theirs');
+      } else bad('the time on messages from other conversations once their rows go: ' + (peerGone.error || JSON.stringify({ idle: peerGone.peer, gone: pg })));
       /* Your newest message's text is read again only when the message changes; a growing reply does not change it. */
       const ed = hid.editNewest || {};
       if (!hid.error && short.growUserText === 0 && long.growUserText === 0 && /question 30 about the hooks$/.test(ed.before)
