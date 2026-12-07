@@ -95,20 +95,19 @@ const outputShows = (d, starts) => d.page.evaluate((want) => {
 /* Agent Plus's token mode, and a pause for the extensions to follow it. */
 const modeTo = async (d, mode) => { await setting(d, 'agentPlus.tokenMode', mode); await d.sleep(3000); };
 /* Waits for Agent Plus's first-install notice asking for a token mode. 'close' closes it, which leaves the mode as it
-   is; 'aside' moves it into the list of notifications, unless other notifications show with it. */
+   is; 'aside' moves it into the list of notifications, unless other notifications show with it. Neither moves the
+   mouse, so the first picture keeps the hover the window opened with. */
 async function modeNotice(d, how) {
   const toast = d.page.locator('.notifications-toasts .notification-toast-container')
     .filter({ has: d.page.locator('.monaco-button').filter({ hasText: /^\s*Choose a Mode/ }) }).first();
   if (!await d.until(() => toast.isVisible(), 30000, 300)) { d.log('no token mode notice from Agent Plus in 30 s'); return; }
-  if (how === 'close') await toast.locator('.codicon-notifications-clear').first().click();
+  if (how === 'close') await toast.locator('.codicon-notifications-clear').first().evaluate((e) => e.click());
   if (how === 'aside') {
     const toasts = await d.page.evaluate(() => [...document.querySelectorAll('.notifications-toasts .notification-toast-container')].filter((n) => n.offsetParent).length);
     if (toasts > 1) { d.log('the token mode notice stays at the bottom right: other notifications show with it'); return; }
     await d.quiet();
   }
-  if (!how) return;
-  if (!await d.until(async () => !(await toast.isVisible()), 5000, 200)) d.log(`the token mode notice is still at the bottom right (${how})`);
-  await d.away();
+  if (how && !await d.until(async () => !(await toast.isVisible()), 5000, 200)) d.log(`the token mode notice is still at the bottom right (${how})`);
 }
 
 /* Turns a setting off for one step; the undo puts it back to its default. */
