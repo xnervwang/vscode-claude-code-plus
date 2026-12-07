@@ -7340,10 +7340,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             `${what}: window B comes to the front with X's tab active, window A opens no copy of X, and no other window opens`, seen);
           return seen;
         };
-        /* `claude agents` is read at most every half minute, and the windows share a list one of them read for 20 seconds,
-           so for 20 seconds after a read no window reads it again by itself. X is opened in window B just after window
-           A read it: A's Supervisor panel lists X within 15 seconds only by reading the list again for the conversation
-           B's entry lists. */
+        /* `claude agents` is read at most every half minute, and a list read by one window is shared with the others
+           for 20 seconds. */
         check(!!await backToA(), 'window A is in front before X is opened in window B', { front: await frontTitle(both), titleA: await page.title() });
         await exec('workbench.view.extension.claudeCodePlusSteward');
         const panelA = await frameWhere(() => /Managed by/.test(document.body ? document.body.innerText : ''), 30000);
@@ -7356,7 +7354,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const soon = panelA && justRead ? await until(rowInA, 15000, 250) : false;
         const listedAt = Date.now();
         check(!!justRead && !!soon && listedAt - openedAt <= 15000 && listedAt < readAt + 30000,
-          'X, opened in window B just after window A read claude agents, is in A\'s Supervisor panel within 15 seconds, before A would read the list again',
+          'window A\'s Supervisor panel lists X within 15 seconds after X is opened in window B, before A would read claude agents again',
           { panel: !!panelA, listAge: justRead && justRead.listAge, seconds: Math.round((listedAt - openedAt) / 100) / 10,
             sinceRead: justRead ? Math.round((listedAt - readAt) / 100) / 10 : null, agent: (await parts(X.id) || {}).agent || null });
         if (soon) note(`window A's Supervisor panel listed X ${Math.round((listedAt - openedAt) / 100) / 10} s after it was opened in window B, `

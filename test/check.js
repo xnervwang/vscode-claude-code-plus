@@ -19923,9 +19923,8 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
       + 'one whose panel has gone does not; after distrust() a list read before it is read again, and the next read asks for one read after it');
   }
   {
-    /* rereadSince(), which the Supervisor panel calls for a conversation another window opened before claude agents
-       lists it: the next freshAgents() reads the list again and asks for one read after the call, while the held list
-       keeps the time it was read, so the dots go on trusting it meanwhile. */
+    /* The Supervisor panel calls rereadSince() for a conversation another window opened before claude agents lists
+       it. Unlike distrust(), it leaves the dots trusting the held list until the new one comes. */
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-agents-since-'));
     const stub = path.join(dir, 'vscode-stub.js');
     fs.writeFileSync(stub, `module.exports = { TabInputWebview: class { constructor(v) { this.viewType = v; } } };`);
@@ -19963,11 +19962,12 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
     let o = {};
     try { o = JSON.parse(r.stdout); } catch (_) { o = { threw: r.stdout + r.stderr }; }
     eqWait(o, { once: 1, kept: true, again: 2, askedAfter: true, newer: true, fresh: 2 },
-      'rereadSince() keeps the held claude agents list and the time it was read, and makes the next freshAgents() read a list read after the call');
+      'rereadSince() keeps the held claude agents list and the time it was read, and the next freshAgents() reads the list again '
+        + 'and gets one from after the call');
     const extSrc = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
     const panelDeps = extSrc.slice(extSrc.indexOf('const steward = stewardView.create(vscode, {'), extSrc.indexOf('context.subscriptions.push(steward);'));
     if (/rereadAgents: \(\) => claude\.rereadSince\(\)/.test(panelDeps)) {
-      ok('the Supervisor panel is given rereadSince() of the claude agents list as rereadAgents');
+      ok('extension.js passes claude.rereadSince() to the Supervisor panel as rereadAgents');
     } else bad('extension.js does not give the Supervisor panel rereadAgents: () => claude.rereadSince()');
   }
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
@@ -20459,8 +20459,8 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
     } else bad(`conversations shown here and missing from claude agents: ${JSON.stringify({ got, without, panel })}`);
   }
 
-  /* A conversation another window opened is in that window's entry before claude agents lists it. The Supervisor panel
-     reads the list again for it, at most twice and five seconds apart, and not while the list cannot be read. */
+  /* `claude agents` is read at most every half minute, but another window's entry names a conversation as soon as it
+     is opened there, so the Supervisor panel reads the list again for it. */
   {
     const sv = require('../src/steward-view');
     const A = '7a7a7a7a-0000-4000-8000-000000000001', B = '7a7a7a7a-0000-4000-8000-000000000002', C = '7a7a7a7a-0000-4000-8000-000000000003';
@@ -20492,9 +20492,9 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
     } catch (e) { got = { threw: String(e && e.message) }; }
     eqWait(got, { first: A, soon: '', second: A, third: '', count: 2, forgotten: true, afresh: A, listed: '', together: [A, C].join(','),
       failed: '', failedCounts: 0, afterFailure: A },
-    'the Supervisor panel reads claude agents again for a conversation another window lists and the list does not: at once, again five seconds later, '
-      + 'and then no more; not for one the list has, nor for a key that is not a session id, nor while the list cannot be read; one that leaves every '
-      + 'other window is forgotten and counted afresh, and two found at once share one read');
+    'the Supervisor panel reads claude agents again for a Claude Code conversation another window lists and the list lacks, at once, '
+      + 'five seconds later and then no more, and not while the list cannot be read; a conversation that leaves every other window '
+      + 'starts again from zero, and two found together share one read');
 
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-panel-other-window-'));
     const pdir = path.join(root, 'panel');
@@ -20538,8 +20538,8 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
     } catch (e) { panel = { error: String(e && e.message) }; }
     fs.rmSync(root, { recursive: true, force: true });
     eqWait(panel, { rereads: 1, lists: 2, rows: ['3', '4', '2'], later: { rereads: 1, lists: 3 } },
-      'a pass of the Supervisor panel that finds conversations another window\'s entry lists and claude agents does not has the list read again once, '
-        + 'and lists them from the new list in that pass; the next pass, with them listed, reads no more');
+      'a pass of the Supervisor panel asks once for claude agents to be read again for conversations another window\'s entry names, '
+        + 'and shows them in that pass; the next pass asks for no more reads');
   }
 
   /* On a light theme a greyed box in the Supervisor panel is darkened rather than faded, which there would leave it
