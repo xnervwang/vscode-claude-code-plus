@@ -17846,8 +17846,6 @@ if (section('answering from the Conversations tab')) {
       p.env.out.ensure();
       same(p.asks(), ['S1'], 'and once it has one it does not ask again');
       {
-        /* The bar's words follow VS Code's display language: Traditional Chinese for zh-tw, Simplified when only the
-           setting asks for Chinese. */
         const langs = [];
         for (const ui of ['zh-TW', 'en']) {
           const z = make({}, { supLangNow: () => 'zh', supLive: () => ({ ui }) });
@@ -17857,7 +17855,7 @@ if (section('answering from the Conversations tab')) {
           langs.push([(z.env.out.options || {}).lang, z.bar().find('apb-q').textContent]);
         }
         same(langs, [['zh-tw', '1 \u5f85\u4f60\u5b9a'], ['zh', '1 \u5f85\u4f60\u5b9a']],
-          'a Chinese supervisor badge hands the bar VS Code\'s Chinese display language, or zh when VS Code is in another language');
+          'a Chinese supervisor badge passes the bar VS Code\'s Chinese display language, or zh when VS Code is in another language');
       }
       {
         const drawn = p.env.out.planBar(), real = drawn.update;
