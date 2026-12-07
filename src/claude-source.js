@@ -677,17 +677,10 @@ function createClaudeSource(deps) {
         stoppedLast = enabled() ? conversations.stoppedWithOpenRows(folders, new Set(all.keys()), { readPlan: deps.readPlan }) : new Map();
       }
       const live = deps.live(), unread = deps.unread();
-      /* `claude agents` is read at most every half minute, and a conversation opened since is missing from it. Until
-         then, a panel of this window that shows such a conversation stands in for it, in the folder its transcript
-         names, or this window's first folder for one with no transcript yet. */
-      for (const [id] of live) {
-        if (all.has(id) || !SESSION.test(String(id)) || !yes('canDeliver', id)) continue;
-        let file = '';
-        try { file = typeof deps.transcriptOf === 'function' ? deps.transcriptOf(id) || '' : ''; } catch (_) { file = ''; }
-        const cwd = (file && conversations.transcriptCwd(file)) || (folders || [])[0] || '';
-        const s = { sessionId: id, id: '', kind: '', cwd, name: '', waitingFor: '', busy: false, processes: 1 };
-        for (const [k, v] of waiting.inFolders(new Map([[id, s]]), folders, bg)) running.set(k, v);
-      }
+      /* A conversation opened since `claude agents` was read is listed through the panel here that shows it, in the
+         folder its transcript names, or this window's first folder for one with no transcript yet. */
+      const shown = conversations.shownUnlisted(all, live, (id) => yes('canDeliver', id), { transcriptOf: deps.transcriptOf, folder: (folders || [])[0] || '' });
+      for (const [k, v] of waiting.inFolders(shown, folders, bg)) running.set(k, v);
       const out = [...running.values()].map((s) => listed(s, true, live, unread))
         .concat([...stoppedLast.values()].filter((s) => !running.has(s.sessionId)).map((s) => listed(s, false, live, unread)));
       if (!records) out.problem = error;
@@ -704,15 +697,9 @@ function createClaudeSource(deps) {
       const { records, error } = await freshAgents();
       if (!records) { const none = []; none.problem = error; return none; }
       const all = waiting.foreground(waiting.merge(records), deps.isBackground ? { isBackground: deps.isBackground } : undefined);
-      /* `claude agents` is read at most every half minute, and a conversation opened since is missing from it. Until
-         then, a panel of this window that shows such a conversation stands in for it; that panel reports what the
-         conversation waits for. */
-      for (const [id] of deps.live()) {
-        if (all.has(id) || !SESSION.test(String(id))) continue;
-        let here = false;
-        try { here = deps.canDeliver(id) === true; } catch (_) { here = false; }
-        if (here) all.set(id, { sessionId: id, id: '', kind: '', cwd: (deps.folders() || [])[0] || '', name: '', waitingFor: '', busy: false, processes: 1 });
-      }
+      /* A conversation opened since `claude agents` was read is listed through the panel here that shows it, which
+         reports what the conversation waits for. */
+      for (const [id, s] of conversations.shownUnlisted(all, deps.live(), (id) => deps.canDeliver(id), { folder: (deps.folders() || [])[0] || '' })) all.set(id, s);
       let mine = null;
       try { mine = typeof deps.shown === 'function' ? new Set(deps.shown()) : null; } catch (_) { mine = null; }
       const unread = new Set([...deps.unread()].filter((id) => !mine || mine.has(id)));

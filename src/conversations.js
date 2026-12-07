@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const waiting = require('./waiting');
 const planNames = require('./plan-names');
-const { planDir, transcriptsOf, filedUnder } = require('./claude-files');
+const { planDir, transcriptsOf, filedUnder, SESSION } = require('./claude-files');
 const { OPEN_STATES } = require('./workplan');
 
 /* Stopped conversations are listed only while their plan was written within this many days. */
@@ -110,6 +110,27 @@ function stoppedWithOpenRows(folders, running, { dir = planDir(), now = Date.now
   return out;
 }
 
+/*
+ * `claude agents` is read at most every half minute, so a conversation opened since is missing from its list. Until the
+ * list has it, a panel of this window that shows the conversation stands in for it. Returns, as merge() records, the
+ * conversations in `live` (the states this window's panels report) that `all` lacks and that `holds(id)` says a panel
+ * here holds, each in the folder its transcript names, or in `folder` while it has no transcript.
+ */
+function shownUnlisted(all, live, holds, { transcriptOf = null, folder = '' } = {}) {
+  const out = new Map();
+  for (const [id] of live || []) {
+    if (all.has(id) || !SESSION.test(String(id))) continue;
+    let here = false;
+    try { here = typeof holds === 'function' && holds(id) === true; } catch (_) { here = false; }
+    if (!here) continue;
+    let file = '';
+    try { file = typeof transcriptOf === 'function' ? transcriptOf(id) || '' : ''; } catch (_) { file = ''; }
+    const cwd = (file && transcriptCwd(file)) || folder || '';
+    out.set(id, { sessionId: id, id: '', kind: '', cwd, name: '', waitingFor: '', busy: false, processes: 1 });
+  }
+  return out;
+}
+
 /* The first message the user typed stands in for a title, as on the conversation's tab and in the session list until
    Claude Code generates one. planOf() is called last, so a conversation with a title or a first message does not read
    its plan. */
@@ -121,4 +142,4 @@ function claudeTitle(s, t, planOf) {
   return (plan && plan.title) || (top && top.title) || s.name || s.id || s.sessionId;
 }
 
-module.exports = { claudeTitle, stateOf, openCount, transcriptCwd, stoppedWithOpenRows, CLOSED_DAYS };
+module.exports = { claudeTitle, stateOf, openCount, transcriptCwd, stoppedWithOpenRows, shownUnlisted, CLOSED_DAYS };
