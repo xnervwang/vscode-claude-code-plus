@@ -311,6 +311,16 @@
     fontSize: '0.92em', lineHeight: '1.5', borderRadius: '4px',
     background: 'var(--vscode-textCodeBlock-background, rgba(255,255,255,0.05))',
   };
+  /* In Claude Code's new look a block is drawn as Claude Code draws a tool's command: from 2.1.339 the map there has the
+     code block colour as its own background, which would hide the block. */
+  var BODY_PRE_NEW = Object.assign({}, BODY_PRE, {
+    border: '.5px solid var(--app-input-border, rgba(128,128,128,.4))', borderRadius: '5px',
+    background: 'var(--app-tool-background, var(--vscode-textCodeBlock-background, transparent))',
+  });
+  var bodyPre = function(){
+    var b = document.body;
+    return b && b.dataset && b.dataset.look === 'new' ? BODY_PRE_NEW : BODY_PRE;
+  };
   var DIM = 'var(--app-secondary-foreground, var(--vscode-descriptionForeground, #9aa))';
 
   /* Why a prompt the extension host found will not be delivered (src/tasks.js armedOf). */
@@ -324,7 +334,7 @@
     if (!t.armed) note = (NOT_ARMED[t.why] || NOT_ARMED.ended) + '\n' + note;
     return mapCard(h, { kind: 'schedule', dot: t.armed ? 'scheduled' : 'idle', title: firstLineOf(prompt) || '(the prompt was not recorded)',
       meta: cronText(t.cron) + ' · ' + fired, note: note,
-      body: [h('pre', { style: BODY_PRE, children: [prompt || '(the prompt was not recorded)'] })] });
+      body: [h('pre', { style: bodyPre(), children: [prompt || '(the prompt was not recorded)'] })] });
   };
   var IDLE_NOTE = 'The interval is a floor on the wait, not a timetable: the prompt is delivered at the first idle '
                 + 'moment after it comes due, so a conversation that stays busy pushes it back indefinitely. Click one to read it.';
@@ -431,11 +441,11 @@
     var body = [];
     if (b.state === 'blocked' && b.needs) body.push(h('div', { style: { color: BG_WARN, marginBottom: '6px' }, children: ['Waiting for you: ' + b.needs] }));
     if (b.state === 'working' && b.detail) body.push(h('div', { style: { marginBottom: '6px' }, children: [b.detail] }));
-    if (!bgLive(b)) body.push(h('pre', { style: BODY_PRE, children: [b.result || 'No result was recorded.'] }));
+    if (!bgLive(b)) body.push(h('pre', { style: bodyPre(), children: [b.result || 'No result was recorded.'] }));
     if (b.task) {
       body.push(h('details', { style: { margin: '6px 0' }, children: [
         h('summary', { style: { cursor: 'pointer', listStyle: 'revert', color: DIM }, children: ['Task'] }),
-        h('pre', { style: BODY_PRE, children: [b.task] }),
+        h('pre', { style: bodyPre(), children: [b.task] }),
       ] }));
     }
     body.push(h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '6px' }, children: [

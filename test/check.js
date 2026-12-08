@@ -2351,6 +2351,21 @@ if (section('scheduled prompts')) {
     if (!otherTree || otherTree.props.children.length !== 1) bad("another conversation's tasks were shown in this panel");
     else ok("a panel that moves to another conversation does not show the tasks sent for the first");
     sandbox.sigValue = (name) => (name === 'sessionId' ? 'sess-1' : undefined);
+    /* In Claude Code's new look a prompt's block has a border and the tool background, as Claude Code's own command
+       block does; in the old look it is as it was. */
+    const preStyle = (look) => {
+      sandbox.document.body = look ? { dataset: { look } } : undefined;
+      calls.length = 0;
+      api.__cceSchedule(h);
+      const pre = calls.find((c) => c.type === 'pre');
+      return pre && pre.props.style;
+    };
+    const oldPre = preStyle(''), newPre = preStyle('new');
+    delete sandbox.document.body;
+    if (oldPre && newPre && !oldPre.border && /^var\(--vscode-textCodeBlock-background/.test(oldPre.background)
+        && /solid/.test(newPre.border || '') && /^var\(--app-tool-background/.test(newPre.background) && newPre.whiteSpace === oldPre.whiteSpace) {
+      ok('in the new look the map\'s text blocks have a border and the tool background, and in the old look they are drawn as before');
+    } else bad(`the map's text blocks: ${JSON.stringify({ oldPre, newPre })}`);
   }
   /* The agent map and the footer read the lists on every render; held from the message, they cost no style
      recalculation, and the page reads none of them from the stylesheet. */
