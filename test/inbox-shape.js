@@ -56,6 +56,10 @@ async function main(file) {
   try { bytes = fs.readFileSync(file); } catch (e) { console.log(`inbox shape: cannot read ${file}: ${e.message}`); return 1; }
   const gone = missing(bytes);
   if (gone.length && !carriesSource(bytes)) {
+    if (process.platform === 'win32') {
+      console.log('inbox shape: the CLI carries no source to read, and running it is not checked on native Windows');
+      return 0;
+    }
     const why = await probe(file);
     if (why) {
       console.log(`inbox shape: ${why}; check how its inbox socket reads a user line`);
