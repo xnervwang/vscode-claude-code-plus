@@ -1076,6 +1076,26 @@ function create(vscode, deps) {
     }
     return null;
   };
+  /*
+   * For conversation `id` whose turn has just ended, what a typed turn's notice carries: { status } when its plan's status
+   * was written since the turn began, { reply } with the first lines of its reply otherwise, or {}. For another agent's
+   * conversation only the reply its agent wrote beside the plan, and only when it is from this turn: Agent Plus reports
+   * when the last reply landed (lastActiveAt), and the file's `at`, to the whole second, is not older than that.
+   */
+  const turnSaid = (id) => {
+    if (keys.isClaude(id)) {
+      const file = deps.transcriptOf(id), began = file ? relay.turnBegan(file) : null, cur = last.get(id);
+      if (!began) return {};
+      if (cur && cur.brief && cur.brief.at >= began.at) return { status: cur.brief.status };
+      const reply = watch.replyStart(file, began.at);
+      return reply.length ? { reply } : {};
+    }
+    if (!keys.isOther(id)) return {};
+    const st = cached.otherStates().get(id), d = otherReply(id);
+    if (!st || !d || !(Number(d.at) >= Math.floor((Number(st.lastActiveAt) || 0) / 1000) * 1000)) return {};
+    const reply = watch.replyLines(d.reply);
+    return reply.length ? { reply } : {};
+  };
   const toldOf = (steward) => {
     if (!told.has(steward)) told.set(steward, watch.load(deps.dir, steward));
     return told.get(steward);
@@ -1455,6 +1475,8 @@ function create(vscode, deps) {
         t.closed = closed;
         watch.save(deps.dir, steward, t);
       }
+      // Read while the turn that ended is still the conversation's last; the notice can go out a while later.
+      list = list.map((c) => (c.what === 'done' ? Object.assign({}, c, turnSaid(c.id)) : c));
       if (list.length) pending.set(steward, (pending.get(steward) || []).filter((c) => !list.some((x) => replaces(x, c))).concat(list));
     }
     states.clear();

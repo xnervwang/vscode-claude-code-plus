@@ -16864,6 +16864,88 @@ if (section('the Supervisor panel')) {
         ok('the panel stops listening to Agent Plus when it is hidden and no supervisor is shown here, and logs once that it will not rewrite a table of a later version');
       } else bad(`listening and a later table: ${JSON.stringify([panel.idle, panel.newer, panel.error])}`);
 
+      /* A turn the supervisor's message started ends: the notice line carries what came of it, as a typed turn's does. "Two"
+         wrote its plan's status during the turn, "Three" wrote it before the turn began and so shows its reply, "Four" has
+         neither, a Codex conversation shows the reply its agent wrote beside the plan, and another one whose reply file is
+         older than its last reply shows nothing. */
+      {
+        const tdShared = path.join(root, 'turn-said-shared'), tdAtt = path.join(tdShared, 'attention'), tdDir = path.join(root, 'turn-said');
+        const cxDir = path.join(root, 'turn-said-codex');
+        for (const d of [tdAtt, tdDir, cxDir]) fs.mkdirSync(d, { recursive: true });
+        const X = (n) => `codex:0199ab${n}c-0000-7000-8000-00000000000${n}`;
+        const B = { S1: S(1), S2: S(2), S3: S(3), S4: S(4), X1: X(1), X2: X(2), tdAtt, tdDir, cxDir };
+        const said = child(`
+          const fs = require('fs'), path = require('path');
+          const sv = require(${mod('steward-view.js')}), st = require(${mod('stewards.js')});
+          const B = ${JSON.stringify(B)};
+          const sid = (k) => k.slice(k.indexOf(':') + 1);
+          const iso = (ms) => new Date(ms).toISOString();
+          const T = (id) => path.join(B.tdDir, id + '.jsonl');
+          const cxPlan = (k) => path.join(B.cxDir, sid(k) + '.json');
+          const row = (r) => JSON.stringify(r) + '\\n';
+          const user = (ms, text) => row({ type: 'user', uuid: 'u' + ms, timestamp: iso(ms), isSidechain: false, message: { role: 'user', content: text } });
+          const reply = (ms, text) => row({ type: 'assistant', uuid: 'a' + ms, timestamp: iso(ms), isSidechain: false, message: { role: 'assistant', content: [{ type: 'text', text }] } });
+          const ids = [B.S2, B.S3, B.S4, B.X1, B.X2];
+          st.setManaged(B.S1, ids, {}, { dir: B.tdDir, paths: { [B.X1]: cxPlan(B.X1), [B.X2]: cxPlan(B.X2) } });
+          const t0 = Date.now() - 60000;
+          const plans = {
+            [B.S2]: { nodes: [{ title: 'Port the reader', state: 'doing' }], brief: { status: { doing: 'Porting the reader', progress: 'half of it', next: 'run the tests' }, statusAt: iso(t0 + 2000) } },
+            [B.S3]: { nodes: [{ title: 'Port the writer', state: 'doing' }], brief: { status: { doing: 'Planning the writer', progress: 'none yet', next: 'start' }, statusAt: iso(t0 - 600000) } },
+            [B.S4]: { nodes: [] },
+          };
+          const asked = (text) => st.withFrom(B.S1, 'Sup', text);
+          fs.writeFileSync(T(B.S2), user(t0, asked('Port the reader')) + reply(t0 + 3000, 'Ported half of the reader.'));
+          fs.writeFileSync(T(B.S3), user(t0, asked('Port the writer')) + reply(t0 + 3000, 'Ported the writer.\\n\\nNext the tests.\\nThird line.'));
+          fs.writeFileSync(T(B.S4), user(t0, asked('Wait for the build')));
+          for (const k of [B.X1, B.X2]) fs.writeFileSync(cxPlan(k), JSON.stringify({ nodes: [] }));
+          const names = { [B.S2]: 'Two', [B.S3]: 'Three', [B.S4]: 'Four' };
+          let busy = new Set([B.S2, B.S3, B.S4]);
+          const records = () => [{ sessionId: B.S1, kind: 'interactive', cwd: '/w', name: 'Sup', status: 'idle' }]
+            .concat([B.S2, B.S3, B.S4].map((id) => ({ sessionId: id, kind: 'interactive', cwd: '/w', name: names[id], status: busy.has(id) ? 'busy' : 'idle' })));
+          const attend = (items) => fs.writeFileSync(path.join(B.tdAtt, 'w1-0123abcd.json'), JSON.stringify({ format: 1, at: Date.now(), items }));
+          const item = (k, activity, lastActiveAt) => ({ sourceId: 'codex', sessionId: sid(k), activity, unseen: activity === 'stopped', lastActiveAt });
+          const conv = (k, title) => ({ sourceId: 'codex', label: 'Codex', sessionId: sid(k), title, cwd: '/w', lastActiveAt: Date.now() });
+          const core = { features: ['allConversations', 'deliver', 'planPathOf'], allConversations: () => [conv(B.X1, 'Port the parser'), conv(B.X2, 'Tidy the docs')],
+            onDidChangeAllConversations: () => ({ dispose() {} }), planPathOf: (s, id) => (s === 'codex' ? path.join(B.cxDir, id + '.json') : ''),
+            deliver: async () => ({ outcome: 'submitted', reason: '' }) };
+          const posts = [];
+          const vscode = { window: { registerWebviewViewProvider: () => ({ dispose() {} }), showInformationMessage() {} } };
+          const v = sv.create(vscode, { activeChat: () => B.S1, freshAgents: async () => ({ records: records() }), readPlan: (id) => plans[id] || null,
+            titles: () => ({ custom: '', ai: '' }), since: () => 0, live: () => new Map(), unread: () => new Set(), reveal: async () => true,
+            shownHere: (id) => id === B.S1, canWrite: () => true, canShare: () => true, enabled: () => true, log: () => {}, home: '/', dir: B.tdDir,
+            isBackground: () => false, records: () => [{ sessionId: B.S1, messagingSocketPath: 'uds:/x' }], post: async (a, t) => { posts.push(t); return true; },
+            windowName: () => 'proj', windowFolders: () => ['/w'], shownList: () => [B.S1, B.S2, B.S3, B.S4], alive: () => false, duplicates: () => new Map(),
+            transcriptOf: (id) => (fs.existsSync(T(id)) ? T(id) : ''), readState: () => null });
+          v.attachCore(core);
+          const pass = async () => { await new Promise((r) => setTimeout(r, 20)); await v._pass(); };
+          attend([item(B.X1, 'working', t0), item(B.X2, 'working', t0)]);
+          await pass();
+          // Each Codex turn ended a second after it began; the agent wrote X1's reply then, and X2's file is from an earlier turn.
+          const end = Math.floor((t0 + 4000) / 1000) * 1000;
+          const cxReply = (k, at, text) => fs.writeFileSync(cxPlan(k).replace(/\\.json$/, '.reply.json'), JSON.stringify({ format: 1, at, said: [{ at: t0, text: asked('Go on') }], reply: text }));
+          cxReply(B.X1, end, 'Ported the parser.\\n\\nThe tests pass.');
+          cxReply(B.X2, end - 3600000, 'An answer from an earlier turn.');
+          attend([item(B.X1, 'stopped', end + 400), item(B.X2, 'stopped', end + 400)]);
+          busy = new Set();
+          await pass();
+          await v._notify(Date.now() + 3600000);
+          out.posts = posts.slice();
+          out.ids = B;
+          v.dispose();`, Object.assign({}, process.env, { AGENT_WORK_PLAN_HOME: tdShared }));
+        const text = (said.posts || []).join('\n'), lines = text.split('\n'), I = said.ids || {};
+        const after = (id) => { const i = lines.findIndex((l) => l.startsWith('- ') && l.includes(`(${id}) finished its turn.`)); return i < 0 ? null : lines[i + 1] || ''; };
+        if (!said.error && (said.posts || []).length === 1
+            && after(I.S2) === '  Its plan says: doing: Porting the reader; progress: half of it; next: run the tests'
+            && after(I.S3) === '  Its reply began: "Ported the writer." / "Next the tests."'
+            && after(I.S4) !== null && !after(I.S4).startsWith('  Its ')
+            && after(I.X1) === '  Its reply began: "Ported the parser." / "The tests pass."'
+            && after(I.X2) !== null && !after(I.X2).startsWith('  Its ') && !text.includes('An answer from an earlier turn')
+            && /steward-peek\.py only if you need its latest reply/.test(text)) {
+          ok('the line of a turn the supervisor started that has ended carries the plan\'s status written during the turn, or else the first lines of the reply, or nothing '
+            + 'when there is neither; a Codex conversation carries the reply its agent wrote beside the plan, only when that is from this turn');
+        } else bad(`what an ended turn's line carries: ${JSON.stringify(said).slice(0, 2500)}`);
+      }
+
       /* The relay (src/relay.js): the window that shows the supervisor takes the request and hands it to Agent Plus. */
       const rdir = path.join(root, 'oc-relay'), tdir = path.join(root, 'oc-transcripts');
       fs.mkdirSync(path.join(rdir, 'relay'), { recursive: true });

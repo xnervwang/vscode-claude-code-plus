@@ -102,6 +102,8 @@ For a conversation waiting on a permission prompt, the supervisor is told which 
 
 When the conversation stops, Claude Code Plus sends a notice only to the supervisor that started the turn with a message and to supervisors with an open row naming the conversation in their own work plans. It also sends a notice if a managed conversation has a background session or `claude -p` worker that ended without finishing. Background work can outlast a turn. When the end of that work alone causes the conversation to stop, the notice of the stop reports that the work ended and no turn has run since to see the result.
 
+The notice of a turn's end also says where the conversation stands: what its work plan's brief says, if the conversation updated the brief during that turn, or else the first lines of its reply. For a Codex or OpenCode Agent Plus conversation, it quotes the first lines of the reply that agent writes beside the plan at the end of each turn.
+
 "Stops" means the turn has ended, no background work is left, and that is still so two seconds later. The wait keeps a conversation that starts its next turn at once, for a message you sent while it was working, from counting as stopped.
 
 If you typed a message directly in a managed Claude Code conversation within the last 30 minutes, its lead supervisor gets a notice at the end of that turn only if the lead's own work plan has a row naming the conversation or the conversation has a question for you. The notice quotes the first line you typed and the conversation's brief (its summary and where it stands). If the brief is older than your message, the first lines of the conversation's reply appear in its place.

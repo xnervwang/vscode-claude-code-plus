@@ -757,7 +757,8 @@ function stopLine(procs) {
  * "unwatched" entry has `row`, a plan row waiting on something outside the conversation as { num, title, waitingOn,
  * note }, `since`, `now`, `told`, when its lead was first told of it (0 for this first notice), and `last`, true for
  * the last notice of that row. A "typed" entry has `said`, the first line of what the user typed in the conversation,
- * and `status` ({ doing, progress, next } from its plan's brief) or `reply`, the first lines of its reply. A "closed"
+ * and `status` ({ doing, progress, next } from its plan's brief) or `reply`, the first lines of its reply; a "done"
+ * entry may have either of those two. A "closed"
  * entry has `rows`, the top-level plan rows closed in turns that neither a supervisor nor the user started, as { num,
  * title, state }. With `tools`, the notice is worded for another agent's supervisor, which has the supervise_* tools
  * in place of the scripts.
@@ -771,6 +772,9 @@ const ROW_TITLE = 120;
 const UNWATCHED_WAYS = 'For each of these: if a command can tell when the wait is over, ask the conversation to start one background '
   + 'command that exits then, so that its end wakes the conversation; if none can, ask it to check once now; if the row waits for a '
   + 'person to act, leave it.';
+/* What the conversation made of the turn that ended: its plan's status, or else the first lines of its reply. */
+const turnLines = (c) => (c.status ? `\n  Its plan says: ${['doing', 'progress', 'next'].filter((k) => c.status[k]).map((k) => `${k}: ${c.status[k]}`).join('; ')}`
+  : c.reply && c.reply.length ? `\n  Its reply began: ${c.reply.map((l) => `"${l}"`).join(' / ')}` : '');
 function noticeText(list, names, details = {}, { tools = false } = {}) {
   const said = new Set();
   const line = (c) => {
@@ -799,13 +803,12 @@ function noticeText(list, names, details = {}, { tools = false } = {}) {
                     + `${c.row.note ? `: "${c.row.note}"` : ''}. It runs no background command, claude --bg or claude -p job, helper, scheduled prompt `
                     + 'or alarm that would wake it.')
                 : c.what === 'typed' ? `- ${name} (${c.id}) finished a turn the user started by typing in it directly, not through you: "${c.said}".`
-                  + (c.status ? `\n  Its plan says: ${['doing', 'progress', 'next'].filter((k) => c.status[k]).map((k) => `${k}: ${c.status[k]}`).join('; ')}`
-                    : c.reply && c.reply.length ? `\n  Its reply began: ${c.reply.map((l) => `"${l}"`).join(' / ')}` : '')
+                  + turnLines(c)
                   : c.what === 'closed' ? `- ${name} (${c.id}) closed ${c.rows.length === 1 ? 'a top-level row' : `${c.rows.length} top-level rows`} `
                     + 'of its plan while woken by something other than you or the user, such as its background work or a subagent: '
                     + `${c.rows.map((r) => `${r.num} "${String(r.title || '').slice(0, ROW_TITLE)}" (${r.state})`).join('; ')}.`
                     : c.what === 'unwoken' ? `- ${name} (${c.id}): its background work has ended and no turn has run since, so it has not seen how that work ended.`
-                      : `- ${name} (${c.id}) finished its turn.`;
+                      : `- ${name} (${c.id}) finished its turn.` + turnLines(c);
     if (!d || said.has(c.id)) return head;
     said.add(c.id);
     const more = [`  Now: ${d.state}${d.doing && d.doing.length ? '; doing: ' + d.doing.join(' · ') : ''}`];
