@@ -14,7 +14,9 @@
    *
    * The method has no published contract, so its shape is checked before it is used (sendShape): five parameters, the
    * fourth compared with the origin "human" and sent along as the message's origin, the fifth read for expandMentions,
-   * and the queue. When any of that is missing, the message is typed into the input instead (91-answer.js).
+   * and the queue, which a message is added to at its end, or from 2.1.339 spliced into at its end (at the place of
+   * a message the input sent ahead, which this page never does). When any of that is missing, the message is typed into
+   * the input instead (91-answer.js).
    * test/send-shape.js runs the same check against each Claude Code build's bundle, and test/against-latest.js against
    * the newest one on the marketplace.
    *
@@ -32,7 +34,8 @@
     return s.indexOf(origin + '?.kind==="human"') > 0
       && s.indexOf('...' + origin + '&&{origin:' + origin + '}') > 0
       && s.indexOf(opts + '?.expandMentions!==!1') > 0
-      && s.indexOf('this.heldPrompts.value=[...this.heldPrompts.value,') > 0;
+      && (s.indexOf('this.heldPrompts.value=[...this.heldPrompts.value,') > 0
+        || s.indexOf('this.heldPrompts.value=this.heldPrompts.value.toSpliced(') > 0);
   };
   var directShapes = typeof WeakMap === 'function' ? new WeakMap() : null;
   /* The session that can take `text` directly, or null. */

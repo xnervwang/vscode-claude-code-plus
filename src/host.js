@@ -57,9 +57,10 @@ const HELD_LEFT_ON = '__cceHeldAnnounced';
 const MODEL_HERE = '(()=>{try{return typeof globalThis.__cceModelHere==="function"&&globalThis.__cceModelHere()===!0}catch(e){return!1}})()';
 
 /* The sidebar branch of Claude Code's open command, for the edit "a sidebar open that the new sidebar missed is asked
-   again". Whatever the build runs before it focuses the sidebar comes in as `leave`, unchanged. */
-const askedAgain = (r, pend, c, sid, prompt, leave, api, cmd, err) => `if(${r}.target==="sidebar"){let ${pend}=${c}.activateInSidebar(${sid},${prompt});${c}.cceSidebarAsk=${pend};`
-  + `try{${leave}await ${api}.commands.executeCommand(${cmd})}catch(${err}){throw ${c}.clearPendingSidebarActivation(${pend}),${err}}`
+   again". Whatever the build runs before it focuses the sidebar comes in as `leave`, and what it undoes when that fails,
+   ahead of clearing the open it parked, as `undo`, both unchanged. */
+const askedAgain = (r, pend, c, sid, prompt, leave, api, cmd, err, undo = '') => `if(${r}.target==="sidebar"){let ${pend}=${c}.activateInSidebar(${sid},${prompt});${c}.cceSidebarAsk=${pend};`
+  + `try{${leave}await ${api}.commands.executeCommand(${cmd})}catch(${err}){throw ${undo}${c}.clearPendingSidebarActivation(${pend}),${err}}`
   + `if(${sid})setTimeout(()=>{try{if(${c}.cceSidebarAsk===${pend}&&${c}.sidebarComms&&${c}.sidebarChatShows?.()!==${sid})${c}.activateInSidebar(${sid},${prompt})}catch(cceE){}},4000);`
   + 'return}';
 
@@ -71,6 +72,15 @@ const statesReach = (c, args, side, ids) => 'let cceF=globalThis.__cceWithBackgr
   + 'if(cceArgs)(()=>{try{globalThis.__cceStatesHook&&globalThis.__cceStatesHook(...cceArgs)}catch(cceE){}})();'
   + `for(let ${c} of this.allComms){let cceOwn=[${args}];cceOwn[0]=cceArgs?cceArgs[0]:cceBg(cceOwn)[0];`
   + `${c}.sendSessionStates(...cceOwn,${c}===${side}?void 0:${ids})}`;
+/* The same loop from 2.1.339, where the conversations' states and unread marks sent to a panel depend on the panel as
+   well: in Claude Code's new look only the session list hears of archived conversations. Each panel's arguments are
+   worked out for it, and this extension is handed the session list's (`list`), which leave nothing out. `rest`, the
+   arguments after the first five, stays inside the loop. */
+const statesEach = (c, list, args, rest) => 'let cceF=globalThis.__cceWithBackground,cceBg=(cceA)=>{try{if(typeof cceF==="function")'
+  + 'cceA[0]=cceF(cceA[0])}catch(cceE){}return cceA},cceArgs=null;'
+  + `{let ${c}=${list};try{cceArgs=cceBg([${args}])}catch(cceE){}}`
+  + 'if(cceArgs)(()=>{try{globalThis.__cceStatesHook&&globalThis.__cceStatesHook(...cceArgs)}catch(cceE){}})();'
+  + `for(let ${c} of this.allComms)${c}.sendSessionStates(...cceBg([${args}]),${rest})`;
 
 const EDITS = [
   {
@@ -263,11 +273,17 @@ const EDITS = [
    * open to the sidebar came after it, such as a new conversation there.
    *
    * From 2.1.336, when the sidebar opens by itself at the first start it shows a stand-in page; the open replaces that
-   * page with the chat page before focusing the sidebar, so the chat page is then created by the request too.
+   * page with the chat page before focusing the sidebar, so the chat page is then created by the request too. From
+   * 2.1.339 an open that fails also forgets whether the sidebar's next page should be the chat page.
    */
   {
     name: 'a sidebar open that the new sidebar missed is asked again',
     shapes: [
+      {
+        note: '2.1.339 and later: an open that fails forgets which page the sidebar opens with',
+        re: /if\(([\w$]+)\.target==="sidebar"\)\{let ([\w$]+)=([\w$]+)\.activateInSidebar\(([\w$]+),([\w$]+)\);try\{(\3\.leaveStandIn\(\),)await ([\w$]+)\.commands\.executeCommand\(([^()]*)\)\}catch\(([\w$]+)\)\{throw (\3\.opensUnasked=void 0,)\3\.clearPendingSidebarActivation\(\2\),\9\}return\}/g,
+        to: (m, r, pend, c, sid, prompt, leave, api, cmd, err, undo) => askedAgain(r, pend, c, sid, prompt, leave, api, cmd, err, undo),
+      },
       {
         note: '2.1.336 and later: the sidebar leaves its stand-in page before it is focused',
         re: /if\(([\w$]+)\.target==="sidebar"\)\{let ([\w$]+)=([\w$]+)\.activateInSidebar\(([\w$]+),([\w$]+)\);try\{(\3\.leaveStandIn\(\),)await ([\w$]+)\.commands\.executeCommand\(([^()]*)\)\}catch\(([\w$]+)\)\{throw \3\.clearPendingSidebarActivation\(\2\),\9\}return\}/g,
@@ -358,10 +374,18 @@ const EDITS = [
    * than the sidebar and the session list also hears of the conversations a tab left running when it switched to
    * another, unless it runs them itself. That argument therefore stays inside the loop, worked out for each panel, and
    * this extension is not handed it.
+   *
+   * From 2.1.339 the first and the fourth argument, the states and the unread marks, depend on the panel too, the sidebar
+   * hears of the conversations a tab left running, and a seventh argument says which conversation is in front.
    */
   {
     name: 'session states reach this extension',
     shapes: [
+      {
+        note: '2.1.339 and later: the states and unread marks sent to a panel depend on the panel',
+        re: /for\(let ([\w$]+) of this\.allComms\)\1\.sendSessionStates\((\1===([\w$]+)\?[^;]*?),(\1===[\w$]+\?[\w$]+:\1===[\w$]+\?[\w$]+:\[[^;]*?\],this\.[\w$]+)\)/g,
+        to: (m, c, args, list, rest) => statesEach(c, list, args, rest),
+      },
       {
         note: '2.1.336 and later: the sidebar\'s conversations sent to a panel depend on the panel',
         re: /for\(let ([\w$]+) of this\.allComms\)\1\.sendSessionStates\(([^;]*?),\1===([\w$]+)\?void 0:(\1===[\w$]+\?[\w$]+:\[[^;]*?\])\)/g,
@@ -375,10 +399,11 @@ const EDITS = [
     ],
   },
   {
+    // From 2.1.339 the message also says which conversation is in front, after the sidebar's conversations.
     name: 'session states message carries the dots',
-    re: /sendSessionStates\(([\w$]+),([\w$]+),([\w$]+),([\w$]+),([\w$]+),([\w$]+)\)\{let ([\w$]+)=\{type:"request",channelId:"",requestId:([\w$]+)\(\),request:\{type:"session_states_update",([^{}]*?),sidebarSessionIds:\6\}\}/g,
-    to: (m, a, b, c, d, e, f, z, id, fields) => `sendSessionStates(${a},${b},${c},${d},${e},${f}){let ${z}={type:"request",channelId:"",`
-      + `requestId:${id}(),request:{type:"session_states_update",${fields},sidebarSessionIds:${f},`
+    re: /sendSessionStates\(([\w$]+),([\w$]+),([\w$]+),([\w$]+),([\w$]+),([\w$]+)((?:,[\w$]+)?)\)\{let ([\w$]+)=\{type:"request",channelId:"",requestId:([\w$]+)\(\),request:\{type:"session_states_update",([^{}]*?),sidebarSessionIds:\6((?:,[\w$]+:[\w$]+)?)\}\}/g,
+    to: (m, a, b, c, d, e, f, more, z, id, fields, after) => `sendSessionStates(${a},${b},${c},${d},${e},${f}${more}){let ${z}={type:"request",channelId:"",`
+      + `requestId:${id}(),request:{type:"session_states_update",${fields},sidebarSessionIds:${f}${after},`
       + 'cceActivity:(()=>{try{return typeof globalThis.__cceActivityMap==="function"?globalThis.__cceActivityMap():void 0}catch(e){return void 0}})()}}',
   },
   {
@@ -389,9 +414,11 @@ const EDITS = [
   },
   {
     name: 'sidebar showing or hiding updates the open conversations',
-    // 2.1.326 wraps the callback in a function of its own; earlier builds pass it bare.
-    re: /onDidChangeVisibility\(((?:[\w$]+\()?)\(\)=>\{([\w$]+)\.notifyVisibilityChange\(([\w$]+)\.visible\),this\.updateSidebarActiveState\(\)\}/g,
-    to: (m, wrap, comms, view) => `onDidChangeVisibility(${wrap}()=>{${comms}.notifyVisibilityChange(${view}.visible),this.updateSidebarActiveState(),this.broadcastSessionStates()}`,
+    /* 2.1.326 wraps the callback in a function of its own; earlier builds pass it bare. From 2.1.339 the callback ends by
+       sending the states only when what it compares has changed; the update this edit sends comes first, so that check
+       then finds nothing changed and the panels get one update. */
+    re: /onDidChangeVisibility\(((?:[\w$]+\()?)\(\)=>\{([\w$]+)\.notifyVisibilityChange\(([\w$]+)\.visible\),this\.updateSidebarActiveState\(\)((?:,this\.broadcastIfSidebarChatSessionsChanged\(\))?)\}/g,
+    to: (m, wrap, comms, view, after) => `onDidChangeVisibility(${wrap}()=>{${comms}.notifyVisibilityChange(${view}.visible),this.updateSidebarActiveState(),this.broadcastSessionStates()${after}}`,
   },
   /*
    * From 2.1.333 Claude Code keeps tab titles distinct: a new title that some Claude Code tab already shows gets spaces
@@ -513,11 +540,11 @@ const EDITS = [
    * goes through one method of the panel's connection - the session list's rename box, the tab's Rename Session Tab
    * command, a supervisor's rename (src/relay.js) - so the name is stripped of them there, and one that is left empty is
    * not stored. The tab command's box is filled with the conversation's title, which is stripped too, so the person
-   * renaming does not see a mark to keep.
+   * renaming does not see a mark to keep. From 2.1.339 the method also takes who renamed it.
    */
   {
     name: 'renamed titles carry no marks',
-    re: /async renameSession\(([\w$]+),([\w$]+),([\w$]+)\)\{if\(typeof \1!=="string"\|\|typeof \2!=="string"\)return\{type:"rename_session_response",skipped:!0\};/g,
+    re: /async renameSession\(([\w$]+),([\w$]+),([\w$]+)(?:,[\w$]+)?\)\{if\(typeof \1!=="string"\|\|typeof \2!=="string"\)return\{type:"rename_session_response",skipped:!0\};/g,
     to: (m, id, title) => `${m}${title}=(()=>{try{let cceF=globalThis.__cceCleanTitle;return typeof cceF==="function"?cceF(${title}):${title}}`
       + `catch(cceE){return ${title}}})();if(typeof ${title}!=="string"||!${title}.trim())return{type:"rename_session_response",skipped:!0};`,
   },
