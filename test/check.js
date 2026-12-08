@@ -12344,11 +12344,18 @@ if (section('the Supervisor panel')) {
     const long = 'Look through every script under tools and tell me which ones still read the old configuration file\nThen stop.';
     const titles = [st.titleOfWords(st.withFrom(S(1), 'CSV', asked)), st.titleOfWords(st.withFrom(S(1), 'CSV', long)), st.titleOfWords(st.fromLine(S(1), 'CSV')),
       st.titleOfWords(st.withFrom(S(1), 'CSV', '\n\n  Second line first.'))];
+    const wideTitles = ['\u628a\u4f1a\u8bdd\u5217\u8868\u91cc\u7f6e\u9876\u7684\u5bf9\u8bdd\u6392\u5230\u6700\u524d\u9762\uff0c\u5e76\u4e14\u5728\u60ac\u505c\u65f6\u663e\u793a\u5b83\u6240\u5728\u7684\u5206\u7ec4\u540d\u5b57',
+      '\u4fee\u6539 the supervisor panel listing so conversations appear at once', '\u4fee\u590d Supervisor \u9762\u677f\u6f0f\u5217\u53e6\u4e00\u4e2a\u7a97\u53e3\u65b0\u5f00\u7684\u5bf9\u8bdd',
+      '\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5341\u4e00\u4e8c\u4e09\u56db\u4e94\u516d'].map((l) => st.titleOfWords(st.withFrom(S(1), 'CSV', l)));
+    const titleWidth = require('../src/text-width').width;
     if (JSON.stringify(stripped) === JSON.stringify([asked, asked, '', '', asked, `Asked: ${st.fromLine(S(1), 'x')}`, '']) && firstPrompt === asked
-        && JSON.stringify(titles) === JSON.stringify(['Start a new piece of work: list the scripts in the\u2026', 'Look through every script under tools and tell me which\u2026', '', 'Second line first.'])
-        && titles.every((t) => t.length <= 60)) {
-      ok('a conversation a supervisor started is listed by the user\'s words after the supervisor\'s line and named after their first line, cut at a word; a supervisor\'s line on its own or cut short leaves nothing, and text with such a line anywhere but at its start is kept whole');
-    } else bad(`the supervisor's line taken off a title: ${JSON.stringify([stripped, firstPrompt, titles])}`);
+        && JSON.stringify(titles) === JSON.stringify(['Start a new piece of work: list\u2026', 'Look through every script under\u2026', '', 'Second line first.'])
+        && JSON.stringify(wideTitles) === JSON.stringify(['\u628a\u4f1a\u8bdd\u5217\u8868\u91cc\u7f6e\u9876\u7684\u5bf9\u8bdd\u6392\u5230\u6700\u524d\u2026', '\u4fee\u6539 the supervisor panel\u2026',
+          '\u4fee\u590d Supervisor \u9762\u677f\u6f0f\u5217\u53e6\u4e00\u4e2a\u2026', '\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5341\u4e00\u4e8c\u4e09\u56db\u4e94\u516d'])
+        && titles.concat(wideTitles).every((t) => titleWidth(t) <= require('../src/title-record').MAX_WIDTH)) {
+      ok('a conversation a supervisor started is listed by the user\'s words after the supervisor\'s line and named after their first line, at most 32 wide with its ellipsis, where a Chinese character counts 2: cut at a word, '
+        + 'or at a character in Chinese, and a line exactly 32 wide kept whole; a supervisor\'s line on its own or cut short leaves nothing, and text with such a line anywhere but at its start is kept whole');
+    } else bad(`the supervisor's line taken off a title: ${JSON.stringify([stripped, firstPrompt, titles, wideTitles])}`);
     /* The line before a supervisor's message and a notice's opening are read with "supervisor" or "steward" in them, in
        upper or lower case: a window running an earlier build still writes "steward". */
     {
