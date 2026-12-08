@@ -16864,10 +16864,9 @@ if (section('the Supervisor panel')) {
         ok('the panel stops listening to Agent Plus when it is hidden and no supervisor is shown here, and logs once that it will not rewrite a table of a later version');
       } else bad(`listening and a later table: ${JSON.stringify([panel.idle, panel.newer, panel.error])}`);
 
-      /* A turn the supervisor's message started ends: the notice line carries what came of it, as a typed turn's does. "Two"
-         wrote its plan's status during the turn, "Three" wrote it before the turn began and so shows its reply, "Four" has
-         neither, a Codex conversation shows the reply its agent wrote beside the plan, and another one whose reply file is
-         older than its last reply shows nothing. */
+      /* "Two" wrote its plan's status during the turn. "Three" wrote it before the turn began, so its reply is shown.
+         "Four" has neither. One Codex conversation's reply file is from this turn; the other's is older than its last
+         reply. */
       {
         const tdShared = path.join(root, 'turn-said-shared'), tdAtt = path.join(tdShared, 'attention'), tdDir = path.join(root, 'turn-said');
         const cxDir = path.join(root, 'turn-said-codex');
@@ -16920,7 +16919,7 @@ if (section('the Supervisor panel')) {
           const pass = async () => { await new Promise((r) => setTimeout(r, 20)); await v._pass(); };
           attend([item(B.X1, 'working', t0), item(B.X2, 'working', t0)]);
           await pass();
-          // Each Codex turn ended a second after it began; the agent wrote X1's reply then, and X2's file is from an earlier turn.
+          // Each Codex turn ended a second after it began.
           const end = Math.floor((t0 + 4000) / 1000) * 1000;
           const cxReply = (k, at, text) => fs.writeFileSync(cxPlan(k).replace(/\\.json$/, '.reply.json'), JSON.stringify({ format: 1, at, said: [{ at: t0, text: asked('Go on') }], reply: text }));
           cxReply(B.X1, end, 'Ported the parser.\\n\\nThe tests pass.');
@@ -16941,9 +16940,9 @@ if (section('the Supervisor panel')) {
             && after(I.X1) === '  Its reply began: "Ported the parser." / "The tests pass."'
             && after(I.X2) !== null && !after(I.X2).startsWith('  Its ') && !text.includes('An answer from an earlier turn')
             && /steward-peek\.py only if you need its latest reply/.test(text)) {
-          ok('the line of a turn the supervisor started that has ended carries the plan\'s status written during the turn, or else the first lines of the reply, or nothing '
-            + 'when there is neither; a Codex conversation carries the reply its agent wrote beside the plan, only when that is from this turn');
-        } else bad(`what an ended turn's line carries: ${JSON.stringify(said).slice(0, 2500)}`);
+          ok('an ended turn\'s line in the notice gives the plan\'s status written during the turn, else the first lines of the reply, else nothing; '
+            + 'for a Codex conversation, the reply its agent wrote beside the plan if that is from this turn');
+        } else bad(`ended turns' lines in the notice: ${JSON.stringify(said).slice(0, 2500)}`);
       }
 
       /* The relay (src/relay.js): the window that shows the supervisor takes the request and hands it to Agent Plus. */

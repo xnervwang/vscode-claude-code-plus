@@ -1076,12 +1076,8 @@ function create(vscode, deps) {
     }
     return null;
   };
-  /*
-   * For conversation `id` whose turn has just ended, what a typed turn's notice carries: { status } when its plan's status
-   * was written since the turn began, { reply } with the first lines of its reply otherwise, or {}. For another agent's
-   * conversation only the reply its agent wrote beside the plan, and only when it is from this turn: Agent Plus reports
-   * when the last reply landed (lastActiveAt), and the file's `at`, to the whole second, is not older than that.
-   */
+  /* Agent Plus reports when another agent's conversation last replied (lastActiveAt); a reply file with an earlier `at`,
+     which is in whole seconds, is from an earlier turn. */
   const turnSaid = (id) => {
     if (keys.isClaude(id)) {
       const file = deps.transcriptOf(id), began = file ? relay.turnBegan(file) : null, cur = last.get(id);

@@ -772,7 +772,6 @@ const ROW_TITLE = 120;
 const UNWATCHED_WAYS = 'For each of these: if a command can tell when the wait is over, ask the conversation to start one background '
   + 'command that exits then, so that its end wakes the conversation; if none can, ask it to check once now; if the row waits for a '
   + 'person to act, leave it.';
-/* What the conversation made of the turn that ended: its plan's status, or else the first lines of its reply. */
 const turnLines = (c) => (c.status ? `\n  Its plan says: ${['doing', 'progress', 'next'].filter((k) => c.status[k]).map((k) => `${k}: ${c.status[k]}`).join('; ')}`
   : c.reply && c.reply.length ? `\n  Its reply began: ${c.reply.map((l) => `"${l}"`).join(' / ')}` : '');
 function noticeText(list, names, details = {}, { tools = false } = {}) {
