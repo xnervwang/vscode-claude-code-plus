@@ -12348,14 +12348,17 @@ if (section('the Supervisor panel')) {
       '\u4fee\u6539 the supervisor panel listing so conversations appear at once', '\u4fee\u590d Supervisor \u9762\u677f\u6f0f\u5217\u53e6\u4e00\u4e2a\u7a97\u53e3\u65b0\u5f00\u7684\u5bf9\u8bdd',
       '\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5341\u4e00\u4e8c\u4e09\u56db\u4e94\u516d'].map((l) => st.titleOfWords(st.withFrom(S(1), 'CSV', l)));
     const titleWidth = require('../src/text-width').width;
-    if (JSON.stringify(stripped) === JSON.stringify([asked, asked, '', '', asked, `Asked: ${st.fromLine(S(1), 'x')}`, '']) && firstPrompt === asked
-        && JSON.stringify(titles) === JSON.stringify(['Start a new piece of work: list\u2026', 'Look through every script under\u2026', '', 'Second line first.'])
+    if (JSON.stringify(stripped) === JSON.stringify([asked, asked, '', '', asked, `Asked: ${st.fromLine(S(1), 'x')}`, '']) && firstPrompt === asked) {
+      ok('a conversation a supervisor started is listed by the user\'s words after the supervisor\'s line; that line alone or cut short leaves nothing, '
+        + 'and text with such a line anywhere but at its start is kept whole');
+    } else bad(`the supervisor's line taken off a title: ${JSON.stringify([stripped, firstPrompt])}`);
+    if (JSON.stringify(titles) === JSON.stringify(['Start a new piece of work: list\u2026', 'Look through every script under\u2026', '', 'Second line first.'])
         && JSON.stringify(wideTitles) === JSON.stringify(['\u628a\u4f1a\u8bdd\u5217\u8868\u91cc\u7f6e\u9876\u7684\u5bf9\u8bdd\u6392\u5230\u6700\u524d\u2026', '\u4fee\u6539 the supervisor panel\u2026',
           '\u4fee\u590d Supervisor \u9762\u677f\u6f0f\u5217\u53e6\u4e00\u4e2a\u2026', '\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5341\u4e00\u4e8c\u4e09\u56db\u4e94\u516d'])
         && titles.concat(wideTitles).every((t) => titleWidth(t) <= require('../src/title-record').MAX_WIDTH)) {
-      ok('a conversation a supervisor started is listed by the user\'s words after the supervisor\'s line and named after their first line, at most 32 wide with its ellipsis, where a Chinese character counts 2: cut at a word, '
-        + 'or at a character in Chinese, and a line exactly 32 wide kept whole; a supervisor\'s line on its own or cut short leaves nothing, and text with such a line anywhere but at its start is kept whole');
-    } else bad(`the supervisor's line taken off a title: ${JSON.stringify([stripped, firstPrompt, titles, wideTitles])}`);
+      ok('the name of a conversation a supervisor opened is the first line of the user\'s words, at most 32 wide with the ellipsis, a Chinese character counting 2; '
+        + 'English is cut at a word, Chinese at any character, and a line exactly 32 wide is not cut');
+    } else bad(`names cut from first lines: ${JSON.stringify([titles, wideTitles])}`);
     /* The line before a supervisor's message and a notice's opening are read with "supervisor" or "steward" in them, in
        upper or lower case: a window running an earlier build still writes "steward". */
     {

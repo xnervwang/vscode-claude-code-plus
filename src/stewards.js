@@ -689,9 +689,8 @@ function withoutFrom(text) {
   }
   return '';
 }
-/* A title for a conversation a supervisor started with `text`: the first line of the user's words, no wider than the
-   title a conversation may give itself (src/title-record.js), the ellipsis included; '' when there are none. A cut that
-   would split a word moves back to the last space or wide character, unless that keeps less than half the width. */
+/* When the first line is too wide, the cut backs out of a word to the last space or wide character, unless that leaves
+   under half the width. */
 const ELLIPSIS = '\u2026';
 function titleOfWords(text) {
   const line = (withoutFrom(text).split(/\r?\n/).find((l) => l.trim()) || '').replace(/\s+/g, ' ').trim();
