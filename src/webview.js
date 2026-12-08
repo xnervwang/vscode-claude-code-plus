@@ -412,6 +412,10 @@ const WAITS_LEFT = '(typeof window.__cceWaitsAnnounced==="function"&&window.__cc
 const HELD_LEFT = '(typeof window.__cceHeldAnnounced==="function"&&window.__cceHeldAnnounced()===!0)';
 /* Whether conversation `s` ended its last turn with a quiet reply (27-quiet-reply.js). */
 const QUIET_OF = (s) => `(typeof window.__cceQuietEnd==="function"&&window.__cceQuietEnd(${s})===!0)`;
+/* The fields the edit "panel state says whether a turn runs" adds to a panel's report after `head`, for session `s`
+   whose turn runs while `busy` and whose background tasks run while `bg`. */
+const turnFields = (head, s, busy, bg) => `${head}cceBusy:${busy},cceBg:${bg}||((${s}.backgroundTasks&&${s}.backgroundTasks.value&&${s}.backgroundTasks.value.size)>0),`
+  + `cceWait:${WAIT_OF(s)},cceQuiet:${QUIET_OF(s)},`;
 
 /* Whether message `m` is one another conversation sent, which Focus view leaves out of its folded rows
    (98-peer-messages.js). Without the page's function it is folded as in Claude Code. */
@@ -451,11 +455,22 @@ const EDITS = [
        which its state alone does not tell apart (src/activity.js). Claude Code reads only the fields it knows; the
        patched host passes these two to this extension (src/host.js). The panel's own set of background tasks holds
        only subagents and workflows; a command put in the background is in its list of tasks, which counts too. From
-       2.1.333 the state has one more branch, a wait for messages from other sessions that it holds back. */
+       2.1.333 the state also covers a wait for messages held back from other sessions. From 2.1.339 a function derives
+       the panel's state from its session. The edit reads the busy and background fields from the session itself. In the
+       new look, reports for the panel's other conversations are farewells and carry neither field. */
     name: 'panel state says whether a turn runs',
-    re: /(let [\w$]+=\(([\w$]+)\.permissionRequests\.value\.length\?\?0\)>0\|\|\2\.userDialogRequests\.value\.length>0,([\w$]+)=\2\.busy\.value,([\w$]+)=\2\.backgroundTaskIds\.value\.size>0,[\w$]+;[^;]*;else if\(\3\|\|\4\)[^;]*;(?:else [^;]*;)+[\w$]+\.updateSessionState\([\w$]+,[\w$]+,\2\.summary\.value,\{)/g,
-    to: (m, head, session, busy, bg) => `${head}cceBusy:${busy},cceBg:${bg}||((${session}.backgroundTasks&&${session}.backgroundTasks.value&&${session}.backgroundTasks.value.size)>0),`
-      + `cceWait:${WAIT_OF(session)},cceQuiet:${QUIET_OF(session)},`,
+    shapes: [
+      {
+        note: '2.1.339 and later: a function works the state out from the session',
+        re: /(this\.unresolvedBootRemoteId=void 0;let ([\w$]+)=[\w$]+\(([\w$]+)\);[\w$]+\.updateSessionState\([\w$]+,\2,\3\.summary\.value,\{)/g,
+        to: (m, head, state, session) => turnFields(head, session, `${session}.busy.value`, `${session}.backgroundTaskIds.value.size>0`),
+      },
+      {
+        note: 'through 2.1.337: the state is worked out in place',
+        re: /(let [\w$]+=\(([\w$]+)\.permissionRequests\.value\.length\?\?0\)>0\|\|\2\.userDialogRequests\.value\.length>0,([\w$]+)=\2\.busy\.value,([\w$]+)=\2\.backgroundTaskIds\.value\.size>0,[\w$]+;[^;]*;else if\(\3\|\|\4\)[^;]*;(?:else [^;]*;)+[\w$]+\.updateSessionState\([\w$]+,[\w$]+,\2\.summary\.value,\{)/g,
+        to: (m, head, session, busy, bg) => turnFields(head, session, busy, bg),
+      },
+    ],
   },
   {
     /* The size of a conversation's transcript, for the info box (80-session-info.js). Through 2.1.335 the panel keeps
@@ -505,9 +520,16 @@ const EDITS = [
     ],
   },
   {
-    // The same for auto mode's dialog asking to Continue or Stop, in the same two shapes.
+    /* Auto mode's Continue or Stop dialog has the same two shapes. From 2.1.339 one call shows the notice for
+       whichever dialog is open: auto mode or an MCP server asking for input. The extension leaves both notices to Agent
+       Plus because src/waiting-for.js counts any dialog as a wait for a choice. */
     name: 'auto mode notice left to Agent Plus',
     shapes: [
+      {
+        note: '2.1.339 and later: one call shows the notice of auto mode\'s dialog or of an MCP server asking for input',
+        re: /[\w$]+\(this,[\w$]+\.dialogKind===[\w$]+\?"An MCP server asks for your input":"Auto mode is waiting for you to choose Continue or Stop",\(\)=>this\.userDialogRequests\.peek\(\)\.includes\([\w$]+\)\)/g,
+        to: (m) => `(${WAITS_LEFT}?void 0:${m})`,
+      },
       {
         note: '2.1.331 and later: a function shows the notice, given whether the dialog is still open',
         re: /[\w$]+\(this,"Auto mode is waiting for you to choose Continue or Stop",\(\)=>this\.userDialogRequests\.peek\(\)\.includes\([\w$]+\)\)/g,
@@ -627,10 +649,11 @@ const EDITS = [
        user sent (claudeCodePlus.foldedMessageLines, 05-page-setup.js), and keep Claude Code's 60 pixels when the page
        is not there: this one for a message typed as a slash command, the badge edit, which rewrites the
        other kind whole, for every other message. The same container draws the copy pinned at the top while the replies
-       scroll, so that copy is folded to the same height. */
+       scroll, so that copy is folded to the same height. From 2.1.339 the fold is also given the message it folds, which
+       keeps whether it is open, and that is written back as it was. */
     name: 'folded height of a slash command message',
-    re: /,\{maxHeight:60,children:([\w$]+)\("div",\{className:([\w$]+)\.slashCommandMessage,/g,
-    to: (m, h, cls) => `,{maxHeight:${FOLD_PX},cceFold:${FOLD_OWN},children:${h}("div",{className:${cls}.slashCommandMessage,`,
+    re: /,\{maxHeight:60,((?:owner:[\w$]+,)?)children:([\w$]+)\("div",\{className:([\w$]+)\.slashCommandMessage,/g,
+    to: (m, owner, h, cls) => `,{maxHeight:${FOLD_PX},${owner}cceFold:${FOLD_OWN},children:${h}("div",{className:${cls}.slashCommandMessage,`,
   },
   {
     /*
@@ -638,7 +661,8 @@ const EDITS = [
      * the height is only what it is folded to. The edits 'folded height of a slash command message' and 'supervisor
      * messages drawn with a badge' give a message of the user's the page's height, with `cceFold` set when that height
      * is the page's (claudeCodePlus.foldedMessageLines), and the message then folds only when it is taller than that,
-     * as it does in the old look. Claude Code reworks that decision from one build to the next, so the last shape
+     * as it does in the old look. From 2.1.339 the fold also takes the message it folds (`owner`), which keeps whether it
+     * is open; it is written back as it was. Claude Code reworks that decision from one build to the next, so the last shape
      * changes nothing: a build whose fold decides in some other way is still patched, and there Claude Code's own rule
      * decides when such a message folds.
      */
@@ -646,7 +670,7 @@ const EDITS = [
     shapes: [
       {
         note: '2.1.334 and later: a function decides in the new look',
-        re: /(\{children:[\w$]+,maxHeight:([\w$]+)=250)(\}\)\{[^{}]{0,300}\{let ([\w$]+)=[\w$]+\.current;if\(!\4\)return;let [\w$]+=\(\)=>[\w$]+\()([\w$]+\(\)\?[\w$]+\(\4,\2\):\4\.scrollHeight>\2)\)/g,
+        re: /(\{children:[\w$]+,maxHeight:([\w$]+)=250(?:,owner:[\w$]+)?)(\}\)\{[^{}]{0,300}\{let ([\w$]+)=[\w$]+\.current;if\(!\4\)return;let [\w$]+=\(\)=>[\w$]+\()([\w$]+\(\)\?[\w$]+\(\4,\2\):\4\.scrollHeight>\2)\)/g,
         to: (m, sig, h, mid, el, decide) => `${sig},cceFold:cceFold${mid}(cceFold?${el}.scrollHeight>${h}:${decide}))`,
       },
       {
@@ -656,7 +680,7 @@ const EDITS = [
       },
       {
         note: 'through 2.1.332, or a fold that decides otherwise: nothing to change',
-        re: /\{children:[\w$]+,maxHeight:[\w$]+=250\}\)\{/g,
+        re: /\{children:[\w$]+,maxHeight:[\w$]+=250(?:,owner:[\w$]+)?\}\)\{/g,
         to: (m) => m,
       },
     ],
@@ -835,20 +859,22 @@ const EDITS = [
   {
     /* src/page/95-conversation-links.js adds a rehype plugin that puts a link where a reply names another
        conversation; `links` is "text" where Claude Code draws links as plain text, and gets none. From 2.1.333 the list
-       of plugins is an expression that adds one in Claude Code's new look; the plugin goes after all of them. */
+       of plugins is an expression that adds one in Claude Code's new look; the plugin goes after all of them. From
+       2.1.339 a block is also given the reply's whole text, ahead of its file opener. */
     name: 'conversation links in replies',
-    re: /(\{source:([\w$]+),fileOpener:[\w$]+,platform:[\w$]+,links:([\w$]+),[^{}]*\}\)\{let\{remarkPlugins:[\w$]+,urlTransform:[\w$]+\}=[\s\S]{0,1600}?)rehypePlugins:([^{}]*?),urlTransform:/g,
+    re: /(\{source:([\w$]+),(?:whole:[\w$]+,)?fileOpener:[\w$]+,platform:[\w$]+,links:([\w$]+),[^{}]*\}\)\{let\{remarkPlugins:[\w$]+,urlTransform:[\w$]+\}=[\s\S]{0,1600}?)rehypePlugins:([^{}]*?),urlTransform:/g,
     to: (m, head, source, links, plugins) => `${head}rehypePlugins:(typeof window.__cceMentionPlugins==="function"`
       + `?window.__cceMentionPlugins((${plugins}),${links}):(${plugins})),urlTransform:`,
   },
   {
     /* A reply's blocks are memoized, so the plugin above would run again only when a block's text changed. Each block
        also gets a revision number that the page bumps when the conversations it can link, this panel's conversation or
-       the switch change (95-conversation-links.js); the reply reads it in its own render. */
+       the switch change (95-conversation-links.js); the reply reads it in its own render. From 2.1.339 the block is
+       also given the reply's whole text, and its file opener is a name of its own; both are written back as they were. */
     name: 'conversation links redraw the reply',
-    re: /([\w$]+)\.map\(\(([\w$]+),([\w$]+)\)=>([\w$]+)\(([\w$]+),\{source:\2,fileOpener:([\w$]+)\?\.fileOpener,/g,
-    to: (m, list, block, i, h, comp, ctx) => `${list}.map((${block},${i})=>${h}(${comp},{cceMentions:(typeof window.__cceMentionsRev==="function"`
-      + `?window.__cceMentionsRev():0),source:${block},fileOpener:${ctx}?.fileOpener,`,
+    re: /([\w$]+)\.map\(\(([\w$]+),([\w$]+)\)=>([\w$]+)\(([\w$]+),\{source:\2,((?:whole:[\w$]+,)?fileOpener:(?:[\w$]+\?\.fileOpener|[\w$]+),)/g,
+    to: (m, list, block, i, h, comp, rest) => `${list}.map((${block},${i})=>${h}(${comp},{cceMentions:(typeof window.__cceMentionsRev==="function"`
+      + `?window.__cceMentionsRev():0),source:${block},${rest}`,
   },
   {
     /* src/page/94-reply-images.js draws a reply's markdown images; when it returns null, Claude Code's own code below
@@ -916,26 +942,28 @@ const EDITS = [
     /* A message a supervisor sent for the user starts with a line naming the supervisor (fromLine in src/stewards.js),
        which the model reads. src/page/97-supervisor-rows.js gives the panel that block without the line and a row with
        a badge to draw in front of it, built with the panel's own element function; for any other message both are
-       null and the block is drawn as before. */
+       null and the block is drawn as before. From 2.1.339 the fold is also given the message it folds, which is written
+       back as it was. */
     name: 'supervisor messages drawn with a badge',
-    re: /([\w$]+)\("div",\{className:([\w$]+)\.userMessage,children:\[([\w$]+),([\w$]+)\(([\w$]+),\{maxHeight:60,children:\4\(([\w$]+),\{content:([\w$]+\[[\w$]+\]\?\?[\w$]+),context:([\w$]+),plainText:!0\}\)\}\)\]\}\)/g,
-    to: (m, rows, css, files, h, fold, block, shown, ctx) => {
+    re: /([\w$]+)\("div",\{className:([\w$]+)\.userMessage,children:\[([\w$]+),([\w$]+)\(([\w$]+),\{maxHeight:60,((?:owner:[\w$]+,)?)children:\4\(([\w$]+),\{content:([\w$]+\[[\w$]+\]\?\?[\w$]+),context:([\w$]+),plainText:!0\}\)\}\)\]\}\)/g,
+    to: (m, rows, css, files, h, fold, owner, block, shown, ctx) => {
       const content = `(${shown})`;
       return `${rows}("div",{className:${css}.userMessage,children:[`
         + `(typeof window.__cceSupHead==="function"?window.__cceSupHead(${content},${h}):null),${files},`
-        + `${h}(${fold},{maxHeight:${FOLD_PX},cceFold:${FOLD_OWN},children:${h}(${block},{content:(typeof window.__cceSupBody==="function"&&window.__cceSupBody(${content}))||${content},`
+        + `${h}(${fold},{maxHeight:${FOLD_PX},${owner}cceFold:${FOLD_OWN},children:${h}(${block},{content:(typeof window.__cceSupBody==="function"&&window.__cceSupBody(${content}))||${content},`
         + `context:${ctx},plainText:!0})})]})`;
     },
   },
   {
     /* Claude Code's new look keeps a copy of a message, folded to two lines, in its turn's sticky header. For a
        supervisor's message the copy is drawn without the line naming the supervisor, as the message itself is. Through
-       2.1.332 there is no such copy; there this edit matches the end of the badge edit's render code above and leaves it unchanged. */
+       2.1.332 there is no such copy; there this edit matches the end of the badge edit's render code above and leaves it unchanged.
+       From 2.1.339 the copy is drawn without a time of its own. */
     name: 'pinned copy of a supervisor message without its line',
     shapes: [
       {
         note: '2.1.333 and later: the copy is drawn from the message text',
-        re: /function [\w$]+\(\{text:([\w$]+),chip:[\w$]+,attachments:[\w$]+,context:[\w$]+,time:[\w$]+\}\)\{/g,
+        re: /function [\w$]+\(\{text:([\w$]+),chip:[\w$]+,attachments:[\w$]+,context:[\w$]+(?:,time:[\w$]+)?\}\)\{/g,
         to: (m, text) => `${m}${text}=(typeof window.__cceSupText==="function"&&window.__cceSupText(${text}))||${text};`,
       },
       {

@@ -12,8 +12,14 @@
  * CLAUDE_CODE_ENABLE_TODO_TOOLS is set. In 2.1.318 the list ends at Opus 4.7, Sonnet 4.6 and Haiku 4.5, so current
  * models have only the work plan. Exit code 1 means a 5.x model is back on the list, or the check is gone, and the
  * model may stop updating its work plan.
+ *
+ * From 2.1.339 the CLI executable contains bytecode but no JavaScript source to search for the model list.
+ * test/cli-run.js runs the CLI once for each current model. The search covers the whole request because to-do tools
+ * held back for ToolSearch appear only in the request text, outside the tools array. A run with
+ * CLAUDE_CODE_ENABLE_TODO_TOOLS set must name the tools to confirm the search can find them.
  */
 const fs = require('fs');
+const { runCli, carriesSource } = require('./cli-run');
 
 const SWITCH = Buffer.from('.CLAUDE_CODE_ENABLE_TODO_TOOLS===');
 // How far before the switch the list may start; in 2.1.318 it is 330 bytes.
@@ -37,8 +43,46 @@ function currentOn(models) {
   return models.filter((m) => { const v = CURRENT.exec(m); return v && Number(v[1]) >= 5; });
 }
 
-function main(file) {
-  const r = gateOf(fs.readFileSync(file));
+const TOOLS = ['TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet'];
+const MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2'];
+
+/** The to-do tools a request names. */
+const namedIn = (ask) => { const s = JSON.stringify(ask || {}); return TOOLS.filter((t) => s.includes(t)); };
+
+/** From runs of the CLI, each { model, asks, out }: `control` with the switch set and one per model in `runs`,
+    { error } or { open }, the models offered the to-do tools. */
+function judgeRuns(control, runs) {
+  const tail = (r) => String((r && r.out) || '').trim().slice(-300);
+  if (!control || !control.asks.length) return { error: `the CLI sent no request with CLAUDE_CODE_ENABLE_TODO_TOOLS set (${tail(control)})` };
+  if (!namedIn(control.asks[0]).length) return { error: 'with CLAUDE_CODE_ENABLE_TODO_TOOLS set the CLI offers none of the to-do tools, so whether it offers them cannot be seen' };
+  const silent = runs.filter((r) => !r.asks.length);
+  if (silent.length) return { error: `the CLI sent no request for ${silent.map((r) => r.model).join(', ')} (${tail(silent[0])})` };
+  return { open: runs.filter((r) => namedIn(r.asks[0]).length).map((r) => r.model) };
+}
+
+/** Runs the CLI for every model of MODELS, and once more with the switch set, and judges the runs. */
+async function probe(cli) {
+  const runs = await Promise.all([MODELS[0], ...MODELS].map((model, i) => runCli(cli, { model,
+    env: i === 0 ? { CLAUDE_CODE_ENABLE_TODO_TOOLS: '1' } : {} }).then((r) => Object.assign(r, { model }))));
+  return judgeRuns(runs[0], runs.slice(1));
+}
+
+async function main(file) {
+  const bytes = fs.readFileSync(file);
+  const r = gateOf(bytes);
+  if (r.error && !carriesSource(bytes)) {
+    const p = await probe(file);
+    if (p.error) {
+      console.log(`to-do tools: the CLI carries no source to read and was run instead, but ${p.error}`);
+      return 1;
+    }
+    if (p.open.length) {
+      console.log(`to-do tools: Claude Code gives its own to-do tools to ${p.open.join(', ')} again, beside a work plan`);
+      return 1;
+    }
+    console.log(`to-do tools: the CLI carries no source to read; run, it offers them to none of ${MODELS.join(', ')}, and offers them with CLAUDE_CODE_ENABLE_TODO_TOOLS set`);
+    return 0;
+  }
   if (r.error) {
     console.log(`to-do tools: ${r.error}; read the CLI by hand to see which models get them`);
     return 1;
@@ -57,7 +101,7 @@ if (require.main === module) {
     console.error('usage: node test/todo-gate.js <path to resources/native-binary/claude>');
     process.exit(2);
   }
-  process.exit(main(process.argv[2]));
+  main(process.argv[2]).then((code) => process.exit(code));
 }
 
-module.exports = { gateOf, currentOn, main };
+module.exports = { gateOf, currentOn, main, judgeRuns, namedIn, probe, TOOLS, MODELS };

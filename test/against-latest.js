@@ -18,7 +18,8 @@
  * Exits 1, and the workflow opens an issue, when an edit does not match exactly once or one of these checks fails:
  * test/reply-shape.js (a new child in a reply element), test/todo-gate.js (the built-in to-do tools on for current
  * models), test/inbox-shape.js (the CLI does not read a supervisor notice), test/shell-snapshot-shape.js (a Bash
- * command does not start with a shell snapshot), test/send-shape.js (the panel does not send a message the way
+ * command does not start with a shell snapshot; these three run the CLI when it carries no source to read, so the
+ * machine running this needs to be able to run the package's CLI), test/send-shape.js (the panel does not send a message the way
  * src/page/91-direct-send.js hands one over) and test/class-names-shape.js (a class name part or test id the page
  * script looks for is gone from the panel's bundle).
  */
@@ -108,6 +109,8 @@ async function fetchPackage(url, dest) {
   for (const f of [panel, panelCss, host, cli]) {
     if (!fs.existsSync(f)) throw new Error(`the package does not contain ${path.relative(work, f)}`);
   }
+  // The checks run a CLI that carries no source to read (test/cli-run.js), and an unzip may leave it unable to run.
+  fs.chmodSync(cli, 0o755);
 
   console.log('');
   let failed = false;
