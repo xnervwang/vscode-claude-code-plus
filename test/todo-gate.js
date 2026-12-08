@@ -13,10 +13,10 @@
  * models have only the work plan. Exit code 1 means a 5.x model is back on the list, or the check is gone, and the
  * model may stop updating its work plan.
  *
- * From 2.1.339 the CLI's code is compiled with no source beside it, so there is no list to read. The CLI is then run
- * once for each current model (test/cli-run.js) and the requests it sends are searched for the to-do tools; a tool held
- * back for ToolSearch is named only in a request's text, so the whole request is searched. A run with
- * CLAUDE_CODE_ENABLE_TODO_TOOLS set has to name them, or the search could not see them at all.
+ * From 2.1.339 the CLI executable contains bytecode but no JavaScript source to search for the model list.
+ * test/cli-run.js runs the CLI once for each current model. The search covers the whole request because to-do tools
+ * held back for ToolSearch appear only in the request text, outside the tools array. A run with
+ * CLAUDE_CODE_ENABLE_TODO_TOOLS set must name the tools to confirm the search can find them.
  */
 const fs = require('fs');
 const { runCli, carriesSource } = require('./cli-run');

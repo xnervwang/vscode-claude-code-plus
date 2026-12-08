@@ -56,9 +56,10 @@ const HELD_LEFT_ON = '__cceHeldAnnounced';
    pick is written to the settings file. */
 const MODEL_HERE = '(()=>{try{return typeof globalThis.__cceModelHere==="function"&&globalThis.__cceModelHere()===!0}catch(e){return!1}})()';
 
-/* The sidebar branch of Claude Code's open command, for the edit "a sidebar open that the new sidebar missed is asked
-   again". Whatever the build runs before it focuses the sidebar comes in as `leave`, and what it undoes when that fails,
-   ahead of clearing the open it parked, as `undo`, both unchanged. */
+/* Sidebar branch of Claude Code's open command for "a sidebar open that the new sidebar missed is asked again". `leave`
+   and `undo` contain the build's steps unchanged: `leave` covers the steps before sidebar focus, and `undo` covers
+   failure cleanup before the build clears the parked open. From 2.1.339 that cleanup also resets opensUnasked, which
+   controls which page the sidebar opens with. */
 const askedAgain = (r, pend, c, sid, prompt, leave, api, cmd, err, undo = '') => `if(${r}.target==="sidebar"){let ${pend}=${c}.activateInSidebar(${sid},${prompt});${c}.cceSidebarAsk=${pend};`
   + `try{${leave}await ${api}.commands.executeCommand(${cmd})}catch(${err}){throw ${undo}${c}.clearPendingSidebarActivation(${pend}),${err}}`
   + `if(${sid})setTimeout(()=>{try{if(${c}.cceSidebarAsk===${pend}&&${c}.sidebarComms&&${c}.sidebarChatShows?.()!==${sid})${c}.activateInSidebar(${sid},${prompt})}catch(cceE){}},4000);`
@@ -72,10 +73,10 @@ const statesReach = (c, args, side, ids) => 'let cceF=globalThis.__cceWithBackgr
   + 'if(cceArgs)(()=>{try{globalThis.__cceStatesHook&&globalThis.__cceStatesHook(...cceArgs)}catch(cceE){}})();'
   + `for(let ${c} of this.allComms){let cceOwn=[${args}];cceOwn[0]=cceArgs?cceArgs[0]:cceBg(cceOwn)[0];`
   + `${c}.sendSessionStates(...cceOwn,${c}===${side}?void 0:${ids})}`;
-/* The same loop from 2.1.339, where the conversations' states and unread marks sent to a panel depend on the panel as
-   well: in Claude Code's new look only the session list hears of archived conversations. Each panel's arguments are
-   worked out for it, and this extension is handed the session list's (`list`), which leave nothing out. `rest`, the
-   arguments after the first five, stays inside the loop. */
+/* From 2.1.339 Claude Code computes the state and unread arguments for each panel inside the loop. In the new look
+   only the session list gets states and unread marks for archived conversations. The extension uses the session list's
+   arguments (`list`) because they include all conversations. `rest` holds the arguments after the first five and
+   must stay inside the loop. */
 const statesEach = (c, list, args, rest) => 'let cceF=globalThis.__cceWithBackground,cceBg=(cceA)=>{try{if(typeof cceF==="function")'
   + 'cceA[0]=cceF(cceA[0])}catch(cceE){}return cceA},cceArgs=null;'
   + `{let ${c}=${list};try{cceArgs=cceBg([${args}])}catch(cceE){}}`
@@ -375,8 +376,8 @@ const EDITS = [
    * another, unless it runs them itself. That argument therefore stays inside the loop, worked out for each panel, and
    * this extension is not handed it.
    *
-   * From 2.1.339 the first and the fourth argument, the states and the unread marks, depend on the panel too, the sidebar
-   * hears of the conversations a tab left running, and a seventh argument says which conversation is in front.
+   * From 2.1.339 the states (first argument) and unread marks (fourth argument) depend on the panel. The sidebar
+   * gets the conversations a tab left running. The seventh argument names the conversation in front.
    */
   {
     name: 'session states reach this extension',
@@ -414,9 +415,11 @@ const EDITS = [
   },
   {
     name: 'sidebar showing or hiding updates the open conversations',
-    /* 2.1.326 wraps the callback in a function of its own; earlier builds pass it bare. From 2.1.339 the callback ends by
-       sending the states only when what it compares has changed; the update this edit sends comes first, so that check
-       then finds nothing changed and the panels get one update. */
+    /* 2.1.326 wraps the sidebar visibility callback in a function; earlier builds pass the callback directly. From
+       2.1.339 the callback ends with broadcastIfSidebarChatSessionsChanged, which broadcasts only if a value differs
+       from the last one sent: the conversations a tab left running, the sidebar's conversations, the conversation the
+       sidebar shows, or the conversation in front. The extension broadcasts first, so the check finds no change and
+       panels get one update. */
     re: /onDidChangeVisibility\(((?:[\w$]+\()?)\(\)=>\{([\w$]+)\.notifyVisibilityChange\(([\w$]+)\.visible\),this\.updateSidebarActiveState\(\)((?:,this\.broadcastIfSidebarChatSessionsChanged\(\))?)\}/g,
     to: (m, wrap, comms, view, after) => `onDidChangeVisibility(${wrap}()=>{${comms}.notifyVisibilityChange(${view}.visible),this.updateSidebarActiveState(),this.broadcastSessionStates()${after}}`,
   },

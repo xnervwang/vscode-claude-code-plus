@@ -11,10 +11,10 @@
  * user line's message.content and queues it: its check for a "user" line and its two log strings. Exits 1 if any is
  * missing.
  *
- * From 2.1.339 the CLI's code is compiled with no source beside it, so the check is not there to find. The CLI is then
- * run (test/cli-run.js) with an inbox socket; while the stand-in model holds its first reply, src/stewards.js post()
- * writes a line to the socket, the way this extension does, and the CLI's next request has to carry it. Not on native
- * Windows, which this extension does not post to.
+ * From 2.1.339 the CLI executable contains bytecode but no JavaScript source to search for the inbox check.
+ * test/cli-run.js starts the CLI with --messaging-socket-path. While the Messages API stand-in holds its first reply,
+ * src/stewards.js post() writes a line to the socket. The next request must carry that line. The test skips native
+ * Windows because the extension does not post to the socket there.
  */
 const fs = require('fs');
 const path = require('path');

@@ -4,22 +4,21 @@
 
 'use strict';
 /*
- * Runs a Claude Code CLI once in print mode against a stand-in for the Messages API on 127.0.0.1.
+ * Runs the Claude Code CLI once with -p against a stand-in for the Messages API on 127.0.0.1.
  *
- * test/todo-gate.js, test/inbox-shape.js and test/shell-snapshot-shape.js read the CLI's JavaScript out of its
- * executable. From 2.1.339 the executable holds that code compiled, with no source beside it, so for such a build they
- * ask the CLI itself instead: what it offers the model, what reaches the model from its inbox socket, and what a Bash
- * command's shell runs.
+ * Builds through 2.1.337 include the JavaScript source in the executable. test/todo-gate.js, test/inbox-shape.js
+ * and test/shell-snapshot-shape.js search that source. From 2.1.339 the executable contains bytecode without source.
+ * On those builds the tests check which tools the CLI offers the model, what reaches the model from the inbox socket,
+ * and what the shell runs for a Bash command.
  *
- * The CLI gets a home and a config folder of its own under the temporary folder, an API key the stand-in accepts, and an
- * environment of a few variables only, so nothing of the machine's own setup (another provider, a proxy, the user's
- * settings) reaches it, and no traffic is sent beyond the stand-in.
+ * The CLI gets its own home and config folder under the temporary folder, an API key the stand-in accepts, and only
+ * a few environment variables. The machine's provider, proxy and user settings do not apply to the run.
  *
- * Each request that offers tools is a turn of the conversation: `reply(ask, n, work)` answers the n-th of them, from 0,
- * with { text } or { tool: { name, input } }, and may be async. A request offering no tools, such as a title, gets a
- * line of text. `args` go after `-p <prompt>`, or are what `args(work)` returns; `work` is the run's own folder, short
- * enough under the temporary folder for a Unix socket. `env` is added to the CLI's environment. Resolves to
- * { code, out, asks }, `asks` being the turns' request bodies as they were sent.
+ * Only requests that offer tools count as turns. `reply(ask, n, work)` answers turn `n`, starting at 0, with
+ * { text } or { tool: { name, input } } and may be async. Requests without tools, such as title requests, get a line
+ * of text. `args` supplies the arguments after `-p <prompt>`, either directly or as `args(work)`. Each run has its own
+ * `work` folder under the temporary folder, with a path short enough for a Unix socket. `env` adds variables to the
+ * CLI's environment. The result is { code, out, asks }, where `asks` holds the turn request bodies as sent.
  */
 const fs = require('fs');
 const http = require('http');

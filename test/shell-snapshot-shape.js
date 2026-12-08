@@ -11,10 +11,10 @@
  * Looks for the code that builds that path, and for the log line the CLI prints when the file is missing. Exits 1 if
  * either is gone, which means a background command no longer shows the conversation as working.
  *
- * From 2.1.339 the CLI's code is compiled with no source beside it, so the code is not there to find. The CLI is then
- * run (test/cli-run.js) and given one Bash command that prints its own shell's command line, which has to run a file
- * from the shell-snapshots folder first, in the form src/detached.js reads. Not on native Windows, whose Bash tool runs
- * in Git Bash.
+ * From 2.1.339 the CLI executable contains bytecode but no JavaScript source to search for the code that builds the
+ * snapshot path. test/cli-run.js runs the CLI with one Bash command that prints its own shell's command line. The
+ * command line must first source a file from the shell-snapshots folder in the form src/detached.js reads. The test
+ * skips native Windows because its Bash tool runs in Git Bash.
  */
 const fs = require('fs');
 const { runCli, carriesSource } = require('./cli-run');

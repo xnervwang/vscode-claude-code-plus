@@ -455,9 +455,9 @@ const EDITS = [
        which its state alone does not tell apart (src/activity.js). Claude Code reads only the fields it knows; the
        patched host passes these two to this extension (src/host.js). The panel's own set of background tasks holds
        only subagents and workflows; a command put in the background is in its list of tasks, which counts too. From
-       2.1.333 the state has one more branch, a wait for messages from other sessions that it holds back. From 2.1.339 a
-       function works the state out from the session, so the two fields are read from the session itself; the reports
-       that build sends for the other conversations of a panel in the new look are farewells, which carry none. */
+       2.1.333 the state also covers a wait for messages held back from other sessions. From 2.1.339 a function derives
+       the panel's state from its session. The edit reads the busy and background fields from the session itself. In the
+       new look, reports for the panel's other conversations are farewells and carry neither field. */
     name: 'panel state says whether a turn runs',
     shapes: [
       {
@@ -520,9 +520,9 @@ const EDITS = [
     ],
   },
   {
-    /* The same for auto mode's dialog asking to Continue or Stop, in the same two shapes. From 2.1.339 one call shows the
-       notice of that dialog or of an MCP server asking for input, whichever is open; Agent Plus counts either dialog as
-       a wait for a choice (src/waiting-for.js), so both notices are left to it. */
+    /* Auto mode's Continue or Stop dialog has the same two shapes. From 2.1.339 one call shows the notice for
+       whichever dialog is open: auto mode or an MCP server asking for input. The extension leaves both notices to Agent
+       Plus because src/waiting-for.js counts any dialog as a wait for a choice. */
     name: 'auto mode notice left to Agent Plus',
     shapes: [
       {
