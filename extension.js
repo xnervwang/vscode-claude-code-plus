@@ -2270,9 +2270,12 @@ function start(context, log, renamed, handing = false) {
     return null;
   };
   const reopenToCatchUp = async (id, tab) => {
-    const title = stripMark(tab.label), column = tab.group && tab.group.viewColumn;
+    const title = stripMark(tab.label), group = tab.group;
     try {
       await vscode.window.tabGroups.close(tab);
+      /* A group that closed with this tab is not focused: the command would make a new, empty group, and Claude Code then
+         opens the conversation in a group of its own beside it. */
+      const column = group && vscode.window.tabGroups.all.includes(group) ? group.viewColumn : 0;
       if (FOCUS_GROUP[column - 1]) await vscode.commands.executeCommand(FOCUS_GROUP[column - 1]);
       await vscode.commands.executeCommand('claude-vscode.editor.open', id, undefined, undefined, undefined, AS_FULL_EDITOR, { programmatic: 'pin-to-panel' });
       log.appendLine(`reopened "${title}" (${id}) to show what its other process wrote after this tab opened`);
