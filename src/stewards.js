@@ -75,6 +75,8 @@ const keys = require('./steward-keys');
 const supervisorLine = require('./supervisor-line');
 const leadsOf = require('./steward-leads');
 const { withLock, writeLocked, readWhole, LockLost } = require('./file-lock');
+const textWidth = require('./text-width');
+const titleRecord = require('./title-record');
 
 const FILE = 'stewards.json';
 const VERSION = 5;
@@ -687,14 +689,20 @@ function withoutFrom(text) {
   }
   return '';
 }
-/* A title for a conversation a supervisor started with `text`: the first line of the user's words, cut at a word to at most
-   TITLE_MAX characters; '' when there are none. */
-const TITLE_MAX = 60;
+/* When the first line is too wide, the cut backs out of a word to the last space or wide character, unless that leaves
+   under half the width. */
+const ELLIPSIS = '\u2026';
 function titleOfWords(text) {
   const line = (withoutFrom(text).split(/\r?\n/).find((l) => l.trim()) || '').replace(/\s+/g, ' ').trim();
-  if (line.length <= TITLE_MAX) return line;
-  const cut = line.slice(0, TITLE_MAX - 1), space = cut.lastIndexOf(' ');
-  return (space > TITLE_MAX / 2 ? cut.slice(0, space) : cut).replace(/[\s,.;:]+$/, '') + '\u2026';
+  if (textWidth.width(line) <= titleRecord.MAX_WIDTH) return line;
+  const room = titleRecord.MAX_WIDTH - textWidth.width(ELLIPSIS), chars = [...line];
+  let n = 0, w = 0;
+  while (n < chars.length && w + textWidth.width(chars[n]) <= room) w += textWidth.width(chars[n++]);
+  const narrow = (ch) => !/\s/.test(ch) && textWidth.width(ch) === 1;
+  let k = n;
+  while (k > 0 && narrow(chars[k - 1]) && narrow(chars[k])) k--;
+  if (textWidth.width(chars.slice(0, k).join('')) * 2 < room) k = n;
+  return chars.slice(0, k).join('').replace(/[\s,.;:\uff0c\u3002\uff1b\uff1a\u3001]+$/u, '') + ELLIPSIS;
 }
 
 /* Records of typed text are kept under this hash, which ignores whitespace as the transcript check (src/sent-check.js)
