@@ -2351,8 +2351,6 @@ if (section('scheduled prompts')) {
     if (!otherTree || otherTree.props.children.length !== 1) bad("another conversation's tasks were shown in this panel");
     else ok("a panel that moves to another conversation does not show the tasks sent for the first");
     sandbox.sigValue = (name) => (name === 'sessionId' ? 'sess-1' : undefined);
-    /* In Claude Code's new look a prompt's block has a border and the tool background, as Claude Code's own command
-       block does; in the old look it is as it was. */
     const preStyle = (look) => {
       sandbox.document.body = look ? { dataset: { look } } : undefined;
       calls.length = 0;
@@ -2364,7 +2362,7 @@ if (section('scheduled prompts')) {
     delete sandbox.document.body;
     if (oldPre && newPre && !oldPre.border && /^var\(--vscode-textCodeBlock-background/.test(oldPre.background)
         && /solid/.test(newPre.border || '') && /^var\(--app-tool-background/.test(newPre.background) && newPre.whiteSpace === oldPre.whiteSpace) {
-      ok('in the new look the map\'s text blocks have a border and the tool background, and in the old look they are drawn as before');
+      ok('in the new look the map\'s text blocks have a border and the tool background, and in the old look the code block background and no border');
     } else bad(`the map's text blocks: ${JSON.stringify({ oldPre, newPre })}`);
   }
   /* The agent map and the footer read the lists on every render; held from the message, they cost no style
@@ -10403,8 +10401,8 @@ if (section('the open conversations\' states, as the host sends them')) {
         ok('on 2.1.336 each panel is sent the sidebar conversations worked out for it, and the extension is handed the five arguments before them');
       } else bad(`the 2.1.336 broadcast gave ${got336}`);
     }
-    // 2.1.339: in the new look only the session list hears of archived conversations, in the states and the unread
-    // marks; the sidebar hears of conversations a tab left running; the message also says which conversation is in front.
+    // A 2.1.339 shape: only the session list gets the archived conversation Z, in its states and unread marks; the
+    // sidebar gets L1, a conversation a tab left running.
     const loop339 = 'function b9(){let c=this.sidebarComms,g=this.listComms,e=[{sessionId:"A",state:"idle"},{sessionId:"Z",state:"idle"}],'
       + 's=e.filter((x)=>x.sessionId!=="Z"),r=["A","Z"],i=["A"],t=["A"],E=["A","S"],l=[],u=["S"],p=["L1"],f=["L1"];'
       + 'for(let S of this.allComms)S.sendSessionStates(S===g?e:s,this.activeSessionId,S===g?E:t,S===g?r:i,l,'
@@ -10429,11 +10427,11 @@ if (section('the open conversations\' states, as the host sends them')) {
       const want339 = JSON.stringify([[[['A:running'], ['A'], ['L1'], 'A', { A: 'working' }], [['A:running', 'Z:running'], ['A', 'Z'], ['S'], 'A', { A: 'working' }],
         [['A:running'], ['A'], ['S', 'L1'], 'A', { A: 'working' }]], [[['A:running', 'Z:running'], ['A', 'Z'], ['A', 'S']]]]);
       if (got339 === want339) {
-        ok('on 2.1.339 each panel is sent the states, unread marks and sidebar conversations worked out for it, through __cceWithBackground, with the conversation in front and the dots; the extension is handed what the session list gets, archived conversations included');
+        ok('on 2.1.339 each panel gets its own states, unread marks and sidebar conversations, with the conversation in front and the dots, and the extension is handed the session list\'s arguments, archived conversations included');
       } else bad(`the 2.1.339 broadcast gave ${got339}`);
     }
-    // 2.1.339 also sends the states from the visibility callback when what it compares has changed; that finds nothing
-    // changed after this extension's update, so the panels get one.
+    // 2.1.339's visibility callback ends with the build's own check, which broadcasts only when the values it tracks
+    // changed since the last broadcast; after this extension's broadcast they have not.
     const vis339 = 'function r9($,G){$.onDidChangeVisibility(F(()=>{G.notifyVisibilityChange($.visible),this.updateSidebarActiveState(),this.broadcastIfSidebarChatSessionsChanged()}),null,this.disposables)}';
     const v9 = applyEdits(vis339, [hedit('sidebar showing or hiding updates the open conversations')]);
     if (v9.error) bad('the visibility edit did not apply to the 2.1.339 shape: ' + v9.error);
@@ -10444,7 +10442,7 @@ if (section('the open conversations\' states, as the host sends them')) {
         broadcastSessionStates() { sent9++; this.last = this.now; }, broadcastIfSidebarChatSessionsChanged() { if (this.now !== this.last) this.broadcastSessionStates(); } };
       env.r9.call(mgr9, { onDidChangeVisibility: (f) => { h9 = f; }, visible: true }, { notifyVisibilityChange() {} });
       h9 && h9();
-      if (sent9 === 1) ok('on 2.1.339 the sidebar showing or hiding sends one update, though the build\'s own check would have sent one too');
+      if (sent9 === 1) ok('on 2.1.339 the sidebar showing or hiding sends the panels one update');
       else bad(`the 2.1.339 visibility change sent ${sent9} update(s)`);
     }
     let handler = null, broadcasts = 0;
@@ -18180,7 +18178,6 @@ if (section('answering from the Conversations tab')) {
         drawn && drawn.children[0][0].props.cceMentions],
       ['', '', ['math', 'live'], ['math'], 7],
       'each block of a reply asks the page for its rehype plugins, with Claude Code\'s own first, and gets the revision the page moves; without the page, its own plugins alone');
-      /* From 2.1.339 a block is also given the reply's whole text, and its file opener is a name of its own. */
       const block9 = block.replace('{source:t,fileOpener:n,', '{source:t,whole:w,fileOpener:n,');
       const reply9 = 'function al({content:e,context:t,streaming:n,links:i="live"}){vt();let l=e,y9=l.join(""),S=t?.fileOpener;'
         + 'return k("span",{children:[l.map((b,y)=>m(X8n,{source:b,whole:y9,fileOpener:S,platform:t?.platform,links:i,index:y},y))]})}';
@@ -18192,7 +18189,7 @@ if (section('answering from the Conversations tab')) {
       same([q1.error || '', q2.error || '', plug9 && plug9({ source: 'x', links: 'live' }).props.rehypePlugins,
         props9 && [props9.cceMentions, props9.source, props9.whole, props9.fileOpener]],
       ['', '', ['math', 'live'], [7, 'b', 'ab', 'opener']],
-      'on 2.1.339, whose blocks are also given the whole reply, each block still asks the page for its plugins and gets its revision, the whole text and the opener as they were');
+      'on 2.1.339 each block still asks the page for its plugins and gets its revision, along with `whole` and the file opener');
     } catch (e) { bad(`the edits for conversation links threw: ${(e && e.stack) || e}`); }
   }
 
@@ -18455,14 +18452,13 @@ if (section('the built-in to-do tools')) {
   else bad(`to-do gate with 5.x models listed: ${JSON.stringify(back)}`);
   if (gone.error) ok('gateOf reports a missing switch');
   else bad(`to-do gate without the switch: ${JSON.stringify(gone)}`);
-  /* A CLI compiled with no source is run instead: what its requests name, judged from runs shaped like those. */
   const ran = (model, names) => ({ model, out: '', asks: names === null ? [] : [{ tools: [{ name: 'Bash' }], system: names.join('\n') }] });
   const fine = gate.judgeRuns(ran('claude-opus-5-5', ['TaskCreate']), [ran('claude-opus-5-5', []), ran('claude-sonnet-5-5', ['Bash'])]);
   const open = gate.judgeRuns(ran('claude-opus-5-5', ['TaskCreate']), [ran('claude-opus-5-5', []), ran('claude-haiku-5-5', ['TodoWrite'])]);
   const blind = gate.judgeRuns(ran('claude-opus-5-5', []), [ran('claude-opus-5-5', [])]);
   const mute = gate.judgeRuns(ran('claude-opus-5-5', ['TaskList']), [ran('claude-fable-5-2', null)]);
   if (JSON.stringify([fine, open]) === JSON.stringify([{ open: [] }, { open: ['claude-haiku-5-5'] }]) && blind.error && mute.error) {
-    ok('a run CLI passes the gate when no current model is offered the to-do tools, and only when the run with the switch set names them and every model was asked');
+    ok('judgeRuns passes a CLI that was run when no current model is offered the to-do tools, and fails it when the run with the switch set names none of them or a model got no request');
   } else bad(`the to-do gate on runs: ${JSON.stringify([fine, open, blind, mute])}`);
   const real = installedClis();
   if (!real.length) note('no Claude Code CLI installed here to read the to-do tools list from');
@@ -18471,13 +18467,13 @@ if (section('the built-in to-do tools')) {
     const lists = real.map((f) => { const b = fs.readFileSync(f); return { f, src: carriesSource(b), r: gate.gateOf(b) }; });
     const read = lists.filter((x) => x.src), compiled = lists.filter((x) => !x.src).map((x) => x.f);
     const wrong = read.filter((x) => x.r.error || gate.currentOn(x.r.models).length).map((x) => x.r);
-    if (read.length && !wrong.length) ok(`in the ${read.length} installed CLI(s) with source no current model gets the built-in to-do tools`);
+    if (read.length && !wrong.length) ok(`in the ${read.length} installed CLI(s) that carry source, no current model gets the built-in to-do tools`);
     else if (wrong.length) bad(`installed CLI: ${JSON.stringify(wrong)}`);
     for (const f of compiled) {
       if (!runnable(f)) { note(`an installed CLI with no source to read cannot be run here: ${f}`); continue; }
       laterRun(async () => {
         const p = await gate.probe(f);
-        if (!p.error && !p.open.length) ok(`run, the installed CLI ${path.basename(path.dirname(path.dirname(path.dirname(f))))} offers the to-do tools to no current model, and offers them with the switch set`);
+        if (!p.error && !p.open.length) ok(`when run, the installed CLI ${path.basename(path.dirname(path.dirname(path.dirname(f))))} offers the to-do tools to no current model, and offers them with the switch set`);
         else bad(`installed CLI run for the to-do tools: ${JSON.stringify(p)}`);
       });
     }
@@ -18493,12 +18489,12 @@ if (section('the built-in to-do tools')) {
   if (!shape.missing(stand).length && shape.missing(Buffer.from('nothing of the sort')).length === shape.NEEDLES.length) {
     ok('the shell-snapshot check passes a CLI that builds the path and fails one with none of it');
   } else bad(`the shell-snapshot check on stand-ins: ${JSON.stringify(shape.missing(stand))}`);
-  /* A CLI compiled with no source is run instead, and the shell line its Bash command prints is judged. */
+  /* For a CLI with no source to read, the check runs a Bash command and judges the command line it prints. */
   const line = "/bin/bash -c source /h/.claude/shell-snapshots/snapshot-bash-1-ab12cd.sh 2>/dev/null || true && { 'eval' 'ps' }";
   const asked = { messages: [{ role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content: [{ type: 'text', text: line }] }] }] };
   if (shape.resultOf(asked) === line && shape.judgeShell(line) === '' && shape.judgeShell('/bin/bash -c ps -o args=')
       && shape.judgeShell('/bin/bash -c ls shell-snapshots && ps') && shape.judgeShell('')) {
-    ok('a run CLI passes the shell-snapshot check only when its Bash command\'s shell runs a file from the shell-snapshots folder first');
+    ok('judgeShell passes a printed command line only when it sources a file from the shell-snapshots folder before the command');
   } else bad(`the shell-snapshot check on a printed shell line: ${JSON.stringify([shape.resultOf(asked), shape.judgeShell(line)])}`);
   const clis = installedClis();
   if (!clis.length) note('no Claude Code CLI installed here to read the shell-snapshot shape from');
@@ -18507,7 +18503,7 @@ if (section('the built-in to-do tools')) {
     const read = [], compiled = [];
     for (const f of clis) { const b = fs.readFileSync(f); (carriesSource(b) ? read : compiled).push({ f, gone: shape.missing(b).length }); }
     const bad2 = read.filter((x) => x.gone).map((x) => x.f);
-    if (read.length && !bad2.length) ok(`in the ${read.length} installed CLI(s) with source a Bash command still starts with a shell snapshot`);
+    if (read.length && !bad2.length) ok(`in the ${read.length} installed CLI(s) that carry source, a Bash command still starts with a shell snapshot`);
     else if (bad2.length) bad(`installed CLI without the shell snapshot: ${JSON.stringify(bad2)}`);
     const inbox = require('./inbox-shape');
     for (const { f } of compiled) {
@@ -18516,10 +18512,10 @@ if (section('the built-in to-do tools')) {
       const name = path.basename(path.dirname(path.dirname(path.dirname(f))));
       laterRun(async () => {
         const why = await shape.probe(f);
-        if (!why) ok(`run, a Bash command of the installed CLI ${name} starts with a shell snapshot`);
+        if (!why) ok(`when run, the installed CLI ${name} starts a Bash command with a shell snapshot`);
         else bad(`installed CLI ${name} run for the shell snapshot: ${why}`);
         const late = await inbox.probe(f);
-        if (!late) ok(`run, the installed CLI ${name} takes a line posted to its inbox socket to the model`);
+        if (!late) ok(`when run, the installed CLI ${name} takes a line posted to its inbox socket to the model`);
         else bad(`installed CLI ${name} run for the inbox socket: ${late}`);
       });
     }
@@ -19605,7 +19601,7 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
   eqWait(rr.error || [waitsOf([{ toolName: 'Bash' }, { toolName: 'Edit' }], []), waitsOf([], [{ dialogKind: 'auto_mode_continue' }]), waitsOf([], [])],
     [['waiting_input', { tool: 'Bash' }], ['waiting_input', { dialog: 'auto_mode_continue' }], ['running', 'none']],
     'the panel reports the tool of the permission request in front of it, or the kind of its dialog, with the state that makes the dot red');
-  /* From 2.1.339 a function works the state out from the session. */
+  /* XM stands for the 2.1.339 function that computes the state from the session. */
   const report339 = 'function XM(e,t=e.busy.value){if(e.permissionRequests.value.length>0||e.userDialogRequests.value.length>0)return"waiting_input";'
     + 'if(t||e.backgroundTaskIds.value.size>0)return"running";return"idle"}'
     + 'Zt(()=>{let h=c,g="S",k=u;if(!h||!g)return;this.unresolvedBootRemoteId=void 0;let x=XM(h);'
@@ -19623,7 +19619,7 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
   eqWait(r9.error || [report9([{ toolName: 'Edit' }], true, [], []), report9([], true, [], []), report9([], false, ['t1'], []), report9([], false, [], [['b', {}]]), report9([], false, [], [])],
     [['waiting_input', true, false, { tool: 'Edit' }, 'S'], ['running', true, false, 'none', 'S'], ['running', false, true, 'none', 'S'],
       ['idle', false, true, 'none', 'S'], ['idle', false, false, 'none', 'S']],
-    'on 2.1.339 the panel reports, beside the state its function works out, whether a turn runs, whether background work runs and what it waits for');
+    'on 2.1.339 the panel reports the state its function returns, and with it whether a turn runs, whether background work runs and what it waits for');
 
   /* Whether a turn ended with a quiet reply, as the page works it out from the conversation's messages. */
   {
@@ -19766,7 +19762,6 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
       [0, ['Claude is requesting permission to use Bash', 'Auto mode is waiting for you to choose Continue or Stop']]],
     'the permission notice and auto mode\'s are left out while the page says Agent Plus tells of waits, and shown as before otherwise');
   } catch (e) { bad('the notice edits threw: ' + ((e && e.stack) || e)); }
-  /* From 2.1.339 one call shows the notice of auto mode's dialog or of an MCP server asking for input. */
   const auto339 = 'class S9{constructor(){this.userDialogRequests={value:[{dialogKind:"mcp"}],peek(){return this.value}};let r=new WeakSet;Zt(()=>{let i=this.userDialogRequests.value,'
     + 's=i.find((l)=>l.dialogKind===bm)??i.find((l)=>l.dialogKind===kv);if(s===void 0||r.has(s))return;r.add(s),RO(this,s.dialogKind===kv?"An MCP server asks for your input":'
     + '"Auto mode is waiting for you to choose Continue or Stop",()=>this.userDialogRequests.peek().includes(s))})}}';
@@ -19781,7 +19776,7 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
   };
   if (a9.error) bad('the auto mode notice edit did not apply to the 2.1.339 shape: ' + a9.error);
   else eqWait([shown9(true), shown9(false), shown9(undefined)], [[], [['An MCP server asks for your input', true]], [['An MCP server asks for your input', true]]],
-    'on 2.1.339 the one notice of auto mode\'s dialog or an MCP server\'s question is left out while the page says Agent Plus tells of waits, and shown as before otherwise');
+    'on 2.1.339 the notice shared by auto mode\'s dialog and an MCP server\'s question is left out while the page says Agent Plus tells of waits, and shown as before otherwise');
 
   /* The page's answer: from the panel's HTML at first, then from the extension's messages. */
   const frag = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '95-wait-notices.js'), 'utf8');
@@ -20446,7 +20441,6 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
     const command = 'class M{async renameTab(e,n){let r=await W.showInputBox({prompt:"Rename session tab",value:this.sessionStates.get(e)?.info.title??'
       + 'Iu(await n.sessionTitleOnDisk(e)??""),validateInput:(o)=>o.trim()?void 0:"Enter a session name"});return r}}';
     const sr = store ? applyEdits(method, [store]) : { error: 'no such edit' }, br = box ? applyEdits(command, [box]) : { error: 'no such edit' };
-    /* From 2.1.339 the method also takes who renamed it. */
     const method339 = method.replace('async renameSession(e,t,n){', 'async renameSession(e,t,n,o){').replace('this.stored.push([e,r,n===!0]);', 'this.stored.push([e,r,n===!0,o]);');
     const s9 = store ? applyEdits(method339, [store]) : { error: 'no such edit' };
     if (s9.error) bad('the rename edit did not apply to the 2.1.339 shape: ' + s9.error);
@@ -20458,7 +20452,7 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
       const k9 = new env9.K();
       Promise.all([k9.renameSession('s', C + ' Budgets ' + E, !1, 'model'), k9.renameSession('s', ' ' + C + ' ', !1, 'host')]).then((r) => {
         if (JSON.stringify([k9.stored, r.map((x) => x.skipped)]) === JSON.stringify([[['s', 'Budgets', false, 'model']], [false, true]])) {
-          ok('on 2.1.339, whose rename also says who renamed, a title is stored without marks and one left empty is not stored');
+          ok('on 2.1.339 a title is stored without marks and one left empty is not stored');
         } else bad(`the 2.1.339 rename: ${JSON.stringify([k9.stored, r])}`);
       });
     }
@@ -22710,12 +22704,11 @@ let supervisorSends = Promise.resolve();
   if (JSON.stringify(shapes) === '[true,false,false,false,false]' && !direct.sendShape('send(e,t,n,o,r){}') && !direct.sendShape('async send(e,t){}')) {
     ok('the shape check takes a send() like the panel\'s and refuses one without the check for a human origin, without the origin it sends, without expandMentions or without the queue');
   } else bad(`send() shapes: ${JSON.stringify(shapes)}`);
-  /* From 2.1.339 a message is spliced into the queue, at its end unless the input sent it ahead. */
   const spliced = SEND('').replace('this.heldPrompts.value=[...this.heldPrompts.value,{uuid:1,message:b}];',
     'this.heldPrompts.value=this.heldPrompts.value.toSpliced(B===-1?this.heldPrompts.value.length:B,1,{uuid:1,message:b});');
   if (spliced !== SEND('') && direct.sendShape(spliced) && !direct.sendShape(spliced.replace('this.heldPrompts.value=this.heldPrompts.value.toSpliced(', 'this.heldPrompts.value.splice('))) {
-    ok('the shape check takes a send() that splices the message into the queue, as 2.1.339\'s does, and refuses one that queues it otherwise');
-  } else bad('the shape check on a send() that splices the message into the queue');
+    ok('the shape check takes a send() that splices the message into the queue, as 2.1.339\'s does, and refuses one that calls splice() instead');
+  } else bad('the shape check on 2.1.339\'s send()');
   const bundle = 'class A{x(){return"}"}async send(e,t,n,o,r){let s=`a${"}"}b`;' + SEND('').slice('async send(e,t,n,o,r){'.length) + 'other(){}}';
   const one = sendShapeCheck.sendMethods(bundle);
   if (one.length === 1 && one[0].endsWith('window.__sent.push([e,t,n,o,r]);}') && sendShapeCheck.check(bundle).ok
@@ -22830,11 +22823,10 @@ let supervisorSends = Promise.resolve();
     if (JSON.stringify(got) === JSON.stringify(['The desktop restarted.', 'Just a question.', LINE + '\nThe desktop restarted.', null, 0])) {
       ok('the copy of a supervisor\'s message in the new look\'s sticky header is drawn without its line, other text as it is, and unchanged without the page\'s function');
     } else bad(`the pinned copy of a supervisor's message: ${JSON.stringify(got)}`);
-    /* From 2.1.339 the copy is drawn without a time of its own. */
     const copy339 = 'function hSn({text:e,chip:t,attachments:n,context:o}){return e.trimStart()}';
     const r9 = applyEdits(copy339, [webview.EDITS.find((e) => e.name === 'pinned copy of a supervisor message without its line')]);
     const got9 = r9.error || [new Function('window', `${r9.out};return hSn({text:${JSON.stringify(LINE + '\nThe desktop restarted.')}});`)(page), r9.chosen[0].index];
-    if (JSON.stringify(got9) === JSON.stringify(['The desktop restarted.', 0])) ok('on 2.1.339, whose copy has no time, the copy of a supervisor\'s message is drawn without its line too');
+    if (JSON.stringify(got9) === JSON.stringify(['The desktop restarted.', 0])) ok('on 2.1.339 a supervisor\'s message is still copied without its line');
     else bad(`the 2.1.339 pinned copy of a supervisor's message: ${JSON.stringify(got9)}`);
   }
   const spans = (t) => rows.supOwnSpans(t).map(([a, z]) => t.slice(a, z));
@@ -22968,7 +22960,7 @@ let supervisorSends = Promise.resolve();
     runLine({}).p.children[2].p.cceFold, runSlash(foldOwn(true)).p.children[1].p.cceFold, runSlash({}).p.children[1].p.cceFold];
   (JSON.stringify(cceFolds) === JSON.stringify([true, false, false, true, false]) ? ok : (d) => bad(d + ': ' + (patched.error || slashPatched.error || JSON.stringify(cceFolds))))(
     'a message of the user\'s and a slash command tell their fold to use the page\'s height only while the page says so');
-  /* From 2.1.339 the fold is also given the message it folds, which both edits pass on. */
+  /* In 2.1.339 the fold also gets `owner`, the message, which both edits must pass on. */
   {
     const line9 = 'var R=w("div",{className:ye.userMessage,children:[Ze,d(NK,{maxHeight:60,owner:Ce,children:d(uh,{content:U[he]??Ce,context:r,plainText:!0})})]});';
     const slash9 = 'return w("div",{className:ye.userMessage,children:[pe,d(NK,{maxHeight:60,owner:Ce,children:d("div",{className:ye.slashCommandMessage,children:mi(Ne.text)})})]},he)';
@@ -22983,7 +22975,7 @@ let supervisorSends = Promise.resolve();
       return [f.owner, f.maxHeight, f.cceFold, f.children.p.content, g.owner, g.maxHeight, g.cceFold];
     })();
     if (JSON.stringify(got9) === JSON.stringify(['the message', 156, true, 'the message without the line', 'the message', 156, true])) {
-      ok('on 2.1.339 a message of the user\'s and a slash command still fold at the page\'s height, and their fold keeps the message it is given');
+      ok('on 2.1.339 a message of the user\'s and a slash command still fold at the page\'s height');
     } else bad(`the 2.1.339 folds: ${JSON.stringify(got9)}`);
   }
 
@@ -25876,7 +25868,6 @@ const repo = path.join(__dirname, '..');
         ok('on 2.1.336 the stand-in page is still left before the sidebar is focused, and a sidebar that missed the conversation is asked again');
       } else bad(`the sidebar retry on 2.1.336: ${JSON.stringify(order)}`);
     }
-    /* From 2.1.339 an open that fails also forgets which page the sidebar opens with. */
     const sb339 = sb336.replace('catch(V){throw c.clearPendingSidebarActivation(M),V}', 'catch(V){throw c.opensUnasked=void 0,c.clearPendingSidebarActivation(M),V}');
     const s9 = require('../src/edits').applyEdits(sb339, [require('../src/host').EDITS.find((e) => e.name === 'a sidebar open that the new sidebar missed is asked again')]);
     if (s9.error) bad('the sidebar retry edit did not apply to the 2.1.339 shape: ' + s9.error);
@@ -25895,7 +25886,7 @@ const repo = path.join(__dirname, '..');
       };
       const fine = await go(false), failed = await go(true);
       if (JSON.stringify([fine, failed]) === JSON.stringify([[['S1', 'leave', 'focus', 4000, 'S1'], '', true], [['S1', 'leave', 'focus', 'cleared'], 'no view', undefined]])) {
-        ok('on 2.1.339 a sidebar that missed the conversation is asked again, and an open that fails still forgets which page the sidebar opens with');
+        ok('on 2.1.339 a sidebar that missed the conversation is asked again, and a failed open still clears opensUnasked');
       } else bad(`the sidebar retry on 2.1.339: ${JSON.stringify([fine, failed])}`);
     }
   }

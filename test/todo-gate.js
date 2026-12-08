@@ -46,21 +46,19 @@ function currentOn(models) {
 const TOOLS = ['TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet'];
 const MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2'];
 
-/** The to-do tools a request names. */
 const namedIn = (ask) => { const s = JSON.stringify(ask || {}); return TOOLS.filter((t) => s.includes(t)); };
 
-/** From runs of the CLI, each { model, asks, out }: `control` with the switch set and one per model in `runs`,
-    { error } or { open }, the models offered the to-do tools. */
+/** `control` is the run with the switch set and `runs` has one run per model, each { model, asks, out }. Gives
+    { error }, or { open } with the models offered the to-do tools. */
 function judgeRuns(control, runs) {
   const tail = (r) => String((r && r.out) || '').trim().slice(-300);
   if (!control || !control.asks.length) return { error: `the CLI sent no request with CLAUDE_CODE_ENABLE_TODO_TOOLS set (${tail(control)})` };
-  if (!namedIn(control.asks[0]).length) return { error: 'with CLAUDE_CODE_ENABLE_TODO_TOOLS set the CLI offers none of the to-do tools, so whether it offers them cannot be seen' };
+  if (!namedIn(control.asks[0]).length) return { error: 'even with CLAUDE_CODE_ENABLE_TODO_TOOLS set the request names none of the to-do tools' };
   const silent = runs.filter((r) => !r.asks.length);
   if (silent.length) return { error: `the CLI sent no request for ${silent.map((r) => r.model).join(', ')} (${tail(silent[0])})` };
   return { open: runs.filter((r) => namedIn(r.asks[0]).length).map((r) => r.model) };
 }
 
-/** Runs the CLI for every model of MODELS, and once more with the switch set, and judges the runs. */
 async function probe(cli) {
   const runs = await Promise.all([MODELS[0], ...MODELS].map((model, i) => runCli(cli, { model,
     env: i === 0 ? { CLAUDE_CODE_ENABLE_TODO_TOOLS: '1' } : {} }).then((r) => Object.assign(r, { model }))));
@@ -73,14 +71,14 @@ async function main(file) {
   if (r.error && !carriesSource(bytes)) {
     const p = await probe(file);
     if (p.error) {
-      console.log(`to-do tools: the CLI carries no source to read and was run instead, but ${p.error}`);
+      console.log(`to-do tools: ${p.error}`);
       return 1;
     }
     if (p.open.length) {
       console.log(`to-do tools: Claude Code gives its own to-do tools to ${p.open.join(', ')} again, beside a work plan`);
       return 1;
     }
-    console.log(`to-do tools: the CLI carries no source to read; run, it offers them to none of ${MODELS.join(', ')}, and offers them with CLAUDE_CODE_ENABLE_TODO_TOOLS set`);
+    console.log(`to-do tools: the CLI carries no source to read; when run, it offers them to none of ${MODELS.join(', ')}, and offers them with CLAUDE_CODE_ENABLE_TODO_TOOLS set`);
     return 0;
   }
   if (r.error) {

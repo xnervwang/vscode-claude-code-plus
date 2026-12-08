@@ -57,9 +57,7 @@ const HELD_LEFT_ON = '__cceHeldAnnounced';
 const MODEL_HERE = '(()=>{try{return typeof globalThis.__cceModelHere==="function"&&globalThis.__cceModelHere()===!0}catch(e){return!1}})()';
 
 /* Sidebar branch of Claude Code's open command for "a sidebar open that the new sidebar missed is asked again". `leave`
-   and `undo` contain the build's steps unchanged: `leave` covers the steps before sidebar focus, and `undo` covers
-   failure cleanup before the build clears the parked open. From 2.1.339 that cleanup also resets opensUnasked, which
-   controls which page the sidebar opens with. */
+   and `undo` contain the build's steps unchanged. */
 const askedAgain = (r, pend, c, sid, prompt, leave, api, cmd, err, undo = '') => `if(${r}.target==="sidebar"){let ${pend}=${c}.activateInSidebar(${sid},${prompt});${c}.cceSidebarAsk=${pend};`
   + `try{${leave}await ${api}.commands.executeCommand(${cmd})}catch(${err}){throw ${undo}${c}.clearPendingSidebarActivation(${pend}),${err}}`
   + `if(${sid})setTimeout(()=>{try{if(${c}.cceSidebarAsk===${pend}&&${c}.sidebarComms&&${c}.sidebarChatShows?.()!==${sid})${c}.activateInSidebar(${sid},${prompt})}catch(cceE){}},4000);`
@@ -73,10 +71,9 @@ const statesReach = (c, args, side, ids) => 'let cceF=globalThis.__cceWithBackgr
   + 'if(cceArgs)(()=>{try{globalThis.__cceStatesHook&&globalThis.__cceStatesHook(...cceArgs)}catch(cceE){}})();'
   + `for(let ${c} of this.allComms){let cceOwn=[${args}];cceOwn[0]=cceArgs?cceArgs[0]:cceBg(cceOwn)[0];`
   + `${c}.sendSessionStates(...cceOwn,${c}===${side}?void 0:${ids})}`;
-/* From 2.1.339 Claude Code computes the state and unread arguments for each panel inside the loop. In the new look
-   only the session list gets states and unread marks for archived conversations. The extension uses the session list's
-   arguments (`list`) because they include all conversations. `rest` holds the arguments after the first five and
-   must stay inside the loop. */
+/* In the new look only the session list gets the states and unread marks of archived conversations, so this extension
+   is handed the session list's arguments (`list`). `rest`, the arguments after the first five, is worked out for each
+   panel inside the loop. */
 const statesEach = (c, list, args, rest) => 'let cceF=globalThis.__cceWithBackground,cceBg=(cceA)=>{try{if(typeof cceF==="function")'
   + 'cceA[0]=cceF(cceA[0])}catch(cceE){}return cceA},cceArgs=null;'
   + `{let ${c}=${list};try{cceArgs=cceBg([${args}])}catch(cceE){}}`
@@ -275,13 +272,13 @@ const EDITS = [
    *
    * From 2.1.336, when the sidebar opens by itself at the first start it shows a stand-in page; the open replaces that
    * page with the chat page before focusing the sidebar, so the chat page is then created by the request too. From
-   * 2.1.339 an open that fails also forgets whether the sidebar's next page should be the chat page.
+   * 2.1.339 an open that fails also clears opensUnasked, which tells the sidebar what page to open with.
    */
   {
     name: 'a sidebar open that the new sidebar missed is asked again',
     shapes: [
       {
-        note: '2.1.339 and later: an open that fails forgets which page the sidebar opens with',
+        note: '2.1.339 and later: a failed open also clears opensUnasked',
         re: /if\(([\w$]+)\.target==="sidebar"\)\{let ([\w$]+)=([\w$]+)\.activateInSidebar\(([\w$]+),([\w$]+)\);try\{(\3\.leaveStandIn\(\),)await ([\w$]+)\.commands\.executeCommand\(([^()]*)\)\}catch\(([\w$]+)\)\{throw (\3\.opensUnasked=void 0,)\3\.clearPendingSidebarActivation\(\2\),\9\}return\}/g,
         to: (m, r, pend, c, sid, prompt, leave, api, cmd, err, undo) => askedAgain(r, pend, c, sid, prompt, leave, api, cmd, err, undo),
       },
@@ -383,7 +380,7 @@ const EDITS = [
     name: 'session states reach this extension',
     shapes: [
       {
-        note: '2.1.339 and later: the states and unread marks sent to a panel depend on the panel',
+        note: '2.1.339 and later: each panel gets its own states and unread marks',
         re: /for\(let ([\w$]+) of this\.allComms\)\1\.sendSessionStates\((\1===([\w$]+)\?[^;]*?),(\1===[\w$]+\?[\w$]+:\1===[\w$]+\?[\w$]+:\[[^;]*?\],this\.[\w$]+)\)/g,
         to: (m, c, args, list, rest) => statesEach(c, list, args, rest),
       },
@@ -416,10 +413,9 @@ const EDITS = [
   {
     name: 'sidebar showing or hiding updates the open conversations',
     /* 2.1.326 wraps the sidebar visibility callback in a function; earlier builds pass the callback directly. From
-       2.1.339 the callback ends with broadcastIfSidebarChatSessionsChanged, which broadcasts only if a value differs
-       from the last one sent: the conversations a tab left running, the sidebar's conversations, the conversation the
-       sidebar shows, or the conversation in front. The extension broadcasts first, so the check finds no change and
-       panels get one update. */
+       2.1.339 the callback ends with broadcastIfSidebarChatSessionsChanged, which broadcasts only when the values it
+       tracks have changed since the last broadcast. The extension broadcasts first, so that check finds no change and
+       the panels get one update. */
     re: /onDidChangeVisibility\(((?:[\w$]+\()?)\(\)=>\{([\w$]+)\.notifyVisibilityChange\(([\w$]+)\.visible\),this\.updateSidebarActiveState\(\)((?:,this\.broadcastIfSidebarChatSessionsChanged\(\))?)\}/g,
     to: (m, wrap, comms, view, after) => `onDidChangeVisibility(${wrap}()=>{${comms}.notifyVisibilityChange(${view}.visible),this.updateSidebarActiveState(),this.broadcastSessionStates()${after}}`,
   },
@@ -543,7 +539,7 @@ const EDITS = [
    * goes through one method of the panel's connection - the session list's rename box, the tab's Rename Session Tab
    * command, a supervisor's rename (src/relay.js) - so the name is stripped of them there, and one that is left empty is
    * not stored. The tab command's box is filled with the conversation's title, which is stripped too, so the person
-   * renaming does not see a mark to keep. From 2.1.339 the method also takes who renamed it.
+   * renaming does not see a mark to keep. From 2.1.339 a fourth argument says where the rename came from.
    */
   {
     name: 'renamed titles carry no marks',
