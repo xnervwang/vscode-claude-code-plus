@@ -2273,8 +2273,8 @@ function start(context, log, renamed, handing = false) {
     const title = stripMark(tab.label), group = tab.group;
     try {
       await vscode.window.tabGroups.close(tab);
-      /* A group that closed with this tab is not focused: the command would make a new, empty group, and Claude Code then
-         opens the conversation in a group of its own beside it. */
+      /* Focusing a group that closed with this tab would open a new, empty group, and Claude Code would then put the
+         conversation in another new group beside it. */
       const column = group && vscode.window.tabGroups.all.includes(group) ? group.viewColumn : 0;
       if (FOCUS_GROUP[column - 1]) await vscode.commands.executeCommand(FOCUS_GROUP[column - 1]);
       await vscode.commands.executeCommand('claude-vscode.editor.open', id, undefined, undefined, undefined, AS_FULL_EDITOR, { programmatic: 'pin-to-panel' });

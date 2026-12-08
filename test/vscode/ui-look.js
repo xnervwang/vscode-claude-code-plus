@@ -3271,9 +3271,9 @@ const STEPS = [
   {
     name: 'live-helper', features: ['view-filter', 'agent-map'],
     expect: 'The conversation started a helper (a sub-agent) in the background, which has finished: an Agent row "Look through the '
-      + 'notes" ' + (NEW_LOOK ? 'with "Finished" on the same line and its start and end time under it, and a way to its transcript: '
-        + 'an "Open transcript" link at the right, or, from Claude Code 2.1.339, "Finished" at the right end of the line beside an '
-        + 'icon that opens it (the new look shows no box with the helper\'s prompt)' : 'with the helper\'s prompt in a '
+      + 'notes" ' + (NEW_LOOK ? 'with "Finished" on the same line and its start and end time under it, and at the right an "Open '
+        + 'transcript" link or, from Claude Code 2.1.339, an icon next to "Finished" that opens the transcript (the new look '
+        + 'shows no box with the helper\'s prompt)' : 'with the helper\'s prompt in a '
         + 'box and "Finished" under it') + ', then the replies that followed. Claude Code writes a '
       + 'background helper\'s messages to a separate transcript and shows none of them in the conversation, so no row '
       + 'here carries the tag with the helper\'s task. A filter control reading "All . 1", which counts the helper, has appeared in '

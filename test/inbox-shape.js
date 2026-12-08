@@ -13,8 +13,8 @@
  *
  * From 2.1.339 the CLI executable contains bytecode but no JavaScript source to search for the inbox check.
  * test/cli-run.js starts the CLI with --messaging-socket-path. While the Messages API stand-in holds its first reply,
- * src/stewards.js post() writes a line to the socket. The next request must carry that line. The test skips native
- * Windows because the extension does not post to the socket there.
+ * post() writes a line to the socket, and the next request must carry it. The test skips native Windows because the
+ * extension does not post to the socket there.
  */
 const fs = require('fs');
 const path = require('path');
@@ -32,7 +32,6 @@ function missing(bytes) {
   return NEEDLES.filter((n) => bytes.indexOf(Buffer.from(n, 'latin1')) < 0);
 }
 
-/** Runs the CLI with an inbox socket and posts `line` to it during the first turn; '' when a later request carries it. */
 async function probe(cli, line = `A check of the inbox socket, ${Date.now()}`) {
   if (process.platform === 'win32') return 'not run on native Windows';
   const { post } = require('../src/stewards');
@@ -48,7 +47,7 @@ async function probe(cli, line = `A check of the inbox socket, ${Date.now()}`) {
       return { text: 'Done.' };
     } });
   if (!posted) return `the line could not be posted to the CLI's inbox socket (${String(r.out).trim().slice(-300)})`;
-  if (!r.asks.slice(1).some((a) => JSON.stringify(a).includes(line))) return 'the line posted to its inbox socket did not reach the model';
+  if (!r.asks.slice(1).some((a) => JSON.stringify(a).includes(line))) return 'the line posted to the CLI\'s inbox socket did not reach the model';
   return '';
 }
 
@@ -59,10 +58,10 @@ async function main(file) {
   if (gone.length && !carriesSource(bytes)) {
     const why = await probe(file);
     if (why) {
-      console.log(`inbox shape: the CLI carries no source to read and was run instead, but ${why}; check how its inbox socket reads a user line`);
+      console.log(`inbox shape: ${why}; check how its inbox socket reads a user line`);
       return 1;
     }
-    console.log('inbox shape: the CLI carries no source to read; run, it takes {"type":"user","message":{"content":...}} on its inbox socket to the model');
+    console.log('inbox shape: the CLI carries no source to read; when run, it takes {"type":"user","message":{"content":...}} on its inbox socket to the model');
     return 0;
   }
   if (gone.length) {

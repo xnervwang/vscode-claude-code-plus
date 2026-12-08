@@ -6,19 +6,14 @@
 /*
  * Runs the Claude Code CLI once with -p against a stand-in for the Messages API on 127.0.0.1.
  *
- * Builds through 2.1.337 include the JavaScript source in the executable. test/todo-gate.js, test/inbox-shape.js
- * and test/shell-snapshot-shape.js search that source. From 2.1.339 the executable contains bytecode without source.
- * On those builds the tests check which tools the CLI offers the model, what reaches the model from the inbox socket,
- * and what the shell runs for a Bash command.
+ * Through 2.1.337 the executable includes the JavaScript source, which test/todo-gate.js, test/inbox-shape.js and
+ * test/shell-snapshot-shape.js search. From 2.1.339 it holds bytecode only, and the tests check instead which tools the
+ * CLI offers the model, what reaches the model from the inbox socket, and what the shell runs for a Bash command.
  *
- * The CLI gets its own home and config folder under the temporary folder, an API key the stand-in accepts, and only
- * a few environment variables. The machine's provider, proxy and user settings do not apply to the run.
+ * The CLI runs with its own home and config folder and only the environment variables in `own` and `env`, so the
+ * machine's provider, proxy and user settings do not apply.
  *
- * Only requests that offer tools count as turns. `reply(ask, n, work)` answers turn `n`, starting at 0, with
- * { text } or { tool: { name, input } } and may be async. Requests without tools, such as title requests, get a line
- * of text. `args` supplies the arguments after `-p <prompt>`, either directly or as `args(work)`. Each run has its own
- * `work` folder under the temporary folder, with a path short enough for a Unix socket. `env` adds variables to the
- * CLI's environment. The result is { code, out, asks }, where `asks` holds the turn request bodies as sent.
+ * Each run's `work` folder has a path short enough for a Unix socket.
  */
 const fs = require('fs');
 const http = require('http');
@@ -26,14 +21,13 @@ const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 
-/* Every module of a CLI build that keeps its source starts with this notice; one compiled without source has none. */
+/* Each module of a CLI build that keeps its source starts with this notice. */
 const SOURCE_NOTICE = '// (c) Anthropic PBC. All rights reserved.';
 
 function carriesSource(bytes) {
   return Buffer.isBuffer(bytes) && bytes.indexOf(Buffer.from(SOURCE_NOTICE, 'latin1')) >= 0;
 }
 
-/* A streamed reply holding `blocks` ({ text } or { tool }), ending the turn or asking for the tool. */
 function streamReply(res, model, blocks, n) {
   res.writeHead(200, { 'content-type': 'text/event-stream' });
   const ev = (type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify(Object.assign({ type }, data))}\n\n`);
@@ -65,7 +59,7 @@ function runCli(cli, { prompt = 'hi', model = 'claude-opus-5-5', args = [], env 
       req.on('data', (c) => { body += c; });
       req.on('end', async () => {
         let ask = null;
-        try { ask = JSON.parse(body); } catch (_) { /* not a request of the API */ }
+        try { ask = JSON.parse(body); } catch (_) { /* not JSON */ }
         const url = req.url || '';
         if (url.startsWith('/v1/messages/count_tokens')) {
           res.writeHead(200, { 'content-type': 'application/json' });
