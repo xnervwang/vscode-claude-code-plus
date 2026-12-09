@@ -17648,7 +17648,6 @@ if (section('answering from the Conversations tab')) {
       ok('__cceToPanelNow posts the envelope Claude Code\'s send() would post straight to the webview, and falls back to send() when this build\'s send() posts something else');
     } else bad(`direct hand-off: ${JSON.stringify([ran, now, qTab, qSide, plain.sent, plain.posted, bare.sent])}`);
 
-    /* The same post, checked against the send() of each installed build, as read from its own file. */
     const hostAdapter = ADAPTERS.find((a) => a.name === 'Claude Code host');
     for (const dir of Array.from(new Set(extensionsDirs()))) {
       for (const install of webview.findInstalls(dir)) {
@@ -17662,8 +17661,8 @@ if (section('answering from the Conversations tab')) {
           send: Object.assign((m) => { sent.push(m); }, { toString: () => own }) };
         const direct = own ? env2.__ccePostNow(ch, say(9)) : null;
         if (direct === true && JSON.stringify(posted) === JSON.stringify([env(say(9))]) && sent.length === 0) {
-          ok(`${path.basename(install)}: __ccePostNow posts straight to the webview with this build's send()`);
-        } else bad(`${path.basename(install)}: direct post with this build's send(): ${JSON.stringify([direct, posted.length, sent.length, own.slice(0, 160)])}`);
+          ok(`${path.basename(install)}: the direct post works with this build's send()`);
+        } else bad(`${path.basename(install)}: no direct post: ${JSON.stringify([direct, posted.length, sent.length, own.slice(0, 160)])}`);
       }
     }
 
