@@ -17648,6 +17648,25 @@ if (section('answering from the Conversations tab')) {
       ok('__cceToPanelNow posts the envelope Claude Code\'s send() would post straight to the webview, and falls back to send() when this build\'s send() posts something else');
     } else bad(`direct hand-off: ${JSON.stringify([ran, now, qTab, qSide, plain.sent, plain.posted, bare.sent])}`);
 
+    /* The same post, checked against the send() of each installed build, as read from its own file. */
+    const hostAdapter = ADAPTERS.find((a) => a.name === 'Claude Code host');
+    for (const dir of Array.from(new Set(extensionsDirs()))) {
+      for (const install of webview.findInstalls(dir)) {
+        const p = hostAdapter ? pristine(hostAdapter.targetFile(install), hostAdapter) : null;
+        if (ran || !p || p.foreign || typeof env2.__ccePostNow !== 'function') continue;
+        const at = p.src.indexOf('this.sendQueue=this.sendQueue.then(');
+        const from = at < 0 ? -1 : p.src.lastIndexOf('send(', at);
+        const own = from < 0 ? '' : p.src.slice(from, at + 500);
+        const posted = [], sent = [];
+        const ch = { webview: { postMessage(m) { posted.push(m); return Promise.resolve(true); } },
+          send: Object.assign((m) => { sent.push(m); }, { toString: () => own }) };
+        const direct = own ? env2.__ccePostNow(ch, say(9)) : null;
+        if (direct === true && JSON.stringify(posted) === JSON.stringify([env(say(9))]) && sent.length === 0) {
+          ok(`${path.basename(install)}: __ccePostNow posts straight to the webview with this build's send()`);
+        } else bad(`${path.basename(install)}: direct post with this build's send(): ${JSON.stringify([direct, posted.length, sent.length, own.slice(0, 160)])}`);
+      }
+    }
+
     if (!ran && typeof env2.__cceToPanel === 'function') env2.__cceToPanel('A', say(6));
     const ordinary = JSON.stringify(qTab.sent) === JSON.stringify([say(6)]) && qTab.posted.length === 1;
     const go = { type: 'cce_answer_go', id: 'k1' };
