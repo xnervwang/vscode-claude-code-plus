@@ -622,8 +622,9 @@ if (section('what the page costs, in a browser')) {
          own background. Browsers write the fill's colour in different forms, so only its alpha is compared. */
       const fired = harness.run(browser, { turns: 10, fired: true });
       const fd = fired.fired || {};
-      /* The page's messages are timed a few minutes back, so just after midnight they carry the previous day's date. */
-      const day = '(?:(?:\\d{4}/)?\\d\\d/\\d\\d )?';
+      /* The page's messages are timed a few minutes back, so just after midnight they carry the previous day's date,
+         which the label joins to the time with a no-break space. */
+      const day = '(?:(?:\\d{4}/)?\\d\\d/\\d\\d[ \\u00a0])?';
       if (!fired.error && fd.listed === 0 && fd.rows === 10 && new RegExp(`^${day}\\d\\d:\\d\\d:\\d\\d$`).test(fd.mark || '')
           && new RegExp(`^${day}\\d\\d:\\d\\d:\\d\\d  3s\\b`).test(fd.reply || '')
           && /^linear-gradient\(\w+\([^)]*0\.18\)/.test(fd.senderFill || '') && /, linear-gradient\(rgb\(31, 31, 31\)/.test(fd.senderFill || '')) {
