@@ -1982,8 +1982,9 @@ function create(vscode, deps) {
   };
 
   /*
-   * A conversation of another agent ticked by its session id alone, before --take refused that (named above), is on a
-   * list as a Claude Code conversation that never runs. Once the conversation is listed, the entry takes its key.
+   * Older builds let --take tick another agent's conversation by its bare session id, which reads as a Claude Code id,
+   * so the list shows a Claude Code conversation that never runs. Once Agent Plus lists the conversation, the entry is
+   * renamed to its key.
    */
   let misnamedAt = 0;
   const rekeyMisnamed = (now = Date.now()) => {

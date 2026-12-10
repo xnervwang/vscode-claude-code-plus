@@ -14087,10 +14087,6 @@ if (section('the Supervisor panel')) {
       }
     }
 
-    /* A Codex conversation ticked by its session id alone, as --take allowed before it refused that, is on the list as a
-       Claude Code conversation that never runs. Once Agent Plus lists the Codex conversation, the pass puts its key in
-       place of the bare id (stewards.js rekey): the lead another supervisor already has stays, and with none the entry's
-       lead moves to the key. A bare id that is a Claude Code conversation on disk stays as it is. */
     {
       const K = (k) => `6a6a6a6a-0000-7000-8000-0000000007${k}`, kdir = path.join(root, 'rekey-panel'), ktdir = path.join(root, 'rekey-transcripts');
       fs.mkdirSync(kdir, { recursive: true });
@@ -14126,8 +14122,7 @@ if (section('the Supervisor panel')) {
           && rk.leads['codex:' + K('01')] === K('91') && rk.leads['codex:' + K('02')] === K('92') && rk.leads[K('03')] === K('91')
           && !(K('01') in rk.leads) && !(K('02') in rk.leads) && !(K('01') in rk.names) && rk.names['codex:' + K('01')] === 'Long run 01'
           && rk.logs.filter((m) => /on a supervisor's list is codex:/.test(m)).length === 2) {
-        ok('a Codex conversation ticked by its session id alone is listed under its codex: key once Agent Plus lists it; another supervisor\'s lead of that key '
-          + 'stays, the bare id\'s lead moves to the key when it has none, and a bare id with a Claude Code transcript stays');
+        ok('bare Codex ids on a supervisor\'s list become codex: keys; an existing lead of the key is kept and a missing one is taken over');
       } else bad(`bare ids of other agents' conversations on a list: ${JSON.stringify({ before: Object.keys(before), rk })}`);
     }
 

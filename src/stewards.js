@@ -531,11 +531,7 @@ function forget(dir, gone, { now = Date.now() } = {}) {
   }, { now });
 }
 
-/*
- * Puts `to` in place of `from` on every list, for a conversation that was ticked under the wrong key: another agent's
- * conversation named by its session id alone reads as a Claude Code one (src/steward-view.js othersWithId). Where a
- * list has both, one is left. The lead `to` already has stays; otherwise it takes the one `from` had.
- */
+/* Replaces `from` with `to` on every list, for a conversation ticked under the wrong key (src/steward-view.js rekeyMisnamed). */
 function rekey(dir, from, to, { now = Date.now() } = {}) {
   const a = keys.managedId(from), b = keys.managedId(to);
   if (!a || !b || a === b) return { wrote: false };
