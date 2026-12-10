@@ -584,11 +584,10 @@ const EDITS = [
   {
     name: 'tool result',
     /* Three shapes: 2.1.285 gave setToolResult a second argument and put a statement in front of the call, and 2.1.341
-       copies the result before looking up its row and hands the row the copy. The
-       body between `if(row){` and the call is captured and written back untouched rather than described, so another
-       statement appearing there does not need a third shape - only a change to the call itself would.
+       hands the row a copy of the result. The body between `if(row){` and the call is captured and written back untouched rather than described, so another
+       statement appearing there does not need another shape - only a change to the call itself would.
 
-       Both shapes run to the end of the loop body and put its two closing braces back, which is what keeps the count
+       Each shape runs to the end of the loop body and puts its two closing braces back, which is what keeps the count
        right. Where the call stands alone the brace after it closes the outer `if`; where the call sits inside a block
        that same brace closes the block instead. A shape stopping at the call would have to know which of the two it
        had just eaten, and getting it wrong leaves a file that is one brace out and no longer parses. */
