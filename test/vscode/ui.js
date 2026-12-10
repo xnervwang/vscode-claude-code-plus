@@ -1091,9 +1091,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       await shot('reloaded');
     });
 
-    /* One group of edits stopped, as when Claude Code reshapes the code its edits anchor on (src/edit-groups.js):
-       CLAUDE_CODE_PLUS_TEST_STOP_GROUP sets every edit of the group "links" to match nothing, the three files are patched again
-       with it in this extension host, and the window is reloaded. */
+    /* One group of edits stopped, as when Claude Code changes the code its edits anchor on (src/edit-groups.js). */
     await step('a group of edits stopped', async () => {
       const repatch = (group) => call(`
         const mine = vscode.extensions.getExtension('xnervwang.claude-code-plus'), cc = vscode.extensions.getExtension('anthropic.claude-code');
@@ -1118,7 +1116,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const left = await stoppedNow();
         check(!!st && JSON.stringify(left) === '["links"]', 'after the reload the three files are patched and the panel\'s patch names "links" as left out', { st, left });
         const said = await until(async () => (await toasts()).find((t) => /does not fully support Claude Code .* these additions are paused: links to other conversations\. The rest works as usual\./.test(t)) || '', 30000, 500);
-        check(!!said, 'the window says which additions this Claude Code build paused, and that the rest works', { said, toasts: await toasts() });
+        check(!!said, 'the notice names the paused additions and says the rest works as usual', { said, toasts: await toasts() });
         await exec('claude-vscode.editor.open', threads[0].id);
         const frame = await conversation(threads[0], 60000);
         const page = frame ? await until(() => frame.evaluate(() => {

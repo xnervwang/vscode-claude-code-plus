@@ -933,7 +933,7 @@ const PHASES = String.raw`
     });
   };
   if (CFG.peerRows && CFG.peerGone) STEPS.push(peerGone);
-  /* The info box as it opens, for a run with groups of edits stopped. */
+  /* The info box's text right after it opens. */
   var infoNow = function(){
     var info = document.querySelector('[data-cce-info]');
     if (info) info.click();

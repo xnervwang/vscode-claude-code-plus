@@ -74,8 +74,7 @@
     if (paused) rows.push(['Paused on this build', paused]);
     return rows;
   };
-  // The additions this Claude Code build stopped (--cce-stopped in the live stylesheet, src/edit-groups.js), read when
-  // the box opens.
+  // --cce-stopped from the live stylesheet (liveCss in src/webview.js), read each time the box opens.
   var stoppedHere = function(){
     try {
       var v = String(getComputedStyle(document.documentElement).getPropertyValue('--cce-stopped') || '').trim();

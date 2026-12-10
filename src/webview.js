@@ -331,7 +331,7 @@ function liveCss(opts = {}) {
      `on` switches only the marks. The agent map's lists are not in this file: they change every few seconds while work
      runs, and reach each panel in a message of their own (src/live-data.js). */
   if (off.length) css += ':root{' + off.map((k) => `--cce-off-${k}:1;`).join('') + '}\n';
-  /* The additions this Claude Code build stopped (src/edit-groups.js), for the info box; absent when none stopped. */
+  /* The labels of the stopped groups, which the info box shows (80-session-info.js); left out when no group stopped. */
   if (stopped.length) css += `:root{--cce-stopped:${JSON.stringify(groups.labelsOf(stopped).join(', '))};}\n`;
   css += supervisorProperty(opts.supervisor);
   return css;
@@ -1241,7 +1241,7 @@ const target = patchTarget({
   },
 });
 
-/* The groups the patch in this install left out, read from the line patchSource puts before the page script. */
+/* The groups left out of this install's panel patch. */
 function stoppedOf(claudeExtensionPath) {
   try { return groups.stoppedIn(filePart.tail(webviewFile(claudeExtensionPath), TAIL_BYTES)); } catch (_) { return []; }
 }

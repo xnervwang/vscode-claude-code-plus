@@ -630,7 +630,6 @@ if (section('what the page costs, in a browser')) {
           && /^linear-gradient\(\w+\([^)]*0\.18\)/.test(fd.senderFill || '') && /, linear-gradient\(rgb\(31, 31, 31\)/.test(fd.senderFill || '')) {
         ok('a prompt fired by a timer is left out of the list of your messages, still starts its reply\'s turn and has its time, and the line at the top of its box is on the blue fill');
       } else bad('a prompt fired by a timer: ' + (fired.error || JSON.stringify(fd)));
-      /* With the group "links" stopped, the page runs without it and the info box names it. */
       const paused = harness.run(browser, { turns: 10, stopped: ['links'], infoNow: true });
       if (!paused.error && /Paused on this build\s*links to other conversations/.test(paused.infoNow || '')) {
         ok('with one group of edits left out, the page still runs and its info box names what was paused');
@@ -991,9 +990,7 @@ if (section('shape selection')) {
    the record would then attest to something the checks never looked at. */
 const { pristine, extensionsDirs } = supported;
 
-/* Each edit's group (src/edit-groups.js). With one group's edits set to match nothing, as CLAUDE_CODE_PLUS_TEST_STOP_GROUP
-   does for the window test, the newest installed build is patched without that group and the groups that need it,
-   and with every other edit; a required group leaves its file unpatched. */
+/* Each edit's group (src/edit-groups.js). */
 if (section('groups of edits')) {
   const eg = require('../src/edit-groups');
   const { applyGroups, notSupported: unfitted } = require('../src/edits');
@@ -1050,7 +1047,7 @@ if (section('groups of edits')) {
   }
   const page = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '80-session-info.js'), 'utf8');
   if (/getPropertyValue\('--cce-stopped'\)/.test(page) && /rows\.push\(\['Paused on this build', paused\]\)/.test(page)) {
-    ok('the info box names the additions this Claude Code build paused, from the live stylesheet');
+    ok('the info box lists the additions this Claude Code build paused, read from the live stylesheet');
   } else bad('the info box does not read --cce-stopped');
 }
 

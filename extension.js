@@ -618,7 +618,8 @@ function start(context, log, renamed, handing = false) {
     if (showing !== panelShowsImages) { panelShowsImages = showing; writeHookSettings(); }
     // Shown in the editor's display language; which rule failed is only in the output channel. Not awaited: a message
     // with a button stays open.
-    /* A build whose panel and host both cannot be patched has every addition paused; another lists what stopped. */
+    /* When every group stopped, the build gets the notice that it is not supported; otherwise one that names the groups
+       that stopped. */
     for (const [version, names] of paused) {
       if (names.length === editGroups.GROUPS.length) notSupported.add(version);
       else {

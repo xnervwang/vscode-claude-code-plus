@@ -4,9 +4,10 @@
 
 'use strict';
 /*
- * The groups the edits of Claude Code's panel, host and manifest belong to (each edit's `group` in src/webview.js,
- * src/host.js and src/manifest.js), for applyGroups in src/edits.js. When an update of Claude Code reshapes the code
- * one edit anchors on, only its group, and the groups that need it, stop; the rest of the additions keep working.
+ * Every edit to Claude Code's panel, host and manifest belongs to one of these groups (its `group` in src/webview.js,
+ * src/host.js and src/manifest.js), and applyGroups in src/edits.js applies them group by group. When an update of
+ * Claude Code changes the code one edit anchors on, only its group and the groups that need it stop; the rest of the
+ * additions keep working.
  *
  *   name      what an edit's `group` says
  *   label     what the user is told stopped
@@ -51,7 +52,7 @@ function closure(stopped) {
   return GROUPS.map((g) => g.name).filter((n) => out.has(n));
 }
 
-/* The page switches turned off by the stopped groups `names`. */
+/* The page switches that the groups in `names` turn off. */
 const switchesOff = (names) => [...new Set(names.flatMap((n) => (BY_NAME.get(n) || {}).off || []))];
 
 /* The labels of the stopped groups `names`, for the user. */
