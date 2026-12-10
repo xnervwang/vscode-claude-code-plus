@@ -14087,6 +14087,45 @@ if (section('the Supervisor panel')) {
       }
     }
 
+    {
+      const K = (k) => `6a6a6a6a-0000-7000-8000-0000000007${k}`, kdir = path.join(root, 'rekey-panel'), ktdir = path.join(root, 'rekey-transcripts');
+      fs.mkdirSync(kdir, { recursive: true });
+      fs.mkdirSync(ktdir, { recursive: true });
+      fs.writeFileSync(path.join(ktdir, K('03') + '.jsonl'), '{}\n');
+      st.setManaged(K('91'), [K('01'), K('02'), K('03')], { [K('01')]: K('01') }, { dir: kdir, now: 1 });
+      st.setManaged(K('92'), ['codex:' + K('02')], {}, { dir: kdir, now: 2 });
+      const before = st.state(kdir).leads;
+      const rk = JSON.parse(cp.execFileSync(process.execPath, ['-e', `
+        const fs = require('fs'), path = require('path');
+        const sv = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'steward-view.js'))});
+        const st = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'stewards.js'))});
+        const K = (k) => '6a6a6a6a-0000-7000-8000-0000000007' + k, dir = ${JSON.stringify(kdir)}, tdir = ${JSON.stringify(ktdir)}, logs = [];
+        const list = [K('01'), K('02'), K('03')].map((id) => ({ sourceId: 'codex', sessionId: id, label: 'Codex', title: 'Long run ' + id.slice(-2), cwd: '/w' }));
+        const core = { features: ['allConversations', 'deliver', 'planPathOf'], allConversations: () => list, onDidChangeAllConversations: () => ({ dispose() {} }),
+          deliver: async () => ({ outcome: 'done' }), planPathOf: () => '' };
+        const v = sv.create({ window: { registerWebviewViewProvider: () => ({ dispose() {} }), showInformationMessage() {} } }, {
+          activeChat: () => K('91'), freshAgents: async () => ({ records: [] }), readPlan: () => null, titles: () => ({ custom: '', ai: '' }),
+          since: () => 0, live: () => new Map(), unread: () => new Set(), reveal: async () => true, shownHere: (id) => id === K('91') || id === K('92'),
+          canWrite: () => true, canShare: () => true, enabled: () => true, log: (m) => logs.push(m), home: '/', dir, records: () => [],
+          transcriptOf: (id) => { const f = path.join(tdir, id + '.jsonl'); return fs.existsSync(f) ? f : ''; },
+          post: async () => true, windowName: () => 'here', windowFolders: () => [], shownList: () => [], alive: () => true });
+        v.attachCore(core);
+        (async () => {
+          await v._pass();
+          const s = st.state(dir);
+          process.stdout.write(JSON.stringify({ manages: s.table[K('91')].manages, names: s.table[K('91')].names,
+            leads: Object.fromEntries(Object.entries(s.leads).map(([k, e]) => [k, e.lead])), logs }));
+        })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack }))).finally(() => v.dispose());`], { encoding: 'utf8', timeout: 30000 }));
+      const want = ['codex:' + K('01'), 'codex:' + K('02'), K('03')];
+      if (!rk.error && before[K('01')] && before[K('01')].lead === K('91') && before['codex:' + K('02')].lead === K('92')
+          && JSON.stringify((rk.manages || []).slice().sort()) === JSON.stringify(want.slice().sort())
+          && rk.leads['codex:' + K('01')] === K('91') && rk.leads['codex:' + K('02')] === K('92') && rk.leads[K('03')] === K('91')
+          && !(K('01') in rk.leads) && !(K('02') in rk.leads) && !(K('01') in rk.names) && rk.names['codex:' + K('01')] === 'Long run 01'
+          && rk.logs.filter((m) => /on a supervisor's list is codex:/.test(m)).length === 2) {
+        ok('bare Codex ids on a supervisor\'s list become codex: keys; an existing lead of the key is kept and a missing one is taken over');
+      } else bad(`bare ids of other agents' conversations on a list: ${JSON.stringify({ before: Object.keys(before), rk })}`);
+    }
+
     /* Deleted conversations are forgotten (stewards.js forget): a deleted supervisor loses its entry, and each deleted
        conversation leaves every list and skip list; the panel forgets a supervisor whose transcript is in no project
        folder once its entry is an hour old, and keeps one whose transcript is there. */

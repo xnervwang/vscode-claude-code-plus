@@ -1981,6 +1981,28 @@ function create(vscode, deps) {
     deps.log(`supervisor panel: forgot ${gone.length} supervisor${gone.length === 1 ? '' : 's'} whose conversation is no longer on disk: ${gone.join(', ')}`);
   };
 
+  /*
+   * Older builds let --take tick another agent's conversation by its bare session id, which reads as a Claude Code id,
+   * so the list shows a Claude Code conversation that never runs. Once Agent Plus lists the conversation, the entry is
+   * renamed to its key.
+   */
+  let misnamedAt = 0;
+  const rekeyMisnamed = (now = Date.now()) => {
+    if (now - misnamedAt < MISSING_EVERY_MS) return;
+    misnamedAt = now;
+    const table = stewards.read(deps.dir), seen = new Set();
+    for (const t of Object.values(table)) {
+      for (const id of t.manages.concat(t.allSkip || [], t.newSkip || [])) {
+        if (seen.has(id) || !keys.isClaude(id)) continue;
+        seen.add(id);
+        const others = othersWithId(id);
+        if (!others || others.length !== 1) continue;
+        stewards.rekey(deps.dir, id, others[0], { now });
+        deps.log(`supervisor panel: ${id} on a supervisor's list is ${others[0]}, so it is listed under that key now`);
+      }
+    }
+  };
+
   let lastPassAt = 0;
   /* For chaseUnlisted. agentIds is null when the last read of the list failed or passes have stopped reading it. */
   let chased = new Map(), agentIds = null;
@@ -2042,6 +2064,7 @@ function create(vscode, deps) {
         }
         if (stewards.migrate(deps.dir)) deps.log('supervisor panel: rewrote stewards.json so that no supervisor is on a list');
         forgetMissing();
+        rekeyMisnamed();
         const names = {};
         for (const [id, c] of last) names[id] = c.title;
         stewards.rename(names, { dir: deps.dir });
