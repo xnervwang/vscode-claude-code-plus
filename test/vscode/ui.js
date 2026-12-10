@@ -1128,6 +1128,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           'in the panel the links switch is off and the stopped group is named, while the times are still drawn', page);
         await shot('group-stopped');
       } finally {
+        // The next steps open the conversation themselves; left open here, it would come back as a restored tab.
+        await exec('workbench.action.closeAllEditors').catch(() => {});
         const back = await repatch(null);
         const st = await reloaded();
         check(!!st && back.every(([, m]) => m === 'patched') && JSON.stringify(await stoppedNow()) === '[]', 'patched again without it, nothing is left out', { back, st });

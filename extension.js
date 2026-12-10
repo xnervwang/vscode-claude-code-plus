@@ -634,10 +634,12 @@ function start(context, log, renamed, handing = false) {
         .then((pick) => { if (pick === details) log.show(true); }, () => {});
     }
     if (problems.length) noticeTime.warning(vscode, 'Claude Code Plus: ' + problems.join(' | '));
-    if (patched.length) offerReload(`Claude Code Plus is installed in ${listed(patched)}. Reload the window once to start; after that, On/Off and colors change live.`);
+    /* Named in the order of ADAPTERS, not the order they were patched in. */
+    const inOrder = (names) => ADAPTERS.map((a) => a.name).filter((n) => names.includes(n));
+    if (patched.length) offerReload(`Claude Code Plus is installed in ${listed(inOrder(patched))}. Reload the window once to start; after that, On/Off and colors change live.`);
     if (patched.length || restored.length) reloadOffered = true;
     // An uninstall already has the editor asking for a restart of its extensions; a second prompt would only compete.
-    if (restored.length && !leaving) offerReload(`Claude Code Plus was removed from ${listed(restored)}. Reload the window to finish.`);
+    if (restored.length && !leaving) offerReload(`Claude Code Plus was removed from ${listed(inOrder(restored))}. Reload the window to finish.`);
   }
 
   /* No status bar item for on and off.
