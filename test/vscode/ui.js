@@ -1091,6 +1091,51 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       await shot('reloaded');
     });
 
+    /* One group of edits stopped, as when Claude Code reshapes the code its edits anchor on (src/edit-groups.js):
+       CLAUDE_CODE_PLUS_TEST_STOP_GROUP sets every edit of the group "links" to match nothing, the three files are patched again
+       with it in this extension host, and the window is reloaded. */
+    await step('a group of edits stopped', async () => {
+      const repatch = (group) => call(`
+        const mine = vscode.extensions.getExtension('xnervwang.claude-code-plus'), cc = vscode.extensions.getExtension('anthropic.claude-code');
+        const A = require(require('path').join(mine.extensionPath, 'src', 'adapters'));
+        if (arg) process.env.CLAUDE_CODE_PLUS_TEST_STOP_GROUP = arg; else delete process.env.CLAUDE_CODE_PLUS_TEST_STOP_GROUP;
+        try {
+          for (const a of A) a.restore(cc.extensionPath);
+          return A.map((a) => [a.name, a.apply(cc.extensionPath).message]);
+        } finally { delete process.env.CLAUDE_CODE_PLUS_TEST_STOP_GROUP; }`, group);
+      const stoppedNow = () => call(`
+        const mine = vscode.extensions.getExtension('xnervwang.claude-code-plus'), cc = vscode.extensions.getExtension('anthropic.claude-code');
+        return require(require('path').join(mine.extensionPath, 'src', 'webview')).stoppedOf(cc.extensionPath);`);
+      const reloaded = async () => {
+        await exec('notifications.clearAll');
+        await w.reload();
+        return until(async () => { const s = await patchState(); return s && s.active && s.targets.every(([, x]) => x === 'patched') && s; }, 60000, 1000);
+      };
+      try {
+        const made = await repatch('links');
+        check(!!made && made.every(([, m]) => m === 'patched'), 'with every edit of the group "links" set to match nothing, the panel, host and manifest are patched again', made);
+        const st = await reloaded();
+        const left = await stoppedNow();
+        check(!!st && JSON.stringify(left) === '["links"]', 'after the reload the three files are patched and the panel\'s patch names "links" as left out', { st, left });
+        const said = await until(async () => (await toasts()).find((t) => /does not fully support Claude Code .* these additions are paused: links to other conversations\. The rest works as usual\./.test(t)) || '', 30000, 500);
+        check(!!said, 'the window says which additions this Claude Code build paused, and that the rest works', { said, toasts: await toasts() });
+        await exec('claude-vscode.editor.open', threads[0].id);
+        const frame = await conversation(threads[0], 60000);
+        const page = frame ? await until(() => frame.evaluate(() => {
+          const css = getComputedStyle(document.documentElement);
+          return { links: css.getPropertyValue('--cce-off-conversationLinks').trim(), stopped: css.getPropertyValue('--cce-stopped').trim(),
+            stamps: document.querySelectorAll('[data-message-stamp]').length };
+        }).then((x) => (x.stopped && x.stamps ? x : null)), 30000, 500) : null;
+        check(!!page && page.links === '1' && /links to other conversations/.test(page.stopped) && page.stamps > 0,
+          'in the panel the links switch is off and the stopped group is named, while the times are still drawn', page);
+        await shot('group-stopped');
+      } finally {
+        const back = await repatch(null);
+        const st = await reloaded();
+        check(!!st && back.every(([, m]) => m === 'patched') && JSON.stringify(await stoppedNow()) === '[]', 'patched again without it, nothing is left out', { back, st });
+      }
+    });
+
     await step('session list', async () => {
       check(!!await openList(), 'Claude Code\'s session list opens');
       if (!list) return;

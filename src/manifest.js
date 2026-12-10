@@ -40,6 +40,7 @@ const HIDDEN_KEY = 'claudeCodePlus.officialListHidden';
 const EDITS = [
   {
     name: 'session list view follows claudeCodePlus.officialListHidden',
+    group: 'session-list',
     shapes: [
       {
         note: '2.1.334 and later: the view has no when clause',
@@ -63,7 +64,8 @@ const manifestFile = (dir) => path.join(dir, 'package.json');
 
 function patchSource(src) {
   if (src.includes(ANY_MARK)) return { error: 'the manifest to patch already carries a patch' };
-  const r = applyEdits(src, EDITS, 'Claude Code');
+  /* The manifest has one group (src/edit-groups.js), so it is patched whole or not at all. */
+  const r = applyEdits(src, require('./edit-groups').withForced(EDITS), 'Claude Code');
   if (r.error) return { error: r.error };
   const top = /^\{(\r?\n)([ \t]*)/.exec(r.out);
   if (!top) return { error: 'package.json does not start with an object on its own line' };

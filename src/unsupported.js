@@ -13,6 +13,8 @@ const { notSupported } = require('./edits');
 
 const MESSAGE = 'Claude Code Plus does not support Claude Code {0} yet. Its additions to Claude Code are paused until Claude Code Plus is updated.';
 const DETAILS = 'Show Details';
+/* {0} is the version, {1} the additions that stopped (labels in src/edit-groups.js). */
+const PARTLY = 'Claude Code Plus does not fully support Claude Code {0} yet. Until it is updated, these additions are paused: {1}. The rest works as usual.';
 
 const isUnsupported = notSupported;
 
@@ -25,4 +27,4 @@ function versionOf(dir) {
   return path.basename(dir);
 }
 
-module.exports = { isUnsupported, versionOf, MESSAGE, DETAILS };
+module.exports = { isUnsupported, versionOf, MESSAGE, DETAILS, PARTLY };

@@ -24,6 +24,8 @@ remote.
 
 Verified against Claude Code 2.1.328, 2.1.329, 2.1.330, 2.1.331, 2.1.332, 2.1.333, 2.1.334, 2.1.335, 2.1.336, 2.1.337, 2.1.339, 2.1.340 and 2.1.341.
 
+If a Claude Code update changes code that some of these additions depend on, Claude Code Plus turns just those off until it is updated. The notice it shows says which ones, and the info button in the panel shows the same list.
+
 ## Features
 
 ### Work plan

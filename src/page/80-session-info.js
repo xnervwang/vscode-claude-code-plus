@@ -70,7 +70,17 @@
     if (typeof size === 'number') rows.push(['On disk', bytesFmt(size)]);
     var plan = sid && PLANS[sid];
     if (plan && plan.mode) rows.push(['Token mode', plan.mode]);
+    var paused = stoppedHere();
+    if (paused) rows.push(['Paused on this build', paused]);
     return rows;
+  };
+  // The additions this Claude Code build stopped (--cce-stopped in the live stylesheet, src/edit-groups.js), read when
+  // the box opens.
+  var stoppedHere = function(){
+    try {
+      var v = String(getComputedStyle(document.documentElement).getPropertyValue('--cce-stopped') || '').trim();
+      return v ? JSON.parse(v) : '';
+    } catch (e) { return ''; }
   };
 
   // Clicking a value copies it: the session id is what one needs to resume this conversation elsewhere, and it is not
