@@ -10027,7 +10027,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const r = ap.registerSource({ protocol: 1, id: 'opencode-plus', label: 'OpenCode Agent Plus', onDidChangeConversations: () => ({ dispose() {} }),
           listConversations: async () => [{ sessionId: arg.sid, title: 'Port the parser', cwd: arg.plans, state: 'working', activity: 'working', running: true, lastActiveAt: Date.now() }],
           planPath: (id) => arg.plans + arg.sep + id + '.json',
-          features: ['sessions'],
+          features: ['sessions', 'shows'],
           listSessions: async () => ({ sessions: [], cursor: null }),
           sessionActions: { rename: true, close: true },
           shows: (id) => id === arg.sid,
