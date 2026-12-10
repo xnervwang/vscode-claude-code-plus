@@ -88,6 +88,7 @@ const updateNotice = require('./src/update-notice');
 const buildDigest = require('./src/build-digest');
 const carryover = require('./src/carryover');
 const unsupported = require('./src/unsupported');
+const editGroups = require('./src/edit-groups');
 const sentCheck = require('./src/sent-check');
 const conversationMessages = require('./src/conversation-messages');
 const { transcriptCwd } = require('./src/conversations');
@@ -504,6 +505,8 @@ function start(context, log, renamed, handing = false) {
   /* Panels restored with the window can start, and ask, before this extension is running to answer; they are told once
      the first write is done. */
   let revsToldOnce = false;
+  /* The groups of edits stopped in each Claude Code install, as the last sync found them (src/edit-groups.js). */
+  const stoppedByDir = new Map();
   /* Written by a replaced window too: until a window runs the installed build, nobody else writes it, and the panels
      would keep the settings as they were at the install. A window of the installed build that writes it first is not
      overwritten (writeLive). */
@@ -515,7 +518,7 @@ function start(context, log, renamed, handing = false) {
       const opts = options();
       const dirs = installs(webview);
       revWatch.watch(dirs.map((dir) => path.dirname(webview.liveFiles(dir).rev)).filter((d) => fs.existsSync(d)));
-      for (const dir of dirs) webview.writeLive(dir, opts);
+      for (const dir of dirs) webview.writeLive(dir, Object.assign({}, opts, { stopped: stoppedByDir.get(dir) || webview.stoppedOf(dir) }));
       liveFails = 0;
       if (!revsToldOnce) { revsToldOnce = true; tellAllRevs(); }
     } catch (e) {
@@ -569,14 +572,16 @@ function start(context, log, renamed, handing = false) {
       writeLiveNow();
       return;
     }
-    const patched = [], restored = [], problems = [], notSupported = new Set();
+    const patched = [], restored = [], problems = [], notSupported = new Set(), paused = new Map();
     let panels = 0, panelsPatched = 0;
     const leaving = uninstalling();
     const restoring = removed() || leaving;
     /* The live stylesheet's options, computed once and only for the panel's bundle (the host bundle ignores them). */
     let opts = null;
     let found = 0;
-    for (const adapter of ADAPTERS) {
+    /* The panel goes last, so that its live stylesheet can be told which groups the host and the manifest stopped. */
+    const elsewhere = new Map();
+    for (const adapter of ADAPTERS.filter((a) => a !== webview).concat([webview])) {
       for (const dir of installs(adapter, restoring)) {
         found++;
         const label = `${adapter.name} (${path.basename(dir)})`;
@@ -586,15 +591,21 @@ function start(context, log, renamed, handing = false) {
             log.appendLine(`${label}: ${r.message}`);
             if (r.changed && !restored.includes(adapter.name)) restored.push(adapter.name);
           } else {
-            const r = adapter.apply(dir, adapter === webview ? (opts || (opts = options())) : undefined);
-            log.appendLine(`${label}: ${r.message}${r.liveChanged ? ' (live settings updated)' : ''}`);
+            const r = adapter.apply(dir, adapter === webview
+              ? Object.assign({}, opts || (opts = options()), { stopped: elsewhere.get(dir) || [] }) : undefined);
+            /* A file this build cannot patch at all stops every group with an edit in it. */
+            const gone = r.current ? (r.stopped || []) : unsupported.isUnsupported(r.message) ? editGroups.groupsIn(adapter.EDITS || []) : [];
+            if (adapter !== webview) { if (gone.length) elsewhere.set(dir, (elsewhere.get(dir) || []).concat(gone)); }
+            else {
+              const all = editGroups.closure(gone.concat(elsewhere.get(dir) || []));
+              stoppedByDir.set(dir, all);
+              if (all.length) paused.set(unsupported.versionOf(dir), all);
+            }
+            log.appendLine(`${label}: ${r.message}${r.liveChanged ? ' (live settings updated)' : ''}${gone.length ? ` (stopped: ${gone.join(', ')})` : ''}`);
             if (adapter === webview) { panels++; if (r.changed || r.current) panelsPatched++; }
             if (adapter === host && !r.changed && r.current && dir === (vscode.extensions.getExtension(host.id) || {}).extensionPath) hostPatchedBefore = true;
             if (r.changed && !patched.includes(adapter.name)) patched.push(adapter.name);
-            else if (!r.changed && !r.current) {
-              if (unsupported.isUnsupported(r.message)) notSupported.add(unsupported.versionOf(dir));
-              else problems.push(`${label}: ${r.message}`);
-            }
+            else if (!r.changed && !r.current && !unsupported.isUnsupported(r.message)) problems.push(`${label}: ${r.message}`);
           }
         } catch (e) {
           problems.push(`${label}: ${e.message}`);
@@ -607,16 +618,28 @@ function start(context, log, renamed, handing = false) {
     if (showing !== panelShowsImages) { panelShowsImages = showing; writeHookSettings(); }
     // Shown in the editor's display language; which rule failed is only in the output channel. Not awaited: a message
     // with a button stays open.
+    /* When every group stopped, the build gets the notice that it is not supported; otherwise one that names the groups
+       that stopped. */
+    for (const [version, names] of paused) {
+      if (names.length === editGroups.GROUPS.length) notSupported.add(version);
+      else {
+        const details = vscode.l10n.t(unsupported.DETAILS);
+        noticeTime.warning(vscode, vscode.l10n.t(unsupported.PARTLY, version, editGroups.labelsOf(names).map((l) => vscode.l10n.t(l)).join(', ')), details)
+          .then((pick) => { if (pick === details) log.show(true); }, () => {});
+      }
+    }
     if (notSupported.size) {
       const details = vscode.l10n.t(unsupported.DETAILS);
       noticeTime.warning(vscode, vscode.l10n.t(unsupported.MESSAGE, [...notSupported].join(', ')), details)
         .then((pick) => { if (pick === details) log.show(true); }, () => {});
     }
     if (problems.length) noticeTime.warning(vscode, 'Claude Code Plus: ' + problems.join(' | '));
-    if (patched.length) offerReload(`Claude Code Plus is installed in ${listed(patched)}. Reload the window once to start; after that, On/Off and colors change live.`);
+    /* Named in the order of ADAPTERS, not the order they were patched in. */
+    const inOrder = (names) => ADAPTERS.map((a) => a.name).filter((n) => names.includes(n));
+    if (patched.length) offerReload(`Claude Code Plus is installed in ${listed(inOrder(patched))}. Reload the window once to start; after that, On/Off and colors change live.`);
     if (patched.length || restored.length) reloadOffered = true;
     // An uninstall already has the editor asking for a restart of its extensions; a second prompt would only compete.
-    if (restored.length && !leaving) offerReload(`Claude Code Plus was removed from ${listed(restored)}. Reload the window to finish.`);
+    if (restored.length && !leaving) offerReload(`Claude Code Plus was removed from ${listed(inOrder(restored))}. Reload the window to finish.`);
   }
 
   /* No status bar item for on and off.

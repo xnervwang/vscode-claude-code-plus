@@ -66,7 +66,8 @@ const path = require('path');
 const vm = require('vm');
 const crypto = require('crypto');
 
-const { applyEdits, shapesOf } = require('./edits');
+const { applyGroups, shapesOf } = require('./edits');
+const groups = require('./edit-groups');
 const files = require('./files');
 const { patchTarget } = require('./patch-target');
 const filePart = require('./file-part');
@@ -294,7 +295,8 @@ const SWITCHES = [
 function liveCss(opts = {}) {
   const on = opts.enabled !== false;
   const color = safeColor(opts.userColor);
-  const off = SWITCHES.filter((k) => (opts.off || []).includes(k));
+  const stopped = groups.closure(opts.stopped || []);
+  const off = SWITCHES.filter((k) => (opts.off || []).includes(k) || groups.switchesOff(stopped).includes(k));
   let css = `/* Claude Code Extras ${OURS} live settings - written by the extension */\n:root{--cce-on:${on ? 1 : 0};}\n`;
   /* Kept whenever anything is on: this one rule renders the attribute that carries the time, the sub-agent tag, the
      duration and the figures, so dropping it would switch off four things instead of one. */
@@ -329,6 +331,8 @@ function liveCss(opts = {}) {
      `on` switches only the marks. The agent map's lists are not in this file: they change every few seconds while work
      runs, and reach each panel in a message of their own (src/live-data.js). */
   if (off.length) css += ':root{' + off.map((k) => `--cce-off-${k}:1;`).join('') + '}\n';
+  /* The labels of the stopped groups, which the info box shows (80-session-info.js); left out when no group stopped. */
+  if (stopped.length) css += `:root{--cce-stopped:${JSON.stringify(groups.labelsOf(stopped).join(', '))};}\n`;
   css += supervisorProperty(opts.supervisor);
   return css;
 }
@@ -446,6 +450,7 @@ const EDITS = [
        changed. So the marks this extension draws are taken off what is shown too (84-rename-marks.js), as the host
        takes them off what is stored (src/host.js). */
     name: 'session list renames show no marks',
+    group: 'titles',
     re: /renameSession\(([\w$]+),([\w$]+)\)\{this\.lastLocalRenameAt\.set\(\1,Date\.now\(\)\);/g,
     to: (m, id, title) => `${m}${title}=typeof window.__cceCleanTitle==="function"?window.__cceCleanTitle(${title}):${title};`,
   },
@@ -458,6 +463,7 @@ const EDITS = [
        the panel's state from its session. The edit reads the busy and background fields from the session itself. In the
        new look, reports for the panel's other conversations are farewells and carry neither field. */
     name: 'panel state says whether a turn runs',
+    group: 'states',
     shapes: [
       {
         note: '2.1.339 and later: a function computes the state',
@@ -476,6 +482,7 @@ const EDITS = [
        it on the session as fileSize when it takes a session list entry; from 2.1.336 it keeps no size, though the entry
        still carries one, so the patched panel copies that size to the session's cceFileSize. */
     name: 'transcript size for the info box',
+    group: 'session-info',
     shapes: [
       {
         note: '2.1.336 and later: the panel keeps no size of its own',
@@ -494,6 +501,7 @@ const EDITS = [
        reply not seen yet and asks the host to mark the conversation unread. A turn that ended with a quiet reply leaves
        nothing on the page to read, so neither is done for it. */
     name: 'a quiet reply is not marked unread',
+    group: 'unread',
     re: /let ([\w$]+)=this\.activeSession\.value,([\w$]+)=this\.comms\.connection\.value,([\w$]+)=[^,;]*?\2\?\.isVisible\.value[^,;]*,([\w$]+)=\(\1\?\.busy\.value\?\?!1\)\|\|\(\1\?\.backgroundTaskIds\.value\.size\?\?0\)>0;if\(this\.previousBusyState&&!\4&&!\3\)/g,
     to: (m, session) => `${m.slice(0, -1)}&&!${QUIET_OF(session)})`,
   },
@@ -503,6 +511,7 @@ const EDITS = [
        Plus shows notices of the same waits in the window the user is in, it is left out; otherwise it is shown as
        before. The notice's own text and buttons are not touched. */
     name: 'permission notice left to Agent Plus',
+    group: 'notices',
     // Two shapes: from 2.1.331 the request goes through a function that waits a second and, while the panel's place
     // is hidden, names the conversation in the notice; before that, the notice was shown right where it was asked for.
     shapes: [
@@ -523,6 +532,7 @@ const EDITS = [
        whichever dialog is open: auto mode or an MCP server asking for input. The extension leaves both notices to Agent
        Plus because src/waiting-for.js counts any dialog as a wait for a choice. */
     name: 'auto mode notice left to Agent Plus',
+    group: 'notices',
     shapes: [
       {
         note: '2.1.339 and later: the notice text depends on the kind of dialog',
@@ -548,6 +558,7 @@ const EDITS = [
        2.1.332 there is no such notice, and the auto mode notice's text, which every one of those builds has once, is
        left as it is. */
     name: 'held message notice left to Agent Plus',
+    group: 'notices',
     shapes: [
       {
         note: '2.1.333 and later: a function shows the notice while messages are held',
@@ -564,6 +575,7 @@ const EDITS = [
   {
     // The panel's signal constructor, so that the page's own state redraws the parts that read it, as the panel's does.
     name: 'signal constructor for the page',
+    group: 'panel-core',
     re: /sessionStates=([\w$]+)\(\[\]\);sessionArchiveChanged=/g,
     to: (m, signal) => `sessionStates=(window.__cceSignal=${signal},${signal}([]));sessionArchiveChanged=`,
   },
@@ -571,6 +583,7 @@ const EDITS = [
     // The dot of each conversation, as the patched host sends it with the session states, for the agent map's own row
     // (81-host-activity.js).
     name: 'session states carry the dots',
+    group: 'states',
     re: /case"session_states_update":if\(this\.sessionStates\.value=([\w$]+)\.request\.sessions,/g,
     to: (m, msg) => `case"session_states_update":if(`
       + `(()=>{try{typeof window.__cceSetActivity==="function"&&window.__cceSetActivity(${msg}.request.cceActivity)}catch(cceE){}})(),`
@@ -578,11 +591,13 @@ const EDITS = [
   },
   {
     name: 'message builder',
+    group: 'times',
     re: /(return |[\w$]+=)new ([\w$]+)\(([\w$]+)\.type,([\w$]+),\{uuid:\3\.uuid,foldedIntoTurn:/g,
     to: (m, lead, cls, msg, content) => `${lead}new ${cls}(${msg}.type,${content},{uuid:${msg}.uuid,timestamp:(typeof ${msg}.timestamp==="string"&&Date.parse(${msg}.timestamp))||void 0,foldedIntoTurn:`,
   },
   {
     name: 'tool result',
+    group: 'times',
     /* Three shapes: 2.1.285 gave setToolResult a second argument and put a statement in front of the call, and 2.1.341
        hands the row a copy of the result. The body between `if(row){` and the call is captured and written back untouched rather than described, so another
        statement appearing there does not need another shape - only a change to the call itself would.
@@ -616,6 +631,7 @@ const EDITS = [
     // chosen arc to the exact figure. With the meter switch off, __cceMeterKept returns false (70-meter.js) and the
     // component's own thresholds apply.
     name: 'context meter state thresholds',
+    group: 'context-meter',
     re: /if\(([\w$]+)<([\d.]+)\)return 50;if\(\1<([\d.]+)\)return 75;return 99/g,
     to: (m, pct, half, most) =>
       `if(${METER_KEPT}?${pct}<=50:${pct}<${half})return 50;if(${METER_KEPT}?${pct}<=75:${pct}<${most})return 75;return 99`,
@@ -625,6 +641,7 @@ const EDITS = [
     // meter switch is on; the check that hides it until a real window size has arrived stays, since the figure means
     // nothing without one.
     name: 'context meter always visible',
+    group: 'context-meter',
     // Three shapes: 2.1.317 dropped the debug override around both checks, and 2.1.330 hides the meter while the share
     // used is at or below a threshold its caller passes.
     shapes: [
@@ -655,6 +672,7 @@ const EDITS = [
        other kind whole, for every other message. The same container draws the copy pinned at the top while the replies
        scroll, so that copy is folded to the same height. */
     name: 'folded height of a slash command message',
+    group: 'folds',
     re: /,\{maxHeight:60,((?:owner:[\w$]+,)?)children:([\w$]+)\("div",\{className:([\w$]+)\.slashCommandMessage,/g,
     to: (m, owner, h, cls) => `,{maxHeight:${FOLD_PX},${owner}cceFold:${FOLD_OWN},children:${h}("div",{className:${cls}.slashCommandMessage,`,
   },
@@ -670,6 +688,7 @@ const EDITS = [
      * message folds.
      */
     name: 'a message folds at the page\'s height in the new look',
+    group: 'folds',
     shapes: [
       {
         note: '2.1.334 and later: a function decides in the new look',
@@ -700,6 +719,7 @@ const EDITS = [
      * dialog's size and scrolling have been reshaped upstream before, and none of that changes where a child goes.
      */
     name: 'agent map scheduled section',
+    group: 'agent-map',
     re: /([\w$]+)\(([\w$]+),\{title:"Agent map",([^[]*?)children:\[/g,
     to: (m, h, dialog, between) =>
       `${h}(${dialog},{title:"Agent map",${between}children:[(typeof window.__cceSchedule==="function"?window.__cceSchedule(${h}):null),`,
@@ -709,6 +729,7 @@ const EDITS = [
     // something this conversation set running in the background - and the map is where it is shown, so it opens the
     // button too. The original condition is kept first so the button behaves exactly as before whenever an agent is up.
     name: 'agent button also for schedules',
+    group: 'agent-map',
     re: /([\w$]+)&&([\w$]+)\(([\w$]+),\{session:([\w$]+),onOpen:([\w$]+)\}\)/g,
     to: (m, gate, h, button, session, onOpen) =>
       `(${gate}||(typeof window.__cceScheduleCount==="function"&&window.__cceScheduleCount()>0))&&${h}(${button},{session:${session},onOpen:${onOpen}})`,
@@ -718,6 +739,7 @@ const EDITS = [
        result. 2.1.335 writes the result's tokens and window there and leaves the cost out, though the result still
        carries it as total_cost_usd; this edit copies it across. Through 2.1.334 the panel writes it itself. */
     name: 'reply cost from the result',
+    group: 'figures',
     shapes: [
       {
         note: '2.1.335 and later: the cost is put back from the result',
@@ -737,6 +759,7 @@ const EDITS = [
        copy as well, so between two results the cost is gone and a tool row that stops being the newest then keeps a
        line with no cost. This keeps the cost the last result wrote. */
     name: 'reply cost through a usage update',
+    group: 'figures',
     shapes: [
       {
         note: '2.1.335 and later: the cost is kept',
@@ -769,6 +792,7 @@ const EDITS = [
        and uses it to say in the hover text what it added to the label. The older shape takes no such first
        declaration, so the label is never read from one. */
     name: 'agent button label and dot',
+    group: 'agent-map',
     shapes: [
       {
         note: '2.1.336 and later: whether the new look shows the button idle is declared first',
@@ -788,6 +812,7 @@ const EDITS = [
     /* The conversation's own row in the agent map has a green dot only while a turn runs. The page draws it as the
        conversation's tab does, from the same account of its work (84-row-marks.js), and returns the dot's props. */
     name: 'agent map own row dot',
+    group: 'agent-map',
     re: /(let ([\w$]+)=([\w$]+)\.summary\.value\|\|"This session",([\w$]+)=\3\.visiblyBusy\.value;return [^;]{0,400}?)([\w$]+)\(([\w$]+),\{state:\4\?"running":"idle"\}\)/g,
     to: (m, head, summary, session, busy, jsx, dot) =>
       `${head}${jsx}(${dot},(typeof window.__cceMainDot==="function"?window.__cceMainDot(${busy},${session}):{state:${busy}?"running":"idle"}))`,
@@ -797,6 +822,7 @@ const EDITS = [
        the start of its description, ending in "..."; the page gives the whole description from the call that started
        the task (83-map-text.js), and without the page, or when it has nothing longer, the panel keeps Claude Code's name. */
     name: 'background task names in full',
+    group: 'agent-map',
     re: /function ([\w$]+)\(([\w$]+)\)\{return \2\.description\|\|([\w$]+)\(\2\.taskType\)\}/g,
     to: (m, fn, task, kind) => `function ${fn}(${task}){return(typeof window.__cceTaskName==="function"&&window.__cceTaskName(${task}))`
       + `||${task}.description||${kind}(${task}.taskType)}`,
@@ -805,6 +831,7 @@ const EDITS = [
     /* A background task's card, between its status line and its output: the command the task runs, which
        the page builds with the panel's element function from the call that started it (83-map-text.js), or null. */
     name: 'background task command in its card',
+    group: 'agent-map',
     re: /,([\w$]+)&&([\w$]+)\.taskType==="local_bash"&&([\w$]+)\(([\w$]+),\{session:([\w$]+),taskId:\2\.taskId,/g,
     to: (m, shown, task, h) => `,(typeof window.__cceTaskCommand==="function"?window.__cceTaskCommand(${h},${task}):null)${m}`,
   },
@@ -813,6 +840,7 @@ const EDITS = [
        card's text then only points to that message (83-map-text.js). Claude Code's new look shows the report itself from 2.1.334, before this is reached. Through
        2.1.332 there is no such message, and the card's text is left as it is. */
     name: 'a subagent\'s handed-back report in its card',
+    group: 'agent-map',
     shapes: [
       {
         note: '2.1.333 and later: the card may say the report was delivered as a message',
@@ -839,6 +867,7 @@ const EDITS = [
        differs after it, so a real fallback is still shown; and whether the pill says 1M is decided elsewhere, from the
        pick itself, so a 200K pick stays 200K. */
     name: 'model pill ignores provider prefix',
+    group: 'figures',
     re: /([\w$]+)\(([\w$]+)\)!==\1\(([\w$]+)\.resolvedModel\?\?""\)/g,
     to: (m, strip, served, pick) =>
       `${strip}(${served}).replace(/^(?:[a-z]+\\.)?anthropic\\./i,"")!==${strip}(${pick}.resolvedModel??"").replace(/^(?:[a-z]+\\.)?anthropic\\./i,"")`,
@@ -848,6 +877,7 @@ const EDITS = [
        for the rest, so a supervisor's vscode://xnervwang.claude-code-plus/open?session=<id> link ended up with href=""
        and clicking it did nothing. This lets that one form through. */
     name: 'supervisor links pass the link check',
+    group: 'links',
     re: /function ([\w$]+)\(([\w$]+)\)\{(let [\w$]+=\2\.indexOf\(":"\),[\w$]+=\2\.indexOf\("\?"\),[\w$]+=\2\.indexOf\("#"\),[\w$]+=\2\.indexOf\("\/"\);)/g,
     to: (m, fn, url, rest) => `function ${fn}(${url},cceKey){if(typeof ${url}==="string"&&${STEWARD_HREF}.test(${url}))return ${url};`
       + `if(cceKey==="src"&&typeof window.__cceImageSrc==="function"&&window.__cceImageSrc(${url}))return ${url};${rest}`,
@@ -856,6 +886,7 @@ const EDITS = [
     /* On Windows the markdown link filter is a wrapper: it keeps local paths in links and passes everything else to the
        filter above, but without the attribute name. */
     name: 'image sources reach the link check on Windows',
+    group: 'images',
     re: /function ([\w$]+)\(([\w$]+),([\w$]+)\)\{if\(\3==="href"&&([\w$]+)\(\2\)!==null\)return \2;return ([\w$]+)\(\2\)\}/g,
     to: (m, fn, url, key, local, check) => `function ${fn}(${url},${key}){if(${key}==="href"&&${local}(${url})!==null)return ${url};return ${check}(${url},${key})}`,
   },
@@ -865,6 +896,7 @@ const EDITS = [
        of plugins is an expression that adds one in Claude Code's new look; the plugin goes after all of them. From
        2.1.339 a block also takes `whole`, the reply's whole text. */
     name: 'conversation links in replies',
+    group: 'links',
     re: /(\{source:([\w$]+),(?:whole:[\w$]+,)?fileOpener:[\w$]+,platform:[\w$]+,links:([\w$]+),[^{}]*\}\)\{let\{remarkPlugins:[\w$]+,urlTransform:[\w$]+\}=[\s\S]{0,1600}?)rehypePlugins:([^{}]*?),urlTransform:/g,
     to: (m, head, source, links, plugins) => `${head}rehypePlugins:(typeof window.__cceMentionPlugins==="function"`
       + `?window.__cceMentionPlugins((${plugins}),${links}):(${plugins})),urlTransform:`,
@@ -875,6 +907,7 @@ const EDITS = [
        the switch change (95-conversation-links.js); the reply reads it in its own render. From 2.1.339 the reply takes
        the file opener from a variable. */
     name: 'conversation links redraw the reply',
+    group: 'links',
     re: /([\w$]+)\.map\(\(([\w$]+),([\w$]+)\)=>([\w$]+)\(([\w$]+),\{source:\2,((?:whole:[\w$]+,)?fileOpener:(?:[\w$]+\?\.fileOpener|[\w$]+),)/g,
     to: (m, list, block, i, h, comp, rest) => `${list}.map((${block},${i})=>${h}(${comp},{cceMentions:(typeof window.__cceMentionsRev==="function"`
       + `?window.__cceMentionsRev():0),source:${block},${rest}`,
@@ -883,6 +916,7 @@ const EDITS = [
     /* src/page/94-reply-images.js draws a reply's markdown images; when it returns null, Claude Code's own code below
        runs. */
     name: 'images in replies',
+    group: 'images',
     re: /img:\(\{src:([\w$]+),alt:([\w$]+)\}\)=>\{if\(\1\?\.startsWith\("data:"\)\)return ([\w$]+)\("img",/g,
     to: (m, src, alt, h) => `img:({src:${src},alt:${alt}})=>{let cceImg=typeof window.__cceImage==="function"?window.__cceImage(${h},${src},${alt}):null;`
       + `if(cceImg)return cceImg;if(${src}?.startsWith("data:"))return ${h}("img",`,
@@ -894,6 +928,7 @@ const EDITS = [
        null, Claude Code's note is drawn. Builds through 2.1.332 have no such element; for them this edit matches the
        return that builds an `img` for a `data:` source and leaves it unchanged. */
     name: 'images of files in replies in the new look',
+    group: 'images',
     shapes: [
       {
         note: '2.1.333 and later: a file\'s image is a picture element in the new look',
@@ -910,6 +945,7 @@ const EDITS = [
   },
   {
     name: 'Focus view leaves a message from another conversation unfolded',
+    group: 'folds',
     shapes: [
       {
         note: '2.1.328 and later: each message of a turn is either its own row or folded; from 2.1.337 it is read through a function, not by index',
@@ -927,6 +963,7 @@ const EDITS = [
     /* Claude Code's grey italic "Message from @<name>" row goes through 98-peer-messages.js, which adds the sender's
        label and bar. Through 2.1.332 the case has no braces. */
     name: 'a message from another conversation drawn with its sender',
+    group: 'messages',
     shapes: [
       {
         note: '2.1.328 and later: the row is one element',
@@ -947,6 +984,7 @@ const EDITS = [
        a badge to draw in front of it, built with the panel's own element function; for any other message both are
        null and the block is drawn as before. */
     name: 'supervisor messages drawn with a badge',
+    group: 'messages',
     re: /([\w$]+)\("div",\{className:([\w$]+)\.userMessage,children:\[([\w$]+),([\w$]+)\(([\w$]+),\{maxHeight:60,((?:owner:[\w$]+,)?)children:\4\(([\w$]+),\{content:([\w$]+\[[\w$]+\]\?\?[\w$]+),context:([\w$]+),plainText:!0\}\)\}\)\]\}\)/g,
     to: (m, rows, css, files, h, fold, owner, block, shown, ctx) => {
       const content = `(${shown})`;
@@ -962,6 +1000,7 @@ const EDITS = [
        2.1.332 there is no such copy; there this edit matches the end of the badge edit's render code above and leaves it unchanged.
        From 2.1.339 the copy takes no `time`. */
     name: 'pinned copy of a supervisor message without its line',
+    group: 'messages',
     shapes: [
       {
         note: '2.1.333 and later: the copy is drawn from the message text',
@@ -986,6 +1025,7 @@ const EDITS = [
      * hidden page; a page that is drawn gets its two frames long before that.
      */
     name: 'open counted finished without frames',
+    group: 'health',
     re: /function ([\w$]+)\(([\w$]+)\)\{let ([\w$]+),([\w$]+),([\w$]+)=\(\)=>\{\3=void 0,\4=setTimeout\(\2,([\w$]+)\)\};if\(document\.visibilityState==="hidden"\)\5\(\);else \3=requestAnimationFrame\(\(\)=>\{\3=requestAnimationFrame\(\5\)\}\);return\(\)=>\{if\(\3!==void 0\)cancelAnimationFrame\(\3\);clearTimeout\(\4\)\}\}/g,
     to: (m, fn, done, frame, timer, go, ms) => `function ${fn}(${done}){let ${frame},${timer},cceNoFrame,${go}=()=>{clearTimeout(cceNoFrame),${frame}=void 0,`
       + `${timer}=setTimeout(${done},${ms})};if(document.visibilityState==="hidden")${go}();else ${frame}=requestAnimationFrame(()=>{${frame}=requestAnimationFrame(${go})}),`
@@ -1014,15 +1054,19 @@ function parseScript(text, filename) {
   new vm.Script(text.replace(/\bimport\.meta\b/g, '({url:""})'), { filename });
 }
 
-/** Pure transform. Returns { out, chosen } or { error }. Never partially applies. */
+/*
+ * Pure transform. Returns { out, chosen, stopped } or { error }. A group whose edit does not fit is left out with the
+ * groups that need it (src/edit-groups.js), and the file names them in a line just before the page script.
+ */
 function patchSource(src) {
   if (src.includes(ANY_MARK)) return { error: 'the source to patch already carries a panel patch' };
-  const r = applyEdits(src, EDITS, 'Claude Code');
+  const r = applyGroups(src, groups.withForced(EDITS), groups.GROUPS, 'Claude Code');
   if (r.error) return { error: r.error };
-  const out = r.out + '\n' + SCRIPT;
+  const stopped = r.stopped.map((s) => s.name).filter((n) => groups.groupsIn(EDITS).includes(n));
+  const out = r.out + '\n' + groups.stoppedLine(stopped) + SCRIPT;
   try { parseScript(out, 'index.js'); }
   catch (err) { return { error: `patched code does not parse: ${err.message}` }; }
-  return { out, chosen: r.chosen };
+  return { out, chosen: r.chosen, stopped: r.stopped.filter((s) => stopped.includes(s.name)) };
 }
 
 function webviewFile(claudeExtensionPath) { return path.join(claudeExtensionPath, 'webview', 'index.js'); }
@@ -1197,10 +1241,20 @@ const target = patchTarget({
   },
 });
 
-/** Apply (or upgrade) the patch and, once it is in, write the live settings. Returns { changed, liveChanged, current, message }. */
+/* The groups left out of this install's panel patch. */
+function stoppedOf(claudeExtensionPath) {
+  try { return groups.stoppedIn(filePart.tail(webviewFile(claudeExtensionPath), TAIL_BYTES)); } catch (_) { return []; }
+}
+
+/*
+ * Apply (or upgrade) the patch and, once it is in, write the live settings, with the groups stopped here and those
+ * `opts.stopped` names from the install's other files. Returns { changed, liveChanged, current, message, stopped }.
+ */
 function apply(claudeExtensionPath, opts = {}) {
   const r = target.apply(claudeExtensionPath);
-  return { ...r, liveChanged: r.current ? writeLive(claudeExtensionPath, opts) : false };
+  const own = r.current ? stoppedOf(claudeExtensionPath) : [];
+  const live = r.current ? writeLive(claudeExtensionPath, Object.assign({}, opts, { stopped: own.concat(opts.stopped || []) })) : false;
+  return { ...r, liveChanged: live, stopped: own };
 }
 
 /** Every Claude Code install under an extensions directory: the active version plus any siblings left behind. */
@@ -1214,7 +1268,7 @@ module.exports = {
   SWITCHES,
   id: 'anthropic.claude-code', name: 'Claude Code panel',
   VERSION, MARK, ANY_MARK, BACKUP_SUFFIX, EDITS, SCRIPT, TITLE_MARKS, WAITS_LEFT,
-  safeColor, patchSource, status: target.status, apply, restore: target.restore, wholeScript, findInstalls, webviewFile, targetFile: webviewFile,
+  safeColor, patchSource, status: target.status, apply, stoppedOf, restore: target.restore, wholeScript, findInstalls, webviewFile, targetFile: webviewFile,
   writeLive, liveCss, liveFiles, readRev, LIVE_REV, LIVE_CSS, FOLD_LINES_SETTING, FOLD_LINES, FOLD_LINES_MIN, FOLD_LINES_MAX, foldLinesOf,
   writeEffort, pruneEfforts, EFFORT_PREFIX,
 };

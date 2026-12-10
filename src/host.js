@@ -24,7 +24,8 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const { applyEdits, shapesOf } = require('./edits');
+const { applyGroups, shapesOf } = require('./edits');
+const groups = require('./edit-groups');
 const { writeAtomic } = require('./files');
 const { patchTarget } = require('./patch-target');
 const filePart = require('./file-part');
@@ -83,6 +84,7 @@ const statesEach = (c, list, args, rest) => 'let cceF=globalThis.__cceWithBackgr
 const EDITS = [
   {
     name: 'session list transport',
+    group: 'session-list',
     re: /return\{id:([\w$]+)\.sessionId,archived:/g,
     to: (m, u) => `return{id:${u}.sessionId,createdAt:${u}.createdAt,archived:`,
   },
@@ -104,6 +106,7 @@ const EDITS = [
    */
   {
     name: 'active conversation id',
+    group: 'host-core',
     re: /;activeSessionId;/g,
     to: () => ';_cceChat;get activeSessionId(){return this._cceChat}'
       + 'set activeSessionId(v){this._cceChat=v;globalThis.__cceActiveChat=v;'
@@ -118,6 +121,7 @@ const EDITS = [
    */
   {
     name: 'panel load watch',
+    group: 'notices',
     re: /(script-src 'nonce-\$\{([\w$]+)\}';[\s\S]{0,600}?)(<link href="\$\{[\w$]+\}" rel="stylesheet">)/g,
     to: (m, before, nonce, link) => before
       + '${\'<script nonce="\'+' + nonce + '+\'">\'+' + JSON.stringify(PANEL_TZ) + '+\'</script>\'}'
@@ -149,6 +153,7 @@ const EDITS = [
    */
   {
     name: 'panel messages',
+    group: 'host-core',
     re: /function ([\w$]+)\(([\w$]+),([\w$]+)\)\{(let [\w$]+=`Received message from webview: )/g,
     to: (m, fn, log, msg, rest) => `function ${fn}(${log},${msg}){try{if(${msg}&&${msg}.type==="cce_client_tz"`
       + `&&typeof ${msg}.timeZone==="string"){globalThis.__cceClientTimeZone=${msg}.timeZone;`
@@ -205,6 +210,7 @@ const EDITS = [
    */
   {
     name: 'a panel that failed to load reaches this extension',
+    group: 'health',
     re: /async receivePanelLoadFailure\(([\w$]+)\)\{try\{/g,
     to: (m, report) => `${m}try{globalThis.__ccePanelFailedHook&&globalThis.__ccePanelFailedHook(this.webview,${report})}catch(cceE){}`,
   },
@@ -221,6 +227,7 @@ const EDITS = [
    */
   {
     name: 'panel messages of this extension stop before the switch',
+    group: 'health',
     shapes: [
       {
         note: '2.1.337 and later: the message is timed, then looked at, then queued',
@@ -248,6 +255,7 @@ const EDITS = [
    */
   {
     name: 'session list open of a conversation another window shows',
+    group: 'session-list',
     re: /else if\(([\w$]+)\.request\.type==="open_in_editor"\)\{if\(\1\.request\.sessionId!==void 0&&!([\w$]+)\(\1\.request\.sessionId\)\)return\{type:"open_in_editor_response"\};/g,
     to: (m, msg) => `${m}if(${msg}.request.sessionId!==void 0&&typeof globalThis.__cceOpenElsewhere==="function"`
       + `&&await globalThis.__cceOpenElsewhere(${msg}.request.sessionId))return{type:"open_in_editor_response"};`,
@@ -261,6 +269,7 @@ const EDITS = [
    */
   {
     name: 'open in the sidebar on request',
+    group: 'session-list',
     re: /if\(([\w$]+)\)return\{target:\1==="honor-preferred-location"&&([\w$]+)==="sidebar"&&!([\w$]+)\?"sidebar":"panel",/g,
     to: (m, how, where, open) => `if(${how})return{target:(${how}==="cce-pin-to-sidebar"||${how}==="honor-preferred-location"&&${where}==="sidebar")&&!${open}?"sidebar":"panel",`,
   },
@@ -276,6 +285,7 @@ const EDITS = [
    */
   {
     name: 'a sidebar open that the new sidebar missed is asked again',
+    group: 'session-list',
     shapes: [
       {
         note: '2.1.339 and later: a failed open also clears opensUnasked',
@@ -321,6 +331,7 @@ const EDITS = [
    */
   {
     name: 'tab record at start',
+    group: 'host-core',
     re: /this\.rememberedTabSessions=([\w$]+)\.getPanelTabSessions\?\.\(\)\?\?\[\],this\.reconcileRememberedTabSessions\(\)/g,
     to: (m, settings) => `this.rememberedTabSessions=${settings}.getPanelTabSessions?.()??[],`
       + 'globalThis.__cceTabsAtStart=this.rememberedTabSessions.slice(),'
@@ -379,6 +390,7 @@ const EDITS = [
    */
   {
     name: 'session states reach this extension',
+    group: 'states',
     shapes: [
       {
         note: '2.1.339 and later: each panel gets its own states and unread marks',
@@ -400,6 +412,7 @@ const EDITS = [
   {
     // From 2.1.339 the message also says which conversation is in front, after the sidebar's conversations.
     name: 'session states message carries the dots',
+    group: 'states',
     re: /sendSessionStates\(([\w$]+),([\w$]+),([\w$]+),([\w$]+),([\w$]+),([\w$]+)((?:,[\w$]+)?)\)\{let ([\w$]+)=\{type:"request",channelId:"",requestId:([\w$]+)\(\),request:\{type:"session_states_update",([^{}]*?),sidebarSessionIds:\6((?:,[\w$]+:[\w$]+)?)\}\}/g,
     to: (m, a, b, c, d, e, f, more, z, id, fields, after) => `sendSessionStates(${a},${b},${c},${d},${e},${f}${more}){let ${z}={type:"request",channelId:"",`
       + `requestId:${id}(),request:{type:"session_states_update",${fields},sidebarSessionIds:${f}${after},`
@@ -408,11 +421,13 @@ const EDITS = [
   {
     // A tab the person closed, as Claude Code notes it for its own reopen-closed command, reaches this extension too.
     name: 'closed tab reaches this extension',
+    group: 'session-list',
     re: /if\(!this\.discardedReplacements\.has\(([\w$]+)\)\)this\.pushRecentlyClosedSession\(([\w$]+),([\w$]+),!!([\w$]+)\)/g,
     to: (m, panel, id) => `${m},(()=>{try{globalThis.__cceClosedHook&&globalThis.__cceClosedHook(${id})}catch(e){}})()`,
   },
   {
     name: 'sidebar showing or hiding updates the open conversations',
+    group: 'session-list',
     /* 2.1.326 wraps the sidebar visibility callback in a function; earlier builds pass the callback directly. From
        2.1.339 the callback ends with broadcastIfSidebarChatSessionsChanged, which broadcasts only when the values it
        tracks have changed since the last broadcast. The extension broadcasts first, so that check finds no change and
@@ -429,6 +444,7 @@ const EDITS = [
    */
   {
     name: 'distinct tab titles without marks',
+    group: 'titles',
     shapes: [
       {
         note: '2.1.333 and later: a function makes the new title distinct from the titles of the other Claude Code tabs',
@@ -454,6 +470,7 @@ const EDITS = [
    */
   {
     name: 'a model picked stays in its conversation',
+    group: 'model',
     shapes: [
       {
         note: '2.1.331 and later: the pick names the settings scope',
@@ -483,6 +500,7 @@ const EDITS = [
    */
   {
     name: 'tab dot',
+    group: 'states',
     re: /(let ([\w$]+)=([\w$]+)\(this\.lastRenameTabFlags,this\.([\w$]+),(\{[^;{}]*\})\);)(\{[^{}]*\{[^{}]*\}\})?this\.panelTab\.iconPath=([\w$]+\.Uri\.file\([\w$]+\.join\(this\.context\.extensionPath,"resources",[\w$]+\[\2\]\)\))\}/g,
     to: (m, pick, state, fn, anchor, opts, own, icon) => `${pick}let cceIcon,cceUnread=!1;`
       + `try{cceUnread=${fn}(Object.assign({},this.lastRenameTabFlags,{hasPendingPermissions:!1}),`
@@ -498,6 +516,7 @@ const EDITS = [
    */
   {
     name: 'tab icon at setup',
+    group: 'states',
     re: /([\w$]+)=([\w$]+)\.Uri\.joinPath\(this\.extensionUri,"resources","claude-logo\.svg"\);([\w$]+)\.iconPath=\{light:\1,dark:\1\}/g,
     to: (m, logo, vs, panel) => `${logo}=${vs}.Uri.joinPath(this.extensionUri,"resources","claude-logo.svg");let cceSetup;`
       + `try{cceSetup=globalThis.__cceTabIcon&&globalThis.__cceTabIcon(${panel},"plain",void 0,this.extensionUri.fsPath)}`
@@ -510,11 +529,13 @@ const EDITS = [
    */
   {
     name: 'unread marks are not read back while their write settles',
+    group: 'unread',
     re: /refreshUnreadFromStore\(\)\{let ([\w$]+)=this\.settings\.getUnreadSessionKeys\?\.\(\);if\(\1===void 0\)return;/g,
     to: (m) => `${m}if((()=>{try{let cceF=globalThis.__cceUnreadHeld;return typeof cceF==="function"&&cceF(this)===!0}catch(cceE){return!1}})())return;`,
   },
   {
     name: 'a write of the unread marks reaches this extension',
+    group: 'unread',
     re: /else this\.unreadSessionKeys\.delete\(([\w$]+)\);this\.settings\.setUnreadSessionKeys\?\.\(\[\.\.\.this\.unreadSessionKeys\]\)\.catch\(/g,
     to: (m, id) => `else this.unreadSessionKeys.delete(${id});((cceP)=>{try{let cceF=globalThis.__cceUnreadWritten;`
       + `if(typeof cceF==="function")cceF(this,${id},cceP,{stored:()=>this.settings.getUnreadSessionKeys?.(),`
@@ -531,6 +552,7 @@ const EDITS = [
    */
   {
     name: 'a new tab takes its conversation\'s title',
+    group: 'session-list',
     re: /let ([\w$]+)=([\w$]+)===void 0\?void 0:(this\.listedSessions\.get\(\2\)\?\.title\?\?this\.sessionStates\.get\(\2\)\?\.info\.title),/g,
     to: (m, title, id, known) => `let ${title}=${id}===void 0?void 0:(${known})||(()=>{try{let cceT=globalThis.__cceTitleOf;`
       + `cceT=typeof cceT==="function"?cceT(${id}):void 0;return typeof cceT==="string"&&cceT.trim()?cceT:void 0}catch(cceE){}})(),`,
@@ -544,12 +566,14 @@ const EDITS = [
    */
   {
     name: 'renamed titles carry no marks',
+    group: 'titles',
     re: /async renameSession\(([\w$]+),([\w$]+),([\w$]+)(?:,[\w$]+)?\)\{if\(typeof \1!=="string"\|\|typeof \2!=="string"\)return\{type:"rename_session_response",skipped:!0\};/g,
     to: (m, id, title) => `${m}${title}=(()=>{try{let cceF=globalThis.__cceCleanTitle;return typeof cceF==="function"?cceF(${title}):${title}}`
       + `catch(cceE){return ${title}}})();if(typeof ${title}!=="string"||!${title}.trim())return{type:"rename_session_response",skipped:!0};`,
   },
   {
     name: 'rename box filled without marks',
+    group: 'titles',
     re: /prompt:"Rename session tab",value:([^,]*?\?\?[\w$]+\(await [\w$]+\.sessionTitleOnDisk\([\w$]+\)\?\?""\)),validateInput:/g,
     to: (m, value) => `prompt:"Rename session tab",value:((cceV)=>{try{let cceF=globalThis.__cceCleanTitle;`
       + `return typeof cceF==="function"?cceF(cceV):cceV}catch(cceE){return cceV}})(${value}),validateInput:`,
@@ -561,6 +585,7 @@ const EDITS = [
    */
   {
     name: 'reopen shortcut left to the session list',
+    group: 'session-list',
     re: /updateLastClosedWasSessionContext\(\)\{([\w$]+)\.commands\.executeCommand\("setContext","claude-vscode\.lastClosedWasSession",this\.recentlyClosedSessions\.length>0\)\}/g,
     to: (m, api) => `updateLastClosedWasSessionContext(){${api}.commands.executeCommand("setContext","claude-vscode.lastClosedWasSession",`
       + 'this.recentlyClosedSessions.length>0&&!(()=>{try{let cceF=globalThis.__cceListReopens;return typeof cceF==="function"&&cceF()===!0}catch(cceE){return!1}})())}',
@@ -571,6 +596,7 @@ const EDITS = [
    */
   {
     name: 'session totals reach this extension',
+    group: 'usage',
     re: /keepSessionTotals\(([\w$]+),([\w$]+)\)\{/g,
     to: (m, id, totals) => `${m}try{globalThis.__cceSessionTotalsHook&&globalThis.__cceSessionTotalsHook(${id},${totals})}catch(cceE){}`,
   },
@@ -587,12 +613,14 @@ const EDITS = [
    */
   {
     name: 'session list keeps programmatic sessions on request',
+    group: 'session-list',
     re: /get includeProgrammaticSessions\(\)\{return Boolean\(([\w$]+)\("claudeProcessWrapper"\)\)\}/g,
     to: (m, get) => `get includeProgrammaticSessions(){return Boolean(${get}("claudeProcessWrapper"))||(()=>{try{let cceF=globalThis.__cceListProgrammatic;`
       + 'return typeof cceF==="function"&&cceF()===!0}catch(cceE){return!1}})()}',
   },
   {
     name: 'session list leaves out background sessions',
+    group: 'session-list',
     re: /(await this\.attachSessionPermissionModes\(([\w$]+)\),)\2\}/g,
     // Its own names carry the cce prefix: the list's name is the bundle's, and 2.1.331 calls it r.
     to: (m, head, list) => `${head}await(async()=>{try{let cceH=globalThis.__cceListedSessions;`
@@ -610,15 +638,16 @@ const MARK = `/* CLAUDE-CODE-EXTRAS-HOST v${VERSION}-` + crypto.createHash('sha2
 
 function hostFile(claudeExtensionPath) { return path.join(claudeExtensionPath, 'extension.js'); }
 
-/** Pure transform. Returns { out, chosen } or { error }. Never partially applies. */
+/* Pure transform. Returns { out, chosen, stopped } or { error }; the groups left out are named on the line after the mark. */
 function patchSource(src) {
   if (src.includes(ANY_MARK)) return { error: 'the source to patch already carries a host patch' };
-  const r = applyEdits(src, EDITS, 'Claude Code');
+  const r = applyGroups(src, groups.withForced(EDITS), groups.GROUPS, 'Claude Code');
   if (r.error) return { error: r.error };
-  const out = MARK + '\n' + r.out;
+  const stopped = r.stopped.map((s) => s.name).filter((n) => groups.groupsIn(EDITS).includes(n));
+  const out = MARK + '\n' + groups.stoppedLine(stopped) + r.out;
   try { new vm.Script(out, { filename: 'extension.js' }); }
   catch (err) { return { error: `patched host code does not parse: ${err.message}` }; }
-  return { out, chosen: r.chosen };
+  return { out, chosen: r.chosen, stopped: r.stopped.filter((s) => stopped.includes(s.name)) };
 }
 
 /* Every window patches the same file, so each write has a temporary name of its own (src/files.js). */
@@ -642,6 +671,9 @@ const target = patchTarget({
 module.exports = {
   id: 'anthropic.claude-code', name: 'Claude Code host',
   VERSION, MARK, ANY_MARK, BACKUP_SUFFIX, EDITS, LOAD_WATCH, LOAD_WATCH_OFF, PANEL_TZ, WAITS_LEFT_ON, HELD_LEFT_ON,
-  patchSource, status: target.status, apply: target.apply, restore: target.restore, writeAtomic: write, hostFile,
+  patchSource, status: target.status, restore: target.restore,
+  /* The groups the patch left out, from the line after the mark, as with the panel's apply(). */
+  stoppedOf: (dir) => { try { return groups.stoppedIn(filePart.head(hostFile(dir), 4096)); } catch (_) { return []; } },
+  apply: (dir) => { const r = target.apply(dir); return { ...r, stopped: r.current ? groups.stoppedIn(filePart.head(hostFile(dir), 4096)) : [] }; }, writeAtomic: write, hostFile,
   targetFile: hostFile, findInstalls: require('./webview').findInstalls,
 };

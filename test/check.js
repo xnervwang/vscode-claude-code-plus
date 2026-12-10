@@ -630,6 +630,10 @@ if (section('what the page costs, in a browser')) {
           && /^linear-gradient\(\w+\([^)]*0\.18\)/.test(fd.senderFill || '') && /, linear-gradient\(rgb\(31, 31, 31\)/.test(fd.senderFill || '')) {
         ok('a prompt fired by a timer is left out of the list of your messages, still starts its reply\'s turn and has its time, and the line at the top of its box is on the blue fill');
       } else bad('a prompt fired by a timer: ' + (fired.error || JSON.stringify(fd)));
+      const paused = harness.run(browser, { turns: 10, stopped: ['links'], infoNow: true });
+      if (!paused.error && /Paused on this build\s*links to other conversations/.test(paused.infoNow || '')) {
+        ok('with one group of edits left out, the page still runs and its info box names what was paused');
+      } else bad('a group stopped in the page: ' + (paused.error || JSON.stringify(paused.infoNow)));
       /* In peerRow's box the time is on the box's label; outside a box it is on Claude Code's. */
       const peers = harness.run(browser, { turns: 10, peerRows: true, flip: ['timestamps', 'subAgentTags'] });
       const pr = peers.peer || {}, pb = peers.peerBeforeFlip || {}, pa = peers.peerAfterFlip || {};
@@ -986,6 +990,68 @@ if (section('shape selection')) {
    the record would then attest to something the checks never looked at. */
 const { pristine, extensionsDirs } = supported;
 
+/* Each edit's group (src/edit-groups.js). */
+if (section('groups of edits')) {
+  const eg = require('../src/edit-groups');
+  const { applyGroups, notSupported: unfitted } = require('../src/edits');
+  const files = ADAPTERS.map((a) => ({ adapter: a, edits: a.EDITS }));
+  const all = files.flatMap((f) => f.edits);
+  const named = new Set(eg.GROUPS.map((g) => g.name));
+  const loose = all.filter((e) => !named.has(e.group)).map((e) => e.name);
+  const empty = eg.GROUPS.filter((g) => !all.some((e) => e.group === g.name)).map((g) => g.name);
+  const unknownOff = eg.GROUPS.flatMap((g) => (g.off || []).filter((k) => !webview.SWITCHES.includes(k)));
+  const shape = applyGroups('', [], eg.GROUPS).error || '';
+  if (!loose.length && !empty.length && !unknownOff.length && !shape && eg.GROUPS.every((g) => typeof g.label === 'string' && g.label)) {
+    ok(`all ${all.length} edits are in one of the ${eg.GROUPS.length} groups, each group has an edit and a label, and every switch a group turns off is one of the page's`);
+  } else bad(`groups of edits: ${JSON.stringify({ loose, empty, unknownOff, shape })}`);
+  const line = eg.stoppedLine(['links', 'times']), css = webview.liveCss({ stopped: ['host-core'] });
+  const labels = eg.labelsOf(eg.closure(['host-core']));
+  if (eg.stoppedLine([]) === '' && JSON.stringify(eg.stoppedIn('x' + line + 'y')) === '["links","times"]' && JSON.stringify(eg.stoppedIn('nothing')) === '[]'
+      && eg.closure(['states']).join() === 'states,unread' && css.includes(`--cce-stopped:${JSON.stringify(labels.join(', '))}`)
+      && css.includes('--cce-off-conversationLinks:1') && !webview.liveCss({}).includes('--cce-stopped')) {
+    ok('a patched file names the groups it left out and reads them back; stopping a group also stops the groups that need it and turns off their page switches, and the live stylesheet names them');
+  } else bad(`stopped groups: ${JSON.stringify({ line, closure: eg.closure(['states']), css: css.slice(-400) })}`);
+
+  const newest = (supported.installs().slice(-1)[0] || {}).dir;
+  const srcs = newest ? files.map((f) => ({ f, p: pristine(f.adapter.targetFile(newest), f.adapter) })) : [];
+  if (!newest) note('no Claude Code install found; the groups were not tried against a build');
+  else {
+    const was = process.env.CLAUDE_CODE_PLUS_TEST_STOP_GROUP;
+    const wrong = [];
+    try {
+      for (const g of eg.GROUPS) {
+        process.env.CLAUDE_CODE_PLUS_TEST_STOP_GROUP = g.name;
+        const want = eg.closure([g.name]);
+        for (const { f, p } of srcs) {
+          if (!p || p.foreign || !f.edits.some((e) => e.group === g.name)) continue;
+          const r = f.adapter.patchSource(p.src);
+          const mine = eg.groupsIn(f.edits);
+          if (g.required || f.adapter.name === 'Claude Code manifest') {
+            if (!r.error || !unfitted(r.error)) wrong.push(`${f.adapter.name} without ${g.name}: ${r.error ? r.error : 'patched'}`);
+            continue;
+          }
+          if (r.error) { wrong.push(`${f.adapter.name} without ${g.name}: ${r.error}`); continue; }
+          const left = r.stopped.map((s) => s.name), kept = f.edits.filter((e) => !want.includes(e.group)).map((e) => e.name);
+          const made = r.chosen.map((c) => c.name);
+          if (left.join() !== want.filter((n) => mine.includes(n)).join() || kept.some((n) => !made.includes(n))
+              || made.some((n) => want.includes(f.edits.find((e) => e.name === n).group)) || JSON.stringify(eg.stoppedIn(r.out)) !== JSON.stringify(left)) {
+            wrong.push(`${f.adapter.name} without ${g.name}: left ${left.join(',')}, missing ${kept.filter((n) => !made.includes(n)).join(',')}`);
+          }
+        }
+      }
+    } finally {
+      if (was === undefined) delete process.env.CLAUDE_CODE_PLUS_TEST_STOP_GROUP; else process.env.CLAUDE_CODE_PLUS_TEST_STOP_GROUP = was;
+    }
+    if (!wrong.length) ok(`${path.basename(newest)}: with one group's edits set to match nothing, that group and those that need it are left out, the rest is patched, and the file names them; a required group, or the manifest's only one, leaves its file unpatched`);
+    else bad(`groups set to match nothing in ${path.basename(newest)}: ${wrong.join(' | ').slice(0, 1500)}`);
+  }
+  const page = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '80-session-info.js'), 'utf8');
+  if (/getPropertyValue\('--cce-stopped'\)/.test(page) && /rows\.push\(\['Paused on this build', paused\]\)/.test(page)) {
+    ok('the info box lists the additions this Claude Code build paused, read from the live stylesheet');
+  } else bad('the info box does not read --cce-stopped');
+}
+
+
 /* How often each alternative shape was the one that fitted. A shape no checked build reaches any more cannot be
    verified by anything, and would sit there rotting silently, so it is reported at the end. */
 const shapeUse = new Map();
@@ -1016,6 +1082,7 @@ function checkEdits(adapter, src, label, newest = false) {
   }
   const r = adapter.patchSource(src);
   if (r.error) bad(`${label}: patchSource refused: ${r.error}`);
+  else if (r.stopped && r.stopped.length) bad(`${label}: patchSource left groups out: ${r.stopped.map((x) => x.name).join(', ')}`);
   else if (!r.out.includes(adapter.MARK)) bad(`${label}: patched output carries no marker`);
   else ok(`${label}: patched output parses and is marked`);
   if (adapter.name === 'Claude Code panel') { checkReplyShape(src, label); if (!r.error) { checkWaitNotices(r.out, label); checkReplyCost(r.out, label); } }
@@ -4406,20 +4473,22 @@ if (section('a Claude Code build the patch does not fit yet')) {
     ok('the error a rule that matches nothing gives is told apart from other problems, with the version from the install');
   } else bad(`unsupported: ${JSON.stringify([miss.error, version, fallback])}`);
   const ext = fs.readFileSync(path.join(root, 'extension.js'), 'utf8');
-  if (/if \(unsupported\.isUnsupported\(r\.message\)\) notSupported\.add\(unsupported\.versionOf\(dir\)\);\s*else problems\.push/.test(ext)
+  if (/unsupported\.isUnsupported\(r\.message\) \? editGroups\.groupsIn\(adapter\.EDITS \|\| \[\]\) : \[\]/.test(ext)
+      && /else if \(!r\.changed && !r\.current && !unsupported\.isUnsupported\(r\.message\)\) problems\.push/.test(ext)
       && /noticeTime\.warning\(vscode, vscode\.l10n\.t\(unsupported\.MESSAGE, \[\.\.\.notSupported\]\.join\(', '\)\), details\)\s*\.then\(/.test(ext)
+      && /vscode\.l10n\.t\(unsupported\.PARTLY, version, editGroups\.labelsOf\(names\)\.map\(\(l\) => vscode\.l10n\.t\(l\)\)\.join\(', '\)\)/.test(ext)
       && /const details = vscode\.l10n\.t\(unsupported\.DETAILS\);/.test(ext) && require('../package.json').l10n === './src/l10n') {
-    ok('it is shown as one plain sentence in the editor\'s display language, with the rule that failed left to the output channel');
+    ok('it is shown as one plain sentence in the editor\'s display language, with the rule that failed left to the output channel; when only some groups stop, the notice names them');
   } else bad('extension.js does not show the unsupported-build warning through vscode.l10n');
   const bundles = fs.readdirSync(path.join(root, 'src', 'l10n')).filter((f) => /^bundle\.l10n\.[a-z]{2}(-[a-z]+)?\.json$/.test(f));
-  const keys = [un.MESSAGE, un.DETAILS, ...require('../src/supervisor-badge').KEYS].sort();
+  const keys = [un.MESSAGE, un.DETAILS, un.PARTLY, ...require('../src/edit-groups').GROUPS.map((g) => g.label), ...require('../src/supervisor-badge').KEYS].sort();
   const off = bundles.filter((f) => {
     const b = JSON.parse(fs.readFileSync(path.join(root, 'src', 'l10n', f), 'utf8'));
-    return JSON.stringify(Object.keys(b).sort()) !== JSON.stringify(keys) || !b[un.MESSAGE].includes('{0}')
+    return JSON.stringify(Object.keys(b).sort()) !== JSON.stringify(keys) || !b[un.MESSAGE].includes('{0}') || !b[un.PARTLY].includes('{0}') || !b[un.PARTLY].includes('{1}')
       || Object.values(b).some((v) => typeof v !== 'string' || !v.trim());
   });
   if (bundles.includes('bundle.l10n.zh-cn.json') && bundles.includes('bundle.l10n.zh-tw.json') && !off.length) {
-    ok(`each of the ${bundles.length} translations has exactly the strings passed to vscode.l10n.t and the supervisor badge's words, and keeps the version placeholder`);
+    ok(`each of the ${bundles.length} translations has exactly the strings passed to vscode.l10n.t, the groups' names and the supervisor badge's words, and keeps the placeholders`);
   } else bad(`translations: ${JSON.stringify({ bundles, off })}`);
 }
 
@@ -9346,9 +9415,9 @@ if (section('what a tick and a change of setting cost')) {
     ['the settings read once until they change', /const cfg = \(\) => settings \|\| \(settings = vscode\.workspace\.getConfiguration\(\)\);/.test(ext)
       && /^\s*settings = null;/.test(listener)],
     ['where this build stands read once per turn', /const standing = perTick\(/.test(ext) && !/removal\.(beingUninstalled|replacedSince)\(context/.test(ext)],
-    ['the live options worked out once per sync, for the panel only', /adapter\.apply\(dir, adapter === webview \? \(opts \|\| \(opts = options\(\)\)\) : undefined\)/.test(ext)],
+    ['the live options worked out once per sync, for the panel only', /adapter\.apply\(dir, adapter === webview\s*\? Object\.assign\(\{\}, opts \|\| \(opts = options\(\)\), \{ stopped: [^}]*\}\) : undefined\)/.test(ext)],
     ['a setting of the panel\'s writes the stylesheet and nothing more', /writeLiveNow\(\);\s*$/.test(listener) && !/sync\(/.test(listener)],
-    ['a patch already in is told by the adapter\'s answer, not its words', /else if \(!r\.changed && !r\.current\)/.test(ext) && !/'already patched'/.test(ext)],
+    ['a patch already in is told by the adapter\'s answer, not its words', /else if \(!r\.changed && !r\.current[ )]/.test(ext) && !/'already patched'/.test(ext)],
   ];
   for (const [what, pass] of checks) (pass ? ok : bad)(what);
 
@@ -24110,7 +24179,7 @@ const repo = path.join(__dirname, '..');
     /* Panels restored with the window ask before this extension runs, so it tells them all once its first write is done. */
     const extText = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
     const write = (/const writeLiveNow = \(\) => \{[\s\S]*?\n  \};/.exec(extText) || [''])[0];
-    eq(/for \(const dir of dirs\) webview\.writeLive\(dir, opts\);\s*liveFails = 0;\s*if \(!revsToldOnce\) \{ revsToldOnce = true; tellAllRevs\(\); \}/.test(write), true,
+    eq(/for \(const dir of dirs\) webview\.writeLive\(dir, Object\.assign\(\{\}, opts, \{ stopped: [^;]*\}\)\);\s*liveFails = 0;\s*if \(!revsToldOnce\) \{ revsToldOnce = true; tellAllRevs\(\); \}/.test(write), true,
       'the first write of the live stylesheet in a window tells every panel the revisions, for the asks made before the extension ran');
   }
   {

@@ -933,6 +933,13 @@ const PHASES = String.raw`
     });
   };
   if (CFG.peerRows && CFG.peerGone) STEPS.push(peerGone);
+  /* The info box's text right after it opens. */
+  var infoNow = function(){
+    var info = document.querySelector('[data-cce-info]');
+    if (info) info.click();
+    later(300, function(){ var box = document.getElementById('cce-info'); R.infoNow = box ? box.textContent : ''; next(); });
+  };
+  if (CFG.infoNow) STEPS.push(infoNow);
   if (CFG.flip) STEPS.push(flipped);
   later(500, function(){ settle(-1, 0, 500); });
 `;
@@ -940,6 +947,12 @@ const PHASES = String.raw`
 /* Custom properties for the switches a run turns off: either in a page style from the start, or in the live stylesheet
    behind an attribute that a flip adds to the root. */
 const offRules = (keys) => (keys || []).map((k) => `--cce-off-${k}:1;`).join('');
+
+/* What the live stylesheet carries for groups of edits that stopped (src/edit-groups.js, liveCss in src/webview.js). */
+const stoppedRules = (names) => {
+  const g = require('../src/edit-groups'), all = g.closure(names);
+  return ':root{' + offRules(g.switchesOff(all)) + `--cce-stopped:${JSON.stringify(g.labelsOf(all).join(', '))};}`;
+};
 
 /* The panel's own stylesheet, in either look (claudeCode.newLook). */
 const panelCss = (cfg) => (cfg.newLook ? 'newLook.css' : 'index.css');
@@ -958,6 +971,7 @@ function page(cfg, script) {
     + (cfg.fired ? '<style>[data-not-typed]{--prompt-fill:rgb(31, 31, 31);--blur:4px}'
       + '[data-sender]{position:sticky;top:0;background:linear-gradient(var(--prompt-fill) calc(100% - 1px - var(--blur)),transparent)}</style>' : '')
     + (cfg.offSwitches ? '<style>:root{' + offRules(cfg.offSwitches) + '}</style>' : '')
+    + (cfg.stopped ? '<style>' + stoppedRules(cfg.stopped) + '</style>' : '')
     + '</head><body><pre id="out"></pre>'
     + '<div id="list" style="overflow-y:auto;height:600px"></div>'
     + '<form><div class="inputRow_r1">'
@@ -1011,7 +1025,7 @@ function run(browser, cfg, script) {
     }
     const steps = (full.muteBack ? 2000 : 0) + (full.tocFit ? 2500 : 0) + (full.editNewest ? 1500 : 0) + (full.reorder ? 2000 : 0) + (full.hidden ? 5500 : 0) + (full.clickFocus ? 1000 : 0) + (full.handFolds ? 1000 : 0) + (full.switchSession ? 2000 : 0) + (full.pickView ? 1000 : 0) + (full.otherViews ? 1500 : 0)
       + (full.viewBack ? 6000 : 0)
-      + (full.flip ? 8500 : 0) + (full.redraw ? 2000 : 0) + (full.foldBack ? 3500 : 0) + (full.peerGone ? 2000 : 0);
+      + (full.flip ? 8500 : 0) + (full.redraw ? 2000 : 0) + (full.foldBack ? 3500 : 0) + (full.peerGone ? 2000 : 0) + (full.infoNow ? 1000 : 0);
     const budget = full.settleCapMs + full.idleMs + full.grows * 300 + 3000 + steps;
     /* No --user-data-dir. Headless already starts from a temporary profile of its own, which is what keeps it apart
        from a browser the person is using; naming a directory instead makes it set that up as a lasting profile, and
