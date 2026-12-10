@@ -148,24 +148,74 @@ function link({ changed = () => {}, log = () => {} } = {}) {
 }
 
 /*
- * Archives Claude Code conversations in Agent Plus's session list (its archive(), at most ARCHIVE_MAX ids), as Archive
- * on a row does. Resolves to [{ sessionId, outcome, reason }] in the order of `ids`, outcome "archived", "notListed"
- * (no list in an open window shows it) or "refused"; with an Agent Plus that has no archive(), each is refused with the
- * reason ARCHIVE_UPDATE.
+ * Archives Claude Code and other agents' conversations in Agent Plus's session list, as Archive on a row does, with one
+ * archive() call for each source and at most ARCHIVE_MAX ids. Resolves to one result for each of `ids`, in order: archived,
+ * notListed (no list in an open window shows it) or refused. Without archive() in Agent Plus, each is refused with
+ * ARCHIVE_UPDATE.
  */
 const ARCHIVE_MAX = 50;
 const ARCHIVE_UPDATE = 'the Agent Plus in this window cannot archive conversations; update it';
 function archiveIn(core, ids) {
-  const each = (outcome, reason) => ids.map((sessionId) => ({ sessionId, outcome, reason }));
+  const each = (list, outcome, reason) => list.map((sessionId) => ({ sessionId, outcome, reason }));
   if (!(core && Array.isArray(core.features) && core.features.includes('archive') && typeof core.archive === 'function')) {
-    return Promise.resolve(each('refused', ARCHIVE_UPDATE));
+    return Promise.resolve(each(ids, 'refused', ARCHIVE_UPDATE));
   }
-  return Promise.resolve().then(() => core.archive({ sourceId: keys.CLAUDE, sessionIds: ids.slice(0, ARCHIVE_MAX) }))
-    .then((list) => ids.map((sessionId) => {
-      const e = (Array.isArray(list) ? list : []).find((x) => x && String(x.sessionId || '').toLowerCase() === sessionId);
-      return e ? { sessionId, outcome: String(e.outcome || 'refused'), reason: String(e.reason || '') }
-        : { sessionId, outcome: 'refused', reason: 'Agent Plus gave no answer for it' };
-    }), (e) => each('refused', String((e && e.message) || e).slice(0, 200)));
+  const bySource = new Map();
+  for (const id of ids.slice(0, ARCHIVE_MAX)) {
+    const p = keys.isOther(id) ? keys.parse(id) : { sourceId: keys.CLAUDE, sessionId: id };
+    if (!bySource.has(p.sourceId)) bySource.set(p.sourceId, []);
+    bySource.get(p.sourceId).push({ id, sessionId: p.sessionId });
+  }
+  const same = (sourceId) => (sourceId === keys.CLAUDE ? (a, b) => a.toLowerCase() === b.toLowerCase() : (a, b) => a === b);
+  return Promise.all([...bySource].map(([sourceId, list]) => Promise.resolve()
+    .then(() => core.archive({ sourceId, sessionIds: list.map((x) => x.sessionId) }))
+    .then((got) => list.map((x) => {
+      const e = (Array.isArray(got) ? got : []).find((g) => g && same(sourceId)(String(g.sessionId || ''), x.sessionId));
+      return e ? { sessionId: x.id, outcome: String(e.outcome || 'refused'), reason: String(e.reason || '') }
+        : { sessionId: x.id, outcome: 'refused', reason: 'Agent Plus gave no answer for it' };
+    }), (e) => each(list.map((x) => x.id), 'refused', String((e && e.message) || e).slice(0, 200)))))
+    .then((parts) => {
+      const all = parts.flat();
+      return ids.map((id) => all.find((r) => r.sessionId === id) || { sessionId: id, outcome: 'refused', reason: 'Agent Plus gave no answer for it' });
+    });
 }
 
-module.exports = { confirmIn, confirmable, renameIn, RENAME_UPDATE, ready, others, planPathOf, shownBy, deliverTo, draftIn, archiveIn, link, FEATURES, UPDATE, ARCHIVE_MAX, ARCHIVE_UPDATE, DRAFT_UPDATE };
+/*
+ * Closes or reopens another agent's conversation through Agent Plus's closeConversation() and resumeConversation()
+ * (its docs/protocol.md, "Closing and reopening a conversation for another extension"). The outcomes come back in the
+ * words the relay uses for a Claude Code conversation's --close and --resume. Both always resolve.
+ */
+const ACTIONS_UPDATE = 'the Agent Plus in this window is too old to close or reopen another agent\'s conversation; update it';
+const has = (core, f) => !!(core && Array.isArray(core.features) && core.features.includes(f) && typeof core[f] === 'function');
+const reasonOf = (r, fallback) => (r && typeof r.reason === 'string' && r.reason) || fallback;
+function closeIn(core, key, confirmed) {
+  const p = keys.isOther(key) ? keys.parse(key) : null;
+  if (!p) return Promise.resolve({ outcome: 'refused', reason: 'the key names no other agent\'s conversation' });
+  if (!has(core, 'closeConversation')) return Promise.resolve({ outcome: 'refused', reason: ACTIONS_UPDATE });
+  return Promise.resolve().then(() => core.closeConversation({ sourceId: p.sourceId, sessionId: p.sessionId, confirmed: confirmed === true }))
+    .then((r) => {
+      const o = r && r.outcome;
+      if (o === 'closed') return { outcome: 'submitted', reason: '' };
+      if (o === 'busy') return { outcome: 'refused', reason: `busy: ${reasonOf(r, 'it is at work')}; ask the user, and run --close --confirmed if they still want it closed` };
+      if (o === 'notShown') return { outcome: 'notReceived', reason: reasonOf(r, 'no VS Code window on this machine shows it') };
+      return { outcome: o === 'failed' || o === 'uncertain' ? o : 'refused', reason: reasonOf(r, 'Agent Plus did not close it') };
+    }, (e) => ({ outcome: 'uncertain', reason: String((e && e.message) || e).slice(0, 200) }));
+}
+function resumeIn(core, key, text, row = {}) {
+  const p = keys.isOther(key) ? keys.parse(key) : null;
+  if (!p) return Promise.resolve({ outcome: 'refused', reason: 'the key names no other agent\'s conversation' });
+  if (!has(core, 'resumeConversation')) return Promise.resolve({ outcome: 'refused', reason: ACTIONS_UPDATE });
+  return Promise.resolve().then(() => core.resumeConversation({ sourceId: p.sourceId, sessionId: p.sessionId, text: text || undefined,
+    title: String(row.title || ''), cwd: String(row.cwd || '') }))
+    .then((r) => {
+      const o = r && r.outcome, opened = !!(r && r.opened === true);
+      if (o === 'opened' || o === 'submitted') return { outcome: 'submitted', reason: '', opened: true };
+      if (o === 'alreadyOpen') return { outcome: 'alreadyOpen', reason: '' };
+      if (o === 'drafted' || o === 'notReceived' || o === 'uncertain') return Object.assign({ outcome: o, reason: reasonOf(r, '') }, opened ? { opened } : {});
+      if (o === 'notOpened') return { outcome: 'notReceived', reason: reasonOf(r, 'no VS Code window opened it') };
+      return { outcome: o === 'failed' ? 'failed' : 'refused', reason: reasonOf(r, 'Agent Plus did not reopen it') };
+    }, (e) => ({ outcome: 'uncertain', reason: String((e && e.message) || e).slice(0, 200) }));
+}
+
+module.exports = { confirmIn, confirmable, renameIn, RENAME_UPDATE, ready, others, planPathOf, shownBy, deliverTo, draftIn, archiveIn, closeIn, resumeIn, ACTIONS_UPDATE,
+  link, FEATURES, UPDATE, ARCHIVE_MAX, ARCHIVE_UPDATE, DRAFT_UPDATE };

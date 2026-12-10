@@ -10076,9 +10076,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const r = ap.registerSource({ protocol: 1, id: 'opencode-plus', label: 'OpenCode Agent Plus', onDidChangeConversations: () => ({ dispose() {} }),
           listConversations: async () => [{ sessionId: arg.sid, title: 'Port the parser', cwd: arg.plans, state: 'working', activity: 'working', running: true, lastActiveAt: Date.now() }],
           planPath: (id) => arg.plans + arg.sep + id + '.json',
-          features: ['sessions'],
+          features: ['sessions', 'shows'],
           listSessions: async () => ({ sessions: [], cursor: null }),
-          sessionActions: { rename: true },
+          sessionActions: { rename: true, close: true },
+          shows: (id) => id === arg.sid,
           runSessionAction: async (action, ids, args) => {
             globalThis.__cceTestOcCalls = (globalThis.__cceTestOcCalls || []).concat([[action, ids, args]]);
             return { results: ids.map((sessionId) => ({ sessionId, outcome: 'done', reason: '' })) };
@@ -10087,6 +10088,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         return { accepted: r.accepted, code: r.code, features: ap.features };`, { sid: SID, plans, sep: path.sep });
       check(!!reg && reg.accepted && ['allConversations', 'deliver', 'planPathOf'].every((f) => (reg.features || []).includes(f)),
         'a stand-in source with OpenCode Agent Plus\'s id registers with an Agent Plus that offers allConversations, deliver and planPathOf', reg);
+      const features = (reg && reg.features) || [];
       try {
         await exec('claude-vscode.editor.open', front.id);
         await sleep(1500);
@@ -10122,6 +10124,18 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             check(/(^|\n)Renamed\.\s*$/.test(String(ocRenamed).replace(/\r/g, '')) && ocCalls.length === 1 && ocCalls[0][0] === 'rename' && ocCalls[0][1][0] === SID && ocCalls[0][2].title === 'Parser port'
               && ocCalls[0][2].by === 'supervisor' && ocCalls[0][2].steward === front.id,
             'the supervisor that leads it renames it, and Agent Plus hands the title to its agent, saying that a supervisor asks', { ocRenamed, ocCalls });
+            /* It is working, so a close without --confirmed is refused as for a Claude Code conversation, and this window
+               shows it, so it is not reopened. */
+            if (features.includes('closeConversation')) {
+              const busy = String(await sv.run({ id: front.id, folder: profile.folder }, ['--close', KEY]));
+              const closed = String(await sv.run({ id: front.id, folder: profile.folder }, ['--close', '--confirmed', KEY]));
+              const shut = (await call('return globalThis.__cceTestOcCalls || [];')).filter((c) => c[0] === 'close');
+              check(/busy: it is working; ask the user, and run --close --confirmed if they still want it closed/.test(busy) && /^Closed: /m.test(closed)
+                && shut.length === 1 && shut[0][1][0] === SID,
+              'a supervisor\'s --close of a working OpenCode conversation is refused until --confirmed, and then Agent Plus has its agent close the tab', { busy, closed, shut });
+              const again = String(await sv.run({ id: front.id, folder: profile.folder }, ['--resume', KEY], 'Pick it up.'));
+              check(/a VS Code window already shows it/.test(again), 'a supervisor\'s --resume of one a window shows is refused, as for a Claude Code conversation', { again });
+            } else note('this Agent Plus has no closeConversation, so closing another agent\'s conversation was not tried');
           }
           await frame.locator(`input[data-id="${KEY}"]`).first().click();
         } else note('the conversation in front has All on, so the OpenCode Agent Plus conversation was not ticked by hand');

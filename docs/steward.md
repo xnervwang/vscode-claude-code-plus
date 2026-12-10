@@ -142,7 +142,7 @@ If the question is answered elsewhere, reworded, or no longer waiting, the line 
 
 ## OpenCode Agent Plus conversations
 
-The panel lists OpenCode Agent Plus conversations only when both OpenCode Agent Plus and Agent Plus 1.5.0 or later are running in the VS Code window that shows the supervisor. Agent Plus in that window supplies the list and the location of each conversation's work plan, and passes messages. When you click a conversation's name in the panel, Agent Plus brings it to the front in the window where it's open. The supervisor can rename it when you ask, through Agent Plus. To close or reopen it, use OpenCode Agent Plus itself.
+The panel lists OpenCode Agent Plus conversations only when both OpenCode Agent Plus and Agent Plus 1.5.0 or later are running in the VS Code window that shows the supervisor. Agent Plus in that window supplies the list and the location of each conversation's work plan, and passes messages. When you click a conversation's name in the panel, Agent Plus brings it to the front in the window where it's open. The supervisor can rename it when you ask, through Agent Plus. With Agent Plus 1.22.0 or later the supervisor can also close, reopen or archive it, just like a Claude Code conversation, though closing needs an OpenCode Agent Plus release that supports it.
 
 ### Messages and notices
 
@@ -162,7 +162,7 @@ The supervisor gets a notice when a Codex conversation pauses for your input or 
 
 The supervisor can read the work plan and the latest reply. At the end of each turn, Codex Plus writes the reply and your latest messages in that conversation to a file beside the plan.
 
-When you request a new name for a Codex conversation, the supervisor renames it through Agent Plus. To close or reopen it, use Codex Plus.
+When you request a new name for a Codex conversation, the supervisor renames it through Agent Plus. With Agent Plus 1.22.0 or later it can reopen and archive one too; closing also needs a Codex Plus release that supports it.
 
 ## A Codex or OpenCode Agent Plus conversation as supervisor
 

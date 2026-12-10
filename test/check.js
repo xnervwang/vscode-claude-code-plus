@@ -13289,6 +13289,7 @@ if (section('the Supervisor panel')) {
         said('Steward notice from Claude Code Plus, not a message from the user. Conversations you manage changed:'), call('toolu_ar3', `${py} --archive ${S(5)}`),
         said('Clean up the list.'), call('toolu_ar4', `${py} --archive ${S(2)}`),
         said('Archive it in a subagent.'), call('toolu_ar5', `${py} --archive ${S(6)}`, { isSidechain: true }),
+        said('Archive the Codex one and the OpenCode one.'), call('toolu_ar6', `${py} --archive codex:0199aaaa-0000-7000-8000-000000000001 opencode-plus:ses_AbC1`),
       ].map((r) => JSON.stringify(r)).join('\n') + '\n');
       const A = (k) => `abababab-0000-4000-8000-0000000000${k}`;
       const archived = JSON.parse(cp.execFileSync(process.execPath, ['-e', `
@@ -13296,7 +13297,8 @@ if (section('the Supervisor panel')) {
         const relay = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'relay.js'))});
         const dir = ${JSON.stringify(adir)}, S = (n) => '5e5e5e5e-0000-4000-8000-00000000000' + n, now = ${now};
         const A = (k) => 'abababab-0000-4000-8000-0000000000' + k;
-        const table = { [S(1)]: { manages: [S(2), S(3), S(4), S(5), S(6)], ticked: [], names: {}, at: 0, all: false } };
+        const KX = 'codex:0199aaaa-0000-7000-8000-000000000001', KO = 'opencode-plus:ses_AbC1';
+        const table = { [S(1)]: { manages: [S(2), S(3), S(4), S(5), S(6), KX, KO], ticked: [], names: {}, at: 0, all: false } };
         const put = (id, req) => fs.writeFileSync(path.join(dir, relay.RELAY_DIR, id + '.json'), JSON.stringify(Object.assign({ id, steward: S(1), at: now, text: '', action: 'archive' }, req)));
         put(A('01'), { to: S(2), ids: [S(2), S(3)] });
         put(A('02'), { to: S(4), ids: [S(4)] });
@@ -13306,26 +13308,33 @@ if (section('the Supervisor panel')) {
         put(A('06'), { to: S(2), ids: [S(2)], steward: S(9) });
         put(A('07'), { to: S(2), ids: [S(2)].concat(Array.from({ length: 50 }, (_, i) => '5e5e5e5e-0000-4000-8000-0000000007' + String(i).padStart(2, '0'))) });
         put(A('08'), { to: S(2), ids: [] });
-        const did = [];
+        put(A('09'), { to: KX, ids: [KX, KO] });
+        const did = [], later = [];
         const T = (id) => path.join(${JSON.stringify(atdir)}, id + '.jsonl');
         const deps = { shownHere: () => true, stewards: () => table, pid: 84, now: () => now, sleep: async () => {},
           transcriptOf: (id) => (fs.existsSync(T(id)) ? T(id) : ''),
           archive: async (steward, ids) => { did.push([steward, ids]);
-            return { outcome: 'submitted', reason: '', results: ids.map((sessionId) => ({ sessionId, title: '', outcome: 'archived', reason: '' })) }; } };
+            return { outcome: 'submitted', reason: '', results: ids.map((sessionId) => ({ sessionId, title: '', outcome: 'archived', reason: '' })) }; },
+          later: (r) => later.push(r) };
         (async () => {
-          const results = Object.fromEntries((await relay.take(dir, deps)).map((r) => [r.id, r]));
+          const taken = await relay.take(dir, deps);
+          await relay.settled();
+          const results = Object.fromEntries(taken.concat(later).map((r) => [r.id, r]));
           process.stdout.write(JSON.stringify({ results, did }));
         })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack })));`], { encoding: 'utf8', timeout: 30000 }));
       const ar = archived.results || {}, why = (k) => (ar[A(k)] ? ar[A(k)].outcome + ': ' + ar[A(k)].reason : 'not taken');
-      if (JSON.stringify((archived.did || []).slice().sort()) === JSON.stringify([[S(1), [S(2), S(3)]], [S(1), [S(4)]]])
+      if (JSON.stringify((archived.did || []).slice().sort()) === JSON.stringify([[S(1), [S(2), S(3)]], [S(1), [S(4)]],
+            [S(1), ['codex:0199aaaa-0000-7000-8000-000000000001', 'opencode-plus:ses_AbC1']]].sort())
+          && why('09') === 'submitted: '
           && why('01') === 'submitted: ' && (ar[A('01')].results || []).length === 2 && why('02') === 'submitted: '
           && /^refused: conversations are archived only when the user asks for it, typing in this supervisor conversation\. The message before the call does not count: it is a supervisor notice/.test(why('03'))
           && /^refused: the supervisor conversation has not run steward-relay\.py --archive for that conversation in its command/.test(why('04'))
           && why('05') === 'refused: a subagent ran it; only the supervisor conversation itself, at the user\'s request, archives conversations'
           && why('06') === 'refused: the one asking is not a supervisor'
           && why('07') === `refused: it names 51 conversations; at most ${relay.ARCHIVE_MAX} go in one request`
-          && why('08') === 'refused: the request names no Claude Code conversations') {
+          && why('08') === 'refused: the request names something that is not a conversation a supervisor can archive') {
         ok('a window archives conversations for a supervisor that ran --archive after a message the user typed in it, with the ids on the command line or in a here-document, '
+          + 'other agents\' keys with their case kept, '
           + 'and passes on each conversation\'s result; it refuses a call made after a notice, one whose command does not name every conversation, a subagent\'s, one from a '
           + 'conversation that is not a supervisor, one naming more than 50 conversations, and one naming none');
       } else bad(`archive requests gave ${JSON.stringify(archived)}`);
@@ -13342,22 +13351,30 @@ if (section('the Supervisor panel')) {
         const records = Object.keys(names).map((k) => ({ sessionId: C(k), kind: 'interactive', cwd: '/w/' + k, name: names[k], status: 'idle' }));
         // C(07) is in no window: a claude --bg job is working on it. C(08) is in none either, and nothing runs it.
         const agents = records.concat([{ sessionId: C('07'), kind: 'background', id: 'job00007', state: 'working' }]);
-        st.setManaged(C('01'), [C('02'), C('03'), C('04'), C('06'), C('07'), C('08'), C('09')], {}, { dir });
+        const KX = 'codex:0199bbbb-0000-7000-8000-000000000001', KO = 'opencode-plus:ses_Busy1';
+        st.setManaged(C('01'), [C('02'), C('03'), C('04'), C('06'), C('07'), C('08'), C('09'), KX, KO], {}, { dir });
         const acts = { [C('03')]: 'working', [C('04')]: 'waiting', [C('06')]: 'background' };
         const calls = [];
-        let core = { features: ['archive'], archive: async (a) => { calls.push(a);
+        let core = { features: ['archive', 'allConversations', 'deliver', 'planPathOf'],
+          allConversations: () => [{ sourceId: 'codex', sessionId: '0199bbbb-0000-7000-8000-000000000001', title: 'Codex idle', cwd: '/w' },
+            { sourceId: 'opencode-plus', sessionId: 'ses_Busy1', title: 'OpenCode busy', cwd: '/w' }],
+          onDidChangeAllConversations: () => ({ dispose() {} }), deliver: async () => ({ outcome: 'submitted' }), planPathOf: () => '',
+          archive: async (a) => { calls.push(a);
           return a.sessionIds.map((sessionId) => ({ sessionId, outcome: sessionId === C('09') ? 'notListed' : 'archived', reason: '' })); } };
         const v = sv.create({ window: { registerWebviewViewProvider: () => ({ dispose() {} }), showInformationMessage() {} } }, {
           activeChat: () => C('01'), freshAgents: async () => ({ records: agents }), readPlan: () => null, titles: () => ({ custom: '', ai: '' }),
           since: () => 0, live: () => new Map(), unread: () => new Set(), reveal: async () => true, shownHere: (id) => id === C('01'),
           activity: (id) => acts[id] || 'stopped', canWrite: () => true, canShare: () => true, enabled: () => true, log: () => {}, home: '/', dir, records: () => [],
+          otherStates: () => new Map([[KO, { activity: 'working' }], [KX, { activity: 'stopped' }]]),
           post: async () => true, windowName: () => 'here', windowFolders: () => [], shownList: () => records.map((r) => r.sessionId), alive: () => true });
         v.attachCore(core);
         (async () => {
           await v._pass();
           const out = {};
           out.mixed = await v._archive(C('01'), [C('02'), C('03'), C('04'), C('05'), C('06'), C('07'), C('08'), C('09')]);
-          out.calls = calls;
+          out.calls = calls.slice();
+          out.keys = await v._archive(C('01'), [KX, KO]);
+          out.keyCalls = calls.slice(out.calls.length);
           v.attachCore({ features: [] });
           out.old = await v._archive(C('01'), [C('02')]);
           process.stdout.write(JSON.stringify(out));
@@ -13372,11 +13389,56 @@ if (section('the Supervisor panel')) {
           && got[C('05')] === 'refused: it is not a conversation this supervisor manages'
           && got[C('07')] === 'refused: the claude --bg job job00007 holds it (working), and whether it is working is not known here'
           && got[C('09')] === 'notListed: no session list in an open VS Code window shows it'
-          && panel.old && panel.old.results && panel.old.results[0].outcome === 'refused' && panel.old.results[0].reason === stcore.ARCHIVE_UPDATE) {
+          && panel.old && panel.old.results && panel.old.results[0].outcome === 'refused' && panel.old.results[0].reason === stcore.ARCHIVE_UPDATE
+          && JSON.stringify(panel.keyCalls) === JSON.stringify([{ sourceId: 'codex', sessionIds: ['0199bbbb-0000-7000-8000-000000000001'] }])
+          && JSON.stringify(((panel.keys && panel.keys.results) || []).map((r) => [r.sessionId, r.outcome + ': ' + r.reason])) === JSON.stringify([
+            ['codex:0199bbbb-0000-7000-8000-000000000001', 'archived: '], ['opencode-plus:ses_Busy1', 'refused: it is working; archive it once it has stopped']])) {
         ok('of the conversations a supervisor asks to archive, only those it manages that are not working, waiting for the user, running background work or held by a '
           + 'claude --bg job go to Agent Plus\'s archive(), for Claude Code; each of the others gets its reason, a conversation no open session list shows is '
-          + 'reported as not listed, and an Agent Plus without archive() archives nothing and says to update it');
+          + 'reported as not listed, and an Agent Plus without archive() archives nothing and says to update it; another agent\'s conversation is judged by its listed state '
+          + 'and goes to archive() under its own source');
       } else bad(`archiving in the panel gave ${JSON.stringify(panel).slice(0, 2500)}`);
+
+      const sc = JSON.parse(cp.execFileSync(process.execPath, ['-e', `
+        const sc = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'steward-core.js'))});
+        const K = 'opencode-plus:ses_AbC1', X = 'codex:0199aaaa-0000-7000-8000-000000000001', C = '5e5e5e5e-0000-4000-8000-000000000611';
+        const asked = [];
+        const closing = (answer) => ({ features: ['closeConversation'], closeConversation: async (a) => { asked.push(['close', a]); return answer; } });
+        const resuming = (answer) => ({ features: ['resumeConversation'], resumeConversation: async (a) => { asked.push(['resume', a]); return answer; } });
+        (async () => {
+          const out = {};
+          out.close = await Promise.all([{ outcome: 'closed', reason: '' }, { outcome: 'busy', reason: 'it is working' }, { outcome: 'notShown', reason: 'no window shows it' },
+            { outcome: 'refused', reason: 'sidebar' }, { outcome: 'failed', reason: 'x' }, { outcome: 'uncertain', reason: 'y' }]
+            .map((a, i) => sc.closeIn(closing(a), K, i === 1)));
+          out.resume = await Promise.all([{ outcome: 'opened', opened: true }, { outcome: 'submitted', opened: true }, { outcome: 'alreadyOpen', opened: false },
+            { outcome: 'drafted', reason: 'kept in its input', opened: true }, { outcome: 'notOpened', reason: 'no window has its project' }, { outcome: 'refused', reason: 'too long' }]
+            .map((a, i) => sc.resumeIn(resuming(a), X, i === 0 ? '' : 'Go on.', { title: 'Port the parser' })));
+          out.old = [await sc.closeIn({ features: [] }, K, false), await sc.resumeIn({ features: ['closeConversation'], closeConversation() {} }, X, 'x'), await sc.closeIn(null, C, false)];
+          const calls = [];
+          const core = { features: ['archive'], archive: async (a) => { calls.push(a);
+            return a.sessionIds.map((sessionId) => ({ sessionId: a.sourceId === 'claude-code' ? sessionId.toUpperCase() : sessionId, outcome: 'archived', reason: '' })); } };
+          out.archived = await sc.archiveIn(core, [C, K, X, 'opencode-plus:ses_Two2']);
+          out.calls = calls;
+          out.asked = asked;
+          process.stdout.write(JSON.stringify(out));
+        })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack })));`], { encoding: 'utf8', timeout: 30000 }));
+      const pair = (r) => r && [r.outcome, r.reason, r.opened === true];
+      const OC = 'opencode-plus:ses_AbC1', CX = 'codex:0199aaaa-0000-7000-8000-000000000001', CC = '5e5e5e5e-0000-4000-8000-000000000611';
+      if (!sc.error && JSON.stringify((sc.close || []).map(pair)) === JSON.stringify([['submitted', '', false],
+            ['refused', 'busy: it is working; ask the user, and run --close --confirmed if they still want it closed', false], ['notReceived', 'no window shows it', false],
+            ['refused', 'sidebar', false], ['failed', 'x', false], ['uncertain', 'y', false]])
+          && JSON.stringify((sc.resume || []).map(pair)) === JSON.stringify([['submitted', '', true], ['submitted', '', true], ['alreadyOpen', '', false],
+            ['drafted', 'kept in its input', true], ['notReceived', 'no window has its project', false], ['refused', 'too long', false]])
+          && sc.asked[1][1].confirmed === true && sc.asked[0][1].confirmed === false && sc.asked[0][1].sourceId === 'opencode-plus' && sc.asked[0][1].sessionId === 'ses_AbC1'
+          && sc.asked.filter((a) => a[0] === 'resume').every((a) => a[1].sourceId === 'codex' && a[1].title === 'Port the parser')
+          && sc.asked.find((a) => a[0] === 'resume' && a[1].text === undefined)
+          && JSON.stringify((sc.old || []).map((r) => r.outcome)) === '["refused","refused","refused"]' && sc.old[0].reason === stcore.ACTIONS_UPDATE && sc.old[1].reason === stcore.ACTIONS_UPDATE
+          && JSON.stringify(sc.calls) === JSON.stringify([{ sourceId: 'claude-code', sessionIds: [CC] }, { sourceId: 'opencode-plus', sessionIds: ['ses_AbC1', 'ses_Two2'] },
+            { sourceId: 'codex', sessionIds: ['0199aaaa-0000-7000-8000-000000000001'] }])
+          && JSON.stringify((sc.archived || []).map((r) => [r.sessionId, r.outcome])) === JSON.stringify([[CC, 'archived'], [OC, 'archived'], [CX, 'archived'], ['opencode-plus:ses_Two2', 'archived']])) {
+        ok('Agent Plus\'s answers to a close or reopen come back in the relay\'s words, an older Agent Plus is refused with a note to update it, '
+          + 'and archive() is called once per source with each key as given');
+      } else bad(`closing, reopening and archiving through Agent Plus: ${JSON.stringify(sc).slice(0, 2500)}`);
 
       /* Moving conversations from one supervisor to another (src/stewards.js transfer): the target gets them, ticked, and
          leads them; they leave the supervisor that asked, even while one of its switches is on; and only what that
@@ -13731,12 +13793,12 @@ if (section('the Supervisor panel')) {
       if (two.code === 1 && JSON.stringify(asked(two)) === JSON.stringify(['archive', S(2), [S(2), S(3)], S(1), 3, { [S(2)]: 3, [S(3)]: 1 }, 1])
           && JSON.stringify(lines(two)) === JSON.stringify([`Archived: "Idle one" (${S(2)}).`, `Not archived: ${S(3)}: it is working; archive it once it has stopped.`])
           && heredoc.code === 0 && JSON.stringify(asked(heredoc)) === JSON.stringify(['archive', S(4), [S(4)], S(1), 2, { [S(4)]: 2 }, 1])
-          && other.code === 1 && !other.asked.length && /^Not done: opencode-plus:ses_1 is not a Claude Code session id/.test(other.out)
+          && other.code === 0 && JSON.stringify(asked(other).slice(0, 3)) === JSON.stringify(['archive', 'opencode-plus:ses_1', ['opencode-plus:ses_1']])
           && many.code === 1 && !many.asked.length && /^Not done: 51 conversations were named; give at most 50 at a time\./.test(many.out)
           && odd.code === 2 && /^usage: /.test(odd.out) && none.code === 1 && /^Not done: no conversation was named\./.test(none.out)) {
         ok('steward-relay.py --archive asks the window to archive the Claude Code conversations named on the command line or in a here-document, once each, with the lead '
-          + 'term of each as the table gives it and a sequence number, and prints a line for each: archived, or not archived with the reason; it refuses another agent\'s key, '
-          + 'more than 50 conversations, an option that belongs to another action, and a command that names none');
+          + 'term of each as the table gives it and a sequence number, and prints a line for each: archived, or not archived with the reason; another agent\'s key goes as it is; '
+          + 'it refuses more than 50 conversations, an option that belongs to another action, and a command that names none');
       } else bad(`--archive from the script gave ${JSON.stringify({ two, heredoc, other, many: many.out, odd: odd.out, none: none.out })}`);
       if (shared.code === 1 && JSON.stringify(asked(shared)) === JSON.stringify(['archive', S(2), [S(2)], S(1), 3, { [S(2)]: 3 }, 1])
           && JSON.stringify(lines(shared)) === JSON.stringify([refusal, `Archived: "Idle one" (${S(2)}).`])
@@ -17066,9 +17128,13 @@ if (section('the Supervisor panel')) {
       const texts = { one: 'Use the new grammar.', two: 'Wait for my go-ahead.', three: 'Rebase it.', hang: 'Hold on.', claude: 'Carry on.', codex: 'Hello.' };
       fs.writeFileSync(transcript, [call('t1', now - 9000, cmd(O(1), texts.one)), call('t2', now - 8000, cmd(O(2), texts.two)),
         call('t3', now - 7000, cmd(O(1), texts.three)), call('t4', now - 6000, cmd(O(2), texts.hang)), call('t5', now - 5000, cmd(S(2), texts.claude)),
-        call('t6', now - 4000, cmd('codex-plus:abc', texts.codex))].map((r) => JSON.stringify(r)).join('\n') + '\n');
+        call('t6', now - 4000, cmd('codex-plus:abc', texts.codex)),
+        call('t7', now - 3800, `python3 /p/hooks/steward-relay.py --close ${O(2)}`), call('t8', now - 3600, `python3 /p/hooks/steward-relay.py --close --confirmed ${O(2)}`),
+        call('t9', now - 3400, `python3 /p/hooks/steward-relay.py --resume ${O(2)} <<'EOF'\nPick it up.\nEOF`),
+        call('t10', now - 3200, `python3 /p/hooks/steward-relay.py --resume ${O(2)} <<'EOF'\nAgain.\nEOF`)].map((r) => JSON.stringify(r)).join('\n') + '\n');
       const R = (n) => `bbbbbbbb-0000-4000-8000-00000000000${n}`;
-      const B = { S1: S(1), S2: S(2), O1: O(1), O2: O(2), rdir, transcript, now, texts, R: [1, 2, 3, 4, 5, 6, 7, 8, 9].map(R) };
+      const B = { S1: S(1), S2: S(2), O1: O(1), O2: O(2), rdir, transcript, now, texts, R: [1, 2, 3, 4, 5, 6, 7, 8, 9].map(R),
+        Q: [1, 2, 3, 4].map((n) => `cccccccc-0000-4000-8000-00000000001${n}`) };
       const relayed = child(`
         const fs = require('fs'), path = require('path');
         const relay = require(${mod('relay.js')}), score = require(${mod('steward-core.js')});
@@ -17077,8 +17143,10 @@ if (section('the Supervisor panel')) {
         const dir = path.join(B.rdir, 'relay');
         const put = (i, req) => fs.writeFileSync(path.join(dir, B.R[i] + '.json'), JSON.stringify(Object.assign({ id: B.R[i], steward: B.S1, at: B.now }, req)));
         const result = (i) => { try { return JSON.parse(fs.readFileSync(path.join(dir, B.R[i] + '.result.json'), 'utf8')); } catch (_) { return null; } };
-        const got = [], later = [];
+        const got = [], later = [], ticks = [];
         let release = null;
+        const putQ = (i, req) => fs.writeFileSync(path.join(dir, B.Q[i] + '.json'), JSON.stringify(Object.assign({ id: B.Q[i], steward: B.S1, at: B.now }, req)));
+        const resultQ = (i) => { try { return JSON.parse(fs.readFileSync(path.join(dir, B.Q[i] + '.result.json'), 'utf8')); } catch (_) { return null; } };
         const answers = { [B.texts.two]: () => ({ outcome: 'notReceived', reason: 'bash is waiting for approval in its window' }),
           [B.texts.three]: () => ({ outcome: 'uncertain', reason: '' }), [B.texts.hang]: () => new Promise((r) => { release = () => r({ outcome: 'submitted', reason: '' }); }) };
         const deps = (shown) => ({ shownHere: (id) => shown.includes(id), stewards: () => table, pid: 77, now: () => B.now, sleep: async () => {},
@@ -17089,7 +17157,13 @@ if (section('the Supervisor panel')) {
             const words = text.slice(text.indexOf(String.fromCharCode(10)) + 1);
             return answers[words] ? answers[words]() : { outcome: 'submitted', reason: '' };
           },
-          later: (r) => later.push([r.id, r.outcome]) });
+          later: (r) => later.push([r.id, r.outcome]),
+          closeOther: (key, confirmed) => score.closeIn({ features: ['closeConversation'],
+            closeConversation: async (a) => (a.confirmed ? { outcome: 'closed', reason: '' } : { outcome: 'busy', reason: 'it is working' }) }, key, confirmed),
+          resumeOther: (key, text) => score.resumeIn({ features: ['resumeConversation'],
+            resumeConversation: async (a) => { got.push(['resume', a.sourceId + ':' + a.sessionId, a.text]);
+              return /Again/.test(a.text) ? { outcome: 'alreadyOpen', opened: false } : { outcome: 'submitted', opened: true }; } }, key, text, { title: '' }),
+          manage: (asker, id) => { ticks.push([asker, id]); return true; } });
         put(0, { to: B.O1, text: B.texts.one });
         out.elsewhere = (await relay.take(B.rdir, deps([B.S2]))).length + fs.readdirSync(dir).filter((n) => n.includes('.taken')).length;
         out.left = fs.readdirSync(dir).sort();
@@ -17101,6 +17175,10 @@ if (section('the Supervisor panel')) {
         put(6, { to: B.O1, action: 'resume', text: B.texts.one });
         put(7, { to: 'codex-plus:abc', text: B.texts.codex });
         put(8, { to: B.O2, text: B.texts.hang });
+        putQ(0, { to: B.O2, action: 'close', text: '' });
+        putQ(1, { to: B.O2, action: 'close', text: '', confirmed: true });
+        putQ(2, { to: B.O2, action: 'resume', text: 'Pick it up.' });
+        putQ(3, { to: B.O2, action: 'resume', text: 'Again.' });
         await relay.take(B.rdir, deps([B.S1]));
         await new Promise((r) => setTimeout(r, 50));
         out.beforeHang = [result(8), fs.readdirSync(dir).some((n) => n.startsWith(B.R[8] + '.taken-') || n.startsWith(B.R[8] + '.doing-'))];
@@ -17110,6 +17188,8 @@ if (section('the Supervisor panel')) {
         release();
         await relay.settled();
         out.results = B.R.map((id, i) => result(i));
+        out.actions = B.Q.map((id, i) => resultQ(i));
+        out.ticks = ticks;
         out.got = got;
         out.later = later.sort();
         out.sent = Object.keys(JSON.parse(fs.readFileSync(path.join(dir, relay.SENT_FILE), 'utf8')));
@@ -17132,12 +17212,21 @@ if (section('the Supervisor panel')) {
       } else bad(`a held delivery: ${JSON.stringify([relayed.beforeHang, relayed.claudeWhileHeld, rr[8], relayed.later])}`);
       if (rr[3] && rr[3].outcome === 'refused' && /has not run steward-relay\.py/.test(reason(3))
           && rr[4] && rr[4].outcome === 'refused' && /has not run steward-relay\.py --rename/.test(reason(4))
-          && [5, 6].every((i) => rr[i] && rr[i].outcome === 'refused' && reason(i) === 'OpenCode Agent Plus conversations take only a plain message and a rename; the user closes or reopens one in OpenCode Agent Plus')
+          && rr[5] && rr[5].outcome === 'refused' && /steward-relay\.py.*--close/.test(reason(5))
+          && rr[6] && rr[6].outcome === 'refused' && /steward-relay\.py.*--resume/.test(reason(6))
           && rr[7] && rr[7].outcome === 'refused' && /cannot send to codex-plus conversations/.test(reason(7))
           && !(relayed.got || []).some((g) => g[2] === 'never ran' || g[1] === 'codex-plus:abc')) {
-        ok('a request the supervisor did not run is refused as for a Claude Code conversation, a rename of an OpenCode conversation too; a close or resume of one is refused, '
+        ok('a request the supervisor did not run is refused as for a Claude Code conversation, a rename, close or resume of an OpenCode conversation too, '
           + 'and so is a message to a source the supervisor does not manage');
       } else bad(`refused requests: ${JSON.stringify(rr.slice(3, 8))}`);
+      const qa = relayed.actions || [];
+      if (qa[0] && qa[0].outcome === 'refused' && qa[0].reason === 'busy: it is working; ask the user, and run --close --confirmed if they still want it closed'
+          && qa[1] && qa[1].outcome === 'submitted' && qa[2] && qa[2].outcome === 'submitted' && qa[2].opened === true && qa[2].ticked === true
+          && qa[3] && qa[3].outcome === 'refused' && qa[3].reason === 'a VS Code window already shows it; a plain send reaches it there while this supervisor leads it'
+          && (relayed.got || []).some((g) => g[0] === 'resume' && g[1] === O(2) && /Pick it up\.$/.test(g[2]) && g[2].startsWith(st.withFrom(S(1), '', '').split('\n')[0]))
+          && same(relayed.ticks, [[S(1), O(2)]])) {
+        ok('a working OpenCode conversation is closed only with --confirmed, and a reopen sends its message and ticks it unless a window already shows it');
+      } else bad(`closing and reopening an OpenCode conversation: ${JSON.stringify([qa, relayed.ticks, relayed.got && relayed.got.filter((g) => g[0] === 'resume')]).slice(0, 2000)}`);
       if (relayed.update && relayed.update.outcome === 'notReceived' && /cannot pass messages to other agents' conversations; update it$/.test(relayed.update.reason)
           && relayed.thrown && relayed.thrown.outcome === 'notReceived' && relayed.thrown.reason === 'boom') {
         ok('without Agent Plus\'s deliver the message is not received and the reason says to update Agent Plus; a deliver() that throws reads as not received');
@@ -17173,8 +17262,7 @@ if (section('the Supervisor panel')) {
       const sub = parsed(answering('submitted')), dra = parsed(answering('drafted'));
       const question = 'Should I (Docs) take over "Port the parser"? It is led by Night now. If you agree, Night becomes an observer and I go on with what you asked.';
       const asking = parsed(answering('ask', ['--take-lead', O(1), '--ask'], { question }));
-      const flagged = ['--close', '--resume'].map((f) => spawnSyncWithInput('python3', [relayScript, f, O(1), sdir],
-        { encoding: 'utf8', env: Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: S(1) }) }, 'x\n'));
+      const closing = parsed(answering('submitted', ['--close', O(1)])), reopening = parsed(answering('submitted', ['--resume', O(1)], { opened: true }));
       const noTaker = spawnSyncWithInput('python3', ['-c', 'import importlib.util, sys; sys.path.insert(0, sys.argv[1]); '
         + 's = importlib.util.spec_from_file_location("relay_script", sys.argv[2]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); '
         + 'm.OTHER_WAIT_SECONDS = 1; sys.exit(m.main(["steward-relay.py", sys.argv[3], sys.argv[4]]))', hooks, relayScript, O(1), sdir],
@@ -17184,12 +17272,13 @@ if (section('the Supervisor panel')) {
           && asking.out.startsWith(`Ask the user this, word for word, and end your turn without acting on the conversation:\n\n${question}\n\n`)
           && asking.out.includes(`Then run steward-relay.py --take-lead ${O(1)}, without --ask.`)
           && dra.code === 1 && dra.out.trim() === 'Not sent: the text was left in the conversation\'s message input as a draft.'
-          && flagged.every((r) => r.status === 1 && r.stdout.includes('Not done: a supervisor can only send plain messages to OpenCode Agent Plus conversations and rename them'))
+          && closing.code === 0 && closing.req && closing.req.action === 'close' && closing.req.to === O(1) && /^Closed: /.test(closing.out)
+          && reopening.code === 0 && reopening.req && reopening.req.action === 'resume' && reopening.req.to === O(1)
           && noTaker.status === 1 && noTaker.stdout.trim() === 'Not done: no VS Code window showing this supervisor conversation took the request.'
           && fs.readdirSync(path.join(sdir, 'relay')).length === 0 && /^OTHER_WAIT_SECONDS = 55$/m.test(fs.readFileSync(relayScript, 'utf8'))) {
-        ok('steward-relay.py keeps an OpenCode key\'s case, says a message reached the conversation or was only drafted, refuses --close and --resume '
-          + 'for such a key without leaving a request but asks for --take-lead --ask, waits 55 seconds for an answer, and, when no window takes the request, says that no window showing the supervisor took it');
-      } else bad(`steward-relay.py with an OpenCode key: ${JSON.stringify([sub, dra, asking, flagged.map((r) => [r.status, r.stdout]), [noTaker.status, noTaker.stdout, noTaker.stderr]])}`);
+        ok('steward-relay.py keeps an OpenCode key\'s case, says a message reached the conversation or was only drafted, sends --close and --resume '
+          + 'for such a key to the window, asks for --take-lead --ask, waits 55 seconds for an answer, and, when no window takes the request, says that no window showing the supervisor took it');
+      } else bad(`steward-relay.py with an OpenCode key: ${JSON.stringify([sub, dra, asking, closing, reopening, [noTaker.status, noTaker.stdout, noTaker.stderr]])}`);
       /* A message the window keeps because the panel did not answer: steward-relay.py prints the window's answer, which
          says that the message is queued and what happens to it. */
       const keptWhy = 'the panel showing it did not answer within 10 seconds, so nothing was typed. Claude Code Plus has queued the message: it sends it as it is once that panel answers again.';
@@ -25678,7 +25767,8 @@ const repo = path.join(__dirname, '..');
       eq([rules.matches(row(3), '000003'), rules.matches(row(3), 'row-dots'), rules.matches(row(3), 'nothing like it'), users.filter((r) => rules.matches(r, '000003')).length,
         apList.capsOf({ sessionActions: list.sessionActions, features: ['temporary'] })],
       [true, true, false, 1, Object.assign({ open: ['tab', 'sidebar'], create: ['tab', 'sidebar'] },
-        'temporary' in apList.capsOf({ sessionActions: {} }) ? { temporary: ['tab'] } : {}, { rename: true, delete: true, own: [] })],
+        'temporary' in apList.capsOf({ sessionActions: {} }) ? { temporary: ['tab'] } : {}, { rename: true, delete: true },
+        'close' in apList.capsOf({ sessionActions: {} }) ? { close: false } : {}, { own: [] })],
       'a search finds a row by part of its session id or by its branch, and the list offers opening and starting in a tab or the sidebar, a temporary conversation only in a tab, renaming and deleting');
     }
     list.dispose();

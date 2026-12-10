@@ -1654,8 +1654,10 @@ function create(vscode, deps) {
       const no = (reason) => results.push({ sessionId: id, title: title !== id ? title : '', outcome: 'refused', reason });
       if (!stewards.manages(table, steward, id)) { no('it is not a conversation this supervisor manages'); continue; }
       if (c && BUSY_NOW[c.state]) { no(`${BUSY_NOW[c.state]}; archive it once it has stopped`); continue; }
-      if (!c && !records) { no('it could not be checked that nothing runs it, since `claude agents --json` gave no list'); continue; }
-      const held = c ? '' : relay.heldBy(records, id, deps.alive);
+      /* `claude agents --json` knows only Claude Code conversations; another agent's is judged by its state here. */
+      const other = keys.isOther(id);
+      if (!c && !records && !other) { no('it could not be checked that nothing runs it, since `claude agents --json` gave no list'); continue; }
+      const held = c || other ? '' : relay.heldBy(records, id, deps.alive);
       if (held) { no(`${held}, and whether it is working is not known here`); continue; }
       go.push(id);
       results.push({ sessionId: id, title: title !== id ? title : '', outcome: '' });
@@ -1907,6 +1909,8 @@ function create(vscode, deps) {
         makeTemporary: deps.makeTemporary,
         records: deps.records, post: deps.post, titleOf, deliverOther: (key, text) => stewardCore.deliverTo(core(), key, text),
         renameOther: (key, title, how) => stewardCore.renameIn(core(), key, title, how),
+        closeOther: (key, confirmed) => stewardCore.closeIn(core(), key, confirmed),
+        resumeOther: (key, text) => stewardCore.resumeIn(core(), key, text, { title: nameOf(key) }),
         draft: (key, row, text, from) => stewardCore.draftIn(core(), key, row, text, from),
         later: (r) => deps.log(`supervisor relay to ${r.to}: ${r.outcome}${r.reason ? ' (' + r.reason + ')' : ''}`),
         manage: (steward, id) => tickOpened(steward, id, titleOf(id)),

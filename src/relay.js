@@ -1520,7 +1520,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
   const table = deps.stewards() || {}, t = table[asker];
   const theirs = handoff ? stewardTable.stewardsOf(table, asker) : [];
   const listing = LIST.includes(action), archiving = action === 'archive', transferring = action === 'transfer';
-  const ids = archiving && Array.isArray(req.ids) ? [...new Set(req.ids.map((x) => String(x).toLowerCase()))]
+  const ids = archiving && Array.isArray(req.ids) ? [...new Set(req.ids.map((x) => keys.managedId(String(x)) || String(x)))]
     : transferring && Array.isArray(req.ids) ? [...new Set(req.ids.map((x) => keys.managedId(String(x))).filter(Boolean))] : [];
   if (handoff) {
     if (!theirs.length) return { outcome: 'refused', reason: 'no supervisor manages the conversation asking' };
@@ -1538,7 +1538,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
     }
   } else if (archiving) {
     if (!t) return { outcome: 'refused', reason: 'the one asking is not a supervisor' };
-    if (!ids.length || ids.some((x) => !SESSION.test(x)) || ids[0] !== to) return { outcome: 'refused', reason: 'the request names no Claude Code conversations' };
+    if (!ids.length || ids.some((x) => !SESSION.test(x) && !keys.allowed(x)) || ids[0] !== to) return { outcome: 'refused', reason: 'the request names something that is not a conversation a supervisor can archive' };
     if (ids.length > ARCHIVE_MAX) return { outcome: 'refused', reason: `it names ${ids.length} conversations; at most ${ARCHIVE_MAX} go in one request` };
   } else if (transferring) {
     if (!t) return { outcome: 'refused', reason: 'the one asking is not a supervisor' };
@@ -1560,8 +1560,8 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
   if (keys.isOther(to) && !listing) {
     const label = keys.labelOf(to);
     if (!keys.allowed(to)) return { outcome: 'refused', reason: `a supervisor cannot send to ${label} conversations` };
-    if (action !== 'send' && action !== 'take-lead' && action !== 'hand-over' && action !== 'draft' && action !== 'rename') {
-      return { outcome: 'refused', reason: `${label} conversations take only a plain message and a rename; the user closes or reopens one in ${label}` };
+    if (!['send', 'take-lead', 'hand-over', 'draft', 'rename', 'close', 'resume', 'archive'].includes(action)) {
+      return { outcome: 'refused', reason: `${label} conversations take no ${FLAGS[action] || action}` };
     }
   }
   const { text, why } = listing || archiving || transferring || action === 'take-lead' ? { text: '' } : textFor(action === 'hand-over' ? 'send' : action, req.text);
@@ -1577,7 +1577,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
   const ask = action === 'take-lead' ? req.ask === true : null;
   /* A hand-off's command names no conversation: the one asking is the conversation itself, and `to` is its lead. */
   const named = handoff ? '' : to;
-  const also = transferring ? ids.map((x) => x.toLowerCase()) : ids;
+  const also = ids.map((x) => x.toLowerCase());
   let call = file ? ranBy(file, named, needle, now, action, confirmed, seen, also, ask, req.temp === true, row) : null;
   const sleep = deps.sleep || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   for (let i = 0; file && !call && i < RAN_WAITS_MS.length; i++) {
@@ -1663,7 +1663,8 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
   carrying.add(key);
   let r, opening = '';
   try {
-    if (action === 'resume') {
+    /* Agent Plus checks whether another agent's conversation is open (resumeOther). */
+    if (action === 'resume' && !keys.isOther(to)) {
       if (deps.shownHere(to)) return { outcome: 'refused', reason: `this VS Code window already shows it; ${sendThere(manages(table, asker, to))}` };
       const held = await heldElsewhere(to, deps, manages(table, asker, to));
       if (held) return { outcome: 'refused', reason: held };
@@ -1702,6 +1703,8 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
       : action === 'rename' && other && !deps.shownHere(to) ? { outcome: 'refused', reason: `${titled(deps, to)} is not shown in the VS Code window that `
         + 'shows this supervisor conversation, and only the window showing a Claude Code conversation can rename it' }
       : action === 'rename' ? (deps.rename ? await deps.rename(to, text, renameHow) : missing)
+      : action === 'close' && keys.isOther(to) ? (deps.closeOther ? await deps.closeOther(to, confirmed) : missing)
+      : action === 'resume' && keys.isOther(to) ? (deps.resumeOther ? await deps.resumeOther(to, signed) : missing)
         : action === 'close' ? (deps.close ? await deps.close(to, confirmed) : missing)
           : action === 'resume' ? (deps.resume ? await deps.resume(to, signed) : missing)
             : handoff ? await handOff(theirs, asker, text, table, deps)
@@ -1710,6 +1713,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
                 : transferring ? (deps.transfer ? await deps.transfer(asker, to, ids, said) : missing)
                 : (deps.open ? await deps.open(to, signed) : missing);
     if (action === 'rename' && renameSaid && r) r = Object.assign({}, r, { said: renameSaid });
+    if (action === 'resume' && r && r.outcome === 'alreadyOpen') r = { outcome: 'refused', reason: `a VS Code window already shows it; ${sendThere(manages(table, asker, to))}` };
     /* Only a plain message to a Claude Code conversation is kept: the panel's handshake says it typed nothing. */
     if (action === 'send' && !keys.isOther(to) && r && r.outcome === 'notReceived' && r.unanswered === true) {
       r = keep(dir, { id: String(req.id || ''), steward: asker, to, text, signed, title, at: Number(req.at) || now,
