@@ -531,6 +531,33 @@ function forget(dir, gone, { now = Date.now() } = {}) {
   }, { now });
 }
 
+/*
+ * Puts `to` in place of `from` on every list, for a conversation that was ticked under the wrong key: another agent's
+ * conversation named by its session id alone reads as a Claude Code one (src/steward-view.js othersWithId). Where a
+ * list has both, one is left. The lead `to` already has stays; otherwise it takes the one `from` had.
+ */
+function rekey(dir, from, to, { now = Date.now() } = {}) {
+  const a = keys.managedId(from), b = keys.managedId(to);
+  if (!a || !b || a === b) return { wrote: false };
+  return update(dir, ({ table, leads: L }) => {
+    const swap = (list) => [...new Set((list || []).map((x) => (x === a ? b : x)))];
+    for (const t of Object.values(table)) {
+      if (!t.manages.includes(a) && !(t.allSkip || []).includes(a) && !(t.newSkip || []).includes(a)) continue;
+      t.manages = swap(t.manages);
+      t.ticked = swap(t.ticked);
+      t.allSkip = swap(t.allSkip);
+      t.newSkip = swap(t.newSkip);
+      for (const m of [t.names, t.paths, t.since]) {
+        if (!m || !(a in m)) continue;
+        if (!(b in m) && !(m === t.names && m[a] === a)) m[b] = m[a];
+        delete m[a];
+      }
+    }
+    if (L[a] && !L[b]) L[b] = L[a];
+    delete L[a];
+  }, { now });
+}
+
 function setManaged(steward, list, names = {}, { dir = planDir(), now = Date.now(), every, ticked, paths = {}, title, later, before, opened = '' } = {}) {
   const id = keys.managedId(steward);
   if (!id) return read(dir);
@@ -850,6 +877,6 @@ function post(address, text, { from = 'claude-code-plus', timeoutMs = POST_TIMEO
   });
 }
 
-module.exports = { FROM_HEAD, read, state, former, forget, update, takeLead, transfer, setManaged, tick, fullReason, ROOMLESS, rename, migrate, newer, settle, entriesOf, isSteward, manages, stewardsOf, byUser, changes,
+module.exports = { FROM_HEAD, read, state, former, forget, rekey, update, takeLead, transfer, setManaged, tick, fullReason, ROOMLESS, rename, migrate, newer, settle, entriesOf, isSteward, manages, stewardsOf, byUser, changes,
   noticeText, post, setLiveness, onLeadChange, NOTICE_HEAD, isNotice, noticeFrom, fromLine, senderOf, withFrom, withoutFrom, titleOfWords, textHash, FILE,
   VERSION, MAX_MANAGED, HAND_OVER_MS, TICKET_MS };
