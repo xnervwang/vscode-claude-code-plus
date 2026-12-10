@@ -5315,6 +5315,26 @@ async function main() {
       const msg = (e.querySelector('.notification-list-item-message') || e).innerText.replace(/\s+/g, ' ').trim();
       return `notification (${sev}): ${msg.slice(0, 400)}`;
     })).catch(() => []);
+  /* VS Code's own notice that its Agent Host did not start. On a Linux machine with a glibc older than 2.28 the Agent
+     Host's native module cannot load, so the notice comes at every start and reload and covers the right end of the
+     panel's footer. VS Code 1.150 has no setting that keeps the Agent Host from starting. The notice is cleared when it
+     shows and again before each shot, by its own clear button, which leaves the pointer where the step put it; clearing
+     every notification would also clear this extension's own, which some steps show. */
+  const AGENT_HOST_FAILED = 'The Agent Host failed to start.';
+  let agentHostCleared = 0, watching = true;
+  const clearAgentHostNotice = async () => {
+    const item = d.page.locator('.notification-list-item').filter({ hasText: AGENT_HOST_FAILED }).first();
+    if (!await item.isVisible().catch(() => false)) return false;
+    await item.locator('.codicon-notifications-clear').first().dispatchEvent('click').catch(() => {});
+    agentHostCleared++;
+    return true;
+  };
+  const agentHostWatch = (async () => {
+    while (watching) {
+      try { await clearAgentHostNotice(); } catch (_) { /* the window is reloading */ }
+      await d.sleep(500);
+    }
+  })();
   /* Taken at the window's own pixel density and scaled down in the page: Playwright's CSS-scale screenshot changes the
      page's metrics while it shoots, which ends hover states such as a highlighted row. */
   const shrink = (png) => d.page.evaluate(async ({ b64, quality }) => {
@@ -5352,6 +5372,7 @@ async function main() {
       if (!area) area = await d.body();
       const clip = { x: Math.round(area.x), y: Math.round(area.y), width: Math.round(area.width), height: Math.round(area.height) };
       const image = `${step.name}.jpg`, full = `${step.name}.full.jpg`;
+      if (await clearAgentHostNotice().catch(() => false)) await d.sleep(200);
       const near = await grab(clip), whole = await grab(null);
       const size = (await save(image, near)) || { width: clip.width, height: clip.height };
       await save(full, whole);
@@ -5367,11 +5388,15 @@ async function main() {
       if (step.undo) {
         try { await step.undo(d); } catch (e) { demo.log('undo', step.name, e.message.split('\n')[0]); }
         previous = `${step.name}.after.jpg`;
+        if (await clearAgentHostNotice().catch(() => false)) await d.sleep(200);
         await shoot(previous, null);
       }
       ranBefore = step;
     }
   } finally {
+    watching = false;
+    await agentHostWatch;
+    if (agentHostCleared) demo.log(`the Agent Host notice was cleared ${agentHostCleared} time(s)`);
     try { d.model.release(); d.model.releaseHelper(); } catch (_) { /* closed */ }
     await d.close();
     fs.writeFileSync(path.join(opt.out, 'look.json'), JSON.stringify(look, null, 2) + '\n');
