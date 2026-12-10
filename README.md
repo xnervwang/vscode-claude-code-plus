@@ -22,7 +22,7 @@ if the new version patches Claude Code's files differently from the earlier vers
 Run `Claude Code Plus: Show Status` for the patch status. In a Remote SSH window, install on the
 remote.
 
-Verified against Claude Code 2.1.328, 2.1.329, 2.1.330, 2.1.331, 2.1.332, 2.1.333, 2.1.334, 2.1.335, 2.1.336, 2.1.337, 2.1.339 and 2.1.340.
+Verified against Claude Code 2.1.328, 2.1.329, 2.1.330, 2.1.331, 2.1.332, 2.1.333, 2.1.334, 2.1.335, 2.1.336, 2.1.337, 2.1.339, 2.1.340 and 2.1.341.
 
 ## Features
 
