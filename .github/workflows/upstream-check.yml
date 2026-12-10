@@ -10,8 +10,8 @@ name: upstream check
 
 on:
   schedule:
-    # Four times a day, offset off the hour to avoid the minute everyone else picks.
-    - cron: '17 1,7,13,19 * * *'
+    # Every hour, offset off the hour to avoid the minute everyone else picks.
+    - cron: '17 * * * *'
   # Not on a push: a push to main runs only the checks in tests.yml.
   workflow_dispatch:
 
@@ -66,7 +66,7 @@ jobs:
             const version = '${{ steps.upstream.outputs.version }}' || 'an unknown build';
             const title = `Claude Code ${version} failed the upstream check`;
 
-            // One issue per build: a four-times-a-day schedule would otherwise file the same news repeatedly.
+            // One issue per build: an hourly schedule would otherwise file the same news repeatedly.
             const existing = await github.paginate(github.rest.issues.listForRepo, {
               owner: context.repo.owner, repo: context.repo.repo, state: 'open', per_page: 100,
             });

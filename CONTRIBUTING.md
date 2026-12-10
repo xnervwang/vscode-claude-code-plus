@@ -88,7 +88,7 @@ Keep the early exit in the injected script's React fiber tree loop. It runs for 
 
 Claude Code ships roughly once per working weekday. If a release reshapes patched code, the panel can lose every addition at once. On a user's machine, that may become apparent only after the update is installed.
 
-Run `node test/against-latest.js` to fetch the current marketplace build and check every edit against it. `.github/workflows/upstream-check.yml` runs that check four times a day. It files one issue per build when an edit stops matching or a reply holds a child not seen before, and puts the report in the run summary either way.
+Run `node test/against-latest.js` to fetch the current marketplace build and check every edit against it. `.github/workflows/upstream-check.yml` runs that check every hour. It files one issue per build when an edit stops matching or a reply holds a child not seen before, and puts the report in the run summary either way.
 
 Claude Code can rename a class name or test id that the in-page script looks for. After the rename, every edit can still match exactly once. `test/class-names-shape.js` looks for each of those names in the build's stylesheet and script, and both `test/check.js` and `test/against-latest.js` run it.
 
