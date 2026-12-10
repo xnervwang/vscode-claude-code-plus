@@ -1132,6 +1132,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         await exec('workbench.action.closeAllEditors').catch(() => {});
         const back = await repatch(null);
         const st = await reloaded();
+        // The window as the reload step leaves it.
+        await exec('workbench.action.closeAuxiliaryBar').catch(() => {});
+        await exec('workbench.action.closeAllEditors').catch(() => {});
+        await openNotes().catch(() => {});
         check(!!st && back.every(([, m]) => m === 'patched') && JSON.stringify(await stoppedNow()) === '[]', 'patched again without it, nothing is left out', { back, st });
       }
     });
