@@ -26973,6 +26973,11 @@ const repo = path.join(__dirname, '..');
       commands: { executeCommand: async (c, arg) => {
         commands.push([c, arg]);
         if (c === 'workbench.extensions.installExtension') {
+          if (installFails === 'hang') {
+            const v = String(arg).split('@')[1], keep = claude;
+            setTimeout(() => { claude = v; pinned = true; writeMeta(); claude = keep; }, 20);
+            return new Promise(() => {});
+          }
           if (installFails && !installFails.startsWith('after: ')) throw new Error(installFails);
           const v = String(arg).split('@')[1];
           if (v === claude) { pinned = true; writeMeta(); } else { const keep = claude; claude = v; pinned = true; writeMeta(); claude = keep; }
@@ -26992,6 +26997,7 @@ const repo = path.join(__dirname, '..');
       envPrefix: 'CCE_TEST_NOPE' });
     process.env.CCE_TEST_NOPE_GALLERY_URL = 'https://gallery.example';
     process.env.CCE_TEST_NOPE_UPDATE_FIRST_MS = '600000';
+    process.env.CCE_TEST_NOPE_UPDATE_POLL_MS = '10';
     try {
       const a = make(), b = make();
       answerWith = (text, buttons) => (/^Let Claude Code Plus manage updates/.test(text) ? buttons[0] : undefined);
@@ -27059,6 +27065,26 @@ const repo = path.join(__dirname, '..');
       await make('1.29.3').cycle();
       eq(notices.map(([text]) => text.slice(0, 60)), ['Claude Code was updated from 2.1.346 to 2.1.348, which Claud'],
         'an install VS Code says failed after the version it asked for was installed and pinned counts as done, the error kept for the log');
+      // In a remote window the command can wait for the extension host to restart: the new version counts as installed
+      // once its metadata says so, and meanwhile a second check in the same window does nothing.
+      claude = '2.1.348'; pinned = true; writeMeta(); marketList = [ver('2.1.349', 'linux-x64')]; notices.length = 0; commands.length = 0;
+      installFails = 'hang';
+      const hung = make('1.29.4');
+      const first = hung.cycle();
+      await new Promise((r) => setTimeout(r, 5));
+      await hung.cycle({ force: true });
+      await first;
+      eq([notices.map(([text]) => text.slice(0, 50)), commands.filter(([c]) => c === 'workbench.extensions.installExtension').map(([, x]) => x)],
+        [['Claude Code was updated from 2.1.348 to 2.1.349, w'], ['anthropic.claude-code@2.1.349']],
+        'an install whose command does not come back counts as done once the metadata has the new version pinned, and a second check meanwhile installs nothing');
+      // Before the reload the window still runs 2.1.348, whose entry the update took out of the metadata; nothing is
+      // pinned again, nor checked, until the reload.
+      claude = '2.1.348';
+      fs.writeFileSync(path.join(exts, 'extensions.json'), JSON.stringify([{ identifier: { id: 'anthropic.claude-code' }, version: '2.1.349',
+        relativeLocation: 'anthropic.claude-code-2.1.349-linux-x64', metadata: { pinned: true, targetPlatform: 'linux-x64' } }]));
+      commands.length = 0; gallerySeen.length = 0;
+      await make('1.29.5').cycle({ force: true });
+      eq([commands.length, gallerySeen.length], [0, 0], 'while a newer version waits for the reload, the older one running is not installed again and the Marketplace is not asked');
       installFails = '';
       // Asked at a first start and answered no: only the question, and the setting is off.
       const asked2 = tmp('update-store-no');
@@ -27088,6 +27114,7 @@ const repo = path.join(__dirname, '..');
     } finally {
       delete process.env.CCE_TEST_NOPE_GALLERY_URL;
       delete process.env.CCE_TEST_NOPE_UPDATE_FIRST_MS;
+      delete process.env.CCE_TEST_NOPE_UPDATE_POLL_MS;
     }
 
     /* The trial of Claude Code's own files, on stand-in targets. */
