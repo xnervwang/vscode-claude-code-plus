@@ -1011,12 +1011,12 @@ const STEPS = [
   },
 
   {
-    /* The command asks the question the first start asks once; the demo's settings answer it beforehand (lib/demo.js). */
+    /* The demo's settings answer the first start's question beforehand (lib/demo.js), so this step asks it through the command. */
     name: 'managed-updates-question', features: ['managed-updates'],
-    expect: 'A notice at the bottom right asks whether Claude Code Plus should manage updates for Claude Code. After the '
-      + 'time in brackets its text begins "Let Claude Code Plus manage updates for Claude Code?" and says that VS Code will '
+    expect: 'At the bottom right is a notice whose text, after the time in brackets, begins '
+      + '"Let Claude Code Plus manage updates for Claude Code?" and says that VS Code will '
       + 'stop updating Claude Code automatically and that Claude Code Plus installs each new version once its patches work '
-      + 'with it; it has two buttons, Manage Updates and Keep Automatic Updates. Nothing else in the window changed.',
+      + 'with it; the notice has two buttons, Manage Updates and Keep Automatic Updates. Nothing else in the window changed.',
     unchanged: 'The side bar, the tab bar, the conversation and the panel footer look as before.',
     act: async (d) => {
       d.exec('claudeCodePlus.checkClaudeCodeUpdate').catch(() => {});

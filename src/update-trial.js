@@ -3,15 +3,11 @@
 // All rights reserved.
 
 'use strict';
-/*
- * What src/update-hold.js tries on a newer Claude Code before installing it: the file of each patch target, read out of
- * the newer package, patched as this extension would patch it once installed. The version fits when every target
- * patches with no error and no group of edits stopped.
- */
+/* What src/update-hold.js tries on a newer Claude Code before installing it. */
 const path = require('path');
 const ADAPTERS = require('./adapters');
 
-/* Each target's file, as a path inside the extension folder with forward slashes. */
+/* Zip entry names use forward slashes. */
 const ROOT = path.join(path.sep, 'cce-root');
 const relOf = (adapter) => path.relative(ROOT, adapter.targetFile(ROOT)).split(path.sep).join('/');
 const FILES = ADAPTERS.map(relOf);

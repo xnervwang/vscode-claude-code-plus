@@ -180,7 +180,7 @@
       "settings": ["claudeCodePlus.loadRestoredTabs"], "notShown": "happens during start-up, each tab in front for a moment; afterwards the window looks the same either way" },
     { "id": "session-twice", "what": "A conversation that runs in two Claude Code processes at once. Its Supervisor panel row gives the number of processes and has a Stop the old process button; its row in Agent Plus's session list shows the same number after the title, with \"Open in N processes at once\" in the hover.",
       "window": ["a conversation run by two processes"] },
-    { "id": "managed-updates", "what": "Claude Code Plus manages Claude Code's updates once you agree: it asks once, keeps Claude Code at its version, and installs a newer one only when its patches fit it. Claude Code Plus: Check for Claude Code Updates checks at once, or asks the question while it is off.",
+    { "id": "managed-updates", "what": "Claude Code Plus asks once whether to manage Claude Code's updates. Once you agree, it keeps Claude Code at the installed version and installs a newer version only when the patches fit it. Claude Code Plus: Check for Claude Code Updates checks at once, or asks the question while the setting is off.",
       "settings": ["claudeCodePlus.manageClaudeCodeUpdates"], "commands": ["claudeCodePlus.checkClaudeCodeUpdate"],
       "window": ["Claude Code's updates managed by Claude Code Plus"] },
     { "id": "update-notice", "what": "A window that runs an earlier version of Claude Code Plus than the one now installed says so, once for each later version, with a Reload Window button.",

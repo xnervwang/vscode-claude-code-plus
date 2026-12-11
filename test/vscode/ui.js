@@ -322,7 +322,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
   const base = baselines({ out, check, note,
     platform: process.platform + (process.env.CLAUDE_CODE_PLUS_UI_NEW_LOOK === '1' ? '-new-look' : '') });
   let shotNo = 0;
-  /* The stand-in Marketplace that src/update-hold.js asks while this run goes on (CLAUDE_CODE_PLUS_GALLERY_URL). */
+  /* The stand-in Marketplace for this run, which src/update-hold.js finds through CLAUDE_CODE_PLUS_GALLERY_URL. */
   const gallery = await require('./lib/fake-gallery').start();
   env = Object.assign({}, env, { CLAUDE_CODE_PLUS_GALLERY_URL: gallery.url });
   const w = await win.open({ exe, profile, env, playwright, log: path.join(out, 'vscode-window.log') });
@@ -9749,14 +9749,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       }
     });
 
-    /* While the window runs this extension, a later version is installed, first from inside the window as the
-       Extensions view and Install from VSIX do, then from the command line of the VS Code that runs it. The editor
-       neither restarts the extension nor tells it, so the extension itself says that the window runs the earlier
-       version until it reloads (src/update-notice.js). Last, the package the run started with, an earlier version, is
-       installed back with no notice, and the notice's Reload Window button then restarts the window on it. */
     /* src/update-hold.js against the stand-in Marketplace (lib/fake-gallery.js). This window has no network, so VS Code
-       cannot install from the real one: the pin and the install of a version that fits are seen to be asked for, and to
-       fail with VS Code's error. */
+       cannot install from the real one. */
     await step('Claude Code\'s updates managed by Claude Code Plus', async () => {
       const cc = await call(`const e = vscode.extensions.getExtension('anthropic.claude-code'); return e ? { version: e.packageJSON.version, dir: e.extensionPath } : null;`);
       check(!!cc, 'Claude Code is installed', cc);
@@ -9776,7 +9770,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const WAITS = '2.1.9001', FITS = '2.1.9002';
       gallery.set([{ version: WAITS, files: Object.assign({}, pristine, { 'webview/index.js': 'nothing the patch could fit();' }) }]);
       gallery.seen.length = 0;
-      check(await value() === false, 'the window starts with the setting answered off, as the run\'s settings set it, so nothing asks at the start', await value());
+      check(await value() === false, 'the run\'s settings turn the setting off before the window starts, so nothing asks at the start', await value());
       await exec('notifications.clearAll');
 
       /* The command asks while it is off, as the first start does; Manage Updates turns it on. */
@@ -9784,26 +9778,26 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const asked = await toastWith(/^Let Claude Code Plus manage updates for Claude Code\? /, 15000);
       check(!!asked && asked.buttons.join('|') === 'Manage Updates|Keep Automatic Updates'
         && /VS Code will stop updating Claude Code automatically/.test(asked.text) && /check "Auto Update"/.test(asked.text),
-      'Check for Claude Code Updates, run while it is off, asks whether Claude Code Plus should manage the updates, with Manage Updates and Keep Automatic Updates', asked);
+      'Check for Claude Code Updates, run while the setting is off, asks whether Claude Code Plus should manage the updates; its buttons are Manage Updates '
+        + 'and Keep Automatic Updates', asked);
       if (!asked) return;
       await press('Manage Updates');
       check(!!await until(async () => (await value()) === true, 10000, 300), 'Manage Updates turns claudeCodePlus.manageClaudeCodeUpdates on', await value());
 
-      /* Then the check: the pin, VS Code's install of the installed version, fails without a network, and the newer
-         version on the stand-in Marketplace does not fit, so it is told of and not installed. */
+      /* Then the check. The pin, which is VS Code's install of the installed version, fails without a network; the
+         newer version on the stand-in Marketplace does not fit, so a notice reports it and it is not installed. */
       const waits = await toastWith(new RegExp(`^Claude Code ${WAITS.replace(/\./g, '\\.')} is available, but Claude Code Plus does not support it yet\\. Claude Code stays at ${cc.version.replace(/\./g, '\\.')} `), 60000);
-      check(!!waits, `a newer Claude Code (${WAITS}) whose files the patch does not fit is told of, and Claude Code stays at ${cc.version}`, await toasts());
+      check(!!waits, `a newer Claude Code (${WAITS}) whose files the patch does not fit is reported in a notice, and Claude Code stays at ${cc.version}`, await toasts());
       await exec('claudeCodePlus.status');
       const status = await toastWith(/^Claude Code Plus — /, 10000);
       check(!!status && status.text.includes(`Managed Claude Code updates: On, staying at ${cc.version} until a Claude Code Plus release that supports ${WAITS} is installed`),
         'Show Status says Claude Code stays where it is until a release supports that version', status && status.text.slice(-300));
 
-      /* A newer version whose files fit is installed: here VS Code's install fails without a network, and says why. */
       await exec('notifications.clearAll');
       gallery.set([{ version: FITS, files: pristine }]);
       await start('claudeCodePlus.checkClaudeCodeUpdate');
       const failed = await toastWith(new RegExp(`^Claude Code Plus could not install Claude Code ${FITS.replace(/\./g, '\\.')}: .+\\. Claude Code stays at ${cc.version.replace(/\./g, '\\.')}, and Claude Code Plus will try again at its next check\\.$`), 120000);
-      check(!!failed, `a newer version whose files fit (${FITS}) is installed through VS Code, which says why it could not, and the notice gives its reason`, await toasts());
+      check(!!failed, `a newer version whose files fit (${FITS}) is installed through VS Code, and the notice gives VS Code's reason for failing`, await toasts());
       const pkgReads = gallery.seen.filter((r) => r.path === `/pkg/${FITS}.vsix`);
       const sent = pkgReads.reduce((n, r) => n + r.bytes, 0);
       check(gallery.seen.every((r) => r.path === '/gallery' || /^\/pkg\/[\d.]+\.vsix$/.test(r.path)) && pkgReads.length > 0 && pkgReads.every((r) => r.range)
@@ -9815,7 +9809,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       await call(`await vscode.workspace.getConfiguration('claudeCodePlus').update(${JSON.stringify(SETTING)}, false, vscode.ConfigurationTarget.Global); return true;`);
       const off = await toastWith(/^Claude Code Plus no longer manages updates for Claude Code\. Claude Code stays at /, 15000);
       check(!!off && off.buttons.join('|') === 'Show in Extensions' && off.text.includes(`stays at ${cc.version}.`) && /check "Auto Update"\.$/.test(off.text),
-        'turning it off says Claude Code stays at its version and where to check Auto Update, with a button that shows it in the Extensions view', off);
+        'turning it off brings a notice that says Claude Code stays at its version and where to check Auto Update, and has a Show in Extensions button', off);
       if (off) {
         await press('Show in Extensions');
         const listed = await until(() => page.evaluate(() => {
@@ -9831,6 +9825,11 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       await openNotes();
     });
 
+    /* While the window runs this extension, a later version is installed, first from inside the window as the
+       Extensions view and Install from VSIX do, then from the command line of the VS Code that runs it. The editor
+       neither restarts the extension nor tells it, so the extension itself says that the window runs the earlier
+       version until it reloads (src/update-notice.js). Last, the package the run started with, an earlier version, is
+       installed back with no notice, and the notice's Reload Window button then restarts the window on it. */
     await step('an update asks for a reload', async () => {
       const ID = 'xnervwang.claude-code-plus';
       const running = () => call(`const e = vscode.extensions.getExtension('${ID}'); return e ? { version: e.packageJSON.version, active: e.isActive, pid: process.pid } : null;`);

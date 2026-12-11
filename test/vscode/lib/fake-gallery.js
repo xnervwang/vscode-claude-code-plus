@@ -4,10 +4,10 @@
 
 'use strict';
 /*
- * A stand-in for the VS Code Marketplace that src/update-hold.js asks, on 127.0.0.1, which the window test's proxy
- * settings leave reachable: POST /gallery answers an extension query with the versions set(), each built for every
- * platform, and GET /pkg/<version>.vsix serves that version's package, by byte range when asked. Every request is
- * recorded in `seen`, with the bytes sent.
+ * A stand-in for the VS Code Marketplace, for src/update-hold.js to query. It listens on 127.0.0.1, which the window
+ * test's proxy settings leave reachable. POST /gallery answers an extension query with the versions given to set(),
+ * each built for every platform; GET /pkg/<version>.vsix serves that version's package, by byte range when asked.
+ * Every request is recorded in `seen`, with the bytes sent.
  */
 const http = require('http');
 const { zip } = require('./zip');
@@ -51,8 +51,8 @@ async function start() {
   return {
     url: `${base}/gallery`,
     seen,
-    /* Each of [{ version, files: { '<path in the extension folder>': text } }], packed with a stored file to make the
-       package larger than the parts read from it. */
+    /* Takes [{ version, files: { '<path in the extension folder>': text } }] and packs each version with a large stored
+       file, so that the package is larger than the parts read from it. */
     set(list) {
       versions = list;
       packages.clear();

@@ -27,7 +27,7 @@ Open `Claude Code Plus: Settings` for all 39 settings. Most take effect without 
 | Reopening Claude Code tabs VS Code did not restore | Set `claudeCodePlus.reopenDroppedTabs` to off. |
 | Each conversation's own model | Set `claudeCodePlus.rememberModelPerConversation` to off. Then, when you choose a model in any conversation, new and reopened conversations use it. |
 | Patch and restore Claude Code's files | Run `Claude Code Plus: Remove from Claude Code (restore original files)`, or uninstall. |
-| Managed Claude Code updates | Set `claudeCodePlus.manageClaudeCodeUpdates` to off. Claude Code stays at its version until you check Auto Update in its context menu in the Extensions view. |
+| Managed Claude Code updates | Set `claudeCodePlus.manageClaudeCodeUpdates` to off. VS Code does not update Claude Code automatically until you right-click it in the Extensions view and check Auto Update. |
 
 Message appearance: `claudeCodePlus.userMessageColor` and `claudeCodePlus.userMessageEdge`. Use `claudeCodePlus.supervisorBadgeLanguage` (`auto`, `chinese` or `english`) to choose the badge language for messages a supervisor sends on your behalf. `claudeCodePlus.foldedMessageLines` (2 to 50, default 8) sets how many lines of your own message, or of one a supervisor sent for you, the panel shows before it folds the rest behind Show more; a message no longer than that is shown whole.
 
@@ -52,7 +52,7 @@ These keep working with it off:
 - The patch in Claude Code's files, with its hooks and the script it adds to Claude Code's panel.
 - The work plan plugin, and Claude Code's conversations in Agent Plus, such as in its session list.
 - The text colour of your messages (`claudeCodePlus.userMessageColor`), links to other conversations in replies, the `claude --bg` and `claude -p` sessions left out of Claude Code's own session list (`claudeCodePlus.hideBackgroundSessions`), and temporary conversations started from Agent Plus.
-- Managed Claude Code updates, once you turn `claudeCodePlus.manageClaudeCodeUpdates` on.
+- Managed Claude Code updates.
 - Each `claudeCodePlus.show.*` setting keeps its value. What it controls in the first list stays off until `claudeCodePlus.enabled` is on again.
 
 ## Commands
@@ -67,5 +67,5 @@ These keep working with it off:
 | `Claude Code Plus: Turn Off` | Set it off. |
 | `Claude Code Plus: Remove from Claude Code (restore original files)` | Restore Claude Code's files. |
 | `Claude Code Plus: Show Status` | Show patch status and what was patched. |
-| `Claude Code Plus: Check for Claude Code Updates` | Check the Marketplace for a newer Claude Code now and install it if the patches fit it, while `claudeCodePlus.manageClaudeCodeUpdates` is on; while it is off, ask whether to turn it on. |
+| `Claude Code Plus: Check for Claude Code Updates` | Check the Marketplace for a newer Claude Code and install it if the patches fit. If `claudeCodePlus.manageClaudeCodeUpdates` is off, ask whether to turn it on instead. |
 | `Claude Code Plus: Show How Long Opening a Panel Took` | Show recorded panel-opening times. |

@@ -4497,7 +4497,7 @@ if (section('a Claude Code build the patch does not fit yet')) {
       || held.some((k) => marks(b[k]) !== marks(k)) || Object.values(b).some((v) => typeof v !== 'string' || !v.trim());
   });
   if (bundles.includes('bundle.l10n.zh-cn.json') && bundles.includes('bundle.l10n.zh-tw.json') && !off.length) {
-    ok(`each of the ${bundles.length} translations has exactly the strings passed to vscode.l10n.t, the groups' names, the supervisor badge's words and those of managed Claude Code updates, and keeps the placeholders`);
+    ok(`each of the ${bundles.length} translations has exactly the strings passed to vscode.l10n.t, the groups' names and the words of the supervisor badge and of managed Claude Code updates, and keeps the placeholders`);
   } else bad(`translations: ${JSON.stringify({ bundles, off })}`);
 }
 
@@ -26868,7 +26868,7 @@ const repo = path.join(__dirname, '..');
     eq(['^1.94.0', '^1.151.0', '^2.0.0', '>=1.90.0', '1.150.0', '1.149.0', '*', 'odd'].map((r) => uh.engineAdmits(r, '1.150.0')),
       [true, false, false, true, true, false, true, true], 'an engine range admits VS Code 1.150 as the Marketplace writes ranges; one it cannot read is left to VS Code');
     eq([uh.hostPlatform('win32', 'x64'), uh.hostPlatform('darwin', 'arm64'), uh.hostPlatform('freebsd', 'x64')], ['win32-x64', 'darwin-arm64', 'universal'],
-      'without the install\'s own platform, the platform is named as VS Code names it');
+      'with no platform in the install\'s metadata, the host\'s platform is given VS Code\'s name for it');
     const ver = (version, targetPlatform, props = {}) => ({ version, targetPlatform, assetUri: `https://cdn.example/${version}/${targetPlatform || 'all'}`,
       properties: Object.entries(Object.assign({ 'Microsoft.VisualStudio.Code.Engine': '^1.94.0' }, props)).map(([key, value]) => ({ key, value })),
       files: [{ assetType: 'Microsoft.VisualStudio.Services.VSIXPackage', source: `https://cdn.example/${version}/${targetPlatform || 'all'}.vsix` }] });
@@ -26878,9 +26878,10 @@ const repo = path.join(__dirname, '..');
     eq([uh.choose(list, want), (uh.choose(list, Object.assign({}, want, { preRelease: true })) || {}).version,
       (uh.choose(list, Object.assign({}, want, { platform: 'win32-x64' })) || {}).version, uh.choose([ver('2.1.1', 'linux-x64', { 'Microsoft.VisualStudio.Code.Engine': '^1.160.0' })], want)],
     [{ version: '2.1.345', vsix: 'https://cdn.example/2.1.345/linux-x64.vsix', preRelease: false }, '2.1.346', '2.1.340', null],
-    'the newest version for this platform is picked, a release unless the install takes pre-releases, one built for every platform when there is none for this one, and none that needs a newer VS Code');
+    'the newest release built for this platform is picked; when the install takes pre-releases, the newer pre-release; on a platform with no build of its own, '
+      + 'the build for every platform; and never a version that needs a newer VS Code');
 
-    /* A package as a zip: deflated and stored entries, with a folder entry, read by byte range. */
+    /* A zip package with deflated and stored entries and a folder entry, for zipEntries and zipFile to read by byte range. */
     const crc = (b) => (typeof zlib.crc32 === 'function' ? zlib.crc32(b) : 0);
     const zipOf = (entries) => {
       const locals = [], centrals = [];
@@ -26910,9 +26911,9 @@ const repo = path.join(__dirname, '..');
     eq([entries.length, (await uh.zipFile(fromBuf(pkg), one)).toString().slice(0, 8), (await uh.zipFile(fromBuf(pkg), entries[1])).toString()],
       [6, 'panel();', '{"version":"2.1.345"}'], 'the zip directory is read from the end of a package, and an entry is inflated or copied out of it');
     const short = Object.assign({}, one, { full: one.full + 1 });
-    eq(await uh.zipFile(fromBuf(pkg), short).then(() => 'read', (e) => /came out/.test(e.message)), true, 'an entry that does not inflate to the size its directory gives is refused');
+    eq(await uh.zipFile(fromBuf(pkg), short).then(() => 'read', (e) => /came out/.test(e.message)), true, 'zipFile refuses an entry whose inflated size differs from the size in the zip directory');
 
-    /* The package's server: one that honours byte ranges, and one that sends the whole file. */
+    /* One stand-in package server honours byte ranges; the other sends the whole file. */
     const served = (ranges) => {
       const seen = [];
       const http = async (url, o = {}) => {
@@ -26940,10 +26941,10 @@ const repo = path.join(__dirname, '..');
       fetched < 100000, whole.seen.some((x) => !x.range)],
     [['webview/index.js', 'extension.js', 'package.json'], 'host();', true, 0,
       ['extension.js', 'package.json', 'resources/cli.bin', 'webview/index.js'], 'panel();'.length + big.length, ['extension.js'], true, true],
-    'the trial\'s files are read by byte range, or from a temporary copy of a package whose server ignores ranges, which is removed after; a list can be '
+    'the trial\'s files are read by byte range or, when the package\'s server ignores ranges, from a temporary copy of the package that is removed '
+      + 'afterwards; a list can be '
       + 'picked from every file in the package with its size, and a path the package lacks is left out');
 
-    /* The Marketplace: each platform's newest version first, every version only when that one does not suit. */
     const answer = (versions) => ({ status: 200, headers: {}, body: Buffer.from(JSON.stringify({ results: [{ extensions: [{ versions }] }] })) });
     const asked = [];
     const market = (latest, all) => async (url, o) => { const b = JSON.parse(o.body); asked.push(b.flags); return answer(b.flags & 0x200 ? latest : all); };
@@ -26951,7 +26952,7 @@ const repo = path.join(__dirname, '..');
     const flags1 = asked.splice(0);
     const n2 = await uh.newest(market([ver('2.1.346', 'linux-x64', { 'Microsoft.VisualStudio.Code.PreRelease': 'true' })], list), 'https://gallery.example', 'anthropic.claude-code', want);
     eq([n1.version, flags1.length, n2.version, asked.length, (asked[1] & 0x200) === 0], ['2.1.345', 1, '2.1.345', 2, true],
-      'one small query finds the newest version when it suits; a newest that does not suit, such as a pre-release, has every version asked for');
+      'one small query finds the newest version when it suits; when it does not, as with a pre-release, a second query asks for every version');
 
     /* The feature in a stand-in editor. */
     const exts = tmp('update-exts');
@@ -27012,14 +27013,14 @@ const repo = path.join(__dirname, '..');
       await new Promise((r) => setTimeout(r, 30));
       const question = notices.filter(([text]) => /^Let Claude Code Plus manage updates for Claude Code\?/.test(text));
       eq([question.length, question[0] && question[0][1], setting], [1, ['Manage Updates', 'Keep Automatic Updates'], true],
-        'two windows start without the setting decided: one of them asks, once, with the two buttons, and the answer turns the setting on');
+        'two windows start without the setting decided: only one of them asks, with the two buttons, and Manage Updates turns the setting on');
       await new Promise((r) => setTimeout(r, 300));
       eq([commands.filter(([c]) => c === 'workbench.extensions.installExtension').map(([, x]) => x)[0], pinned],
-        ['anthropic.claude-code@2.1.341', true], 'once on, the installed Claude Code is installed again at its own version, which pins it');
+        ['anthropic.claude-code@2.1.341', true], 'once on, VS Code is asked to install Claude Code at the version it already has, which pins it');
       const updated = notices.find(([text]) => /was updated from 2\.1\.341 to 2\.1\.345/.test(text));
       eq([commands.map(([, x]) => x).includes('anthropic.claude-code@2.1.345'), !!updated, updated && updated[1], a.statusLine()],
         [true, true, ['Reload Window'], 'Managed Claude Code updates: On, 2.1.345 installed; reload the window'],
-        'a newer version the patches fit is installed pinned, with a notice to reload the window, and the status says the reload is due');
+        'a newer version the patches fit is installed and pinned; its notice has a Reload Window button, and the status line asks for a reload');
       eq(gallerySeen.every((u) => u === 'https://gallery.example' || u.startsWith('https://cdn.example/')), true, 'nothing is fetched but the Marketplace\'s answer and the package');
       // Reloaded onto 2.1.345; then 2.1.346 comes out, which does not fit.
       claude = '2.1.345'; pinned = true; writeMeta(); notices.length = 0; commands.length = 0; gallerySeen.length = 0;
@@ -27031,12 +27032,13 @@ const repo = path.join(__dirname, '..');
       const waiting = notices.filter(([text]) => /^Claude Code 2\.1\.346 is available, but Claude Code Plus does not support it yet/.test(text));
       eq([queried, waiting.length, commands.length, c.statusLine()], [0, 1, 0,
         'Managed Claude Code updates: On, staying at 2.1.345 until a Claude Code Plus release that supports 2.1.346 is installed'],
-      'within the interval another window\'s check is not repeated; a newer version that does not fit is not installed, is told of once, and the status says it waits');
+      'within the interval another window does not check again; a newer version that does not fit is not installed but reported once, and the status says '
+        + 'Claude Code waits for a release that supports it');
       fits = true; notices.length = 0;
       const d = make('1.29.1');
       await d.cycle();
       eq([commands.map(([, x]) => x), notices.some(([text]) => /updated from 2\.1\.345 to 2\.1\.346/.test(text))], [['anthropic.claude-code@2.1.346'], true],
-        'once Claude Code Plus itself changes version, the waiting version is tried again at once, and installed when it fits');
+        'after Claude Code Plus itself changes version, the version that was waiting is tried again right away, and installed when it fits');
       // The user checks Auto Update on 2.1.346, with two windows open.
       a.dispose(); b.dispose();
       claude = '2.1.346'; pinned = false; writeMeta(); notices.length = 0; commands.length = 0;
@@ -27064,14 +27066,14 @@ const repo = path.join(__dirname, '..');
       setting = true; claude = '2.1.346'; pinned = true; writeMeta(); marketList = [ver('2.1.347', 'linux-x64')]; notices.length = 0; installFails = 'network is down';
       await make('1.29.2').cycle();
       eq(notices.map(([text]) => text), ['Claude Code Plus could not install Claude Code 2.1.347: network is down. Claude Code stays at 2.1.346, and Claude Code Plus will try again at its next check.'],
-        'an install that fails says so with its error, and that Claude Code stays where it is');
+        'when an install fails, the notice gives its error and says that Claude Code stays where it is');
       // VS Code says the install failed after it was done, as when it goes on to install the extension's UI members on
       // the local machine of a remote window and that fails.
       claude = '2.1.346'; pinned = true; writeMeta(); marketList = [ver('2.1.348', 'linux-x64')]; notices.length = 0;
       installFails = 'after: Signature verification failed for openai.codex-audio';
       await make('1.29.3').cycle();
       eq(notices.map(([text]) => text.slice(0, 60)), ['Claude Code was updated from 2.1.346 to 2.1.348, which Claud'],
-        'an install VS Code says failed after the version it asked for was installed and pinned counts as done, the error kept for the log');
+        'when VS Code says an install failed but the version it asked for is installed and pinned, the install counts as done and the error goes to the log');
       // In a remote window the command can wait for the extension host to restart: the new version counts as installed
       // once its metadata says so, and meanwhile a second check in the same window does nothing.
       claude = '2.1.348'; pinned = true; writeMeta(); marketList = [ver('2.1.349', 'linux-x64')]; notices.length = 0; commands.length = 0;
@@ -27104,7 +27106,7 @@ const repo = path.join(__dirname, '..');
       await new Promise((r) => setTimeout(r, 50));
       h.dispose();
       eq([notices.map(([text]) => text.slice(0, 45)), setting], [['Let Claude Code Plus manage updates for Claud'], false],
-        'Keep Automatic Updates leaves the setting off and says nothing more: the notice of turning it off is for a setting that was on');
+        'Keep Automatic Updates leaves the setting off and says nothing more, since the notice about turning it off is only for a setting that was on');
       // Decided already: no question.
       const fresh = tmp('update-store-2');
       setting = false; notices.length = 0;
@@ -27112,7 +27114,7 @@ const repo = path.join(__dirname, '..');
         plusName: 'Claude Code Plus', setting: 'claudeCodePlus.manageClaudeCodeUpdates', files: [], trial: () => ({ ok: true }), info: async (text) => { notices.push([text]); } });
       g.start();
       await new Promise((r) => setTimeout(r, 30));
-      eq(notices.length, 0, 'a setting the user already set is not asked about');
+      eq(notices.length, 0, 'the question is not asked once the setting has a value');
       const asking = g.checkNow();
       await new Promise((r) => setTimeout(r, 10));
       eq(notices.map(([text]) => text.slice(0, 55)), ['Let Claude Code Plus manage updates for Claude Code? VS'], 'while it is off, the command asks the same question');

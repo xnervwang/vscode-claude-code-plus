@@ -4,8 +4,9 @@
 
 'use strict';
 /*
- * A zip archive in memory, for the stand-in packages of the window test (lib/fake-gallery.js): each entry deflated, or
- * stored when `store` is set, with a local header, the central directory and its end record.
+ * Builds a zip archive in memory for the stand-in packages that lib/fake-gallery.js serves to the window test. Each
+ * entry is deflated, or stored when `store` is set, and has its local header; the central directory and its end record
+ * come after the entries.
  */
 const zlib = require('zlib');
 

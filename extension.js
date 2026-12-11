@@ -661,7 +661,6 @@ function start(context, log, renamed, handing = false) {
     if (unremoving) await sync({ interactive: true });
   };
 
-  /* With the user's consent, Claude Code stays at its version until the patches fit a newer one (src/update-hold.js). */
   const hold = updateHold.create({
     vscode, context, target: { id: 'anthropic.claude-code', name: 'Claude Code' }, plusName: 'Claude Code Plus',
     setting: UPDATE_HOLD_SETTING, files: updateTrial.FILES, trial: (files) => updateTrial.trial(files),
@@ -671,7 +670,7 @@ function start(context, log, renamed, handing = false) {
   context.subscriptions.push(hold);
   hold.start();
   context.subscriptions.push(
-    /* Returns at once: the question it may ask stays open until answered, and a command that waited would hold up whoever ran it. */
+    /* Not awaited, so whoever runs the command is not held up. */
     registerCommand('checkClaudeCodeUpdate', () => { hold.checkNow().catch((e) => log.appendLine(`update hold: ${e.stack || e.message}`)); }),
     registerCommand('enable', () => setEnabled(true)),
     registerCommand('disable', () => setEnabled(false)),
