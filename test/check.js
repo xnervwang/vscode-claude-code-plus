@@ -107,6 +107,13 @@ if (process.argv.includes('--staged')) {
     : `for the staged change: every section, since ${PICKED.why}`);
 }
 let failures = 0;
+/* The suite ends by calling process.exit with the count of failures. Should the event loop run dry before that, with a
+   check still waiting on something no timer or socket keeps alive, Node would exit on its own with 0 and print no
+   summary; this turns that into a failure. */
+process.on('beforeExit', () => {
+  console.log('  FAIL  the checks stopped before their end: nothing kept the process alive while a check still waited');
+  process.exitCode = 1;
+});
 /* Checks that could not run, as against ones that ran and passed. Two whole sections need a real Claude Code install and
    an installed copy of this extension, so on a machine that has neither - a CI runner - thirty-odd checks quietly do not
    happen. Counted and printed with the total, because a green run that verified less than the last green run is the one
