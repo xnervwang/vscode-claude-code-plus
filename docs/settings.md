@@ -67,5 +67,5 @@ These keep working with it off:
 | `Claude Code Plus: Turn Off` | Set it off. |
 | `Claude Code Plus: Remove from Claude Code (restore original files)` | Restore Claude Code's files. |
 | `Claude Code Plus: Show Status` | Show patch status and what was patched. |
-| `Claude Code Plus: Check for Claude Code Updates` | Check the Marketplace for a newer Claude Code and install it if the patches fit. If `claudeCodePlus.manageClaudeCodeUpdates` is off, ask whether to turn it on instead. |
+| `Claude Code Plus: Check for Claude Code Updates` | Check the Marketplace for a newer Claude Code and install it if the patches apply. If `claudeCodePlus.manageClaudeCodeUpdates` is off, ask whether to turn it on instead. |
 | `Claude Code Plus: Show How Long Opening a Panel Took` | Show recorded panel-opening times. |

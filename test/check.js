@@ -27031,7 +27031,7 @@ const repo = path.join(__dirname, '..');
       await c.cycle({ force: true });
       const waiting = notices.filter(([text]) => /^Claude Code 2\.1\.346 is available, but Claude Code Plus does not support it yet/.test(text));
       eq([queried, waiting.length, commands.length, c.statusLine()], [0, 1, 0,
-        'Managed Claude Code updates: On, staying at 2.1.345 until a Claude Code Plus release that supports 2.1.346 is installed'],
+        'Managed Claude Code updates: On, staying at 2.1.345 until Claude Code Plus supports 2.1.346'],
       'within the interval another window does not check again; a newer version that does not fit is not installed but reported once, and the status says '
         + 'Claude Code waits for a release that supports it');
       fits = true; notices.length = 0;
@@ -27058,7 +27058,7 @@ const repo = path.join(__dirname, '..');
       await new Promise((r) => setTimeout(r, 30));
       await vs.workspace.getConfiguration('claudeCodePlus').update('manageClaudeCodeUpdates', false);
       await new Promise((r) => setTimeout(r, 30));
-      const off = notices.find(([text]) => /no longer manages updates for Claude Code\. Claude Code stays at 2\.1\.346\. To have VS Code update it again, right-click Claude Code/.test(text));
+      const off = notices.find(([text]) => /no longer manages updates for Claude Code, which stays at 2\.1\.346\. To have VS Code update it again, right-click Claude Code/.test(text));
       eq([!!off, off && off[1], commands.filter(([cmd]) => cmd === 'workbench.extensions.search').map(([, x]) => x), a.statusLine()],
         [true, ['Show in Extensions'], ['@id:anthropic.claude-code'], 'Managed Claude Code updates: Off'],
         'turning it off says that Claude Code stays at its version and where to check Auto Update, and the button lists Claude Code in the Extensions view');

@@ -9790,7 +9790,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       check(!!waits, `a newer Claude Code (${WAITS}) whose files the patch does not fit is reported in a notice, and Claude Code stays at ${cc.version}`, await toasts());
       await exec('claudeCodePlus.status');
       const status = await toastWith(/^Claude Code Plus — /, 10000);
-      check(!!status && status.text.includes(`Managed Claude Code updates: On, staying at ${cc.version} until a Claude Code Plus release that supports ${WAITS} is installed`),
+      check(!!status && status.text.includes(`Managed Claude Code updates: On, staying at ${cc.version} until Claude Code Plus supports ${WAITS}`),
         'Show Status says Claude Code stays where it is until a release supports that version', status && status.text.slice(-300));
 
       await exec('notifications.clearAll');
@@ -9807,7 +9807,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       /* Off: where to check Auto Update, and a button to Claude Code's row in the Extensions view. */
       await exec('notifications.clearAll');
       await call(`await vscode.workspace.getConfiguration('claudeCodePlus').update(${JSON.stringify(SETTING)}, false, vscode.ConfigurationTarget.Global); return true;`);
-      const off = await toastWith(/^Claude Code Plus no longer manages updates for Claude Code\. Claude Code stays at /, 15000);
+      const off = await toastWith(/^Claude Code Plus no longer manages updates for Claude Code, which stays at /, 15000);
       check(!!off && off.buttons.join('|') === 'Show in Extensions' && off.text.includes(`stays at ${cc.version}.`) && /check "Auto Update"\.$/.test(off.text),
         'turning it off brings a notice that says Claude Code stays at its version and where to check Auto Update, and has a Show in Extensions button', off);
       if (off) {
