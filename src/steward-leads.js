@@ -10,7 +10,7 @@
  *
  *   "leads": { "<key>": { "lead": "<supervisor key>" or "", "term": <int>, "at": <ms>, "why": <one of WHY>,
  *                         "was": "<supervisor key>" or "", "pending": { "to", "at", "by" }, "tell": { "kind", "from", "text", "at" },
- *                         "intro": <one of INTROS>, "handed": true } }
+ *                         "intro": <one of INTROS>, "reason": "<text>", "handed": true } }
  *
  * Supervisors are named by their keys too (src/steward-keys.js).
  *
@@ -18,7 +18,8 @@
  * it when the term has moved on since (src/relay.js), even if the same supervisor leads again. "pending" is a hand-over
  * the user agreed to that the old lead has not finished; "tell" is a note for the conversation that could not be sent,
  * which its next turn shows once. "intro" says that the lead came to it without a hand-over note, so its first message
- * starts by saying so (src/relay.js), and "handed" that the old lead's note was sent.
+ * starts by saying so (src/relay.js), and "handed" that the old lead's note was sent. "reason" is there only with the
+ * intro "auto": what the old lead gave for moving the conversation without the user's request.
  *
  * Only a window writes the entries, under the table's lock and only when the file still has the term it read, so two
  * windows that decide at the same moment change a lead once. Everything here is a pure function of the table.
@@ -28,9 +29,12 @@ const keys = require('./steward-keys');
 const WHY = ['first', 'opened', 'new', 'migrated', 'takeover', 'panel', 'dead', 'dropped', 'archived', 'none', 'handover'];
 const KINDS = ['handover', 'intro', 'farewell'];
 /* Why a new lead's first message must say how it got the conversation: the old lead did not hand it over, was gone,
-   or there was none; or the user moved the conversation to it from the old lead (src/stewards.js transfer). */
-const INTROS = ['unhanded', 'dead', 'archived', 'dropped', 'none', 'moved'];
+   or there was none; or the user moved the conversation to it from the old lead, or the old lead moved it on its own
+   judgment (src/stewards.js transfer). */
+const INTROS = ['unhanded', 'dead', 'archived', 'dropped', 'none', 'moved', 'auto'];
 const MAX_TELL = 4000;
+/* As src/stewards.js MAX_REASON. */
+const MAX_REASON = 500;
 
 const num = (v) => (typeof v === 'number' && isFinite(v) && v > 0 ? v : 0);
 const sup = (v) => keys.managedId(v);
@@ -48,6 +52,9 @@ function leadsOf(d) {
       if (num(v.pending.sending)) e.pending.sending = num(v.pending.sending);
     }
     if (INTROS.includes(v.intro)) e.intro = v.intro;
+    /* On one line: the new lead's first message quotes it in its first line. */
+    const reason = e.intro === 'auto' && typeof v.reason === 'string' ? [...v.reason.replace(/\s+/g, ' ').trim()].slice(0, MAX_REASON).join('') : '';
+    if (reason) e.reason = reason;
     if (v.handed === true) e.handed = true;
     if (v.tell && typeof v.tell === 'object' && KINDS.includes(v.tell.kind) && typeof v.tell.text === 'string') {
       e.tell = { kind: v.tell.kind, from: sup(v.tell.from), text: v.tell.text.slice(0, MAX_TELL), at: num(v.tell.at) };

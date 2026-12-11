@@ -17417,6 +17417,344 @@ if (section('the Supervisor panel')) {
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 }
 
+/* A supervisor moving a conversation on its own judgment (steward-relay.py --transfer --auto): "byNew" in stewards.json
+   holds the conversations "New conversations" added and the user has not ticked, unticked or moved since, and only one
+   of those moves without the user's request, once, to a conversation that is a supervisor already. */
+if (section('a supervisor moving a conversation that New conversations added, on its own judgment')) {
+  const st = require('../src/stewards'), relay = require('../src/relay');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-auto-'));
+  const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
+  try {
+    /* The table (src/stewards.js): what puts a conversation in "byNew", and what takes it out. */
+    {
+      const K = (k) => `8b8b8b8b-0000-4000-8000-0000000000${k}`;
+      const [F, O, T, N] = ['01', '02', '03', '04'].map(K);
+      const [A, B, C, D, E, X, Y, Z, W, Q, Q2] = ['11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21'].map(K);
+      const dir = path.join(root, 'table');
+      const raw = () => JSON.parse(fs.readFileSync(path.join(dir, 'stewards.json'), 'utf8')).stewards;
+      const of = (id) => (st.read(dir)[id] || { byNew: null }).byNew;
+      st.setManaged(F, [A], {}, { dir, now: 10, later: true });
+      st.tick(dir, F, B, { byNew: true, now: 11 });
+      st.tick(dir, F, C, { now: 12 });
+      st.tick(dir, F, D, { opened: true, now: 13 });
+      const added = [of(F), raw()[F].byNew];
+      st.setManaged(F, [A, B, C, D], {}, { dir, later: false });
+      const off = [of(F), st.read(dir)[F].newSince];
+      st.setManaged(F, [A, C, D], {}, { dir });
+      const unticked = of(F);
+      st.setManaged(F, [A, B, C, D], {}, { dir, later: true });
+      const again = [st.read(dir)[F].manages.includes(B), of(F), 'byNew' in raw()[F]];
+      st.tick(dir, F, E, { byNew: true });
+      const claimed = [st.claim(dir, F, [E]), st.claim(dir, F, [E]), of(F), st.read(dir)[F].manages.includes(E)];
+      same([added, off, unticked, again, claimed], [[[B], [B]], [[B], 0], [], [true, [], false], [true, false, [], true]],
+        'only the New conversations switch puts a conversation in "byNew", which the file keeps while it is not empty; turning the switch off keeps '
+          + 'it, an untick takes the conversation out, and neither ticking it again nor a claim, made when the user ticks or takes it, puts it back');
+
+      st.setManaged(O, [], {}, { dir, now: 20, later: true });
+      st.setManaged(T, [], {}, { dir, now: 21, later: true });
+      for (const k of [X, Y, Z, W]) st.tick(dir, F, k, { byNew: true });
+      st.tick(dir, O, X, { byNew: true });
+      st.tick(dir, O, W, { byNew: true });
+      const userMove = st.transfer(dir, F, T, [X]);
+      const afterUser = [userMove.results.map((r) => r.outcome), of(F).includes(X), of(O).includes(X), of(T).includes(X)];
+      const refused = [st.transfer(dir, F, N, [Y], { auto: true, label: (id) => `"${id.slice(-2)}"` }).results[0].reason, !!st.read(dir)[N],
+        st.transfer(dir, F, F, [Y], { auto: true }).results[0].reason, st.transfer(dir, F, T, [C], { auto: true }).results[0].reason];
+      const autoMove = st.transfer(dir, F, T, [Y], { auto: true, reason: '  It ports the parser,\n  which   T watches. ' });
+      const s1 = st.state(dir), e = s1.leads[Y];
+      const moved = [autoMove.results, s1.table[T].manages.includes(Y), of(F).includes(Y), of(T).includes(Y), [e.lead, e.why, e.was, e.intro, e.reason]];
+      const back = st.transfer(dir, T, F, [Y], { auto: true }).results[0];
+      same([afterUser, refused, moved, [back.outcome, back.reason]], [
+        [['moved'], false, false, false],
+        ['"04" is not a supervisor, and a conversation is moved without the user\'s request only to one that is', false,
+          'they would be moved to the supervisor they are on', st.AUTO_REFUSED],
+        [[{ key: Y, outcome: 'moved', reason: '' }], true, false, false, [T, 'handover', F, 'auto', 'It ports the parser, which T watches.']],
+        ['refused', st.AUTO_REFUSED]],
+      'a move takes the conversation out of every supervisor\'s "byNew"; a move without the user\'s request takes only a conversation in the '
+        + 'supervisor\'s own "byNew", only to another conversation that is a supervisor, records the reason on one line with its new lead, '
+        + 'and cannot move it again');
+
+      const taken = st.takeLead(dir, W, O);
+      st.forget(dir, [Z]);
+      const forgot = of(F).includes(Z);
+      st.tick(dir, F, Q, { byNew: true });
+      st.rekey(dir, Q, Q2);
+      const rekeyed = [of(F).includes(Q), of(F).includes(Q2)];
+      /* A table another window wrote: "byNew" names a conversation off the list, the supervisor itself, one twice, and
+         one that is a supervisor by a later entry. This extension and the plugin's hooks read the same "byNew". */
+      const sdir = path.join(root, 'settle');
+      fs.mkdirSync(sdir, { recursive: true });
+      fs.writeFileSync(path.join(sdir, 'stewards.json'), JSON.stringify({ version: 5, rev: 1, stewards: {
+        [F]: { manages: [A, B, C], names: {}, at: 1, newSince: 1, byNew: [A, B, D, F, A] }, [B]: { manages: [E], names: {}, at: 2 } }, leads: {} }));
+      const hooks = cp.execFileSync('python3', ['-c', 'import sys, json; sys.path.insert(0, sys.argv[1]); import steward_table as t; '
+        + 'print(json.dumps(t.by_new(t.read(sys.argv[2]), sys.argv[3])))', PLUGIN_HOOKS, sdir, F], { encoding: 'utf8' }).trim();
+      same([['pending', 'lead'].includes(taken.outcome), of(F).includes(W), of(O).includes(W), forgot, rekeyed, st.read(sdir)[F].byNew, JSON.parse(hooks)],
+        [true, false, false, false, [false, true], [A], [A]],
+        'a conversation leaves every supervisor\'s "byNew" when the user chooses its lead, and leaves it when it is deleted; a key fixed on the list '
+          + 'is fixed there too; and "byNew" holds only conversations on the list, also when one of them is a supervisor, read here as by the hooks');
+    }
+
+    /* The window's checks of a request to move a conversation on the supervisor's own judgment (src/relay.js): no message
+       of the user's is needed, but the call must be the supervisor's own, carry --auto and the reason, and name one
+       conversation in its "byNew" that it leads, going to another conversation that is a supervisor already. A request
+       without `auto` from a call with --auto is refused too. The new lead's first message after such a move says how it
+       got the conversation and gives the reason. */
+    {
+      const tdir = path.join(root, 'relay'), ttdir = path.join(root, 'relay-transcripts');
+      fs.mkdirSync(path.join(tdir, relay.RELAY_DIR), { recursive: true });
+      fs.mkdirSync(ttdir, { recursive: true });
+      const now = Date.now(), iso = (ms) => new Date(ms).toISOString(), py = 'python3 /p/hooks/steward-relay.py';
+      const P = (k) => `9c9c9c9c-0000-4000-8000-0000000000${k}`, T = P('30'), N = P('31'), O = P('40');
+      const why = 'Its first message names the billing export, which the billing supervisor watches.';
+      let n = 0;
+      const call = (id, command, at, extra = {}) => JSON.stringify(Object.assign({ type: 'assistant', uuid: 'a' + (++n), timestamp: iso(at), isSidechain: false,
+        message: { role: 'assistant', content: [{ type: 'tool_use', id, name: 'Bash', input: { command } }] } }, extra));
+      const doc = (text) => ` <<'EOF'\n${text}\nEOF`;
+      fs.writeFileSync(path.join(ttdir, P('01') + '.jsonl'), [
+        call('toolu_a1', `${py} --transfer ${T} --auto ${P('02')}${doc(why)}`, now - 9000),
+        call('toolu_a6', `${py} --transfer ${T} ${P('05')}${doc(why)}`, now - 8000),
+        call('toolu_a7', `${py} --transfer ${T} --auto ${P('06')}${doc(why)}`, now - 7000, { isSidechain: true }),
+        call('toolu_a8', `${py} --transfer ${T} --auto ${P('07')}`, now - 6000),
+        call('toolu_a9', `${py} --transfer ${T} --auto ${P('08')}${doc(why)}`, now - 5000),
+        call('toolu_a10', `${py} --transfer ${T} --auto ${P('09')}${doc('It looks like billing work.')}`, now - 4000),
+        call('toolu_a11', `${py} --transfer ${T} --auto ${P('03')}${doc(why)}`, now - 3000),
+      ].join('\n') + '\n');
+      fs.writeFileSync(path.join(ttdir, T + '.jsonl'), [
+        call('toolu_s1', `${py} ${P('11')}${doc('Please send me the export log.')}`, now - 2000),
+        call('toolu_s2', `${py} ${P('10')}${doc('Please send me the test log.')}`, now - 1000),
+      ].join('\n') + '\n');
+      const got = JSON.parse(cp.execFileSync(process.execPath, ['-e', `
+        const fs = require('fs'), path = require('path');
+        const relay = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'relay.js'))});
+        const dir = ${JSON.stringify(tdir)}, P = (k) => '9c9c9c9c-0000-4000-8000-0000000000' + k, T = P('30'), N = P('31'), O = P('40'), now = ${now};
+        const why = ${JSON.stringify(why)};
+        const R = (k) => 'dededede-0000-4000-8000-0000000000' + k;
+        const table = {
+          [P('01')]: { manages: [P('02'), P('03'), P('05'), P('06'), P('07'), P('08'), P('09')], ticked: [], names: {}, at: 0, all: false,
+            byNew: [P('02'), P('05'), P('06'), P('07'), P('08'), P('09')] },
+          [T]: { manages: [P('10'), P('11')], ticked: [], names: {}, at: 0, all: false, byNew: [] },
+          [O]: { manages: [P('08')], ticked: [], names: {}, at: 0, all: false, byNew: [] } };
+        const leads = { [P('08')]: { lead: O, term: 1, at: 1, why: 'first', was: '' },
+          [P('10')]: { lead: T, term: 2, at: 1, why: 'handover', was: P('01'), intro: 'moved' },
+          [P('11')]: { lead: T, term: 2, at: 1, why: 'handover', was: P('01'), intro: 'auto', reason: why } };
+        const put = (id, req) => fs.writeFileSync(path.join(dir, relay.RELAY_DIR, id + '.json'), JSON.stringify(Object.assign({ id, steward: P('01'), at: now, text: '', action: 'transfer', to: T, saidAt: 0 }, req)));
+        put(R('01'), { ids: [P('02')], auto: true, text: why });
+        put(R('02'), { ids: [P('03')], auto: true, text: why });
+        put(R('03'), { ids: [P('02'), P('04')], auto: true, text: why });
+        put(R('04'), { ids: [P('02')], auto: true, text: why, to: N });
+        put(R('05'), { ids: [P('02')], auto: true, text: why, to: P('01') });
+        put(R('06'), { ids: [P('05')], auto: true, text: why });
+        put(R('07'), { ids: [P('06')], auto: true, text: why });
+        put(R('08'), { ids: [P('07')] });
+        put(R('09'), { ids: [P('08')], auto: true, text: why });
+        put(R('10'), { ids: [P('09')], auto: true, text: why });
+        put(R('11'), { ids: [P('02')], auto: true, text: '' });
+        put(R('12'), { action: 'send', steward: T, to: P('11'), text: 'Please send me the export log.' });
+        put(R('13'), { action: 'send', steward: T, to: P('10'), text: 'Please send me the test log.' });
+        const did = [], delivered = {};
+        const file = (id) => path.join(${JSON.stringify(ttdir)}, id + '.jsonl');
+        const titles = { [P('01')]: 'Release supervisor', [T]: 'Billing supervisor' };
+        const deps = { shownHere: () => true, stewards: () => table, leadState: () => ({ table, leads, tickets: {} }), pid: 85, now: () => now,
+          sleep: async () => {}, titleOf: (id) => titles[id] || '', transcriptOf: (id) => (fs.existsSync(file(id)) ? file(id) : ''),
+          deliver: async (to, text) => { delivered[to] = text; return { outcome: 'submitted', reason: '' }; },
+          transfer: async (steward, to, ids, said, opts) => { did.push([steward, to, ids, said, opts]);
+            return { outcome: 'submitted', reason: '', results: ids.map((key) => ({ key, title: '', outcome: 'moved', reason: '' })), targetLine: 'It leads it now.' }; } };
+        (async () => {
+          const results = Object.fromEntries((await relay.take(dir, deps)).map((r) => [r.id, r]));
+          await relay.settled();
+          process.stdout.write(JSON.stringify({ results, did, delivered }));
+        })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack })));`], { encoding: 'utf8', timeout: 30000 }));
+      if (got.error) bad(`the relay's checks of a move without the user's request stopped: ${got.error}`);
+      const R = (k) => `dededede-0000-4000-8000-0000000000${k}`, res = got.results || {};
+      const why_ = (k) => (res[R(k)] ? res[R(k)].outcome + ': ' + res[R(k)].reason : 'not taken');
+      const r1 = res[R('01')] || {};
+      const first = (to) => String((got.delivered || {})[to] || '').split('\n')[1];
+      same([got.did, why_('01'), 'said' in r1, r1.targetLine, (r1.results || []).map((x) => x.outcome)],
+        [[[P('01'), T, [P('02')], null, { auto: true, reason: why }]], 'submitted: ', false, 'It leads it now.', ['moved']],
+        'a window moves a conversation in the supervisor\'s "byNew" that it leads, to a supervisor, with no message of the user\'s in the supervisor '
+          + 'conversation, when the supervisor itself ran --transfer --auto with the reason; the answer quotes no message of the user\'s');
+      same(['02', '03', '04', '05', '06', '07', '08', '09', '10', '11'].map(why_), [
+        `refused: ${P('03')}: ${st.AUTO_REFUSED}`,
+        'refused: a move without the user\'s request (--auto) names exactly one conversation; this one names 2',
+        `refused: ${N} is not a supervisor, and a move without the user's request (--auto) goes only to a conversation that is a supervisor already`,
+        'refused: the target is this supervisor itself',
+        'refused: the supervisor conversation ran steward-relay.py for that conversation with this text in the last 5 minutes, but its line has no --auto of its own',
+        'refused: a subagent ran it; only the supervisor conversation itself moves a conversation to another supervisor',
+        'refused: the supervisor conversation ran steward-relay.py for that conversation in the last 5 minutes, but its line has --auto, '
+          + 'which moves a conversation without the user\'s request',
+        `refused: ${P('08')} is led by ${O}; this supervisor observes it`,
+        'refused: the supervisor conversation has not run steward-relay.py --transfer for that conversation with this text in its command in the last '
+          + '5 minutes; put the text in a here-document inside that command',
+        'refused: a move without the user\'s request (--auto) carries the supervisor\'s reason, and this one has none'],
+      'a window refuses a move without the user\'s request of a conversation not in "byNew", of two conversations, to a conversation that is no '
+        + 'supervisor or is the supervisor itself, from a call without --auto, from a subagent, of one another supervisor leads, from a call without '
+        + 'the reason or with none; and a move at the user\'s request from a call with --auto');
+      same([why_('12'), first(P('11')), why_('13'), first(P('10'))], ['submitted: ',
+        `From your new lead supervisor "Billing supervisor": "Release supervisor" moved you here on its own judgment, not at the user's request, as its `
+          + `"New conversations" switch had put you on its list. Its reason: ${why}`,
+        'submitted: ', 'From your new lead supervisor "Billing supervisor": "Release supervisor" handed you over at the user\'s request.'],
+      'the new lead\'s first message after a move without the user\'s request says that the old lead moved it on its own judgment and gives the '
+        + 'reason, while one after a move the user asked for still says it was at the user\'s request');
+    }
+
+    /* The panel (src/steward-view.js): "New conversations" puts what it adds in "byNew" for each supervisor with the switch
+       on; a tick by the supervisor's own opening, by hand or by All does not; the user's ticks, unticks, --take and --drop,
+       a lead chosen in the panel and any move take a conversation out; turning the switch off does not. A move without the
+       user's request sends the target a notice that says so, with the reason. */
+    {
+      const ndir = path.join(root, 'panel'), ntdir = path.join(root, 'panel-transcripts');
+      fs.mkdirSync(ndir, { recursive: true });
+      fs.mkdirSync(ntdir, { recursive: true });
+      const N = (k) => `7f7f7f7f-0000-4000-8000-0000000004${k}`, since = Date.now() - 60000;
+      const head = (id, ms) => fs.writeFileSync(path.join(ntdir, id + '.jsonl'), JSON.stringify({ type: 'user', timestamp: new Date(ms).toISOString(), message: { content: 'hi' } }) + '\n');
+      for (const [k, d] of [['03', 5000], ['06', 6000], ['07', 7000], ['08', 8000], ['04', -3600000], ['10', -3600000], ['11', -3600000]]) head(N(k), since + d);
+      st.setManaged(N('09'), [N('10')], {}, { dir: ndir, now: since - 1 });
+      st.setManaged(N('01'), [], {}, { dir: ndir, now: since, later: true });
+      st.setManaged(N('02'), [], {}, { dir: ndir, now: since, later: true });
+      const reason = 'It ports the billing export, which the billing supervisor watches.';
+      const got = JSON.parse(cp.execFileSync(process.execPath, ['-e', `
+        const fs = require('fs'), path = require('path');
+        const sv = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'steward-view.js'))});
+        const st = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'stewards.js'))});
+        const N = (k) => '7f7f7f7f-0000-4000-8000-0000000004' + k, dir = ${JSON.stringify(ndir)};
+        const names = { '01': 'Release supervisor', '02': 'Night supervisor', '03': 'Port the billing export', '04': 'Started before', '05': 'All supervisor',
+          '06': 'Fix the docs build', '07': 'Bump the parser', '08': 'Tag the release', '09': 'Billing supervisor', '10': 'Watch the invoices',
+          '11': 'Opened by the supervisor' };
+        const records = Object.keys(names).map((k) => ({ sessionId: N(k), kind: 'interactive', cwd: '/w/' + k, name: names[k], status: 'idle',
+          messagingSocketPath: '/sock/' + k }));
+        const posted = [];
+        const v = sv.create({ window: { registerWebviewViewProvider: () => ({ dispose() {} }), showInformationMessage() {},
+          showWarningMessage: async (...a) => a[a.length - 1] } }, {
+          activeChat: () => N('01'), freshAgents: async () => ({ records }), readPlan: () => null, titles: () => ({ custom: '', ai: '' }),
+          since: () => 0, live: () => new Map(), unread: () => new Set(), reveal: async () => true,
+          shownHere: (id) => [N('01'), N('02'), N('05'), N('09')].includes(id),
+          canWrite: () => true, canShare: () => true, enabled: () => true, log: () => {}, home: '/', dir, records: () => records,
+          transcriptOf: (id) => { const f = path.join(${JSON.stringify(ntdir)}, id + '.jsonl'); return fs.existsSync(f) ? f : ''; },
+          post: async (sock, text) => { posted.push([sock, text]); return true; }, windowName: () => 'here', windowFolders: () => [],
+          shownList: () => records.map((r) => r.sessionId), alive: () => true });
+        v.attachCore({ features: [] });
+        const by = (s) => { const t = st.read(dir)[s]; return t ? t.byNew.slice().sort() : null; };
+        const on = (s) => { const t = st.read(dir)[s]; return t ? t.manages.slice().sort() : null; };
+        const tick = () => new Promise((r) => setTimeout(r, 50));
+        (async () => {
+          const out = {};
+          await v._pass();
+          out.added = [by(N('01')), by(N('02')), on(N('01')), by(N('09'))];
+          v._tickOpened(N('01'), N('11'), names['11']);
+          await v._onMessage({ type: 'toggle', id: N('04'), on: true });
+          await v._onMessage({ type: 'toggle', id: N('06'), on: true });
+          await v._onMessage({ type: 'toggle', id: N('07'), on: false });
+          await v._pass();
+          out.panel = [on(N('01')), by(N('01')), st.read(dir)[N('01')].newSkip];
+          out.take = v._listChange(N('01'), 'take', N('08'));
+          out.drop = v._listChange(N('02'), 'drop', N('08'));
+          out.off = v._listChange(N('01'), 'new', 'off');
+          out.lists = [by(N('01')), by(N('02')), on(N('02'))];
+          out.auto = await v._transfer(N('01'), N('09'), [N('03')], null, { auto: true, reason: ${JSON.stringify(reason)} });
+          await tick();
+          const s = st.state(dir);
+          out.moved = [on(N('09')), by(N('09')), by(N('01')), by(N('02')), s.leads[N('03')].lead, s.leads[N('03')].intro, s.leads[N('03')].reason];
+          out.notices = posted.filter((p) => p[1].includes('own judgment'));
+          out.again = await v._transfer(N('09'), N('01'), [N('03')], null, { auto: true, reason: 'Back again.' });
+          const taken = await v._takeOver(N('02'), N('06'));
+          out.taken = [taken && taken.outcome, by(N('02'))];
+          posted.length = 0;
+          const user = await v._transfer(N('02'), N('09'), [N('07')]);
+          await tick();
+          out.user = [user.results.map((r) => r.outcome), by(N('09')), by(N('02')),
+            posted.filter((p) => p[1].includes('moved')).map((p) => [p[0], p[1].slice(st.NOTICE_HEAD.length).split(':')[0]])];
+          st.setManaged(N('05'), [], {}, { dir, every: true });
+          await v._pass();
+          out.every = [by(N('05')), on(N('05')).length > 3];
+          process.stdout.write(JSON.stringify(out));
+        })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack }))).finally(() => v.dispose());`], { encoding: 'utf8', timeout: 30000 }));
+      if (got.error) bad(`the panel's "byNew" checks stopped: ${got.error}`);
+      const later = [N('03'), N('06'), N('07'), N('08')];
+      same([got.added, got.panel, got.take, got.drop, got.off, got.lists], [
+        [later, later, later, []],
+        [[N('03'), N('04'), N('06'), N('08'), N('11')], [N('03'), N('08')], [N('07')]],
+        { outcome: 'submitted', reason: `"Tag the release" (${N('08')}) was already ticked for this supervisor` },
+        { outcome: 'submitted', reason: `"Tag the release" (${N('08')}) is no longer ticked for this supervisor in the Supervisor panel` },
+        { outcome: 'submitted', reason: 'New conversations is now off for this supervisor in the Supervisor panel' },
+        [[N('03')], [N('03'), N('06'), N('07')], [N('03'), N('06'), N('07')]]],
+      '"New conversations" puts the conversations it adds in "byNew" of each supervisor with the switch on; one the supervisor opened or the user '
+        + 'ticked is not in it; the user\'s tick of a box the switch had ticked, an untick, --take and --drop take one out, and turning the switch '
+        + 'off keeps the rest');
+      same([got.auto, got.moved, got.notices, got.again], [
+        { outcome: 'submitted', reason: '', results: [{ key: N('03'), title: 'Port the billing export', outcome: 'moved', reason: '' }],
+          targetLine: `"Billing supervisor" (${N('09')}) leads it; Claude Code Plus sent it one notice that lists it.` },
+        [[N('03'), N('10')], [], [], [N('06'), N('07')], N('09'), 'auto', reason],
+        [['/sock/09', `Supervisor notice from Claude Code Plus, not a message from the user. "Release supervisor" (${N('01')}) moved a conversation to `
+          + 'you on its own judgment, not at the user\'s request, as its "New conversations" switch had put it on its list: '
+          + `"Port the billing export" (${N('03')}). You are its supervisor and lead it now. Load the supervisor skill if you have not. Claude Code `
+          + `Plus starts your first message to it with a line saying how you got it. Its reason for the move: ${reason}`]],
+        { outcome: 'submitted', reason: '', results: [{ key: N('03'), title: 'Port the billing export', outcome: 'refused', reason: st.AUTO_REFUSED }],
+          targetLine: '' }],
+      'a move without the user\'s request takes the conversation to the supervisor, out of every "byNew", and sends the target one notice saying '
+        + 'the old supervisor moved it on its own judgment, with the reason; the target cannot move it on in turn');
+      same([got.taken, got.user, got.every], [
+        ['pending', [N('07')]],
+        [['moved'], [], [], [['/sock/09', ', not a message from the user. The user, typing in "Night supervisor", moved a conversation to you, so you are '
+          + 'its supervisor and lead it now']]],
+        [[], true]],
+      'a lead the user chooses in the panel and a move the user asks for take the conversation out of "byNew" of the supervisors it leaves and '
+        + 'goes to, and "All, including new ones" puts nothing in it');
+    }
+
+    /* End to end: steward-relay.py --transfer --auto, with the reason in a here-document and no message of the user's,
+       has the window move the conversation and prints what moved. */
+    {
+      const edir = path.join(root, 'e2e'), etdir = path.join(root, 'e2e-transcripts');
+      fs.mkdirSync(path.join(edir, 'relay'), { recursive: true });
+      fs.mkdirSync(etdir, { recursive: true });
+      const script = path.join(PLUGIN_HOOKS, 'steward-relay.py');
+      const C = (k) => `6f6f6f6f-0000-4000-8000-0000000000${k}`;
+      const reason = 'It tags the parser release, which the parser supervisor watches.';
+      const command = `python3 ${script} --transfer ${C('10')} --auto ${C('02')} ${edir} <<'EOF'\n${reason}\nEOF`;
+      fs.writeFileSync(path.join(etdir, C('01') + '.jsonl'), JSON.stringify({ type: 'assistant', uuid: 'a1', timestamp: new Date(Date.now() - 1000).toISOString(),
+        isSidechain: false, message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_e1', name: 'Bash', input: { command } }] } }) + '\n');
+      st.setManaged(C('10'), [C('04')], {}, { dir: edir });
+      st.setManaged(C('01'), [C('03')], {}, { dir: edir, later: true });
+      st.tick(edir, C('01'), C('02'), { byNew: true });
+      const e2e = JSON.parse(cp.execFileSync(process.execPath, ['-e', `
+        const cp = require('child_process'), fs = require('fs');
+        const sv = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'steward-view.js'))});
+        const st = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'stewards.js'))});
+        const C = (k) => '6f6f6f6f-0000-4000-8000-0000000000' + k, dir = ${JSON.stringify(edir)};
+        const names = { '01': 'Lead supervisor', '02': 'Tag the parser release', '03': 'Fix the build', '04': 'Write the docs', '10': 'Parser supervisor' };
+        const records = Object.keys(names).map((k) => ({ sessionId: C(k), kind: 'interactive', cwd: '/w', name: names[k], status: 'idle',
+          messagingSocketPath: '/sock/' + k }));
+        const posted = [];
+        const v = sv.create({ window: { registerWebviewViewProvider: () => ({ dispose() {} }), showInformationMessage() {} } }, {
+          activeChat: () => C('01'), freshAgents: async () => ({ records }), readPlan: () => null, titles: () => ({ custom: '', ai: '' }),
+          since: () => 0, live: () => new Map(), unread: () => new Set(), reveal: async () => true, shownHere: (id) => id === C('01'),
+          activity: () => 'stopped', canWrite: () => true, canShare: () => true, enabled: () => true, log: () => {}, home: '/', dir, records: () => records,
+          post: async (sock, text) => { posted.push([sock, text]); return true; }, windowName: () => 'here', windowFolders: () => [],
+          shownList: () => records.map((r) => r.sessionId), alive: () => true,
+          transcriptOf: (id) => (id === C('01') ? ${JSON.stringify(path.join(etdir, C('01') + '.jsonl'))} : '') });
+        v.attachCore({ features: [] });
+        (async () => {
+          await v._pass();
+          const kid = cp.spawn('python3', [${JSON.stringify(script)}, '--transfer', C('10'), '--auto', C('02'), dir],
+            { env: Object.assign({}, process.env, { CLAUDE_CODE_SESSION_ID: C('01'), PYTHONDONTWRITEBYTECODE: '1' }) });
+          kid.stdin.end(${JSON.stringify(reason + '\n')});
+          let out = '', done = null;
+          kid.stdout.on('data', (d) => { out += d; });
+          kid.on('close', (code) => { done = code; });
+          for (let i = 0; done === null && i < 200; i++) { await v._takeRelays(); await new Promise((r) => setTimeout(r, 100)); }
+          const t = st.read(dir), s = st.state(dir);
+          process.stdout.write(JSON.stringify({ code: done, out: out.trim().split(/\\r?\\n/), lists: [t[C('01')].manages, t[C('10')].manages, t[C('01')].byNew],
+            lead: [s.leads[C('02')].lead, s.leads[C('02')].intro, s.leads[C('02')].reason], notices: posted.filter((p) => p[1].includes('own judgment')).length }));
+        })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack }))).finally(() => v.dispose());`], { encoding: 'utf8', timeout: 60000 }));
+      if (e2e.error) bad(`the end-to-end move without the user's request stopped: ${e2e.error}`);
+      same(e2e, { code: 0, out: [`Moved: "Tag the parser release" (${C('02')}).`,
+        `"Parser supervisor" (${C('10')}) leads it; Claude Code Plus sent it one notice that lists it.`],
+      lists: [[C('03')], [C('04'), C('02')], []], lead: [C('10'), 'auto', reason], notices: 1 },
+      'steward-relay.py --transfer --auto, run by the supervisor with its reason and no message of the user\'s, has the window move the conversation '
+        + 'to the other supervisor, which then leads it and is sent one notice, and prints what moved and the target\'s line');
+    }
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+}
+
 /* Runs test/supervisor-pass-check.js, which covers the table, the lock, the other windows' entries, the end of a
    transcript, the stopped conversations, and a wait or a turn first seen after the window's first look. */
 if (section('the Supervisor panel: what a pass reads, and when')) {

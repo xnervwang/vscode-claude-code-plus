@@ -53,6 +53,14 @@
  * session, notices, handoffs, rows Claude Code wrote and texts Claude Code Plus typed into the panel for someone else
  * (TYPED_DIR) do not count.
  *
+ * A `transfer` moves the conversations in `ids` to supervisor `to` (src/stewards.js transfer). The user asks for it in
+ * the supervisor conversation, and the window finds that message within SAID_MS before the call (saidBefore). One with
+ * `auto` is the supervisor's own judgment instead: it moves exactly one conversation, which "New conversations" put on
+ * the supervisor's list and the user has not ticked, unticked or moved since ("byNew" in stewards.json), and which the
+ * supervisor leads or nobody leads, to a conversation that is a supervisor already. It needs no message from the user,
+ * but its call must carry --auto, which no other transfer may, and `text`, the supervisor's reason, which the target's
+ * first message to the conversation quotes (introLine).
+ *
  * Any process can write a request file. A window carries one out only if the asker's own transcript has the tool call
  * that ran steward-relay.py for it in the last RAN_MS (ranBy), with the action's flag, at most once per call, and only
  * if the asker may ask for it. Most actions need the conversation's lead. `open`, the list actions and `take-lead` need
@@ -143,6 +151,8 @@ const LEAD_ONLY = ['send', 'rename', 'close', 'resume', 'hand-over', 'draft'];
 /* A plan row number, as steward-relay.py --draft and Agent Plus's answerDraft() take it. */
 const ROW = /^[0-9]+(\.[0-9]+)*$/;
 const ASK = '--ask';
+/* Marks a transfer the supervisor makes on its own judgment. */
+const AUTO = '--auto';
 const ACTIONS = ['send', ...Object.keys(FLAGS)];
 const LIST = ['take', 'drop', 'all', 'new'];
 /* Actions only the user asks for, typing in the supervisor conversation; the supervisor's window carries them out. */
@@ -260,8 +270,8 @@ const MAX_DROPPED = 80;
  * supervisor's, or for a handoff that of the conversation handing off. It must be the asker's own, not a subagent's, at
  * most RAN_MS old, and its command must contain `to` (a session id; for `open`, the folder; for `take` and `drop`, what
  * the supervisor named), the text and each of `also`; the line that runs the script must carry the flag of `action` and none of the
- * others, with --confirmed when `confirmed` is set, --temp when `temp` is, `row` as a word of its own when given, and, for a switch,
- * the value right after the flag. A subagent's call that would otherwise match sets found.sidechain. The newest of the
+ * others, with --confirmed when `confirmed` is set, --temp when `temp` is, `row` as a word of its own when given, --auto exactly when
+ * `auto` is true (it is null for actions that take no --auto), and, for a switch, the value right after the flag. A subagent's call that would otherwise match sets found.sidechain. The newest of the
  * asker's own calls that names the conversation and the text but is missing a flag, or has one too many, sets
  * found.flag to what is wrong with it, and the refusal says so. Claude Code writes a tool call to the transcript before
  * running it, so the call is already there while the script waits for an answer.
@@ -282,7 +292,7 @@ const commandLines = (c) => {
   }
   return out;
 };
-function ranBy(file, to, text, now = Date.now(), action = 'send', confirmed = false, found = {}, also = [], ask = null, temp = false, row = '') {
+function ranBy(file, to, text, now = Date.now(), action = 'send', confirmed = false, found = {}, also = [], ask = null, temp = false, row = '', auto = null) {
   const rowWord = row ? word(row.replace(/\./g, '\\.')) : null;
   let tail = '';
   let fd;
@@ -318,6 +328,9 @@ function ranBy(file, to, text, now = Date.now(), action = 'send', confirmed = fa
         if (temp && !word('--temp').test(line)) return 'its line has no --temp';
         if (rowWord && !rowWord.test(line)) return `its line does not name row ${row} as a word of its own`;
         if (ask !== null && word(ASK).test(line) !== ask) return ask ? `its line has no ${ASK} of its own` : `its line has ${ASK}, which only asks the question`;
+        if (auto !== null && word(AUTO).test(line) !== auto) {
+          return auto ? `its line has no ${AUTO} of its own` : `its line has ${AUTO}, which moves a conversation without the user's request`;
+        }
         if (SWITCHES.includes(action) && !new RegExp(`(?:^|(?<=[\\s;&|()<>]))${FLAGS[action]}\\s+${to}(?=$|[\\s;&|()<>])`).test(line)) {
           return `its line does not have ${FLAGS[action]} ${to}`;
         }
@@ -1292,6 +1305,7 @@ function textFor(action, raw) {
     const wide = titleRecord.tooWide(titleRecord.clean(title));
     return wide ? { why: wide } : { text: title };
   }
+  if (action === 'auto' && !text) return { why: `a move without the user's request (${AUTO}) carries the supervisor's reason, and this one has none` };
   return text && text.length <= MAX_TEXT ? { text } : { why: `there is no text, or it is longer than ${MAX_TEXT} characters` };
 }
 
@@ -1315,6 +1329,9 @@ function leadState(deps) {
 }
 const leadNow = (deps, key) => { const st = leadState(deps); return leads.leadOf(st.table, st.leads, key); };
 const titled = (deps, id) => { const t = (deps.titleOf && deps.titleOf(id)) || ''; return t ? `"${t}"` : id; };
+/* Why a move without the user's request to `to` is refused when `to` is no supervisor: it never makes one. */
+const autoTargetRefused = (deps, to) => `${titled(deps, to)} is not a supervisor, and a move without the user's request (${AUTO}) `
+  + 'goes only to a conversation that is a supervisor already';
 /* How the supervisor named by `who` asks for each of these: a Claude Code supervisor with steward-relay.py, one of
    another agent with that agent's supervise_* tool (Agent Plus's docs/protocol.md, "Supervisor tools"). */
 const toolUser = (who) => keys.isOther(who);
@@ -1409,6 +1426,8 @@ function takeLead(req, asker, key, file, call, dir, deps, now, said = null) {
       return;
     }
     delete tickets[`${asker} ${key}`];
+    /* The user chose its lead, so no supervisor moves it on its own judgment any more. */
+    stewardTable.unmarkNew(table, [key]);
     const live = lead && !(deps.gone && deps.gone(lead)) && (!deps.alive || deps.alive(lead));
     if (live) {
       L[key] = Object.assign({}, e, { pending: { to: asker, at: now, by: 'consent' } });
@@ -1433,11 +1452,13 @@ const handOverAsked = (key, conversation, to, lead = '') => `The user agreed to 
 
 /* The first line of a hand-over note, after the line naming the supervisor that sends it. */
 const handLine = (deps, from, to) => `From your lead supervisor ${titled(deps, from)}: from now on your lead supervisor is ${titled(deps, to)}.`;
-/* The line that starts the new lead's first message when no hand-over note came before it. */
-const introLine = (deps, to, was, why) => `From your new lead supervisor ${titled(deps, to)}: `
-  + (was ? `${titled(deps, was)} ${introWhy(why)}.` : 'no supervisor led you before.');
+/* The line that starts the new lead's first message when no hand-over note came before it. A move the old lead made on
+   its own judgment ("auto") quotes the reason it gave. */
+const introLine = (deps, to, was, why, reason = '') => `From your new lead supervisor ${titled(deps, to)}: `
+  + (was ? `${titled(deps, was)} ${introWhy(why)}.${why === 'auto' && reason ? ` Its reason: ${reason}` : ''}` : 'no supervisor led you before.');
 /* Why the old lead stopped leading, in the words of the new lead's first message. */
 const introWhy = (why) => (why === 'unhanded' ? 'did not hand you over' : why === 'moved' ? 'handed you over at the user\'s request'
+  : why === 'auto' ? 'moved you here on its own judgment, not at the user\'s request, as its "New conversations" switch had put you on its list'
   : why === 'dropped' ? 'no longer manages you'
   : why === 'archived' ? 'was archived' : 'is no longer open');
 
@@ -1520,6 +1541,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
   const table = deps.stewards() || {}, t = table[asker];
   const theirs = handoff ? stewardTable.stewardsOf(table, asker) : [];
   const listing = LIST.includes(action), archiving = action === 'archive', transferring = action === 'transfer';
+  const auto = transferring && req.auto === true;
   const ids = archiving && Array.isArray(req.ids) ? [...new Set(req.ids.map((x) => keys.managedId(String(x)) || String(x)))]
     : transferring && Array.isArray(req.ids) ? [...new Set(req.ids.map((x) => keys.managedId(String(x))).filter(Boolean))] : [];
   if (handoff) {
@@ -1543,8 +1565,11 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
   } else if (transferring) {
     if (!t) return { outcome: 'refused', reason: 'the one asking is not a supervisor' };
     if (!SESSION.test(to)) return { outcome: 'refused', reason: 'conversations are moved only to a Claude Code conversation' };
+    if (to === asker) return { outcome: 'refused', reason: 'the target is this supervisor itself' };
     if (!ids.length) return { outcome: 'refused', reason: 'the request names no conversations' };
     if (ids.length > TRANSFER_MAX) return { outcome: 'refused', reason: `it names ${ids.length} conversations; at most ${TRANSFER_MAX} go in one request` };
+    if (auto && ids.length !== 1) return { outcome: 'refused', reason: `a move without the user's request (${AUTO}) names exactly one conversation; this one names ${ids.length}` };
+    if (auto && !table[to]) return { outcome: 'refused', reason: autoTargetRefused(deps, to) };
   } else if (listing) {
     if (!t) {
       return { outcome: 'refused', reason: stewardTable.stewardsOf(table, asker).length
@@ -1564,7 +1589,9 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
       return { outcome: 'refused', reason: `${label} conversations take no ${FLAGS[action] || action}` };
     }
   }
-  const { text, why } = listing || archiving || transferring || action === 'take-lead' ? { text: '' } : textFor(action === 'hand-over' ? 'send' : action, req.text);
+  /* The reason of an automatic move is looked for in the call, as a message's text is. */
+  const { text, why } = auto ? textFor('auto', req.text)
+    : listing || archiving || transferring || action === 'take-lead' ? { text: '' } : textFor(action === 'hand-over' ? 'send' : action, req.text);
   if (why) return { outcome: 'refused', reason: why };
   const row = action === 'draft' ? String(req.row || '') : '';
   if (action === 'draft' && !ROW.test(row)) return { outcome: 'refused', reason: 'the row is not a row number such as 3 or 2.1' };
@@ -1578,11 +1605,12 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
   /* A hand-off's command names no conversation: the one asking is the conversation itself, and `to` is its lead. */
   const named = handoff ? '' : to;
   const also = ids.map((x) => x.toLowerCase());
-  let call = file ? ranBy(file, named, needle, now, action, confirmed, seen, also, ask, req.temp === true, row) : null;
+  const autoFlag = transferring ? auto : null;
+  let call = file ? ranBy(file, named, needle, now, action, confirmed, seen, also, ask, req.temp === true, row, autoFlag) : null;
   const sleep = deps.sleep || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   for (let i = 0; file && !call && i < RAN_WAITS_MS.length; i++) {
     await sleep(RAN_WAITS_MS[i]);
-    call = ranBy(file, named, needle, deps.now ? deps.now() : Date.now(), action, confirmed, seen, also, ask, req.temp === true, row);
+    call = ranBy(file, named, needle, deps.now ? deps.now() : Date.now(), action, confirmed, seen, also, ask, req.temp === true, row, autoFlag);
   }
   if (other) {
     const got = await confirmOther(req, action, to, asker, deps);
@@ -1592,6 +1620,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
   const userSaid = other ? userSaidOther(asker, Number(req.at) || now, deps) : null;
   if (!call && (listing || archiving || transferring) && seen.sidechain) {
     return { outcome: 'refused', reason: archiving ? 'a subagent ran it; only the supervisor conversation itself, at the user\'s request, archives conversations'
+      : auto ? 'a subagent ran it; only the supervisor conversation itself moves a conversation to another supervisor'
       : transferring ? 'a subagent ran it; only the supervisor conversation itself, at the user\'s request, moves conversations to another supervisor'
       : 'a subagent ran it; only the supervisor conversation itself, at the user\'s request, changes its list' };
   }
@@ -1617,7 +1646,8 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
     }
   }
   let said = null;
-  if (transferring) {
+  /* A move on the supervisor's own judgment has no message of the user's to find; byNew below takes its place. */
+  if (transferring && !auto) {
     said = saidBefore(file, call.id, req.saidAt, path.dirname(dir), deps.now ? deps.now() : Date.now());
     if (said.why) {
       return { outcome: 'refused', reason: 'conversations are moved to another supervisor only when the user asks for it, typing in this '
@@ -1648,6 +1678,12 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
     const no = notLead(st, asker, to, req, deps);
     if (no) return { outcome: 'refused', reason: no };
   }
+  if (auto) {
+    const key = ids[0], lead = leads.leadOf(st.table, st.leads, key), mine = st.table[asker];
+    if (!st.table[to]) return { outcome: 'refused', reason: autoTargetRefused(deps, to) };
+    if (!mine || !(mine.byNew || []).includes(key)) return { outcome: 'refused', reason: `${titled(deps, key)}: ${stewardTable.AUTO_REFUSED}` };
+    if (lead && lead !== asker) return { outcome: 'refused', reason: `${titled(deps, key)} is led by ${titled(deps, lead)}; this supervisor observes it` };
+  }
   let ownIds = ids, others = [];
   if (archiving) {
     others = ids.filter((x) => notLead(st, asker, x, {}, deps)).map((x) => ({ sessionId: x, outcome: 'refused', reason: notLead(st, asker, x, {}, deps) }));
@@ -1674,7 +1710,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
     }
     const missing = { outcome: 'notReceived', reason: 'this window cannot do that' };
     const title = (deps.titleOf && deps.titleOf(asker)) || '';
-    const intro = action !== 'hand-over' && entry && entry.intro && entry.lead === asker ? introLine(deps, asker, entry.was, entry.intro) + '\n' : '';
+    const intro = action !== 'hand-over' && entry && entry.intro && entry.lead === asker ? introLine(deps, asker, entry.was, entry.intro, entry.reason) + '\n' : '';
     const body = action === 'hand-over' ? handLine(deps, asker, entry.pending.to) + '\n' + text : intro + text;
     const signed = text && (action === 'send' || action === 'resume' || action === 'open' || action === 'hand-over') ? stewardTable.withFrom(asker, title, body) : text;
     begin();
@@ -1710,7 +1746,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
             : handoff ? await handOff(theirs, asker, text, table, deps)
               : listing ? (deps.list ? await deps.list(asker, action, to) : missing)
                 : archiving ? (deps.archive ? await deps.archive(asker, ownIds) : missing)
-                : transferring ? (deps.transfer ? await deps.transfer(asker, to, ids, said) : missing)
+                : transferring ? (deps.transfer ? await deps.transfer(asker, to, ids, said, auto ? { auto: true, reason: text } : {}) : missing)
                 : (deps.open ? await deps.open(to, signed) : missing);
     if (action === 'rename' && renameSaid && r) r = Object.assign({}, r, { said: renameSaid });
     if (action === 'resume' && r && r.outcome === 'alreadyOpen') r = { outcome: 'refused', reason: `a VS Code window already shows it; ${sendThere(manages(table, asker, to))}` };
@@ -1724,7 +1760,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
     }
     if (r && r.outcome === 'submitted' && text && (action === 'send' || action === 'resume')) noteSend(dir, to, asker, title, text, now);
     if (intro && r && r.outcome === 'submitted' && deps.update) {
-      deps.update(({ leads: L }) => { if (L[to] && L[to].lead === asker) { L[to] = Object.assign({}, L[to]); delete L[to].intro; } });
+      deps.update(({ leads: L }) => { if (L[to] && L[to].lead === asker) { L[to] = Object.assign({}, L[to]); delete L[to].intro; delete L[to].reason; } });
     }
   } finally {
     carrying.delete(key);
