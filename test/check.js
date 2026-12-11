@@ -26973,9 +26973,10 @@ const repo = path.join(__dirname, '..');
       commands: { executeCommand: async (c, arg) => {
         commands.push([c, arg]);
         if (c === 'workbench.extensions.installExtension') {
-          if (installFails) throw new Error(installFails);
+          if (installFails && !installFails.startsWith('after: ')) throw new Error(installFails);
           const v = String(arg).split('@')[1];
           if (v === claude) { pinned = true; writeMeta(); } else { const keep = claude; claude = v; pinned = true; writeMeta(); claude = keep; }
+          if (installFails) throw new Error(installFails.slice('after: '.length));
         }
       } },
     };
@@ -27051,6 +27052,13 @@ const repo = path.join(__dirname, '..');
       await make('1.29.2').cycle();
       eq(notices.map(([text]) => text), ['Claude Code Plus could not install Claude Code 2.1.347: network is down. Claude Code stays at 2.1.346, and Claude Code Plus will try again at its next check.'],
         'an install that fails says so with its error, and that Claude Code stays where it is');
+      // VS Code says the install failed after it was done, as when it goes on to install the extension's UI members on
+      // the local machine of a remote window and that fails.
+      claude = '2.1.346'; pinned = true; writeMeta(); marketList = [ver('2.1.348', 'linux-x64')]; notices.length = 0;
+      installFails = 'after: Signature verification failed for openai.codex-audio';
+      await make('1.29.3').cycle();
+      eq(notices.map(([text]) => text.slice(0, 60)), ['Claude Code was updated from 2.1.346 to 2.1.348, which Claud'],
+        'an install VS Code says failed after the version it asked for was installed and pinned counts as done, the error kept for the log');
       installFails = '';
       // Asked at a first start and answered no: only the question, and the setting is off.
       const asked2 = tmp('update-store-no');
