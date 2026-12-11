@@ -9819,9 +9819,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       if (off) {
         await press('Show in Extensions');
         const listed = await until(() => page.evaluate(() => {
-          const v = document.querySelector('.extensions-viewlet');
-          const rows = v && v.offsetParent ? [...v.querySelectorAll('.extension-list-item .name')].map((n) => n.textContent.trim()) : [];
-          return rows.includes('Claude Code') && rows;
+          const side = document.getElementById('workbench.parts.sidebar');
+          const text = side && side.offsetParent ? side.innerText : '';
+          return /\bEXTENSIONS\b/i.test(text) && /Claude Code/.test(text) && /Anthropic/.test(text) && text.slice(0, 400);
         }), 15000, 300);
         check(!!listed, 'Show in Extensions opens the Extensions view with Claude Code listed, where its context menu has Auto Update', listed);
         await exec('workbench.action.closeSidebar').catch(() => {});
