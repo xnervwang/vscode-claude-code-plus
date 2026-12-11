@@ -4481,14 +4481,16 @@ if (section('a Claude Code build the patch does not fit yet')) {
     ok('it is shown as one plain sentence in the editor\'s display language, with the rule that failed left to the output channel; when only some groups stop, the notice names them');
   } else bad('extension.js does not show the unsupported-build warning through vscode.l10n');
   const bundles = fs.readdirSync(path.join(root, 'src', 'l10n')).filter((f) => /^bundle\.l10n\.[a-z]{2}(-[a-z]+)?\.json$/.test(f));
-  const keys = [un.MESSAGE, un.DETAILS, un.PARTLY, ...require('../src/edit-groups').GROUPS.map((g) => g.label), ...require('../src/supervisor-badge').KEYS].sort();
+  const held = Object.values(require('../src/update-hold').T);
+  const keys = [un.MESSAGE, un.DETAILS, un.PARTLY, ...require('../src/edit-groups').GROUPS.map((g) => g.label), ...require('../src/supervisor-badge').KEYS, ...held].sort();
+  const marks = (t) => [...new Set(String(t).match(/\{\d\}/g) || [])].sort().join();
   const off = bundles.filter((f) => {
     const b = JSON.parse(fs.readFileSync(path.join(root, 'src', 'l10n', f), 'utf8'));
     return JSON.stringify(Object.keys(b).sort()) !== JSON.stringify(keys) || !b[un.MESSAGE].includes('{0}') || !b[un.PARTLY].includes('{0}') || !b[un.PARTLY].includes('{1}')
-      || Object.values(b).some((v) => typeof v !== 'string' || !v.trim());
+      || held.some((k) => marks(b[k]) !== marks(k)) || Object.values(b).some((v) => typeof v !== 'string' || !v.trim());
   });
   if (bundles.includes('bundle.l10n.zh-cn.json') && bundles.includes('bundle.l10n.zh-tw.json') && !off.length) {
-    ok(`each of the ${bundles.length} translations has exactly the strings passed to vscode.l10n.t, the groups' names and the supervisor badge's words, and keeps the placeholders`);
+    ok(`each of the ${bundles.length} translations has exactly the strings passed to vscode.l10n.t, the groups' names, the supervisor badge's words and those of managed Claude Code updates, and keeps the placeholders`);
   } else bad(`translations: ${JSON.stringify({ bundles, off })}`);
 }
 
