@@ -10182,6 +10182,44 @@ if (section('a panel whose bundle never arrives says so')) {
       } else bad(`setup icons: ${JSON.stringify([env.p1, env.p2, asked])}`);
     }
   }
+  {
+    const edit = host.EDITS.find((e) => e.name === 'only a file is attached as the open file');
+    const pick = 'function Lb(e){let t=e?.input,n=t instanceof ft.TabInputNotebook||t instanceof ft.TabInputCustom?t.uri:'
+      + 't instanceof ft.TabInputNotebookDiff?t.modified:void 0;return n&&!Ql(n.scheme)?n:void 0}';
+    const older = 'class P{;activeSessionId;}';
+    const r = edit ? applyEdits(pick, [edit]) : { error: 'no such edit' };
+    const o = edit ? applyEdits(older, [edit]) : { error: 'no such edit' };
+    if (r.error || o.error) bad('the open file edit did not apply: ' + (r.error || o.error));
+    else {
+      class TabInputCustom { constructor(uri) { this.uri = uri; } }
+      class TabInputNotebook { constructor(uri) { this.uri = uri; } }
+      class TabInputNotebookDiff { constructor(original, modified) { this.original = original; this.modified = modified; } }
+      let failing = false;
+      const fsSchemes = new Set(['file', 'vscode-remote']);
+      const ft = { TabInputCustom, TabInputNotebook, TabInputNotebookDiff,
+        workspace: { fs: { isWritableFileSystem: (scheme) => { if (failing) throw new Error('no fs'); return fsSchemes.has(scheme) ? true : undefined; } } } };
+      const env = { ft, Ql: (scheme) => scheme === 'comment' || scheme === 'output' };
+      vm.createContext(env);
+      vm.runInContext(r.out, env);
+      const uri = (scheme, p) => ({ scheme, path: p });
+      const got = (input) => { const u = env.Lb({ input }); return u ? `${u.scheme}:${u.path}` : null; };
+      const seen = [
+        got(new TabInputCustom(uri('openai-codex', '/local/0d2e5c4a-91f7-4b36-a8e0-5c71d9b2f3a6'))),
+        got(new TabInputCustom(uri('file', '/w/chart.drawio'))),
+        got(new TabInputCustom(uri('vscode-remote', '/w/photo.png'))),
+        got(new TabInputNotebook(uri('untitled', 'Untitled-1.ipynb'))),
+        got(new TabInputNotebookDiff(uri('git', '/w/a.ipynb'), uri('file', '/w/a.ipynb'))),
+        got(new TabInputCustom(uri('output', 'log'))),
+      ];
+      failing = true;
+      seen.push(got(new TabInputCustom(uri('file', '/w/chart.drawio'))));
+      const want = [null, 'file:/w/chart.drawio', 'vscode-remote:/w/photo.png', 'untitled:Untitled-1.ipynb', 'file:/w/a.ipynb', null,
+        'file:/w/chart.drawio'];
+      if (JSON.stringify(seen) === JSON.stringify(want) && o.out === older) {
+        ok('a custom editor tab whose URI has no file system is not the open file; one of a file on disk, an untitled notebook and a notebook diff\'s file are, and on builds through 2.1.337 nothing changes');
+      } else bad(`open file from tabs: ${JSON.stringify({ seen, want, older: o.out })}`);
+    }
+  }
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
   if (/globalThis\.__cceTzHook = /.test(ext) && /timeZone: \(\) => clientZone\(\),/.test(ext)) {
     ok('the panel\'s time zone reaches both the hooks and timeZone()');

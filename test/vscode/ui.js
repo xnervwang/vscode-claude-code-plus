@@ -2373,6 +2373,45 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       }
     });
 
+    /* The open file a message carries (the 'open-file' group in src/host.js): the active tab of a custom editor on a
+       scheme with no file system is not attached, and one on a file on disk is. The custom editor is the helper's. */
+    await step('the open file a message carries', async () => {
+      if (!conv) throw new Error('the conversation did not open');
+      const id = '4b1d6e2f-8c3a-47e9-b05d-2f9a6c3e7d18', onDisk = path.join(profile.folder, 'chart.cce-test');
+      fs.writeFileSync(onDisk, 'a file for the test custom editor\n');
+      const openWith = (uri) => call(`await vscode.commands.executeCommand('vscode.openWith', arg.file ? vscode.Uri.file(arg.file) : vscode.Uri.parse(arg.uri),
+        'cceTests.notAFile', { viewColumn: vscode.ViewColumn.Beside, preview: false }); return true;`, uri);
+      const custom = () => call('const t = vscode.window.tabGroups.activeTabGroup.activeTab; return !!t && t.input instanceof vscode.TabInputCustom && t.input.uri.toString();');
+      const ask = async (text) => {
+        await conv.locator('[contenteditable][role="textbox"]').first().click();
+        await page.keyboard.type(text);
+        await page.keyboard.press('Enter');
+        return until(() => model.seen.filter((x) => String(x.input || '').includes(text)).pop() || null, 30000, 500);
+      };
+      try {
+        await exec('claude-vscode.editor.open', tab0.id);
+        conv = await conversation(tab0, 30000) || conv;
+        await openWith({ uri: `cce-tests-notafile://route/local/${id}` });
+        const shown = await until(async () => { const u = await custom(); return u && u.includes(id) && u; }, 15000, 300);
+        check(!!shown, 'a custom editor tab on a scheme with no file system is the active tab of its group', await tabs());
+        await sleep(1500);
+        const t1 = await ask('Which file is open now?');
+        check(!!t1 && !String(t1.input).includes(id), 'a message then does not carry that tab as the open file', t1 && String(t1.input).slice(-600));
+        await openWith({ file: onDisk });
+        const file = await until(async () => { const u = await custom(); return u && u.endsWith('chart.cce-test') && u; }, 15000, 300);
+        await sleep(1500);
+        const t2 = file ? await ask('And which one now?') : null;
+        check(!!t2 && /opened the file [^\n]*chart\.cce-test/.test(String(t2.input)), 'the same custom editor on a file on disk is carried as the open file',
+          t2 ? String(t2.input).slice(-600) : await tabs());
+      } finally {
+        await call(`for (const t of vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((x) => x.input instanceof vscode.TabInputCustom && x.input.viewType === 'cceTests.notAFile'))
+          await vscode.window.tabGroups.close(t); return true;`).catch(() => {});
+        fs.rmSync(onDisk, { force: true });
+        await exec('claude-vscode.editor.open', tab0.id);
+        conv = await conversation(tab0, 30000) || conv;
+      }
+    });
+
     /* A command the conversation put in the background keeps its dot green after the turn is over: found in /proc on
        Linux, and on macOS and Windows from what Claude Code's Stop hook tells the work plan plugin. */
     /* The agent map's layout on every platform, for a conversation that has had no background work yet: first with

@@ -18,6 +18,11 @@ const vscode = require('vscode');
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
 
 function activate(context) {
+  /* A custom editor for the open file step of ui.js, on a scheme with no file system and on *.cce-test files. */
+  context.subscriptions.push(vscode.window.registerCustomEditorProvider('cceTests.notAFile', {
+    openCustomDocument: (uri) => ({ uri, dispose() {} }),
+    resolveCustomEditor: (doc, panel) => { panel.webview.html = '<p>test custom editor</p>'; },
+  }));
   /* test/vscode/peer-harness.js, loaded by another repository's runner, names the folder in a user setting. */
   const dir = process.env.CLAUDE_CODE_PLUS_UI_CONTROL || vscode.workspace.getConfiguration().get('claudeCodePlusTestHelper.control');
   if (!dir) return;

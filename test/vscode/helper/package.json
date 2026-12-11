@@ -5,5 +5,15 @@
   "private": true,
   "engines": { "vscode": "^1.96.0" },
   "activationEvents": ["*"],
-  "main": "./extension.js"
+  "main": "./extension.js",
+  "contributes": {
+    "customEditors": [
+      {
+        "viewType": "cceTests.notAFile",
+        "displayName": "Test custom editor",
+        "priority": "default",
+        "selector": [{ "filenamePattern": "cce-tests-notafile:/**/*" }, { "filenamePattern": "*.cce-test" }]
+      }
+    ]
+  }
 }

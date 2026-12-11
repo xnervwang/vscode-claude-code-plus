@@ -30,7 +30,7 @@ const { writeAtomic } = require('./files');
 const { patchTarget } = require('./patch-target');
 const filePart = require('./file-part');
 
-const VERSION = 24;
+const VERSION = 25;
 const ANY_MARK = '/* CLAUDE-CODE-EXTRAS-HOST v';
 const BACKUP_SUFFIX = '.claude-code-extras-host.bak';
 const TMP_SUFFIX = '.claude-code-extras-host.tmp';
@@ -87,6 +87,33 @@ const EDITS = [
     group: 'session-list',
     re: /return\{id:([\w$]+)\.sessionId,archived:/g,
     to: (m, u) => `return{id:${u}.sessionId,createdAt:${u}.createdAt,archived:`,
+  },
+  /*
+   * From 2.1.339 the active tab of a custom editor or a notebook gives the open file Claude Code attaches to a message,
+   * whatever its URI: only Claude Code's own schemes are skipped. A custom editor that shows something other than a
+   * file, such as another extension's conversation in a tab, then reaches the model as a file that does not exist. Only
+   * a URI whose scheme has a file system, or an untitled one, is taken; a custom editor of a file on disk is attached as
+   * before. Through 2.1.337 only text editors give the open file, and nothing is changed. Placed before the edit of
+   * activeSessionId, which the older shape anchors on.
+   */
+  {
+    name: 'only a file is attached as the open file',
+    group: 'open-file',
+    shapes: [
+      {
+        note: '2.1.339 and later: the active custom editor or notebook tab gives the open file',
+        re: /function ([\w$]+)\(([\w$]+)\)\{let ([\w$]+)=\2\?\.input,([\w$]+)=\3 instanceof ([\w$]+)\.TabInputNotebook\|\|\3 instanceof \5\.TabInputCustom\?\3\.uri:\3 instanceof \5\.TabInputNotebookDiff\?\3\.modified:void 0;return \4&&!([\w$]+)\(\4\.scheme\)\?\4:void 0\}/g,
+        to: (m, fn, tab, input, uri, vs, own) => `function ${fn}(${tab}){let ${input}=${tab}?.input,${uri}=${input} instanceof ${vs}.TabInputNotebook`
+          + `||${input} instanceof ${vs}.TabInputCustom?${input}.uri:${input} instanceof ${vs}.TabInputNotebookDiff?${input}.modified:void 0;`
+          + `return ${uri}&&!${own}(${uri}.scheme)&&(()=>{try{return ${uri}.scheme==="untitled"`
+          + `||${vs}.workspace.fs.isWritableFileSystem(${uri}.scheme)!==void 0}catch(cceE){return!0}})()?${uri}:void 0}`,
+      },
+      {
+        note: 'through 2.1.337: only text editors give the open file',
+        re: /;activeSessionId;/g,
+        to: (m) => m,
+      },
+    ],
   },
   /*
    * Which conversation is in front of the reader.
