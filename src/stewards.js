@@ -23,7 +23,8 @@
  *                                                          "all": true, "title": "<the supervisor's own title>",
  *                                                          "newSince": <ms>, "newSkip": ["<key>", ...],
  *                                                          "newBefore": ["<key>", ...], "allSince": <ms>,
- *                                                          "allSkip": ["<key>", ...], "since": { "<key>": <ms> } } },
+ *                                                          "allSkip": ["<key>", ...], "since": { "<key>": <ms> },
+ *                                                          "byNew": ["<key>", ...] } },
  *     "leads": { "<key>": <its lead, src/steward-leads.js> }, "tickets": { "<supervisor> <key>": { at, term } }, "rev": <n> }
  *
  * A key is a Claude Code session id, or `<source id>:<session id>` for another agent's conversation
@@ -57,6 +58,14 @@
  * starts after that time, except supervisors and the ones in "newSkip", which were unticked while the switch was on.
  * Another agent's conversation has no start time this extension can read, so one counts as new when it was not among
  * "newBefore", that agent's conversations listed when the switch was turned on.
+ *
+ * "byNew" lists the conversations on the list that "New conversations" put there and that the user has not ticked,
+ * unticked or moved since. They are the only ones the supervisor may move to another supervisor without the user's
+ * request (steward-relay.py --transfer --auto, src/relay.js). A conversation leaves "byNew" when the user unticks it in
+ * the panel or ticks it there again, when the supervisor takes or drops it at the user's request, when it is moved to
+ * any supervisor or the user chooses its lead, and when it leaves the list for any reason; neither side of a move puts
+ * it back, so a conversation is moved without the user's request at most once. Turning the switch off keeps "byNew",
+ * and nothing but the switch adds to it: a conversation the supervisor opened, or one that "All" added, is never in it.
  *
  * Every reader takes the file through settle(), whatever wrote it, so a table an older build wrote with a supervisor on a
  * list reads the same in every window and hook; the window that may write the table writes the settled one back
@@ -100,8 +109,8 @@ function pathsOf(given, manages) {
   return out;
 }
 
-/* The entries of a parsed file, each { manages, ticked, names, paths, at, all, title, newSince, newSkip, newBefore }
-   with `ticked` as written (null when absent), before settle(). */
+/* The entries of a parsed file, each { manages, ticked, names, paths, at, all, title, newSince, newSkip, newBefore,
+   byNew } with `ticked` as written (null when absent), before settle(). */
 function entriesOf(d) {
   const out = {};
   const all = d && d.stewards && typeof d.stewards === 'object' ? d.stewards : {};
@@ -118,7 +127,7 @@ function entriesOf(d) {
       at: when(v.at), all: v.all === true, allSkip: v.all === true ? ids(v.allSkip, id) : [],
       title: typeof v.title === 'string' ? v.title.slice(0, MAX_NAME) : '',
       newSince: since, newSkip: since ? ids(v.newSkip, id) : [], newBefore: since ? ids(v.newBefore, id) : [],
-      allSince: v.all === true ? when(v.allSince) : 0, since: began };
+      allSince: v.all === true ? when(v.allSince) : 0, since: began, byNew: ids(v.byNew, id).filter((m) => manages.includes(m)) };
   }
   return out;
 }
@@ -143,6 +152,7 @@ function settle(entries) {
     delete t.names[c];
     delete t.paths[c];
     delete t.since[c];
+    t.byNew = t.byNew.filter((x) => x !== c);
     if (!isSteward(t)) delete out[h];
   };
   for (const id of order) {
@@ -152,7 +162,8 @@ function settle(entries) {
     const t = { manages: list, ticked: list.filter((c) => mine.has(c)), names: {}, paths: {}, at: e.at, all: e.all,
       allSkip: e.all ? (e.allSkip || []).filter((c) => !list.includes(c)) : [],
       title: e.title || '', newSince: e.newSince || 0, newSkip: e.newSince ? (e.newSkip || []).slice() : [],
-      newBefore: e.newSince ? (e.newBefore || []).slice() : [], allSince: e.all ? e.allSince || 0 : 0, since: {} };
+      newBefore: e.newSince ? (e.newBefore || []).slice() : [], allSince: e.all ? e.allSince || 0 : 0, since: {},
+      byNew: [...new Set((e.byNew || []).filter((c) => list.includes(c)))] };
     if (!isSteward(t)) continue;
     for (const h of Object.keys(out)) if (out[h].manages.includes(id)) drop(h, id);
     for (const c of list) if (e.names[c]) t.names[c] = e.names[c];
@@ -209,7 +220,7 @@ function snapshot(dir) {
   return out;
 }
 
-/** supervisor key -> { manages, ticked, names, paths, at, all, title, newSince, newSkip, newBefore }, settled, leaving out
+/** supervisor key -> { manages, ticked, names, paths, at, all, title, newSince, newSkip, newBefore, byNew }, settled, leaving out
     anything malformed and supervisors that manage nothing and have both switches off. Frozen. */
 function read(dir = planDir()) {
   return snapshot(dir).table;
@@ -238,6 +249,7 @@ function stewardsOut(table) {
       if (v.newBefore && v.newBefore.length) out[id].newBefore = v.newBefore;
     }
     if (v.since && Object.keys(v.since).length) out[id].since = v.since;
+    if (v.byNew && v.byNew.length) out[id].byNew = v.byNew;
   }
   return out;
 }
@@ -249,7 +261,7 @@ const meaning = (t) => JSON.stringify(Object.keys(t).sort().map((id) => {
   return [id, v.manages, v.all ? (v.ticked || []).filter((c) => v.manages.includes(c)) : null,
     Object.keys(v.names).sort().map((c) => [c, v.names[c]]), Object.keys(paths).sort().map((c) => [c, paths[c]]), v.at, !!v.all,
     v.title || '', since, since ? v.newSkip || [] : [], since ? v.newBefore || [] : [], v.all ? v.allSince || 0 : 0,
-    Object.keys(began).sort().map((c) => [c, began[c]]), v.all ? v.allSkip || [] : []];
+    Object.keys(began).sort().map((c) => [c, began[c]]), v.all ? v.allSkip || [] : [], v.byNew || []];
 }));
 const sorted = (o) => JSON.stringify(Object.keys(o).sort().map((k) => [k, o[k]]));
 
@@ -344,15 +356,17 @@ function updated(d, change, { now, opened }) {
  * Makes `sup` the lead of `key`, as the user chose in the Supervisor panel. As with a take-over the user agreed to in a
  * supervisor conversation (src/relay.js takeLead), a lead that is alive hands the conversation over first (the caller
  * tells it to); when the lead is gone, or there is none, the conversation changes hands at once. Returns { outcome:
- * 'lead' | 'pending' | 'refused', reason, lead }, `lead` being the lead it had before.
+ * 'lead' | 'pending' | 'refused', reason, lead }, `lead` being the lead it had before. Unless it is refused, the user
+ * has chosen where the conversation belongs, so it leaves every supervisor's "byNew".
  */
 function takeLead(dir, key, sup, { by = 'panel', now = Date.now() } = {}) {
   let out = { outcome: 'refused', reason: 'that supervisor does not manage the conversation', lead: '' };
   update(dir, ({ table, leads: L }) => {
     if (!leadsOf.candidates(table, key).includes(sup)) return;
     const e = L[key], lead = leadsOf.leadOf(table, L, key);
+    if (e && e.pending && e.pending.to !== sup && lead !== sup) { out = { outcome: 'refused', reason: 'it is being handed over to another supervisor', lead }; return; }
+    unmarkNew(table, [key]);
     if (lead === sup) { out = { outcome: 'lead', reason: '', lead }; return; }
-    if (e && e.pending && e.pending.to !== sup) { out = { outcome: 'refused', reason: 'it is being handed over to another supervisor', lead }; return; }
     if (lead && liveness.alive(lead) && !liveness.gone(lead)) {
       L[key] = Object.assign({}, e, { pending: { to: sup, at: now, by } });
       out = { outcome: 'pending', reason: '', lead };
@@ -376,8 +390,13 @@ function takeLead(dir, key, sup, { by = 'panel', now = Date.now() } = {}) {
  * list is full, each conversation moved takes the place of the first one listed in `room` that is not being moved,
  * as in tick(). Returns { results, supervisor, unticked }, `supervisor` saying whether `to`
  * was a supervisor before and `unticked` listing the conversations that made room.
+ *
+ * With `auto`, `from` moves them on its own judgment rather than at the user's request (src/relay.js checks the rest):
+ * only conversations in its "byNew" move, and only to a `to` that is a supervisor already. Their leads then record
+ * `reason`, what `from` gave for the move, for `to`'s first message to each (src/relay.js introLine). Whether or not
+ * `auto` is set, a moved conversation leaves every supervisor's "byNew".
  */
-function transfer(dir, from, to, list, { names = {}, paths = {}, title = '', now = Date.now(), label = (id) => id, room } = {}) {
+function transfer(dir, from, to, list, { names = {}, paths = {}, title = '', now = Date.now(), label = (id) => id, room, auto = false, reason = '' } = {}) {
   const results = [], unticked = [];
   let supervisor = false;
   update(dir, (state) => {
@@ -388,7 +407,7 @@ function transfer(dir, from, to, list, { names = {}, paths = {}, title = '', now
     const f = table[from];
     const no = (key, reason) => results.push({ key, outcome: 'refused', reason });
     const t = table[to] || { manages: [], ticked: [], names: {}, paths: {}, at: now, all: false, allSkip: [], title: '',
-      newSince: 0, newSkip: [], newBefore: [], allSince: 0, since: {} };
+      newSince: 0, newSkip: [], newBefore: [], allSince: 0, since: {}, byNew: [] };
     const moved = [], asked = [...new Set((Array.isArray(list) ? list : []).map(keys.managedId).filter(Boolean))];
     const makeRoom = () => {
       const gone = roomIn(t, room, asked.concat(from, to));
@@ -401,10 +420,13 @@ function transfer(dir, from, to, list, { names = {}, paths = {}, title = '', now
     };
     for (const key of asked) {
       const lead = leadsOf.leadOf(table, L, key), e = L[key];
-      if (key === to) no(key, 'it is the conversation they are moved to');
+      if (to === from) no(key, 'they would be moved to the supervisor they are on');
+      else if (key === to) no(key, 'it is the conversation they are moved to');
       else if (key === from || table[key]) no(key, 'it is a supervisor');
       else if (!f || !manages(table, from, key)) no(key, 'it is not on this supervisor\'s list');
       else if (lead && lead !== from) no(key, `it is led by ${label(lead)}; this supervisor observes it`);
+      else if (auto && !supervisor) no(key, `${label(to)} is not a supervisor, and a conversation is moved without the user's request only to one that is`);
+      else if (auto && !(f.byNew || []).includes(key)) no(key, AUTO_REFUSED);
       else if (e && e.pending && e.pending.to !== to) no(key, `it is being handed over to ${label(e.pending.to)}`);
       else if (!t.manages.includes(key) && t.manages.length >= MAX_MANAGED && !makeRoom()) {
         no(key, `the list it is moved to has ${MAX_MANAGED} conversations already${Array.isArray(room) ? `, and ${ROOMLESS}` : ''}`);
@@ -434,6 +456,7 @@ function transfer(dir, from, to, list, { names = {}, paths = {}, title = '', now
         s.ticked = s.ticked.filter((x) => x !== to);
         delete s.names[to]; delete s.paths[to]; delete s.since[to];
       }
+      unmarkNew(table, [to]);
       delete L[to];
     }
     table[to] = t;
@@ -442,14 +465,50 @@ function transfer(dir, from, to, list, { names = {}, paths = {}, title = '', now
     for (const x of moved) { delete f.names[x]; delete f.paths[x]; delete f.since[x]; }
     if (f.all) f.allSkip = [...new Set((f.allSkip || []).concat(moved))].slice(-MAX_MANAGED);
     if (f.newSince) f.newSkip = [...new Set((f.newSkip || []).concat(moved))].slice(-MAX_MANAGED);
+    unmarkNew(table, moved);
     for (const h of Object.keys(table)) if (h !== to && !isSteward(table[h])) delete table[h];
+    const why = auto ? reasonOf(reason) : '';
     for (const key of moved) {
       const e = L[key];
-      L[key] = { lead: to, term: (e ? e.term : 0) + 1, at: now, why: 'handover', was: from, intro: 'moved' };
+      L[key] = { lead: to, term: (e ? e.term : 0) + 1, at: now, why: 'handover', was: from, intro: auto ? 'auto' : 'moved' };
+      if (auto && why) L[key].reason = why;
       if (e && e.tell) L[key].tell = e.tell;
     }
   }, { now });
   return { results: results.slice(), supervisor, unticked: unticked.slice() };
+}
+
+/* The refusal of a move without the user's request of a conversation that is not in the supervisor's "byNew". */
+const AUTO_REFUSED = 'it did not come to this supervisor through New conversations, or the user ticked, unticked or moved it since; '
+  + 'only the user\'s request moves it';
+/* The reason a supervisor gives for a move without the user's request, as a lead keeps it: on one line, at most
+   MAX_REASON characters, as steward-relay.py --auto passes it on. */
+const MAX_REASON = 500;
+const reasonOf = (s) => [...String(s || '').replace(/\s+/g, ' ').trim()].slice(0, MAX_REASON).join('');
+
+/* Takes each of `list` out of the "byNew" of every supervisor in `table`, in place: the user chose where it belongs,
+   or it was moved once already. */
+function unmarkNew(table, list) {
+  const drop = new Set(list);
+  for (const t of Object.values(table)) {
+    if (t && Array.isArray(t.byNew) && t.byNew.some((x) => drop.has(x))) t.byNew = t.byNew.filter((x) => !drop.has(x));
+  }
+  return table;
+}
+
+/*
+ * Takes `list` out of supervisor `steward`'s "byNew", since the user has just ticked them for it, or asked it to take
+ * them: only the user's request moves them after that. It checks the cached table first and locks the file only when
+ * one of them is in "byNew". Returns whether it wrote the file.
+ */
+function claim(dir, steward, list) {
+  const id = keys.managedId(steward), want = (Array.isArray(list) ? list : []).map((k) => keys.managedId(k)).filter(Boolean);
+  const t = id ? read(dir)[id] : null;
+  if (!t || !want.some((k) => t.byNew.includes(k))) return false;
+  return update(dir, ({ table }) => {
+    const e = table[id];
+    if (e) e.byNew = e.byNew.filter((x) => !want.includes(x));
+  }).wrote;
 }
 
 /** The table, its leads and tickets as read, without writing. Frozen. */
@@ -525,6 +584,7 @@ function forget(dir, gone, { now = Date.now() } = {}) {
       for (const x of drop) { delete t.names[x]; delete t.paths[x]; delete t.since[x]; }
       t.allSkip = (t.allSkip || []).filter((x) => !drop.has(x));
       t.newSkip = (t.newSkip || []).filter((x) => !drop.has(x));
+      t.byNew = (t.byNew || []).filter((x) => !drop.has(x));
     }
     for (const id of drop) delete L[id];
     for (const h of Object.keys(table)) if (!isSteward(table[h])) delete table[h];
@@ -543,6 +603,7 @@ function rekey(dir, from, to, { now = Date.now() } = {}) {
       t.ticked = swap(t.ticked);
       t.allSkip = swap(t.allSkip);
       t.newSkip = swap(t.newSkip);
+      t.byNew = swap(t.byNew);
       for (const m of [t.names, t.paths, t.since]) {
         if (!m || !(a in m)) continue;
         if (!(b in m) && !(m === t.names && m[a] === a)) m[b] = m[a];
@@ -570,7 +631,8 @@ const fullReason = (t) => (t && t.manages.length >= MAX_MANAGED
  * Ticks `key` for supervisor `steward`, as setManaged would with `key` added to its list, but decides from the table
  * read under the lock: a caller that read the list earlier and passed it whole to setManaged would drop what another
  * window ticked in between. `names`, `paths` and `title` are as for setManaged; `opened` records that `steward` has
- * just opened `key`, so that `steward` leads it when nobody else does.
+ * just opened `key`, so that `steward` leads it when nobody else does. `byNew` is set only by "New conversations"
+ * (src/steward-view.js syncEvery): `key` then goes into "byNew" too.
  *
  * `room` lists the conversations that may give up their place, the longest idle first; src/steward-view.js works it
  * out from what the windows show (roomOf). When the list holds MAX_MANAGED conversations, the first of them still on
@@ -582,7 +644,7 @@ const fullReason = (t) => (t && t.manages.length >= MAX_MANAGED
  * Returns { outcome, reason, unticked }: 'ticked', with `unticked` the key that made room or ''; 'already' (on the list
  * before); 'full' (the list is full and none of `room` is still on it, so nothing was written); or 'refused'.
  */
-function tick(dir, steward, key, { names = {}, paths = {}, title, now = Date.now(), opened = false, room } = {}) {
+function tick(dir, steward, key, { names = {}, paths = {}, title, now = Date.now(), opened = false, room, byNew = false } = {}) {
   const id = keys.managedId(steward), k = keys.managedId(key);
   let out = { outcome: 'refused', reason: 'that is not a conversation', unticked: '' };
   if (!id || !k) return out;
@@ -603,6 +665,7 @@ function tick(dir, steward, key, { names = {}, paths = {}, title, now = Date.now
       Object.assign(out, { outcome: 'ticked', unticked: gone });
       const all = setIn(table, id, t.manages.filter((x) => x !== gone).concat(k), names, { now, ticked: t.ticked.filter((x) => x !== gone).concat(k), paths, title });
       if (gone && all[id]) all[id].newSkip = all[id].newSkip.filter((x) => x !== gone);
+      if (byNew && all[id] && all[id].manages.includes(k) && !all[id].byNew.includes(k)) all[id].byNew.push(k);
       return all;
     }
     return undefined;
@@ -652,8 +715,10 @@ function setIn(all, id, list, names, { now, every, ticked, paths, title, later, 
     const allSince = keepAll ? (was && was.all && was.allSince) || now : 0;
     /* "allSkip" lasts while "all" stays on; a conversation put back on the list leaves it. */
     const allSkip = keepAll && was && was.all ? (was.allSkip || []).filter((m) => !manages.includes(m)) : [];
+    /* A conversation unticked leaves "byNew" with the list, and none joins it here (tick with `byNew`). */
+    const byNew = was ? (was.byNew || []).filter((m) => manages.includes(m)) : [];
     all[id] = { manages, ticked: own ? manages.filter((m) => own.has(m)) : manages, names: kept, paths: files, at: now, all: keepAll, allSkip,
-      title: own_, newSince: since, newSkip: skip, newBefore: seen, allSince, since: began };
+      title: own_, newSince: since, newSkip: skip, newBefore: seen, allSince, since: began, byNew };
   } else delete all[id];
   return all;
 }
@@ -873,6 +938,6 @@ function post(address, text, { from = 'claude-code-plus', timeoutMs = POST_TIMEO
   });
 }
 
-module.exports = { FROM_HEAD, read, state, former, forget, rekey, update, takeLead, transfer, setManaged, tick, fullReason, ROOMLESS, rename, migrate, newer, settle, entriesOf, isSteward, manages, stewardsOf, byUser, changes,
+module.exports = { FROM_HEAD, read, state, former, forget, rekey, update, takeLead, transfer, claim, unmarkNew, AUTO_REFUSED, setManaged, tick, fullReason, ROOMLESS, rename, migrate, newer, settle, entriesOf, isSteward, manages, stewardsOf, byUser, changes,
   noticeText, post, setLiveness, onLeadChange, NOTICE_HEAD, isNotice, noticeFrom, fromLine, senderOf, withFrom, withoutFrom, titleOfWords, textHash, FILE,
   VERSION, MAX_MANAGED, HAND_OVER_MS, TICKET_MS };

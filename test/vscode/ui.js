@@ -278,6 +278,10 @@ const LIST_THREADS = {
     turns: [['Write the parser changelog.', 'Written; it has a section for each of the three fixes.']] },
   moveTo: { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e7a4', title: 'Watch the parser work', days: 2,
     turns: [['Watch the parser work.', 'I will.']] },
+  moveNew: { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e7a5', title: 'Fix the parser on empty input', days: 0,
+    turns: [['Fix the parser on empty input.', 'It returned null for an empty file; it returns an empty tree now.']] },
+  moveTicked: { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e7a6', title: 'Speed up the parser tests', days: 0,
+    turns: [['Speed up the parser tests.', 'They share one fixture now and run in half the time.']] },
   draftBy: { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e7c1', title: 'Look after the packaging work', days: 0,
     turns: [['Look after the packaging work.', 'I will watch it and tell you when it needs you.']] },
   draftFor: { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e7c2', title: 'Cut the installer release', days: 0,
@@ -4719,10 +4723,12 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
 
     /* When the user, typing in a supervisor's conversation, asks it to move the conversations it leads to another
        conversation, it moves them: the other conversation becomes their supervisor and lead, and they leave the first
-       one's list. A move that names a notice as the user's message is refused. */
+       one's list. A move that names a notice as the user's message is refused. Then, with no message of the user's, the
+       first supervisor moves to the other one a conversation its "New conversations" switch added (--transfer --auto),
+       and not one ticked by hand. */
     await step('a supervisor moving conversations to another', async () => {
-      const { moveBy: sup, moveOne: one, moveTwo: two, moveTo: to } = LIST_THREADS;
-      fakeHome.writeThreads(profile.home, profile.folder, [sup, one, two, to]);
+      const { moveBy: sup, moveOne: one, moveTwo: two, moveTo: to, moveNew: fresh, moveTicked: ticked } = LIST_THREADS;
+      fakeHome.writeThreads(profile.home, profile.folder, [sup, one, two, to, fresh, ticked]);
       const dataDir = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras');
       const st = require('../../src/stewards');
       st.setManaged(sup.id, [one.id, two.id], { [one.id]: one.title, [two.id]: two.title }, { dir: dataDir, title: sup.title });
@@ -4771,6 +4777,22 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         check(!!justRead && listed && !!then && !then.agent,
           'the Supervisor panel lists the conversation they were moved to before claude agents does, '
           + 'with its box greyed as a supervisor\'s', { justRead: justRead && justRead.listAge, listed, then });
+        /* The first supervisor's list again: one conversation ticked by hand, and one that "New conversations" added,
+           written as src/steward-view.js syncEvery writes it. */
+        st.setManaged(sup.id, [ticked.id], { [ticked.id]: ticked.title }, { dir: dataDir, title: sup.title });
+        st.tick(dataDir, sup.id, fresh.id, { names: { [fresh.id]: fresh.title }, title: sup.title, byNew: true });
+        const reason = `It works on the parser, which "${to.title}" watches.`;
+        const kept = await sv.run(supT, ['--transfer', to.id, '--auto', ticked.id], reason);
+        check(kept.startsWith(`Not moved: "${ticked.title}" (${ticked.id}): it did not join your list through New conversations`)
+          && (st.read(dataDir)[sup.id] || { manages: [] }).manages.includes(ticked.id),
+        'a supervisor does not move a conversation ticked by hand without the user\'s request', { kept });
+        const auto = await sv.run(supT, ['--transfer', to.id, '--auto', fresh.id], reason);
+        const after = st.read(dataDir), lead = st.state(dataDir).leads[fresh.id] || {};
+        const mine = after[sup.id] || { manages: [], byNew: [] }, theirs = after[to.id] || { manages: [], byNew: [] };
+        check(auto.includes(`Moved: "${fresh.title}" (${fresh.id}).`) && theirs.manages.includes(fresh.id) && !mine.manages.includes(fresh.id)
+          && lead.lead === to.id && lead.intro === 'auto' && lead.reason === reason && !mine.byNew.length && !theirs.byNew.length,
+        'with no message of the user\'s, a supervisor moves a conversation its "New conversations" switch added to another supervisor, which leads it, '
+          + 'and neither of them may move it that way again', { auto, after, lead });
       } finally {
         st.setManaged(sup.id, [], {}, { dir: dataDir });
         st.setManaged(to.id, [], {}, { dir: dataDir });
