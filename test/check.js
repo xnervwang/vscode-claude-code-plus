@@ -27050,6 +27050,18 @@ const repo = path.join(__dirname, '..');
       eq(notices.map(([text]) => text), ['Claude Code Plus could not install Claude Code 2.1.347: network is down. Claude Code stays at 2.1.346, and Claude Code Plus will try again at its next check.'],
         'an install that fails says so with its error, and that Claude Code stays where it is');
       installFails = '';
+      // Asked at a first start and answered no: only the question, and the setting is off.
+      const asked2 = tmp('update-store-no');
+      setting = undefined; notices.length = 0;
+      answerWith = (text, buttons) => (/^Let Claude Code Plus manage updates/.test(text) ? buttons[1] : undefined);
+      const h = uh.create({ vscode: vs, context: { globalStorageUri: { fsPath: asked2 }, extension: { packageJSON: { version: '1.29.0' } } }, target: { id: 'anthropic.claude-code', name: 'Claude Code' },
+        plusName: 'Claude Code Plus', setting: 'claudeCodePlus.manageClaudeCodeUpdates', files: [], trial: () => ({ ok: true }),
+        info: async (text, ...buttons) => { notices.push([text, buttons]); return answerWith(text, buttons); } });
+      h.start();
+      await new Promise((r) => setTimeout(r, 50));
+      h.dispose();
+      eq([notices.map(([text]) => text.slice(0, 45)), setting], [['Let Claude Code Plus manage updates for Claud'], false],
+        'Keep Automatic Updates leaves the setting off and says nothing more: the notice of turning it off is for a setting that was on');
       // Decided already: no question.
       const fresh = tmp('update-store-2');
       setting = false; notices.length = 0;
@@ -27058,6 +27070,10 @@ const repo = path.join(__dirname, '..');
       g.start();
       await new Promise((r) => setTimeout(r, 30));
       eq(notices.length, 0, 'a setting the user already set is not asked about');
+      const asking = g.checkNow();
+      await new Promise((r) => setTimeout(r, 10));
+      eq(notices.map(([text]) => text.slice(0, 55)), ['Let Claude Code Plus manage updates for Claude Code? VS'], 'while it is off, the command asks the same question');
+      await asking;
       for (const x of [c, d, e, g]) x.dispose();
     } finally {
       delete process.env.CCE_TEST_NOPE_GALLERY_URL;
@@ -27079,7 +27095,7 @@ const repo = path.join(__dirname, '..');
     const prop = [].concat(manifest.contributes.configuration).map((c) => c.properties['claudeCodePlus.manageClaudeCodeUpdates']).find(Boolean);
     const extSrc = fs.readFileSync(path.join(repo, 'extension.js'), 'utf8');
     eq([prop && prop.type, prop && prop.default, manifest.contributes.commands.some((c) => c.command === 'claudeCodePlus.checkClaudeCodeUpdate'),
-      /registerCommand\('checkClaudeCodeUpdate', \(\) => hold\.checkNow\(\)\)/.test(extSrc), /hold\.statusLine\(\)/.test(extSrc), /hold\.start\(\)/.test(extSrc)],
+      /registerCommand\('checkClaudeCodeUpdate', \(\) => \{ hold\.checkNow\(\)/.test(extSrc), /hold\.statusLine\(\)/.test(extSrc), /hold\.start\(\)/.test(extSrc)],
     ['boolean', false, true, true, true, true], 'the setting is a checkbox, off until the user agrees; the command checks now, and Show Status has the line');
   }
 

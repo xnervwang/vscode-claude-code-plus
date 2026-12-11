@@ -1011,6 +1011,29 @@ const STEPS = [
   },
 
   {
+    /* The command asks the question the first start asks once; the demo's settings answer it beforehand (lib/demo.js). */
+    name: 'managed-updates-question', features: ['managed-updates'],
+    expect: 'A notice at the bottom right asks whether Claude Code Plus should manage updates for Claude Code. After the '
+      + 'time in brackets its text begins "Let Claude Code Plus manage updates for Claude Code?" and says that VS Code will '
+      + 'stop updating Claude Code automatically and that Claude Code Plus installs each new version once its patches work '
+      + 'with it; it has two buttons, Manage Updates and Keep Automatic Updates. Nothing else in the window changed.',
+    unchanged: 'The side bar, the tab bar, the conversation and the panel footer look as before.',
+    act: async (d) => {
+      d.exec('claudeCodePlus.checkClaudeCodeUpdate').catch(() => {});
+      const toast = d.page.locator('.notifications-toasts .notification-toast-container')
+        .filter({ has: d.page.locator('.monaco-button').filter({ hasText: /^\s*Manage Updates/ }) }).first();
+      if (!await d.until(() => toast.isVisible(), 15000, 300)) throw new Error('no question about Claude Code\'s updates in 15 s');
+      await d.sleep(800);
+      return d.body();
+    },
+    undo: async (d) => {
+      const no = d.page.locator('.notifications-toasts .monaco-button').filter({ hasText: /^\s*Keep Automatic Updates/ }).first();
+      if (await no.isVisible().catch(() => false)) await no.click();
+      await d.sleep(1000);
+    },
+  },
+
+  {
     name: 'focus-view-on', features: ['focus-view'],
     expect: 'Focus view is on: your messages and the text of the replies, with each run of thinking and tool calls folded into '
       + 'one short row (such as "Thinking" or "2 tool calls" with a small arrow) that opens on a click. No tool row itself is '

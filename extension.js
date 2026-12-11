@@ -671,7 +671,8 @@ function start(context, log, renamed, handing = false) {
   context.subscriptions.push(hold);
   hold.start();
   context.subscriptions.push(
-    registerCommand('checkClaudeCodeUpdate', () => hold.checkNow()),
+    /* Returns at once: the question it may ask stays open until answered, and a command that waited would hold up whoever ran it. */
+    registerCommand('checkClaudeCodeUpdate', () => { hold.checkNow().catch((e) => log.appendLine(`update hold: ${e.stack || e.message}`)); }),
     registerCommand('enable', () => setEnabled(true)),
     registerCommand('disable', () => setEnabled(false)),
     registerCommand('toggle', () => setEnabled(!(enabled() && !removed()))),
