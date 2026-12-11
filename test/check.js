@@ -23574,11 +23574,12 @@ if (section('a message from another conversation drawn as a message of its own')
     const fold = webview.EDITS.find((e) => e.name === 'Focus view leaves a message from another conversation unfolded');
     const drawn = webview.EDITS.find((e) => e.name === 'a message from another conversation drawn with its sender');
     const group = 'function G(t,n,o){let S=[],y=[];for(let A=n;A<o;A++){let D=t[A],P=D.type==="user"?yu(D)||lh(D):qft(D)||D.type==="assistant"&&aw(D);if(S.push(P),!P)y.push({idx:A,msg:D})}return S}';
-    // The loop as 2.1.337 writes it.
+    // The loop as 2.1.337 writes it, and as 2.1.345 writes it, where a voice call's message is also a row of its own.
     const groupRead = group.replace('let D=t[A]', 'let D=ae(t,A)');
-    const runGroup = (src, win) => new Function('window', 'yu', 'lh', 'qft', 'aw', 'ae', `${src};return G([{type:"user",origin:${JSON.stringify(origins.other)}},{type:"assistant"},{type:"user",origin:{kind:"human"}}],0,3);`)(
-      win, (m) => !!(m.origin && m.origin.kind === 'human'), () => false, () => false, () => false, (t, i) => t[i]);
-    const grouped = [group, groupRead].map((src) => { const g = applyEdits(src, [fold]);
+    const groupVoice = groupRead.replace('yu(D)||lh(D)', 'yu(D)||lh(D)||vc(D,t)!==void 0');
+    const runGroup = (src, win) => new Function('window', 'yu', 'lh', 'qft', 'aw', 'ae', 'vc', `${src};return G([{type:"user",origin:${JSON.stringify(origins.other)}},{type:"assistant"},{type:"user",origin:{kind:"human"}}],0,3);`)(
+      win, (m) => !!(m.origin && m.origin.kind === 'human'), () => false, () => false, () => false, (t, i) => t[i], () => undefined);
+    const grouped = [group, groupRead, groupVoice].map((src) => { const g = applyEdits(src, [fold]);
       return g.error || [g.chosen[0].index, runGroup(g.out, { __ccePeerOwnRow: (mm) => !!(mm.origin && mm.origin.kind === 'peer') }), runGroup(g.out, {})]; });
     const newer = 'case"peerMessage":{if(n.agentSender===void 0&&!nw(n.origin,Ke.message)){if(A0(n.origin,Ke.message)){return g(Lt,{children:[d(tE,{notice:1})]},it)}break}let pt=k?.words??Ke.message.body;'
       + 'return d(lBe,{warning:Ue&&{id:S,reason:""},message:{...Ke.message,body:pt},originName:n.origin?.kind==="peer"?n.origin.name:void 0,senderLabel:n.agentSender,'
@@ -23597,10 +23598,10 @@ if (section('a message from another conversation drawn as a message of its own')
     const unknownOut = applyEdits(unknown, [fold]), rowUnknown = applyEdits('x.logEvent("peer_message_row_toggled",{})', [drawn]);
     same([grouped,
       rowsWith, unknownOut.error || [unknownOut.chosen[0].index, unknownOut.out === unknown], rowUnknown.error || [rowUnknown.chosen[0].index, rowUnknown.out === 'x.logEvent("peer_message_row_toggled",{})']],
-    [[[0, [true, false, true], [false, false, true]], [0, [true, false, true], [false, false, true]]],
+    [[[0, [true, false, true], [false, false, true]], [0, [true, false, true], [false, false, true]], [0, [true, false, true], [false, false, true]]],
       [[0, 'div', 'Release notes', 'it', true, 'it'], [0, 'div', 'Release notes', 'O', true, 'O']], [1, true], [1, true]],
     'patched, Focus view gives a message from another conversation a row of its own when the page says so and folds it as before without the page, '
-      + 'whether the loop reads each message by its index or through a function; its row '
+      + 'whether the loop reads each message by its index or through a function, and with a voice call\'s message counted as a row of its own; its row '
       + 'goes through the page in builds with and without braces around the case, and is drawn as it was without the page; a build whose grouping or row has '
       + 'another shape is patched with nothing changed there');
     /* What src/conversation-links.js adds to each Claude Code conversation's entry, and when it sends the list again. */

@@ -75,7 +75,7 @@ const tabdot = require('./tabdot');
 const envelope = require('./envelope');
 const { statKey } = require('./rev-watch');
 
-const VERSION = 38;
+const VERSION = 39;
 
 /* The marker written into the patched file has to answer one question: is the code in
  * the panel the code this tree produces? A hand-maintained number answers it only while
@@ -948,8 +948,9 @@ const EDITS = [
     group: 'folds',
     shapes: [
       {
-        note: '2.1.328 and later: each message of a turn is either its own row or folded; from 2.1.337 it is read through a function, not by index',
-        re: /(for\(let ([\w$]+)=[\w$]+;\2<[\w$]+;\2\+\+\)\{let ([\w$]+)=(?:[\w$]+\[\2\]|[\w$]+\([\w$]+,\2\)),([\w$]+)=\3\.type==="user"\?)([\w$]+\(\3\)(?:\|\|[\w$]+\(\3\))*)(:[^;]*;if\([\w$]+\.push\(\4\),!\4\)[\w$]+\.push\(\{idx:\2,msg:\3\}\)\})/g,
+        note: '2.1.328 and later: each message of a turn is either its own row or folded; from 2.1.337 it is read through a function, not by index; '
+          + 'from 2.1.345 a voice call\'s message is also its own row',
+        re: /(for\(let ([\w$]+)=[\w$]+;\2<[\w$]+;\2\+\+\)\{let ([\w$]+)=(?:[\w$]+\[\2\]|[\w$]+\([\w$]+,\2\)),([\w$]+)=\3\.type==="user"\?)([\w$]+\(\3\)(?:\|\|[\w$]+\(\3(?:,[\w$]+)*\)(?:!==void 0)?)*)(:[^;]*;if\([\w$]+\.push\(\4\),!\4\)[\w$]+\.push\(\{idx:\2,msg:\3\}\)\})/g,
         to: (m, head, i, msg, own, user, tail) => `${head}${user}||${PEER_OWN_ROW(msg)}${tail}`,
       },
       {
