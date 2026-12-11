@@ -846,7 +846,15 @@ async function openCard(d, frame, re) {
     const row = dialog && [...dialog.querySelectorAll('details > summary')].find((x) => new RegExp(src).test(x.textContent));
     if (!row) return false;
     row.click();
-    row.parentElement.scrollIntoView({ block: 'center' });
+    /* Scrolls the map's own list to centre the card. scrollIntoView would also scroll the frames around the panel,
+       which have a few pixels to spare, and move the whole panel up. */
+    const card = row.parentElement;
+    let box = card.parentElement;
+    while (box && box !== dialog.parentElement && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+    if (box && box !== dialog.parentElement) {
+      const b = box.getBoundingClientRect(), c = card.getBoundingClientRect();
+      box.scrollTop += c.top + c.height / 2 - (b.top + b.height / 2);
+    }
     return true;
   }, re.source);
   if (!done) throw new Error(`the map has no folded card matching ${re}`);
@@ -3790,8 +3798,9 @@ const STEPS = [
     name: 'token-mode-essential-status', features: ['token-mode', 'show-status'],
     expect: 'The token mode is now Essential features. A notification at the bottom right, from Claude Code Plus: Show Status, '
       + 'ends with "Token mode: Essential features (agentPlus.tokenMode); in Claude Code: work plan on, time-zone note on, '
-      + 'conversation brief off, notices when a detached command stops off". It is readable and not cut off. In the whole-window '
-      + 'picture, Agent Plus\'s token mode entry at the right of the status bar says Essential.',
+      + 'conversation brief off, notices when a detached command stops off | Managed Claude Code updates: Off". It is readable '
+      + 'and not cut off. In the whole-window picture, Agent Plus\'s token mode entry at the right of the status bar says '
+      + 'Essential.',
     unchanged: 'The editor and side bar are as before.',
     act: async (d) => { await modeTo(d, 'essential'); await showStatus(d); await d.sleep(1500); return d.body(); },
     undo: async (d) => { await d.exec('notifications.clearAll'); await d.sleep(500); },
@@ -3844,7 +3853,8 @@ const STEPS = [
   {
     name: 'token-mode-interface-status', features: ['token-mode', 'show-status'],
     expect: 'A notification from Claude Code Plus: Show Status ends with "Token mode: Interface features (agentPlus.tokenMode); in '
-      + 'Claude Code: work plan off, time-zone note off, conversation brief off, notices when a detached command stops off". '
+      + 'Claude Code: work plan off, time-zone note off, conversation brief off, notices when a detached command stops off | '
+      + 'Managed Claude Code updates: Off". '
       + 'Readable, not cut off. Agent Plus\'s status bar entry (whole-window picture) says Interface.',
     unchanged: 'The editor and side bar are as before.',
     act: async (d) => { await showStatus(d); await d.sleep(1500); return d.body(); },
@@ -3854,7 +3864,8 @@ const STEPS = [
     name: 'token-mode-custom-status', features: ['token-mode', 'show-status'],
     expect: 'The token mode is now Custom, and claudeCodePlus.conversationBrief was then turned off. Show Status\'s notification '
       + 'ends with "Token mode: Custom (agentPlus.tokenMode); in Claude Code: work plan on, time-zone note on, conversation brief '
-      + 'off, notices when a detached command stops on". No notification says a setting has no effect. Agent Plus\'s status '
+      + 'off, notices when a detached command stops on | Managed Claude Code updates: Off". No notification says a setting '
+      + 'has no effect. Agent Plus\'s status '
       + 'bar entry (whole-window picture) says Custom.',
     unchanged: 'The editor and side bar are as before.',
     act: async (d) => {
@@ -3895,7 +3906,8 @@ const STEPS = [
   {
     name: 'token-mode-all-again', features: ['token-mode', 'session-info', 'show-status'],
     expect: 'Back in All features: Show Status\'s notification ends with "Token mode: All features (agentPlus.tokenMode); in Claude '
-      + 'Code: work plan on, time-zone note on, conversation brief on, notices when a detached command stops on". The information '
+      + 'Code: work plan on, time-zone note on, conversation brief on, notices when a detached command stops on | Managed Claude '
+      + 'Code updates: Off". The information '
       + 'box in the conversation has a Token mode row saying All features, and Agent Plus\'s status bar entry (whole-window '
       + 'picture) says All. No notification says a setting has no effect.',
     unchanged: 'The settings editor is closed; the side bar is as before.',
