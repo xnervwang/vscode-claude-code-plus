@@ -378,6 +378,33 @@
         "Claude Code host / a model picked stays in its conversation": "2.1.331 and later: the pick names the settings scope",
         "Claude Code manifest / session list view follows claudeCodePlus.officialListHidden": "2.1.334 and later: the view has no when clause"
       }
+    },
+    "2.1.346": {
+      "shapes": {
+        "Claude Code panel / panel state says whether a turn runs": "2.1.339 and later: a function computes the state",
+        "Claude Code panel / transcript size for the info box": "2.1.336 and later: the panel keeps no size of its own",
+        "Claude Code panel / permission notice left to Agent Plus": "2.1.331 and later: a function shows the notice, given whether the request is still open",
+        "Claude Code panel / auto mode notice left to Agent Plus": "2.1.339 and later: the notice text depends on the kind of dialog",
+        "Claude Code panel / held message notice left to Agent Plus": "2.1.333 and later: a function shows the notice while messages are held",
+        "Claude Code panel / tool result": "2.1.341 and later: the result is copied, with its content as a string, before its row is looked up",
+        "Claude Code panel / context meter always visible": "2.1.330 and later: one check against the threshold",
+        "Claude Code panel / a message folds at the page's height in the new look": "2.1.334 and later: a function decides in the new look",
+        "Claude Code panel / reply cost from the result": "2.1.335 and later: the cost is put back from the result",
+        "Claude Code panel / reply cost through a usage update": "2.1.335 and later: the cost is kept",
+        "Claude Code panel / agent button label and dot": "2.1.336 and later: whether the new look shows the button idle is declared first",
+        "Claude Code panel / a subagent's handed-back report in its card": "2.1.333 and later: the card may say the report was delivered as a message",
+        "Claude Code panel / images of files in replies in the new look": "2.1.333 and later: a file's image is a picture element in the new look",
+        "Claude Code panel / Focus view leaves a message from another conversation unfolded": "2.1.328 and later: each message of a turn is either its own row or folded; from 2.1.337 it is read through a function, not by index; from 2.1.345 a voice call's message is also its own row",
+        "Claude Code panel / a message from another conversation drawn with its sender": "2.1.328 and later: the row is one element",
+        "Claude Code panel / pinned copy of a supervisor message without its line": "2.1.333 and later: the copy is drawn from the message text",
+        "Claude Code host / only a file is attached as the open file": "2.1.339 and later: the active custom editor or notebook tab is attached as the open file",
+        "Claude Code host / panel messages of this extension stop before the switch": "2.1.337 and later: the message is timed, then looked at, then queued",
+        "Claude Code host / a sidebar open that the new sidebar missed is asked again": "2.1.339 and later: a failed open also clears opensUnasked",
+        "Claude Code host / session states reach this extension": "2.1.339 and later: each panel gets its own states and unread marks",
+        "Claude Code host / distinct tab titles without marks": "2.1.333 and later: a function makes the new title distinct from the titles of the other Claude Code tabs",
+        "Claude Code host / a model picked stays in its conversation": "2.1.331 and later: the pick names the settings scope",
+        "Claude Code manifest / session list view follows claudeCodePlus.officialListHidden": "2.1.334 and later: the view has no when clause"
+      }
     }
   }
 }
