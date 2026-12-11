@@ -9333,7 +9333,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         await exec('claudeCodePlus.status');
         const s = await until(async () => (await toasts()).find((x) => x.startsWith('Claude Code Plus — ')) || '', 10000, 300);
         await exec('notifications.clearAll');
-        return s.replace(/^.*\| (Token mode: )/, '$1');
+        return s.replace(/^.*\| (Token mode: )/, '$1').replace(/ \| Managed Claude Code updates: .*$/, '');
       };
       /* A command left running with setsid that ends 20 s after it starts. */
       const detachShort = async (frame, id) => {
@@ -10002,8 +10002,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       await exec('notifications.clearAll');
       await exec('claudeCodePlus.status');
       const status = await until(async () => (await toasts()).find((x) => x.startsWith('Claude Code Plus — ')) || '', 10000, 300);
-      check(/^Claude Code Plus — Claude Code panel anthropic\.claude-code-\S+: patched \| Claude Code host anthropic\.claude-code-\S+: patched \| Claude Code manifest anthropic\.claude-code-\S+: patched \| Token mode: All features \(agentPlus\.tokenMode\); in Claude Code: work plan on, time-zone note on, conversation brief on, notices when a detached command stops on$/.test(status),
-        'Show Status says the three files of Claude Code are patched, and the token mode', status);
+      check(/^Claude Code Plus — Claude Code panel anthropic\.claude-code-\S+: patched \| Claude Code host anthropic\.claude-code-\S+: patched \| Claude Code manifest anthropic\.claude-code-\S+: patched \| Token mode: All features \(agentPlus\.tokenMode\); in Claude Code: work plan on, time-zone note on, conversation brief on, notices when a detached command stops on \| Managed Claude Code updates: Off$/.test(status),
+        'Show Status says the three files of Claude Code are patched, the token mode, and that Claude Code\'s updates are not managed', status);
       await shot('command-status');
       await exec('notifications.clearAll');
 
