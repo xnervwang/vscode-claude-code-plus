@@ -91,7 +91,9 @@
  *                  replies not read keep their envelopes, on the tabs, their rows in Agent Plus's list and in the host's marks,
  *                  through a reload with the setting on; a restored tab first clicked 45 s after a reload loads and
  *                  takes a message; through three reloads with the setting on, each background tab still opens its
- *                  conversation rather than Claude Code's notice that it was not reopened
+ *                  conversation rather than Claude Code's notice that it was not reopened; a restored tab closed before
+ *                  it was shown in Recently closed, reported once, and one moved to another group before it was shown
+ *                  not reported closed
  *   two windows    a second window of the same VS Code on a folder of its own: a conversation open there comes to the
  *                  front, in that window, from the first window's Supervisor panel, from a supervisor's link and from the
  *                  first window's session list when a copy of it is kept under that window's folder, and no copy of it
@@ -252,6 +254,15 @@ const LIST_THREADS = {
     turns: [['Compare the export timings of the night run.', 'The night run took 41 minutes, 6 more than last week.']] },
   neverRanSameStartTwo: { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e6d7', title: 'Compare the export timings of the day run', days: 0,
     turns: [['Compare the export timings of the day run.', 'The day run took 18 minutes, the same as last week.']] },
+  /* Restored tabs closed or moved before they were shown: a pair closed, then a pair moved to another group. */
+  unshownFront: { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e8b1', title: 'Check the size of the thumbnail cache', days: 0,
+    turns: [['Check the size of the thumbnail cache.', 'It holds 12,400 files, 1.1 GB, most of them older than a month.']] },
+  unshownBehind: { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e8b2', title: 'Find the slowest step of the deploy script', days: 0,
+    turns: [['Find the slowest step of the deploy script.', 'Uploading the assets takes 4 of its 6 minutes.']] },
+  movedFront: { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e8b3', title: 'Read the error budget of the search service', days: 0,
+    turns: [['Read the error budget of the search service.', 'It has used 38% of this month\'s budget.']] },
+  movedBehind: { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e8b4', title: 'Name the owners of the shared config files', days: 0,
+    turns: [['Name the owners of the shared config files.', 'The platform team owns four of them, the data team the other two.']] },
   archiveBy: { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e6c8', title: 'Tidy up the old conversations', days: 0,
     turns: [['Keep an eye on the reports work.', 'I will watch it and tell you when it needs you.']] },
   archiveDone: { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e6c9', title: 'Rotate the staging certificates', days: 2,
@@ -7325,6 +7336,95 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       await setLoad(undefined);
       await exec('workbench.action.closeAllEditors');
       await until(async () => !(await claudeTabs()).length, 15000, 500);
+    });
+
+    /*
+     * VS Code builds a restored tab's page only when the tab is first shown, and Claude Code makes its panel then; until
+     * that, Claude Code knows the tab's conversation only from its record of the tabs, by the tab's title. Such a tab,
+     * closed as it is, still puts its conversation in Recently closed in Agent Plus's session list, reported once
+     * (src/closed-unshown.js). A shown tab closed afterwards is reported once too, by Claude Code itself. A restored tab
+     * moved to another group while it is still not shown is not a close. Every report of a closed tab goes through
+     * __cceClosedHook, which the step wraps to count them.
+     */
+    await step('restored tabs closed or moved before they were shown', async () => {
+      const { unshownFront: F, unshownBehind: B, movedFront: MF, movedBehind: MB } = LIST_THREADS;
+      fakeHome.writeThreads(profile.home, profile.folder, [F, B, MF, MB]);
+      const unmarked = (l) => String(l || '').replace(TRAILING_MARKS, '');
+      const tabOf = async (t) => (await claudeTabs()).find((x) => titled(unmarked(x.label), t.title));
+      const countReports = () => call(`const was = globalThis.__cceClosedHook; globalThis.__cceTestClosed = [];
+        if (typeof was === 'function' && !was.__cceTestWraps) { const w = (id) => { globalThis.__cceTestClosed.push(id); return was(id); };
+          w.__cceTestWraps = was; globalThis.__cceClosedHook = w; } return typeof was === 'function';`);
+      const reports = (t) => call('return (globalThis.__cceTestClosed || []).filter((id) => id === arg).length;', t.id);
+      const stopCounting = () => call(`const w = globalThis.__cceClosedHook; if (w && w.__cceTestWraps) globalThis.__cceClosedHook = w.__cceTestWraps;
+        delete globalThis.__cceTestClosed; return true;`).catch(() => {});
+      /* Whether a panel of this window holds the conversation, whether Claude Code counts it shown here, and the titles
+         Claude Code's record of the tabs holds it under. */
+      const facts = (t) => call(`return { panel: typeof globalThis.__cceAnswer === 'function' ? globalThis.__cceAnswer(arg) : null,
+        shown: typeof globalThis.__cceSessionsShown === 'function' ? globalThis.__cceSessionsShown().includes(arg) : null,
+        record: typeof globalThis.__cceTabRecord === 'function' ? globalThis.__cceTabRecord().tabs.filter((e) => e.sessionId === arg).map((e) => e.title) : null };`, t.id);
+      const closedRows = async (t) => (await slRowsOf(t.id)).filter((x) => x.section === 'closed').length;
+      /* Opens `behind`, then `front`, in tabs of the first group, each until its page has drawn its conversation, then
+         `also` (a step of its own), and reloads with `front` in front of its group. Returns once Claude Code counts
+         `behind` open here, with what is known of it then. */
+      const restore = async (front, behind, also) => {
+        await exec('workbench.action.closeAllEditors');
+        await until(async () => !(await claudeTabs()).length, 15000, 500);
+        for (const t of [behind, front]) {
+          await openTab(t.id);
+          if (!await until(() => tabOf(t), 30000, 300)) throw new Error(`"${t.title}" did not open in a tab`);
+          if (!await conversation(t, 60000)) throw new Error(`"${t.title}" did not load in its tab`);
+        }
+        if (also) await also();
+        await reloadAndWait(front);
+        const counted = await until(async () => (await facts(behind)).shown === true, 30000, 500);
+        await sleep(3000);
+        return { counted: !!counted, loaded: await loaded(behind), facts: await facts(behind), tab: await tabOf(behind) };
+      };
+      try {
+        await setLoad(undefined);
+        const at = await restore(F, B);
+        console.log(`        behind after the reload: ${JSON.stringify(at)}`);
+        if (!at.tab) throw new Error(`"${B.title}" has no tab after the reload`);
+        check(at.counted && !at.loaded && at.facts.panel === false,
+          'after a reload the tab behind is restored with no page and no panel, and Claude Code counts its conversation open here', at);
+        if (!await countReports()) throw new Error('the patched host has no __cceClosedHook');
+        await showSl();
+        if (!await closeTabTitled(B.title)) throw new Error(`"${B.title}" had no tab to close`);
+        const listed = await until(async () => (await closedRows(B)) > 0, 20000, 500);
+        await sleep(5000);
+        check(!!listed && await closedRows(B) === 1 && await reports(B) === 1,
+          'closed before it was shown, the restored tab puts its conversation in Recently closed, reported once',
+          { rows: await slRowsOf(B.id), reports: await reports(B), facts: await facts(B), tabs: await claudeTabs() });
+        if (!await closeTabTitled(F.title)) throw new Error(`"${F.title}" had no tab to close`);
+        const listedF = await until(async () => (await closedRows(F)) > 0, 20000, 500);
+        await sleep(5000);
+        check(!!listedF && await closedRows(F) === 1 && await reports(F) === 1,
+          'the tab that was in front, shown and then closed, is in Recently closed too, reported once',
+          { rows: await slRowsOf(F.id), reports: await reports(F) });
+        await shot('restored-tabs-closed-unshown');
+        await stopCounting();
+
+        /* The notes file in a second group, so that joining the first group with it moves both tabs there: the tab in
+           front comes to the front of the second group, and the one behind stays behind, still not shown. */
+        const moved = await restore(MF, MB, () => openNotes(2));
+        console.log(`        behind after the reload: ${JSON.stringify(moved)}`);
+        if (!moved.tab || moved.loaded) throw new Error(`"${MB.title}" was not restored unshown: ${JSON.stringify(moved)}`);
+        if (!await countReports()) throw new Error('the patched host has no __cceClosedHook');
+        const columns = async () => [...new Set((await claudeTabs()).map((x) => x.column))];
+        await exec('workbench.action.focusFirstEditorGroup');
+        await exec('workbench.action.joinTwoGroups');
+        const joined = await until(async () => { const c = await columns(); return c.length === 1 && (await claudeTabs()).length === 2 && c; }, 10000, 300);
+        await sleep(6000);
+        const still = { reports: [await reports(MB), await reports(MF)], rows: [await closedRows(MB), await closedRows(MF)],
+          loaded: await loaded(MB), facts: await facts(MB), tabs: await claudeTabs(), groups: (await tabs()).length };
+        check(!!joined && still.reports.every((n) => n === 0) && still.rows.every((n) => n === 0) && still.facts.shown === true,
+          'a restored tab moved to another group before it was shown is not reported closed, nor the tab moved with it', still);
+        if (still.loaded) note('the restored tab was shown once it was moved, so the move did not keep it without a page');
+      } finally {
+        await stopCounting();
+        await exec('workbench.action.closeAllEditors').catch(() => {});
+        await until(async () => !(await claudeTabs()).length, 15000, 500);
+      }
     });
 
     await step('two windows', async () => {

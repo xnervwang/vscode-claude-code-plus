@@ -72,6 +72,7 @@ const sessionPins = require('./src/sessionpins');
 const sessionColors = require('./src/sessioncolors');
 const bgSessions = require('./src/bgsessions');
 const droppedTabs = require('./src/droppedtabs');
+const closedUnshown = require('./src/closed-unshown');
 const loadTabs = require('./src/load-tabs');
 const panelRebuild = require('./src/panel-rebuild');
 const retitleHost = require('./src/retitle');
@@ -916,10 +917,26 @@ function start(context, log, renamed, handing = false) {
     for (const id of [...ids].sort()) { const dot = dotFor(id); if (dot) out[id] = dot; }
     return out;
   });
+  /* Restored tabs closed before they were ever shown, which have no panel to report their close (src/closed-unshown.js).
+     The host sends the states whenever the conversations its record counts open change, as when it matches a tab to a
+     conversation by the tab's title, so the record is read again after that too. */
+  const unshownCloses = closedUnshown.create({
+    record: () => (typeof globalThis.__cceTabRecord === 'function' ? globalThis.__cceTabRecord() : null),
+    labels: () => claudeLabels(),
+    report: (id) => { if (typeof globalThis.__cceClosedHook === 'function') globalThis.__cceClosedHook(id); },
+    log: (line) => log.appendLine(line),
+  });
+  /* Claude Code makes its record as it starts, which can be after this extension; it is read once it is there. */
+  let recordTries = 0, recordTimer = setTimeout(function firstLook() {
+    recordTimer = undefined;
+    if (!unshownCloses.look() && ++recordTries < 45) recordTimer = setTimeout(firstLook, 2000);
+  }, 0);
+  context.subscriptions.push(unshownCloses, { dispose: () => { if (recordTimer) clearTimeout(recordTimer); } });
   /* A panel reports 'waiting_input'; the rest of this extension calls it 'waiting'. */
   globalThis.__cceStatesHook = (states, active, open, unread) => {
     try {
       marksNow.forget();
+      unshownCloses.lookSoon();
       const next = new Map((Array.isArray(states) ? states : [])
         .filter((s) => s && typeof s.sessionId === 'string').map((s) => [s.sessionId, s.state === 'waiting_input' ? 'waiting' : s.state]));
       /* A wait that begins or ends changes Agent Plus's count of the conversations that need the user. That count follows
@@ -2429,6 +2446,7 @@ function start(context, log, renamed, handing = false) {
     delete globalThis.__cceReopenOnFocus;
     if (globalThis.__cceSessionsShown) delete globalThis.__cceSessionsShown;
     if (globalThis.__cceSessionsElsewhere) delete globalThis.__cceSessionsElsewhere;
+    if (globalThis.__cceTabRecord) delete globalThis.__cceTabRecord;
   } });
   /* Reads an image file for the panel that asked (src/page/94-reply-images.js) and sends it back. */
   globalThis.__cceImageHook = (sessionId, id, src) => {
@@ -2449,6 +2467,7 @@ function start(context, log, renamed, handing = false) {
   let closedRereads = [];
   globalThis.__cceClosedHook = (id) => {
     try { sessionList.closed(id, 'tab'); } catch (_) { /* the core finds it closed itself */ }
+    unshownCloses.noteReported(id);
     /* Agent Plus counts the running conversations from this list, so it is told each time the list is read again. */
     try { claude.distrust(); } catch (_) { /* read again on the next tick */ }
     for (const t of closedRereads) clearTimeout(t);
@@ -2456,6 +2475,16 @@ function start(context, log, renamed, handing = false) {
       try { claude.distrust(); claude.changed(); } catch (_) { /* read again on the next tick */ }
     }, ms));
   };
+  /* A restored tab closed before it was shown is reported from here instead, through the same hook. The tabs of a group
+     that closed with them are looked at as well. */
+  const closedTabs = (list) => unshownCloses.tabsChanged((Array.isArray(list) ? list : []).filter(isClaudeTab).map((t) => t.label));
+  {
+    const groups = vscode.window.tabGroups;
+    if (groups && typeof groups.onDidChangeTabs === 'function') context.subscriptions.push(groups.onDidChangeTabs((e) => closedTabs(e.closed)));
+    if (groups && typeof groups.onDidChangeTabGroups === 'function') {
+      context.subscriptions.push(groups.onDidChangeTabGroups((e) => closedTabs((e.closed || []).flatMap((g) => g.tabs || []))));
+    }
+  }
   context.subscriptions.push({ dispose: () => {
     for (const t of closedRereads) clearTimeout(t);
     closedRereads = [];
