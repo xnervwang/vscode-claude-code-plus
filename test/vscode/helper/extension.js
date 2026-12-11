@@ -18,7 +18,6 @@ const vscode = require('vscode');
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
 
 function activate(context) {
-  /* A custom editor for the open file step of ui.js, on a scheme with no file system and on *.cce-test files. */
   context.subscriptions.push(vscode.window.registerCustomEditorProvider('cceTests.notAFile', {
     openCustomDocument: (uri) => ({ uri, dispose() {} }),
     resolveCustomEditor: (doc, panel) => { panel.webview.html = '<p>test custom editor</p>'; },

@@ -2373,8 +2373,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       }
     });
 
-    /* The open file a message carries (the 'open-file' group in src/host.js): the active tab of a custom editor on a
-       scheme with no file system is not attached, and one on a file on disk is. The custom editor is the helper's. */
+    /* The 'open-file' group in src/host.js, with the helper's custom editor. */
     await step('the open file a message carries', async () => {
       if (!conv) throw new Error('the conversation did not open');
       const id = '4b1d6e2f-8c3a-47e9-b05d-2f9a6c3e7d18', onDisk = path.join(profile.folder, 'chart.cce-test');
@@ -2393,15 +2392,15 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         conv = await conversation(tab0, 30000) || conv;
         await openWith({ uri: `cce-tests-notafile://route/local/${id}` });
         const shown = await until(async () => { const u = await custom(); return u && u.includes(id) && u; }, 15000, 300);
-        check(!!shown, 'a custom editor tab on a scheme with no file system is the active tab of its group', await tabs());
+        check(!!shown, 'the helper\'s custom editor opens a URI with no file system in front of its group', await tabs());
         await sleep(1500);
         const t1 = await ask('Which file is open now?');
-        check(!!t1 && !String(t1.input).includes(id), 'a message then does not carry that tab as the open file', t1 && String(t1.input).slice(-600));
+        check(!!t1 && !String(t1.input).includes(id), 'a message sent then does not name that tab as the open file', t1 && String(t1.input).slice(-600));
         await openWith({ file: onDisk });
         const file = await until(async () => { const u = await custom(); return u && u.endsWith('chart.cce-test') && u; }, 15000, 300);
         await sleep(1500);
         const t2 = file ? await ask('And which one now?') : null;
-        check(!!t2 && /opened the file [^\n]*chart\.cce-test/.test(String(t2.input)), 'the same custom editor on a file on disk is carried as the open file',
+        check(!!t2 && /opened the file [^\n]*chart\.cce-test/.test(String(t2.input)), 'a message sent after the same editor opens a file on disk names that file as the open file',
           t2 ? String(t2.input).slice(-600) : await tabs());
       } finally {
         await call(`for (const t of vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((x) => x.input instanceof vscode.TabInputCustom && x.input.viewType === 'cceTests.notAFile'))

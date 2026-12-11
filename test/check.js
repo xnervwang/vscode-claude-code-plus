@@ -10216,7 +10216,7 @@ if (section('a panel whose bundle never arrives says so')) {
       const want = [null, 'file:/w/chart.drawio', 'vscode-remote:/w/photo.png', 'untitled:Untitled-1.ipynb', 'file:/w/a.ipynb', null,
         'file:/w/chart.drawio'];
       if (JSON.stringify(seen) === JSON.stringify(want) && o.out === older) {
-        ok('a custom editor tab whose URI has no file system is not the open file; one of a file on disk, an untitled notebook and a notebook diff\'s file are, and on builds through 2.1.337 nothing changes');
+        ok('a custom editor tab on a scheme with no file system is not taken as the open file, while a file on disk, an untitled notebook and the modified file of a notebook diff are; builds through 2.1.337 are left unchanged');
       } else bad(`open file from tabs: ${JSON.stringify({ seen, want, older: o.out })}`);
     }
   }
