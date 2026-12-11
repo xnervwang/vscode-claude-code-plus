@@ -1,5 +1,5 @@
 {
-  "core": "f8620f577939e60b36e6d5619b94fc61bacdaf04",
+  "core": "648fd232154620cbee64bd53e1277c7e6783cf80",
   "files": [
     {
       "path": "build/sync-shared.js",
@@ -232,12 +232,12 @@
     {
       "path": "claude-plugin/agent-work-plan/hooks/steward-relay.py",
       "from": "shared/plugin/claude/steward-relay.py",
-      "sha256": "f13ea669ce47b332324334698311177b168264b5f9cb34e9aac8689e3c344413"
+      "sha256": "c8e6494df20072199bbb98f32e0776439115ef47f966431224d7f4fbb20f8714"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/steward.py",
       "from": "shared/plugin/claude/steward.py",
-      "sha256": "ab6e55a1423087a5903dcc865abc3c29681f96f3839e808b67bdf19a7203f221"
+      "sha256": "f2fa03c9fd91013e78a304850ae643fde6850e07f7d3d04df337d4b394fba448"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/steward-peek.py",
@@ -247,7 +247,7 @@
     {
       "path": "claude-plugin/agent-work-plan/hooks/steward_table.py",
       "from": "shared/plugin/claude/steward_table.py",
-      "sha256": "cb2e27ca04c627d7bccaff29f675f978c938b82af38eeb15ef91f042522d050e"
+      "sha256": "71ba7a1e5f062ad84a5358faf0a9bc84a236e91f5bcd685a686692dbad0e04f4"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/supervisor_line.py",
@@ -288,7 +288,7 @@
       "path": "claude-plugin/agent-work-plan/skills/supervisor/SKILL.md",
       "from": "shared/plugin/skills/supervisor/SKILL.md",
       "fill": "shared/plugin/claude/supervisor-skill.txt",
-      "sha256": "f794b0a982b0a2e8ce5b346d2fddcbd70dec7cfcf5136b039d850eb94ba8b424"
+      "sha256": "3b887c5e3b01bc4e62fc5555ed3bfa5dc17ab358eb87d871f3e37296304c1417"
     }
   ]
 }

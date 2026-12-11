@@ -45,7 +45,7 @@ Work you ask Claude to do now goes straight to `doing`. Work Claude suggests on 
 
 The extension registers a Claude Code plugin whose hooks hand the plan to Claude on each turn and around compactions. Its skill holds the rules Claude follows to keep the plan up to date.
 
-- The descriptions of the plugin's four skills (maintain, which holds those rules, and supervisor, messages and retitle) load in every session at about 330 tokens together, except in Interface features token mode, which does not load the plugin.
+- The descriptions of the plugin's four skills (maintain, which holds those rules, and supervisor, messages and retitle) load in every session at about 340 tokens together, except in Interface features token mode, which does not load the plugin.
 - With a plan, every turn carries its open rows: the whole block, with the instructions, on the first turn and the first after each compaction; a short head (the open rows under a shorter header instead of the instructions) when a row has changed; one line when none has. Rows that are `doing` and questions to you carry their notes; other rows show their title only. A finished row can be included when a row under it is still open. A 40-row limit never drops a top-level row; nested rows, newest first, fill what is left of it. Claude Code Plus trims the whole block, including the conversation's brief (its summary and where it stands now), to 6,000 characters or fewer and gives the count of omitted open rows on the last line. See [What it costs in tokens](token-costs.md).
 - Before an automatic compaction, Claude is asked to bring the rows it is working on up to date. After compaction, it is asked to read the plan file before anything else.
 
