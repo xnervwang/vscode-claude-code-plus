@@ -27488,7 +27488,10 @@ const repo = path.join(__dirname, '..');
     const gallerySeen = [];
     let marketList = [ver('2.1.345', 'linux-x64')];
     let fits = true;
-    const ctx = (version) => ({ globalStorageUri: { fsPath: plusStore }, extension: { packageJSON: { version } } });
+    const PLUS = 'xnervwang.claude-code-plus', CC = 'anthropic.claude-code';
+    const pins = require('../src/update-hold-pin');
+    const ctx = (version) => ({ globalStorageUri: { fsPath: plusStore }, extension: { id: PLUS, packageJSON: { version } } });
+    const recorded = () => { const r = pins.read(exts, PLUS); return r && [r.target, r.version]; };
     const make = (version = '1.29.0') => uh.create({ vscode: vs, context: ctx(version), target: { id: 'anthropic.claude-code', name: 'Claude Code' },
       plusName: 'Claude Code Plus', setting: 'claudeCodePlus.manageClaudeCodeUpdates', files: trialMod.FILES,
       trial: (files) => (fits && files.has('webview/index.js') ? { ok: true } : { ok: false, problems: ['Claude Code panel: would stop links'] }),
@@ -27514,6 +27517,7 @@ const repo = path.join(__dirname, '..');
         [true, true, ['Reload Window'], 'Managed Claude Code updates: On, 2.1.345 installed; reload the window'],
         'a newer version the patches fit is installed and pinned; its notice has a Reload Window button, and the status line asks for a reload');
       eq(gallerySeen.every((u) => u === 'https://gallery.example' || u.startsWith('https://cdn.example/')), true, 'nothing is fetched but the Marketplace\'s answer and the package');
+      eq(recorded(), [CC, '2.1.345'], 'the pin put on a Claude Code that had none is recorded beside extensions.json, with the version installed after it');
       // Reloaded onto 2.1.345; then 2.1.346 comes out, which does not fit.
       claude = '2.1.345'; pinned = true; writeMeta(); notices.length = 0; commands.length = 0; gallerySeen.length = 0;
       marketList = [ver('2.1.346', 'linux-x64')]; fits = false;
@@ -27531,6 +27535,7 @@ const repo = path.join(__dirname, '..');
       await d.cycle();
       eq([commands.map(([, x]) => x), notices.some(([text]) => /updated from 2\.1\.345 to 2\.1\.346/.test(text))], [['anthropic.claude-code@2.1.346'], true],
         'after Claude Code Plus itself changes version, the version that was waiting is tried again right away, and installed when it fits');
+      eq(recorded(), [CC, '2.1.346'], 'the record follows each version installed');
       // The user checks Auto Update on 2.1.346, with two windows open.
       a.dispose(); b.dispose();
       claude = '2.1.346'; pinned = false; writeMeta(); notices.length = 0; commands.length = 0;
@@ -27542,6 +27547,7 @@ const repo = path.join(__dirname, '..');
       eq([setting, notices.map(([text]) => text.slice(0, 60)), commands.length],
         [false, ['Claude Code Plus detected that you checked "Auto Update" for'], 0],
         'when the user checks Auto Update after the pin, the setting is turned off with that one notice in one window, and Claude Code is not pinned again');
+      eq(recorded(), null, 'and the record of the pin is deleted, since the user took the pin off');
       // Turned on again by the user, then off, in the one window left.
       other.dispose();
       notices.length = 0; commands.length = 0;
@@ -27587,6 +27593,26 @@ const repo = path.join(__dirname, '..');
       await make('1.29.5').cycle({ force: true });
       eq([commands.length, gallerySeen.length], [0, 0], 'while a newer version waits for the reload, the older one running is not installed again and the Marketplace is not asked');
       installFails = '';
+      // A Claude Code pinned already when management starts has no record; one updated by hand, which keeps its pin,
+      // moves the record along; one put back to an older version by hand is the user's pin.
+      eq(recorded(), [CC, '2.1.349'], 'turned on again after the user took the pin off, Claude Code Plus records the pin it puts on again, '
+        + 'and the record follows the versions installed after it');
+      const pinsCtx = { globalStorageUri: { fsPath: tmp('update-store-pins') }, extension: { id: PLUS, packageJSON: { version: '1.29.6' } } };
+      const p1 = uh.create({ vscode: vs, context: pinsCtx, target: { id: CC, name: 'Claude Code' }, plusName: 'Claude Code Plus',
+        setting: 'claudeCodePlus.manageClaudeCodeUpdates', files: trialMod.FILES, trial: () => ({ ok: false, problems: [] }), info: async () => undefined,
+        http: async () => answer([]), envPrefix: 'CCE_TEST_NOPE' });
+      pins.forget(exts, PLUS);
+      claude = '2.1.349'; pinned = true; writeMeta(); commands.length = 0;
+      await p1.cycle({ force: true });
+      eq([recorded(), commands.length], [null, 0], 'a Claude Code pinned before management starts is not installed again and gets no record');
+      pins.remember(exts, PLUS, CC, '2.1.349');
+      claude = '2.1.350'; pinned = true; writeMeta();
+      await p1.cycle({ force: true });
+      eq(recorded(), [CC, '2.1.350'], 'a newer version installed by hand, pinned as Update keeps it, moves the record to it');
+      claude = '2.1.349'; pinned = true; writeMeta();
+      await p1.cycle({ force: true });
+      eq(recorded(), null, 'an older version installed by hand is the user\'s pin, and the record is deleted');
+      p1.dispose();
       // Asked at a first start and answered no: only the question, and the setting is off.
       const asked2 = tmp('update-store-no');
       setting = undefined; notices.length = 0;
@@ -27635,6 +27661,106 @@ const repo = path.join(__dirname, '..');
     eq([prop && prop.type, prop && prop.default, manifest.contributes.commands.some((c) => c.command === 'claudeCodePlus.checkClaudeCodeUpdate'),
       /registerCommand\('checkClaudeCodeUpdate', \(\) => \{ hold\.checkNow\(\)/.test(extSrc), /hold\.statusLine\(\)/.test(extSrc), /hold\.start\(\)/.test(extSrc)],
     ['boolean', false, true, true, true, true], 'the setting is a checkbox, off until the user agrees; the command checks now, and Show Status has the line');
+  }
+
+  if (section('the pin on Claude Code that the uninstall hook takes off (src/update-hold-pin.js)')) {
+    /* The record of the pin that managing Claude Code's updates put on Claude Code. The file, and these checks, are the
+       same as in Codex Plus. */
+    const pins = require('../src/update-hold-pin');
+    const PLUS = 'xnervwang.claude-code-plus', ID = 'anthropic.claude-code';
+    const entry = (version, metadata) => ({ identifier: { id: ID, uuid: '5b2e8c4d-1f3a-4e6b-9c7d-8a0f2e4b6d13' }, version,
+      location: { $mid: 1, path: `/x/${ID}-${version}-linux-x64`, scheme: 'file' }, relativeLocation: `${ID}-${version}-linux-x64`, metadata });
+    const other = { identifier: { id: 'xnervwang.agent-plus' }, version: '1.10.1', relativeLocation: 'xnervwang.agent-plus-1.10.1',
+      metadata: { installedTimestamp: 1765400000000, pinned: true, source: 'gallery' } };
+    const setup = (list) => {
+      const dir = tmp('pin-exts');
+      fs.writeFileSync(path.join(dir, 'extensions.json'), JSON.stringify(list));
+      return dir;
+    };
+    const listOf = (dir) => JSON.parse(fs.readFileSync(path.join(dir, 'extensions.json'), 'utf8'));
+    const ccMeta = (dir) => listOf(dir).find((e) => e.identifier.id === ID).metadata;
+    const unchanged = (dir, before) => fs.readFileSync(path.join(dir, 'extensions.json'), 'utf8') === before;
+
+    const d1 = setup([other, entry('2.1.346', { installedTimestamp: 1765400000000, pinned: true, source: 'gallery', targetPlatform: 'linux-x64' })]);
+    pins.remember(d1, PLUS, ID, '2.1.346');
+    const file = path.join(d1, `.update-hold-${PLUS}.json`);
+    const rec = JSON.parse(fs.readFileSync(file, 'utf8'));
+    eq([fs.existsSync(file), rec.target, rec.version, typeof rec.at], [true, ID, '2.1.346', 'number'],
+      'the record is a file beside extensions.json, named after this extension, with the target and the version pinned');
+    const said = pins.restore({ extensionsDir: d1, plusId: PLUS, targetId: ID });
+    eq([said, ccMeta(d1), listOf(d1)[0], fs.existsSync(file), fs.readdirSync(d1).sort()],
+      ['unpinned anthropic.claude-code 2.1.346, so VS Code updates it automatically again',
+        { installedTimestamp: 1765400000000, source: 'gallery', targetPlatform: 'linux-x64' }, other, false, ['extensions.json']],
+      'while the recorded version is installed and pinned, the uninstall hook removes the pin key as VS Code does, keeps the rest '
+        + 'of the metadata and the other extensions, and deletes the record and leaves no temporary file');
+    eq(pins.restore({ extensionsDir: d1, plusId: PLUS, targetId: ID }), '', 'a second run of the hook finds no record and does nothing');
+
+    const d2 = setup([entry('2.1.347', { pinned: true })]);
+    pins.remember(d2, PLUS, ID, '2.1.346');
+    const before2 = fs.readFileSync(path.join(d2, 'extensions.json'), 'utf8');
+    eq([pins.restore({ extensionsDir: d2, plusId: PLUS, targetId: ID }), unchanged(d2, before2), pins.read(d2, PLUS)],
+      ['anthropic.claude-code is at 2.1.347, not the 2.1.346 recorded; its pin is left', true, null],
+      'another version installed since is the user\'s, and its pin is left alone; the record is deleted');
+
+    const d3 = setup([entry('2.1.346', { source: 'gallery' })]);
+    pins.remember(d3, PLUS, ID, '2.1.346');
+    const before3 = fs.readFileSync(path.join(d3, 'extensions.json'), 'utf8');
+    eq([pins.restore({ extensionsDir: d3, plusId: PLUS, targetId: ID }), unchanged(d3, before3), pins.read(d3, PLUS)],
+      ['anthropic.claude-code 2.1.346 is not pinned any more', true, null],
+      'a pin the user already took off, by checking Auto Update, leaves extensions.json as it is');
+
+    const d4 = setup([entry('2.1.346', { pinned: true })]);
+    const before4 = fs.readFileSync(path.join(d4, 'extensions.json'), 'utf8');
+    eq([pins.restore({ extensionsDir: d4, plusId: PLUS, targetId: ID }), unchanged(d4, before4)],
+      ['', true], 'without a record, as for a Claude Code pinned before management started, the pin is left');
+
+    pins.remember(d4, PLUS, 'openai.chatgpt', '26.1209.22210');
+    eq([pins.restore({ extensionsDir: d4, plusId: PLUS, targetId: ID }), ccMeta(d4).pinned, !!pins.read(d4, PLUS)],
+      ['the record is for openai.chatgpt, not anthropic.claude-code', true, true], 'a record of another target is not acted on');
+    pins.forget(d4, PLUS);
+
+    const d5 = tmp('pin-exts-broken');
+    fs.writeFileSync(path.join(d5, 'extensions.json'), '[{');
+    pins.remember(d5, PLUS, ID, '2.1.346');
+    const said5 = pins.restore({ extensionsDir: d5, plusId: PLUS, targetId: ID });
+    eq([/^anthropic\.claude-code could not be unpinned: /.test(said5), !!pins.read(d5, PLUS)], [true, true],
+      'an extensions.json that cannot be read is reported, and the record is kept for the hook\'s second run');
+
+    pins.moved(d5, PLUS, '2.1.347');
+    eq(pins.read(d5, PLUS).version, '2.1.347', 'the recorded version follows the target');
+    const d6 = tmp('pin-exts-none');
+    pins.moved(d6, PLUS, '2.1.347');
+    eq(pins.read(d6, PLUS), null, 'and without a record nothing is written');
+
+    /* The uninstall hook, run as VS Code runs it: node with the argument VS Code adds, from the extension's folder in an
+       extensions folder where the editor has marked that folder for deletion. The hook also restores Claude Code's files
+       in every editor's extensions folder under the home folder and, as the last copy, unregisters the plugin through
+       Claude Code's binary; so it runs with an environment of its own, made from nothing: a temporary home folder, no
+       VSCODE_EXTENSIONS, CLAUDE_CONFIG_DIR or AGENT_WORK_PLAN_HOME but ones inside it, and a PATH with node's folder only.
+       Its extensions folder holds no Claude Code folder, so there is no binary to run and no file to restore. */
+    const exts = tmp('pin-hook-exts');
+    const folder = `${PLUS}-1.29.0`;
+    const own = path.join(exts, folder);
+    fs.mkdirSync(own);
+    for (const f of ['uninstall.js', 'package.json']) fs.copyFileSync(path.join(repo, f), path.join(own, f));
+    fs.cpSync(path.join(repo, 'src'), path.join(own, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(exts, '.obsolete'), JSON.stringify({ [folder]: true }));
+    fs.writeFileSync(path.join(exts, 'extensions.json'), JSON.stringify([entry('2.1.346', { pinned: true, source: 'gallery' })]));
+    pins.remember(exts, PLUS, ID, '2.1.346');
+    const home = tmp('pin-hook-home'), temp = tmp('pin-hook-temp');
+    const env = { PATH: path.dirname(process.execPath), HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude'),
+      AGENT_WORK_PLAN_HOME: path.join(home, '.agent-work-plan'), XDG_CONFIG_HOME: path.join(home, '.config'), XDG_DATA_HOME: path.join(home, '.local', 'share'),
+      XDG_STATE_HOME: path.join(home, '.local', 'state'), XDG_CACHE_HOME: path.join(home, '.cache'), TMPDIR: temp, TEMP: temp, TMP: temp };
+    // Node on Windows needs the system folder to start.
+    for (const k of ['SystemRoot', 'windir']) if (process.platform === 'win32' && process.env[k]) env[k] = process.env[k];
+    const r = cp.spawnSync(process.execPath, [path.join(own, 'uninstall.js'), '--type=extension-post-uninstall'],
+      { cwd: own, encoding: 'utf8', timeout: 30000, windowsHide: true, env });
+    const got = [r.status, /unpinned anthropic\.claude-code 2\.1\.346/.test(r.stdout || ''), ccMeta(exts), pins.read(exts, PLUS),
+      fs.readdirSync(exts).sort(), fs.readdirSync(home)];
+    const want = [0, true, { source: 'gallery' }, null, ['.obsolete', 'extensions.json', folder], []];
+    if (JSON.stringify(got) === JSON.stringify(want)) {
+      ok('the uninstall hook takes off the recorded pin in its own extensions folder, deletes the record, and writes nothing in the home folder');
+    } else bad(`the uninstall hook and the recorded pin: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}; it said ${JSON.stringify(`${r.stdout || ''}${r.stderr || ''}${r.error ? r.error.message : ''}`)}`);
   }
 
   console.log('\nthe fake model the window test talks to');
