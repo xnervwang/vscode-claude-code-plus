@@ -26,6 +26,8 @@ Verified against Claude Code 2.1.328, 2.1.329, 2.1.330, 2.1.331, 2.1.332, 2.1.33
 
 If a Claude Code update changes code that some of these additions depend on, Claude Code Plus turns just those off until it is updated. The notice it shows says which ones, and the info button in the panel shows the same list.
 
+Claude Code Plus asks once whether it should manage Claude Code updates, and `claudeCodePlus.manageClaudeCodeUpdates` stays off until you agree. While it's on, VS Code stops updating Claude Code automatically, and Claude Code Plus checks the Marketplace when a window opens and every 4 hours. If its patches fit a newer version, Claude Code Plus installs it and asks you to reload the window; otherwise, that version waits until a Claude Code Plus release supports it. Run `Claude Code Plus: Check for Claude Code Updates` to check now, or update Claude Code by hand without Claude Code Plus rolling it back. Turning the setting off or uninstalling Claude Code Plus leaves Claude Code at its current version; to resume automatic updates in VS Code, right-click Claude Code in the Extensions view and check `Auto Update`.
+
 ## Features
 
 ### Work plan
