@@ -100,6 +100,8 @@ const claudeElsewhere = require('./src/claude-elsewhere');
 const catchUp = require('./src/catch-up');
 const sessionTotalsOf = require('./src/session-totals');
 const unreadHoldOf = require('./src/unread-hold');
+const updateHold = require('./src/update-hold');
+const updateTrial = require('./src/update-trial');
 const PACKAGE = require('./package.json');
 
 /* <publisher>.<name>, which is also how the editor names this extension's folders. Read from the manifest rather than
@@ -111,6 +113,7 @@ let selfPath = '';
 /* Settings and commands are named under this prefix. The keys this extension keeps in its own state are not settings,
    are not seen by anyone, and keep the names they were first stored under. */
 const PREFIX = 'claudeCodePlus.';
+const UPDATE_HOLD_SETTING = PREFIX + 'manageClaudeCodeUpdates';
 /* Earlier prefixes of settings and commands, newest first. */
 const LEGACY_PREFIXES = ['claudeCodeWorkPlan.', 'claudeCodeExtras.'];
 const SETTING = PREFIX + 'enabled';
@@ -658,7 +661,17 @@ function start(context, log, renamed, handing = false) {
     if (unremoving) await sync({ interactive: true });
   };
 
+  /* With the user's consent, Claude Code stays at its version until the patches fit a newer one (src/update-hold.js). */
+  const hold = updateHold.create({
+    vscode, context, target: { id: 'anthropic.claude-code', name: 'Claude Code' }, plusName: 'Claude Code Plus',
+    setting: UPDATE_HOLD_SETTING, files: updateTrial.FILES, trial: (files) => updateTrial.trial(files),
+    envPrefix: 'CLAUDE_CODE_PLUS', info: (text, ...buttons) => noticeTime.info(vscode, text, ...buttons), log: (line) => log.appendLine(line),
+    listen: false,
+  });
+  context.subscriptions.push(hold);
+  hold.start();
   context.subscriptions.push(
+    registerCommand('checkClaudeCodeUpdate', () => hold.checkNow()),
     registerCommand('enable', () => setEnabled(true)),
     registerCommand('disable', () => setEnabled(false)),
     registerCommand('toggle', () => setEnabled(!(enabled() && !removed()))),
@@ -670,7 +683,7 @@ function start(context, log, renamed, handing = false) {
       const lines = [];
       for (const adapter of ADAPTERS) for (const d of installs(adapter, true)) lines.push(`${adapter.name} ${path.basename(d)}: ${adapter.status(d)}`);
       noticeTime.info(vscode, 'Claude Code Plus — ' + (lines.join(' | ') || 'Claude Code is not installed') + (removed() ? ' (removed)' : '')
-        + ' | ' + tokenModeLine());
+        + ' | ' + tokenModeLine() + ' | ' + hold.statusLine());
     }),
     /* Every setting this extension has, in the editor's own settings UI: search, per-workspace values, sync and a JSON
        view come with it, and none of it is ours to maintain. */
@@ -2707,6 +2720,7 @@ function start(context, log, renamed, handing = false) {
     if (Object.values(HOOK_SETTINGS).some((k) => e.affectsConfiguration(k)) || e.affectsConfiguration(SETTING)
         || e.affectsConfiguration(PREFIX + 'show.replyImages')) writeHookSettings();
     if (e.affectsConfiguration(LATENCY_ON_SETTING)) loadWatchOff();
+    if (e.affectsConfiguration(UPDATE_HOLD_SETTING)) hold.settingChanged();
     /* A wider margin moves kept files forward on the next pass, so that pass is not left waiting half an hour. */
     if (e.affectsConfiguration(PIN_MARGIN_SETTING) && !keepSoon) keepSoon = setTimeout(() => { keepSoon = 0; keepPinned(true); }, 5000);
     const modeChanged = e.affectsConfiguration(tokenMode.SETTING);
