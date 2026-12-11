@@ -59,7 +59,7 @@ async function start() {
       for (const v of list) {
         packages.set(v.version, zip([{ name: 'extension/', data: '', store: true },
           ...Object.entries(v.files).map(([p, data]) => ({ name: `extension/${p}`, data })),
-          { name: 'extension/resources/filler.bin', data: Buffer.alloc(2 * 1024 * 1024, 7), store: true }]));
+          { name: 'extension/resources/filler.bin', data: Buffer.alloc(16 * 1024 * 1024, 7), store: true }]));
       }
     },
     size: (version) => (packages.get(version) || Buffer.alloc(0)).length,

@@ -27043,9 +27043,9 @@ const repo = path.join(__dirname, '..');
       await vs.workspace.getConfiguration('claudeCodePlus').update('manageClaudeCodeUpdates', false);
       await new Promise((r) => setTimeout(r, 30));
       const off = notices.find(([text]) => /no longer manages updates for Claude Code\. Claude Code stays at 2\.1\.346\. To have VS Code update it again, right-click Claude Code/.test(text));
-      eq([!!off, off && off[1], commands.filter(([cmd]) => cmd === 'extension.open').map(([, x]) => x), a.statusLine()],
-        [true, ['Open Extension Page'], ['anthropic.claude-code'], 'Managed Claude Code updates: Off'],
-        'turning it off says that Claude Code stays at its version and where to check Auto Update, and the button opens Claude Code\'s page');
+      eq([!!off, off && off[1], commands.filter(([cmd]) => cmd === 'workbench.extensions.search').map(([, x]) => x), a.statusLine()],
+        [true, ['Show in Extensions'], ['@id:anthropic.claude-code'], 'Managed Claude Code updates: Off'],
+        'turning it off says that Claude Code stays at its version and where to check Auto Update, and the button lists Claude Code in the Extensions view');
       // An install that fails.
       setting = true; claude = '2.1.346'; pinned = true; writeMeta(); marketList = [ver('2.1.347', 'linux-x64')]; notices.length = 0; installFails = 'network is down';
       await make('1.29.2').cycle();

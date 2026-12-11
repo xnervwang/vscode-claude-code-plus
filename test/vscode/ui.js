@@ -9810,16 +9810,21 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         && sent < gallery.size(FITS) / 2, 'only the Marketplace\'s answer and parts of the package are fetched, by byte range',
       { seen: gallery.seen.map((r) => `${r.method} ${r.path} ${r.range} ${r.bytes}`), size: gallery.size(FITS) });
 
-      /* Off: where to check Auto Update, and a button to Claude Code's page. */
+      /* Off: where to check Auto Update, and a button to Claude Code's row in the Extensions view. */
       await exec('notifications.clearAll');
       await call(`await vscode.workspace.getConfiguration('claudeCodePlus').update(${JSON.stringify(SETTING)}, false, vscode.ConfigurationTarget.Global); return true;`);
       const off = await toastWith(/^Claude Code Plus no longer manages updates for Claude Code\. Claude Code stays at /, 15000);
-      check(!!off && off.buttons.join('|') === 'Open Extension Page' && off.text.includes(`stays at ${cc.version}.`) && /check "Auto Update"\.$/.test(off.text),
-        'turning it off says Claude Code stays at its version and where to check Auto Update, with a button to its page', off);
+      check(!!off && off.buttons.join('|') === 'Show in Extensions' && off.text.includes(`stays at ${cc.version}.`) && /check "Auto Update"\.$/.test(off.text),
+        'turning it off says Claude Code stays at its version and where to check Auto Update, with a button that shows it in the Extensions view', off);
       if (off) {
-        await press('Open Extension Page');
-        const page1 = await until(async () => (await tabs()).flatMap((g) => g.tabs).find((t) => /Claude Code/.test(t.label) && /Extension/.test(t.label)), 15000, 300);
-        check(!!page1, 'Open Extension Page opens Claude Code\'s page in the Extensions view', await tabs());
+        await press('Show in Extensions');
+        const listed = await until(() => page.evaluate(() => {
+          const v = document.querySelector('.extensions-viewlet');
+          const rows = v && v.offsetParent ? [...v.querySelectorAll('.extension-list-item .name')].map((n) => n.textContent.trim()) : [];
+          return rows.includes('Claude Code') && rows;
+        }), 15000, 300);
+        check(!!listed, 'Show in Extensions opens the Extensions view with Claude Code listed, where its context menu has Auto Update', listed);
+        await exec('workbench.action.closeSidebar').catch(() => {});
       }
       await exec('notifications.clearAll');
       await exec('workbench.action.closeAllEditors');
