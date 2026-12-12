@@ -9897,9 +9897,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       await start('claudeCodePlus.checkClaudeCodeUpdate');
       const asked = await toastWith(/^Let Claude Code Plus manage updates for Claude Code\? /, 15000);
       check(!!asked && asked.buttons.join('|') === 'Manage Updates|Keep Automatic Updates'
-        && /VS Code will stop updating Claude Code automatically/.test(asked.text) && /check "Auto Update"/.test(asked.text),
-      'Check for Claude Code Updates, run while the setting is off, asks whether Claude Code Plus should manage the updates; its buttons are Manage Updates '
-        + 'and Keep Automatic Updates', asked);
+        && /VS Code will stop updating Claude Code automatically/.test(asked.text)
+        && /If you uninstall Claude Code Plus, VS Code resumes automatic updates for Claude Code\.$/.test(asked.text),
+      'Check for Claude Code Updates, run while the setting is off, asks whether Claude Code Plus should manage the updates and says that uninstalling it '
+        + 'resumes automatic updates; its buttons are Manage Updates and Keep Automatic Updates', asked);
       if (!asked) return;
       await press('Manage Updates');
       check(!!await until(async () => (await value()) === true, 10000, 300), 'Manage Updates turns claudeCodePlus.manageClaudeCodeUpdates on', await value());

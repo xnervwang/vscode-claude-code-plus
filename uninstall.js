@@ -39,8 +39,8 @@ const plan = removal.uninstallPlan(path.dirname(__dirname), id);
 // Leave anything that could not be restored; Claude Code's next update replaces the files anyway.
 const found = Array.from(new Set(removal.restoreAll(plan.restore).map((r) => r.dir)));
 
-/* Claude Code goes back to automatic updates if this extension pinned it and nothing has changed that since
-   (src/update-hold-pin.js). */
+/* Claude Code goes back to automatic updates if this extension pinned it, unless the user has since taken the pin off or
+   gone back to an older version (src/update-hold-pin.js). */
 const unpinned = require('./src/update-hold-pin').restore({ extensionsDir: path.dirname(__dirname), plusId: id, targetId: 'anthropic.claude-code' });
 if (unpinned) console.log(unpinned);
 

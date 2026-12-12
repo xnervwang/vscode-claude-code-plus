@@ -26,7 +26,7 @@
   "the figures in Account & usage": "Account & usage 裡的數字",
   "the checks of a panel that does not load": "面板載入不出來時的檢查",
   "only files attached as the open file": "只把檔案附作開啟的檔案",
-  "Let {0} manage updates for {1}? VS Code will stop updating {1} automatically, and {0} will check each new version against its patches and install it if they fit. You can still update manually. If you uninstall {0}, {1} stays at its installed version until you right-click {1} in the Extensions view and check \"Auto Update\".": "要讓 {0} 管理 {1} 的更新嗎？VS Code 會停止自動更新 {1}，之後每次有新版本，{0} 都會先確認自己的修補程式相容，沒問題才安裝。你還是可以手動更新。如果解除安裝 {0}，{1} 會停在已安裝的版本，直到你在「擴充功能」檢視中以滑鼠右鍵按一下 {1} 並勾選「自動更新」。",
+  "Let {0} manage updates for {1}? VS Code will stop updating {1} automatically, and {0} will check each new version against its patches and install it if they fit. You can still update manually. If you uninstall {0}, VS Code resumes automatic updates for {1}.": "要讓 {0} 管理 {1} 的更新嗎？VS Code 會停止自動更新 {1}，之後每次有新版本，{0} 都會先確認自己的修補程式相容，沒問題才安裝。你還是可以手動更新。如果解除安裝 {0}，VS Code 會恢復自動更新 {1}。",
   "Manage Updates": "管理更新",
   "Keep Automatic Updates": "保持自動更新",
   "{1} was updated from {2} to {3}, which {0} supports. Reload the window to use the new version.": "{1} 已從 {2} 更新到 {3}，{0} 支援這個版本。重新載入視窗後，新版本才會生效。",
@@ -40,5 +40,6 @@
   "Managed {1} updates: On, checking {3}": "{1} 更新管理: 開啟，正在檢查 {3}",
   "Managed {1} updates: On, staying at {2} until {0} supports {3}": "{1} 更新管理: 開啟，停在 {2}，等待 {0} 支援 {3}",
   "Managed {1} updates: On, {3} installed; reload the window": "{1} 更新管理: 開啟，已安裝 {3}，需要重新載入視窗",
+  "Managed {1} updates: On, staying at {2}, which you installed yourself": "{1} 更新管理: 開啟，停在你自己安裝的 {2}",
   "Show in Extensions": "在擴充功能檢視中顯示"
 }
