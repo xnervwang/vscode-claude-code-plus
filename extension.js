@@ -72,6 +72,7 @@ const { goneStates } = require('./src/gone-states');
 const sessionPins = require('./src/sessionpins');
 const sessionColors = require('./src/sessioncolors');
 const bgSessions = require('./src/bgsessions');
+const detachedCosts = require('./src/detached-costs');
 const droppedTabs = require('./src/droppedtabs');
 const closedUnshown = require('./src/closed-unshown');
 const loadTabs = require('./src/load-tabs');
@@ -455,11 +456,16 @@ function start(context, log, renamed, handing = false) {
   });
   /* The agent map's lists of every conversation on the machine; src/live-data.js sends each panel of this window its own
      conversation's part. */
+  let costsKey = '';
   const liveLists = () => {
     const off = switchedOff();
+    const bg = off.includes('backgroundSessions') ? [] : background.collect();
+    /* A session's cost appears when its process ends; Account & usage then has a new figure for the conversation. */
+    const k = detachedCosts.key(bg);
+    if (k !== costsKey) { costsKey = k; try { sessionList.accountChanged(); } catch (_) { /* the list is not set up yet */ } }
     return {
       tasks: readTasks(knownDirs(), { sessions: liveSessions() }),
-      background: off.includes('backgroundSessions') ? [] : background.collect(),
+      background: bg,
       workers: off.includes('backgroundSessions') ? [] : background.workersNow() || [],
       detached: off.includes('detachedCommands') ? [] : background.jobRows({ jobs: background.jobsNow() || [] }),
     };
@@ -1146,7 +1152,7 @@ function start(context, log, renamed, handing = false) {
     colors: () => sessionColors.read(colorsFile()),
     setUnread: (id, on) => { if (typeof globalThis.__cceSetUnread === 'function') globalThis.__cceSetUnread(id, on === true); },
     unseen: (id) => unreadKeys.has(id),
-    totals: (id) => sessionTotals.rows(id),
+    totals: (id) => sessionTotals.rows(id).concat(switchedOff().includes('backgroundSessions') ? [] : detachedCosts.rows(id, background.collect())),
     login: claudeLogin.reader({ extra: () => vscode.workspace.getConfiguration('claudeCode').get('environmentVariables', []),
       wrapper: () => vscode.workspace.getConfiguration('claudeCode').get('claudeProcessWrapper', '') }),
     front: () => activeChat(),

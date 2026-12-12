@@ -173,7 +173,7 @@ const fakeHome = require('./lib/fake-home');
 const { folderName } = fakeHome;
 const { ASK_TO_RUN, RUN, ASK_TO_BACKGROUND, BG_RUN, ASK_TO_BACKGROUND_LONG, BG_LONG_RUN, ASK_FOR_HELPER, ASK_TO_DETACH, ASK_TO_DETACH_SHORT, LINK_TEXT, IMAGE_ALT, IMAGE_WEB,
   ASK_FOR_WORKER, WORKER_NAME, WORKER_SCRIPT, ASK_FOR_CHOICE, CHOICE } = require('./lib/fake-model');
-const { ASK_FOR_BG_SESSION, BG_SESSION_NAME, BG_SESSION_SCRIPT, ASK_FOR_BG_OUTPUT } = require('./lib/fake-model');
+const { ASK_FOR_BG_SESSION, BG_SESSION_NAME, BG_SESSION_SCRIPT, BG_SESSION_COST, ASK_FOR_BG_OUTPUT } = require('./lib/fake-model');
 const { ECHO_REQUEST, ASK_TO_PAUSE, PAUSE_RUN } = require('./lib/fake-model');
 const { ASK_FOR_WAKE, WAKE_PROMPT, WAKE_REPLY } = require('./lib/fake-model');
 const { ASK_TO_BACKGROUND_WORDY, WORDY_RUN, WORDY_DESCRIPTION, ASK_FOR_REVIEWER, REVIEW_CALL, REVIEW_REPORT } = require('./lib/fake-model');
@@ -3292,9 +3292,23 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           return sec && sec.cards.length === 1 && sec.cards[0].dot === 'idle' && sec.cards[0].meta.startsWith('done') && await result() && { m, sec }; }, 10000, 500);
         check(!!over && !!over.m.own && over.m.own.state === 'idle' && !over.m.own.ring, 'the map keeps it as done, with a grey dot and its result, and the map\'s own row is grey',
           over ? { sec: over.sec, own: over.m.own } : await map());
+        const usd = '$' + BG_SESSION_COST.toFixed(2);
+        check(!!over && over.sec.cards[0].meta.split(' · ').includes(usd), `and its card shows what it cost, ${usd}, from the row its CLI wrote as it ended`,
+          over ? over.sec.cards[0] : null);
         await shot('agent-map-bg-done');
         await page.keyboard.press('Escape');
         await sleep(500);
+        /* The conversation's part of Account & usage counts the session and adds up what it cost. */
+        await exec('workbench.view.extension.agentPlusSessions');
+        const sl = await frameWhere(() => !!document.querySelector('.sl-root .sl-new'), 30000);
+        if (sl) {
+          await openAccount(sl);
+          const acct = await until(() => sl.evaluate(() => { const a = document.querySelector('.sl-section[data-key="account"]');
+            return a && /Detached sessions/.test(a.innerText) && a.innerText; }), 20000, 500);
+          check(!!acct && new RegExp(`Detached sessions\\s*1 · \\${usd}`).test(acct), `Account & usage has a Detached sessions row: 1 · ${usd}`, acct || null);
+          await openList();
+        } else check(false, 'Agent Plus\'s session list opened for Account & usage', null);
+        await exec('claude-vscode.editor.open', tab0.id);
       }
       /* claudeCodePlus.show.backgroundSessions off leaves the session out of the button and the map. */
       const setShow = (v) => call(`await vscode.workspace.getConfiguration('claudeCodePlus').update('show.backgroundSessions', arg === null ? undefined : arg,

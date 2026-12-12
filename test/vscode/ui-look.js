@@ -4247,8 +4247,8 @@ const STEPS = [
     expect: 'After the conversation has started two claude --bg sessions, the first already finished, the map has a section '
       + 'headed "claude --bg SESSIONS" ("claude --bg" in a code font), count badge "2", with two nightly-report cards: the '
       + 'running one with a filled green dot and "running", how long and an eight-digit job id on its second line, and a small '
-      + 'outlined Stop button right below it; the finished one with a grey dot and "done", when it finished and its job id, and '
-      + 'no Stop button. Each card has a small arrow at the end of its title line, pointing right.',
+      + 'outlined Stop button right below it; the finished one with a grey dot and "done", when it finished, what it cost ("$0.42") and '
+      + 'its job id, and no Stop button. Each card has a small arrow at the end of its title line, pointing right.',
     unchanged: 'The conversation behind the map has three more replies than before. One follows each of your two messages '
       + 'asking for a claude --bg session. The other reply answers the notice Claude Code Plus sends to the conversation when the '
       + 'first claude --bg session finishes. That reply may appear between the other two replies or after both, with no message '

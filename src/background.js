@@ -26,6 +26,7 @@
 const fs = require('fs');
 const path = require('path');
 const { claudeDir, planDir, SESSION, transcriptOf, readLines, oneAtATime, writeAtomic } = require('./claude-files');
+const { afterLastReply } = require('./session-totals');
 const detached = require('./detached');
 const origin = require('./detached-origin');
 const planNames = require('./plan-names');
@@ -390,7 +391,29 @@ const tokenStep = (n) => {
   return Math.round(n / step) * step;
 };
 
-function readState(id, jobs = jobsDir()) {
+/*
+ * A session's cost in US dollars, rounded to the cent: the one its CLI wrote on a cost-state row after the session's last
+ * reply as its process ended (src/session-totals.js afterLastReply). null while the process runs, since the CLI writes
+ * nothing until then, and when the transcript cannot be found. The transcript is read again only when it has grown, so
+ * a session that has ended is read once.
+ */
+const costs = new Map();
+function costOf(sessionId, cwd, projects) {
+  if (!SESSION.test(String(sessionId || ''))) return null;
+  const file = transcriptOf(sessionId, projects, Date.now(), typeof cwd === 'string' ? cwd : '');
+  if (!file) return null;
+  let size;
+  try { size = fs.statSync(file).size; } catch (_) { return null; }
+  const hit = costs.get(sessionId);
+  if (hit && hit.file === file && hit.size === size) return hit.usd;
+  const got = afterLastReply(file).usd;
+  const usd = typeof got === 'number' ? Math.round(got * 100) / 100 : null;
+  if (costs.size >= 500) costs.clear();
+  costs.set(sessionId, { file, size, usd });
+  return usd;
+}
+
+function readState(id, jobs = jobsDir(), projects) {
   let d;
   try {
     d = JSON.parse(fs.readFileSync(path.join(jobs, id, 'state.json'), 'utf8'));
@@ -412,6 +435,7 @@ function readState(id, jobs = jobsDir()) {
     tokens: tokenStep(d.tokens),
     startedAt: when(d.createdAt),
     endedAt: when(d.lastTerminalAt) || when(d.firstTerminalAt),
+    cost: costOf(d.sessionId, d.cwd, projects),
   };
   lastGood.set(id, entry);
   return entry;
@@ -448,7 +472,7 @@ function collect(opts = {}) {
   for (const { n, ids } of files.slice(0, MAX_SESSIONS)) {
     const session = n.slice(0, -SUFFIX.length);
     for (const id of ids.slice(-MAX_PER_SESSION)) {
-      const entry = readState(id, jobs);
+      const entry = readState(id, jobs, opts.projects);
       if (entry) out.push(Object.assign({ session }, entry));
       if (out.length >= MAX_ENTRIES) return out;
     }

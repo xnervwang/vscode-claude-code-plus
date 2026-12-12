@@ -80,11 +80,13 @@ const BG_OUTPUT_RUN = 'sleep 15; "$HOME/fake-bg/claude" --bg "Write the weekly d
  * ~/.claude/jobs/<id>/state.json as working, prints the CLI's `backgrounded · <id>` line and its three hints, and leaves
  * a process running detached from any terminal, in its own process group. That process writes a busy session record of
  * kind "bg" for the job and keeps the job's record fresh; after `seconds` it records the job as done with a result,
- * removes its session record and exits. The session's own transcript says it is a `claude --bg` session.
+ * writes a reply and the cost-state row the CLI writes as its process ends (BG_SESSION_COST) into the session's
+ * transcript, removes its session record and exits. The session's own transcript says it is a `claude --bg` session.
  * Run with `stop <id>`, it adds the line "stop <id>" to stops.log beside itself, ends that session's
  * process, records the job as stopped, removes its session record and prints "stopped <id>"; for a job with no running
  * session it says what the CLI says and exits 1.
  */
+const BG_SESSION_COST = 0.4242;
 const BG_SESSION_SCRIPT = (seconds) => `#!/usr/bin/env node
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), cp = require('child_process'), crypto = require('crypto');
@@ -95,7 +97,7 @@ const write = (file, d) => { fs.mkdirSync(path.dirname(file), { recursive: true 
 if (flag === '--bg') {
   const id = crypto.randomBytes(4).toString('hex'), session = crypto.randomUUID(), now = new Date().toISOString();
   write(stateFile(id), { id, name: ${JSON.stringify(BG_SESSION_NAME)}, state: 'working', detail: 'Reading the build logs', intent: rest.join(' '),
-    sessionId: session, createdAt: now, updatedAt: now });
+    sessionId: session, cwd: process.cwd(), createdAt: now, updatedAt: now });
   const folder = path.join(claude, 'projects', process.cwd().replace(/[^a-zA-Z0-9]/g, '-'));
   fs.mkdirSync(folder, { recursive: true });
   fs.writeFileSync(path.join(folder, session + '.jsonl'), JSON.stringify({ parentUuid: null, isSidechain: false, userType: 'external',
@@ -135,6 +137,12 @@ if (flag === '--bg') {
     const d = JSON.parse(fs.readFileSync(stateFile(id), 'utf8')), now = new Date().toISOString();
     write(stateFile(id), Object.assign(d, { state: 'done', detail: '', updatedAt: now, firstTerminalAt: now, lastTerminalAt: now,
       output: { result: 'The nightly report is written: 2 failed tests, both in the export job.' } }));
+    const transcript = path.join(claude, 'projects', process.cwd().replace(/[^a-zA-Z0-9]/g, '-'), session + '.jsonl');
+    try {
+      fs.appendFileSync(transcript, JSON.stringify({ type: 'assistant', sessionId: session, timestamp: now, uuid: crypto.randomUUID(),
+        message: { role: 'assistant', content: [{ type: 'text', text: 'The nightly report is written.' }] } }) + '\\n'
+        + JSON.stringify({ type: 'cost-state', sessionId: session, totalCostUSD: ${BG_SESSION_COST} }) + '\\n');
+    } catch (_) {}
     try { fs.unlinkSync(record); } catch (_) {}
     process.exit(0);
   }, ${Number(seconds) || 60} * 1000);
@@ -414,6 +422,6 @@ async function start({ reply: plain = 'Done. The retry delay is set in config/sy
 
 module.exports = { start, COMMAND_REQUEST, PEER_SEND_REQUEST, ASK_TO_RUN, RUN, ASK_TO_BACKGROUND, BG_RUN, ASK_TO_BACKGROUND_LONG, BG_LONG_RUN, ASK_FOR_HELPER, HELPER_TASK, ASK_TO_DETACH, DETACH_RUN, ASK_TO_DETACH_SHORT,
   DETACH_SHORT_RUN, LINK_TEXT, NAMED_REPLY, ECHO_REQUEST,
-  IMAGE_ALT, IMAGE_WEB, ASK_FOR_WORKER, WORKER_RUN, WORKER_NAME, WORKER_SCRIPT, ASK_FOR_BG_SESSION, BG_SESSION_RUN, BG_SESSION_NAME,
+  IMAGE_ALT, IMAGE_WEB, ASK_FOR_WORKER, WORKER_RUN, WORKER_NAME, WORKER_SCRIPT, ASK_FOR_BG_SESSION, BG_SESSION_RUN, BG_SESSION_NAME, BG_SESSION_COST,
   BG_SESSION_SCRIPT, ASK_FOR_BG_OUTPUT, BG_OUTPUT_RUN, ASK_FOR_CHOICE, CHOICE, ASK_TO_PAUSE, PAUSE_RUN, ASK_FOR_WAKE, WAKE_PROMPT, WAKE_REPLY,
   ASK_TO_BACKGROUND_WORDY, WORDY_RUN, WORDY_DESCRIPTION, ASK_FOR_REVIEWER, REVIEWER_TASK, REVIEW_CALL, REVIEW_REPORT };

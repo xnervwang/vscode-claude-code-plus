@@ -14,6 +14,8 @@ A conversation that a terminal, a `claude --bg` job, Claude Desktop or another C
 
 Account & usage, at the top of Agent Plus's session list, has a Claude Code part with the figures Claude Code's own list shows under Session: the estimated cost, the time in API calls, the time since the conversation started and the lines changed. Only a conversation running in this window has them.
 
+If the current conversation started `claude --bg` sessions, the Claude Code part of Account & usage has a `Detached sessions` row showing how many sessions it started and the total cost of the sessions that have ended. The row marks the total "so far" if any sessions are still running; hover over the row to see each session's cost or a note that it has no cost yet. The Estimated cost row above it shows Claude Code's own figure for the current conversation and excludes these sessions.
+
 ### See how Claude Code signs in
 
 Above the figures, `Sign-in` shows how Claude Code's CLI signs in: `Amazon Bedrock`, `Google Vertex AI`, `Microsoft Foundry`, `API key` or `Auth token`. It shows "Not signed in" if there's no sign-in, or "Set by the process wrapper" if `claudeCode.claudeProcessWrapper` is set and nothing else is found. A claude.ai sign-in hides the row. Without figures, you see "No figures yet" before the conversation's first turn in this window, or "No conversation running" if none runs here.

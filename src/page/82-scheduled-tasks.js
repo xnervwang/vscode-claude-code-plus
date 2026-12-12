@@ -417,6 +417,8 @@
     return b.endedAt ? agoText(b.endedAt) : '';
   };
   var bgTokens = function(n){ return typeof n === 'number' && n > 0 ? Math.round(n / 1000) + 'k tokens' : ''; };
+  /* What the session cost, once its process has ended and its CLI has written it (costOf in src/background.js). */
+  var bgCost = function(usd){ return typeof usd !== 'number' || !(usd >= 0) ? '' : usd > 0 && usd < 0.01 ? '<$0.01' : '$' + usd.toFixed(2); };
   // Only an attribute and an inline style change on the button. It is an element of the panel's own render, and
   // putting anything inside one of those is what once made the panel's next render throw and leave the page dead.
   var bgCopy = function(el, text){
@@ -451,9 +453,10 @@
     body.push(h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '6px' }, children: [
       bgButton(h, 'claude attach ' + b.id), bgButton(h, 'claude logs ' + b.id),
     ] }));
-    var meta = [BG_STATE[b.state] || b.state], at = bgWhen(b), tk = b.state === 'working' ? bgTokens(b.tokens) : '';
+    var meta = [BG_STATE[b.state] || b.state], at = bgWhen(b), tk = b.state === 'working' ? bgTokens(b.tokens) : '', usd = bgCost(b.cost);
     if (at) meta.push(at);
     if (tk) meta.push(tk);
+    if (usd) meta.push(usd);
     meta.push(b.id);
     var card = mapCard(h, { kind: 'background', dot: BG_DOT[b.state] || 'idle', title: b.name || b.id, meta: meta.join(' · '), body: body });
     return bgLive(b) ? withStop(h, card, { kind: 'background', id: b.id }) : card;
