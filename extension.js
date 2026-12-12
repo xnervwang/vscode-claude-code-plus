@@ -2655,9 +2655,9 @@ function start(context, log, renamed, handing = false) {
      the plan is the way to get it. */
   const offerPython = () => pythonOffer.offer({
     ask: (message, ...buttons) => noticeTime.info(vscode, message, ...buttons), get: getPython });
-  /* The marketplace under its earlier name, claude-code-extras, was registered at `earlierCopy`. A Claude Code process
-     that started while the plugin was still registered under the earlier name may run hooks from `earlierCopy`, so
-     `earlierCopy` must stay in sync with stagedCopy() after the data folder moves (src/data-folder.js). */
+  /* The marketplace under its earlier name was registered at `earlierCopy`. A Claude Code process that started while
+     the plugin was still registered under the earlier name may run hooks from `earlierCopy`, so `earlierCopy` must stay
+     in sync with stagedCopy() after the data folder moves (src/data-folder.js). */
   const earlierCopy = path.join(storage, 'claude-plugin');
   const stagedCopy = () => (dataFolder.moved(dataRoot()) ? path.join(storage, 'work-plan-plugin') : earlierCopy);
   const syncPlugin = async (retry) => {
