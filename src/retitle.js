@@ -97,17 +97,18 @@ function writeJson(file, data) {
  * rename(id, title, { by }) -> { outcome: 'done' | 'refused' | 'failed', reason }, titleRecordOf(id) the conversation's
  * title record or null, now(), sleep(ms), log(line).
  * Returns { scan, folder }. scan() takes the requests waiting in the folder and resolves when it has answered them.
+ * `folder` is read from deps.dir each time, since the plan dir can move while the window runs (src/data-folder.js).
  */
 function create(deps) {
   const now = deps.now || Date.now;
   const sleep = deps.sleep || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
-  const folder = path.join(deps.dir, DIR);
+  const folderOf = () => path.join(deps.dir, DIR);
   const firstSeen = new Map();
   const used = new Set();
   const answer = (key, outcome, reason, title) => {
-    try { writeJson(path.join(folder, `${key}.result.json`), { format: FORMAT, key, outcome, reason, title, at: now() }); }
+    try { writeJson(path.join(folderOf(), `${key}.result.json`), { format: FORMAT, key, outcome, reason, title, at: now() }); }
     catch (e) { if (deps.log) deps.log(`retitle ${key}: the answer could not be written: ${e.message}`); }
-    try { fs.unlinkSync(path.join(folder, `${key}.claimed`)); } catch (_) { /* gone */ }
+    try { fs.unlinkSync(path.join(folderOf(), `${key}.claimed`)); } catch (_) { /* gone */ }
   };
   const carryOut = async (key, req) => {
     const id = String(req.sessionId || '').toLowerCase();
@@ -144,6 +145,7 @@ function create(deps) {
   };
   let running = null, again = false;
   const pass = async () => {
+    const folder = folderOf();
     let names = [];
     try { names = fs.readdirSync(folder); } catch (_) { return; }
     const t = now();
@@ -178,7 +180,7 @@ function create(deps) {
     })();
     return running;
   };
-  return { scan, folder };
+  return { scan, get folder() { return folderOf(); } };
 }
 
 module.exports = { create, cleanTitle, ranRetitle, DIR, OTHERS_WAIT_MS, RAN_MS };

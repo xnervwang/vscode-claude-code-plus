@@ -170,6 +170,8 @@ const { baselines } = require('./lib/baseline');
 const steps = require('./lib/steps');
 const pixels = require('./lib/pixels');
 const fakeHome = require('./lib/fake-home');
+/* The work plan plugin's data folder; a window of this extension moves it there when it starts (src/data-folder.js). */
+const DATA_NAME = require('../../src/data-folder').NAME;
 const { folderName } = fakeHome;
 const { ASK_TO_RUN, RUN, ASK_TO_BACKGROUND, BG_RUN, ASK_TO_BACKGROUND_LONG, BG_LONG_RUN, ASK_FOR_HELPER, ASK_TO_DETACH, ASK_TO_DETACH_SHORT, LINK_TEXT, IMAGE_ALT, IMAGE_WEB,
   ASK_FOR_WORKER, WORKER_NAME, WORKER_SCRIPT, ASK_FOR_CHOICE, CHOICE } = require('./lib/fake-model');
@@ -2437,7 +2439,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
        CLI. */
     await step('the skill list a conversation keeps', async () => {
       if (!conv) throw new Error('the conversation did not open');
-      const file = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras', `${tab0.id}.skills`);
+      const file = path.join(profile.home, '.claude', 'plugins', 'data', DATA_NAME, `${tab0.id}.skills`);
       for (const f of [file, file + '-seen']) fs.rmSync(f, { force: true });
       await exec('claude-vscode.editor.open', tab0.id);
       conv = await conversation(tab0, 30000) || conv;
@@ -2459,7 +2461,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     /* The search below runs over the skill list the previous step checked. */
     await step('skill search offered to a conversation', async () => {
       if (!conv) throw new Error('the conversation did not open');
-      const dir = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras');
+      const dir = path.join(profile.home, '.claude', 'plugins', 'data', DATA_NAME);
       const setting = () => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8')).skillSearch; } catch (_) { return null; } };
       const set = (v) => call(`await vscode.workspace.getConfiguration('agentPlus').update('skillSearch', arg === null ? undefined : arg,
         vscode.ConfigurationTarget.Global); return true;`, v);
@@ -2799,7 +2801,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         }
         return null;
       };
-      const tasks = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras', `${tab0.id}.tasks`);
+      const tasks = path.join(profile.home, '.claude', 'plugins', 'data', DATA_NAME, `${tab0.id}.tasks`);
       const seen = () => ({ dots: null, status: status(), tasksFile: fs.existsSync(tasks) });
       const before = model.seen.length;
       /* The tab goes behind another editor before the turn ends. With work left running Claude Code does not mark the
@@ -2926,7 +2928,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         }
         return null;
       };
-      const tasks = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras', `${tab0.id}.tasks`);
+      const tasks = path.join(profile.home, '.claude', 'plugins', 'data', DATA_NAME, `${tab0.id}.tasks`);
       const seen = () => ({ status: status(), tasksFile: fs.existsSync(tasks) ? fs.readFileSync(tasks, 'utf8').slice(0, 400) : null });
       const turns = () => model.seen.slice(before).filter((x) => x.stream).map((x) => ({ helping: x.helping, tool: x.tool, parts: x.parts, result: x.result }));
       model.holdHelper();
@@ -3582,7 +3584,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const inFront = async () => !!(await claudeTabs()).find((x) => x.active && titled(x.label.replace(ENVELOPE, ''), tab0.title));
       const hide = async () => { await openNotes(t.column); return until(async () => !(await inFront()), 5000, 200); };
       const show = async () => { await tab().click(); return until(inFront, 10000, 200); };
-      const plan = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras', `${tab0.id}.json`);
+      const plan = path.join(profile.home, '.claude', 'plugins', 'data', DATA_NAME, `${tab0.id}.json`);
       const had = fs.existsSync(plan) ? fs.readFileSync(plan, 'utf8') : null;
       /* Writes a plan row that waits on the user with a question asked now, or marks that row done. */
       const question = (open) => {
@@ -3835,7 +3837,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const inFront = async () => !!(await claudeTabs()).find((x) => x.active && titled(x.label.replace(ENVELOPE, ''), tab0.title));
       const hide = async () => { await openNotes(t.column); return until(async () => !(await inFront()), 5000, 200); };
       const show = async () => { await tab().click(); return until(inFront, 10000, 200); };
-      const plan = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras', `${tab0.id}.json`);
+      const plan = path.join(profile.home, '.claude', 'plugins', 'data', DATA_NAME, `${tab0.id}.json`);
       const had = fs.existsSync(plan) ? fs.readFileSync(plan, 'utf8') : null;
       const question = (open) => {
         const now = new Date().toISOString();
@@ -4014,7 +4016,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     await step('a tab closed right after its wait is answered', async () => {
       if (!conv) throw new Error('the conversation did not open');
       const t1 = threads[1];
-      const agentsFile = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras', 'agents.json');
+      const agentsFile = path.join(profile.home, '.claude', 'plugins', 'data', DATA_NAME, 'agents.json');
       /* The status the shared list gives the conversation `id`, and how old that list is. */
       const sharedOf = (id) => {
         try {
@@ -4586,7 +4588,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         await page.keyboard.press('Enter');
       };
       /* Who gave each conversation its title (src/title-record.js), in the file beside its plan. */
-      const titleRecord = (t) => { try { return JSON.parse(fs.readFileSync(path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras', t.id.toLowerCase() + '.title.json'), 'utf8')); } catch (_) { return null; } };
+      const titleRecord = (t) => { try { return JSON.parse(fs.readFileSync(path.join(profile.home, '.claude', 'plugins', 'data', DATA_NAME, t.id.toLowerCase() + '.title.json'), 'utf8')); } catch (_) { return null; } };
       const seenFirst = await until(() => { const r = titleRecord(shut); return r && r.title === shut.title && r; }, 15000, 300);
       check(!!seenFirst && seenFirst.by === (customTitles(shut).length ? 'user' : 'extension'),
         'the title the list shows for a conversation is recorded, and counted as the user\'s only when the user gave it', { record: titleRecord(shut), custom: customTitles(shut) });
@@ -4630,7 +4632,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     await step('a conversation renaming itself', async () => {
       const { retitleClosed: shut, retitleOpen: shown } = LIST_THREADS;
       fakeHome.writeThreads(profile.home, profile.folder, [shut, shown]);
-      const dataDir = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras');
+      const dataDir = path.join(profile.home, '.claude', 'plugins', 'data', DATA_NAME);
       const script = path.join(__dirname, '..', '..', 'claude-plugin', 'agent-work-plan', 'hooks', 'retitle.py');
       const customTitles = (t) => {
         let text = '';
@@ -4730,7 +4732,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     await step('a supervisor archiving conversations', async () => {
       const { archiveBy: sup, archiveDone: done, archiveKept: kept, archiveSeen: seen } = LIST_THREADS;
       fakeHome.writeThreads(profile.home, profile.folder, [sup, done, kept, seen]);
-      const dataDir = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras');
+      const dataDir = path.join(profile.home, '.claude', 'plugins', 'data', DATA_NAME);
       const st = require('../../src/stewards');
       st.setManaged(sup.id, [done.id, kept.id], { [done.id]: done.title, [kept.id]: kept.title }, { dir: dataDir, title: sup.title });
       st.setManaged(seen.id, [kept.id], { [kept.id]: kept.title }, { dir: dataDir, title: seen.title });
@@ -4805,7 +4807,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     await step('a supervisor moving conversations to another', async () => {
       const { moveBy: sup, moveOne: one, moveTwo: two, moveTo: to, moveNew: fresh, moveTicked: ticked } = LIST_THREADS;
       fakeHome.writeThreads(profile.home, profile.folder, [sup, one, two, to, fresh, ticked]);
-      const dataDir = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras');
+      const dataDir = path.join(profile.home, '.claude', 'plugins', 'data', DATA_NAME);
       const st = require('../../src/stewards');
       st.setManaged(sup.id, [one.id, two.id], { [one.id]: one.title, [two.id]: two.title }, { dir: dataDir, title: sup.title });
       const supT = Object.assign({ folder: profile.folder }, sup);
@@ -4891,7 +4893,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     await step('a supervisor suggesting an answer', async () => {
       const { draftBy: sup, draftFor: led, draftSeen: seen } = LIST_THREADS;
       fakeHome.writeThreads(profile.home, profile.folder, [sup, led, seen]);
-      const dataDir = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras');
+      const dataDir = path.join(profile.home, '.claude', 'plugins', 'data', DATA_NAME);
       const st = require('../../src/stewards');
       st.setManaged(sup.id, [led.id], { [led.id]: led.title }, { dir: dataDir, title: sup.title });
       st.setManaged(seen.id, [led.id], { [led.id]: led.title }, { dir: dataDir, title: seen.title });
@@ -4977,7 +4979,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       fs.mkdirSync(path.join(folder, 'subagents'), { recursive: true });
       fs.writeFileSync(path.join(folder, 'subagents', 'agent-a1.jsonl'), JSON.stringify({ type: 'user', sessionId: t.id, isSidechain: true,
         timestamp: new Date().toISOString(), message: { role: 'user', content: 'Find the flags no code reads.' } }) + '\n');
-      const plan = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras', `${t.id}.json`);
+      const plan = path.join(profile.home, '.claude', 'plugins', 'data', DATA_NAME, `${t.id}.json`);
       fs.mkdirSync(path.dirname(plan), { recursive: true });
       fs.writeFileSync(plan, JSON.stringify({ format: 1, nodes: [{ title: 'Drop the four flags', state: 'done' }] }));
       const scratch = path.join(profile.home, '.claude', 'scratch', path.basename(path.dirname(transcriptOf(t))), t.id);
@@ -5110,7 +5112,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       /* On Windows VS Code gives a folder with its drive letter in lower case. */
       const sameFolder = (a, b) => (process.platform === 'win32' ? path.resolve(String(a)).toLowerCase() === path.resolve(String(b)).toLowerCase() : a === b);
       const entryOfE = () => {
-        const dir = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras', 'windows');
+        const dir = path.join(profile.home, '.claude', 'plugins', 'data', DATA_NAME, 'windows');
         let names = [];
         try { names = fs.readdirSync(dir).filter((n) => /^\d+\.json$/.test(n)); } catch (_) { return null; }
         return names.map((n) => { try { return JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8')); } catch (_) { return null; } })
@@ -5377,7 +5379,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const listed = () => frame.evaluate(() => [...document.querySelectorAll('input[data-id]')].map((b) => [b.dataset.id, b.checked]));
       let boxes = frame ? (await until(async () => { const b = await listed(); return b.length ? b : null; }, 40000, 1000)) || [] : [];
       const groups = frame ? await frame.evaluate(() => document.querySelectorAll('input[data-group]').length) : 0;
-      const dataDir = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras');
+      const dataDir = path.join(profile.home, '.claude', 'plugins', 'data', DATA_NAME);
       const readAll = (dir) => { try { return fs.readdirSync(dir).filter((n) => n.endsWith('.json')).map((n) => JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8'))); } catch (_) { return []; } };
       check(boxes.length >= 1 && boxes.every(([id, on]) => id !== front.id && !on) && groups >= 1,
         'it lists the other conversations open in a window, in groups by window, none ticked, and not the one in front',
@@ -5424,7 +5426,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const chosen = (boxes.find(([id]) => inTab(id)) || boxes[0])[0];
         check(inTab(chosen), 'the conversation the supervisor will manage has an editor tab here', { chosen, tabs: tabbed.map((x) => x.label) });
         await frame.locator(`input[data-id="${chosen}"]`).first().click();
-        const file = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras', 'stewards.json');
+        const file = path.join(profile.home, '.claude', 'plugins', 'data', DATA_NAME, 'stewards.json');
         const table = await until(() => {
           try { const t = JSON.parse(fs.readFileSync(file, 'utf8')); return t.stewards && t.stewards[front.id] ? t : null; } catch (_) { return null; }
         }, 10000, 300);
@@ -6236,7 +6238,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
        Once that supervisor unticks it, its panel is free and a tick makes it a supervisor. */
     await step('a managed conversation in its own Supervisor panel', async () => {
       const S = threads[0], M = threads[1], X = threads[2];
-      const dataDir = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras');
+      const dataDir = path.join(profile.home, '.claude', 'plugins', 'data', DATA_NAME);
       const file = path.join(dataDir, 'stewards.json');
       const table = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')).stewards || {}; } catch (_) { return {}; } };
       const listOf = (id) => ((table()[id] || {}).manages || []);
@@ -7178,7 +7180,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     await step('a supervisor changing a conversation\'s model', async () => {
       const { modelBy: sup, modelFor: led } = LIST_THREADS;
       fakeHome.writeThreads(profile.home, profile.folder, [sup, led]);
-      const dataDir = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras');
+      const dataDir = path.join(profile.home, '.claude', 'plugins', 'data', DATA_NAME);
       const st = require('../../src/stewards');
       st.setManaged(sup.id, [led.id], { [led.id]: led.title }, { dir: dataDir, title: sup.title });
       const supT = Object.assign({ folder: profile.folder }, sup);
@@ -7794,7 +7796,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       fs.writeFileSync(path.join(folderB, 'notes-b.txt'), 'A file for the second window.\n');
       const [X, Y] = fakeHome.writeThreads(profile.home, folderB, fakeHome.OTHER_THREADS);
       const transcriptIn = (t) => path.join(profile.home, '.claude', 'projects', folderName(folderB), `${t.id}.jsonl`);
-      const dataDir = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras');
+      const dataDir = path.join(profile.home, '.claude', 'plugins', 'data', DATA_NAME);
       const entries = () => {
         const dir = path.join(dataDir, 'windows');
         let names = [];
@@ -8063,7 +8065,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       fs.writeFileSync(zFile, records.map((r) => JSON.stringify(r)).join('\n') + '\n');
       const workspace = path.join(base, 'resume-b.code-workspace');
       fs.writeFileSync(workspace, JSON.stringify({ folders: [{ path: folderR }, { path: profile.folder }, { path: folderQ }] }, null, 2));
-      const dataDir = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras');
+      const dataDir = path.join(profile.home, '.claude', 'plugins', 'data', DATA_NAME);
       const hooks = path.join(__dirname, '..', '..', 'claude-plugin', 'agent-work-plan', 'hooks', 'steward-relay.py');
       let calls = 0;
       const act = (args, input) => {
@@ -8156,7 +8158,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
        supervisor's own box is greyed in the other's panel, with its reason in a hover label. */
     await step('several stewards for one conversation', async () => {
       const SA = threads[0], X = threads[1];
-      const dataDir = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras');
+      const dataDir = path.join(profile.home, '.claude', 'plugins', 'data', DATA_NAME);
       const file = path.join(dataDir, 'stewards.json');
       const table = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')).stewards || {}; } catch (_) { return {}; } };
       const has = (s, id) => !!table()[s] && table()[s].manages.includes(id);
@@ -9100,7 +9102,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         turns: [['Look after the other conversations, please.', 'I will keep an eye on them.']] };
       const named = { title: `${S.title} ${CROWN}` };
       const stored = `${S.title} ${BELL}\uFE0F`;
-      const dataDir = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras');
+      const dataDir = path.join(profile.home, '.claude', 'plugins', 'data', DATA_NAME);
       const table = path.join(dataDir, 'stewards.json'), plan = path.join(dataDir, `${S.id}.json`);
       const had = fs.existsSync(table) ? fs.readFileSync(table, 'utf8') : null;
       const managed = threads[2];
@@ -9194,7 +9196,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const Z = { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e6f8', title: 'Check the backup job of the reports database', days: 0,
         turns: [['Check the backup job of the reports database.', 'It ran at 02:00 and wrote 3.1 GB to the backup bucket.']] };
       fakeHome.writeThreads(profile.home, folderC, [Z]);
-      const plan = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras', `${Z.id}.json`);
+      const plan = path.join(profile.home, '.claude', 'plugins', 'data', DATA_NAME, `${Z.id}.json`);
       const before = Date.now();
       await call('await vscode.commands.executeCommand("vscode.openFolder", vscode.Uri.file(arg), { forceNewWindow: true }); return true;', folderC);
       const pageC = await w.pageOf(path.basename(folderC), 90000);
@@ -10011,7 +10013,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
        keeps the supervisors table, and window B, still on the earlier build, leaves it alone and says so. */
     await step('a steward of all after its extension is installed again', async () => {
       const front = threads[0];
-      const dataDir = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras');
+      const dataDir = path.join(profile.home, '.claude', 'plugins', 'data', DATA_NAME);
       const file = path.join(dataDir, 'stewards.json');
       const table = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')).stewards || {}; } catch (_) { return {}; } };
       const manages = (id) => { const t = table()[front.id]; return !!t && Array.isArray(t.manages) && t.manages.includes(id); };
@@ -10695,7 +10697,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         await shot('steward-opencode');
         if (frame && seen && !seen.every) {
           await frame.locator(`input[data-id="${KEY}"]`).first().click();
-          const file = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras', 'stewards.json');
+          const file = path.join(profile.home, '.claude', 'plugins', 'data', DATA_NAME, 'stewards.json');
           const t = await until(() => {
             try { const x = JSON.parse(fs.readFileSync(file, 'utf8')), e = x.stewards && x.stewards[front.id]; return e && e.manages.includes(KEY) ? x : null; } catch (_) { return null; }
           }, 10000, 300);
@@ -11180,7 +11182,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
      */
     await step('the plan bar', async () => {
       if (!conv) throw new Error('the conversation did not open');
-      const plan = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras', `${tab0.id}.json`);
+      const plan = path.join(profile.home, '.claude', 'plugins', 'data', DATA_NAME, `${tab0.id}.json`);
       const had = fs.existsSync(plan) ? fs.readFileSync(plan, 'utf8') : null;
       const row = (title, state, more) => Object.assign({ title, state }, more || {});
       const write = (nodes) => { fs.mkdirSync(path.dirname(plan), { recursive: true }); fs.writeFileSync(plan, JSON.stringify({ nodes }, null, 2)); };
@@ -11481,7 +11483,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         note(`the Agent Plus installed (${apDir || 'none'}) reads no awaits in a plan, so the plan bar has no links under waiting rows`);
         return;
       }
-      const plan = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras', `${tab0.id}.json`);
+      const plan = path.join(profile.home, '.claude', 'plugins', 'data', DATA_NAME, `${tab0.id}.json`);
       const had = fs.existsSync(plan) ? fs.readFileSync(plan, 'utf8') : null;
       const OTHER = { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e760', title: 'Review the export before it ships', days: 0,
         turns: [['Review the export before it ships.', 'I will read it through.']] };
@@ -11579,7 +11581,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       }
       const PEN = 'Agent Plus: Write About This Row in Its Conversation';
       const SEL = '[role="textbox"][aria-label="Message input"]';
-      const planFile = (t) => path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras', `${t.id}.json`);
+      const planFile = (t) => path.join(profile.home, '.claude', 'plugins', 'data', DATA_NAME, `${t.id}.json`);
       const writePlan = (t, titles) => {
         fs.mkdirSync(path.dirname(planFile(t)), { recursive: true });
         fs.writeFileSync(planFile(t), JSON.stringify({ nodes: titles.map((title, i) => ({ title, state: i ? 'todo' : 'doing' })) }, null, 2));

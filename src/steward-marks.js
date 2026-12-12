@@ -49,10 +49,12 @@ function cleaned(entries) {
 function tableReader(dir) {
   let key = null, table = {};
   return () => {
+    /* A function is asked each time: the plan dir can move while the window runs (src/data-folder.js). */
+    const at = typeof dir === 'function' ? dir() : dir;
     let st = null;
-    try { st = fs.statSync(path.join(dir, stewards.FILE)); } catch (_) { /* none */ }
-    const k = st ? st.size + ':' + st.mtimeMs : '';
-    if (k !== key) { key = k; table = st ? stewards.read(dir) : {}; }
+    try { st = fs.statSync(path.join(at, stewards.FILE)); } catch (_) { /* none */ }
+    const k = st ? at + ':' + st.size + ':' + st.mtimeMs : '';
+    if (k !== key) { key = k; table = st ? stewards.read(at) : {}; }
     return table;
   };
 }

@@ -45,7 +45,8 @@ function spawnWithInput(command, args, options, input) {
 }
 
 function create({ home }) {
-  const dataDir = path.join(home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras');
+  /* The work plan plugin's data folder; the window moves it there when it starts (src/data-folder.js). */
+  const dataDir = path.join(home, '.claude', 'plugins', 'data', require('../../../src/data-folder').NAME);
   const file = path.join(dataDir, 'stewards.json');
   const relayDir = path.join(dataDir, 'relay');
   const transcript = (t) => path.join(home, '.claude', 'projects', fakeHome.folderName(t.folder), `${t.id}.jsonl`);

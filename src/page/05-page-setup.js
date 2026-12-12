@@ -171,7 +171,7 @@
   /* What single deletes miss: an answer that arrived after its request was given up on, and whatever a panel held when it
      closed. Everything this script fetched with a query goes, apart from what this page still uses; another panel losing
      its entry only costs it a fresh fetch the next time it asks. */
-  var OURS = '/webview/claude-code-extras.';
+  var OURS = '/webview/claude-code-plus.';
   var SWEEP_MS = 600000;
   var sweepCaches = function(){
     var keep = {};

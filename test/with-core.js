@@ -83,8 +83,11 @@ async function run() {
   fs.writeFileSync(bin, `#!/bin/sh\nif [ "$1" = agents ]; then printf '%s\\n' '${agents}'; exit 0; fi\nexit 1\n`, { mode: 0o755 });
 
   /* Its plan, with two questions for the user. */
-  const plans = path.join(home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras');
+  /* The work plan plugin's data folder, as a window of this extension leaves it (src/data-folder.js). */
+  const df = require('../src/data-folder');
+  const plans = path.join(home, '.claude', 'plugins', 'data', df.NAME);
   fs.mkdirSync(plans, { recursive: true });
+  fs.writeFileSync(path.join(plans, df.MARK), '{}\n');
   fs.writeFileSync(path.join(plans, SID + '.json'), JSON.stringify({ nodes: [
     { title: 'Merge', state: 'waiting', waitingOn: 'user', question: 'Merge it?', since: new Date().toISOString() },
     { title: 'Tag', state: 'waiting', waitingOn: 'user', question: 'Tag it?', since: new Date().toISOString() },

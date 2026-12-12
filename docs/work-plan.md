@@ -37,7 +37,7 @@ Agent Plus's [Plan bar](https://github.com/xnervwang/vscode-agent-plus/blob/main
 
 ## Where the plan lives
 
-Each conversation has one JSON plan file under `~/.claude/plugins/data/agent-work-plan-claude-code-extras/`, named by session ID. Its moved rows can be in `closed/<session ID>.json`. Claude writes the file through a small command shipped with the plugin. You can edit the plan file by hand too.
+Each conversation has one JSON plan file under `~/.claude/plugins/data/agent-work-plan-claude-code-plus/`, named by session ID. Its moved rows can be in `closed/<session ID>.json`. Claude writes the file through a small command shipped with the plugin. You can edit the plan file by hand too.
 
 The hooks also keep small files beside each plan, named `<session ID>` with an extension. For example, `<session ID>.injected` records what the plan looked like when it was last put in front of Claude. `client-time-zone.json` beside the plans holds the time zone a panel last reported; row times use the time zone in which the Claude Code panel runs.
 

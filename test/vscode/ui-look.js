@@ -31,6 +31,8 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+/* The work plan plugin's data folder (src/data-folder.js). */
+const DATA_NAME = require('../../src/data-folder').NAME;
 const fakeModel = require('./lib/fake-model');
 
 const ROOT = path.join(os.tmpdir(), 'claude-code-plus-look');
@@ -679,14 +681,14 @@ async function dropWakeConvo(d) {
 const RELAY = path.join(__dirname, '..', '..', 'claude-plugin', 'agent-work-plan', 'hooks', 'steward-relay.py');
 /* The script as the demo's command lines name it, so that no path on the machine running the steps appears in the
    pictures: the copy that Claude Code installs with the plugin in the demo's home and that a supervisor runs. */
-const RELAY_SHOWN = '"$HOME/.claude/plugins/cache/claude-code-extras/agent-work-plan/'
+const RELAY_SHOWN = '"$HOME/.claude/plugins/cache/claude-code-plus/agent-work-plan/'
   + `${require('../../claude-plugin/agent-work-plan/.claude-plugin/plugin.json').version}/hooks/steward-relay.py"`;
 let relayCalls = 0;
 function relay(d, asker, args, input) {
   const line = `python3 ${RELAY_SHOWN} ${args.join(' ')}` + (input ? ` <<'EOF'\n${input}\nEOF` : '');
   const answered = require('./lib/fake-home').appendToolCall(transcriptFile(d, asker), { sessionId: asker, cwd: d.profile.folder,
     uuid: `${asker.slice(0, 24)}${String(790000 + relayCalls++).padStart(12, '0')}`, toolId: `toolu_look_${relayCalls}`, command: line, description: 'Act for the user' });
-  const data = path.join(d.profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras');
+  const data = path.join(d.profile.home, '.claude', 'plugins', 'data', DATA_NAME);
   return new Promise((resolve) => {
     /* The demo's home, and none of the variables that would point the script at another ~/.claude. */
     const env = Object.assign(require('./lib/env').cleanEnv(path.dirname(d.profile.home)), { CLAUDE_CODE_SESSION_ID: asker });
@@ -705,7 +707,7 @@ async function stewardPanel(d) {
   if (!frame) throw new Error('the Supervisor panel did not open in 30 s');
   return frame;
 }
-const stewardsFile = (d) => path.join(d.profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras', 'stewards.json');
+const stewardsFile = (d) => path.join(d.profile.home, '.claude', 'plugins', 'data', DATA_NAME, 'stewards.json');
 /* Writes a table, under its lock, in which supervisor `lead` leads conversation `t` and supervisor `observer` observes
    it, as the panels would write it if `lead` had ticked it first. Each is one of the demo's threads. */
 function leadTable(d, lead, observer, t) {
@@ -4818,7 +4820,7 @@ const STEPS = [
      */
     function inWindow(d, t) {
       const child = require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600000)'], { stdio: 'ignore' });
-      const dir = path.join(d.profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras', 'windows');
+      const dir = path.join(d.profile.home, '.claude', 'plugins', 'data', DATA_NAME, 'windows');
       fs.mkdirSync(dir, { recursive: true });
       const record = path.join(dir, `${child.pid}.json`);
       const write = () => {
@@ -4927,7 +4929,7 @@ const STEPS = [
          the running ones (agents.json in its plan folder), which can be 20 s old, is read again. The tabs close once that
          list shows the three idle, or after a minute, so that the steps after do not depend on that last state. */
       const answered = Date.now(), ids = [C.run, C.perm, C.ask].map((t) => t.id);
-      const agentsFile = path.join(d.profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras', 'agents.json');
+      const agentsFile = path.join(d.profile.home, '.claude', 'plugins', 'data', DATA_NAME, 'agents.json');
       const idle = () => {
         try { const a = JSON.parse(fs.readFileSync(agentsFile, 'utf8')); return a.at > answered && !(a.records || []).some((r) => ids.includes(r.sessionId) && r.status !== 'idle'); } catch (_) { return false; }
       };

@@ -56,7 +56,7 @@ async function run() {
     const backup = read(file + a.BACKUP_SUFFIX);
     ok(!!backup && !backup.includes(a.ANY_MARK), `${a.name}: Claude Code's own file is kept beside it, unpatched`, file + a.BACKUP_SUFFIX);
   }
-  const live = path.join(claude.extensionPath, 'webview', 'claude-code-extras.css');
+  const live = path.join(claude.extensionPath, 'webview', 'claude-code-plus.css');
   ok(await until(() => fs.existsSync(live), 30000), 'the live stylesheet is written', live);
   ok(ADAPTERS[0].status(claude.extensionPath) === 'patched', 'the panel bundle carries this version of the patch');
 

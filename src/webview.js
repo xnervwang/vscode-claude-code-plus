@@ -89,7 +89,11 @@ const VERSION = 39;
  * the file wants a number, not a hash. */
 const MARK_PREFIX = '/* CLAUDE-CODE-EXTRAS-WEBVIEW ';
 const ANY_MARK = MARK_PREFIX;
-const BACKUP_SUFFIX = '.claude-code-extras-webview.bak';
+const BACKUP_SUFFIX = '.claude-code-plus-webview.bak';
+/* The backup's suffix before the extension's marketplace took its new name. A backup found only under it is copied to
+   BACKUP_SUFFIX and left for a window still running an earlier release, until restore() takes both away; the next
+   version of Claude Code comes in a new folder without either. */
+const EARLIER_BACKUP_SUFFIX = '.claude-code-extras-webview.bak';
 /*
  * Live settings. How the marks look - on or off, and the colour of the user's own messages - is not baked into the
  * injected script. It lives in a stylesheet written into the panel's own folder, which the page reloads when a
@@ -97,8 +101,10 @@ const BACKUP_SUFFIX = '.claude-code-extras-webview.bak';
  * <style> element but does allow a stylesheet served from that folder.
  */
 const ATTR = 'data-cce-ts';
-const LIVE_CSS = 'claude-code-extras.css';
-const LIVE_REV = 'claude-code-extras.rev.svg';
+const LIVE_CSS = 'claude-code-plus.css';
+const LIVE_REV = 'claude-code-plus.rev.svg';
+/* The live files an earlier release wrote under the extension's earlier name; nothing of this release reads them. */
+const EARLIER_LIVE = /^claude-code-extras\.(?:css|rev\.svg|effort\.[0-9a-f-]{36}\.css)$/i;
 /*
  * claudeCodePlus.foldedMessageLines: how many lines of the user's messages, and of those a supervisor sent for them,
  * the panel shows before it folds the rest behind Show more. Claude Code folds them at 60 pixels, three or four lines;
@@ -111,8 +117,8 @@ const foldLinesOf = (v) => {
   return Number.isFinite(n) ? Math.min(FOLD_LINES_MAX, Math.max(FOLD_LINES_MIN, n)) : FOLD_LINES;
 };
 /* One per conversation: where each reply's effort changed, written by src/efforts.js and read by the page. */
-const EFFORT_PREFIX = 'claude-code-extras.effort.';
-const EFFORT_FILE = /^claude-code-extras\.effort\.([0-9a-f-]{36})\.css$/i;
+const EFFORT_PREFIX = 'claude-code-plus.effort.';
+const EFFORT_FILE = /^claude-code-plus\.effort\.([0-9a-f-]{36})\.css$/i;
 /*
  * How often the page asks the extension for those revisions on its own. The extension tells a panel when the image
  * changes (src/rev-watch.js), and the page asks again when it gets the focus, so this only catches what both of those
@@ -1089,7 +1095,7 @@ function liveFiles(claudeExtensionPath) {
  */
 /* Every window writes these files, so each write has a temporary name of its own (src/files.js), carrying this tag. A
    rename that fails is tried once more from scratch. */
-const TMP_TAG = '.claude-code-extras-webview';
+const TMP_TAG = '.claude-code-plus-webview';
 function writeAtomic(file, text) {
   files.writeAtomic(file, text, undefined, { tag: TMP_TAG, tries: 2 });
 }
@@ -1219,6 +1225,20 @@ function pruneEfforts(claudeExtensionPath, keep) {
   return gone;
 }
 
+/* The files an earlier release left in the panel's folder (EARLIER_LIVE). */
+function dropEarlierLive(claudeExtensionPath) {
+  const dir = path.join(claudeExtensionPath, 'webview');
+  let names = [];
+  try { names = fs.readdirSync(dir); } catch (_) { return; }
+  for (const n of names) if (EARLIER_LIVE.test(n)) { try { fs.unlinkSync(path.join(dir, n)); } catch (_) { /* gone meanwhile */ } }
+}
+/* A backup found only under EARLIER_BACKUP_SUFFIX, copied to BACKUP_SUFFIX. */
+function carryBackup(file, earlierSuffix, suffix, write) {
+  if (fs.existsSync(file + suffix) || !fs.existsSync(file + earlierSuffix)) return;
+  try { write(file + suffix, fs.readFileSync(file + earlierSuffix, 'utf8')); } catch (_) { /* the patch says what is missing */ }
+}
+const dropEarlierBackup = (file, earlierSuffix) => { try { fs.unlinkSync(file + earlierSuffix); } catch (_) { /* none */ } };
+
 /* A write that fails on a full disk can leave the backup empty or truncated. Moving that over the bundle would break
    Claude Code, so a backup has to parse before it is put back. */
 function wholeScript(text, filename) {
@@ -1236,6 +1256,7 @@ const target = patchTarget({
     const { css, rev } = liveFiles(claudeExtensionPath);
     for (const f of [css, rev]) { try { fs.unlinkSync(f); } catch (_) {} }
     pruneEfforts(claudeExtensionPath, null);
+    dropEarlierLive(claudeExtensionPath);
   },
   say: {
     missing: (file) => `Claude Code webview not found at ${file}`,
@@ -1255,10 +1276,21 @@ function stoppedOf(claudeExtensionPath) {
  * `opts.stopped` names from the install's other files. Returns { changed, liveChanged, current, message, stopped }.
  */
 function apply(claudeExtensionPath, opts = {}) {
+  carryBackup(webviewFile(claudeExtensionPath), EARLIER_BACKUP_SUFFIX, BACKUP_SUFFIX, writeAtomic);
   const r = target.apply(claudeExtensionPath);
+  if (r.current) dropEarlierLive(claudeExtensionPath);
   const own = r.current ? stoppedOf(claudeExtensionPath) : [];
   const live = r.current ? writeLive(claudeExtensionPath, Object.assign({}, opts, { stopped: own.concat(opts.stopped || []) })) : false;
   return { ...r, liveChanged: live, stopped: own };
+}
+
+/** Puts the original back (see patchTarget), the earlier release's backup with it. */
+function restore(claudeExtensionPath) {
+  const file = webviewFile(claudeExtensionPath);
+  carryBackup(file, EARLIER_BACKUP_SUFFIX, BACKUP_SUFFIX, writeAtomic);
+  const r = target.restore(claudeExtensionPath);
+  if (!fs.existsSync(file + BACKUP_SUFFIX)) dropEarlierBackup(file, EARLIER_BACKUP_SUFFIX);
+  return r;
 }
 
 /** Every Claude Code install under an extensions directory: the active version plus any siblings left behind. */
@@ -1272,7 +1304,7 @@ module.exports = {
   SWITCHES,
   id: 'anthropic.claude-code', name: 'Claude Code panel',
   VERSION, MARK, ANY_MARK, BACKUP_SUFFIX, EDITS, SCRIPT, TITLE_MARKS, WAITS_LEFT,
-  safeColor, patchSource, status: target.status, apply, stoppedOf, restore: target.restore, wholeScript, findInstalls, webviewFile, targetFile: webviewFile,
+  safeColor, patchSource, status: target.status, apply, stoppedOf, restore, wholeScript, findInstalls, webviewFile, targetFile: webviewFile,
   writeLive, liveCss, liveFiles, readRev, LIVE_REV, LIVE_CSS, FOLD_LINES_SETTING, FOLD_LINES, FOLD_LINES_MIN, FOLD_LINES_MAX, foldLinesOf,
-  writeEffort, pruneEfforts, EFFORT_PREFIX,
+  writeEffort, pruneEfforts, EFFORT_PREFIX, carryBackup, dropEarlierBackup, EARLIER_BACKUP_SUFFIX,
 };

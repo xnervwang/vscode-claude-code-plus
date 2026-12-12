@@ -2119,7 +2119,7 @@ if (section('reply efforts')) {
   try {
     fs.mkdirSync(path.join(inst, 'webview'));
     const rev = () => {
-      const t = fs.readFileSync(path.join(inst, 'webview', 'claude-code-extras.rev.svg'), 'utf8');
+      const t = fs.readFileSync(path.join(inst, 'webview', webview.LIVE_REV), 'utf8');
       return [Number(/width="(\d+)"/.exec(t)[1]), Number(/height="(\d+)"/.exec(t)[1])];
     };
     const sid = 'bbbbbbbb-2222-4333-8444-555555555555', other = 'cccccccc-2222-4333-8444-555555555555';
@@ -2154,7 +2154,7 @@ if (section('reply efforts')) {
     const realRename = fs.renameSync;
     let refuse = 0;
     fs.renameSync = function (from, to) {
-      if (refuse > 0 && path.basename(to) === 'claude-code-extras.rev.svg') {
+      if (refuse > 0 && path.basename(to) === webview.LIVE_REV) {
         refuse--;
         throw Object.assign(new Error(`EPERM: operation not permitted, rename '${from}' -> '${to}'`), { code: 'EPERM' });
       }
@@ -2163,7 +2163,7 @@ if (section('reply efforts')) {
     try {
       fs.mkdirSync(path.join(inst2, 'webview'));
       const rev = () => {
-        const t = fs.readFileSync(path.join(inst2, 'webview', 'claude-code-extras.rev.svg'), 'utf8');
+        const t = fs.readFileSync(path.join(inst2, 'webview', webview.LIVE_REV), 'utf8');
         return [Number(/width="(\d+)"/.exec(t)[1]), Number(/height="(\d+)"/.exec(t)[1])];
       };
       const sid = 'dddddddd-2222-4333-8444-555555555555';
@@ -5031,7 +5031,7 @@ if (section('one live stylesheet, several windows')) {
 
   const wv = path.join(root, 'webview');
   fs.mkdirSync(wv, { recursive: true });
-  const css = path.join(wv, 'claude-code-extras.css');
+  const css = path.join(wv, webview.LIVE_CSS);
   const ours = require('../package.json').version;
   const head = () => fs.readFileSync(css, 'utf8').split('\n')[0];
   const opts = { enabled: true, userEdge: true };
@@ -5117,7 +5117,7 @@ if (section('one live stylesheet, several windows')) {
     const wv = path.join(inst, 'webview');
     fs.mkdirSync(wv);
     const revOf = () => {
-      const t = fs.readFileSync(path.join(wv, 'claude-code-extras.rev.svg'), 'utf8');
+      const t = fs.readFileSync(path.join(wv, webview.LIVE_REV), 'utf8');
       return [Number(/width="(\d+)"/.exec(t)[1]), Number(/height="(\d+)"/.exec(t)[1])];
     };
     const sid = 'eeeeeeee-2222-4333-8444-555555555555';
@@ -5136,7 +5136,7 @@ if (section('one live stylesheet, several windows')) {
     try {
       webview.writeLive(inst, { enabled: true });
       const before = revOf();
-      const raced = meanwhile(path.join(wv, 'claude-code-extras.css'), () => webview.writeEffort(inst, sid, 'first'));
+      const raced = meanwhile(path.join(wv, webview.LIVE_CSS), () => webview.writeEffort(inst, sid, 'first'));
       webview.writeLive(inst, { enabled: true, userColor: '#90EE90' });
       fs.writeFileSync = realWrite;
       const after = revOf();
@@ -7465,7 +7465,7 @@ if (section('an uninstall puts Claude Code back at once')) {
       const b = a.targetFile(copy) + a.BACKUP_SUFFIX;
       if (fs.existsSync(b)) left.push(path.basename(b));
     }
-    for (const n of fs.readdirSync(path.join(copy, 'webview'))) if (n.startsWith('claude-code-extras')) left.push(n);
+    for (const n of fs.readdirSync(path.join(copy, 'webview'))) if (n.startsWith(webview.LIVE_CSS.replace(/\.css$/, ''))) left.push(n);
     if (patched && done.filter((r) => r.changed).length === ADAPTERS.length && same && !left.length) {
       ok(`a patched copy of ${path.basename(source.install)} comes back byte for byte, with no backup or stylesheet left`);
     } else {
@@ -7708,6 +7708,8 @@ if (section('the work plan plugin after an uninstall and a reinstall')) {
     const cfg = path.join(h, 'elsewhere');
     try {
       fs.mkdirSync(path.join(cfg, 'plugins', 'data', pi.DATA_DIR), { recursive: true });
+      /* The folder of the new name, moved there (src/data-folder.js). */
+      fs.writeFileSync(path.join(cfg, 'plugins', 'data', pi.DATA_DIR, require('../src/data-folder').MARK), '{}');
       fs.writeFileSync(path.join(cfg, 'plugins', 'data', pi.DATA_DIR, 'abababab-1111-4222-8333-444444444444.json'), '{}');
       fs.writeFileSync(path.join(cfg, 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { [pi.REF]: [{ scope: 'user' }] } }));
       fs.writeFileSync(path.join(cfg, 'plugins', 'known_marketplaces.json'), JSON.stringify({ [pi.MARKETPLACE]: {} }));
@@ -7728,10 +7730,10 @@ if (section('the work plan plugin after an uninstall and a reinstall')) {
   }
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
   const body = (/const syncPlugin = async \(retry\) => \{([\s\S]*?)\n  \};/.exec(ext) || [])[1] || '';
-  if (/registrationGone\(\)/.test(body) && /!undone/.test(body) && /&& staged && !strayAt\) return;/.test(body)) {
+  if (/registrationGone\(\)/.test(body) && /!undone/.test(body) && /&& staged && !strayAt && !switching\) \{ refreshEarlier\(\); return; \}/.test(body)) {
     ok('registering consults Claude Code\'s records and the staged copy, not only its own memory');
   } else bad('syncPlugin still trusts only its remembered state');
-  if (/strayRegistration\(to, legacyCopy\)/.test(body) && /const refreshOnly = !retry && registered && !strayAt;/.test(body)
+  if (/strayRegistration\(to, legacyCopy, undefined, id\)/.test(body) && /const refreshOnly = !retry && registered && !strayAt && !switching;/.test(body)
     && /carryover\.legacyStorage\(/.test(body)) {
     ok('on start, syncPlugin registers the marketplace at this copy again when it was left at a missing folder or at the old extension\'s staged copy');
   } else bad('syncPlugin leaves the marketplace registered at a folder that is gone');
@@ -7951,7 +7953,9 @@ if (section('the work plan plugin after an uninstall and a reinstall')) {
       const pi = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'plugin-install.js'))});
       pi.disable([${JSON.stringify(path.join(root, 'install'))}]).then((r) => process.stdout.write(JSON.stringify(r)));`;
     let r;
-    try { r = JSON.parse(cp.execFileSync(process.execPath, ['-e', script], { encoding: 'utf8' })); } catch (e) { r = { error: e.message }; }
+    /* Claude Code's records of an empty configuration folder: the plugin is named as registered under the new name. */
+    const env = Object.assign({}, process.env, { CLAUDE_CONFIG_DIR: path.join(root, 'config') });
+    try { r = JSON.parse(cp.execFileSync(process.execPath, ['-e', script], { encoding: 'utf8', env })); } catch (e) { r = { error: e.message }; }
     let told = '';
     try { told = fs.readFileSync(path.join(path.dirname(bin), 'told'), 'utf8').trim(); } catch (_) { /* never run */ }
     if (r.ok && told === `plugin disable ${pi.REF}` && /pluginInstall\.disable\(claudeFolders\(\)\)/.test(ext)) {
@@ -7971,6 +7975,7 @@ if (section('the work plan plugin after an uninstall and a reinstall')) {
     fs.chmodSync(bin, 0o755);
     const data = path.join(home, '.claude', 'plugins', 'data', pi.DATA_DIR);
     fs.mkdirSync(data, { recursive: true });
+    fs.writeFileSync(path.join(data, require('../src/data-folder').MARK), '{}');
     fs.writeFileSync(path.join(data, 'aaaaaaaa-1111-2222-3333-444444444444.json'), '{"nodes":[]}');
     // Blocks the folder the copy goes to.
     fs.writeFileSync(path.join(home, '.claude', 'agent-work-plan-plans-blocked'), '');
@@ -8295,7 +8300,9 @@ const activateStub = (opts = {}) => {
     const walk = (dir) => {
       for (const n of fs.readdirSync(dir, { withFileTypes: true })) {
         const p = path.join(dir, n.name);
-        if (n.isDirectory()) walk(p);
+        /* A link, such as the one src/data-folder.js leaves of the plan folder's earlier name, is kept as what it names. */
+        if (n.isSymbolicLink()) r.files[path.relative(home, p).split(path.sep).join('/')] = { link: path.relative(home, path.resolve(dir, fs.readlinkSync(p))).split(path.sep).join('/') };
+        else if (n.isDirectory()) walk(p);
         else if (n.name !== 'vscode-stub.js') {
           const body = fs.readFileSync(p, 'utf8');
           const rel = path.relative(home, p).split(path.sep).join('/');
@@ -8753,7 +8760,7 @@ if (section('while the old extension is still installed')) {
     core: (r.looked || []).includes('xnervwang.agent-plus'),
     hooks: r.hooks === true,
     oldCommands: (r.commands || []).filter((c) => !c.startsWith('claudeCodePlus.')).length,
-    shared: Object.keys(r.files || {}).filter((k) => k.startsWith('.claude/') || /claude-code-extras\.(css|rev\.svg)$/.test(k) || k.startsWith('User/globalStorage/xnervwang.claude-code-plus/')),
+    shared: Object.keys(r.files || {}).filter((k) => k.startsWith('.claude/') || /claude-code-plus\.(css|rev\.svg)$/.test(k) || k.startsWith('User/globalStorage/xnervwang.claude-code-plus/')),
     renamed: !!(r.state || {})['claudeCodePlus.settingsRenamed'],
   });
   const aside = run(real, { answer: 'Show It' });
@@ -8934,7 +8941,7 @@ if (section('the old id\'s last version, shim/')) {
   const imp = activateStub({ extensions: { [LEGACY_ID]: shimDesc, 'anthropic.claude-code': cc }, files: Object.assign({ [OLD + 'export.json']: exported }, ccFiles) });
   const st = imp.state || {};
   if (!imp.threw && st['claudeCodeExtras.removed'] === true && st['claudeCodeExtras.projectDirDays'] && st['claudeCodeExtras.projectDirDays']['/w'] === 20000
-    && !(imp.logs || []).some((l) => l.startsWith('work plan plugin:')) && !Object.keys(imp.files || {}).some((k) => /claude-code-extras\.css$/.test(k))) {
+    && !(imp.logs || []).some((l) => l.startsWith('work plan plugin:')) && !Object.keys(imp.files || {}).some((k) => k.endsWith(webview.LIVE_CSS))) {
     ok('the removed mark and the folders are imported, and with the mark nothing is patched and no plugin is registered');
   } else bad(`import: ${JSON.stringify({ threw: (imp.threw || '').slice(0, 300), state: st, logs: (imp.logs || []).slice(0, 6) })}`);
   const own = activateStub({ extensions: { [LEGACY_ID]: shimDesc }, files: { [OLD + 'export.json']: exported }, state: { 'claudeCodeExtras.removed': false } });
@@ -9100,6 +9107,207 @@ if (section('the work plan\'s part of the context')) {
   } else bad(`the figures came out ${JSON.stringify(f)}`);
 }
 
+/* The plan folder moving to its new name (src/data-folder.js), in each state a machine can be in: only the earlier
+   folder, both folders, the new one already in use, and neither. Then what keeps the move whole afterwards (the link of
+   the earlier name put back, and a real folder there moved in), when the link may go, the two ways a move can fail, the
+   switch of the plugin's registration, and the hooks' rule agreeing with this extension's. */
+if (section('the plan folder moving to its new name')) {
+  const df = require('../src/data-folder');
+  const pi = require('../src/plugin-install');
+  const same = (got, want, msg) => (JSON.stringify(got) === JSON.stringify(want) ? ok(msg) : bad(`${msg}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`));
+  const box = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-move-')));
+  let n = 0;
+  const roots = (kind) => {
+    const root = path.join(box, `${++n}-${kind}`, 'plugins', 'data');
+    const earlier = path.join(root, df.EARLIER_NAME), now = path.join(root, df.NAME);
+    fs.mkdirSync(root, { recursive: true });
+    return { root, earlier, now };
+  };
+  const put = (dir, name, body, ageMs = 0) => {
+    fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    fs.writeFileSync(path.join(dir, name), body);
+    if (ageMs) { const t = new Date(Date.now() - ageMs); fs.utimesSync(path.join(dir, name), t, t); }
+  };
+  const read = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch (_) { return null; } };
+  const isLink = (p) => { try { return fs.lstatSync(p).isSymbolicLink(); } catch (_) { return false; } };
+  const A = 'aaaaaaaa-1111-4222-8333-444444444444', B = 'bbbbbbbb-1111-4222-8333-444444444444';
+  const python = ['python3', 'python'].find((p) => cp.spawnSync(p, ['-c', 'import sys; assert sys.version_info >= (3, 7)']).status === 0);
+  const hooks = path.join(__dirname, '..', 'claude-plugin', 'agent-work-plan', 'hooks');
+  const ruleSays = (root) => (python ? String(cp.spawnSync(python, ['-B', '-c', 'import sys; sys.path.insert(0, sys.argv[1]); import claude_data; print(claude_data.folder_in(sys.argv[2]))', hooks, root], { encoding: 'utf8' }).stdout).trim() : null);
+  try {
+    /* Only the earlier folder: renamed, the mark in it, and a link of the earlier name to it. */
+    {
+      const s = roots('only');
+      put(s.earlier, A + '.json', 'plan A');
+      put(s.earlier, 'closed/' + A + '.json', 'closed A');
+      put(s.earlier, 'stewards.json', '{"version":5}');
+      const before = df.inUse(s.root);
+      const r = df.move(s.root);
+      same([before, r.how, df.inUse(s.root), read(path.join(s.now, A + '.json')), read(path.join(s.now, 'closed', A + '.json')),
+        read(path.join(s.now, 'stewards.json')), isLink(s.earlier), read(path.join(s.earlier, A + '.json')), fs.existsSync(path.join(s.now, df.MARK))],
+      [s.earlier, 'renamed', s.now, 'plan A', 'closed A', '{"version":5}', true, 'plan A', true],
+      'with only the earlier folder, it is renamed to the new name with the mark in it, every file kept, and a link of the earlier name reaches the same files');
+      if (python) same(ruleSays(s.root), s.now, 'and the hooks\' rule in claude_data.py finds the same folder');
+      same([df.move(s.root).how, read(path.join(s.now, A + '.json'))], ['moved', 'plan A'], 'a second move, from this or another window, changes nothing');
+    }
+    /* Both folders, the new one holding files: merged, the newer of two kept and the older put aside. */
+    {
+      const s = roots('both');
+      put(s.earlier, A + '.json', 'A from the earlier folder');
+      put(s.earlier, B + '.json', 'B older, earlier folder', 60000);
+      put(s.now, B + '.json', 'B newer, new folder');
+      put(s.now, 'pycache/x.pyc', 'bytes');
+      if (python) same(ruleSays(s.root), s.earlier, 'with both folders and no mark, the hooks\' rule keeps to the earlier one');
+      const r = df.move(s.root);
+      const replaced = fs.readdirSync(s.now).filter((x) => x.startsWith('replaced-'));
+      const aside = replaced.length ? read(path.join(s.now, replaced[0], B + '.json')) : null;
+      same([r.how, read(path.join(s.now, A + '.json')), read(path.join(s.now, B + '.json')), aside, isLink(s.earlier), df.inUse(s.root)],
+        ['merged', 'A from the earlier folder', 'B newer, new folder', 'B older, earlier folder', true, s.now],
+        'with both folders, the earlier one is merged into the new one: what the new one lacks is copied, of two plans the newer stays and the older is kept in replaced-<time>, and the earlier name becomes the link');
+    }
+    /* The new folder already in use: nothing moves. */
+    {
+      const s = roots('now');
+      put(s.now, df.MARK, '{}');
+      put(s.now, A + '.json', 'plan A');
+      same([df.move(s.root).how, df.inUse(s.root), fs.existsSync(s.earlier)], ['moved', s.now, false], 'with only the new folder, in use, nothing is moved or made');
+    }
+    /* Neither: the new folder is made in use, with the link for releases that know only the earlier name. */
+    {
+      const s = roots('none');
+      same([df.move(s.root).how, df.inUse(s.root), isLink(s.earlier), fs.existsSync(path.join(s.now, df.MARK))], ['fresh', s.now, true, true],
+        'with neither folder, the new one is made the one in use, and the earlier name links to it');
+    }
+    /* After the move: a real earlier folder, as Claude Code makes before a hook once unregistering took the link away,
+       is moved in and the link put back; once the link has gone for good, it is moved in and no link is made. */
+    {
+      const s = roots('keep');
+      put(s.earlier, A + '.json', 'plan A');
+      df.move(s.root);
+      fs.unlinkSync(s.earlier);
+      put(s.earlier, B + '.json', 'written while the link was gone');
+      const kept = df.keep(s.root);
+      same([kept, isLink(s.earlier), read(path.join(s.now, B + '.json')), df.earlierSafe(s.root)], ['linked', true, 'written while the link was gone', true],
+        'a real folder of the earlier name after the move is moved into the folder in use and the link comes back');
+      same(df.keep(s.root), 'kept', 'and keep() leaves a link that is right as it is');
+      fs.unlinkSync(s.earlier);
+      put(s.earlier, B + '.json', 'a newer write');
+      same(df.earlierSafe(s.root), false, 'a real folder with files under the earlier name is not safe to unregister');
+      df.keep(s.root);
+      df.dropLink(s.root);
+      put(s.earlier, A + '.json', 'after the link went');
+      same([df.keep(s.root), fs.existsSync(s.earlier), read(path.join(s.now, A + '.json'))], ['emptied', false, 'after the link went'],
+        'once the link has gone for good, a real earlier folder is still moved in, and no link is made again');
+    }
+    /* When the link may go. */
+    {
+      const s = roots('due');
+      df.move(s.root);
+      df.noteSwitched(s.root, Date.now() - df.LINK_KEEP_MS - 1000);
+      const sessions = path.join(box, 'sessions-' + n);
+      fs.mkdirSync(sessions, { recursive: true });
+      const follows = { getExtension: (id) => ({ packageJSON: { [df.READER_FIELD]: df.READER_RULE } }) };
+      const old = { getExtension: (id) => (id === df.READERS[0] ? { packageJSON: {} } : null) };
+      const none = { getExtension: () => null };
+      const due = (extensions, alive = () => false) => df.linkDue(s.root, { sessionsDir: sessions, alive, extensions });
+      const early = due(none);
+      fs.writeFileSync(path.join(sessions, '4242.json'), JSON.stringify({ pid: 4242, startedAt: df.switchedAt(s.root) - 5000 }));
+      same([early, due(old), due(follows), due(follows, () => true), due(none, (pid) => pid !== 4242)], [true, false, true, false, true],
+        'the link may go once the move is a week old, every installed reader declares the rule and no Claude Code process from before the switch runs');
+      const fresh = roots('due-fresh');
+      df.move(fresh.root);
+      df.noteSwitched(fresh.root);
+      same(df.linkDue(fresh.root, { sessionsDir: sessions, alive: () => false, extensions: none }), false, 'and not within a week of the switch');
+    }
+    /* Where no link can be made, nothing moves; where the folder cannot be renamed, it is copied. */
+    {
+      const s = roots('nolink');
+      put(s.earlier, A + '.json', 'plan A');
+      const realLink = fs.symlinkSync;
+      let r;
+      try { fs.symlinkSync = () => { const e = new Error('operation not permitted'); e.code = 'EPERM'; throw e; }; r = df.move(s.root); }
+      finally { fs.symlinkSync = realLink; }
+      same([r.how, df.inUse(s.root), read(path.join(s.earlier, A + '.json')), fs.existsSync(s.now)], ['failed', s.earlier, 'plan A', false],
+        'where no link can be made, nothing moves and the earlier folder stays in use');
+      const t = roots('norename');
+      put(t.earlier, A + '.json', 'plan A');
+      const realRename = fs.renameSync;
+      try {
+        fs.renameSync = (a, b) => { if (a === t.earlier) { const e = new Error('resource busy'); e.code = 'EBUSY'; throw e; } return realRename.call(fs, a, b); };
+        r = df.move(t.root);
+      } finally { fs.renameSync = realRename; }
+      same([r.how, read(path.join(t.now, A + '.json')), isLink(t.earlier), df.inUse(t.root)], ['merged', 'plan A', true, t.now],
+        'a folder that cannot be renamed, as on Windows while a hook has a file in it open, is copied instead');
+    }
+    /* The registration switch, with a stand-in for Claude Code's command line that records what it is told. */
+    if (process.platform === 'win32') note('the stand-in binary is a shell script, which Windows cannot run as claude.exe');
+    else {
+      const home = path.join(box, 'switch');
+      const cfg = path.join(home, '.claude');
+      const s = { root: path.join(cfg, 'plugins', 'data') };
+      fs.mkdirSync(path.join(cfg, 'plugins'), { recursive: true });
+      fs.writeFileSync(path.join(cfg, 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { [pi.EARLIER.ref]: [{ scope: 'user' }] } }));
+      fs.writeFileSync(path.join(cfg, 'plugins', 'known_marketplaces.json'), JSON.stringify({ [pi.EARLIER.marketplace]: {} }));
+      fs.writeFileSync(path.join(cfg, 'settings.json'), JSON.stringify({ enabledPlugins: { [pi.EARLIER.ref]: false } }));
+      put(path.join(s.root, df.EARLIER_NAME), A + '.json', 'plan A');
+      const bin = path.join(home, 'claude');
+      fs.writeFileSync(bin, '#!/bin/sh\necho "$@" >> "$(dirname "$0")/told"\n');
+      fs.chmodSync(bin, 0o755);
+      const script = `
+        const pi = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'plugin-install.js'))});
+        const df = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'data-folder.js'))});
+        const root = ${JSON.stringify(s.root)};
+        const moved = df.move(root).how;
+        pi.switchRegistration({ claudeBin: ${JSON.stringify(bin)}, from: ${JSON.stringify(path.join(__dirname, '..', 'claude-plugin'))},
+          to: ${JSON.stringify(path.join(home, 'staged'))}, python: null, earlierSafe: () => df.earlierSafe(root), keep: () => df.keep(root) })
+          .then((r) => process.stdout.write(JSON.stringify({ moved, r })));`;
+      let got;
+      try { got = JSON.parse(cp.execFileSync(process.execPath, ['-e', script], { encoding: 'utf8', env: Object.assign({}, process.env, { CLAUDE_CONFIG_DIR: cfg }) })); }
+      catch (e) { got = { error: e.message }; }
+      const told = (read(path.join(home, 'told')) || '').trim().split('\n');
+      same([got.moved, got.r && got.r.ok, told], ['renamed', true, [`plugin marketplace add ${path.join(home, 'staged')}`, `plugin install ${pi.REF}`, `plugin disable ${pi.REF}`,
+        `plugin marketplace remove ${pi.EARLIER.marketplace}`]],
+      'the switch registers the plugin under the new name at a folder of its own, keeps it from loading when it was kept from loading before, and unregisters the earlier name last');
+    }
+    /* The same against Claude Code's own command line, in a configuration folder of its own, where an install is here. */
+    const install = (supported.installs().slice(-1)[0] || {}).dir;
+    const claudeBin = install ? pi.findClaude([install]) : '';
+    if (!claudeBin || process.platform === 'win32') note('no Claude Code binary here (or Windows): the move was not tried against Claude Code\'s own command line');
+    else {
+      const cfg = path.join(box, 'real', '.claude');
+      fs.mkdirSync(cfg, { recursive: true });
+      const plugin = path.join(box, 'real', 'earlier-plugin');
+      fs.cpSync(path.join(__dirname, '..', 'claude-plugin'), plugin, { recursive: true });
+      const market = path.join(plugin, '.claude-plugin', 'marketplace.json');
+      fs.writeFileSync(market, JSON.stringify(Object.assign(JSON.parse(fs.readFileSync(market, 'utf8')), { name: pi.EARLIER.marketplace })));
+      const env = Object.assign({}, process.env, { CLAUDE_CONFIG_DIR: cfg, HOME: path.join(box, 'real') });
+      for (const k of Object.keys(env)) if (/^(CLAUDE_CODE_|ANTHROPIC_|AWS_)/.test(k)) delete env[k];
+      const cli = (args) => cp.spawnSync(claudeBin, args, { encoding: 'utf8', env, timeout: 60000 });
+      cli(['plugin', 'marketplace', 'add', plugin]);
+      cli(['plugin', 'install', pi.EARLIER.ref]);
+      const root = path.join(cfg, 'plugins', 'data');
+      put(path.join(root, df.EARLIER_NAME), A + '.json', 'plan A');
+      const script = `
+        const pi = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'plugin-install.js'))});
+        const df = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'data-folder.js'))});
+        const root = ${JSON.stringify(root)};
+        const moved = df.move(root).how;
+        pi.switchRegistration({ claudeBin: ${JSON.stringify(claudeBin)}, from: ${JSON.stringify(path.join(__dirname, '..', 'claude-plugin'))},
+          to: ${JSON.stringify(path.join(box, 'real', 'staged'))}, python: null, earlierSafe: () => df.earlierSafe(root), keep: () => df.keep(root) })
+          .then((r) => process.stdout.write(JSON.stringify({ moved, r })));`;
+      let got;
+      try { got = JSON.parse(cp.execFileSync(process.execPath, ['-e', script], { encoding: 'utf8', env, timeout: 240000 })); }
+      catch (e) { got = { error: e.message.slice(0, 300) }; }
+      const rec = (f) => { try { return JSON.parse(fs.readFileSync(path.join(cfg, 'plugins', f), 'utf8')); } catch (_) { return {}; } };
+      const settings = (() => { try { return JSON.parse(fs.readFileSync(path.join(cfg, 'settings.json'), 'utf8')).enabledPlugins || {}; } catch (_) { return {}; } })();
+      same([got.moved, got.r && got.r.ok, Object.keys((rec('installed_plugins.json').plugins) || {}), Object.keys(rec('known_marketplaces.json')), settings,
+        read(path.join(root, df.NAME, A + '.json')), isLink(path.join(root, df.EARLIER_NAME))],
+      ['renamed', true, [pi.REF], [pi.MARKETPLACE], { [pi.REF]: true }, 'plan A', true],
+      'against Claude Code\'s own command line, the moved plans survive unregistering the earlier name, Claude Code lists the plugin under the new name alone, and the link is back');
+    }
+  } finally { fs.rmSync(box, { recursive: true, force: true }); }
+}
+
 /* Uninstalling the old extension unregisters the plugin, and its uninstall hook first copies the plans to
    ~/.claude/agent-work-plan-plans-<stamp>/, since Claude Code deletes the plan directory along with the plugin. Once
    this extension has registered the plugin again, the plans come back. A folder still being written is left for later,
@@ -9108,7 +9316,7 @@ if (section('plans an uninstall copied aside come back')) {
   let carry = {};
   try { carry = require('../src/carryover'); } catch (_) { carry = {}; }
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-rescue-'));
-  const plans = path.join(home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras');
+  const plans = path.join(home, '.claude', 'plugins', 'data', require('../src/data-folder').NAME);
   const A = 'aaaaaaaa-1111-4222-8333-444444444444', B = 'bbbbbbbb-1111-4222-8333-444444444444', C = 'cccccccc-1111-4222-8333-444444444444';
   const rescue = (stamp, files, ageMs) => {
     const dir = path.join(home, '.claude', 'agent-work-plan-plans-' + stamp);
@@ -9178,13 +9386,14 @@ if (section('plans an uninstall copied aside come back')) {
     /* The copy runs only on a normal start with the plugin registered. The stand-in claude records a
        registration the way Claude Code does. */
     const bin = 'ext/anthropic.claude-code-2.1.999-linux-x64/resources/native-binary/claude';
+    const pi = require('../src/plugin-install'), df = require('../src/data-folder');
     const claudeSh = '#!/bin/sh\nif [ "$1" = plugin ]; then\n  mkdir -p "$HOME/.claude/plugins"\n'
-      + '  printf %s \'{"version":2,"plugins":{"agent-work-plan@claude-code-extras":[{"scope":"user"}]}}\' > "$HOME/.claude/plugins/installed_plugins.json"\n'
-      + '  printf %s \'{"claude-code-extras":{"source":{"source":"directory"}}}\' > "$HOME/.claude/plugins/known_marketplaces.json"\n  exit 0\nfi\nexit 1\n';
+      + `  printf %s '{"version":2,"plugins":{"${pi.REF}":[{"scope":"user"}]}}' > "$HOME/.claude/plugins/installed_plugins.json"\n`
+      + `  printf %s '{"${pi.MARKETPLACE}":{"source":{"source":"directory"}}}' > "$HOME/.claude/plugins/known_marketplaces.json"\n  exit 0\nfi\nexit 1\n`;
     const cc = { packageJSON: { name: 'claude-code', version: '2.1.999' }, extensionPath: '$HOME/ext/anthropic.claude-code-2.1.999-linux-x64' };
     const files = { [bin]: claudeSh, 'ext/anthropic.claude-code-2.1.999-linux-x64/webview/index.js': '', 'ext/anthropic.claude-code-2.1.999-linux-x64/extension.js': '',
       ['.claude/agent-work-plan-plans-20261101-000000/' + A + '.json']: '{"nodes":[]}', '.claude/agent-work-plan-plans-20261101-000000/WHAT-THIS-IS.txt': 'note' };
-    const back = (r) => Object.keys(r.files || {}).includes('.claude/plugins/data/agent-work-plan-claude-code-extras/' + A + '.json');
+    const back = (r) => Object.keys(r.files || {}).includes(`.claude/plugins/data/${df.NAME}/` + A + '.json');
     const real = { packageJSON: { name: 'claude-code-extras', version: '1.0.21', extensionDependencies: ['anthropic.claude-code'] }, extensionPath: '/x' };
     const usual = activateStub({ extensions: { 'anthropic.claude-code': cc }, files, aged: true, executable: [bin], after: 4000 });
     const removedRun = activateStub({ extensions: { 'anthropic.claude-code': cc }, files, aged: true, executable: [bin], after: 2000,
@@ -9201,15 +9410,15 @@ if (section('plans an uninstall copied aside come back')) {
        directory, leaving Claude Code's two records without the plugin and its marketplace. The 30-second timer registers
        the plugin again and copies the plans back, without waiting for the folder to settle. The plugin alone gone, its
        marketplace still known, is someone's own removal and is left so. */
-    const DATA = '.claude/plugins/data/agent-work-plan-claude-code-extras/';
+    const DATA = `.claude/plugins/data/${df.NAME}/`;
     const startFiles = { [bin]: claudeSh, 'ext/anthropic.claude-code-2.1.999-linux-x64/webview/index.js': '',
-      'ext/anthropic.claude-code-2.1.999-linux-x64/extension.js': '', [DATA + A + '.json']: '{"nodes":[]}' };
+      'ext/anthropic.claude-code-2.1.999-linux-x64/extension.js': '', [DATA + df.MARK]: '{}', [DATA + A + '.json']: '{"nodes":[]}' };
     const hook = (records) => activateStub({ extensions: { 'anthropic.claude-code': cc }, files: startFiles, aged: true, executable: [bin],
       tickMs: 200, laterMs: 3000, after: 3000, gone: [DATA],
       later: Object.assign({ ['.claude/agent-work-plan-plans-20261108-000000/' + A + '.json']: '{"nodes":[]}' }, records) });
     const listedIn = (r) => {
       const rec = (r.files || {})['.claude/plugins/installed_plugins.json'];
-      return !!(rec && rec.plugins && rec.plugins['agent-work-plan@claude-code-extras']);
+      return !!(rec && rec.plugins && rec.plugins[pi.REF]);
     };
     const bothGone = hook({ '.claude/plugins/installed_plugins.json': '{"version":2,"plugins":{}}', '.claude/plugins/known_marketplaces.json': '{}' });
     if (!bothGone.threw && listedIn(bothGone) && back(bothGone) && (bothGone.logs || []).some((l) => /unregistered while this window was running/.test(l))) {
@@ -9221,33 +9430,43 @@ if (section('plans an uninstall copied aside come back')) {
   }
 }
 
-/* Names the rename keeps, because installed machines already use them: a renamed marker or backup suffix would no
-   longer be recognized in a Claude Code install patched by an earlier build, the marketplace and plugin names are what
-   Claude Code registered and named the plan directory after, and the state keys are what the last version of the old
-   extension exports for this one to read. */
-if (section('names the rename leaves alone')) {
+/* Names after the marketplace took the new name, and what each keeps of the earlier one. The patch markers and the state
+   key stay as they were: a marker another build wrote has to be recognized, and the last version of the old extension
+   exports that key for this one. The backups, the files beside the panel, the marketplace and the plan folder have new
+   names, and each keeps its earlier name in one place only, for the move: a backup found under the earlier suffix is
+   copied to the new one, files of the earlier name beside the panel are removed, the plugin is unregistered under the
+   earlier marketplace name, and the plan folder's two names come from the plugin's claude_data.py. */
+if (section('names after the marketplace took its new name')) {
   const pi = require('../src/plugin-install');
   const src = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   /* The lines the page prints to its devtools console are read by people, so, unlike the names below, they say
      claude-code-plus. */
   const sweep = src('src/page/99-sweep.js');
-  if (/\[claude-code-plus\] /.test(sweep) && !/\[claude-code-extras\]/.test(sweep)) ok('the page\'s console lines start with [claude-code-plus]');
-  else bad('src/page/99-sweep.js still prints [claude-code-extras]');
+  const earlierTag = '[' + require('../src/data-folder').EARLIER_NAME.replace(/^agent-work-plan-/, '') + ']';
+  if (/\[claude-code-plus\] /.test(sweep) && !sweep.includes(earlierTag)) ok('the page\'s console lines start with [claude-code-plus]');
+  else bad(`src/page/99-sweep.js still prints ${earlierTag}`);
   const wv = src('src/webview.js'), hs = src('src/host.js'), ext = src('extension.js');
   const market = JSON.parse(src('claude-plugin/.claude-plugin/marketplace.json'));
   const checks = [
     ['the patch markers', webview.ANY_MARK === '/* CLAUDE-CODE-EXTRAS-WEBVIEW ' && host.ANY_MARK === '/* CLAUDE-CODE-EXTRAS-HOST v'
       && webview.MARK.startsWith(webview.ANY_MARK) && host.MARK.startsWith(host.ANY_MARK)],
-    ['the backup and temporary-file suffixes', webview.BACKUP_SUFFIX === '.claude-code-extras-webview.bak' && host.BACKUP_SUFFIX === '.claude-code-extras-host.bak'
-      && /const TMP_SUFFIX = '\.claude-code-extras-host\.tmp';/.test(hs) && /const TMP_TAG = '\.claude-code-extras-webview';/.test(wv)],
-    ['the files written beside the panel', /const LIVE_CSS = 'claude-code-extras\.css';/.test(wv) && /const LIVE_REV = 'claude-code-extras\.rev\.svg';/.test(wv)
-      && webview.EFFORT_PREFIX === 'claude-code-extras.effort.' && /var OURS = '\/webview\/claude-code-extras\.';/.test(src('src/page/05-page-setup.js'))],
-    ['the marketplace, the plugin and the plan directory', pi.MARKETPLACE === 'claude-code-extras' && market.name === 'claude-code-extras'
-      && pi.PLUGIN === 'agent-work-plan' && pi.DATA_DIR === 'agent-work-plan-claude-code-extras'
-      && /"agent-work-plan-claude-code-extras"\)/.test(planPathSource())],
     ['the state key the old extension\'s last version exports and this one reads', /const REMOVED_KEY = 'claudeCodeExtras\.removed';/.test(ext)],
   ];
   for (const [what, pass] of checks) (pass ? ok : bad)(pass ? what + ' keep their earlier names' : what + ' were renamed');
+  const df = require('../src/data-folder');
+  const rule = src('claude-plugin/agent-work-plan/hooks/claude_data.py');
+  const NEW = 'claude-code-plus', OLD = df.EARLIER_NAME.replace(/^agent-work-plan-/, '');
+  const renamed = [
+    ['the backup and temporary-file suffixes', webview.BACKUP_SUFFIX === `.${NEW}-webview.bak` && host.BACKUP_SUFFIX === `.${NEW}-host.bak`
+      && webview.EARLIER_BACKUP_SUFFIX === `.${OLD}-webview.bak` && host.EARLIER_BACKUP_SUFFIX === `.${OLD}-host.bak`
+      && hs.includes(`const TMP_SUFFIX = '.${NEW}-host.tmp';`) && wv.includes(`const TMP_TAG = '.${NEW}-webview';`)],
+    ['the files written beside the panel', webview.LIVE_CSS === `${NEW}.css` && webview.LIVE_REV === `${NEW}.rev.svg` && webview.EFFORT_PREFIX === `${NEW}.effort.`
+      && src('src/page/05-page-setup.js').includes(`var OURS = '/webview/${NEW}.';`) && wv.includes(`const EARLIER_LIVE = /^${OLD}\\.`)],
+    ['the marketplace, the plugin and the plan folder', pi.MARKETPLACE === NEW && market.name === NEW && pi.PLUGIN === 'agent-work-plan'
+      && pi.EARLIER.marketplace === OLD && pi.DATA_DIR === df.NAME && df.NAME === `agent-work-plan-${NEW}`
+      && rule.includes(`NAME = "${df.NAME}"`) && rule.includes(`EARLIER_NAME = "${df.EARLIER_NAME}"`)],
+  ];
+  for (const [what, pass] of renamed) (pass ? ok : bad)(pass ? what + ' have the new name, and the earlier one only where the move needs it' : what + ' are not as the move expects');
 }
 
 if (section('the latest tool call, on the working line while Focus view folds the tool calls')) {
@@ -9499,10 +9718,12 @@ if (section('a window whose install was replaced by a rebuild of the same versio
    map's lists, so the map follows the work that runs. */
 if (section('the live stylesheet in a window whose build was replaced')) {
   const SID = 'dddddddd-1111-4222-8333-444444444444', JOB = '9a8b7c6d';
-  const DATA = '.claude/plugins/data/agent-work-plan-claude-code-extras/';
+  /* The plan folder after the move, with its mark (src/data-folder.js). */
+  const df = require('../src/data-folder');
+  const DATA = `.claude/plugins/data/${df.NAME}/`;
   const WV = 'ext/anthropic.claude-code-2.1.999-linux-x64/webview/';
   const cc = { packageJSON: { name: 'claude-code', version: '2.1.999' }, extensionPath: '$HOME/ext/anthropic.claude-code-2.1.999-linux-x64' };
-  const files = { [WV + 'index.js']: '', 'ext/anthropic.claude-code-2.1.999-linux-x64/extension.js': '' };
+  const files = { [WV + 'index.js']: '', 'ext/anthropic.claude-code-2.1.999-linux-x64/extension.js': '', [DATA + df.MARK]: '{}' };
   const later = { [DATA + SID + '.background']: JSON.stringify({ ids: [JOB] }), [`.claude/jobs/${JOB}/state.json`]: JSON.stringify({ state: 'working', name: 'Nightly build' }) };
   /* The patched host's lookups, for one panel showing SID; what the extension sends it is kept. */
   const preamble = `require(${JSON.stringify(path.join(__dirname, '..', 'src', 'removal.js'))}).standing = () => 'replaced';`
@@ -9512,7 +9733,7 @@ if (section('the live stylesheet in a window whose build was replaced')) {
     + `globalThis.__cceLiveAskHook(${JSON.stringify(SID)}); return { told, asked: (globalThis.__cceTold || []).slice(told.length) }; })()`;
   const run = (extra, early) => activateStub({ extensions: { 'anthropic.claude-code': cc }, files: Object.assign({}, files, extra || {}), preamble,
     tickMs: 200, laterMs: 500, after: 2500, later: early ? {} : later, report });
-  const cssOf = (r) => (r.files || {})[WV + 'claude-code-extras.css'];
+  const cssOf = (r) => (r.files || {})[WV + webview.LIVE_CSS];
   const lastLive = (r, key = 'told') => {
     const told = (r.extra && Array.isArray(r.extra[key]) ? r.extra[key] : []).filter(([id, m]) => id === SID && m && m.type === 'cce_live');
     return told.length ? told[told.length - 1][1] : null;
@@ -9901,7 +10122,11 @@ if (section('closing the window with Agent Plus registered')) {
 if (section('a session list row of a conversation another window shows')) {
   const A = 'aaaaaaaa-0000-4000-8000-0000000000a1', B = 'aaaaaaaa-0000-4000-8000-0000000000b2';
   const r = activateStub({ after: 1500, preamble: `
-    const wdir = path.join(process.env.HOME, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras', 'windows');
+    const df = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'data-folder.js'))});
+    const plans = path.join(process.env.HOME, '.claude', 'plugins', 'data', df.NAME);
+    fs.mkdirSync(plans, { recursive: true });
+    fs.writeFileSync(path.join(plans, df.MARK), '{}');
+    const wdir = path.join(plans, 'windows');
     fs.mkdirSync(wdir, { recursive: true });
     fs.writeFileSync(path.join(wdir, process.ppid + '.json'), JSON.stringify({ at: Date.now(), name: 'other window', sessions: ['${A}'] }));
     globalThis.__elseOut = {};
@@ -11054,10 +11279,10 @@ if (section('deleting an archived conversation')) {
     put(`projects/-a/${A}/subagents/agent-1.jsonl`); put(`projects/-a/${A}/subagents/agent-1.meta.json`); put(`projects/-a/${A}/subagents/agent-2.jsonl`);
     put(`projects/-a/${A}/tool-results/t1.txt`); put(`projects/-a/${A}/tool-results/t2.txt`); put(`projects/-a/${A}/workflows/w.json`);
     put(`file-history/${A}/f@v1`); put(`session-env/${A}/env`); put(`debug/${A}.txt`); put(`todos/${A}-agent-${A}.json`);
-    put(`plans/${A}.json`); put(`plans/${A}.tz`); put(`ext/claude-code-extras.effort.${A}.css`);
+    put(`plans/${A}.json`); put(`plans/${A}.tz`); put(`ext/${webview.EFFORT_PREFIX}${A}.css`);
     put(`projects/-a/${B}.jsonl`); put(`projects/-a/${B}/subagents/agent-9.jsonl`); put(`file-history/${B}/f@v1`); put(`plans/${B}.json`); put(`debug/${B}.txt`);
     put(`scratch/-a/${A}/notes.md`); put(`scratch/-b/${A}/runs/out.txt`); put(`scratch/-a/${B}/notes.md`);
-    const opts = { root, planDir: path.join(root, 'plans'), extra: [path.join(root, 'ext', `claude-code-extras.effort.${A}.css`)],
+    const opts = { root, planDir: path.join(root, 'plans'), extra: [path.join(root, 'ext', `${webview.EFFORT_PREFIX}${A}.css`)],
       scratch: (id) => ['-a', '-b', '-c'].map((n) => path.join(root, 'scratch', n, id)) };
     const found = del.find(A, opts);
     const text = del.describe(found);
@@ -18184,8 +18409,8 @@ if (section('conversations')) {
   const DAY = 24 * 3600 * 1000, now = Date.now();
   const S = (n) => '9' + String(n).padStart(7, '0') + '-0000-0000-0000-000000000000';
 
-  if (w.isDefaultName('claude-code-extras-92', '/x/claude-code-extras') && w.isDefaultName('manfredstoredevtool-dev-db', '/a/ManfredStoreDevTool-dev')
-    && !w.isDefaultName('ADV returns N dbs', '/x/claude-code-extras') && !w.isDefaultName('claude-code-extras', '/x/claude-code-extras')) {
+  if (w.isDefaultName('claude-code-plus-92', '/x/claude-code-plus') && w.isDefaultName('manfredstoredevtool-dev-db', '/a/ManfredStoreDevTool-dev')
+    && !w.isDefaultName('ADV returns N dbs', '/x/claude-code-plus') && !w.isDefaultName('claude-code-plus', '/x/claude-code-plus')) {
     ok('a name Claude Code made up from the folder is told apart from one somebody gave');
   } else bad('isDefaultName misjudged a name');
 
@@ -18517,6 +18742,7 @@ if (section('conversations')) {
     const id = S(9);
     const dir = path.join(home, '.claude', 'plugins', 'data', require('../src/plugin-install').DATA_DIR);
     fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, require('../src/data-folder').MARK), '{}');
     fs.writeFileSync(path.join(dir, id + '.json'), JSON.stringify({ nodes: [
       { title: 'legacy', state: 'waiting', note: 'on the user' },
       { title: 'odd', state: 'waiting', waitingOn: 'robots', question: 'x' },
@@ -22423,7 +22649,9 @@ if (section('the token mode')) {
       const vs = require(${JSON.stringify(stub)});
       const ext = require(${JSON.stringify(path.join(root, 'extension.js'))});
       const store = path.join(${JSON.stringify(home)}, 'storage');
-      const config = path.join(${JSON.stringify(home)}, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras', 'config.json');
+      const config = path.join(${JSON.stringify(home)}, '.claude', 'plugins', 'data', ${JSON.stringify(require('../src/data-folder').NAME)}, 'config.json');
+      require('fs').mkdirSync(path.dirname(config), { recursive: true });
+      require('fs').writeFileSync(path.join(path.dirname(config), ${JSON.stringify(require('../src/data-folder').MARK)}), '{}');
       const memo = () => { const m = new Map(); return { get: (k, d) => (m.has(k) ? m.get(k) : d), update: async (k, v) => { m.set(k, v); } }; };
       const subs = [], keep = setInterval;
       global.setInterval = () => keep(() => {}, 1 << 30);
@@ -22505,7 +22733,7 @@ if (section('the token mode')) {
   const pi = require('../src/plugin-install');
   const box = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-unload-')));
   try {
-    const cfgDir = path.join(box, '.claude'), dir = path.join(cfgDir, 'plugins', 'data', 'agent-work-plan-claude-code-extras');
+    const cfgDir = path.join(box, '.claude'), dir = path.join(cfgDir, 'plugins', 'data', require('../src/data-folder').NAME);
     fs.mkdirSync(dir, { recursive: true });
     const settings = path.join(cfgDir, 'settings.json');
     const setEnabled = (v) => fs.writeFileSync(settings, JSON.stringify({ enabledPlugins: v === undefined ? {} : { [pi.REF]: v } }));
@@ -22655,7 +22883,9 @@ if (section('the token mode')) {
         const vs = require(${JSON.stringify(stub)});
         const ext = require(${JSON.stringify(path.join(root, 'extension.js'))});
         const store = path.join(${JSON.stringify(home)}, 'storage');
-        const config = path.join(${JSON.stringify(home)}, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras', 'config.json');
+        const config = path.join(${JSON.stringify(home)}, '.claude', 'plugins', 'data', ${JSON.stringify(require('../src/data-folder').NAME)}, 'config.json');
+        require('fs').mkdirSync(path.dirname(config), { recursive: true });
+        require('fs').writeFileSync(path.join(path.dirname(config), ${JSON.stringify(require('../src/data-folder').MARK)}), '{}');
         const memo = () => { const m = new Map(); return { get: (k, d) => (m.has(k) ? m.get(k) : d), update: async (k, v) => { m.set(k, v); } }; };
         const subs = [], keep = setInterval;
         global.setInterval = () => keep(() => {}, 1 << 30);
@@ -22787,7 +23017,9 @@ if (section('a supervisor\'s own list for Agent Plus')) {
       const ext = require(${JSON.stringify(path.join(root, 'extension.js'))});
       const { S1, C1, C2, C3, C4, CX, CX2, OS } = ${JSON.stringify(ids)};
       const OA = 'opencode-plus:ses_A1', OB = 'opencode-plus:ses_B2', XA = 'codex:' + CX2, XS = 'codex:' + CX, OSK = 'opencode-plus:' + OS;
-      const dir = path.join(${JSON.stringify(home)}, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras');
+      const dir = path.join(${JSON.stringify(home)}, '.claude', 'plugins', 'data', ${JSON.stringify(require('../src/data-folder').NAME)});
+      require('fs').mkdirSync(dir, { recursive: true });
+      require('fs').writeFileSync(path.join(dir, ${JSON.stringify(require('../src/data-folder').MARK)}), '{}');
       const store = path.join(${JSON.stringify(home)}, 'storage');
       const memo = () => { const m = new Map(); return { get: (k, d) => (m.has(k) ? m.get(k) : d), update: async (k, v) => { m.set(k, v); } }; };
       const subs = [], keep = setInterval;
@@ -24771,7 +25003,7 @@ if (section('a message from another conversation drawn as a message of its own')
     same([/const records = removed\(\) \|\| \(!enabled\(\) && switchedOff\(\)\.includes\('conversationLinks'\)\) \? \[\] : liveNow\(\);\s*try \{ links\.processes\(records\); \}/.test(ext),
       /const redrawStewards = \(\) => \{\s*try \{ claude\.stewardsChanged\(\); \} catch \(_\) \{ \/\* next change \*\/ \}\s*try \{ links\.refresh\(\); \}/.test(ext),
       ext.includes('return { colors: linksColors(), supervisorsOf: (id) => stewards.stewardsOf(table, id) };')
-        && ext.includes('const linksTable = stewardMarks.tableReader(planDir()), linksColors = sessionColors.reader(() => colorsFile());')],
+        && ext.includes('const linksTable = stewardMarks.tableReader(planDir), linksColors = sessionColors.reader(() => colorsFile());')],
     [true, true, true], 'the extension feeds the list the session records it reads every ten seconds, the supervisors table and the title colours, and sends it again when the table changes');
     const live = /--cce-supervisor:"([A-Za-z0-9+/=]+)"/.exec(webview.liveCss({ supervisor: require('../src/supervisor-badge').live('auto', 'zh-tw') }));
     const back = live ? JSON.parse(Buffer.from(live[1], 'base64').toString('utf8'))[2] : null;
@@ -25467,7 +25699,7 @@ const repo = path.join(__dirname, '..');
     const count = async (write) => { const before = told.length; write(); await pause(1500); return told.slice(before); };
     const setting = await count(() => { for (const off of [['cost'], ['toc'], ['chime']]) live({ off }); });
     /* As src/webview.js writes a conversation's efforts: the file, then the revision image's height. */
-    const efforts = await count(() => { put(`claude-code-extras.effort.${B}.css`, '#cce-effort{}'); bump(); });
+    const efforts = await count(() => { put(`${webview.EFFORT_PREFIX}${B}.css`, '#cce-effort{}'); bump(); });
     const other = await count(() => put('notes.txt', 'x'));
     const watched = w.watched();
     w.watch([]);
@@ -27053,7 +27285,7 @@ const repo = path.join(__dirname, '..');
       {
         const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
         ((/onDidChangeConversations\(\(\) => links\.sourceChanged\(\)\)/.test(ext) && /const table = linksTable\(\);\n\s+return \{ colors: linksColors\(\),/.test(ext)
-          && /linksTable = stewardMarks\.tableReader\(planDir\(\)\), linksColors = sessionColors\.reader\(/.test(ext)) ? ok : bad)(
+          && /linksTable = stewardMarks\.tableReader\(planDir\), linksColors = sessionColors\.reader\(/.test(ext)) ? ok : bad)(
           'the window passes a change of its conversations to the links that way, and reads the supervisors and the colours for them only once they changed');
       }
     } catch (e) { bad(`the check of what the extension sends the panels threw: ${(e && e.stack) || e}`); }
@@ -28397,6 +28629,10 @@ const repo = path.join(__dirname, '..');
     fs.mkdirSync(own);
     for (const f of ['uninstall.js', 'package.json']) fs.copyFileSync(path.join(repo, f), path.join(own, f));
     fs.cpSync(path.join(repo, 'src'), path.join(own, 'src'), { recursive: true });
+    /* src/data-folder.js reads the plan folder's names from the plugin's rule. */
+    const rule = path.join('claude-plugin', 'agent-work-plan', 'hooks', 'claude_data.py');
+    fs.mkdirSync(path.dirname(path.join(own, rule)), { recursive: true });
+    fs.copyFileSync(path.join(repo, rule), path.join(own, rule));
     fs.writeFileSync(path.join(exts, '.obsolete'), JSON.stringify({ [folder]: true }));
     fs.writeFileSync(path.join(exts, 'extensions.json'), JSON.stringify([entry('2.1.346', { pinned: true, source: 'gallery' })]));
     pins.remember(exts, PLUS, ID, '2.1.346');

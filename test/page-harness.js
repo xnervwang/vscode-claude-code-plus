@@ -92,7 +92,7 @@ const SETUP = String.raw`
     /* Each load of the live stylesheet, which the page starts by setting a link's address. */
     var href = Object.getOwnPropertyDescriptor(HTMLLinkElement.prototype, 'href');
     Object.defineProperty(HTMLLinkElement.prototype, 'href', { configurable: true, enumerable: href.enumerable, get: href.get,
-      set: function(v){ if (String(v).indexOf('claude-code-extras.css') >= 0) PROBES.cssLoads++; href.set.call(this, v); } });
+      set: function(v){ if (String(v).indexOf('claude-code-plus.css') >= 0) PROBES.cssLoads++; href.set.call(this, v); } });
     var src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
     Object.defineProperty(HTMLImageElement.prototype, 'src', { configurable: true, enumerable: src.enumerable, get: src.get,
       set: function(v){ if (/\.svg(\?|$)|^data:image\/svg/i.test(String(v))) PROBES.svgImages++; src.set.call(this, v); } });
@@ -1011,7 +1011,7 @@ function run(browser, cfg, script) {
     if (full.efforts) {
       const wv = require('../src/webview');
       fs.writeFileSync(path.join(dir, panelCss(full)), '');
-      fs.writeFileSync(path.join(dir, 'claude-code-extras.rev.svg'),
+      fs.writeFileSync(path.join(dir, wv.LIVE_REV),
         `<svg xmlns="http://www.w3.org/2000/svg" width="1" height="${full.efforts.height || 7}"></svg>`);
       fs.writeFileSync(path.join(dir, wv.EFFORT_PREFIX + full.efforts.sid + '.css'), full.efforts.css);
     }
@@ -1019,9 +1019,9 @@ function run(browser, cfg, script) {
       const wv = require('../src/webview');
       fs.writeFileSync(path.join(dir, panelCss(full)), '');
       if (!full.efforts) {
-        fs.writeFileSync(path.join(dir, 'claude-code-extras.rev.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="7"></svg>');
+        fs.writeFileSync(path.join(dir, wv.LIVE_REV), '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="7"></svg>');
       }
-      fs.writeFileSync(path.join(dir, 'claude-code-extras.css'), `:root[data-cce-test-flip]{${offRules(full.flip)}}\n` + wv.liveCss({ enabled: true }));
+      fs.writeFileSync(path.join(dir, wv.LIVE_CSS), `:root[data-cce-test-flip]{${offRules(full.flip)}}\n` + wv.liveCss({ enabled: true }));
     }
     const steps = (full.muteBack ? 2000 : 0) + (full.tocFit ? 2500 : 0) + (full.editNewest ? 1500 : 0) + (full.reorder ? 2000 : 0) + (full.hidden ? 5500 : 0) + (full.clickFocus ? 1000 : 0) + (full.handFolds ? 1000 : 0) + (full.switchSession ? 2000 : 0) + (full.pickView ? 1000 : 0) + (full.otherViews ? 1500 : 0)
       + (full.viewBack ? 6000 : 0)

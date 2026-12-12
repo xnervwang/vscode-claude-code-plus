@@ -82,7 +82,9 @@ function extensionsDirs() {
  * our rules against our own output would pass no matter what upstream did. Null when neither is usable.
  */
 function pristine(file, adapter) {
-  for (const [p, from] of [[file + adapter.BACKUP_SUFFIX, 'our backup'], [file, 'the file itself']]) {
+  /* A backup an earlier release wrote under the extension's earlier name counts too (EARLIER_BACKUP_SUFFIX). */
+  const backups = [adapter.BACKUP_SUFFIX, adapter.EARLIER_BACKUP_SUFFIX].filter(Boolean).map((s) => [file + s, 'our backup']);
+  for (const [p, from] of [...backups, [file, 'the file itself']]) {
     if (!fs.existsSync(p)) continue;
     const src = fs.readFileSync(p, 'utf8');
     if (src.includes(adapter.ANY_MARK)) continue;

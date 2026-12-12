@@ -184,6 +184,7 @@ import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import claude_data  # noqa: E402
 from plan_path import SESSION_NAME, listed  # noqa: E402
 from plan_common import epoch, note_suggestion, open_tail, read_title, title_fault, utc_minute  # noqa: E402
 import plan_agent as A  # noqa: E402
@@ -448,7 +449,7 @@ def archive(args):
     if any(a in FLAGS + MODIFIERS + VALUED for a in rest):
         print(USAGE)
         return 2
-    data = rest.pop() if rest and os.path.isabs(rest[-1]) else A.FALLBACK
+    data = claude_data.followed(rest.pop() if rest and os.path.isabs(rest[-1]) else A.FALLBACK)
     names = rest or (read_input().split() if not sys.stdin.isatty() else [])
     ids = []
     for n in names:
@@ -554,7 +555,7 @@ def transfer(args):
     if any(a in FLAGS + MODIFIERS + VALUED for a in rest) or not rest:
         print(USAGE)
         return 2
-    data = rest.pop() if len(rest) > 1 and os.path.isabs(rest[-1]) else A.FALLBACK
+    data = claude_data.followed(rest.pop() if len(rest) > 1 and os.path.isabs(rest[-1]) else A.FALLBACK)
     target = steward_table.managed_id(rest[0])
     if not target or steward_table.is_other(target):
         print("Not done: %s is not a Claude Code session id; only a Claude Code conversation can be a supervisor." % rest[0])
@@ -671,7 +672,7 @@ def model(args):
             rest.append(a)
         i += 1
     # A model id is never an absolute path, so one last is the plugin data directory.
-    data = rest.pop() if len(rest) > 1 and os.path.isabs(rest[-1]) else A.FALLBACK
+    data = claude_data.followed(rest.pop() if len(rest) > 1 and os.path.isabs(rest[-1]) else A.FALLBACK)
     if any(a in FLAGS + MODIFIERS + VALUED for a in rest) or len(rest) != 2:
         print(USAGE)
         return 2
@@ -704,7 +705,7 @@ def suggest_title(args):
         print(USAGE)
         return 2
     key = steward_table.managed_id(rest[0])
-    data = rest[1] if len(rest) == 2 else A.FALLBACK
+    data = claude_data.followed(rest[1] if len(rest) == 2 else A.FALLBACK)
     if not key:
         print("Not done: %s is neither a Claude Code session id nor a key." % rest[0])
         return 1
@@ -804,7 +805,7 @@ def main(argv):
             rest.append(a)
         i += 1
     if listing:
-        for line in window_lines(windows(rest[0] if rest else A.FALLBACK)):
+        for line in window_lines(windows(claude_data.followed(rest[0] if rest else A.FALLBACK))):
             print(line)
         return 0
     handing = action == "--handoff"
@@ -851,7 +852,7 @@ def main(argv):
     if naming and not target:
         print("Not done: no conversation was named.")
         return 1
-    data = rest[1] if len(rest) > 1 else A.FALLBACK
+    data = claude_data.followed(rest[1] if len(rest) > 1 else A.FALLBACK)
     if action in SHARED:
         return shared(action, me, valued[action] if switching else target, text, data, said_at_ms, asking, other)
     target = target if opening else "" if handing else steward_table.managed_id(target)

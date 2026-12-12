@@ -52,7 +52,8 @@ const modelFileOf = require('./src/model-file');
 const effortMemory = require('./src/effort-memory');
 const efforts = require('./src/efforts');
 const { sweepOrphans, planDir, readPlan } = require('./src/workplan');
-const { transcriptOf, projectsDir, claudeDir } = require('./src/claude-files');
+const { transcriptOf, projectsDir, claudeDir, dataRoot } = require('./src/claude-files');
+const dataFolder = require('./src/data-folder');
 const planInjections = require('./src/plan-injections');
 const tokenMode = require('./src/token-mode');
 const noticeTime = require('./src/notice-time');
@@ -827,9 +828,9 @@ function start(context, log, renamed, handing = false) {
     /* The hook that tells the model about skill search follows Agent Plus's agentPlus.skillSearch, which the
        Interface features mode of agentPlus.tokenMode turns off. */
     values.skillSearch = enabled() && !removed() && !uninstalling() ? tokenMode.skillSearchValue(vscode) : 'off';
-    /* planDir(), not PLAN_DIR: that one is only the directory's name, and joined on its own it resolves against the
-       extension host's working directory - a config.json the hooks never read. Written only when it changes, and
-       replaced whole (src/hook-settings.js). */
+    /* planDir(), the full path of the folder in use: a bare folder name would resolve against the extension host's
+       working directory, a config.json the hooks never read. Written only when it changes, and replaced whole
+       (src/hook-settings.js). */
     try { hookSettings.writeHookSettings(planDir(), values); } catch (e) {
       log.appendLine('work plan hook settings: ' + e.message);
     }
@@ -1474,7 +1475,8 @@ function start(context, log, renamed, handing = false) {
     replaced: () => !removed() && !uninstalling() && replaced(),
     build: () => ({ code: loadedCode, installed: !removed() && !uninstalling() && !replaced() }), offerReload,
     enabled: () => enabled() && !removed(),
-    log: (m) => log.appendLine(m), home: os.homedir(), dir: planDir(), shownList, projectsDir,
+    /* A getter: the plan dir can move while the window runs (src/data-folder.js). */
+    log: (m) => log.appendLine(m), home: os.homedir(), get dir() { return planDir(); }, shownList, projectsDir,
     changed: () => redrawStewards(),
     focusWindow: () => focusThisWindow(),
     deliver: (sessionId, text, opts) => claude.source.deliverAnswer(sessionId, text, Object.assign({}, opts)),
@@ -1531,7 +1533,7 @@ function start(context, log, renamed, handing = false) {
   const openOwnConversation = (id) => steward.open(id).then((r) => {
     if (r === 'nowhere') noticeTime.info(vscode, 'That conversation is not open in any VS Code window on this machine.');
   }, (e) => log.appendLine('supervisor panel: ' + ((e && e.message) || e)));
-  const linksTable = stewardMarks.tableReader(planDir()), linksColors = sessionColors.reader(() => colorsFile());
+  const linksTable = stewardMarks.tableReader(planDir), linksColors = sessionColors.reader(() => colorsFile());
   const links = conversationLinks.create({
     on: () => !removed() && !uninstalling() && !switchedOff().includes('conversationLinks'),
     own: async () => {
@@ -1720,12 +1722,15 @@ function start(context, log, renamed, handing = false) {
     } catch (e) { log.appendLine('supervisor order: ' + ((e && e.message) || e)); }
   }, STEWARD_ORDER_MS);
   context.subscriptions.push({ dispose: () => clearInterval(stewardOrderTimer) });
-  let stewardWatch = null, stewardSettle = 0;
-  /* The same watch keeps the plan directory's names current for the passes that list it (src/plan-names.js). */
+  let stewardWatch = null, stewardWatchDir = '', stewardSettle = 0;
+  /* The same watch keeps the plan directory's names current for the passes that list it (src/plan-names.js). It is
+     made again when the plan dir moves while the window runs (src/data-folder.js). */
   const watchStewards = () => {
-    if (stewardWatch) return;
+    if (stewardWatch && stewardWatchDir === planDir()) return;
+    if (stewardWatch) { planNames.watching(''); try { stewardWatch.close(); } catch (_) { /* closed */ } stewardWatch = null; }
     try {
       const dir = planDir();
+      stewardWatchDir = dir;
       stewardWatch = fs.watch(dir, { persistent: false }, (event, name) => {
         planNames.changed(dir, name);
         if (name && name !== stewards.FILE) return;
@@ -2174,7 +2179,7 @@ function start(context, log, renamed, handing = false) {
     if (globalThis.__cceCleanTitle) delete globalThis.__cceCleanTitle;
   } });
   const tabIcons = new Map(), tabIconUris = new Map();
-  const stewardTable = stewardMarks.tableReader(planDir()), stewardTabs = new WeakMap();
+  const stewardTable = stewardMarks.tableReader(planDir), stewardTabs = new WeakMap();
   /* `unread`: whether the conversation has a reply not read yet, which the host works out (src/host.js). */
   globalThis.__cceTabIcon = (panel, state, run, home, sessionId, unread) => {
     try {
@@ -2552,7 +2557,7 @@ function start(context, log, renamed, handing = false) {
   /* Rename requests from conversations (src/retitle.js): a window showing the conversation takes one at once, any other
      window after a moment, and a window with this extension switched off takes none. */
   const retitle = retitleHost.create({
-    dir: planDir(),
+    get dir() { return planDir(); },
     transcriptOf: (id) => transcriptOf(id),
     shows: (id) => { try { return claude.source.shows(id); } catch (_) { return false; } },
     rename: (id, title, how) => renameAnywhere(id, title, how),
@@ -2561,12 +2566,15 @@ function start(context, log, renamed, handing = false) {
     later: (ms) => { setTimeout(() => { scanRetitles(); }, ms); },
   });
   const scanRetitles = () => { if (enabled() && !removed()) retitle.scan().catch((e) => log.appendLine('retitle: ' + e.message)); };
-  let retitleWatch = null;
+  let retitleWatch = null, retitleWatchDir = '';
   const watchRetitles = () => {
-    if (retitleWatch) return;
-    try { fs.mkdirSync(retitle.folder, { recursive: true }); } catch (_) { /* the watch below fails too */ }
+    const folder = retitle.folder;
+    if (retitleWatch && retitleWatchDir === folder) return;
+    if (retitleWatch) { try { retitleWatch.close(); } catch (_) { /* closed */ } retitleWatch = null; }
+    try { fs.mkdirSync(folder, { recursive: true }); } catch (_) { /* the watch below fails too */ }
     try {
-      retitleWatch = fs.watch(retitle.folder, { persistent: false }, () => { scanRetitles(); });
+      retitleWatchDir = folder;
+      retitleWatch = fs.watch(folder, { persistent: false }, () => { scanRetitles(); });
       retitleWatch.on('error', () => { try { retitleWatch.close(); } catch (_) { /* closed */ } retitleWatch = null; });
     } catch (_) { retitleWatch = null; }
   };
@@ -2628,6 +2636,10 @@ function start(context, log, renamed, handing = false) {
      the plan is the way to get it. */
   const offerPython = () => pythonOffer.offer({
     ask: (message, ...buttons) => noticeTime.info(vscode, message, ...buttons), get: getPython });
+  /* Where the plugin is staged for Claude Code: `earlierCopy` is what the marketplace's earlier name was registered at,
+     and stays, refreshed with the other, while a conversation that started before the move can run its hooks from it. */
+  const earlierCopy = path.join(storage, 'claude-plugin');
+  const stagedCopy = () => (dataFolder.moved(dataRoot()) ? path.join(storage, 'work-plan-plugin') : earlierCopy);
   const syncPlugin = async (retry) => {
     if (removed()) return;
     const state = context.globalState.get(PLUGIN_KEY, {});
@@ -2640,8 +2652,15 @@ function start(context, log, renamed, handing = false) {
     const python = await pluginInstall.findPython(undefined, pythons());
     /* Trying each Python candidate can take seconds, and Remove may have been pressed meanwhile. */
     if (removed() || uninstalling() || replaced()) return;
+    /* The plugin's data folder is moved to its new name before the plugin is registered under the new marketplace name,
+       which Claude Code gives that folder (src/data-folder.js). Where it cannot move, everything stays as it was. */
+    const root = dataRoot();
+    const moving = dataFolder.move(root, { log: (m) => log.appendLine(m) });
+    if (moving.how !== 'moved') log.appendLine(`work plan folder: ${moving.how}${moving.error ? ' - ' + moving.error : ''}`);
+    const moved = dataFolder.moved(root);
+    const id = moved ? pluginInstall.NOW : pluginInstall.EARLIER;
     const stamp = pluginInstall.digest(from) + '|' + (python ? python.launcher.join(' ') + '|' + python.executable : 'none');
-    const to = path.join(context.globalStorageUri.fsPath, 'claude-plugin');
+    const to = stagedCopy();
     /* The memory of having registered is kept by the editor and outlives an uninstall of this extension, while the
        uninstall unregisters the plugin and its marketplace together. Both missing from Claude Code's own records is
        that, and then the plugin is registered again; the plugin alone missing is somebody's deliberate removal, and is
@@ -2656,13 +2675,21 @@ function start(context, log, renamed, handing = false) {
        which the editor deletes along with that extension. Claude Code then loads no plugin; registering here again
        moves the marketplace to this copy. */
     const legacyCopy = path.join(carryover.legacyStorage(context.globalStorageUri.fsPath), 'claude-plugin');
-    const strayAt = registered && pluginInstall.strayRegistration(to, legacyCopy) ? pluginInstall.registeredAt() : '';
-    if (!retry && registered && state.stamp === stamp && staged && !strayAt) return;
+    const strayAt = registered && pluginInstall.strayRegistration(to, legacyCopy, undefined, id) ? pluginInstall.registeredAt(undefined, id) : '';
+    /* Moved, and still registered under the earlier name: registered under the new one, the earlier one unregistered. */
+    const switching = moved && registered && pluginInstall.listed(undefined, pluginInstall.EARLIER);
+    const fit = (dir) => pluginInstall.fitHooks(dir, python);
+    /* The earlier copy is kept the same as the one registered, for the conversations that run their hooks from it. */
+    const refreshEarlier = () => {
+      if (!moved || to === earlierCopy || !fs.existsSync(earlierCopy) || pluginInstall.digest(earlierCopy) === pluginInstall.digest(to)) return;
+      try { pluginInstall.stage(from, earlierCopy, fit); } catch (e) { log.appendLine('work plan plugin: refreshing the copy of the earlier name: ' + e.message); }
+    };
+    if (!retry && registered && state.stamp === stamp && staged && !strayAt && !switching) { refreshEarlier(); return; }
     if (undone) log.appendLine('work plan plugin: registering again - Claude Code lists neither it nor its marketplace, which is what uninstalling this extension leaves');
     if (strayAt) log.appendLine(`work plan plugin: registering again - Claude Code has its marketplace at ${strayAt}, which is gone or is the old extension's copy`);
     // A registered plugin on a new version of this extension needs its files refreshed, not registering again: the
     // path stays where it is, and re-running the install is what would undo a deliberate uninstall.
-    const refreshOnly = !retry && registered && !strayAt;
+    const refreshOnly = !retry && registered && !strayAt && !switching;
     const dirs = claudeFolders();
     const claudeBin = pluginInstall.findClaude(dirs);
     if (!claudeBin && !refreshOnly) {
@@ -2671,10 +2698,17 @@ function start(context, log, renamed, handing = false) {
       log.appendLine('work plan plugin: ' + problem.step + ': ' + problem.said);
       return;
     }
-    const result = await pluginInstall.install({ claudeBin, from, to, refreshOnly, python });
+    const result = moved && !refreshOnly && pluginInstall.listed(undefined, pluginInstall.EARLIER)
+      ? await pluginInstall.switchRegistration({ claudeBin, from, to, python, earlierSafe: () => dataFolder.earlierSafe(root),
+        keep: () => dataFolder.keep(root, { log: (m) => log.appendLine(m) }) })
+      : await pluginInstall.install({ claudeBin, from, to, refreshOnly, python, id });
     log.appendLine('work plan plugin: ' + (result.ok ? result.said : result.step + ' failed: ' + result.said));
     if (python) log.appendLine(`work plan plugin: hooks run with ${python.launcher.join(' ')} (Python ${python.version}, ${python.executable})`);
     if (result.ok) {
+      refreshEarlier();
+      if (moved && !pluginInstall.listed(undefined, pluginInstall.EARLIER)) {
+        try { dataFolder.noteSwitched(root); } catch (e) { log.appendLine('work plan folder: recording the registration under the new name: ' + e.message); }
+      }
       await context.globalState.update(PLUGIN_KEY, { registered: true, stamp, staged: pluginInstall.digest(to), error: '' });
       if (python) showProblem(null);
       else {
@@ -2734,6 +2768,28 @@ function start(context, log, renamed, handing = false) {
    * that is what happened (see registrationGone): the patch and the plugin are put back and the plans copied back,
    * without waiting for the next start.
    */
+  /*
+   * After the move (src/data-folder.js): what a conversation that started before it put in a real folder of the earlier
+   * name goes into the folder in use, and the link comes back. The copy of the earlier name goes once no Claude Code
+   * process that started before the move runs any more, and the link once linkDue() says so.
+   */
+  const keepDataFolder = () => {
+    const root = dataRoot();
+    if (!dataFolder.moved(root) || removed() || uninstalling() || replaced()) return;
+    const write = (m) => log.appendLine('work plan folder: ' + m);
+    const kept = dataFolder.keep(root, { log: write });
+    if (kept === 'linked') write('the link of the earlier name is back');
+    const sessionsDir = path.join(claudeDir(), 'sessions');
+    const switched = dataFolder.switchedAt(root);
+    if (switched && fs.existsSync(earlierCopy) && !dataFolder.startedBefore(sessionsDir, switched, dataFolder.running)) {
+      try { fs.rmSync(earlierCopy, { recursive: true, force: true }); write('the plugin copy of the earlier name is removed: no conversation that started before the move runs'); }
+      catch (e) { write('removing the plugin copy of the earlier name: ' + e.message); }
+    }
+    try {
+      if (dataFolder.linkDue(root, { sessionsDir, extensions: vscode.extensions }) && dataFolder.dropLink(root)) write('the link of the earlier name is removed');
+    } catch (e) { write('removing the link of the earlier name: ' + e.message); }
+  };
+
   let recovering = false;
   const recover = () => {
     if (recovering || removed() || closing || uninstalling() || replaced()) return;
@@ -2757,6 +2813,7 @@ function start(context, log, renamed, handing = false) {
     decideWaits();
     decideReopen();
     sweepPlans().catch((e) => log.appendLine('orphan work plans: ' + e.message));
+    keepDataFolder();
     recover();
     /* A replaced window works as one of the installed build while it keeps the shared files, since no other window
        writes them then; otherwise it only scans, for its own tabs' dots. */

@@ -33,15 +33,22 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
-const MARKETPLACE = 'claude-code-extras';
 const PLUGIN = 'agent-work-plan';
-/** How the plugin is named once it is installed: <plugin>@<marketplace>. */
-const REF = PLUGIN + '@' + MARKETPLACE;
-/** The directory the platform gives the plugin for its own data, named from those two. */
-const DATA_DIR = PLUGIN + '-' + MARKETPLACE;
-/* Claude Code's own directory. Required when called, since src/claude-files.js requires this module for DATA_DIR. */
+/* How Claude Code knows the plugin: its marketplace, and <plugin>@<marketplace>. */
+const identity = (marketplace) => ({ marketplace, ref: PLUGIN + '@' + marketplace });
+const NOW = identity('claude-code-plus');
+/* The marketplace's earlier name. A conversation that started before the plugin was registered under the new one, and
+   Claude Code's records until then, name this one; it is unregistered once the new one is (src/data-folder.js moves the
+   plugin's data folder first, so that the registration under the new name finds the plans there). */
+const EARLIER = identity('claude-code-extras');
+const MARKETPLACE = NOW.marketplace;
+const REF = NOW.ref;
+/** The name of the data folder Claude Code gives the plugin under the new marketplace (src/data-folder.js). */
+const DATA_DIR = require('./data-folder').NAME;
+/* Claude Code's own directory. Required when called, since src/claude-files.js is required by modules this one needs. */
 const configDir = () => require('./claude-files').claudeDir();
-const dataPath = () => path.join(configDir(), 'plugins', 'data', DATA_DIR);
+/* The data folder in use: the one the hooks read and write. */
+const dataPath = () => require('./claude-files').planDir();
 /** Where an uninstall copies the plans first, in Claude Code's own directory, followed by a time stamp. */
 const RESCUE_PREFIX = PLUGIN + '-plans-';
 /** Where Claude Code keeps the command-line binary inside its own extension directory; the Windows build names it
@@ -71,14 +78,22 @@ function registrationGone(dir = configDir()) {
   const markets = read('known_marketplaces.json');
   if (!plugins || typeof plugins !== 'object' || !markets || typeof markets !== 'object') return false;
   const listed = plugins.plugins && typeof plugins.plugins === 'object' ? plugins.plugins : {};
-  return !Object.prototype.hasOwnProperty.call(listed, REF) && !Object.prototype.hasOwnProperty.call(markets, MARKETPLACE);
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  return [NOW, EARLIER].every((id) => !has(listed, id.ref) && !has(markets, id.marketplace));
+}
+
+/** The identity Claude Code's records list the plugin under: the new one once it is listed, else the earlier one when
+    that is, else the new one. */
+function registered(dir = configDir()) {
+  if (listed(dir, NOW)) return NOW;
+  return listed(dir, EARLIER) ? EARLIER : NOW;
 }
 
 /** The folder Claude Code's record says the marketplace is registered at, or '' when the record cannot be read or does
     not list it. */
-function registeredAt(dir = configDir()) {
+function registeredAt(dir = configDir(), id = NOW) {
   const markets = readRecord(dir, 'known_marketplaces.json');
-  const m = markets && typeof markets === 'object' ? markets[MARKETPLACE] : null;
+  const m = markets && typeof markets === 'object' ? markets[id.marketplace] : null;
   if (!m || typeof m !== 'object') return '';
   const source = m.source && typeof m.source === 'object' && typeof m.source.path === 'string' ? m.source.path : '';
   return typeof m.installLocation === 'string' && m.installLocation ? m.installLocation : source;
@@ -91,8 +106,8 @@ function registeredAt(dir = configDir()) {
  * left alone, since it is this extension staged by another editor or a change made on purpose. Registering again under
  * the same marketplace name moves the marketplace and keeps the plugin's data.
  */
-function strayRegistration(to, legacy, dir = configDir()) {
-  const at = registeredAt(dir);
+function strayRegistration(to, legacy, dir = configDir(), id = NOW) {
+  const at = registeredAt(dir, id);
   if (!at) return false;
   const same = (a, b) => path.resolve(a) === path.resolve(b);
   if (same(at, to)) return false;
@@ -244,19 +259,50 @@ function dropBytecode(data = dataPath()) {
  * Both commands are idempotent - a second marketplace add says "already on disk", a second install says "already
  * installed" - and both exit zero, so a retry after a partial failure needs no special case.
  */
-async function install({ claudeBin, from, to, refreshOnly, python, data = dataPath() }) {
+async function install({ claudeBin, from, to, refreshOnly, python, data = dataPath(), id = NOW }) {
   try { stage(from, to, (dir) => fitHooks(dir, python)); }
   catch (e) { return { ok: false, step: 'copying the plugin to ' + to, said: e.message }; }
   dropBytecode(data);
   if (refreshOnly) return { ok: true, step: '', said: 'refreshed the staged copy' };
   const added = await run(claudeBin, ['plugin', 'marketplace', 'add', to]);
   if (!added.ok) return { ok: false, step: 'claude plugin marketplace add', said: added.said };
-  const installed = await run(claudeBin, ['plugin', 'install', REF]);
-  if (!installed.ok) return { ok: false, step: 'claude plugin install ' + REF, said: installed.said };
+  const installed = await run(claudeBin, ['plugin', 'install', id.ref]);
+  if (!installed.ok) return { ok: false, step: 'claude plugin install ' + id.ref, said: installed.said };
   // So that the place plans go exists and can be looked at, rather than being a path that only appears once something
   // has already written there.
   try { fs.mkdirSync(dataPath(), { recursive: true }); } catch (_) { /* the first write will make it */ }
   return { ok: true, step: '', said: installed.said };
+}
+
+/**
+ * Registers the plugin under the new marketplace name and unregisters the earlier one, once src/data-folder.js has
+ * moved the plugin's data folder, which is what a registration under the new name is given. `to` has to be a folder of
+ * its own: Claude Code knows a directory marketplace by its path, so adding the folder registered under the earlier name
+ * again keeps that name. The new registration comes first and the earlier one goes after it, so that a conversation
+ * starting in between finds one of the two; a plugin stopped from loading under the earlier name, by the user or by
+ * the token mode, is stopped under the new one too.
+ *
+ * Unregistering the earlier marketplace deletes its data folder, which by then is the link of the earlier name to the
+ * moved folder: `earlierSafe()` says it is, or that nothing is there, and `keep()` puts the link back afterwards. With a
+ * real folder there, which keep() could not move, the earlier marketplace stays until a later try.
+ */
+async function switchRegistration({ claudeBin, from, to, python, earlierSafe = () => true, keep = () => {} }) {
+  const config = configDir();
+  const wasOff = listed(config, EARLIER) && !enabledIn(config, EARLIER);
+  const r = await install({ claudeBin, from, to, python, id: NOW });
+  if (!r.ok) return r;
+  if (wasOff) {
+    const off = await run(claudeBin, ['plugin', 'disable', NOW.ref]);
+    if (!off.ok && !ALREADY.test(off.said)) return { ok: false, step: 'claude plugin disable ' + NOW.ref, said: off.said };
+  }
+  const known = readRecord(config, 'known_marketplaces.json') || {};
+  if (!Object.prototype.hasOwnProperty.call(known, EARLIER.marketplace) && !listed(config, EARLIER)) return r;
+  keep();
+  if (!earlierSafe()) return { ok: false, step: 'claude plugin marketplace remove ' + EARLIER.marketplace, said: 'the data folder of the earlier name is a folder with files, not the link to the moved one' };
+  const gone = await run(claudeBin, ['plugin', 'marketplace', 'remove', EARLIER.marketplace]);
+  keep();
+  if (!gone.ok) return { ok: false, step: 'claude plugin marketplace remove ' + EARLIER.marketplace, said: gone.said };
+  return { ok: true, step: '', said: `registered as ${NOW.ref}, and ${EARLIER.ref} unregistered${wasOff ? '; not loaded, as before' : ''}` };
 }
 
 const RESCUE_NOTE = `These are the work plans kept by the agent-work-plan plugin for Claude Code: one file per
@@ -308,10 +354,17 @@ function rescuePlans(stamp) {
 function removeSync(claudeBin, stamp) {
   const saved = rescuePlans(stamp);
   if (saved.failed) return '';
-  for (const args of [['plugin', 'uninstall', REF], ['plugin', 'marketplace', 'remove', MARKETPLACE]]) {
-    try { cp.execFileSync(claudeBin, args, { timeout: TIMEOUT_MS, stdio: 'ignore', windowsHide: true }); }
-    catch (_) { /* already gone, or the binary went with the extension it lived in; either way nothing is left to do */ }
+  const known = readRecord(configDir(), 'known_marketplaces.json') || {};
+  for (const id of [NOW, EARLIER]) {
+    /* The earlier name only while Claude Code still lists it. */
+    if (id === EARLIER && !listed(configDir(), EARLIER) && !Object.prototype.hasOwnProperty.call(known, EARLIER.marketplace)) continue;
+    for (const args of [['plugin', 'uninstall', id.ref], ['plugin', 'marketplace', 'remove', id.marketplace]]) {
+      try { cp.execFileSync(claudeBin, args, { timeout: TIMEOUT_MS, stdio: 'ignore', windowsHide: true }); }
+      catch (_) { /* already gone, or the binary went with the extension it lived in; either way nothing is left to do */ }
+    }
   }
+  /* With the plan folder gone, the link of its earlier name names nothing. */
+  try { require('./data-folder').dropDangling(path.join(configDir(), 'plugins', 'data')); } catch (_) { /* left for the next install */ }
   return saved.to;
 }
 
@@ -326,10 +379,11 @@ function removeSync(claudeBin, stamp) {
  * Once the user has stopped it, the token mode's mark (followTokenMode below) goes, so that leaving Interface features
  * does not load it again. `dir` is the plan directory the mark is in.
  */
-async function disable(dirs, { dir = dataPath() } = {}) {
+async function disable(dirs, { dir = dataPath(), id = registered() } = {}) {
   const claudeBin = findClaude(dirs);
   if (!claudeBin) return { ok: false, said: 'the claude binary is not where this extension can see it' };
-  const r = await run(claudeBin, ['plugin', 'disable', REF]);
+  const ref = id.ref;
+  const r = await run(claudeBin, ['plugin', 'disable', ref]);
   /* Already disabled reads as a failure from the CLI and is the outcome asked for, so it is not reported as one. */
   const already = !r.ok && /not enabled|already disabled|is disabled/i.test(r.said);
   if (!r.ok && !already) return { ok: false, said: r.said };
@@ -337,26 +391,26 @@ async function disable(dirs, { dir = dataPath() } = {}) {
   try { fs.unlinkSync(path.join(dir, UNLOADED_MARKER)); } catch (e) {
     if (!e || e.code !== 'ENOENT') kept = `; the token mode's mark could not be removed (${(e && e.message) || e}), so leaving Interface features loads it again`;
   }
-  return { ok: true, said: (already ? REF + ' was already not being loaded' : 'told Claude Code to stop loading ' + REF) + kept };
+  return { ok: true, said: (already ? ref + ' was already not being loaded' : 'told Claude Code to stop loading ' + ref) + kept };
 }
 
 
 /* What `claude plugin enable` and `disable` say when the plugin is already in the state asked for. */
 const ALREADY = /not enabled|already disabled|is disabled|already enabled|is enabled/i;
 
-async function enable(dirs) {
+async function enable(dirs, { id = registered() } = {}) {
   const claudeBin = findClaude(dirs);
   if (!claudeBin) return { ok: false, said: 'the claude binary is not where this extension can see it' };
-  const r = await run(claudeBin, ['plugin', 'enable', REF]);
-  if (r.ok || ALREADY.test(r.said)) return { ok: true, said: 'told Claude Code to load ' + REF + ' again' };
+  const r = await run(claudeBin, ['plugin', 'enable', id.ref]);
+  if (r.ok || ALREADY.test(r.said)) return { ok: true, said: 'told Claude Code to load ' + id.ref + ' again' };
   return { ok: false, said: r.said };
 }
 
 /** Whether the plugin is enabled in Claude Code's settings.json, where it counts as enabled unless set to false. */
-function enabledIn(dir = configDir()) {
+function enabledIn(dir = configDir(), id = registered(dir)) {
   let d = null;
   try { d = JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')); } catch (_) { return true; }
-  const on = d && typeof d === 'object' && d.enabledPlugins && typeof d.enabledPlugins === 'object' ? d.enabledPlugins[REF] : undefined;
+  const on = d && typeof d === 'object' && d.enabledPlugins && typeof d.enabledPlugins === 'object' ? d.enabledPlugins[id.ref] : undefined;
   return on !== false;
 }
 
@@ -366,35 +420,36 @@ function enabledIn(dir = configDir()) {
  * `call(args)` runs Claude Code's command line. Resolves to 'unloaded', 'loaded', 'left' or 'failed'.
  */
 const UNLOADED_MARKER = 'unloaded-by-token-mode';
-async function followTokenMode({ unload, dirs = [], dir = dataPath(), config = configDir(), call }) {
+async function followTokenMode({ unload, dirs = [], dir = dataPath(), config = configDir(), call, id = registered(config) }) {
+  const ref = id.ref;
   const marker = path.join(dir, UNLOADED_MARKER);
   const claude = call || (async (args) => {
     const bin = findClaude(dirs);
     return bin ? run(bin, args) : { ok: false, said: 'the claude binary is not where this extension can see it' };
   });
   if (unload) {
-    if (!listed(config) || !enabledIn(config)) return fs.existsSync(marker) ? 'unloaded' : 'left';
+    if (!listed(config, id) || !enabledIn(config, id)) return fs.existsSync(marker) ? 'unloaded' : 'left';
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(marker, new Date().toISOString() + '\n');
-    const r = await claude(['plugin', 'disable', REF]);
+    const r = await claude(['plugin', 'disable', ref]);
     return r.ok || ALREADY.test(r.said) ? 'unloaded' : 'failed';
   }
   if (!fs.existsSync(marker)) return 'left';
-  const r = await claude(['plugin', 'enable', REF]);
+  const r = await claude(['plugin', 'enable', ref]);
   if (!r.ok && !ALREADY.test(r.said)) return 'failed';
   try { fs.unlinkSync(marker); } catch (e) { if (!e || e.code !== 'ENOENT') throw e; }
   return 'loaded';
 }
 
 /** Whether Claude Code's own records list the plugin as installed. */
-function listed(dir = configDir()) {
+function listed(dir = configDir(), id = null) {
   const plugins = readRecord(dir, 'installed_plugins.json');
   const all = plugins && typeof plugins === 'object' && plugins.plugins && typeof plugins.plugins === 'object' ? plugins.plugins : {};
-  return Object.prototype.hasOwnProperty.call(all, REF);
+  return (id ? [id] : [NOW, EARLIER]).some((i) => Object.prototype.hasOwnProperty.call(all, i.ref));
 }
 
 module.exports = {
   install, disable, enable, enabledIn, followTokenMode, UNLOADED_MARKER, removeSync, rescuePlans, listed, RESCUE_PREFIX, findClaude, findPython, fitHooks, digest, stage, registrationGone, registeredAt, strayRegistration, MARKETPLACE,
-  PLUGIN, REF, BINARY, PYTHONS, SKILL_RUN, BYTECODE_DIR, dropBytecode,
+  PLUGIN, REF, BINARY, PYTHONS, SKILL_RUN, BYTECODE_DIR, dropBytecode, run, registered, switchRegistration, NOW, EARLIER,
   DATA_DIR,
 };

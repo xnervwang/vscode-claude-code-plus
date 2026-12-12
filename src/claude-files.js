@@ -26,12 +26,12 @@ const claudeDir = () => process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(),
 /* One folder per starting directory, and in each one transcript per conversation, named by its session id. */
 const projectsDir = () => path.join(claudeDir(), 'projects');
 
-/* Where every plugin keeps its own data, and the name of the companion plugin's. The two are kept apart because a file
+/* Where every plugin keeps its own data, and the companion plugin's folder in it. The two are kept apart because a file
    watcher needs a base that already exists, and the plugin's is created when the plugin is installed, which may be
-   after this extension has started. */
+   after this extension has started. The plugin's folder has two names; src/data-folder.js says which is in use, and
+   can change its answer once while this extension runs, so it is asked each time. */
 const dataRoot = () => path.join(claudeDir(), 'plugins', 'data');
-const PLAN_DIR = require('./plugin-install').DATA_DIR;
-const planDir = () => path.join(dataRoot(), PLAN_DIR);
+const planDir = () => require('./data-folder').inUse(dataRoot());
 
 /** A session id as Claude Code writes it. */
 const SESSION = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -378,6 +378,6 @@ function filedUnder(dir, folder) {
 }
 
 module.exports = {
-  claudeDir, projectsDir, planDir, dataRoot, PLAN_DIR, SESSION, projectFolders, foldersMatching, transcriptOf, transcriptsOf, liveSessions, folderName,
+  claudeDir, projectsDir, planDir, dataRoot, SESSION, projectFolders, foldersMatching, transcriptOf, transcriptsOf, liveSessions, folderName,
   readLines, backLines, oneAtATime, writeAtomic, filedUnder, MISS_MS, CHUNK, BACK_CHUNK,
 };

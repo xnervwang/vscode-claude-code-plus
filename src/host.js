@@ -32,8 +32,10 @@ const filePart = require('./file-part');
 
 const VERSION = 25;
 const ANY_MARK = '/* CLAUDE-CODE-EXTRAS-HOST v';
-const BACKUP_SUFFIX = '.claude-code-extras-host.bak';
-const TMP_SUFFIX = '.claude-code-extras-host.tmp';
+const BACKUP_SUFFIX = '.claude-code-plus-host.bak';
+const TMP_SUFFIX = '.claude-code-plus-host.tmp';
+/* The backup's suffix before the extension's marketplace took its new name; see EARLIER_BACKUP_SUFFIX in src/webview.js. */
+const EARLIER_BACKUP_SUFFIX = '.claude-code-extras-host.bak';
 
 /* The script that reports a panel whose bundle does not arrive (src/panel-load-watch.js says why it has to be in the
    HTML). It goes into the host bundle as a JSON string, so nothing in it is read as template syntax; the one thing that
@@ -757,10 +759,21 @@ const target = patchTarget({
 
 module.exports = {
   id: 'anthropic.claude-code', name: 'Claude Code host',
-  VERSION, MARK, ANY_MARK, BACKUP_SUFFIX, EDITS, LOAD_WATCH, LOAD_WATCH_OFF, PANEL_TZ, WAITS_LEFT_ON, HELD_LEFT_ON,
-  patchSource, status: target.status, restore: target.restore,
+  VERSION, MARK, ANY_MARK, BACKUP_SUFFIX, EARLIER_BACKUP_SUFFIX, EDITS, LOAD_WATCH, LOAD_WATCH_OFF, PANEL_TZ, WAITS_LEFT_ON, HELD_LEFT_ON,
+  patchSource, status: target.status,
+  restore: (dir) => {
+    const wv = require('./webview'), file = hostFile(dir);
+    wv.carryBackup(file, EARLIER_BACKUP_SUFFIX, BACKUP_SUFFIX, write);
+    const r = target.restore(dir);
+    if (!fs.existsSync(file + BACKUP_SUFFIX)) wv.dropEarlierBackup(file, EARLIER_BACKUP_SUFFIX);
+    return r;
+  },
   /* The groups the patch left out, from the line after the mark, as with the panel's apply(). */
   stoppedOf: (dir) => { try { return groups.stoppedIn(filePart.head(hostFile(dir), 4096)); } catch (_) { return []; } },
-  apply: (dir) => { const r = target.apply(dir); return { ...r, stopped: r.current ? groups.stoppedIn(filePart.head(hostFile(dir), 4096)) : [] }; }, writeAtomic: write, hostFile,
+  apply: (dir) => {
+    require('./webview').carryBackup(hostFile(dir), EARLIER_BACKUP_SUFFIX, BACKUP_SUFFIX, write);
+    const r = target.apply(dir);
+    return { ...r, stopped: r.current ? groups.stoppedIn(filePart.head(hostFile(dir), 4096)) : [] };
+  }, writeAtomic: write, hostFile,
   targetFile: hostFile, findInstalls: require('./webview').findInstalls,
 };

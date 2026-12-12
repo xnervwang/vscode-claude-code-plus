@@ -18,7 +18,7 @@ const fs = require('fs');
 const path = require('path');
 
 const SETTLE_MS = 150;
-const EFFORT_FILE = /^claude-code-extras\.effort\.([0-9a-f-]{36})\.css$/i;
+const EFFORT_FILE = /^claude-code-plus\.effort\.([0-9a-f-]{36})\.css$/i;
 
 /* A key for a file's text built from its stat, or '' when the stat cannot identify it. Every writer of these files
    replaces them by a rename (src/webview.js), which gives the file a new inode, so the same inode, size and

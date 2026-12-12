@@ -1564,10 +1564,15 @@ function create(vscode, deps) {
     deps.focusWindow();
     return true;
   };
+  /* Each watch is made again when the plan dir moves while the window runs (src/data-folder.js). */
+  let requestWatchDir = '', relayWatchDir = '';
   const watchRequests = () => {
-    if (requestWatch) return;
+    const dir = path.join(deps.dir, WINDOWS_DIR);
+    if (requestWatch && requestWatchDir === dir) return;
+    if (requestWatch) { try { requestWatch.close(); } catch (_) { /* closed */ } requestWatch = null; }
     try {
-      requestWatch = fs.watch(path.join(deps.dir, WINDOWS_DIR), { persistent: false }, (event, name) => {
+      requestWatchDir = dir;
+      requestWatch = fs.watch(dir, { persistent: false }, (event, name) => {
         forgetOthers();
         /* A window rewrites its entry for each page's heartbeat too. */
         if (name && ENTRY_NAME.test(name) && name !== process.pid + '.json') {
@@ -1962,9 +1967,12 @@ function create(vscode, deps) {
     } catch (e) { deps.log('supervisor relay: ' + ((e && e.message) || e)); } finally { relaying = false; }
   };
   const watchRelays = () => {
-    if (relayWatch) return;
+    const dir = path.join(deps.dir, relay.RELAY_DIR);
+    if (relayWatch && relayWatchDir === dir) return;
+    if (relayWatch) { try { relayWatch.close(); } catch (_) { /* closed */ } relayWatch = null; }
     try {
-      relayWatch = fs.watch(path.join(deps.dir, relay.RELAY_DIR), { persistent: false }, (event, name) => {
+      relayWatchDir = dir;
+      relayWatch = fs.watch(dir, { persistent: false }, (event, name) => {
         if (name && !/^[0-9a-f-]{36}\.json$/i.test(name)) return;
         takeRelays();
       });

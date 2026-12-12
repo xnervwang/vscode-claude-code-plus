@@ -23,13 +23,13 @@ Once a plan exists, its full path arrives at the start of every turn, in the sam
 Before one exists nothing is injected at all, so for the first row the path has to be built:
 
 ```bash
-echo "$HOME/.claude/plugins/data/agent-work-plan-claude-code-extras/$CLAUDE_CODE_SESSION_ID.json"
+echo "$HOME/.claude/plugins/data/agent-work-plan-claude-code-plus/$CLAUDE_CODE_SESSION_ID.json"
 ```
 
 In PowerShell:
 
 ```powershell
-"$HOME\.claude\plugins\data\agent-work-plan-claude-code-extras\$env:CLAUDE_CODE_SESSION_ID.json"
+"$HOME\.claude\plugins\data\agent-work-plan-claude-code-plus\$env:CLAUDE_CODE_SESSION_ID.json"
 ```
 
 One file per conversation, named by its session id, in the directory the platform gives this plugin. That directory's

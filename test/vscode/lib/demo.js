@@ -74,6 +74,16 @@ function cli(te, exe) {
   };
 }
 
+/* The work plan plugin's data folder under `home`, as a window of the extension leaves it after the move
+   (src/data-folder.js): the folder of the new name, with its mark. */
+function movedPlans(home) {
+  const df = require('../../../src/data-folder');
+  const plans = path.join(home, '.claude', 'plugins', 'data', df.NAME);
+  fs.mkdirSync(plans, { recursive: true });
+  fs.writeFileSync(path.join(plans, df.MARK), '{}\n');
+  return plans;
+}
+
 function seed(pack, manifest, home, folder, user, salt) {
   const skip = /(^|\/)(\.git|__pycache__)(\/|$)/;
   fs.cpSync(path.join(pack, 'project'), folder, { recursive: true, filter: (src) => !skip.test(path.relative(pack, src)) });
@@ -86,8 +96,7 @@ function seed(pack, manifest, home, folder, user, salt) {
   if (manifest.linkedHome) pairs.push([manifest.linkedHome, home]);
   const fix = (text) => pairs.reduce((t, [a, b]) => t.split(a).join(b), text);
   const projects = path.join(home, '.claude', 'projects', folderName(folder));
-  const plans = path.join(home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras');
-  fs.mkdirSync(plans, { recursive: true });
+  const plans = movedPlans(home);
   for (const [id, as] of ids) {
     const src = path.join(pack, 'claude', id);
     fs.writeFileSync(path.join(projects, `${as}.jsonl`), fix(fs.readFileSync(path.join(src, 'transcript.jsonl'), 'utf8')));

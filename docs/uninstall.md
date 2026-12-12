@@ -16,7 +16,7 @@ VS Code keeps Claude Code at its installed version if you installed a specific v
 
 ## Your plans
 
-Your plans are in `~/.claude/plugins/data/agent-work-plan-claude-code-extras/`. Here, `~/.claude` is Claude Code's configuration folder; if you set `CLAUDE_CONFIG_DIR`, use that folder instead. Claude Code deletes the plugin's data folder when the plugin is unregistered, so the uninstall step first copies your plans to `~/.claude/agent-work-plan-plans-<timestamp>/` with a `WHAT-THIS-IS.txt` note explaining what they are. Nothing reads the copied plans. You can keep or delete the folder.
+Your plans are in `~/.claude/plugins/data/agent-work-plan-claude-code-plus/`. Here, `~/.claude` is Claude Code's configuration folder; if you set `CLAUDE_CONFIG_DIR`, use that folder instead. Claude Code deletes the plugin's data folder when the plugin is unregistered, so the uninstall step first copies your plans to `~/.claude/agent-work-plan-plans-<timestamp>/` with a `WHAT-THIS-IS.txt` note explaining what they are. Nothing reads the copied plans. You can keep or delete the folder.
 
 If the copy fails, for example because the disk is full or you lack permission, the uninstall step leaves the plugin registered and your plans in place. If you've already uninstalled Claude Code, nothing is unregistered and your plans stay where they are.
 
