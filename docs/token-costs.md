@@ -69,7 +69,7 @@ In a running conversation, a mode change applies from the next message to work p
 
 ## Skill search
 
-Agent Plus's [skill search](https://github.com/xnervwang/vscode-agent-plus#readme) lets Claude look up the conversation's available skills by keyword and load the one that fits. To enable skill search in every conversation, set `agentPlus.skillSearch` to `on`; setting it to `off` disables skill search everywhere. With the default setting, `auto`, search turns on only when Claude Code's list of skills leaves out part or all of a skill's description.
+Agent Plus's [skill search](https://github.com/xnervwang/vscode-agent-plus/blob/main/docs/skill-search.md) lets Claude look up the conversation's available skills by keyword and load the one that fits. To enable skill search in every conversation, set `agentPlus.skillSearch` to `on`; setting it to `off` disables skill search everywhere. With the default setting, `auto`, search turns on only when Claude Code's list of skills leaves out part or all of a skill's description.
 
 Claude Code Plus reads the conversation transcript to see which skill list the model received. It looks for an entry that gives only the skill's name or a shortened description that ends with "…". If you set a skill to `name-only` in Claude Code's `skillOverrides`, that entry does not turn search on. Claude Code's `skillListingBudgetFraction` and `skillListingMaxDescChars` settings control how much of the list it sends; if `skillListingMaxDescChars` cuts a description short, `auto` turns on search.
 
