@@ -1,5 +1,5 @@
 {
   "builds": [],
-  "chrome": [],
-  "panels": 18, "long": 4, "busy": 11, "minutes": 16
+  "chrome": ["svg-unique@stable", "svg-same@stable", "bmp-unique@stable", "svg-unique@canary", "svg-same@canary"],
+  "panels": 18, "long": 4, "busy": 11, "minutes": 5
 }
