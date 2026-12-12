@@ -68,13 +68,16 @@ const { readBounded } = require('./bounded');
  *   .steward-seen  how the conversations a supervisor manages stood at its previous turn (hooks/steward.py)
  *   .title.json    who gave the conversation its title (src/title-record.js)
  *   .titling.json  the renames and title suggestions the conversation has made, kept by the shared scripts
+ *   .skills        the skills its model can load and whether Claude Code listed them whole (hooks/skill-list.py)
+ *   .skills-seen   how far that hook has read the transcript, and the listing it read there
  *
  * The row command also moves rows closed for a day to closed/<session id>.json (CLOSED_DIR), deleted with the rest.
  */
 const TOLD_DIR = 'stewards-told';
 const SIDE_SUFFIXES = ['.json', '.offered', '.nudged', '.settled', require('./background').SUFFIX,
   require('./background').TASKS_SUFFIX, '.turn', '.watermark', '.tz', '.compacted', '.briefed', '.injected',
-  require('./efforts').SUFFIX, '.steward-seen', '.images-told', require('./title-record').SUFFIX, '.titling.json'];
+  require('./efforts').SUFFIX, '.steward-seen', '.images-told', require('./title-record').SUFFIX, '.titling.json',
+  '.skills', '.skills-seen'];
 const CLOSED_DIR = 'closed';
 /* The session id is the part before the suffix; it has no dots, and some suffixes have two. */
 const SIDE_FILE = new RegExp('^([0-9a-f][0-9a-f-]{7,})(?:' + SIDE_SUFFIXES.map((s) => s.replace(/\./g, '\\.')).join('|') + ')$', 'i');

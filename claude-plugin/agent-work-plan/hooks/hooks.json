@@ -10,7 +10,7 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/run-event.py\" \"${CLAUDE_PLUGIN_DATA}\"",
-            "timeout": 15
+            "timeout": 20
           },
           {
             "type": "command",
@@ -25,7 +25,7 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/run-event.py\" \"${CLAUDE_PLUGIN_DATA}\"",
-            "timeout": 55
+            "timeout": 60
           }
         ]
       }

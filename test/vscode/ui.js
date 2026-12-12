@@ -2428,6 +2428,30 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       }
     });
 
+    /* Skill search reads <session id>.skills beside the plan, which a hook of the work plan plugin writes from the skill
+       listing the CLI records in the transcript at the first turn of each process. A turn here runs the real CLI, so the
+       records it writes must still be read: the plugin's own skills are in the file, each at a SKILL.md on disk. */
+    await step('the skill list a conversation keeps', async () => {
+      if (!conv) throw new Error('the conversation did not open');
+      const file = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras', `${tab0.id}.skills`);
+      for (const f of [file, file + '-seen']) fs.rmSync(f, { force: true });
+      await exec('claude-vscode.editor.open', tab0.id);
+      conv = await conversation(tab0, 30000) || conv;
+      const text = 'Which skills can you load?';
+      await conv.locator('[contenteditable][role="textbox"]').first().click();
+      await page.keyboard.type(text);
+      await page.keyboard.press('Enter');
+      const sent = await until(() => model.seen.filter((x) => String(x.input || '').includes(text)).pop() || null, 30000, 500);
+      check(!!sent, 'the message reaches the model', null);
+      const read = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { return null; } };
+      const got = await until(() => { const r = read(); return r && Array.isArray(r.skills) && r.skills.length && r; }, 60000, 500);
+      check(!!got && got.format === 1 && got.agent === 'claude-code' && typeof got.fits === 'boolean' && typeof got.why === 'string' && !!got.writtenAt,
+        'after the turn the conversation has a skill list beside its plan', got || read());
+      const own = got && got.skills.find((x) => x.invoke === 'agent-work-plan:maintain');
+      check(!!own && own.name === 'maintain' && got.skills.every((x) => typeof x.path === 'string' && fs.existsSync(x.path)),
+        'with the work plan plugin\'s own skills in it, and every skill at a SKILL.md that is there', got && got.skills);
+    });
+
     /* A command the conversation put in the background keeps its dot green after the turn is over: found in /proc on
        Linux, and on macOS and Windows from what Claude Code's Stop hook tells the work plan plugin. */
     /* The agent map's layout on every platform, for a conversation that has had no background work yet: first with

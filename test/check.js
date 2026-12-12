@@ -865,6 +865,7 @@ if (section('what the hooks read of a transcript')) {
         ['refresh-work-plan.py', { hook_event_name: 'Stop' }],
         ['resume-work-plan.py', { hook_event_name: 'SessionStart', source: 'compact' }],
         ['tell-time-zone.py', { hook_event_name: 'UserPromptSubmit', prompt_id: 'p1' }],
+        ['skill-list.py', { hook_event_name: 'Stop' }],
       ];
       const took = (script, extra) => {
         const payload = (t) => Object.assign({ session_id: SID, transcript_path: t }, extra);
@@ -7008,18 +7009,19 @@ if (section('one hook command per event')) {
   const table = runEventTable();
   const spec = JSON.parse(fs.readFileSync(path.join(PLUGIN_HOOKS, 'hooks.json'), 'utf8')).hooks;
   same(table && sorted(Object.fromEntries(Object.entries(table).map(([e, s]) => [e, s.map((x) => x[0])]))), sorted({
-    UserPromptSubmit: ['tell-time-zone.py', 'tell-reply-images.py', 'tell-message-from.py'],
+    UserPromptSubmit: ['tell-time-zone.py', 'tell-reply-images.py', 'tell-message-from.py', 'skill-list.py'],
     PostToolBatch: ['remind-work-plan.py', 'refresh-work-plan.py'],
-    Stop: ['record-background.py', 'nudge-work-plan.py', 'refresh-work-plan.py'],
+    Stop: ['record-background.py', 'nudge-work-plan.py', 'refresh-work-plan.py', 'skill-list.py'],
     SessionStart: ['tell-time-zone.py', 'tell-reply-images.py'],
-  }), 'run-event.py runs the time zone, the reply images and the message sender on a message and after a compaction, the reminder and the context '
-    + 'marks after a batch of tool calls, and on Stop records the background work first, then the nudge and the context marks');
+  }), 'run-event.py runs the time zone, the reply images, the message sender and the skill list on a message, the time zone and the reply images '
+    + 'after a compaction, the reminder and the context marks after a batch of tool calls, and on Stop records the background work first, then '
+    + 'the nudge, the context marks and the skill list');
 
   const groups = Object.entries(spec).flatMap(([event, gs]) => gs.map((g) => [event, g]));
   const key = (event, g) => (g.matcher ? `${event} ${g.matcher}` : event);
   same(sorted(Object.fromEntries(groups.map(([event, g]) => [key(event, g), hookScripts(event, g.matcher).sort()]))), sorted({
-    UserPromptSubmit: ['inject-work-plan.py', 'steward.py', 'tell-message-from.py', 'tell-reply-images.py', 'tell-time-zone.py'],
-    Stop: ['nudge-work-plan.py', 'record-background.py', 'refresh-work-plan.py'],
+    UserPromptSubmit: ['inject-work-plan.py', 'skill-list.py', 'steward.py', 'tell-message-from.py', 'tell-reply-images.py', 'tell-time-zone.py'],
+    Stop: ['nudge-work-plan.py', 'record-background.py', 'refresh-work-plan.py', 'skill-list.py'],
     SubagentStop: ['record-background.py'],
     'PreToolUse Write|Edit': ['guard-work-plan.py'],
     'PreToolUse SendMessage': ['steward-send-guard.py'],
@@ -7288,6 +7290,26 @@ if (section('no skill suggestions')) {
   if (!settings.length && !hooked.length && !files.length && !listed.length && !rows.length && !readme.length) {
     ok('no skill suggestions: no claudeCodePlus.skillRouting setting, no route-skills hook, no skill_route.py, no token mode switch for them, none in the README or docs/');
   } else bad(`skill suggestions remain: ${JSON.stringify({ settings, hooked, files, listed, rows, readme })}`);
+}
+
+/* ── 19f. the skill list each conversation keeps ──
+   Skill search (Agent Plus's shared part, with skillfind) reads <session id>.skills beside the plan: the skills the
+   model can load, each with its SKILL.md, and whether the listing Claude Code sent the model was whole. The hook reads
+   that listing from the transcript, on each message and at the end of each turn, and the sweep deletes both of its
+   files with the conversation. Its own checks run against transcripts and skill folders built for the purpose. */
+if (section('the skill list each conversation keeps')) {
+  const hooks = path.join(__dirname, '..', 'claude-plugin', 'agent-work-plan', 'hooks');
+  const r = cp.spawnSync('python3', [path.join(hooks, 'skill-list.py'), '--selftest'], { encoding: 'utf8' });
+  const out = (r.stdout || '') + (r.stderr || '');
+  const passed = (out.match(/^PASS /gm) || []).length;
+  if (r.status === 0 && /all checks pass/.test(out)) ok(`skill-list.py: ${passed} checks of its own pass`);
+  else bad(`skill-list.py: ${out.split('\n').filter((l) => /^FAIL|Error|Traceback/.test(l)).join(' | ') || out.slice(-400)}`);
+  const table = runEventTable() || {};
+  const on = (event) => (table[event] || []).some((x) => x[0] === 'skill-list.py');
+  const sides = require('../src/workplan').SIDE_SUFFIXES;
+  if (on('UserPromptSubmit') && on('Stop') && !on('PostToolBatch') && sides.includes('.skills') && sides.includes('.skills-seen')) {
+    ok('the skill list is kept up to date on each message and at the end of each turn, and its two files go with the conversation');
+  } else bad(`skill-list.py runs on ${JSON.stringify(Object.keys(table).filter(on))}; the sweep knows .skills ${sides.includes('.skills')}, .skills-seen ${sides.includes('.skills-seen')}`);
 }
 
 /* ── 21. an uninstall puts Claude Code back at once ──
