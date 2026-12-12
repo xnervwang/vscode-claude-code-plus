@@ -5,13 +5,27 @@
 #
 # A diagnostic for macOS CI: the Mach ports of a plain Google Chrome renderer while test/vscode/port-leak-chrome.html
 # makes an image every 50 ms, read every 30 seconds with sudo top, and the kinds of port at the start and the end (lsmp).
-#   port-leak-chrome.sh <kind> <minutes> <out dir>
+#   port-leak-chrome.sh <kind>[@stable|@canary] <minutes> <out dir>
+# With @stable or @canary it downloads that channel's current Google Chrome instead of using the preinstalled one.
 set -u
-KIND=$1 MIN=$2 OUT=$3
+KIND=${1%@*} CHAN=$1 MIN=$2 OUT=$3
+[ "$CHAN" = "$KIND" ] && CHAN="" || CHAN=${CHAN#*@}
 mkdir -p "$OUT"
 CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+if [ -n "$CHAN" ]; then
+  case "$CHAN" in
+    stable) URL=https://dl.google.com/chrome/mac/universal/stable/GGRO/googlechrome.dmg APP="Google Chrome" ;;
+    canary) URL=https://dl.google.com/chrome/mac/universal/canary/googlechromecanary.dmg APP="Google Chrome Canary" ;;
+    *) echo "unknown channel $CHAN"; exit 1 ;;
+  esac
+  curl -sSfL "$URL" -o /tmp/chrome.dmg || { echo "download failed: $URL"; exit 1; }
+  hdiutil attach -nobrowse -quiet -mountpoint /tmp/chrome-dmg /tmp/chrome.dmg || { echo "attach failed"; exit 1; }
+  cp -R "/tmp/chrome-dmg/$APP.app" /tmp/ && hdiutil detach -quiet /tmp/chrome-dmg
+  CHROME="/tmp/$APP.app/Contents/MacOS/$APP"
+fi
 [ -x "$CHROME" ] || { echo "no Google Chrome at $CHROME"; exit 1; }
 "$CHROME" --version > "$OUT/version.txt" 2>&1
+sw_vers > "$OUT/os.txt" 2>&1; uname -m >> "$OUT/os.txt"
 PROF=$(mktemp -d)
 "$CHROME" --user-data-dir="$PROF" --no-first-run --no-default-browser-check --disable-background-timer-throttling \
   --disable-renderer-backgrounding --disable-backgrounding-occluded-windows \
