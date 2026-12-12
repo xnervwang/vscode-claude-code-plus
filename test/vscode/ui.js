@@ -7035,7 +7035,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const asked1 = await asksWith(f, tab0, 'which effort answers after the pick');
         check(asked1.transcript === mine, 'and the conversation\'s next turn is asked with that level', { mine, asked1 });
 
-        const g = await open(other);
+        let g = await open(other);
         await inSession(g, 'pick', theirs);
         const keptTheirs = await until(() => kept(other.id) === theirs, 15000, 300);
         const asked2 = await asksWith(g, other, 'which effort answers in the other conversation');
