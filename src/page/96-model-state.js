@@ -2,22 +2,24 @@
 // Copyright (c) 2026, Xnerv Wang
 // All rights reserved.
 
-// The model and effort the conversation in this panel uses next, for its model file; and a supervisor's change of them.
+// This page script reports the model and effort this panel's conversation will use next and applies changes requested
+// through a supervisor.
 // Fragment of the in-page script - see README.md in this folder.
 
   /*
-   * The extension writes each conversation's model file (src/model-file.js) from what this posts as ccp_model_state: the
-   * model the picker shows, the name it shows for it, the effort when that model takes one, and the models the picker
-   * offers with the efforts each takes, in the picker's order. It posts whenever any of that changes, read on each sweep,
-   * on each tick of the page's timer and when the panel's model or effort changes. A picker that shows no model follows
-   * Claude Code's default, posted as "". Until 96-model-memory.js and 96-effort-memory.js have their answers, the picker
-   * may still show what Claude Code started the conversation with rather than its own choice, so nothing is posted
-   * before then. Those answers can come after the last sweep, which is why the timer reads it too.
+   * The extension writes each conversation's model file (src/model-file.js) from the script's ccp_model_state message,
+   * which includes the current model, its name as shown in the picker, its effort if the model takes one, and the
+   * available models in picker order with the efforts each takes. On each page sweep, on each tick of the page's timer,
+   * and when the panel's model or effort changes, the script reads the picker state and posts ccp_model_state only if
+   * that state differs from what it last posted. A picker that shows no model follows Claude Code's default, posted as
+   * "". Until 96-model-memory.js and 96-effort-memory.js have their answers, the picker may still show what Claude Code
+   * started the conversation with rather than its own choice, so nothing is posted before then. Those answers can come
+   * after the last sweep, which is why the timer reads it too.
    *
-   * ccp_model_set comes when a supervisor asks, for the user, that the conversation use another model or effort
-   * (src/model-file.js setModel). The page picks them through the panel's own setModel and setEffortLevel, as a person
-   * would in the picker, so 96-model-memory.js and 96-effort-memory.js keep them as this conversation's own, and answers
-   * with ccp_model_set_done and what the picker shows then.
+   * When the user asks a supervisor to change this conversation's model or effort, the page receives ccp_model_set
+   * (src/model-file.js setModel). The page calls the panel's setModel and setEffortLevel just as a person selecting the
+   * model and effort in the picker would, so 96-model-memory.js and 96-effort-memory.js save the selection as this
+   * conversation's choice; it then replies with ccp_model_set_done and the model and effort the picker shows.
    */
   var MS_MAX = 200, MS_CHOICES = 200, MS_EFFORTS = 10, MS_SETTLE_MS = 800;
   var msLast = '', msRef = null, msSubs = [], msWired = false;
@@ -27,8 +29,8 @@
     var c = sessionRef && sessionRef.drawnClaudeConfig && sessionRef.drawnClaudeConfig.value;
     return c && Array.isArray(c.models) ? c.models : null;
   };
-  /* The picker's entry for `value`, found as Claude Code finds it: "" and "default" are the default entry, and a full
-     model name matches the entry it resolves to. */
+  /* The picker's entry for `value`, by the rule Claude Code uses: "" and "default" are the default entry, and a full
+     model name is matched against each entry's resolvedModel. */
   var msEntry = function(list, value){
     var v = !value || value === 'default' ? 'default' : value;
     for (var i = 0; i < list.length; i++) if (list[i] && list[i].value === v) return list[i];
@@ -54,7 +56,7 @@
     }
     return st;
   };
-  /* Whether the two have answered for this conversation, or are off. */
+  /* Whether 96-model-memory.js and 96-effort-memory.js have each answered for this conversation or are switched off. */
   var msSettled = function(sid){
     var model = typeof modelStep !== 'number' || modelStep === 3 || (modelStep === 2 && modelFor.toLowerCase() === sid.toLowerCase());
     var effort = typeof ownEffortStep !== 'number' || ownEffortStep === 3 || (ownEffortStep === 2 && ownEffortFor.toLowerCase() === sid.toLowerCase());
@@ -70,7 +72,7 @@
       try { msSubs.push(sig.subscribe(function(){ try { Promise.resolve().then(function(){ try { msFollow(); } catch (e) {} }); } catch (e) {} })); } catch (e) { /* the next sweep */ }
     }
   };
-  /* A change the supervisor asked for: the model first, since another model may take other efforts. */
+  /* Sets the model first, since the new model may support other effort levels. */
   var msApply = function(m){
     var sid = sigValue('sessionId');
     if (typeof sid !== 'string' || sid.toLowerCase() !== m.sessionId.toLowerCase() || !sessionRef) {
@@ -96,7 +98,7 @@
       window.addEventListener('message', function(ev){
         var d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
         if (!m || m.type !== 'ccp_model_set' || typeof m.sessionId !== 'string' || typeof m.id !== 'string') return;
-        try { msApply({ id: m.id, sessionId: m.sessionId, model: msText(m.model), effort: msText(m.effort) }); } catch (e) { /* the extension's wait ends */ }
+        try { msApply({ id: m.id, sessionId: m.sessionId, model: msText(m.model), effort: msText(m.effort) }); } catch (e) { /* no answer: the extension's wait runs out */ }
       });
     }
     if (sessionRef !== msRef) { msRef = sessionRef; msLast = ''; msWatch(); }

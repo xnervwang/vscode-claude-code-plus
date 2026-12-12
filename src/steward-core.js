@@ -218,10 +218,10 @@ function resumeIn(core, key, text, row = {}) {
 }
 
 /*
- * A supervisor's model change for a conversation of any agent (src/relay.js), through Agent Plus's setModel() (its
- * docs/protocol.md, "Changing a conversation's model"), which takes it on to the window that shows the conversation.
- * For a Claude Code conversation, `local` makes the change from here when this window's Agent Plus has no setModel()
- * (src/model-file.js setModel). Always resolves, with { outcome, reason, model, effort, label, from }.
+ * Carries out a supervisor's model change (src/relay.js) for a conversation of any agent through Agent Plus's setModel()
+ * (its docs/protocol.md, "Changing a conversation's model"), which passes it on to the window that shows the
+ * conversation. For a Claude Code conversation, `local` (src/model-file.js setModel) makes the change from here when
+ * this window's Agent Plus has no setModel(). Always resolves, to at least { outcome, reason }.
  */
 const MODEL_UPDATE = 'the Agent Plus in this window is too old to change another agent\'s conversation\'s model; update it';
 const MODEL_OUTCOMES = ['set', 'unchanged', 'refused', 'notReceived', 'failed'];

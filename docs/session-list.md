@@ -14,7 +14,7 @@ A conversation that a terminal, a `claude --bg` job, Claude Desktop or another C
 
 Account & usage, at the top of Agent Plus's session list, has a Claude Code part with the figures Claude Code's own list shows under Session: the estimated cost, the time in API calls, the time since the conversation started and the lines changed. Only a conversation running in this window has them.
 
-If the current conversation started `claude --bg` sessions, the Claude Code part of Account & usage has a `Detached sessions` row showing how many sessions it started and the total cost of the sessions that have ended. The row marks the total "so far" if any sessions are still running; hover over the row to see each session's cost or a note that it has no cost yet. The Estimated cost row above it shows Claude Code's own figure for the current conversation and excludes these sessions.
+If the current conversation started any `claude --bg` sessions, the `Detached sessions` row in the Claude Code part of Account & usage shows their count and the total cost of those that have ended. While any are still running, the row labels the total "so far"; hover over the row for per-session costs. The Estimated cost row above it shows Claude Code's own figure for the current conversation and excludes these sessions.
 
 ### See how Claude Code signs in
 

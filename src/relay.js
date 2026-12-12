@@ -787,7 +787,8 @@ function takesHere(action, to, deps, req) {
     return !!lead && showsSupervisor(lead, deps);
   }
   if (action === 'take-lead') return showsSupervisor(asker, deps);
-  /* Agent Plus's setModel() takes a model change on to the window that shows the conversation. */
+  /* The window showing the supervisor takes a model change; Agent Plus's setModel() passes it on to the window that shows the
+     conversation. */
   if (action === 'model') return (keys.isOther(to) || SESSION.test(to)) && showsSupervisor(asker, deps);
   /* Another agent's conversation named by its session id alone looks like a Claude Code conversation that no window
      shows. */
@@ -1593,7 +1594,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
       return { outcome: 'refused', reason: `${label} conversations take no ${FLAGS[action] || action}` };
     }
   }
-  /* A model change names a model, an effort or both, each a word the command carries. */
+  /* The call's command must contain the model and the effort the request names (`also` below). */
   const model = action === 'model' ? trimmed(req.model) : '', effort = action === 'model' ? trimmed(req.effort) : '';
   if (action === 'model') {
     if ([model, effort].some((v) => v.length > 200 || /[\u0000-\u001f]/.test(v))) return { outcome: 'refused', reason: 'the model and the effort are strings of at most 200 characters' };
@@ -1681,7 +1682,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
     if (no) return { outcome: 'refused', reason: no };
     renameHow = renameSaid ? { by: 'user', steward: '' } : { by: 'supervisor', steward: asker };
   }
-  /* A model is changed only when the user asked for it: the user's message (--said-at), checked as for a transfer.
+  /* A model is changed only when the user asked for it, in the message that --said-at names, checked as for a transfer.
      A Claude Code supervisor has to name that message; the latest one before the call does not stand in for it. */
   let modelSaid = null;
   if (action === 'model') {

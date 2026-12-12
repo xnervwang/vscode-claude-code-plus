@@ -458,7 +458,8 @@ function body(model) {
   const away = model.hidden ? `<p class="away">${model.hidden} ticked conversation${model.hidden === 1 ? ' is' : 's are'} not open in any
       VS Code window, so the supervisor cannot send ${model.hidden === 1 ? 'it' : 'them'} anything; not listed.
       ${stale ? `<span data-why="${esc(lockWhy)}">` : ''}<button data-act="drop-hidden" ${stale ? 'disabled' : ''}>Untick ${model.hidden === 1 ? 'it' : 'them'}</button>${stale ? '</span>' : ''}</p>` : '';
-  /* The same count in the heading, beside the list's size, since the list's limit counts the conversations it does not show. */
+  /* The heading shows this count too, next to the number on the list, because the list's limit counts conversations the
+     panel does not show. */
   const notOpen = model.hidden ? `, <span class="not-open" data-why="${esc(`${model.hidden} of the ${model.managed} conversations on this list `
     + `${model.hidden === 1 ? 'is' : 'are'} not open in any VS Code window and not listed below. They still count toward the list's limit `
     + `of ${stewards.MAX_MANAGED}.`)}">${model.hidden} not open</span>` : '';
@@ -1564,7 +1565,8 @@ function create(vscode, deps) {
     deps.focusWindow();
     return true;
   };
-  /* Each watch is made again when the plan dir moves while the window runs (src/data-folder.js). */
+  /* When the plan dir moves while the window runs (src/data-folder.js), each watch is closed and started again on the new
+     dir. */
   let requestWatchDir = '', relayWatchDir = '';
   const watchRequests = () => {
     const dir = path.join(deps.dir, WINDOWS_DIR);
@@ -1938,8 +1940,6 @@ function create(vscode, deps) {
         records: deps.records, post: deps.post, titleOf, deliverOther: (key, text) => stewardCore.deliverTo(core(), key, text),
         renameOther: (key, title, how) => stewardCore.renameIn(core(), key, title, how),
         closeOther: (key, confirmed) => stewardCore.closeIn(core(), key, confirmed),
-        /* Agent Plus takes a model change on to the window showing the conversation; deps.setModel is this window's own
-           change of a Claude Code conversation, for an Agent Plus without setModel(). */
         setModel: (key, how) => stewardCore.modelIn(core(), key, how, deps.setModel ? () => deps.setModel(key, Object.assign({}, how, { shown: !!deps.shownHere(key) })) : null),
         resumeOther: (key, text) => stewardCore.resumeIn(core(), key, text, { title: nameOf(key) }),
         draft: (key, row, text, from) => stewardCore.draftIn(core(), key, row, text, from),
