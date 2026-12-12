@@ -32,8 +32,8 @@ const MAX_LEN = 200;
 const fileOf = (dir, id) => (typeof dir === 'string' && dir && SESSION.test(String(id || '')) ? path.join(dir, String(id).toLowerCase() + '.json') : '');
 const validModel = (m) => typeof m === 'string' && m.length > 0 && m.length <= MAX_LEN && !/[\u0000-\u001f]/.test(m);
 
-/* Which field of a file holds the value kept, and what counts as one. src/effort-memory.js keeps a conversation's effort
-   level the same way, under a field and folder of its own. */
+/* Where in a file the model is, and which values count. src/effort-memory.js stores a conversation's effort level in
+   files of this format, with its own field and folder. */
 const MODEL = { field: 'model', valid: validModel };
 
 function read(file, kind = MODEL) {

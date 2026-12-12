@@ -6930,10 +6930,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
 
     /*
      * An effort level picked in a conversation stays with it (claudeCodePlus.rememberEffortPerConversation,
-     * src/effort-memory.js). The test picks through the panel's own setEffortLevel, which is what the effort menu calls.
-     * Two conversations get different levels, Max in one when the model offers it, and each turn of each is asked with
-     * its own level, which the transcript records on the reply. Claude Code's settings file keeps the levels it had.
-     * After the tab is closed and opened, and after a reload, each conversation shows and uses its own level again.
+     * src/effort-memory.js). The effort menu calls the panel's setEffortLevel, and so does the test.
+     * Two conversations get different levels, one of them Max when the model offers it. The transcript records the level
+     * of every reply, and each reply must have its own conversation's level. Claude Code's settings file keeps the
+     * levels it had. The test then closes and reopens the tab, and reloads the window.
      * With the setting off, a pick goes to the settings file, as in Claude Code without the extension.
      */
     await step('an effort level kept for its conversation', async () => {
@@ -6991,7 +6991,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         }
         return null;
       };
-      /* The effort the transcript records on the conversation's last reply, and how many replies it has. */
+      /* How many replies the transcript has, and the effort recorded on the last one. */
       const lastReply = (t) => {
         let rows = [];
         try { rows = fs.readFileSync(transcriptOf(t), 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch (_) { return {}; } }); } catch (_) { rows = []; }
@@ -6999,8 +6999,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const last = replies[replies.length - 1];
         return { n: replies.length, effort: last ? (last.perTurnEffort || last.effort || null) : null };
       };
-      /* Sends `text` and returns the effort the reply was asked with: as the transcript records it, and as the request
-         to the model carried it. */
+      /* Sends `text` and returns the turn's effort twice: from the reply in the transcript, and from the request the
+         fake model received. */
       const asksWith = async (f, t, text) => {
         const from = model.seen.length, before = lastReply(t).n;
         await f.locator('[contenteditable][role="textbox"]').first().click();
@@ -7023,7 +7023,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         if (offered && offered.effort === false) throw new Error('the model the conversation shows has no effort levels');
         const levels = (offered && offered.levels) || ['low', 'medium', 'high'];
         note('effort levels offered: ' + JSON.stringify(levels) + ', shown at the start: ' + start + '; the panel\'s settings: ' + JSON.stringify(await inSession(f, 'env')));
-        /* Max where the model offers it, since Claude Code's settings file never holds it; the lowest level for the
+        /* Max is the level most worth checking, since Claude Code's settings file never holds it; the lowest level for the
            other conversation. */
         const mine = levels.includes('max') ? 'max' : levels[levels.length - 1];
         const theirs = levels.find((l) => l !== mine && l !== start) || levels[0];

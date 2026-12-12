@@ -23471,19 +23471,19 @@ if (section('the effort level kept for each conversation')) {
   try {
     same([em.keep(dir, S1, 'max'), em.read(mm.fileOf(dir, S1))], [true, 'max'], 'a conversation\'s effort level is written to its file and reads back, Max included');
     same(JSON.parse(fs.readFileSync(mm.fileOf(dir, S1), 'utf8')).effort, 'max', 'the file holds the level under "effort"');
-    same([mm.read(mm.fileOf(dir, S1)), em.read(mm.fileOf(dir, S1))], [null, 'max'], 'a level\'s file is not read as a model, nor a model\'s as a level');
-    same([em.keep(dir, S1, 'max'), em.keep(dir, S1, 'low'), em.read(mm.fileOf(dir, S1))], [false, true, 'low'], 'the level the file already holds is not written again, and another one replaces it');
+    same([mm.read(mm.fileOf(dir, S1)), em.read(mm.fileOf(dir, S1))], [null, 'max'], 'mm.read finds no model in a level\'s file, and em.read finds the level');
+    same([em.keep(dir, S1, 'max'), em.keep(dir, S1, 'low'), em.read(mm.fileOf(dir, S1))], [false, true, 'low'], 'the file is not rewritten for the level it already holds, and a different level replaces it');
     same([em.keep(dir, S2, 'auto'), em.keep(dir, S2, ''), em.keep(dir, S2, 'High'), em.keep(dir, S2, 'x'.repeat(21)), em.keep(dir, S2, 3), em.keep(dir, 'nope', 'low')],
-      [false, false, false, false, false, false], 'auto, an empty, capitalised, overlong or non-text level, and an id that is not a session id, are not kept');
+      [false, false, false, false, false, false], 'the store refuses auto, an empty or capitalised level, one over 20 letters, a number, and an id that is not a session id');
     fs.writeFileSync(mm.fileOf(dir, S2), '{"v":1,"effort":"auto"}');
-    same(em.read(mm.fileOf(dir, S2)), null, 'a file holding a level the panel cannot set counts as no level kept');
+    same(em.read(mm.fileOf(dir, S2)), null, 'a file holding "auto", which the panel cannot set, reads as having no level');
 
     const extra = (list) => () => list;
     const set = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-efforts-env-'));
     try {
       const file = path.join(set, 'settings.json');
-      same(em.envLock({ env: {}, extra: extra([]), settingsFile: file }), '', 'with CLAUDE_CODE_EFFORT_LEVEL set nowhere, nothing fixes the level');
-      same(em.envLock({ env: { CLAUDE_CODE_EFFORT_LEVEL: 'high' }, extra: extra([]), settingsFile: file }), 'high', 'the extension host\'s environment fixes it');
+      same(em.envLock({ env: {}, extra: extra([]), settingsFile: file }), '', 'with CLAUDE_CODE_EFFORT_LEVEL unset everywhere, the level is not fixed');
+      same(em.envLock({ env: { CLAUDE_CODE_EFFORT_LEVEL: 'high' }, extra: extra([]), settingsFile: file }), 'high', 'set in the extension host\'s environment, it fixes the level');
       same(em.envLock({ env: { CLAUDE_CODE_EFFORT_LEVEL: '  ' }, extra: extra([{ name: 'CLAUDE_CODE_EFFORT_LEVEL', value: 'low' }]), settingsFile: file }), 'low',
         'a blank value counts as unset, and claudeCode.environmentVariables fixes it');
       same(em.envLock({ env: { CLAUDE_CODE_EFFORT_LEVEL: 'high' }, extra: extra([{ name: 'CLAUDE_CODE_EFFORT_LEVEL', value: '' }]), settingsFile: file }), 'high',
@@ -23491,7 +23491,7 @@ if (section('the effort level kept for each conversation')) {
       fs.writeFileSync(file, JSON.stringify({ env: { CLAUDE_CODE_EFFORT_LEVEL: 'medium' } }));
       same(em.envLock({ env: {}, extra: () => { throw new Error('x'); }, settingsFile: file }), 'medium', 'the env of Claude Code\'s settings file fixes it, even when the VS Code setting cannot be read');
       fs.writeFileSync(file, '{ not json');
-      same(em.envLock({ env: {}, extra: extra([]), settingsFile: file }), '', 'a settings file that is not JSON fixes nothing');
+      same(em.envLock({ env: {}, extra: extra([]), settingsFile: file }), '', 'a settings file that is not JSON is ignored');
     } finally { fs.rmSync(set, { recursive: true, force: true }); }
 
     const sent = [];
@@ -23502,18 +23502,18 @@ if (section('the effort level kept for each conversation')) {
     store.ask('33333333-3333-4333-8333-333333333333');
     same(sent.map(([id, m]) => [id, m.type, m.sessionId, m.on, m.locked, m.effort]),
       [[S1, 'cce_effort', S1, true, false, 'high'], ['33333333-3333-4333-8333-333333333333', 'cce_effort', '33333333-3333-4333-8333-333333333333', true, false, null]],
-      'asked for a conversation\'s level, the extension answers its panel with the level kept, or with none');
+      'the extension answers a panel\'s question with the stored level, or with null when there is none');
     lock = 'low';
     store.keep(S1, 'max');
     store.ask(S1);
     same([em.read(mm.fileOf(dir, S1)), sent[2] && [sent[2][1].on, sent[2][1].locked, sent[2][1].effort]], ['high', [true, true, 'high']],
-      'while CLAUDE_CODE_EFFORT_LEVEL is set nothing is kept, and the answer says the level is fixed');
+      'while CLAUDE_CODE_EFFORT_LEVEL is set, a level to keep is ignored and the answer has locked: true');
     lock = '';
     on = false;
     store.keep(S1, 'max');
     store.ask(S1);
     same([em.read(mm.fileOf(dir, S1)), sent[3] && [sent[3][1].on, sent[3][1].locked, sent[3][1].effort]], ['high', [false, false, null]],
-      'with the setting off, or without the host edit, nothing is kept, and the answer says it is off');
+      'with the setting off, or without the host edit, nothing is written and the answer has on: false and no level');
     on = true;
     store.forget(S1);
     let threw = null;
@@ -23559,8 +23559,8 @@ if (section('the effort level kept for each conversation')) {
         run(() => true, { effortLevel: 'high' }, undefined, 'localSettings'),
         run(() => true, { ultracode: true }, true, undefined),
       ]).then((got) => same(got.map((x) => x === true), [true, true, false, false, false, false, false, false, true],
-        `${label}: an effort level, with or without ultracode, is applied to its conversation alone while the setting is on, and goes to the settings file when it is off, `
-        + 'when the extension is not there, when the hook throws, when other user settings come with it, and for localSettings; a request already for the process alone stays so'))
+        `${label}: an effort request, alone or with ultracode, goes to its conversation's process only while the setting is on. It goes to the settings file `
+        + 'with the setting off, without the extension, when the hook throws, with another user setting in the request, and for localSettings. A request already meant for the process only stays that way'))
         .catch((e) => bad(`the effort edit on the host's settings request (${label}) threw: ${(e && e.stack) || e}`));
     }
     const marker = host.EDITS.find((e) => e.name === 'the effort edit says it is in');
@@ -23576,7 +23576,7 @@ if (section('the effort level kept for each conversation')) {
       said = env.__cceEffortEdit;
     }
     same([both.error || '', alone.error || '', said], ['', '', true], 'the host says as it starts that the effort edit is in, with or without the tab record\'s edit before it');
-    same([marker.group, edit.group], ['effort', 'effort'], 'both edits are in the effort group, so the host says the edit is in only when it is');
+    same([marker.group, edit.group], ['effort', 'effort'], 'both edits are in the effort group, so the host sets __cceEffortEdit only when the effort edit was applied');
   } catch (e) { bad(`the effort edit threw: ${(e && e.stack) || e}`); }
 
   try {
@@ -23638,7 +23638,7 @@ if (section('the effort level kept for each conversation')) {
     answer(S2, true, 'max');
     same(sets, [], 'an answer for another conversation is ignored');
     answer(S1, true, 'max');
-    same([sets, keeps()], [['max'], []], 'a kept level other than the one shown is set again, Max included, and nothing is kept for that');
+    same([sets, keeps()], [['max'], []], 'a stored level other than the one shown is set again, Max included, and not posted back');
     tick(5000);
     same(asks().length, 2, 'after the answer the panel stops asking');
     pick('low');
@@ -23656,7 +23656,7 @@ if (section('the effort level kept for each conversation')) {
     tick();
     same(asks().slice(-1), [S2], 'for another conversation in the panel, the panel asks again from the start');
     answer(S2, true, null);
-    same(keeps().slice(-1), [[S2, 'high']], 'when nothing is kept for a conversation, the level it is shown with is kept');
+    same(keeps().slice(-1), [[S2, 'high']], 'when nothing is kept for a conversation, the panel keeps the level it shows');
     answer(S2, true, 'low');
     same(sets.length, 1, 'a second answer for the same conversation is ignored');
 
@@ -23669,7 +23669,7 @@ if (section('the effort level kept for each conversation')) {
     pick('xhigh');
     tick(20000);
     same([sets.length, keeps().length, asks().filter((s) => s === state.sid).length], [1, 3, 1],
-      'with the level fixed by CLAUDE_CODE_EFFORT_LEVEL, nothing is set or kept and the panel does not ask again for that conversation');
+      'with the level fixed by CLAUDE_CODE_EFFORT_LEVEL, the panel leaves the level alone and asks no more for that conversation');
 
     state.sid = '44444444-4444-4444-8444-444444444444';
     state.modelFor = state.sid;
@@ -23677,7 +23677,7 @@ if (section('the effort level kept for each conversation')) {
     panel('ch4');
     tick();
     answer(state.sid, true, 'low');
-    same([sets.length, keeps().length], [1, 3], 'nor when the env of the settings the panel is given fixes it, as a project\'s settings file can');
+    same([sets.length, keeps().length], [1, 3], 'nor when CLAUDE_CODE_EFFORT_LEVEL is in the env of the panel\'s settings, where a project\'s settings file can put it');
     state.env = null;
 
     state.sid = '55555555-5555-4555-8555-555555555555';
@@ -23688,7 +23688,7 @@ if (section('the effort level kept for each conversation')) {
     pick('low');
     tick(20000);
     same([sets.length, keeps().length, asks().filter((s) => s === state.sid).length], [1, 3, 1],
-      'with the setting off, nothing is set or kept and the panel does not ask again for that conversation');
+      'with the setting off, the page leaves the level alone and stops asking');
 
     state.sid = '66666666-6666-4666-8666-666666666666';
     state.modelFor = state.sid;
@@ -23697,7 +23697,7 @@ if (section('the effort level kept for each conversation')) {
     tick();
     pick('low');
     tick();
-    same(keeps().slice(-1), [[state.sid, 'low']], 'a level picked before the answer arrives is kept at once, so closing the tab before the answer comes does not lose it');
+    same(keeps().slice(-1), [[state.sid, 'low']], 'a level picked before the answer arrives is posted at once, so closing the tab right away does not lose it');
     const sets6 = sets.length, keeps6 = keeps().length;
     answer(state.sid, true, 'max');
     tick(20000);
@@ -23722,7 +23722,7 @@ if (section('the effort level kept for each conversation')) {
     tick();
     answer(state.sid, true, 'low');
     tick();
-    same([sets.length, keeps().slice(-1)[0][0] === state.sid], [sets7, false], 'a kept level that is already shown is neither set nor kept again');
+    same([sets.length, keeps().slice(-1)[0][0] === state.sid], [sets7, false], 'when the panel already shows the stored level, the page posts nothing');
 
     state.sid = '99999999-9999-4999-8999-999999999999';
     state.modelFor = state.sid;

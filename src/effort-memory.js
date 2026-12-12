@@ -8,18 +8,19 @@
  *
  * Claude Code saves an effort level picked in a panel as the default for the conversation's model in
  * ~/.claude/settings.json (modelSettings.<model>.effortLevel). Every Claude process reads that default, the running
- * ones included, so a pick in one conversation becomes the effort of the others from their next request on, and a
+ * ones included, so a pick in one conversation changes the effort of the others from their next request on, and a
  * conversation reopened later starts with whatever was picked last anywhere. Claude Code does not save Max there, so
- * a conversation set to Max comes back at a lower level. With claudeCodePlus.rememberEffortPerConversation on, Claude
- * Code's host, patched by the "an effort picked stays in its conversation" edit in src/host.js, applies a pick to the
- * picking conversation's process only and leaves the file alone. The page (src/page/96-effort-memory.js) asks here for
- * the level kept for the conversation it shows and sets it again when the panel shows another. When nothing is kept
- * for a conversation, the level it is shown with is kept; each later change of the level it shows replaces it.
+ * a conversation set to Max comes back at a lower level. With claudeCodePlus.rememberEffortPerConversation on, the
+ * "an effort picked stays in its conversation" edit in src/host.js makes Claude Code's host apply a pick only to the
+ * Claude process of the conversation it was made in, and leave the file alone. When the panel shows a conversation,
+ * the page (src/page/96-effort-memory.js) asks here for its stored level and sets it if the panel shows a different
+ * one. If nothing is stored for a conversation yet, the page stores the level it shows, and again each time that level
+ * changes.
  *
  * CLAUDE_CODE_EFFORT_LEVEL, when it is set, fixes the effort of every Claude process, and Claude Code refuses any other
- * level. While it is set the answer says so (`locked`), and the page neither sets a level nor keeps the one shown.
+ * level. The answer then says so (`locked`), and the page leaves the level alone.
  *
- * The files are those of src/model-memory.js, in a folder of their own and with the level under `effort`.
+ * Each file has the format of src/model-memory.js's files, with the level under `effort` in place of the model.
  */
 const fs = require('fs');
 const mm = require('./model-memory');
@@ -37,11 +38,11 @@ const keep = (dir, id, effort, opts = {}) => mm.keep(dir, id, effort, Object.ass
 const set = (v) => typeof v === 'string' && v.trim() !== '';
 
 /*
- * The value of CLAUDE_CODE_EFFORT_LEVEL a Claude process of this window starts with, or '' when there is none. Claude
+ * The value of CLAUDE_CODE_EFFORT_LEVEL in the Claude processes this window starts, or '' when it is unset. Claude
  * Code starts its processes with this extension host's environment and claudeCode.environmentVariables
  * ([{ name, value }], `extra`), and a process takes the `env` of Claude Code's settings file on top. `settingsFile`
- * names that file. The settings files of a project, which only the conversation's own process reads, are looked at by
- * the page, in the settings the panel is given.
+ * names that file. A project's settings files are read only by the conversation's own process; the page checks
+ * those, in the settings the panel has.
  */
 function envLock({ env = process.env, extra = () => [], settingsFile = '' } = {}) {
   let list = [];
@@ -58,10 +59,10 @@ function envLock({ env = process.env, extra = () => [], settingsFile = '' } = {}
 }
 
 /*
- * `dir()` gives the folder of the files. `sendTo(sessionId, message)` posts to the panel showing that conversation;
+ * `dir()` returns the folder the files are in. `sendTo(sessionId, message)` posts to the panel showing that conversation;
  * with no such panel the answer is lost, and the page asks again. `on()` is false while the setting is off, the
- * extension is removed or the host edit is missing; an answer then says so, and the page leaves the level alone.
- * `locked()` gives the value of CLAUDE_CODE_EFFORT_LEVEL, or ''.
+ * extension is removed or the host edit is missing; the answer then has `on: false`, and the page leaves the level
+ * alone. `locked()` returns the value of CLAUDE_CODE_EFFORT_LEVEL, or ''.
  */
 function create({ dir, sendTo, on = () => true, locked = () => '', log = () => {} }) {
   const say = (e) => log(`effort levels kept per conversation: ${(e && e.message) || e}`);

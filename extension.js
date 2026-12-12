@@ -1624,8 +1624,9 @@ function start(context, log, renamed, handing = false) {
   context.subscriptions.push({ dispose: () => {
     delete globalThis.__cceModelHere; delete globalThis.__cceModelAskHook; delete globalThis.__cceModelKeepHook;
   } });
-  /* Each conversation's own effort level (src/effort-memory.js, src/page/96-effort-memory.js), the same way. A level is
-     set again only while Claude Code's running host has the edit that keeps a pick out of its settings file. */
+  /* Effort levels work the same way (src/effort-memory.js, src/page/96-effort-memory.js). The page restores a stored
+     level only while Claude Code's running host has the effort edit (__cceEffortEdit), which sends a pick to that
+     conversation's process and nowhere else. */
   const effortsHere = () => !removed() && !uninstalling() && cfg().get(EFFORT_SETTING, true) === true;
   const keptEfforts = effortMemory.create({
     dir: () => path.join(context.globalStorageUri.fsPath, effortMemory.DIR),

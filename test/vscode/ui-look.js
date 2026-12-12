@@ -373,8 +373,7 @@ const modelIn = (frame, source) => frame.evaluate((src) => {
   }
   return null;
 }, source || '').catch(() => null);
-/* The effort level a conversation's panel shows, after setting it to `level` through the panel's own setEffortLevel
-   when one is given. */
+/* The effort level the panel shows, after calling its setEffortLevel(level) when `level` is given. */
 const effortIn = (frame, level) => frame.evaluate((lv) => {
   const send = document.querySelector('button[type="submit"][data-permission-mode]');
   const k = send && Object.keys(send).find((x) => x.startsWith('__reactFiber$'));
@@ -1301,8 +1300,7 @@ const STEPS = [
   {
     name: 'effort-kept-reopened', features: ['effort-per-conversation'],
     expect: 'The bottom of a conversation reopened after its effort level was set to Low: the model button in the footer, '
-      + 'beside the message box, names the model and after it the effort level Low. Neither the footer nor the message box '
-      + 'is cut off.',
+      + 'beside the message box, reads the model name and then Low. Nothing at the bottom of the panel is cut off.',
     unchanged: null,
     act: async (d) => {
       const t = d.threads[1];
@@ -1323,7 +1321,7 @@ const STEPS = [
       await d.away();
       return d.editor();
     },
-    /* The level the conversation had is set again before the tab closes. */
+    /* Puts back the conversation's earlier level, then closes the tab. */
     undo: async (d) => {
       const t = d.threads[1];
       const frame = await thread(d, t);

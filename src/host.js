@@ -59,8 +59,8 @@ const MODEL_HERE = '(()=>{try{return typeof globalThis.__cceModelHere==="functio
 /* The same for an effort level picked in a panel (src/effort-memory.js, claudeCodePlus.rememberEffortPerConversation). */
 const EFFORT_HERE = '(()=>{try{return typeof globalThis.__cceEffortHere==="function"&&globalThis.__cceEffortHere()===!0}catch(e){return!1}})()';
 
-/* applySettings' flag for "applied to the process only": as Claude Code passes it, or set for a request that changes only
-   the effort level, and ultracode with it, while the setting is on. A flag setting cannot go to localSettings. */
+/* The third argument the edit "an effort picked stays in its conversation" gives writeUserSettingsAndPush. It is never
+   true for localSettings, which Claude Code refuses together with it. */
 const effortOnly = (settings, flags, scope) => `${flags}||(${scope}!=="localSettings"&&typeof ${settings}.effortLevel==="string"`
   + `&&Object.keys(${settings}).every((cceK)=>cceK==="effortLevel"||cceK==="ultracode")&&${EFFORT_HERE})`;
 
@@ -530,13 +530,13 @@ const EDITS = [
     ],
   },
   /*
-   * Claude Code saves an effort level picked in a panel as the default for the conversation's model in
-   * ~/.claude/settings.json and applies it to that panel's Claude process as a flag setting. Every Claude process
-   * follows the file, the running ones included, so a pick in one conversation becomes the effort of all of them.
-   * applySettings passes writeUserSettingsAndPush a third argument that applies the settings to the process only and
-   * leaves the file alone; it is set for a request that changes the effort level alone (ultracode, a flag setting, may
+   * Claude Code saves a picked effort level as the default for the conversation's model in ~/.claude/settings.json and
+   * applies it to that panel's Claude process as a flag setting. Every Claude process follows the file, the running
+   * ones included, so a pick in one conversation changes the effort of all of them. applySettings passes
+   * writeUserSettingsAndPush a third argument that applies the settings to the process only and leaves the file
+   * untouched. This edit sets it for a request whose only setting is the effort level (ultracode, a flag setting, may
    * come with it) while claudeCodePlus.rememberEffortPerConversation is on (__cceEffortHere, src/effort-memory.js).
-   * With the setting off the pick writes the file. 2.1.341 and later pass two more arguments.
+   * With the setting off, Claude Code writes the pick to the file. 2.1.341 and later pass two more arguments.
    */
   {
     name: 'an effort picked stays in its conversation',
@@ -557,10 +557,10 @@ const EDITS = [
     ],
   },
   /*
-   * The extension sets a conversation's kept effort level again only while the edit above is in the running host
-   * (src/effort-memory.js): without it, setting the level would write the file and change every other conversation's.
-   * The host says so once, as it starts, right after it reads the tabs it remembers. Both edits are in one group, so
-   * the host says it only when the edit above is in too.
+   * The extension restores a conversation's stored effort level only while the running host has the edit above
+   * (src/effort-memory.js): without it, setting the level would write the file and change every other conversation's
+   * level. Here the host sets __cceEffortEdit as it starts, right after it reads the tabs it remembers. Both edits are
+   * in one group, so the flag is set only when the edit above is in as well.
    */
   {
     name: 'the effort edit says it is in',
