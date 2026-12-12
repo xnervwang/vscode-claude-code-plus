@@ -10,7 +10,7 @@ Claude starts a plan when you bring up work it should track, or when you ask for
 
 ## How Claude gets the plan
 
-The extension registers a Claude Code plugin whose hooks hand the plan to Claude on each turn and around compactions. Its `maintain` skill holds the rules Claude follows to keep the plan up to date. Each session loads descriptions of four skills: `maintain`, `supervisor`, `messages` and `retitle`. The descriptions use about 340 tokens together, except in `Interface features` [token mode](token-costs.md#token-modes), which skips the plugin.
+The extension registers a Claude Code plugin whose hooks hand the plan to Claude on each turn and around compactions. Its `maintain` skill holds the rules Claude follows to keep the plan up to date. Each session loads descriptions of five skills: `maintain`, `supervisor`, `messages`, `retitle` and `skill-search`. The descriptions use about 390 tokens together, except in `Interface features` [token mode](token-costs.md#token-modes), which skips the plugin.
 
 | Hook | What it does |
 | --- | --- |

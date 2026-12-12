@@ -2452,6 +2452,40 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         'with the work plan plugin\'s own skills in it, and every skill at a SKILL.md that is there', got && got.skills);
     });
 
+    /* With agentPlus.skillSearch on, the extension writes it into the work plan plugin's config.json, and the plugin tells
+       the model once how to search the skills: the command, with the conversation's session id, then runs Agent Plus's
+       search over the skill list the previous step checked. */
+    await step('skill search offered to a conversation', async () => {
+      if (!conv) throw new Error('the conversation did not open');
+      const dir = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras');
+      const setting = () => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8')).skillSearch; } catch (_) { return null; } };
+      const set = (v) => call(`await vscode.workspace.getConfiguration('agentPlus').update('skillSearch', arg === null ? undefined : arg,
+        vscode.ConfigurationTarget.Global); return true;`, v);
+      fs.rmSync(path.join(dir, `${tab0.id}.skill-search-told`), { force: true });
+      try {
+        await set('on');
+        check(await until(() => setting() === 'on', 15000, 300), 'turned on, it reaches the plugin\'s config.json', setting());
+        await exec('claude-vscode.editor.open', tab0.id);
+        conv = await conversation(tab0, 30000) || conv;
+        const text = 'Is there a skill for releases?';
+        await conv.locator('[contenteditable][role="textbox"]').first().click();
+        await page.keyboard.type(text);
+        await page.keyboard.press('Enter');
+        const sent = await until(() => model.seen.filter((x) => String(x.input || '').includes(text)).pop() || null, 30000, 500);
+        const input = sent ? String(sent.input) : '';
+        const m = /run `(.+? skill-search\.py'? '?[0-9a-f-]{36}'?) <keywords>`/.exec(input);
+        check(!!m && input.includes(tab0.id), 'the next message tells the model the command that searches its skills, with its session id', input.slice(-900));
+        if (m) {
+          const words = m[1].match(/'[^']*'|\S+/g).map((w) => w.replace(/^'|'$/g, ''));
+          const r = cp.spawnSync(words[0], words.slice(1).concat(['work', 'plan']), { encoding: 'utf8', timeout: 30000 });
+          check(r.status === 0 && /agent-work-plan:maintain/.test(r.stdout), 'and that command lists the conversation\'s skills that match', (r.stdout || '') + (r.stderr || ''));
+        }
+      } finally {
+        await set(null);
+      }
+      check(await until(() => setting() === 'auto', 15000, 300), 'back at its default, config.json says auto', setting());
+    });
+
     /* A command the conversation put in the background keeps its dot green after the turn is over: found in /proc on
        Linux, and on macOS and Windows from what Claude Code's Stop hook tells the work plan plugin. */
     /* The agent map's layout on every platform, for a conversation that has had no background work yet: first with

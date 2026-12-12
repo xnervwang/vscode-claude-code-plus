@@ -22,10 +22,10 @@ import hook_runner  # noqa: E402
 # does not keep the conversation's background work from being recorded.
 TABLE = {
     "UserPromptSubmit": [("tell-time-zone.py", 5), ("tell-reply-images.py", 5), ("tell-message-from.py", 5),
-                         ("skill-list.py", 5)],
+                         ("skill-list.py", 5), ("tell-skill-search.py", 5)],
     "PostToolBatch": [("remind-work-plan.py", 15), ("refresh-work-plan.py", 15)],
     "Stop": [("record-background.py", 10), ("nudge-work-plan.py", 30), ("refresh-work-plan.py", 15), ("skill-list.py", 5)],
-    "SessionStart": [("tell-time-zone.py", 5), ("tell-reply-images.py", 5)],
+    "SessionStart": [("tell-time-zone.py", 5), ("tell-reply-images.py", 5), ("tell-skill-search.py", 5)],
 }
 
 if __name__ == "__main__":

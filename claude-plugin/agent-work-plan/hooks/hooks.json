@@ -10,7 +10,7 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/run-event.py\" \"${CLAUDE_PLUGIN_DATA}\"",
-            "timeout": 20
+            "timeout": 25
           },
           {
             "type": "command",
@@ -73,6 +73,15 @@
     ],
     "SessionStart": [
       {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/tell-skill-search.py\" \"${CLAUDE_PLUGIN_DATA}\""
+          }
+        ]
+      },
+      {
         "matcher": "compact",
         "hooks": [
           {
@@ -82,7 +91,7 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/run-event.py\" \"${CLAUDE_PLUGIN_DATA}\"",
-            "timeout": 10
+            "timeout": 15
           }
         ]
       }

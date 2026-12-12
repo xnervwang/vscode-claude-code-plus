@@ -47,3 +47,4 @@ These features are written up once, in Agent Plus's handbook:
 - [Notifications and the status bar](https://github.com/xnervwang/vscode-agent-plus/blob/main/docs/notifications.md): status bar counts and notifications
 - [Messages between conversations](https://github.com/xnervwang/vscode-agent-plus/blob/main/docs/messages.md): messages between conversations
 - [Token costs](https://github.com/xnervwang/vscode-agent-plus/blob/main/docs/token-costs.md): the token mode, which picks the features that may add text to the agent's context
+- [Skill search](https://github.com/xnervwang/vscode-agent-plus#readme): a search over every skill a conversation can use, and when it turns on

@@ -62,15 +62,26 @@ In a running conversation, a mode change applies from the next message to work p
 | Work stopped with another process | When Claude Code Plus stops a conversation's other process and background work was running in it: one notice to the process that keeps the conversation, under the same setting | About 330 characters, and up to 430 more per command, monitor or subagent | `claudeCodePlus.detachedEndNotices` |
 | Your time zone | When the panel reads in another time zone than this machine's: on the conversation's first message and after each compaction, then when either side's date turns over, the offset changes, or the context has grown by 100k tokens since it was last said | About 300 characters | `claudeCodePlus.tellClaudeYourTimeZone` |
 | Images in replies | While `claudeCodePlus.show.replyImages` is on and the panel shows images: on the conversation's first message and after each compaction. Once it is off, one sentence on the next message of a conversation that was told how to give images | About 360 characters and the conversation's folder; the sentence is 68 characters | `claudeCodePlus.show.replyImages` |
+| Skill search | While skill search is on: `agentPlus.skillSearch` set to `on`, or to `auto` while Claude Code's list of skills for the conversation gives a skill only its name or cuts a description short (see [Skill search](#skill-search)). At the start of each session and after each compaction, and on the next message once search turns on | About 270 characters, and the paths of Python and of the search command, and the conversation's session ID | `agentPlus.skillSearch`; the Interface features token mode |
 
 - The plugin truncates the work plan at 6,000 characters. It sends reminders in full: each contains fixed text and up to six row titles of up to 60 characters each.
 - Rows closed more than a day ago are moved out of the plan file to `closed/<session ID>.json` beside it, so reading the plan after a compaction costs less too; Agent Plus's views read both files.
+
+## Skill search
+
+Agent Plus's [skill search](https://github.com/xnervwang/vscode-agent-plus#readme) lets Claude look up the conversation's available skills by keyword and load the one that fits. You can set `agentPlus.skillSearch` to `on` for all conversations or `off` for none. The default, `auto`, turns on search only when Claude Code's list of skills does not fit.
+
+Claude Code Plus checks the conversation transcript for the list Claude Code sent to the model. The list does not fit if it gives only a skill's name or ends a shortened description with "…". If you set a skill to `name-only` in Claude Code's `skillOverrides`, its name-only entry does not count. Claude Code's `skillListingBudgetFraction` and `skillListingMaxDescChars` settings control how much of the list it sends, and a description cut at `skillListingMaxDescChars` counts as shortened.
+
+The work plan plugin reads the list on each message and at the end of each turn. It saves the conversation's skills beside its plan in `<session ID>.skills`, which skill search reads. The file excludes Claude Code's built-in skills, which have no `SKILL.md`, and commands in `.claude/commands`, so search cannot find either.
+
+The first time the plugin reads a transcript, it reads at most the last 6 MB. If your conversation is already long when you install this version, the plugin finds the list at the next compaction or when you next resume the conversation.
 
 ## Sent with every call
 
 | What | When | At most | Turned off by |
 | --- | --- | --- | --- |
-| The work plan plugin's four skills | Every call | Their names and descriptions in Claude Code's list of skills: maintain 573 characters (about 110 tokens), supervisor 951 (180), messages 168 (30) and retitle 94 (20), about 340 tokens together | `Claude Code Plus: Stop Loading the Work Plan Plugin`, or the Interface features token mode |
+| The work plan plugin's five skills | Every call | Their names and descriptions in Claude Code's list of skills: maintain 573 characters (about 110 tokens), supervisor 951 (180), messages 168 (30), retitle 94 (20) and skill-search 233 (40), about 390 tokens together | `Claude Code Plus: Stop Loading the Work Plan Plugin`, or the Interface features token mode |
 
 ## Costing nothing
 

@@ -866,6 +866,7 @@ if (section('what the hooks read of a transcript')) {
         ['resume-work-plan.py', { hook_event_name: 'SessionStart', source: 'compact' }],
         ['tell-time-zone.py', { hook_event_name: 'UserPromptSubmit', prompt_id: 'p1' }],
         ['skill-list.py', { hook_event_name: 'Stop' }],
+        ['tell-skill-search.py', { hook_event_name: 'SessionStart', source: 'compact' }],
       ];
       const took = (script, extra) => {
         const payload = (t) => Object.assign({ session_id: SID, transcript_path: t }, extra);
@@ -7009,24 +7010,26 @@ if (section('one hook command per event')) {
   const table = runEventTable();
   const spec = JSON.parse(fs.readFileSync(path.join(PLUGIN_HOOKS, 'hooks.json'), 'utf8')).hooks;
   same(table && sorted(Object.fromEntries(Object.entries(table).map(([e, s]) => [e, s.map((x) => x[0])]))), sorted({
-    UserPromptSubmit: ['tell-time-zone.py', 'tell-reply-images.py', 'tell-message-from.py', 'skill-list.py'],
+    UserPromptSubmit: ['tell-time-zone.py', 'tell-reply-images.py', 'tell-message-from.py', 'skill-list.py', 'tell-skill-search.py'],
     PostToolBatch: ['remind-work-plan.py', 'refresh-work-plan.py'],
     Stop: ['record-background.py', 'nudge-work-plan.py', 'refresh-work-plan.py', 'skill-list.py'],
-    SessionStart: ['tell-time-zone.py', 'tell-reply-images.py'],
-  }), 'run-event.py runs the time zone, the reply images, the message sender and the skill list on a message, the time zone and the reply images '
-    + 'after a compaction, the reminder and the context marks after a batch of tool calls, and on Stop records the background work first, then '
-    + 'the nudge, the context marks and the skill list');
+    SessionStart: ['tell-time-zone.py', 'tell-reply-images.py', 'tell-skill-search.py'],
+  }), 'run-event.py runs the time zone, the reply images, the message sender, the skill list and then the skill search note on a message, the '
+    + 'time zone, the reply images and the skill search note after a compaction, the reminder and the context marks after a batch of tool calls, '
+    + 'and on Stop records the background work first, then the nudge, the context marks and the skill list');
 
   const groups = Object.entries(spec).flatMap(([event, gs]) => gs.map((g) => [event, g]));
   const key = (event, g) => (g.matcher ? `${event} ${g.matcher}` : event);
   same(sorted(Object.fromEntries(groups.map(([event, g]) => [key(event, g), hookScripts(event, g.matcher).sort()]))), sorted({
-    UserPromptSubmit: ['inject-work-plan.py', 'skill-list.py', 'steward.py', 'tell-message-from.py', 'tell-reply-images.py', 'tell-time-zone.py'],
+    UserPromptSubmit: ['inject-work-plan.py', 'skill-list.py', 'steward.py', 'tell-message-from.py', 'tell-reply-images.py', 'tell-skill-search.py',
+      'tell-time-zone.py'],
     Stop: ['nudge-work-plan.py', 'record-background.py', 'refresh-work-plan.py', 'skill-list.py'],
     SubagentStop: ['record-background.py'],
     'PreToolUse Write|Edit': ['guard-work-plan.py'],
     'PreToolUse SendMessage': ['steward-send-guard.py'],
     PostToolBatch: ['refresh-work-plan.py', 'remind-work-plan.py'],
-    'SessionStart compact': ['resume-work-plan.py', 'tell-reply-images.py', 'tell-time-zone.py'],
+    'SessionStart compact': ['resume-work-plan.py', 'tell-reply-images.py', 'tell-skill-search.py', 'tell-time-zone.py'],
+    'SessionStart startup|resume': ['tell-skill-search.py'],
   }), 'every event runs the scripts it ran when each was a command of its own, each once');
   const scriptOf = (h) => (/\/hooks\/([\w.-]+\.py)" "\$\{CLAUDE_PLUGIN_DATA\}"$/.exec(h.command || '') || [])[1] || h.command;
   const started = sorted(Object.fromEntries(groups.map(([event, g]) => [key(event, g), (g.hooks || []).map(scriptOf).sort()])));
@@ -7038,8 +7041,9 @@ if (section('one hook command per event')) {
     'PreToolUse SendMessage': ['steward-send-guard.py'],
     PostToolBatch: ['run-event.py'],
     'SessionStart compact': ['resume-work-plan.py', 'run-event.py'],
-  }), 'hooks.json starts run-event.py once on each event it serves, and the plan block, the supervisor, the resume after a compaction and the two '
-    + 'guards each on their own');
+    'SessionStart startup|resume': ['tell-skill-search.py'],
+  }), 'hooks.json starts run-event.py once on each event it serves, and the plan block, the supervisor, the resume after a compaction, the two '
+    + 'guards and the skill search note at a new or resumed session each on their own');
   const hooksOf = groups.flatMap(([event, g]) => (g.hooks || []).map((h) => [event, h]));
   same([hooksOf.filter(([, h]) => scriptOf(h) === 'run-event.py').map(([event, h]) => [event, h.timeout]).sort(),
     hooksOf.filter(([, h]) => scriptOf(h) !== 'run-event.py' && h.timeout !== undefined).length],
@@ -7310,6 +7314,37 @@ if (section('the skill list each conversation keeps')) {
   if (on('UserPromptSubmit') && on('Stop') && !on('PostToolBatch') && sides.includes('.skills') && sides.includes('.skills-seen')) {
     ok('the skill list is kept up to date on each message and at the end of each turn, and its two files go with the conversation');
   } else bad(`skill-list.py runs on ${JSON.stringify(Object.keys(table).filter(on))}; the sweep knows .skills ${sides.includes('.skills')}, .skills-seen ${sides.includes('.skills-seen')}`);
+  /* The note that offers skill search reads the list, so on a message it runs after the hook that writes it. */
+  const names = (event) => (table[event] || []).map((x) => x[0]);
+  const told = sides.includes('.skill-search-told');
+  if (names('UserPromptSubmit').indexOf('tell-skill-search.py') > names('UserPromptSubmit').indexOf('skill-list.py')
+      && names('UserPromptSubmit').indexOf('skill-list.py') >= 0 && names('SessionStart').includes('tell-skill-search.py')
+      && hookScripts('SessionStart', 'startup|resume').join() === 'tell-skill-search.py' && told) {
+    ok('the skill search note is offered at every session start and, on a message, after the skill list is brought up to date; what it said goes with the conversation');
+  } else bad(`tell-skill-search.py: on a message ${JSON.stringify(names('UserPromptSubmit'))}, after a compaction ${JSON.stringify(names('SessionStart'))}, `
+    + `at a new or resumed session ${JSON.stringify(hookScripts('SessionStart', 'startup|resume'))}; the sweep knows .skill-search-told ${told}`);
+  const self = cp.spawnSync('python3', [path.join(hooks, 'tell-skill-search.py'), '--selftest'], { encoding: 'utf8' });
+  const said = (self.stdout || '') + (self.stderr || '');
+  if (self.status === 0 && /all checks pass/.test(said)) ok(`tell-skill-search.py: ${(said.match(/^PASS /gm) || []).length} checks of its own pass`);
+  else bad(`tell-skill-search.py: ${said.split('\n').filter((l) => /^FAIL|Error|Traceback/.test(l)).join(' | ') || said.slice(-400)}`);
+  /* The hooks read the switch from config.json, which the extension writes from Agent Plus's agentPlus.skillSearch and the
+     token mode, again whenever either changes. */
+  const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
+  const tm = require('../src/token-mode');
+  const fake = (mode, value) => ({ workspace: { getConfiguration: (section) => ({ get: (k, d) => {
+    const full = section ? `${section}.${k}` : k;
+    if (full === tm.SETTING) return mode;
+    if (full === 'agentPlus.skillSearch') return value;
+    return d;
+  }, inspect: () => undefined }) } });
+  const values = [fake('custom', undefined), fake('custom', 'on'), fake('custom', 'off'), fake('custom', 'sometimes'), fake('interface', 'on')]
+    .map((v) => { try { return tm.skillSearchValue(v); } catch (e) { return 'threw ' + e.message; } });
+  const changed = (keys) => tm.affectsSkillSearch({ affectsConfiguration: (k) => keys.includes(k) });
+  if (/values\.skillSearch = enabled\(\) && !removed\(\) && !uninstalling\(\) \? tokenMode\.skillSearchValue\(vscode\) : 'off';/.test(ext)
+      && /\|\| tokenMode\.affectsSkillSearch\(e\)\) writeHookSettings\(\);/.test(ext)
+      && changed(['agentPlus.skillSearch']) && changed([tm.SETTING]) && !changed(['agentPlus.sessions'])) {
+    ok(`the extension writes skillSearch into config.json from Agent Plus's setting and the token mode, and again when either changes (read as ${JSON.stringify(values)})`);
+  } else bad(`config.json does not carry agentPlus.skillSearch: ${JSON.stringify(values)}`);
 }
 
 /* ── 21. an uninstall puts Claude Code back at once ──
@@ -22467,8 +22502,8 @@ if (section('the token mode')) {
   const skillRow = lines.find((l) => l.startsWith('| The work plan plugin\'s ')) || '';
   const plan = fs.readFileSync(path.join(__dirname, '..', 'docs', 'work-plan.md'), 'utf8');
   const wrong = skills.filter((k) => !new RegExp(`\\b${k.name} ${k.chars}\\b[^,]*\\((?:about )?${about(k.chars)}\\b`).test(skillRow));
-  if (skills.length === 4 && !wrong.length && skillRow.includes(`about ${total} tokens together`) && plan.includes(`about ${total} tokens together`)) {
-    ok(`docs/token-costs.md and docs/work-plan.md give each of the four skill descriptions' length and their total, about ${total} tokens`);
+  if (skills.length === 5 && !wrong.length && skillRow.includes(`about ${total} tokens together`) && plan.includes(`about ${total} tokens together`)) {
+    ok(`docs/token-costs.md and docs/work-plan.md give each of the five skill descriptions' length and their total, about ${total} tokens`);
   } else bad(`skill descriptions ${JSON.stringify(skills)} (about ${total} tokens) disagree with docs: ${wrong.map((k) => k.name).join(', ')} | ${skillRow.slice(0, 300)}`);
 }
 

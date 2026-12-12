@@ -817,6 +817,9 @@ function start(context, log, renamed, handing = false) {
        add one. The hook stays off until panelShowsImages is true, so the model is never told about images no panel
        can draw. */
     values.replyImages = panelShowsImages && enabled() && !removed() && !uninstalling() && !switchedOff().includes('replyImages');
+    /* Agent Plus's agentPlus.skillSearch, off in the Interface token mode, for the hooks that offer skill search; off as
+       well while this extension is switched off or going away, as the reply images are. */
+    values.skillSearch = enabled() && !removed() && !uninstalling() ? tokenMode.skillSearchValue(vscode) : 'off';
     /* planDir(), not PLAN_DIR: that one is only the directory's name, and joined on its own it resolves against the
        extension host's working directory - a config.json the hooks never read. Written only when it changes, and
        replaced whole (src/hook-settings.js). */
@@ -2768,7 +2771,7 @@ function start(context, log, renamed, handing = false) {
     if (e.affectsConfiguration('agentPlus.notifications') || e.affectsConfiguration(SETTING)) decideWaits();
     if (e.affectsConfiguration('agentPlus.sessions') || e.affectsConfiguration(SETTING)) decideReopen();
     if (Object.values(HOOK_SETTINGS).some((k) => e.affectsConfiguration(k)) || e.affectsConfiguration(SETTING)
-        || e.affectsConfiguration(PREFIX + 'show.replyImages')) writeHookSettings();
+        || e.affectsConfiguration(PREFIX + 'show.replyImages') || tokenMode.affectsSkillSearch(e)) writeHookSettings();
     if (e.affectsConfiguration(LATENCY_ON_SETTING)) loadWatchOff();
     if (e.affectsConfiguration(UPDATE_HOLD_SETTING)) hold.settingChanged();
     /* A wider margin moves kept files forward on the next pass, so that pass is not left waiting half an hour. */

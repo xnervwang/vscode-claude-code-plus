@@ -148,6 +148,8 @@ MAYBE_CALL = ('"tool_use"',)
 MAYBE_USER = ('"user"',)
 NOTE_WORD = "--note"
 AFTER_OFFER = ""
+# The skill the one offer of a plan names for what a row holds and what the states mean.
+MAINTAIN_SKILL = "agent-work-plan:maintain"
 # Context a Stop hook adds keeps the turn going: the model answers it before the turn ends, and the Stop after that
 # answer carries stop_hook_active.
 STOP_REENTERS = True
@@ -284,3 +286,11 @@ def fixture_scratch_suffix(session_id):
 def fixture_session_meta(originator, cwd="/work/repo"):
     """Claude Code's transcript has no record of where it runs; the self-tests set the environment instead."""
     return ""
+
+
+"""Skill search (tell-skill-search.py): how the model runs the search command, and what it does with the skill it
+picks."""
+SKILL_SEARCH_RUN = "with the Bash tool"
+SKILL_SEARCH_LOAD = "load it with the Skill tool"
+# The skill-search skill, as the note names it; the plugin ships it as a skill of its own.
+SKILL_SEARCH_SKILL = "agent-work-plan:skill-search"

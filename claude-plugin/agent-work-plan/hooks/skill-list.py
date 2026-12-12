@@ -73,10 +73,9 @@ sys.dont_write_bytecode = not getattr(sys, "pycache_prefix", None)
 # The script's folder on the import path: see inject-work-plan.py.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from plan_path import open_tail, plan_file, read_payload, settings, side_file, write_quietly  # noqa: E402
+from plan_path import (SKILLS_SEEN_SUFFIX, SKILLS_SUFFIX, open_tail, plan_file, read_payload, settings,  # noqa: E402
+                       side_file, write_quietly)
 
-SKILLS_SUFFIX = ".skills"
-SEEN_SUFFIX = ".skills-seen"
 FORMAT = 1
 AGENT = "claude-code"
 # The most of the transcript one run reads, backwards on a first look or forwards since the last one.
@@ -384,7 +383,7 @@ def respond(payload, directory=None):
         return
     if not settings(os.path.dirname(plan)).get("enabled", True):
         return
-    seen_path = side_file(plan, SEEN_SUFFIX)
+    seen_path = side_file(plan, SKILLS_SEEN_SUFFIX)
     seen = load_json(seen_path)
     listing, state = scan(transcript, seen if isinstance(seen, dict) else {})
     if state != seen:
@@ -574,7 +573,7 @@ def selftest():
         put(os.path.join(data, "config.json"), json.dumps({"enabled": False}))
         run(fourth)
         check("nothing is written while the work plan is switched off", written(fourth) is None
-              and not os.path.exists(os.path.join(data, fourth + SEEN_SUFFIX)))
+              and not os.path.exists(os.path.join(data, fourth + SKILLS_SEEN_SUFFIX)))
     finally:
         for k, v in saved.items():
             if v is None:
