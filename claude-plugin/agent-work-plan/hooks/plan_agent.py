@@ -4,7 +4,7 @@
 # Source: vscode-agent-plus shared/plugin/claude/plan_agent.py; sync-shared.js copies it, so edit it there.
 
 """Claude Code's side of the work plan hooks: its plugin data directory, how a transcript line is read, and what it
-calls things. plan_common.py imports this module, which imports nothing else from the plugin but claude_data.py.
+calls things. plan_common.py imports this module, which needs nothing from the plugin but claude_data.py.
 """
 import json
 import os
@@ -19,8 +19,8 @@ SOURCE_ID = "claude-code"
 
 # The platform gives every plugin a data directory named <plugin>-<marketplace>, and hooks.json passes ours in as
 # ${CLAUDE_PLUGIN_DATA}. This is that same name spelled out, for the case where the expansion did not happen. The
-# folder has a second, earlier name; every use of either goes through claude_data.followed(), which gives the one in use
-# and so the one the VS Code extension reads.
+# folder also has an earlier name. Every path into either goes through claude_data.followed(), which picks the folder in
+# use, as the VS Code extension does.
 DATA_ENV = ("CLAUDE_PLUGIN_DATA",)
 FALLBACK = os.path.join(claude_data.config_dir(), "plugins", "data", claude_data.NAME)
 

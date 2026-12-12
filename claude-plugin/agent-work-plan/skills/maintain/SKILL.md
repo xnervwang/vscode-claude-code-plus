@@ -306,8 +306,8 @@ python3 <path>/plan-row.py <plan file> add <state> <title> [--under <row>] [--no
 
 Use the command line from the block as given: it starts Python by the name that works on this machine, which is not
 always `python3`. For the first row, before a plan exists, there is no block. The command is then `hooks/plan-row.py`
-in this plugin, two folders above the base directory this skill was loaded from, run with `python3`. You can also write
-the file directly.
+in this plugin, two folders above the base directory this skill was loaded from, run with `python3`. Use it rather than
+writing the file yourself: it puts the plan where the hooks read it, even when that is not the path built above.
 
 `<row>` is the number in front of a row, such as `3` or `2.1`; closed rows count, and `--note ""` removes the note.
 `--detail` replaces the row's description, `--detail ""` removes it, and a description past 12 lines or 900 characters
