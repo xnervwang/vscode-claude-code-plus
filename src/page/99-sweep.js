@@ -131,6 +131,7 @@
     try { wirePlanBar(); ensurePlanBar(); } catch (e) {}
     try { modelFollow(); } catch (e) {}
     try { ownEffortFollow(); } catch (e) {}
+    try { msFollow(); } catch (e) {}
     try { peerSweep(); } catch (e) {}
     fedAt = Date.now();
     try { wakeSweep(); } catch (e) {}

@@ -145,9 +145,9 @@ const MAX_SAID = 200;
 /* The flag each action is run with; a plain message has none. */
 const FLAGS = { rename: '--rename', close: '--close', open: '--open', resume: '--resume', handoff: '--handoff',
   take: '--take', drop: '--drop', all: '--all', new: '--new', archive: '--archive', 'take-lead': '--take-lead', 'hand-over': '--hand-over',
-  transfer: '--transfer', draft: '--draft' };
+  transfer: '--transfer', draft: '--draft', model: '--model' };
 /* Actions on a conversation only its lead may ask for (src/steward-leads.js). */
-const LEAD_ONLY = ['send', 'rename', 'close', 'resume', 'hand-over', 'draft'];
+const LEAD_ONLY = ['send', 'rename', 'close', 'resume', 'hand-over', 'draft', 'model'];
 /* A plan row number, as steward-relay.py --draft and Agent Plus's answerDraft() take it. */
 const ROW = /^[0-9]+(\.[0-9]+)*$/;
 const ASK = '--ask';
@@ -787,6 +787,8 @@ function takesHere(action, to, deps, req) {
     return !!lead && showsSupervisor(lead, deps);
   }
   if (action === 'take-lead') return showsSupervisor(asker, deps);
+  /* Agent Plus's setModel() takes a model change on to the window that shows the conversation. */
+  if (action === 'model') return (keys.isOther(to) || SESSION.test(to)) && showsSupervisor(asker, deps);
   /* Another agent's conversation named by its session id alone looks like a Claude Code conversation that no window
      shows. */
   if (!USER_ONLY.includes(action) && SESSION.test(to) && misnamed(to, deps) && showsSupervisor(asker, deps)) return true;
@@ -1463,8 +1465,10 @@ const introWhy = (why) => (why === 'unhanded' ? 'did not hand you over' : why ==
 
 /* The kind of Agent Plus's confirmRequest() for each action a supervisor of another agent may ask for, and the tool of
    that kind (docs/protocol.md, "Supervisor request kinds"). */
-const KIND_OF = { send: 'relay', rename: 'relay', take: 'manage', drop: 'manage', all: 'manage', new: 'manage', 'take-lead': 'take-lead', 'hand-over': 'hand-over' };
-const TOOL_OF = { relay: 'supervise_relay', manage: 'supervise_manage', 'take-lead': 'supervise_take_lead', 'hand-over': 'supervise_hand_over' };
+const KIND_OF = { send: 'relay', rename: 'relay', take: 'manage', drop: 'manage', all: 'manage', new: 'manage', 'take-lead': 'take-lead', 'hand-over': 'hand-over',
+  model: 'model' };
+const TOOL_OF = { relay: 'supervise_relay', manage: 'supervise_manage', 'take-lead': 'supervise_take_lead', 'hand-over': 'supervise_hand_over',
+  model: 'supervise_model' };
 const trimmed = (v) => (typeof v === 'string' ? v.trim() : '');
 /* Whether the call `c` that a request carries, with the parameters as the tool got them, asks for what the request
    says. The window acts on the request and Agent Plus confirms the call, so the two must agree. */
@@ -1476,6 +1480,7 @@ function callMatches(req, action, to, c) {
   }
   if (kind === 'manage') return c.op === action && (SWITCHES.includes(action) ? c.value === req.to : trimmed(c.key) === trimmed(req.to));
   if (kind === 'take-lead') return keys.managedId(trimmed(c.key)) === to && (c.ask === true) === (req.ask === true);
+  if (kind === 'model') return keys.managedId(trimmed(c.key)) === to && trimmed(c.model) === trimmed(req.model) && trimmed(c.effort) === trimmed(req.effort);
   return keys.managedId(trimmed(c.key)) === to && trimmed(c.text) === trimmed(req.text);
 }
 /*
@@ -1584,13 +1589,19 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
   if (keys.isOther(to) && !listing) {
     const label = keys.labelOf(to);
     if (!keys.allowed(to)) return { outcome: 'refused', reason: `a supervisor cannot send to ${label} conversations` };
-    if (!['send', 'take-lead', 'hand-over', 'draft', 'rename', 'close', 'resume', 'archive'].includes(action)) {
+    if (!['send', 'take-lead', 'hand-over', 'draft', 'rename', 'close', 'resume', 'archive', 'model'].includes(action)) {
       return { outcome: 'refused', reason: `${label} conversations take no ${FLAGS[action] || action}` };
     }
   }
+  /* A model change names a model, an effort or both, each a word the command carries. */
+  const model = action === 'model' ? trimmed(req.model) : '', effort = action === 'model' ? trimmed(req.effort) : '';
+  if (action === 'model') {
+    if ([model, effort].some((v) => v.length > 200 || /[\u0000-\u001f]/.test(v))) return { outcome: 'refused', reason: 'the model and the effort are strings of at most 200 characters' };
+    if (!model && !effort) return { outcome: 'refused', reason: 'name a model, an effort or both' };
+  }
   /* A move with --auto carries its reason as `text`, which ranBy looks for in the call. */
   const { text, why } = auto ? textFor('auto', req.text)
-    : listing || archiving || transferring || action === 'take-lead' ? { text: '' } : textFor(action === 'hand-over' ? 'send' : action, req.text);
+    : listing || archiving || transferring || action === 'take-lead' || action === 'model' ? { text: '' } : textFor(action === 'hand-over' ? 'send' : action, req.text);
   if (why) return { outcome: 'refused', reason: why };
   const row = action === 'draft' ? String(req.row || '') : '';
   if (action === 'draft' && !ROW.test(row)) return { outcome: 'refused', reason: 'the row is not a row number such as 3 or 2.1' };
@@ -1603,7 +1614,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
   const ask = action === 'take-lead' ? req.ask === true : null;
   /* A hand-off's command names no conversation: the one asking is the conversation itself, and `to` is its lead. */
   const named = handoff ? '' : to;
-  const also = ids.map((x) => x.toLowerCase());
+  const also = ids.map((x) => x.toLowerCase()).concat([model, effort].filter(Boolean).map((x) => x.toLowerCase()));
   const autoFlag = transferring ? auto : null;
   let call = file ? ranBy(file, named, needle, now, action, confirmed, seen, also, ask, req.temp === true, row, autoFlag) : null;
   const sleep = deps.sleep || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
@@ -1670,6 +1681,21 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
     if (no) return { outcome: 'refused', reason: no };
     renameHow = renameSaid ? { by: 'user', steward: '' } : { by: 'supervisor', steward: asker };
   }
+  /* A model is changed only when the user asked for it: the user's message (--said-at), checked as for a transfer.
+     A Claude Code supervisor has to name that message; the latest one before the call does not stand in for it. */
+  let modelSaid = null;
+  if (action === 'model') {
+    if (!other && !(Number(req.saidAt) > 0)) {
+      return { outcome: 'refused', reason: 'a conversation\'s model is changed only when the user asks for it, typing in this supervisor '
+        + 'conversation in the last 30 minutes, and the request names that message with --said-at. This one names none.' };
+    }
+    const s = other ? userSaid : saidBefore(file, call.id, req.saidAt, path.dirname(dir), deps.now ? deps.now() : Date.now());
+    if (s.why) {
+      return { outcome: 'refused', reason: 'a conversation\'s model is changed only when the user asks for it, typing in this supervisor '
+        + `conversation in the last 30 minutes. ${s.why}` };
+    }
+    modelSaid = { at: s.at, text: s.text };
+  }
   if (action === 'take-lead') return takeLead(req, asker, to, file, call, dir, deps, deps.now ? deps.now() : Date.now(), userSaid);
   /* Read again now: the table may have changed while this window waited for the transcript. */
   const st = leadState(deps);
@@ -1728,7 +1754,8 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
       }
     };
     /* A draft is worded as the user's own answer, so it carries no line naming the supervisor. */
-    r = action === 'draft' ? (deps.draft ? await deps.draft(to, row, text, title) : missing)
+    r = action === 'model' ? (deps.setModel ? await deps.setModel(to, { model, effort, by: { key: asker, title } }) : missing)
+      : action === 'draft' ? (deps.draft ? await deps.draft(to, row, text, title) : missing)
       : action === 'send' && keys.isOther(to) ? (deps.deliverOther ? await deps.deliverOther(to, signed) : missing)
       /* Another agent's supervisor is shown here, and the conversation may be in another window. */
       : action === 'send' && other && !deps.shownHere(to) ? (deps.deliverByAgentPlus ? await deps.deliverByAgentPlus(to, signed) : missing)
@@ -1748,6 +1775,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
                 : transferring ? (deps.transfer ? await deps.transfer(asker, to, ids, said, auto ? { auto: true, reason: text } : {}) : missing)
                 : (deps.open ? await deps.open(to, signed) : missing);
     if (action === 'rename' && renameSaid && r) r = Object.assign({}, r, { said: renameSaid });
+    if (action === 'model' && modelSaid && r) r = Object.assign({}, r, { said: modelSaid });
     if (action === 'resume' && r && r.outcome === 'alreadyOpen') r = { outcome: 'refused', reason: `a VS Code window already shows it; ${sendThere(manages(table, asker, to))}` };
     /* Only a plain message to a Claude Code conversation is kept: the panel's handshake says it typed nothing. */
     if (action === 'send' && !keys.isOther(to) && r && r.outcome === 'notReceived' && r.unanswered === true) {

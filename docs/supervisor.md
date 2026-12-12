@@ -103,7 +103,7 @@ When such a window saves the list, each conversation managed by several supervis
 ## See also
 
 - [Messages through a supervisor](supervisor-messages.md): send a message, how it looks, handoffs and suggested answers
-- [What you can ask a supervisor to do](supervisor-requests.md): rename, close, open, archive and move conversations
+- [What you can ask a supervisor to do](supervisor-requests.md): rename, close, open, archive and move conversations, and change their model
 - [What a supervisor is told](supervisor-notices.md): the notices it gets about the conversations it manages
 - [Codex and OpenCode Agent Plus conversations](supervisor-other-agents.md): managing them, and one of them as supervisor
 - [Token costs](token-costs.md#added-to-every-message): what a supervisor adds to the context

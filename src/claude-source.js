@@ -560,7 +560,16 @@ function createClaudeSource(deps) {
       return ['shows'].concat(on && briefOn() ? ['brief'] : [], sup ? ['stewards', 'stewardList', 'supervise'] : [],
         sup && typeof deps.managedBy === 'function' ? ['stewardManaged'] : [],
         prefills ? ['prefill'] : [], list ? LIST_FEATURES : [], list && typeof deps.temporary === 'function' && deps.temporary() ? ['temporary'] : [],
-        messages ? ['messages'] : []);
+        messages ? ['messages'] : [], on && typeof deps.setModel === 'function' ? ['setModel'] : []);
+    },
+    /* Agent Plus's setModel() for a Claude Code conversation (src/model-file.js setModel). */
+    setModel(sessionId, how = {}) {
+      const none = { model: '', effort: '', label: '', from: { model: '', effort: '' } };
+      if (!enabled() || typeof deps.setModel !== 'function') {
+        return Promise.resolve(Object.assign({ outcome: 'refused', reason: 'Claude Code Plus is switched off in this window' }, none));
+      }
+      return Promise.resolve().then(() => deps.setModel(sessionId, how))
+        .catch((e) => Object.assign({ outcome: 'failed', reason: String((e && e.message) || e).slice(0, 300) }, none));
     },
     id: ID,
     label: 'Claude Code',

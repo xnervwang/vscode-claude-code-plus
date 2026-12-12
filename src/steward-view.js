@@ -1933,6 +1933,9 @@ function create(vscode, deps) {
         records: deps.records, post: deps.post, titleOf, deliverOther: (key, text) => stewardCore.deliverTo(core(), key, text),
         renameOther: (key, title, how) => stewardCore.renameIn(core(), key, title, how),
         closeOther: (key, confirmed) => stewardCore.closeIn(core(), key, confirmed),
+        /* Agent Plus takes a model change on to the window showing the conversation; deps.setModel is this window's own
+           change of a Claude Code conversation, for an Agent Plus without setModel(). */
+        setModel: (key, how) => stewardCore.modelIn(core(), key, how, deps.setModel ? () => deps.setModel(key, Object.assign({}, how, { shown: !!deps.shownHere(key) })) : null),
         resumeOther: (key, text) => stewardCore.resumeIn(core(), key, text, { title: nameOf(key) }),
         draft: (key, row, text, from) => stewardCore.draftIn(core(), key, row, text, from),
         later: (r) => deps.log(`supervisor relay to ${r.to}: ${r.outcome}${r.reason ? ' (' + r.reason + ')' : ''}`),

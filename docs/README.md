@@ -23,7 +23,7 @@ What Claude Code Plus adds to Anthropic's Claude Code extension for VS Code, one
 - [Notices when background work ends](background-notices.md): the notice a conversation gets when a `claude --bg` session or a detached command ends
 - [Supervisor](supervisor.md): a conversation that manages others for you
 - [Messages through a supervisor](supervisor-messages.md): sending messages, handoffs and suggested answers
-- [What you can ask a supervisor to do](supervisor-requests.md): rename, close, open, archive and move conversations
+- [What you can ask a supervisor to do](supervisor-requests.md): rename, close, open, archive and move conversations, and change their model
 - [What a supervisor is told](supervisor-notices.md): the notices about the conversations it manages
 - [Codex and OpenCode Agent Plus conversations](supervisor-other-agents.md): managing Codex and OpenCode Agent Plus conversations, and one of them as supervisor
 - [Claude Code updates](claude-code-updates.md): supported builds, paused additions and managed updates

@@ -48,6 +48,7 @@ const supervisorBadge = require('./src/supervisor-badge');
 const planBars = require('./src/plan-bar');
 const replyFigures = require('./src/reply-figures');
 const modelMemory = require('./src/model-memory');
+const modelFileOf = require('./src/model-file');
 const effortMemory = require('./src/effort-memory');
 const efforts = require('./src/efforts');
 const { sweepOrphans, planDir, readPlan } = require('./src/workplan');
@@ -1212,6 +1213,7 @@ function start(context, log, renamed, handing = false) {
     sessionList,
     planDir,
     windowless,
+    setModel: (id, how) => modelFile.setModel(id, how),
     enabled: () => runs(WORK_PLAN_SETTING),
     brief: () => runs(BRIEF_SETTING),
     timeZone: () => clientZone(),
@@ -1462,6 +1464,7 @@ function start(context, log, renamed, handing = false) {
   context.subscriptions.push({ dispose: () => { delete globalThis.__cceResume; } });
   const steward = stewardView.create(vscode, {
     makeTemporary: (id) => temporary.register(id, 'supervisor'),
+    setModel: (id, how) => modelFile.setModel(id, how),
     activeChat, freshAgents: () => claude.freshAgents(), rereadAgents: () => claude.rereadSince(), readPlan, titles: readTitles.titles, since: readTitles.since,
     /* Called before a supervisor's request opens a conversation. Requests that arrive together share one run. */
     agentsFresh: waiting.joined(() => waiting.listAgents(pluginInstall.findClaude(claudeFolders()))), resume: resumeConversation,
@@ -1637,11 +1640,12 @@ function start(context, log, renamed, handing = false) {
      level only while Claude Code's running host has the effort edit (__cceEffortEdit), which sends a pick to that
      conversation's process and nowhere else. */
   const effortsHere = () => !removed() && !uninstalling() && cfg().get(EFFORT_SETTING, true) === true;
+  const effortLock = () => effortMemory.envLock({ extra: () => vscode.workspace.getConfiguration('claudeCode').get('environmentVariables', []),
+    settingsFile: path.join(claudeDir(), 'settings.json') });
   const keptEfforts = effortMemory.create({
     dir: () => path.join(context.globalStorageUri.fsPath, effortMemory.DIR),
     on: () => effortsHere() && globalThis.__cceEffortEdit === true,
-    locked: () => effortMemory.envLock({ extra: () => vscode.workspace.getConfiguration('claudeCode').get('environmentVariables', []),
-      settingsFile: path.join(claudeDir(), 'settings.json') }),
+    locked: effortLock,
     sendTo: (id, m) => typeof globalThis.__cceToPanel === 'function' && globalThis.__cceToPanel(id, m) === true,
     log: (m) => log.appendLine(m),
   });
@@ -1651,6 +1655,28 @@ function start(context, log, renamed, handing = false) {
   context.subscriptions.push({ dispose: () => {
     delete globalThis.__cceEffortHere; delete globalThis.__cceEffortAskHook; delete globalThis.__cceEffortKeepHook;
   } });
+  /* Each conversation's model file, and a supervisor's change of its model and effort for the user (src/model-file.js).
+     The change is kept as the conversation's own model and effort, so it needs both settings that keep them. */
+  const modelFile = modelFileOf.create({
+    planDir: () => planDir(),
+    modelsOn: modelsHere,
+    effortsOn: () => effortsHere() && globalThis.__cceEffortEdit === true && !effortLock(),
+    keptModel: (id) => modelMemory.read(keptModels.fileOf(id)) || '',
+    keptEffort: (id) => effortMemory.read(keptEfforts.fileOf(id)) || '',
+    keepModel: (id, model) => keptModels.keep(id, model),
+    keepEffort: (id, effort) => keptEfforts.keep(id, effort),
+    toPanel: (id, m) => typeof globalThis.__cceToPanel === 'function' && globalThis.__cceToPanel(id, m) === true,
+    shownHere: (id) => shownHere(id),
+    titleOf: (id) => { try { return claudeSessionList.titleOf(id) || ''; } catch (_) { return ''; } },
+    notify: (text) => { noticeTime.info(vscode, text); },
+    notice: (by, title, label, effort) => (effort
+      ? vscode.l10n.t(modelFileOf.NOTICE.effort, by, title, label, effort)
+      : vscode.l10n.t(modelFileOf.NOTICE.plain, by, title, label)),
+    log: (m) => log.appendLine(m),
+  });
+  globalThis.__cceModelStateHook = (id, msg) => { if (enabled() && !removed() && !uninstalling()) modelFile.noteState(id, msg); };
+  globalThis.__cceModelSetDoneHook = (msg) => { modelFile.done(msg); };
+  context.subscriptions.push({ dispose: () => { delete globalThis.__cceModelStateHook; delete globalThis.__cceModelSetDoneHook; } });
   /* vscode://xnervwang.claude-code-plus/open?session=<id>, the link a supervisor gives for a conversation it names; a link
      the page made for another agent's conversation also says which (&source=). */
   context.subscriptions.push(vscode.window.registerUriHandler({

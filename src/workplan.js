@@ -79,7 +79,7 @@ const TOLD_DIR = 'stewards-told';
 const SIDE_SUFFIXES = ['.json', '.offered', '.nudged', '.settled', require('./background').SUFFIX,
   require('./background').TASKS_SUFFIX, '.turn', '.watermark', '.tz', '.compacted', '.briefed', '.injected',
   require('./efforts').SUFFIX, '.steward-seen', '.images-told', require('./title-record').SUFFIX, '.titling.json',
-  '.skills', '.skills-seen', '.skill-search-told'];
+  '.skills', '.skills-seen', '.skill-search-told', require('./model-file').SUFFIX, require('./model-file').NOTICE_SUFFIX];
 const CLOSED_DIR = 'closed';
 /* The session id is the part before the suffix; it has no dots, and some suffixes have two. */
 const SIDE_FILE = new RegExp('^([0-9a-f][0-9a-f-]{7,})(?:' + SIDE_SUFFIXES.map((s) => s.replace(/\./g, '\\.')).join('|') + ')$', 'i');

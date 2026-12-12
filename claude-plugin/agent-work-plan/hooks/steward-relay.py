@@ -44,6 +44,8 @@
     python3 steward-relay.py --draft <session id or key> <row> [<plugin data directory>] <<'EOF'
     <the answer you suggest, worded as the user would send it>
     EOF
+    python3 steward-relay.py --model <session id or key> <model or ''> [--effort <effort>] --said-at <time>
+        [<plugin data directory>]
 
 Run from the steward conversation: its session id comes from CLAUDE_CODE_SESSION_ID. Claude Code Plus types the
 message into that conversation's input in the VS Code window that has it open and sends it, so it arrives as the
@@ -147,6 +149,13 @@ VS Code window that shows this steward to put it in Agent Plus's Answer view as 
 given by its number in the conversation's work plan, such as 3 or 2.1. It prints the window's reply and exits 0 only if
 the window drafted the answer. If no window showing this steward takes the request, the script prints that none did.
 
+--model <session id or key> <model or ''> [--effort <effort>] --said-at <time> asks for the conversation to use that
+model, that effort or both from its next message; '' for the model keeps the model and changes the effort only. It is
+for a change the user asked for, so --said-at is required: the time steward-peek.py --said <this steward's session id>
+prints for the user's message, or that time in epoch milliseconds. The request goes through supervising.request_model,
+which checks the model and the effort against the conversation's model record (plan_common.read_model) when it lists
+what the conversation can switch to; the window does the rest, through Agent Plus for another agent's conversation.
+
 A key "<source id>:<session id>" (steward_table.py) names another agent's conversation. As with a Claude Code
 conversation, only the conversation's lead steward can send a plain message or run --rename, --close, --resume or
 --archive. The VS Code window that shows the steward carries these requests out through Agent Plus; Agent Plus's
@@ -156,9 +165,10 @@ for the user to approve a tool or answer a question. For --close, it closes the 
 that shows it. --resume applies only when no VS Code window shows the conversation, and Agent Plus opens it in a window
 whose session list includes it. A rename, close or resume request carries "source", the key's source id.
 
-A plain message, --rename, --take, --drop, --all, --new, --take-lead and --hand-over go through the shared functions in
-supervising.py, which Codex Plus's and OpenCode Agent Plus's supervisor tools call too. They make the checks above,
-write the request with the caller's key, "command" as `via` and the call as given, and wait for the window's answer.
+A plain message, --rename, --take, --drop, --all, --new, --take-lead, --hand-over and --model go through the shared
+functions in supervising.py, which Codex Plus's and OpenCode Agent Plus's supervisor tools call too. They make the
+checks above, write the request with the caller's key, "command" as `via` and the call as given, and wait for the
+window's answer.
 This script prints what supervising.describe() says of it.
 
 Prints what happened and exits 0 when it was done, 1 otherwise.
@@ -198,7 +208,7 @@ SUGGESTED = ('Not renamed: "%s" is kept as a suggestion for %s. Put it to the us
 
 WINDOWS_DIR = steward_table.WINDOWS_DIR
 FLAGS = ("--rename", "--close", "--open", "--resume", "--handoff", "--take", "--drop", "--all", "--new", "--archive",
-         "--take-lead", "--hand-over", "--transfer", "--draft", "--suggest-title")
+         "--take-lead", "--hand-over", "--transfer", "--draft", "--suggest-title", "--model")
 ROW = re.compile(r"^[0-9]+(\.[0-9]+)*$")
 # Agent Plus archives at most this many in one call.
 ARCHIVE_MAX = 50
@@ -422,7 +432,8 @@ USAGE = ("usage: steward-relay.py [--rename | --close [--confirmed] | --open [--
          "       steward-relay.py --all | --new on|off [<plugin data directory>]\n"
          "       steward-relay.py --archive <session id or key> [<session id or key> ...] [<plugin data directory>]\n"
          "       steward-relay.py --transfer <session id> <session id or key> [...] [--said-at <time>] [<plugin data directory>]\n"
-         "       steward-relay.py --transfer <session id> --auto <session id or key> [<plugin data directory>] < reason")
+         "       steward-relay.py --transfer <session id> --auto <session id or key> [<plugin data directory>] < reason\n"
+         "       steward-relay.py --model <session id or key> <model or ''> [--effort <effort>] --said-at <time> [<plugin data directory>]")
 
 
 def gone(args):
@@ -644,6 +655,47 @@ def transfer(args):
     return 1
 
 
+def model(args):
+    """--model, as the paragraph about it at the top of this file says."""
+    rest, given, i = [], {}, 0
+    while i < len(args):
+        a = args[i]
+        if a in ("--effort", "--said-at"):
+            if i + 1 >= len(args) or a in given:
+                print(USAGE)
+                return 2
+            given[a] = args[i + 1]
+            i += 2
+            continue
+        if a != "--model":
+            rest.append(a)
+        i += 1
+    # A model id is never an absolute path, so one last is the plugin data directory.
+    data = rest.pop() if len(rest) > 1 and os.path.isabs(rest[-1]) else A.FALLBACK
+    if any(a in FLAGS + MODIFIERS + VALUED for a in rest) or len(rest) != 2:
+        print(USAGE)
+        return 2
+    at = None
+    if "--said-at" in given:
+        raw = given["--said-at"].strip()
+        at = int(raw) if raw.isdigit() else said_at(raw)
+        if not at:
+            print('Not done: --said-at takes a time as steward-peek.py --said prints it, such as "2026-01-15 09:30:00 UTC", '
+                  "or that time in epoch milliseconds.")
+            return 2
+    steward = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    if not SESSION_NAME.match(steward):
+        print("Not done: CLAUDE_CODE_SESSION_ID is not set, so this was not run from the supervisor conversation.")
+        return 1
+    key = rest[0]
+    other = steward_table.is_other(steward_table.managed_id(key))
+    wait = OTHER_WAIT_SECONDS if other else WAIT_SECONDS
+    got = supervising.request_model(steward.lower(), key, rest[1], given.get("--effort", ""), via="command", data=data,
+                                    wait=wait, claimed_wait=wait, said_at=at)
+    print(supervising.describe(got, "model"))
+    return 0 if supervising.succeeded(got, "model") else 1
+
+
 def suggest_title(args):
     """--suggest-title, as the paragraph about it at the top of this file says."""
     rest = [a for a in args if a != "--suggest-title"]
@@ -720,6 +772,8 @@ def main(argv):
         return transfer(args)
     if "--suggest-title" in args:
         return suggest_title(args)
+    if "--model" in args:
+        return model(args)
     said_at_ms = 0
     if "--said-at" in args:
         i = args.index("--said-at")

@@ -32,3 +32,4 @@ Changing either of the two settings below takes effect without a reload, for you
 ## See also
 
 - [Times and reply figures](reply-figures.md#read-a-replys-figures): the model and effort shown on each reply
+- [What you can ask a supervisor to do](supervisor-requests.md#change-a-conversations-model): a supervisor changing a conversation's model when you ask

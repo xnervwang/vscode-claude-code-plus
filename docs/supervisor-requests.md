@@ -1,6 +1,6 @@
 # What you can ask a supervisor to do
 
-In the supervisor's conversation, you can ask it to rename, close, open or archive any conversation it manages. You can also ask it to change its list or move conversations to another supervisor.
+In the supervisor's conversation, you can ask it to rename, close, open or archive any conversation it manages, or change the model a conversation uses. You can also ask it to change its list or move conversations to another supervisor.
 
 ## Rename, close and open conversations
 
@@ -21,6 +21,14 @@ To archive conversations, ask in the supervisor's own conversation. The VS Code 
 The supervisor can name up to 50 conversations it manages in one command. The window skips conversations that are working, waiting for you or running background work, and any that another process runs while the window cannot see its state. You need Agent Plus 1.11.0 or later. Agent Plus archives conversations only in the session lists of projects open in VS Code windows on this machine.
 
 Archiving has the same effect as clicking Archive on a row: the conversation leaves its group and is unpinned. You can still open and run it, or unarchive it from the list. By design, no agent can delete a conversation, a supervisor included; only you can, by hand, in Agent Plus's session list.
+
+## Change a conversation's model
+
+In the supervisor's own conversation, you can ask it to change the model, the effort level, or both for a conversation it leads. The supervisor sees each conversation's current model and effort level and the models its picker offers. It can choose only a model from that picker and an effort level the model supports. If your choice is unavailable, the supervisor tells you what the conversation can switch to. If the new model does not support the current effort level, the conversation uses the new model's default level.
+
+The VS Code window showing the supervisor makes the change only if its command names a request you typed in the supervisor's conversation within the 30 minutes before the command. A notice, a message from another conversation, or a handoff does not count. To change the model, you need `claudeCodePlus.rememberModelPerConversation` on. To change the effort level, you need `claudeCodePlus.rememberEffortPerConversation` on. If a required setting is off, nothing changes and the supervisor tells you why. For a Codex or OpenCode Agent Plus conversation, the change goes through Agent Plus to the conversation's extension. If either cannot make model changes, the supervisor tells you.
+
+The change applies from the conversation's next message. A turn already running keeps the old model. If a VS Code window shows the conversation, its model picker switches at once and a notice names the supervisor that made the change. If no window shows the conversation, Claude Code Plus remembers the new model. The conversation opens with that model, and the notice appears then.
 
 ## Change whom a supervisor manages
 

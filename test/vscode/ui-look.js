@@ -768,9 +768,11 @@ function passHandOver(d, key) {
   });
 }
 function typed(d, id, text) {
+  const at = new Date();
   fs.appendFileSync(transcriptFile(d, id), JSON.stringify({ sessionId: id, cwd: d.profile.folder, isSidechain: false, type: 'user',
-    uuid: `${id.slice(0, 24)}${String(795000 + relayCalls++).padStart(12, '0')}`, timestamp: new Date().toISOString(), permissionMode: 'default',
+    uuid: `${id.slice(0, 24)}${String(795000 + relayCalls++).padStart(12, '0')}`, timestamp: at.toISOString(), permissionMode: 'default',
     promptSource: 'user', origin: { kind: 'human' }, message: { role: 'user', content: text } }) + '\n');
+  return at.getTime();
 }
 /* Brings the demo conversation to the front and ticks `ids` in its Supervisor panel. */
 async function stewardOf(d, ids) {
@@ -2157,6 +2159,47 @@ const STEPS = [
        day and the thread's first title is wider than a supervisor may give. */
     undo: async (d) => {
       await d.call('const r = globalThis.__cceRename(arg.id, arg.title); if (r) await r; return !!r;', { id: d.threads[1].id, title: d.threads[1].title });
+      await d.sleep(2000);
+    },
+  },
+  /* The demo conversation, which supervises "Why does the nightly export skip archived rows?", changes that
+     conversation's model to Haiku as the user asked in it. The model it had is picked again afterwards. */
+  {
+    name: 'steward-model', features: ['steward-model'],
+    expect: 'The conversation "Why does the nightly export skip archived rows?" is in front. Its supervisor, the demo conversation, changed its '
+      + 'model to Haiku as you asked there: the model button in the footer, beside the message box, names Haiku, and a notice at the bottom '
+      + 'right says that Supervisor, then the demo conversation\'s title in quotes, changed the model of "Why does the nightly export skip '
+      + 'archived rows?" to Haiku, as you asked. Neither the footer nor the notice is cut off.',
+    unchanged: null,
+    act: async (d) => {
+      const t = d.threads[1];
+      let frame = await thread(d, t);
+      d.modelWas = (await modelIn(frame)) || 'default';
+      const file = path.join(path.dirname(stewardsFile(d)), `${t.id}.model.json`);
+      const rec = await d.until(() => { try { const r = JSON.parse(fs.readFileSync(file, 'utf8')); return Array.isArray(r.choices) && r.choices.length && r; } catch (_) { return null; } }, 30000, 500);
+      if (!rec) throw new Error('the conversation wrote no model file with the models its picker offers');
+      const haiku = rec.choices.find((c) => /haiku/i.test(`${c.model} ${c.label}`));
+      if (!haiku) throw new Error(`the picker offers no Haiku model: ${JSON.stringify(rec.choices)}`);
+      await stewardOf(d, [t.id]);
+      const at = typed(d, d.sid, `Switch "${t.title}" to Haiku.`);
+      const said = await relay(d, d.sid, ['--model', t.id, haiku.model, '--said-at', String(at)]);
+      if (!/^Set: /m.test(said)) throw new Error(`the supervisor could not change the model: ${said}`);
+      frame = await thread(d, t);
+      if (!await d.until(async () => /haiku/i.test(await pillOf(frame)), 15000, 300)) throw new Error('the footer names ' + JSON.stringify(await pillOf(frame)));
+      if (!await d.until(() => d.page.evaluate(() => [...document.querySelectorAll('.notifications-toasts .notification-list-item')]
+        .some((n) => n.offsetParent && /changed the model of/.test(n.innerText))), 10000, 300)) throw new Error('no notice of the change at the bottom right');
+      await d.sleep(800);
+      await d.away();
+      return d.body();
+    },
+    undo: async (d) => {
+      await d.exec('notifications.clearAll');
+      const frame = await thread(d, d.threads[1]);
+      if (d.modelWas) {
+        const back = await modelIn(frame, '^' + d.modelWas.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$');
+        if (back) await d.until(async () => (await modelIn(frame)) === back, 10000, 300);
+      }
+      d.modelWas = null;
       await d.sleep(2000);
     },
   },

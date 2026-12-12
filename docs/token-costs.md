@@ -81,7 +81,7 @@ The first time the plugin reads a transcript, it reads at most the last 6 MB. If
 
 | What | When | At most | Turned off by |
 | --- | --- | --- | --- |
-| The work plan plugin's five skills | Every call | Their names and descriptions in Claude Code's list of skills: maintain 573 characters (about 110 tokens), supervisor 951 (180), messages 168 (30), retitle 94 (20) and skill-search 233 (40), about 390 tokens together | `Claude Code Plus: Stop Loading the Work Plan Plugin`, or the Interface features token mode |
+| The work plan plugin's five skills | Every call | Their names and descriptions in Claude Code's list of skills: maintain 573 characters (about 110 tokens), supervisor 976 (190), messages 168 (30), retitle 94 (20) and skill-search 233 (40), about 390 tokens together | `Claude Code Plus: Stop Loading the Work Plan Plugin`, or the Interface features token mode |
 
 ## Costing nothing
 

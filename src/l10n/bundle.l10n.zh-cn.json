@@ -42,5 +42,7 @@
   "Managed {1} updates: On, staying at {2} until {0} supports {3}": "{1} 更新管理: 开启，停在 {2}，等 {0} 支持 {3}",
   "Managed {1} updates: On, {3} installed; reload the window": "{1} 更新管理: 开启，已安装 {3}，需要重新加载窗口",
   "Managed {1} updates: On, staying at {2}, which you installed yourself": "{1} 更新管理: 开启，停在你自己安装的 {2}",
-  "Show in Extensions": "在扩展视图中显示"
+  "Show in Extensions": "在扩展视图中显示",
+  "Supervisor \"{0}\" changed the model of \"{1}\" to {2}, effort {3}, as you asked.": "主管「{0}」按你的要求，把「{1}」的模型换成了 {2}，思考档位 {3}。",
+  "Supervisor \"{0}\" changed the model of \"{1}\" to {2}, as you asked.": "主管「{0}」按你的要求，把「{1}」的模型换成了 {2}。"
 }

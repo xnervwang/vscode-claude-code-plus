@@ -4586,7 +4586,7 @@ if (section('a Claude Code build the patch does not fit yet')) {
     ok('it is shown as one plain sentence in the editor\'s display language, with the rule that failed left to the output channel; when only some groups stop, the notice names them');
   } else bad('extension.js does not show the unsupported-build warning through vscode.l10n');
   const bundles = fs.readdirSync(path.join(root, 'src', 'l10n')).filter((f) => /^bundle\.l10n\.[a-z]{2}(-[a-z]+)?\.json$/.test(f));
-  const held = Object.values(require('../src/update-hold').T);
+  const held = [...Object.values(require('../src/update-hold').T), ...Object.values(require('../src/model-file').NOTICE)];
   const keys = [un.MESSAGE, un.DETAILS, un.PARTLY, ...require('../src/edit-groups').GROUPS.map((g) => g.label), ...require('../src/supervisor-badge').KEYS, ...held].sort();
   const marks = (t) => [...new Set(String(t).match(/\{\d\}/g) || [])].sort().join();
   const off = bundles.filter((f) => {
@@ -4595,7 +4595,7 @@ if (section('a Claude Code build the patch does not fit yet')) {
       || held.some((k) => marks(b[k]) !== marks(k)) || Object.values(b).some((v) => typeof v !== 'string' || !v.trim());
   });
   if (bundles.includes('bundle.l10n.zh-cn.json') && bundles.includes('bundle.l10n.zh-tw.json') && !off.length) {
-    ok(`each of the ${bundles.length} translations has exactly the strings passed to vscode.l10n.t, the groups' names and the words of the supervisor badge and of managed Claude Code updates, and keeps the placeholders`);
+    ok(`each of the ${bundles.length} translations has exactly the strings passed to vscode.l10n.t, the groups' names and the words of the supervisor badge, of managed Claude Code updates and of a supervisor's model change, and keeps the placeholders`);
   } else bad(`translations: ${JSON.stringify({ bundles, off })}`);
 }
 
@@ -15234,6 +15234,69 @@ if (section('the Supervisor panel')) {
         } else bad(`renaming through Agent Plus gave ${JSON.stringify([vc, named.asks])}`);
       }
 
+      /* A supervisor's model change (Agent Plus's protocol, "Changing a conversation's model"): carried out only with
+         --said-at naming the user's own message, and through Agent Plus's setModel(), or here when that is missing. */
+      {
+        const mdir = path.join(root, 'relay-model');
+        fs.mkdirSync(path.join(mdir, relay.RELAY_DIR), { recursive: true });
+        const mt = path.join(mdir, S(1) + '.jsonl'), asked = now - 60000;
+        fs.writeFileSync(mt, [
+          { type: 'user', uuid: 'u1', timestamp: iso(asked), isSidechain: false, origin: { kind: 'human' }, message: { role: 'user', content: 'Put the parser one on Sonnet' } },
+          call('m2', 'toolu_m2', `${py} --model ${S(2)} sonnet --said-at ${asked}`),
+          call('m3', 'toolu_m3', `${py} --model ${S(3)} sonnet`),
+          call('m4', 'toolu_m4', `${py} --model ${S(4)} '' --effort high --said-at ${asked}`),
+          call('m5', 'toolu_m5', `${py} --model opencode-plus:ses_Mod00001 openai/gpt-x --said-at ${asked}`),
+        ].map((x) => JSON.stringify(x)).join('\n') + '\n');
+        const changed = JSON.parse(cp.execFileSync(process.execPath, ['-e', `
+          const fs = require('fs'), path = require('path');
+          const relay = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'relay.js'))});
+          const core = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'steward-core.js'))});
+          const dir = ${JSON.stringify(mdir)}, S = (n) => '5e5e5e5e-0000-4000-8000-00000000000' + n, now = ${now};
+          const R = (n) => 'dddddddd-0000-4000-8000-00000000000' + n;
+          const OC = 'opencode-plus:ses_Mod00001';
+          const table = { [S(1)]: { manages: [S(2), S(3), S(4), OC], names: {}, at: 0, all: false } };
+          const put = (n, req) => fs.writeFileSync(path.join(dir, relay.RELAY_DIR, R(n) + '.json'),
+            JSON.stringify(Object.assign({ id: R(n), steward: S(1), at: now, action: 'model', text: '' }, req)));
+          put(2, { to: S(2), model: 'sonnet', effort: '', saidAt: ${asked} });
+          put(3, { to: S(3), model: 'sonnet', effort: '' });
+          put(4, { to: S(4), model: '', effort: 'high', saidAt: ${asked} });
+          put(5, { to: OC, model: 'openai/gpt-x', effort: '', saidAt: ${asked}, source: 'opencode-plus' });
+          const did = [];
+          const deps = { shownHere: (id) => id === S(1), folders: () => [], stewards: () => table, transcriptOf: (id) => (id === S(1) ? ${JSON.stringify(mt)} : ''),
+            pid: 78, now: () => now, sleep: async () => {},
+            setModel: async (key, how) => { did.push([key, how]); return { outcome: 'set', reason: '', model: how.model, effort: how.effort, label: how.model, from: { model: 'opus', effort: 'medium' } }; } };
+          (async () => {
+            const results = Object.fromEntries((await relay.take(dir, deps)).map((r) => [r.to, [r.outcome, String(r.reason || '').slice(0, 300), r.said || null]]));
+            /* take() leaves another agent's conversation to finish on its own, so its answer is read from its file. */
+            await relay.settled();
+            try {
+              const oc = JSON.parse(fs.readFileSync(path.join(dir, relay.RELAY_DIR, R(5) + '.result.json'), 'utf8'));
+              results[OC] = [oc.outcome, String(oc.reason || '').slice(0, 300), oc.said || null];
+            } catch (_) { /* no answer */ }
+            const asks = [], here = [];
+            const fake = { features: ['setModel'], setModel: async (x) => { asks.push(x); return { outcome: 'set', model: x.model, effort: '', label: 'Sonnet 5.5', from: { model: 'opus', effort: 'high' } }; } };
+            const viaCore = [await core.modelIn({ features: [] }, OC, { model: 'm' }),
+              await core.modelIn({ features: [] }, S(2), { model: 'm' }, () => { here.push(1); return { outcome: 'set' }; }),
+              await core.modelIn(fake, S(2), { model: 'sonnet', effort: '', by: { key: S(1), title: 'Sup' } })];
+            process.stdout.write(JSON.stringify({ did, results, viaCore, asks, here, update: core.MODEL_UPDATE }));
+          })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack })));`], { encoding: 'utf8', timeout: 30000 }));
+        const res = changed.results || {}, OC = 'opencode-plus:ses_Mod00001', by = { key: S(1), title: '' };
+        if (JSON.stringify(changed.did) === JSON.stringify([[S(2), { model: 'sonnet', effort: '', by }], [S(4), { model: '', effort: 'high', by }],
+          [OC, { model: 'openai/gpt-x', effort: '', by }]])
+            && res[S(2)] && res[S(2)][0] === 'set' && res[S(2)][2] && res[S(2)][2].at === asked && res[S(2)][2].text === 'Put the parser one on Sonnet'
+            && res[S(3)] && res[S(3)][0] === 'refused' && /^a conversation's model is changed only when the user asks for it, typing in this supervisor conversation in the last 30 minutes, and the request names that message with --said-at\./.test(res[S(3)][1])
+            && res[S(4)] && res[S(4)][0] === 'set' && res[OC] && res[OC][0] === 'set') {
+          ok('a supervisor\'s --model is carried out, for a Claude Code or another agent\'s conversation and for an effort alone, when --said-at names the user\'s own message, '
+            + 'and its answer gives that message; one without --said-at is refused');
+        } else bad(`supervisor model changes gave ${JSON.stringify(changed)}`);
+        const vc = changed.viaCore || [];
+        if (vc[0] && vc[0].outcome === 'refused' && vc[0].reason === changed.update && vc[1] && vc[1].outcome === 'set' && JSON.stringify(changed.here) === '[1]'
+            && vc[2] && vc[2].outcome === 'set' && vc[2].label === 'Sonnet 5.5' && vc[2].from.model === 'opus'
+            && JSON.stringify(changed.asks) === JSON.stringify([{ sourceId: 'claude-code', sessionId: S(2), model: 'sonnet', effort: '', by: { key: S(1), title: 'Sup' } }])) {
+          ok('a model change goes through Agent Plus\'s setModel() with who asked, for a Claude Code conversation too; without it, a Claude Code conversation is changed from this window and another agent\'s is refused');
+        } else bad(`model changes through Agent Plus gave ${JSON.stringify([vc, changed.asks, changed.here])}`);
+      }
+
       /* The script's new options: the action and confirmation in the request, the new id printed, and the open windows. */
       const script = path.join(__dirname, '..', 'claude-plugin', 'agent-work-plan', 'hooks', 'steward-relay.py');
       const odir = path.join(root, 'relay-options');
@@ -22422,9 +22485,10 @@ if (section('the token mode')) {
     } else bad(`custom ${JSON.stringify(h.custom)}, all ${JSON.stringify(h.allAgain)}, custom again ${JSON.stringify(h.customAgain)}, writes ${JSON.stringify(r.updates)}`);
     const f = r.features || {}, d = r.redraws || {};
     const LIST = ',"sessions","sessionImport","accountInfo","sessionSeen","sessionClose","sessionsNotice","temporary","messages"]';
-    if (f.interface === '["shows","prefill"' + LIST && f.essential === '["shows","stewards","stewardList","supervise","stewardManaged","prefill"' + LIST
-        && f.all === '["shows","brief","stewards","stewardList","supervise","stewardManaged","prefill"' + LIST && d.interface > 0 && d.essential > 0 && d.all > 0) {
-      ok('the brief is offered to Agent Plus only in a mode that runs it, and supervisors only in one that runs the work plan, prefill, the session list, its temporary conversations and messages between conversations in every mode, and every change of mode redraws its list');
+    const MODEL = LIST.replace(/\]$/, ',"setModel"]');
+    if (f.interface === '["shows","prefill"' + LIST && f.essential === '["shows","stewards","stewardList","supervise","stewardManaged","prefill"' + MODEL
+        && f.all === '["shows","brief","stewards","stewardList","supervise","stewardManaged","prefill"' + MODEL && d.interface > 0 && d.essential > 0 && d.all > 0) {
+      ok('the brief is offered to Agent Plus only in a mode that runs it, and supervisors and a supervisor\'s change of a conversation\'s model only in one that runs the work plan, prefill, the session list, its temporary conversations and messages between conversations in every mode, and every change of mode redraws its list');
     } else bad(`features ${JSON.stringify(f)}, redraws ${JSON.stringify(d)}`);
     const told = r.told || [];
     if (told.length === 1 && /^Claude Code Plus: the token mode is Essential features, so claudeCodePlus\.conversationBrief has no effect/.test(told[0][0])
@@ -23952,6 +24016,93 @@ if (section('the effort level kept for each conversation')) {
   }
 }
 
+/* ── a conversation's model file and a supervisor's change of its model ──
+   src/model-file.js writes <session id>.model.json beside the plan from what the panel posts
+   (src/page/96-model-state.js), and is this source's part of Agent Plus's setModel() for a Claude Code conversation. */
+let modelChanges = Promise.resolve();
+if (section('a conversation\'s model file and a supervisor\'s change of its model')) modelChanges = (async () => {
+  const mf = require('../src/model-file');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-model-file-'));
+  const ID = 'abcdef01-2345-4678-9abc-def012345678';
+  let t = 1000, shown = false, answers = true;
+  const kept = { model: '', effort: '' }, notes = [], logs = [], sent = [];
+  const make = (over = {}) => {
+    const m = mf.create(Object.assign({ planDir: () => dir, modelsOn: () => true, effortsOn: () => true,
+      keptModel: () => kept.model, keptEffort: () => kept.effort,
+      keepModel: (id, v) => { kept.model = v; }, keepEffort: (id, v) => { kept.effort = v; },
+      toPanel: (id, msg) => {
+        sent.push(msg);
+        if (answers) setTimeout(() => m.done({ id: msg.id, sessionId: id, ok: true, model: msg.model || 'opus', label: msg.model === 'sonnet' ? 'Sonnet 5.5' : 'Opus 5.5', effort: msg.effort || '' }), 5);
+        return true;
+      },
+      shownHere: () => shown, titleOf: () => 'Port the importer', notify: (x) => notes.push(x),
+      notice: (by, title, label, effort) => [by, title, label, effort].join('|'), log: (l) => logs.push(l), now: () => t, panelMs: 200 }, over));
+    return m;
+  };
+  const m = make();
+  const file = path.join(dir, ID + '.model.json'), notice = path.join(dir, ID + '.model-notice.json');
+  const read = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { return null; } };
+  const choices = [{ model: 'default', label: 'Default', efforts: ['low', 'medium', 'high'] },
+    { model: 'opus', label: 'Opus 5.5', efforts: ['low', 'medium', 'high', 'xhigh'] }, { model: 'sonnet', label: 'Sonnet 5.5', efforts: [] }];
+  const first = m.noteState(ID, { model: 'opus', label: 'Opus 5.5', effort: 'high', choices });
+  const f1 = read();
+  t = 2000;
+  const again = m.noteState(ID, { model: 'opus', label: 'Opus 5.5', effort: 'high', choices });
+  if (first && !again && f1 && f1.format === 1 && f1.agent === 'claude-code' && f1.writtenAt === 1000 && f1.model === 'opus' && f1.label === 'Opus 5.5'
+      && f1.effort === 'high' && JSON.stringify(f1.choices) === JSON.stringify(choices) && !f1.change) {
+    ok('the model the panel shows, its name, the effort and what it can switch to are written beside the plan, and not again while only the time would change');
+  } else bad(`the model file was ${JSON.stringify(f1)} (${first}, ${again})`);
+  const by = { key: '5e5e5e5e-0000-4000-8000-000000000001', title: 'Plus supervisor' };
+  const refusals = [await m.setModel(ID, { model: 'gpt-x', by }), await m.setModel(ID, { model: 'opus', effort: 'max', by }),
+    await m.setModel(ID, { by }), await m.setModel(ID, { model: 'opus', effort: 'high', by }), await m.setModel('not-an-id', { model: 'opus', by })];
+  if (refusals[0].outcome === 'refused' && /cannot switch to gpt-x; it can switch to Default \(low\/medium\/high\), Opus 5\.5 \(low\/medium\/high\/xhigh\), Sonnet 5\.5$/.test(refusals[0].reason)
+      && refusals[1].outcome === 'refused' && /^Opus 5\.5 takes low, medium, high, xhigh, not max/.test(refusals[1].reason)
+      && refusals[2].outcome === 'refused' && refusals[3].outcome === 'unchanged' && refusals[3].label === 'Opus 5.5' && refusals[4].outcome === 'refused'
+      && !kept.model && !read().change) {
+    ok('a model the conversation cannot switch to, an effort its model does not take, or nothing named are refused with what it can switch to, and what it uses already is unchanged');
+  } else bad(`setModel refusals gave ${JSON.stringify(refusals)}`);
+  t = 3000;
+  const away = await m.setModel(ID, { model: 'sonnet', by, shown: false });
+  const f3 = read();
+  if (away.outcome === 'set' && away.model === 'sonnet' && away.effort === '' && away.label === 'Sonnet 5.5' && JSON.stringify(away.from) === JSON.stringify({ model: 'opus', effort: 'high' })
+      && kept.model === 'sonnet' && f3.model === 'sonnet' && f3.effort === '' && JSON.stringify(f3.change) === JSON.stringify({ by: by.key, byTitle: by.title, at: 3000, from: { model: 'opus', effort: 'high' } })
+      && !notes.length && fs.existsSync(notice) && !sent.length && logs.some((l) => /changed the model of .* to sonnet \(it was opus, effort high\); it takes effect when the conversation opens/.test(l))) {
+    ok('with no panel showing the conversation, the model is kept as its own, the file records the change, the notice waits, and a line goes to the log');
+  } else bad(`a change with no panel gave ${JSON.stringify({ away, f3, notes, sent, logs })}`);
+  t = 4000;
+  m.noteState(ID, { model: 'sonnet', label: 'Sonnet 5.5', effort: '', choices });
+  const f4 = read();
+  if (f4.change && f4.change.at === 3000 && JSON.stringify(notes) === JSON.stringify(['Plus supervisor|Port the importer|Sonnet 5.5|']) && !fs.existsSync(notice)) {
+    ok('once a panel shows it with that model, the change stays in the file and the notice that waited is shown');
+  } else bad(`opening it after the change gave ${JSON.stringify({ f4, notes })}`);
+  m.noteState(ID, { model: 'opus', label: 'Opus 5.5', effort: 'medium', choices });
+  const f5 = read();
+  if (f5.model === 'opus' && f5.effort === 'medium' && !('change' in f5)) ok('a model the user then picks there takes the change out of the file');
+  else bad(`a pick after the change left ${JSON.stringify(f5)}`);
+  shown = true; t = 5000;
+  const here = await m.setModel(ID, { model: 'sonnet', by, shown: true });
+  const f6 = read(), asked = sent[sent.length - 1] || {};
+  if (here.outcome === 'set' && asked.type === 'cce_model_set' && asked.model === 'sonnet' && asked.effort === '' && f6.model === 'sonnet' && f6.change && f6.change.at === 5000
+      && notes.length === 2 && notes[1] === 'Plus supervisor|Port the importer|Sonnet 5.5|') {
+    ok('with a panel showing it here, the panel picks the model as a person would and says what it shows, and the notice is shown at once');
+  } else bad(`a change with a panel gave ${JSON.stringify({ here, asked, f6, notes })}`);
+  answers = false;
+  const silent = await m.setModel(ID, { effort: 'low', by, shown: true });
+  if (silent.outcome === 'refused' || silent.outcome === 'failed') ok(`a panel that does not answer leaves the change ${silent.outcome}: ${silent.reason}`);
+  else bad(`a panel that did not answer gave ${JSON.stringify(silent)}`);
+  answers = true;
+  const off = await make({ modelsOn: () => false }).setModel(ID, { model: 'opus', by });
+  const noEffort = await make({ effortsOn: () => false }).setModel(ID, { effort: 'high', by });
+  if (off.outcome === 'refused' && /rememberModelPerConversation is off/.test(off.reason) && noEffort.outcome === 'refused' && /rememberEffortPerConversation/.test(noEffort.reason)) {
+    ok('with either setting that keeps a model or an effort to one conversation off, a change of it is refused, since it would become every conversation\'s');
+  } else bad(`with the settings off: ${JSON.stringify([off, noEffort])}`);
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '96-model-state.js'), 'utf8');
+  if (/sessionRef\.setModel\(\{ value: m\.model \}\)/.test(src) && /sessionRef\.setEffortLevel\(m\.effort\)/.test(src) && /if \(!sid \|\| !msSettled\(sid\)\) return;/.test(src)) {
+    ok('the page picks a supervisor\'s change through the panel\'s own setModel and setEffortLevel, and posts nothing before the kept model and effort have their answers');
+  } else bad('src/page/96-model-state.js does not pick through setModel and setEffortLevel or posts before the answers');
+  fs.rmSync(dir, { recursive: true, force: true });
+})().catch((e) => bad(`the model file checks stopped: ${(e && e.stack) || e}`));
+
 /* ── a supervisor's request: its flags and who may act on it ──
    src/relay.js reads a request's flags from the line of the supervisor's command that ran steward-relay.py, where the
    shell's operators can follow a flag. */
@@ -25149,6 +25300,7 @@ const repo = path.join(__dirname, '..');
   console.log('\nthe package');
   await require('./pack-check.js')(t, repo);
   await supervisorSends;
+  await modelChanges;
   console.log('\nruns of the installed CLIs that carry no source');
   await cliRuns;
 

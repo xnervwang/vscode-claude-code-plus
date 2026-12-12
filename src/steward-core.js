@@ -217,5 +217,29 @@ function resumeIn(core, key, text, row = {}) {
     }, (e) => ({ outcome: 'uncertain', reason: String((e && e.message) || e).slice(0, 200) }));
 }
 
+/*
+ * A supervisor's model change for a conversation of any agent (src/relay.js), through Agent Plus's setModel() (its
+ * docs/protocol.md, "Changing a conversation's model"), which takes it on to the window that shows the conversation.
+ * For a Claude Code conversation, `local` makes the change from here when this window's Agent Plus has no setModel()
+ * (src/model-file.js setModel). Always resolves, with { outcome, reason, model, effort, label, from }.
+ */
+const MODEL_UPDATE = 'the Agent Plus in this window is too old to change another agent\'s conversation\'s model; update it';
+const MODEL_OUTCOMES = ['set', 'unchanged', 'refused', 'notReceived', 'failed'];
+const str = (v, n = 200) => (typeof v === 'string' ? v.slice(0, n) : '');
+function modelIn(core, key, { model = '', effort = '', by = {} } = {}, local = null) {
+  const p = keys.parse(key);
+  if (!p) return Promise.resolve({ outcome: 'refused', reason: 'the key names no conversation' });
+  if (!has(core, 'setModel')) {
+    return local && !keys.isOther(key) ? Promise.resolve().then(local) : Promise.resolve({ outcome: 'refused', reason: MODEL_UPDATE });
+  }
+  return Promise.resolve().then(() => core.setModel({ sourceId: p.sourceId, sessionId: p.sessionId, model, effort,
+    by: { key: str(by.key), title: str(by.title) } }))
+    .then((r) => {
+      const from = r && r.from && typeof r.from === 'object' ? r.from : {};
+      return { outcome: MODEL_OUTCOMES.includes(r && r.outcome) ? r.outcome : 'failed', reason: str(r && r.reason, 300),
+        model: str(r && r.model), effort: str(r && r.effort), label: str(r && r.label), from: { model: str(from.model), effort: str(from.effort) } };
+    }, (e) => ({ outcome: 'failed', reason: str(String((e && e.message) || e)) }));
+}
+
 module.exports = { confirmIn, confirmable, renameIn, RENAME_UPDATE, ready, others, planPathOf, shownBy, deliverTo, draftIn, archiveIn, closeIn, resumeIn, ACTIONS_UPDATE,
-  link, FEATURES, UPDATE, ARCHIVE_MAX, ARCHIVE_UPDATE, DRAFT_UPDATE };
+  link, FEATURES, UPDATE, ARCHIVE_MAX, ARCHIVE_UPDATE, DRAFT_UPDATE, modelIn, MODEL_UPDATE };

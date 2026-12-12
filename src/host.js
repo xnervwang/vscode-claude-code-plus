@@ -225,6 +225,10 @@ const EDITS = [
       + `globalThis.__cceEffortAskHook&&globalThis.__cceEffortAskHook(${msg}.sessionId)}`
       + `else if(${msg}&&${msg}.type==="cce_effort_keep"&&typeof ${msg}.sessionId==="string"&&typeof ${msg}.effort==="string"){`
       + `globalThis.__cceEffortKeepHook&&globalThis.__cceEffortKeepHook(${msg}.sessionId,${msg}.effort)}`
+      + `else if(${msg}&&${msg}.type==="cce_model_state"&&typeof ${msg}.sessionId==="string"){`
+      + `globalThis.__cceModelStateHook&&globalThis.__cceModelStateHook(${msg}.sessionId,${msg})}`
+      + `else if(${msg}&&${msg}.type==="cce_model_set_done"&&typeof ${msg}.id==="string"){`
+      + `globalThis.__cceModelSetDoneHook&&globalThis.__cceModelSetDoneHook(${msg})}`
       + `else if(${msg}&&${msg}.type==="cce_figures_keep"&&typeof ${msg}.sessionId==="string"&&Array.isArray(${msg}.replies)){`
       + `globalThis.__cceFiguresKeepHook&&globalThis.__cceFiguresKeepHook(${msg}.sessionId,${msg}.replies)}`
       + `else if(${msg}&&${msg}.type==="cce_figures_ask"&&typeof ${msg}.sessionId==="string"){`

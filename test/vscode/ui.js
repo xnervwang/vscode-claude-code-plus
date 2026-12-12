@@ -288,6 +288,10 @@ const LIST_THREADS = {
     turns: [['Cut the installer release.', 'The build is ready; I need to know which branch to release from.']] },
   draftSeen: { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e7c3', title: 'Watch the packaging work as well', days: 0,
     turns: [['Watch the packaging work as well.', 'I will watch it too.']] },
+  modelBy: { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e7e1', title: 'Look after the reporting work', days: 0,
+    turns: [['Look after the reporting work.', 'I will watch it and tell you when it needs you.']] },
+  modelFor: { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e7e2', title: 'Summarize the weekly error report', days: 0,
+    turns: [['Summarize the weekly error report.', 'Most errors came from the retry path; the summary is in the report folder.']] },
 };
 /* One set of supervisors and conversations for each step about lead supervisors, so that no other step finds one of
    them managed or led: three supervisors and the conversation they manage for the take-over; a lead in a second window,
@@ -7161,6 +7165,101 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         for (const t of [tab0, other]) try { fs.rmSync(keptFile(t.id), { force: true }); } catch (_) { /* never written */ }
         await exec('workbench.action.closeAllEditors').catch(() => {});
         conv = await open(tab0).catch(() => null);
+      }
+    });
+
+    /*
+     * A supervisor changes the model of a conversation it leads, as the user asked in the supervisor conversation
+     * (steward-relay.py --model, src/relay.js, src/model-file.js). An open conversation writes its model file beside its
+     * work plan, with the models its picker offers. The request names the user's message with --said-at. With the
+     * conversation open, its picker changes, the model is kept for it and a notice says so; with it closed, the change
+     * is kept and the notice waits until the conversation opens.
+     */
+    await step('a supervisor changing a conversation\'s model', async () => {
+      const { modelBy: sup, modelFor: led } = LIST_THREADS;
+      fakeHome.writeThreads(profile.home, profile.folder, [sup, led]);
+      const dataDir = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras');
+      const st = require('../../src/stewards');
+      st.setManaged(sup.id, [led.id], { [led.id]: led.title }, { dir: dataDir, title: sup.title });
+      const supT = Object.assign({ folder: profile.folder }, sup);
+      const recordFile = path.join(dataDir, `${led.id}.model.json`), noticeFile = path.join(dataDir, `${led.id}.model-notice.json`);
+      const record = () => { try { return JSON.parse(fs.readFileSync(recordFile, 'utf8')); } catch (_) { return null; } };
+      const keptFile = path.join(profile.user, 'User', 'globalStorage', 'xnervwang.claude-code-plus', 'models', led.id + '.json');
+      const kept = () => { try { return JSON.parse(fs.readFileSync(keptFile, 'utf8')).model || null; } catch (_) { return null; } };
+      const tabOf = (t) => async () => (await claudeTabs()).find((x) => titled(String(x.label || '').replace(TRAILING_MARKS, ''), t.title));
+      /* The model the conversation's picker shows, and whether its Claude process has started. */
+      const shown = (f) => f.evaluate(() => {
+        const send = document.querySelector('button[type="submit"][data-permission-mode]');
+        const k = send && Object.keys(send).find((x) => x.startsWith('__reactFiber$'));
+        for (let n = k ? send[k] : null, i = 0; n && i < 60; n = n.return, i++) {
+          const s = n.memoizedProps && n.memoizedProps.session;
+          if (s && s.agentMapAgents) return { model: (s.modelSelection && s.modelSelection.value) || '', started: !!s.claudeChannelId };
+        }
+        return null;
+      }).catch(() => null);
+      const noticeOf = async () => (await toasts()).find((x) => x.includes(`changed the model of "${led.title}"`)) || null;
+      const openLed = async () => {
+        await openTab(led.id);
+        if (!await until(tabOf(led), 30000, 500)) throw new Error(`"${led.title}" did not open in a tab`);
+        const f = await conversation(led, 60000);
+        if (!f) throw new Error(`"${led.title}" did not load in its tab`);
+        if (!await until(async () => { const s = await shown(f); return !!(s && s.started); }, 30000, 300)) throw new Error(`the Claude process of "${led.title}" did not start`);
+        return f;
+      };
+      try {
+        await openTab(sup.id);
+        if (!await until(tabOf(sup), 30000, 500)) throw new Error('the supervisor conversation did not open in a tab');
+        if (!await conversation(sup, 60000)) throw new Error('the supervisor conversation did not load in its tab');
+        let f = await openLed();
+        const rec = await until(() => { const r = record(); return r && Array.isArray(r.choices) && r.choices.length > 1 && r; }, 30000, 500);
+        const was = await shown(f);
+        check(!!rec && rec.format === 1 && rec.agent === 'claude-code' && rec.model === ((was && was.model) || '') && typeof rec.label === 'string'
+          && rec.choices.every((c) => typeof c.model === 'string' && typeof c.label === 'string' && Array.isArray(c.efforts)),
+        'an open conversation writes its model file beside its work plan: the model its picker shows, with its name and effort, and the models the picker offers', { rec, was });
+        if (!rec) return;
+        const others = rec.choices.filter((c) => c.model !== 'default' && c.model !== rec.model);
+        if (others.length < 2) throw new Error(`the picker offers fewer than two other models: ${JSON.stringify(rec.choices)}`);
+        const [one, two] = others;
+
+        const bare = await sv.run(supT, ['--model', led.id, one.model]);
+        check(bare.startsWith('Not done: ') && !kept(), 'a model change that does not name the user\'s message with --said-at is refused, and nothing is kept', { bare, kept: kept() });
+        const at = sv.says(supT, `Switch "${led.title}" to ${one.label}.`);
+        const unknown = await sv.run(supT, ['--model', led.id, 'no-such-model', '--said-at', String(at)]);
+        check(unknown.startsWith('Not done: ') && unknown.includes(one.label) && !kept(), 'a model the conversation\'s picker does not offer is refused, with the ones it offers', unknown);
+        const set = await sv.run(supT, ['--model', led.id, one.model, '--said-at', String(at)]);
+        const now = await until(async () => { const s = await shown(f); return s && s.model === one.model && s; }, 15000, 300);
+        const notice = await until(noticeOf, 10000, 300);
+        const after = record();
+        check(set.startsWith('Set: ') && !!now && kept() === one.model && !!after && after.model === one.model && !!after.change
+          && after.change.by === sup.id && after.change.from.model === rec.model && !!notice && notice.includes(`"${sup.title}"`),
+        'with the user\'s message named, the change is carried out: the conversation\'s picker shows the new model, the model is kept for that conversation, '
+          + 'its model file says which supervisor changed it from what, and a notice in the window says so', { set, now, kept: kept(), after, notice });
+        await shot('supervisor-model');
+        const again = await sv.run(supT, ['--model', led.id, one.model, '--said-at', String(at)]);
+        check(/already\.$|^Already: /m.test(again), 'asking again for the model the conversation uses changes nothing and says it uses it already', again);
+
+        await exec('notifications.clearAll').catch(() => {});
+        const closed = await closeTabTitled(led.title);
+        if (!closed || !await until(async () => !(await tabOf(led)()), 10000, 300)) throw new Error(`the tab of "${led.title}" did not close`);
+        const at2 = sv.says(supT, `Now switch it to ${two.label}.`);
+        const later = await sv.run(supT, ['--model', led.id, two.model, '--said-at', String(at2)]);
+        const waits = fs.existsSync(noticeFile);
+        check(later.startsWith('Set: ') && kept() === two.model && waits && !await noticeOf(),
+          'with the conversation open in no window, the change is kept for it and its notice waits', { later, kept: kept(), waits });
+        f = await openLed();
+        const reopened = await until(async () => { const s = await shown(f); return s && s.model === two.model && s; }, 20000, 300);
+        const shownLate = await until(noticeOf, 15000, 300);
+        check(!!reopened && !!shownLate && !fs.existsSync(noticeFile), 'opened, the conversation uses that model and the notice shows', { reopened, notice: shownLate });
+      } finally {
+        st.setManaged(sup.id, [], {}, { dir: dataDir });
+        for (const file of [keptFile, noticeFile]) try { fs.rmSync(file, { force: true }); } catch (_) { /* never written */ }
+        await exec('notifications.clearAll').catch(() => {});
+        /* The steps after this one count the tabs open here. */
+        for (const t of [sup, led]) {
+          if (!await tabOf(t)()) continue;
+          const closed = await closeTabTitled(t.title);
+          check(closed && !!await until(async () => !(await tabOf(t)()), 10000, 300), `the tab of "${t.title}" is closed again`, await claudeTabs());
+        }
       }
     });
 
