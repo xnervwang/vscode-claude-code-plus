@@ -1300,9 +1300,9 @@ const STEPS = [
   },
   {
     name: 'effort-kept-reopened', features: ['effort-per-conversation'],
-    expect: 'The bottom of a conversation reopened after its effort level was set to Low, with the footer\'s mode menu open: '
-      + 'the menu lists the modes and, under them, an Effort row that says Low. Neither the menu, the footer nor the message '
-      + 'box is cut off.',
+    expect: 'The bottom of a conversation reopened after its effort level was set to Low: the model button in the footer, '
+      + 'beside the message box, names the model and after it the effort level Low. Neither the footer nor the message box '
+      + 'is cut off.',
     unchanged: null,
     act: async (d) => {
       const t = d.threads[1];
@@ -1317,18 +1317,16 @@ const STEPS = [
       if (!await d.until(async () => (await effortIn(frame)) === 'low', 30000, 300)) {
         throw new Error('opened again, the panel shows the effort level ' + JSON.stringify(await effortIn(frame)));
       }
-      await frame.locator('button[class*="footerButtonPrimary_"]').first().click({ timeout: 5000 });
-      if (!await d.until(() => frame.evaluate(() => !!document.querySelector('[class*="effortRow_"]')), 5000, 200)) {
-        throw new Error('the mode menu with its Effort row did not open');
+      if (!await d.until(async () => /\bLow\b/.test(await pillOf(frame)), 10000, 300)) {
+        throw new Error('opened again, the footer\'s model button says ' + JSON.stringify(await pillOf(frame)));
       }
       await d.away();
       return d.editor();
     },
-    /* The menu is closed and the level the conversation had is set again, before the tab closes. */
+    /* The level the conversation had is set again before the tab closes. */
     undo: async (d) => {
       const t = d.threads[1];
       const frame = await thread(d, t);
-      await d.page.keyboard.press('Escape').catch(() => {});
       if (d.effortWas) {
         await effortIn(frame, d.effortWas);
         await d.until(async () => (await effortIn(frame)) === d.effortWas, 10000, 300);
