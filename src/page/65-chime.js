@@ -80,7 +80,7 @@
   // so a first-time panel chimes without anything having been written. Both directions swallow their errors: storage
   // can be denied, and a denied read must not take the mute button's paint down with it.
   var CHIME_KEY = 'ccp.chime';
-  /* The key releases up to 1.32 kept the choice under. Moved to CHIME_KEY once, as the script starts, unless CHIME_KEY
+  /* The key releases up to 1.32.1 kept the choice under. Moved to CHIME_KEY once, as the script starts, unless CHIME_KEY
      has a value of its own, which then stays. */
   var EARLIER_CHIME_KEY = 'cce.chime';
   try {

@@ -32,11 +32,11 @@ const filePart = require('./file-part');
 
 const VERSION = 25;
 const ANY_MARK = '/* CLAUDE-CODE-PLUS-HOST v';
-/* How the mark began in releases up to 1.32; read as EARLIER_ANY_MARK in src/webview.js is. */
+/* How the mark began in releases up to 1.32.1; read as EARLIER_ANY_MARK in src/webview.js is. */
 const EARLIER_ANY_MARK = '/* CLAUDE-CODE-EXTRAS-HOST v';
 const BACKUP_SUFFIX = '.claude-code-plus-host.bak';
 const TMP_SUFFIX = '.claude-code-plus-host.tmp';
-/* The backup's suffix before the extension's marketplace took its new name; see EARLIER_BACKUP_SUFFIX in src/webview.js. */
+/* The backup's suffix in releases up to 1.32.1; see EARLIER_BACKUP_SUFFIX in src/webview.js. */
 const EARLIER_BACKUP_SUFFIX = '.claude-code-extras-host.bak';
 
 /* The script that reports a panel whose bundle does not arrive (src/panel-load-watch.js says why it has to be in the
@@ -765,9 +765,10 @@ module.exports = {
   patchSource, status: target.status,
   restore: (dir) => {
     const wv = require('./webview'), file = hostFile(dir);
-    wv.carryBackup(file, EARLIER_BACKUP_SUFFIX, BACKUP_SUFFIX, write);
+    /* As in the panel's restore(): the earlier backup goes only once its copy has been put back. */
+    const carried = wv.carryBackup(file, EARLIER_BACKUP_SUFFIX, BACKUP_SUFFIX, write);
     const r = target.restore(dir);
-    if (!fs.existsSync(file + BACKUP_SUFFIX)) wv.dropEarlierBackup(file, EARLIER_BACKUP_SUFFIX);
+    if (carried && !fs.existsSync(file + BACKUP_SUFFIX)) wv.dropEarlierBackup(file, EARLIER_BACKUP_SUFFIX);
     return r;
   },
   /* The groups the patch left out, from the line after the mark, as with the panel's apply(). */

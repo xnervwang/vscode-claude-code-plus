@@ -89,13 +89,13 @@ const VERSION = 39;
  * the file wants a number, not a hash. */
 const MARK_PREFIX = '/* CLAUDE-CODE-PLUS-WEBVIEW ';
 const ANY_MARK = MARK_PREFIX;
-/* How the mark began in releases up to 1.32. A panel one of them patched still carries it, so telling whether the file is
+/* How the mark began in releases up to 1.32.1. A panel one of them patched still carries it, so telling whether the file is
    patched, restoring it and patching it again look for this one too; only ANY_MARK is ever written. */
 const EARLIER_ANY_MARK = '/* CLAUDE-CODE-EXTRAS-WEBVIEW ';
 const BACKUP_SUFFIX = '.claude-code-plus-webview.bak';
-/* The backup's suffix before the extension's marketplace took its new name. A backup found only under it is copied to
-   BACKUP_SUFFIX and left for a window still running an earlier release, until restore() takes both away; the next
-   version of Claude Code comes in a new folder without either. */
+/* The backup's suffix in releases up to 1.32.1. A backup found only under it is copied to BACKUP_SUFFIX and kept for a
+   window still running one of those releases, until restore() removes both. A new version of Claude Code installs into
+   a new folder, without either. */
 const EARLIER_BACKUP_SUFFIX = '.claude-code-extras-webview.bak';
 /*
  * Live settings. How the marks look - on or off, and the colour of the user's own messages - is not baked into the
@@ -106,7 +106,7 @@ const EARLIER_BACKUP_SUFFIX = '.claude-code-extras-webview.bak';
 const ATTR = 'data-ccp-ts';
 const LIVE_CSS = 'claude-code-plus.css';
 const LIVE_REV = 'claude-code-plus.rev.svg';
-/* The live files an earlier release wrote under the extension's earlier name; nothing of this release reads them. */
+/* The live files of releases up to 1.32.1, which this release does not read. */
 const EARLIER_LIVE = /^claude-code-extras\.(?:css|rev\.svg|effort\.[0-9a-f-]{36}\.css)$/i;
 /*
  * claudeCodePlus.foldedMessageLines: how many lines of the user's messages, and of those a supervisor sent for them,
@@ -1228,19 +1228,19 @@ function pruneEfforts(claudeExtensionPath, keep) {
   return gone;
 }
 
-/* The files an earlier release left in the panel's folder (EARLIER_LIVE). */
 function dropEarlierLive(claudeExtensionPath) {
   const dir = path.join(claudeExtensionPath, 'webview');
   let names = [];
   try { names = fs.readdirSync(dir); } catch (_) { return; }
   for (const n of names) if (EARLIER_LIVE.test(n)) { try { fs.unlinkSync(path.join(dir, n)); } catch (_) { /* gone meanwhile */ } }
 }
-/* A backup found only under EARLIER_BACKUP_SUFFIX, copied to BACKUP_SUFFIX. */
+/* Returns whether a backup under `suffix` is there afterwards. */
 function carryBackup(file, earlierSuffix, suffix, write) {
-  if (fs.existsSync(file + suffix) || !fs.existsSync(file + earlierSuffix)) return;
-  try { write(file + suffix, fs.readFileSync(file + earlierSuffix, 'utf8')); } catch (_) { /* the patch says what is missing */ }
+  if (fs.existsSync(file + suffix) || !fs.existsSync(file + earlierSuffix)) return fs.existsSync(file + suffix);
+  try { write(file + suffix, fs.readFileSync(file + earlierSuffix, 'utf8')); } catch (_) { /* patchTarget then finds no backup and says so */ }
+  return fs.existsSync(file + suffix);
 }
-const dropEarlierBackup = (file, earlierSuffix) => { try { fs.unlinkSync(file + earlierSuffix); } catch (_) { /* none */ } };
+const dropEarlierBackup = (file, earlierSuffix) => { try { fs.unlinkSync(file + earlierSuffix); } catch (_) {} };
 
 /* A write that fails on a full disk can leave the backup empty or truncated. Moving that over the bundle would break
    Claude Code, so a backup has to parse before it is put back. */
@@ -1287,12 +1287,12 @@ function apply(claudeExtensionPath, opts = {}) {
   return { ...r, liveChanged: live, stopped: own };
 }
 
-/** Puts the original back (see patchTarget), the earlier release's backup with it. */
 function restore(claudeExtensionPath) {
   const file = webviewFile(claudeExtensionPath);
-  carryBackup(file, EARLIER_BACKUP_SUFFIX, BACKUP_SUFFIX, writeAtomic);
+  /* The earlier backup goes only once the copy of it has been put back: when copying it failed, it is the only original. */
+  const carried = carryBackup(file, EARLIER_BACKUP_SUFFIX, BACKUP_SUFFIX, writeAtomic);
   const r = target.restore(claudeExtensionPath);
-  if (!fs.existsSync(file + BACKUP_SUFFIX)) dropEarlierBackup(file, EARLIER_BACKUP_SUFFIX);
+  if (carried && !fs.existsSync(file + BACKUP_SUFFIX)) dropEarlierBackup(file, EARLIER_BACKUP_SUFFIX);
   return r;
 }
 

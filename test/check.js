@@ -3190,20 +3190,20 @@ if (section('background sessions')) {
     const C1 = 'c0c0c0c0-1111-4222-8333-444444444444', C2 = 'c1c1c1c1-1111-4222-8333-444444444444';
     const reply = (at) => JSON.stringify({ type: 'assistant', timestamp: at, message: { role: 'assistant', content: [{ type: 'text', text: 'done' }] } }) + '\n';
     const costRow = (usd) => JSON.stringify({ type: 'cost-state', totalCostUSD: usd }) + '\n';
-    fs.writeFileSync(path.join(proj, C1 + '.jsonl'), reply('2026-10-02T10:01:00.000Z') + costRow(3.2) + reply('2026-10-02T10:05:00.000Z') + costRow(14.1409));
+    fs.writeFileSync(path.join(proj, C1 + '.jsonl'), reply('2026-10-02T10:01:00.000Z') + costRow(3.2) + reply('2026-10-02T10:05:00.000Z') + costRow(14.140912));
     fs.writeFileSync(path.join(proj, C2 + '.jsonl'), reply('2026-10-02T10:01:00.000Z') + costRow(2.5) + reply('2026-10-02T10:06:00.000Z'));
     job('1a2b3c4d', { sessionId: C1, cwd: '/p', state: 'done' });
     job('5e6f7a8b', { sessionId: C2, cwd: '/p' });
     const projects = path.join(root, 'projects');
     const costs = () => Object.fromEntries(bg.collect({ dir: plans, jobs, projects }).map((e) => [e.id, e.cost]));
     const first = costs();
-    fs.appendFileSync(path.join(proj, C2 + '.jsonl'), costRow(20.004));
+    fs.appendFileSync(path.join(proj, C2 + '.jsonl'), costRow(0.00404));
     const grown = costs();
     const others = Object.entries(first).filter(([id]) => id !== '1a2b3c4d' && id !== '5e6f7a8b');
-    if (first['1a2b3c4d'] === 14.14 && first['5e6f7a8b'] === null && others.length && others.every(([, usd]) => usd === null)) {
-      ok('a session has the cost on the row after its last reply, rounded to the cent; one whose last reply has none after it, and one with no session id, have no cost');
+    if (first['1a2b3c4d'] === 14.1409 && first['5e6f7a8b'] === null && others.length && others.every(([, usd]) => usd === null)) {
+      ok('a session has the cost on the row after its last reply, rounded to a hundredth of a cent; one whose last reply has none after it, and one with no session id, have no cost');
     } else bad(`the sessions' costs were ${JSON.stringify(first)}`);
-    if (grown['5e6f7a8b'] === 20 && grown['1a2b3c4d'] === 14.14) ok('once the transcript grows with that row, the session has its cost');
+    if (grown['5e6f7a8b'] === 0.004 && grown['1a2b3c4d'] === 14.1409) ok('once the transcript grows with that row, the session has its cost, one under a cent included');
     else bad(`after the row was written the costs were ${JSON.stringify(grown)}`);
 
     const dc = require(path.join(__dirname, '..', 'src', 'detached-costs'));
@@ -3212,7 +3212,7 @@ if (section('background sessions')) {
     const row = dc.rows(SID, listed)[0] || {};
     const all = (dc.rows(SID, [{ session: SID, id: 'a', name: 'one', cost: 1.5 }, { session: SID, id: 'b', cost: 2 }])[0] || {});
     if (row.label === 'Detached sessions' && row.value === '2 · $14.14 so far'
-        && row.tooltip === 'one: $14.14\ntwo: no cost yet, as Claude Code writes it when the session\'s process ends'
+        && row.tooltip === 'one: $14.14\ntwo: no cost until its process ends'
         && all.value === '2 · $3.50' && all.tooltip === 'one: $1.50\nb: $2.00' && !dc.rows('cccccccc-1111-2222-3333-444444444444', listed).length) {
       ok('Account & usage counts the sessions a conversation started and adds what they cost, naming each with its cost in the hover');
     } else bad(`the Account & usage rows were ${JSON.stringify([row, all])}`);
@@ -6393,7 +6393,7 @@ if (section('the chimes, against the browser\'s autoplay rule')) {
   }
 }
 
-/* The chimes' on or off, kept under an earlier key by releases up to 1.32, is moved to the current key as the page script
+/* The chimes' on or off, kept under an earlier key by releases up to 1.32.1, is moved to the current key as the page script
    starts, unless the current key has a value of its own. */
 {
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '65-chime.js'), 'utf8');
@@ -9456,7 +9456,7 @@ if (section('plans an uninstall copied aside come back')) {
 }
 
 /* Names after the marketplace took the new name, and what each keeps of the earlier one. Everything has a new name, and
-   each earlier name is kept in one place only, to recognize or move what a release up to 1.32 left: a patch marker of the
+   each earlier name is kept in one place only, to recognize or move what a release up to 1.32.1 left: a patch marker of the
    earlier name is read but never written, a state key of the earlier name is moved to its new key at start, a backup
    found under the earlier suffix is copied to the new one, files of the earlier name beside the panel are removed, the
    plugin is unregistered under the earlier marketplace name, and the plan folder's two names come from the plugin's
@@ -9495,13 +9495,32 @@ if (section('names after the marketplace took its new name')) {
   for (const [what, pass] of renamed) (pass ? ok : bad)(pass ? what + ' have the new name, and the earlier one only where the move needs it' : what + ' are not as the move expects');
 }
 
-/* What a release up to 1.32 left under the earlier names, taken up by this one: its patch is recognized as an earlier one,
+/* What a release up to 1.32.1 left under the earlier names, taken up by this one: its patch is recognized as an earlier one,
    restored from its backup and patched again under the new mark, and its state keys are moved. */
-if (section('what a release up to 1.32 left under the earlier names')) {
+if (section('what a release up to 1.32.1 left under the earlier names')) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-earlier-names-'));
   try {
     /* Each patch module: a file with the earlier mark reads as an older patch, the transform refuses it, and a restore
        puts back the backup kept under the earlier suffix and leaves no backup of either name. */
+    /* A copy of the earlier backup that cannot be written, as on a full disk, leaves that backup where it is: it is then
+       the only original. */
+    for (const mod of [host, webview]) {
+      const dir = path.join(root, (mod === host ? 'host' : 'panel') + '-full');
+      const file = mod.targetFile(dir);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, mod.EARLIER_ANY_MARK + 'v1-000000000000 */\nold\n');
+      fs.writeFileSync(file + mod.EARLIER_BACKUP_SUFFIX, 'original\n');
+      const writeFileSync = fs.writeFileSync;
+      fs.writeFileSync = function (f, ...rest) {
+        if (String(f).startsWith(file + mod.BACKUP_SUFFIX)) { const e = new Error('no space left on device'); e.code = 'ENOSPC'; throw e; }
+        return writeFileSync.call(fs, f, ...rest);
+      };
+      let r;
+      try { r = mod.restore(dir); } finally { fs.writeFileSync = writeFileSync; }
+      const kept = fs.existsSync(file + mod.EARLIER_BACKUP_SUFFIX) && fs.readFileSync(file + mod.EARLIER_BACKUP_SUFFIX, 'utf8') === 'original\n';
+      if (kept && !r.changed) ok(`${mod.name}: when the earlier backup cannot be copied, a restore changes nothing and keeps that backup`);
+      else bad(`${mod.name} restore with the copy failing: ${JSON.stringify({ r, kept })}`);
+    }
     for (const mod of [host, webview]) {
       const dir = path.join(root, mod === host ? 'host' : 'panel');
       const file = mod.targetFile(dir);

@@ -392,10 +392,10 @@ const tokenStep = (n) => {
 };
 
 /*
- * A session's cost in US dollars, rounded to the cent: the one its CLI wrote on a cost-state row after the session's last
- * reply as its process ended (src/session-totals.js afterLastReply). null while the process runs, since the CLI writes
- * nothing until then, and when the transcript cannot be found. The transcript is read again only when it has grown, so
- * a session that has ended is read once.
+ * A session's cost in US dollars, rounded to a hundredth of a cent, so that one under a cent still shows as such. It is
+ * the cost on the cost-state row its CLI writes after the session's last reply as the process ends
+ * (src/session-totals.js afterLastReply), so it is null while the process runs, and also when the transcript cannot be
+ * found.
  */
 const costs = new Map();
 function costOf(sessionId, cwd, projects) {
@@ -407,7 +407,7 @@ function costOf(sessionId, cwd, projects) {
   const hit = costs.get(sessionId);
   if (hit && hit.file === file && hit.size === size) return hit.usd;
   const got = afterLastReply(file).usd;
-  const usd = typeof got === 'number' ? Math.round(got * 100) / 100 : null;
+  const usd = typeof got === 'number' ? Math.round(got * 10000) / 10000 : null;
   if (costs.size >= 500) costs.clear();
   costs.set(sessionId, { file, size, usd });
   return usd;

@@ -417,7 +417,7 @@
     return b.endedAt ? agoText(b.endedAt) : '';
   };
   var bgTokens = function(n){ return typeof n === 'number' && n > 0 ? Math.round(n / 1000) + 'k tokens' : ''; };
-  /* What the session cost, once its process has ended and its CLI has written it (costOf in src/background.js). */
+  /* What the session cost, known once its process has ended (costOf in src/background.js). */
   var bgCost = function(usd){ return typeof usd !== 'number' || !(usd >= 0) ? '' : usd > 0 && usd < 0.01 ? '<$0.01' : '$' + usd.toFixed(2); };
   // Only an attribute and an inline style change on the button. It is an element of the panel's own render, and
   // putting anything inside one of those is what once made the panel's next render throw and leave the page dead.

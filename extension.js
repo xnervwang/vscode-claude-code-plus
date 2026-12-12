@@ -127,7 +127,7 @@ const EDGE_SETTING = PREFIX + 'userMessageEdge';
 const REMOVED_KEY = 'claudeCodePlus.removed';
 const PLUGIN_KEY = 'claudeCodePlus.workPlanPlugin';
 const SWEEP_KEY = 'claudeCodePlus.lastOrphanSweep';
-/* The names these three had in releases up to 1.32, moved to the new names at start (moveStateKeys). The two keys with no
+/* The names these three had in releases up to 1.32.1, moved to the new names at start (moveStateKeys). The two keys with no
    new name, an earlier build's log offset and the folders taken from the old extension, are no longer read and are only
    cleared. */
 const EARLIER_KEYS = { 'claudeCodeExtras.removed': REMOVED_KEY, 'claudeCodeExtras.workPlanPlugin': PLUGIN_KEY,

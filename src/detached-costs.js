@@ -4,19 +4,20 @@
 
 'use strict';
 /*
- * The Account & usage row for the `claude --bg` sessions a conversation started, added to that conversation's figures
- * (src/claude-session-list.js accountInfo): how many there are and what they cost together, with each one's cost in
- * the hover. A session's cost is known once its process has ended (costOf in src/background.js), so the total covers
- * those and the hover says which have none yet. The conversation's own Estimated cost stays Claude Code's figure, which
- * leaves these sessions out.
+ * The Detached sessions row of a conversation's Account & usage figures (src/claude-session-list.js accountInfo): how
+ * many `claude --bg` sessions the conversation started and what they cost together, with each one's cost in the hover.
+ * A session's cost is known once its process has ended (costOf in src/background.js), so the total covers those and
+ * the hover says which have none yet. The conversation's own Estimated cost stays Claude Code's figure, which leaves
+ * these sessions out.
  */
 const { cost } = require('./session-totals');
 
 /* Sessions named in the hover; the rest are counted. */
 const MAX_LISTED = 10;
-const NOT_YET = 'no cost yet, as Claude Code writes it when the session\'s process ends';
+const NOT_YET = 'no cost until its process ends';
 
-/* `list` is src/background.js collect(): every recorded session, each with the conversation that started it. */
+/* `list` comes from collect() in src/background.js and has every recorded session, each with the conversation that
+   started it. */
 function rows(sessionId, list) {
   const mine = (Array.isArray(list) ? list : []).filter((e) => e && e.session === sessionId);
   if (!mine.length) return [];
@@ -28,7 +29,7 @@ function rows(sessionId, list) {
   return [{ label: 'Detached sessions', value, tooltip: lines.join('\n') }];
 }
 
-/* Changes whenever the row of any conversation would, so that the section is drawn again only then. */
+/* Built from what rows() shows, so that the section is drawn again when some conversation's row changes. */
 const key = (list) => JSON.stringify((Array.isArray(list) ? list : [])
   .map((e) => [e.session, e.id, e.name, typeof e.cost === 'number' ? e.cost : null]));
 
