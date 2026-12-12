@@ -984,16 +984,16 @@ const DAEMON_TITLE = BACKGROUND_SESSIONS.find((b) => !b.listedWhenShown).title;
 const STEPS = [
   /* The demo conversation, dark theme. */
   {
-    name: 'conversation', features: ['timestamps', 'reply-figures', 'user-messages', 'navigation', 'self-check', 'dot-background'],
+    name: 'conversation', features: ['timestamps', 'reply-figures', 'user-messages', 'navigation', 'self-check'],
     expect: 'A conversation in an editor tab with its tool rows shown (rows headed Bash, Read, Edit, Write and the like, with IN '
       + 'and OUT boxes). Each of your own messages starts with a date and time and appears in a box with a blue bar down '
       + 'its left edge. The box is filled with a blue that reads plainly as blue, not grey; the text is easy to read against it. Every row of a reply starts with a small grey date and time: a thinking row, a text row, and each tool row, where '
       + 'the time is the tool\'s start and end joined by an arrow, on a line of its own above the tool\'s name. The first row of '
       + 'each reply also shows, after its time, how long the turn had taken, the model and its effort (for example "22s . '
       + 'opus-5-5 xhigh"). A narrow column of buttons runs down the right edge and covers no letters. No warning banner from '
-      + 'the page. ' + (LINUX ? 'The tab\'s logo carries a green ring at its top right, hollow in the middle rather than a filled '
-        + 'dot: no turn runs, and the demo left a command running detached, which counts as background work. '
-        : 'The tab\'s logo has no dot: no turn runs, and nothing this conversation started runs in the background here. ')
+      + 'the page. The tab\'s logo carries a filled red dot at its top right: no turn runs, and the demo\'s work plan has '
+      + 'asked you a question since your last message' + (LINUX ? ', which the dot shows rather than the command the demo '
+        + 'left running detached. ' : '. ')
       + 'The tab\'s title ends without an envelope.',
     unchanged: null,
     act: async (d) => { await demoAt(d, CSV); return d.editor(); },
@@ -1108,8 +1108,8 @@ const STEPS = [
     name: 'plan-bar', features: ['plan-bar'],
     expect: 'Right above the message box is a bar exactly as wide as the box, starting with a list mark and "Plan" in bold, '
       + 'followed by exactly two rounded bubbles (first a yellow speech-bubble mark and "11" on a yellow tint, then a purple '
-      + 'circle and "4" on a purple tint) and a stretch of empty space before the solid amber section on the right with a '
-      + 'question mark and "3 to decide" in dark letters, not red, followed by an arrow. The bar is one line, nothing in it is '
+      + 'circle and "5" on a purple tint) and a stretch of empty space before the solid amber section on the right with a '
+      + 'question mark and "4 to decide" in dark letters, not red, followed by an arrow. The bar is one line, nothing in it is '
       + 'cut at the top or bottom, and it does not cover the message box. Like the message box, it floats over the conversation, '
       + 'which scrolls on behind it: reply text may show cut off at the bar\'s top edge and beside its ends, but none is drawn '
       + 'on top of the bar.',
@@ -1128,7 +1128,7 @@ const STEPS = [
   {
     name: 'plan-bar-hover', features: ['plan-bar'],
     expect: 'The mouse rests on the word "Plan" in the plan bar, whose border is drawn in the focus colour. A box next to it '
-      + 'shows first "19 rows not done", with no row title above it, then the open rows, each with its number and a mark '
+      + 'shows first "21 rows not done", with no row title above it, then the open rows, each with its number and a mark '
       + 'for its state in its state\'s colour, each nested row indented below its parent. Nothing in the box is cut off or '
       + 'outside the window.',
     unchanged: 'The bar reads as before.',
@@ -1186,7 +1186,7 @@ const STEPS = [
      titles about as long as a conversation's own (at most 32 characters wide), so that the hover box shows their marks. */
   {
     name: 'plan-bar-supervisor', features: ['plan-bar'],
-    expect: 'The plan bar right above the message box, as wide as the box, with its bubbles and the solid amber "3 to decide" '
+    expect: 'The plan bar right above the message box, as wide as the box, with its bubbles and the solid amber "4 to decide" '
       + 'section as before. Between that section and the arrow at the right end are a compass in the text colour and '
       + '"Supervisor: Inventory sync", or "Inventory sync" alone where the bar has no room for "Supervisor: ", then "not open" '
       + 'in grey. The mouse rests on the title, which is underlined, and a box next to the bar shows "Supervisors of this '
@@ -1429,8 +1429,9 @@ const STEPS = [
     name: 'agent-map', features: ['agent-map'],
     expect: 'The agent map, opened from the footer\'s button that counts background work ('
       + (LINUX ? '"1 detached . 1 timer"' : '"1 timer"') + '). At the top a small bold heading THIS CONVERSATION and the '
-      + 'conversation\'s own card, which starts with ' + (LINUX ? 'a green ring rather than a filled dot: the detached command is running.'
-        : 'a grey dot, since nothing runs yet and the scheduled prompt is not due.')
+      + 'conversation\'s own card, which starts with a red dot' + (NEW_LOOK ? ' in a thin red ring' : '') + ': the demo\'s work '
+      + 'plan has asked you a question since your last message' + (LINUX ? ', which the card shows rather than the detached '
+        + 'command that is running.' : '.')
       + ' Then, each after a thin line and each headed in capitals with a count badge: '
       + (LINUX ? 'DETACHED COMMANDS 1, a card with a green dot titled "sleep 1800" and its process id, start time and running time under it; ' : '')
       + 'SCHEDULED PROMPTS 1, a card with an orange dot (the prompt will be delivered when it is due), the start of its prompt '
@@ -1745,7 +1746,7 @@ const STEPS = [
     },
   },
   {
-    name: 'agent-plus-session-list', features: ['agent-plus-session-list', 'official-list-question', 'dot-stopped', ...(LINUX ? ['dot-background'] : [])],
+    name: 'agent-plus-session-list', features: ['agent-plus-session-list', 'official-list-question', 'dot-stopped'],
     expect: 'After the click on "Keep It", the note above Agent Plus\'s session list is gone. The rows now occupy '
       + 'its space. The list shows Claude Code\'s conversations in this folder, each row starting with the Claude '
       + 'Code logo and ending with how long ago it was last active. They are the demo conversation in the editor, '
@@ -1753,9 +1754,10 @@ const STEPS = [
       + 'rows?" and "Add a dry-run flag to the cleanup script". The demo conversation comes first and has a pin. '
       + 'A solid blue stripe at the start of its row marks it as open in this window. "Why does the nightly '
       + 'export skip archived rows?" is written in blue. '
-      + (LINUX ? 'A small, hollow green ring appears at the top right of the demo conversation\'s logo. No turn '
-        + 'is running, but the command the conversation left detached is still running. '
-        : 'The demo conversation\'s logo has no dot: nothing runs. ')
+      + (LINUX ? 'A small, hollow red ring appears at the top right of the demo conversation\'s logo: its work plan has '
+        + 'asked you a question since your last message, and the command the conversation left detached is still running. '
+        : 'A small red dot appears at the top right of the demo conversation\'s logo: its work plan has asked you a question '
+        + 'since your last message, and nothing runs. ')
       + 'No other logo has a dot, and no row has an envelope or a crown. None of the sessions run in the background ("' + BACKGROUND_TITLE + '", "' + PRINT_TITLE
       + '", "' + PROBE_TITLE + '", "' + DAEMON_TITLE + '") is listed. A RECENTLY CLOSED band, folded or open, holds the '
       + 'conversations whose tabs earlier steps closed, "Add a dry-run flag to the cleanup script" and "Why does the nightly '

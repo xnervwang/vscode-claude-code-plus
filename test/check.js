@@ -3559,7 +3559,7 @@ if (section('workers in the agent map, and the dots that follow background work'
   const css = webview.liveCss({ enabled: true, workers, detached: jobs });
   const marksOff = webview.liveCss({ enabled: false, workers });
   same([sent.workers.map((w) => w.id), sent.detached[0].workers, WORK_PROPS.test(css),
-    /\[class\*="agentsPill_"\]\{--app-status-busy:#22c55e;--app-working-mark:#22c55e;--app-status-pending:#ef4444;\}\[role="dialog"\]:has\(\[class\*="rowMain_"\]\)\{--app-status-busy:#22c55e;--app-working-mark:#22c55e;--app-status-pending:#ef4444;\}/.test(css),
+    /\[class\*="agentsPill_"\]\{--app-status-busy:#22c55e;--app-working-mark:#22c55e;--app-status-pending:#ef4444;--app-waiting-mark:#ef4444;\}\[role="dialog"\]:has\(\[class\*="rowMain_"\]\)\{--app-status-busy:#22c55e;--app-working-mark:#22c55e;--app-status-pending:#ef4444;--app-waiting-mark:#ef4444;\}/.test(css),
     marksOff.includes('agentsPill_')],
   [[W, INNER], [W], false, true, false],
   'the host sends a conversation its own workers, a detached command names the worker it holds, neither is in the stylesheet, and the button and the map get the tabs\' green and red while the marks are on');
@@ -10263,7 +10263,7 @@ if (section('a panel whose bundle never arrives says so')) {
     fs.rmSync(root, { recursive: true, force: true });
 
     const live = require('../src/webview').liveCss({}), off = require('../src/webview').liveCss({ enabled: false });
-    if (!live.includes('sessionItem_') && !off.includes('sessionItem_') && live.includes('[class*="agentsPill_"]{--app-status-busy:#22c55e;--app-working-mark:#22c55e;--app-status-pending:#ef4444;}')) {
+    if (!live.includes('sessionItem_') && !off.includes('sessionItem_') && live.includes('[class*="agentsPill_"]{--app-status-busy:#22c55e;--app-working-mark:#22c55e;--app-status-pending:#ef4444;--app-waiting-mark:#ef4444;}')) {
       ok('the agent map\'s dots turn green and red, and nothing of Claude Code\'s own session list is styled');
     } else bad('the live stylesheet styles the dots or the session list rows unexpectedly');
 

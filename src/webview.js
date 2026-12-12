@@ -199,8 +199,10 @@ const EDGE_CSS = `${USER_SELECTOR}{`
 /* The tab icons' green and red (src/tabdot.js) for the dot on the footer's agents button and for every dot in the agent
    map it opens, whose tree of rows (rowMain_ is the conversation's own row) is drawn in every view of it. Two rules, so
    a browser that cannot read :has() still colours the button. Claude Code's new look gives a running dot its busy
-   colour from --app-working-mark, which it sets on the dot itself, so that variable is set here as well. */
-const DOT_COLOURS = `{--app-status-busy:${tabdot.GREEN};--app-working-mark:${tabdot.GREEN};--app-status-pending:${tabdot.RED};}`;
+   colour from --app-working-mark, which it sets on the dot itself, and draws the ring around a waiting dot in
+   --app-waiting-mark, so those two variables are set here as well. */
+const DOT_COLOURS = `{--app-status-busy:${tabdot.GREEN};--app-working-mark:${tabdot.GREEN};--app-status-pending:${tabdot.RED};`
+  + `--app-waiting-mark:${tabdot.RED};}`;
 /* The footer button's dot when all it waits on is an armed scheduled prompt (82-scheduled-tasks.js __cceAgentsDot).
    Claude Code has no class for that state, so without this rule the dot would have no colour. */
 const ARMED_DOT_CSS = '[class*="agentsPill_"] [data-status-dot="scheduled"]{background:var(--vscode-charts-orange, #d18616);}';
