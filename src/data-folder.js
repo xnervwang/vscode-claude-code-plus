@@ -4,29 +4,36 @@
 
 'use strict';
 /*
- * The companion plugin's data folder, where its hooks keep every conversation's plan, and its move to the folder's new
- * name.
+ * The data folder of the companion plugin, agent-work-plan, holds every conversation's plan; this file finds the folder
+ * in use and moves it to a new name.
  *
- * Claude Code names a plugin's data folder <plugin>-<marketplace> in <config>/plugins/data. The plugin's marketplace
- * was renamed, so the folder gets the new name too. Which of the two is in use follows the rule in the plugin's
- * hooks/claude_data.py, whose names are read from that file, so that the hooks, the other extensions' scripts and this
- * extension cannot disagree: the folder of the new name once it holds MARK, else the earlier one.
+ * Claude Code names a plugin's data folder <plugin>-<marketplace> in <config>/plugins/data, <config> being Claude
+ * Code's configuration folder. The plugin's marketplace was renamed, so the folder gets the new name too. The plugin's
+ * hooks, this extension and the folder-reading scripts of the extensions listed in READERS follow the rule in the
+ * plugin's hooks/claude_data.py. This extension also reads the two folder names (NAME, EARLIER_NAME) and the mark's
+ * file name (MARK) from that file. The earlier folder stays in use until the new one contains MARK.
  *
  * move() renames the earlier folder to the new name, with MARK written into it first so that the mark arrives with the
- * move, and leaves a link of the earlier name to the new folder, a junction on Windows. A conversation that started
- * before the move is handed the earlier folder until it ends, an earlier release of an extension that reads the folder
- * knows only that name, and a command written before the move names it: through the link they all reach the same
- * files. A folder of the new name that already holds files is merged instead: everything is copied into it, the mark
- * written last, and what was written meanwhile copied again before the earlier folder goes.
+ * move, and leaves a link at the earlier name that points to the new folder (a junction on Windows). Claude Code keeps
+ * handing the earlier folder to a conversation that loaded the plugin under the marketplace's earlier name, until the
+ * conversation ends. Through the link, that conversation still reaches its files in the new folder. An earlier release
+ * of an extension that reads the folder knows only the earlier name, and a command written before the move may name it;
+ * both reach those files through the same link.
  *
- * keep() runs from a timer. Unregistering the earlier marketplace removes the link, and Claude Code then creates the
- * earlier folder again, a real one, before each hook of a conversation that started before the move. Whatever lands
- * there is moved into the folder in use and the link put back.
+ * If the new folder contains files outside the hooks' bytecode folder (SCRATCH), move() merges the folders instead. It
+ * copies everything from the earlier folder before writing MARK so readers switch to the new folder only after the
+ * first copy finishes. A second pass picks up writes to the earlier folder during the first pass: it copies files that
+ * the new folder lacks or holds an older copy of. Then move() removes the earlier folder and leaves the link of the
+ * earlier name.
  *
- * linkDue() says when the link may go: once no Claude Code process that started before the plugin was registered
- * under the new name alone is running, every
- * installed extension that reads the folder declares that it follows the rule, and LINK_KEEP_MS has passed since then,
- * for windows that have not loaded an extension's newer release yet.
+ * keep() runs from a timer. Unregistering the marketplace's earlier name removes the link, and Claude Code then creates
+ * the earlier folder again, a real one, before each hook of a conversation that loaded the plugin under the
+ * marketplace's earlier name. Whatever lands there is moved into the folder in use and the link put back.
+ *
+ * For linkDue() to allow removing the link for good, no Claude Code process that started before switchedAt (when the
+ * marketplace's earlier name was unregistered) may still be running. Each installed extension that reads the folder
+ * must declare in its package.json that it follows the rule. The link also stays for at least LINK_KEEP_MS after
+ * switchedAt, to give windows time to load an extension's newer release.
  */
 const fs = require('fs');
 const path = require('path');
@@ -42,21 +49,23 @@ const named = (constant) => {
 const NAME = named('NAME');
 const EARLIER_NAME = named('EARLIER_NAME');
 const MARK = named('MARK');
-/* How long after the move the link stays at least; see the top of this file. */
+/* linkDue() keeps the link at least this long after switchedAt(). */
 const LINK_KEEP_MS = 7 * 24 * 3600 * 1000;
-/* The extensions that read this folder, and the package.json field with which a release says it follows the rule. */
+/* The extensions that read this folder. A release that follows the rule sets READER_FIELD in its package.json to
+   READER_RULE or more. */
 const READERS = ['xnervwang.codex-plus', 'xnervwang.opencode-agent-plus'];
 const READER_FIELD = 'agentWorkPlanDataFolder';
 const READER_RULE = 2;
-/* Of a folder of the new name, which files Claude Code or a hook may leave in it before the move: no plan among them. */
+/* The hooks' bytecode folder, BYTECODE_DIR in src/plugin-install.js. It can appear in the new folder before the move
+   and holds no plans. */
 const SCRATCH = 'pycache';
-/* How often the mark is looked for while the earlier folder is in use. */
 const CHECK_MS = 2000;
-/* A file the hooks may be writing when the folder is renamed on Windows makes the rename fail for a moment. */
+/* On Windows a rename fails for a moment while a hook has a file in the folder open. */
 const RENAME_TRIES = 5;
 
 const marked = (root) => { try { return fs.statSync(path.join(root, NAME, MARK)).isFile(); } catch (_) { return false; } };
-/* Per plugins/data folder: once moved it stays moved; until then the mark is looked for at most every CHECK_MS. */
+/* Per plugins/data folder. Once moved() has found the mark it stops looking; before that it looks at most every
+   CHECK_MS, and a stale `false` sends callers to the earlier folder, which by then is the link to the new one. */
 const seen = new Map();
 function moved(root) {
   const s = seen.get(root);
@@ -65,7 +74,7 @@ function moved(root) {
   seen.set(root, { moved: m, at: Date.now() });
   return m;
 }
-/** The folder in use in `root`, a <config>/plugins/data folder. */
+/** The folder in use; `root` is a <config>/plugins/data folder. */
 const inUse = (root) => path.join(root, moved(root) ? NAME : EARLIER_NAME);
 const earlierOf = (root) => path.join(root, EARLIER_NAME);
 const newOf = (root) => path.join(root, NAME);
@@ -73,7 +82,7 @@ const newOf = (root) => path.join(root, NAME);
 const kindOf = (p) => { try { const st = fs.lstatSync(p); return st.isSymbolicLink() ? 'link' : st.isDirectory() ? 'dir' : 'file'; } catch (_) { return ''; } };
 const entries = (dir) => { try { return fs.readdirSync(dir); } catch (_) { return []; } };
 const mtime = (p) => { try { return fs.statSync(p).mtimeMs; } catch (_) { return 0; } };
-const sleep = (ms) => { const end = Date.now() + ms; while (Date.now() < end) { /* a short wait, under the lock */ } };
+const sleep = (ms) => { const end = Date.now() + ms; while (Date.now() < end) { /* waits under move()'s lock */ } };
 const stamp = (now) => new Date(now).toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
 
 function writeMark(dir, now) {
@@ -82,12 +91,10 @@ function writeMark(dir, now) {
   fs.renameSync(tmp, path.join(dir, MARK));
 }
 const readMark = (root) => { try { return JSON.parse(fs.readFileSync(path.join(root, NAME, MARK), 'utf8')) || {}; } catch (_) { return {}; } };
-/** When the folder moved, from its mark, or 0. */
 const movedAt = (root) => Number(readMark(root).movedAt) || 0;
-/** When the plugin was registered under the new marketplace name alone (noteSwitched()), or 0: a conversation that
-    started before then may have loaded the plugin under the earlier name. */
+/** When noteSwitched() found the earlier marketplace name unregistered, or 0 while no time is recorded. A conversation
+    that started before then may have loaded the plugin under that name. */
 const switchedAt = (root) => Number(readMark(root).switchedAt) || 0;
-/* The mark with `fields` added, under the lock. */
 function noteMark(root, fields) {
   return withLock(newOf(root), () => {
     const tmp = path.join(newOf(root), `${MARK}.${process.pid}.tmp`);
@@ -95,7 +102,7 @@ function noteMark(root, fields) {
     fs.renameSync(tmp, path.join(newOf(root), MARK));
   });
 }
-/** Records that the earlier marketplace name is unregistered, once. */
+/** Records switchedAt(), the first time only, when the caller finds the earlier marketplace gone. */
 const noteSwitched = (root, now = Date.now()) => { if (moved(root) && !switchedAt(root)) noteMark(root, { switchedAt: now }); };
 
 /* A name in `dir` not taken yet: `name`, else `name.2`, `name.3`, ... */
@@ -108,10 +115,11 @@ function freeName(dir, name) {
 const copyOver = (a, b) => fs.cpSync(a, b, { recursive: true, preserveTimestamps: true, force: true });
 
 /*
- * `from` into `to`, entry by entry, folders merged the same way. mode 'copy' copies what `to` lacks, and of two files of
- * one name keeps the newer in `to` and puts the older one in `replaced`, so that nothing is lost. 'again' copies only
- * what is newer than its copy, for a second pass over a folder still being written. 'move' moves instead of copying,
- * and drops the hooks' bytecode rather than move it.
+ * Merges `from` into `to`, folders inside `from` included, except MARK. In 'copy' mode, entries missing from `to` are
+ * copied there. When two files have the same name, the newer one goes in `to` and the older one gets a free name in
+ * `replaced`. The 'again' pass picks up writes to `from` during the first pass. It copies only missing entries and
+ * files newer than their counterparts in `to`. Both passes skip the hooks' bytecode folder. In 'move' mode, entries are
+ * renamed rather than copied, under the rules of 'copy', and the hooks' bytecode folder is deleted.
  */
 function merge(from, to, replaced, mode) {
   for (const name of entries(from)) {
@@ -132,7 +140,7 @@ function merge(from, to, replaced, mode) {
   }
 }
 
-/* Whether a link to the new folder can be made in `root` at all: tried with a name of its own. */
+/* Whether `root` allows a link to the new folder at all, tested by making and removing a probe link. */
 function canLink(root) {
   const probe = path.join(root, `${NAME}.${process.pid}.link`);
   try {
@@ -145,7 +153,7 @@ function canLink(root) {
   }
 }
 
-/* The link of the earlier name to the new folder; a real folder there is moved into the new one first. */
+/* Makes the earlier name a link to the new folder, first merging a real folder of that name into it. */
 function link(root, now) {
   const earlier = earlierOf(root), target = newOf(root);
   const kind = kindOf(earlier);
@@ -163,9 +171,10 @@ function link(root, now) {
 }
 
 /**
- * Moves the earlier folder in `root` to the new name, once, under a lock all windows share. Returns { how, error }: how
- * is 'moved' (done before, by this or another window), 'renamed', 'merged', 'fresh' (there was no earlier folder) or
- * 'failed'. Where no link can be made, nothing moves, so that the earlier folder stays the one in use for everyone.
+ * Moves the earlier folder in `root` to the new name only once across all windows. Each window takes the same lock
+ * before moving the folder. The result's `how` is 'moved' when this or another window moved it before, 'renamed',
+ * 'merged', 'fresh' when there was no earlier folder, or 'failed' with `error` saying why. Where no link can be made at
+ * all (canLink()), nothing moves and every reader keeps using the earlier folder.
  */
 function move(root, { now = Date.now(), log = () => {} } = {}) {
   if (moved(root)) return { how: 'moved' };
@@ -196,12 +205,13 @@ function move(root, { now = Date.now(), log = () => {} } = {}) {
         seen.delete(root);
         if (renamed) {
           try { link(root, now); } catch (e) {
-            /* A real folder of the earlier name that a hook made just now is moved in by keep(). */
+            /* If a hook has just created a real folder of the earlier name, keep() moves its contents into the folder
+               in use and puts the link back. */
             log(`work plan folder: moved; the link of the earlier name is made later (${(e && e.message) || e})`);
           }
           return { how: 'renamed' };
         }
-        try { fs.unlinkSync(path.join(earlier, MARK)); } catch (_) { /* never written */ }
+        try { fs.unlinkSync(path.join(earlier, MARK)); } catch (_) { /* gone already */ }
         log(`work plan folder: renaming it failed (${(last && last.message) || last}); copying it instead`);
       }
       const replaced = path.join(target, `replaced-${stamp(now)}`);
@@ -210,7 +220,8 @@ function move(root, { now = Date.now(), log = () => {} } = {}) {
       writeMark(target, now);
       seen.delete(root);
       merge(earlier, target, replaced, 'again');
-      /* Everything in it has its copy now; merging it once more would put a second copy of each file in `replaced`. */
+      /* The new folder contains every file from the earlier folder; link() would merge the earlier folder once more and
+         duplicate each file in `replaced`. */
       fs.rmSync(earlier, { recursive: true, force: true });
       link(root, now);
       return { how: 'merged' };
@@ -221,8 +232,8 @@ function move(root, { now = Date.now(), log = () => {} } = {}) {
   }
 }
 
-/** Puts the link back and what landed in a real earlier folder into the folder in use; for the timer. Once dropLink()
-    has removed the link for good, a real earlier folder is still moved in, and no link is made. */
+/** Run from the timer. Merges a real folder of the earlier name into the folder in use, then links the earlier name
+    again unless dropLink() has ended that for good. */
 function keep(root, { now = Date.now(), log = () => {} } = {}) {
   if (!moved(root)) return 'unmoved';
   try {
@@ -251,9 +262,8 @@ function readersFollow(extensions) {
 }
 
 /*
- * Whether a Claude Code process that started before `since` is still running, from Claude Code's records of its
- * processes in `sessionsDir` (<config>/sessions/<pid>.json, with pid and startedAt). `alive(pid)` says whether a pid
- * runs.
+ * Whether a Claude Code process that started before `since` still runs. Claude Code records each of its processes in
+ * `sessionsDir` (<config>/sessions) as <pid>.json, with pid and startedAt.
  */
 function startedBefore(sessionsDir, since, alive) {
   for (const n of entries(sessionsDir)) {
@@ -266,17 +276,19 @@ function startedBefore(sessionsDir, since, alive) {
   return false;
 }
 
-/** Whether the link may go now (see the top of this file). */
+/** True once the link may go (see the top of this file). */
 function linkDue(root, { sessionsDir, alive = running, extensions, now = Date.now() }) {
   if (!moved(root) || kindOf(earlierOf(root)) !== 'link') return false;
   const at = switchedAt(root);
   return !!at && now - at >= LINK_KEEP_MS && readersFollow(extensions) && !startedBefore(sessionsDir, at, alive);
 }
 
-/** Whether nothing but the link to the moved folder, or nothing, has the earlier name. */
+/** True when the earlier name is a link or does not exist. */
 const earlierSafe = (root) => ['', 'link'].includes(kindOf(earlierOf(root)));
 
-/** Removes the link of the earlier name for good, under the lock, the mark recording it; returns whether it went. */
+/** Under the lock, dropLink() records linkDroppedAt in the mark so keep() will not restore the link of the earlier
+    name, and removes the link. It returns false, changing nothing, when the earlier name is not a link. The caller must
+    check linkDue() first. */
 function dropLink(root, now = Date.now()) {
   return withLock(newOf(root), () => {
     if (kindOf(earlierOf(root)) !== 'link') return false;
@@ -288,7 +300,7 @@ function dropLink(root, now = Date.now()) {
   });
 }
 
-/** Removes the link of the earlier name when what it names is gone; returns whether it went. */
+/** Removes a dangling link of the earlier name; true if there was one. */
 function dropDangling(root) {
   if (kindOf(earlierOf(root)) !== 'link') return false;
   try { fs.statSync(earlierOf(root)); return false; } catch (_) { /* names nothing */ }
@@ -297,7 +309,6 @@ function dropDangling(root) {
   return true;
 }
 
-/** Whether a pid runs on this machine. */
 const running = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return !!e && e.code === 'EPERM'; } };
 
 module.exports = { NAME, EARLIER_NAME, MARK, LINK_KEEP_MS, READERS, READER_FIELD, READER_RULE, moved, inUse, movedAt, switchedAt, noteSwitched, move, keep,

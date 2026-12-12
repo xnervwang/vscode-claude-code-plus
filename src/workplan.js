@@ -10,7 +10,7 @@
  *
  *   ~/.claude/plugins/data/agent-work-plan-claude-code-plus/<session id>.json
  *
- * (src/data-folder.js: the folder had an earlier name, and is moved to this one.)
+ * (src/data-folder.js moves the folder here from its earlier name, agent-work-plan-claude-code-extras.)
  *
  * That location is not a choice of ours - it is what a plugin is given, created when the plugin is installed. The two
  * nearby places are both wrong for it: ~/.claude/scratch is one person's own convention and means nothing on another

@@ -49,7 +49,7 @@ function cleaned(entries) {
 function tableReader(dir) {
   let key = null, table = {};
   return () => {
-    /* A function is asked each time: the plan dir can move while the window runs (src/data-folder.js). */
+    /* A function `dir` gives the current plan dir on each read; src/data-folder.js can move it at run time. */
     const at = typeof dir === 'function' ? dir() : dir;
     let st = null;
     try { st = fs.statSync(path.join(at, stewards.FILE)); } catch (_) { /* none */ }

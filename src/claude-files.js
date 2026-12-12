@@ -26,10 +26,10 @@ const claudeDir = () => process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(),
 /* One folder per starting directory, and in each one transcript per conversation, named by its session id. */
 const projectsDir = () => path.join(claudeDir(), 'projects');
 
-/* Where every plugin keeps its own data, and the companion plugin's folder in it. The two are kept apart because a file
-   watcher needs a base that already exists, and the plugin's is created when the plugin is installed, which may be
-   after this extension has started. The plugin's folder has two names; src/data-folder.js says which is in use, and
-   can change its answer once while this extension runs, so it is asked each time. */
+/* dataRoot() is where every Claude Code plugin keeps its data, and planDir() is the companion plugin's folder there.
+   The two are kept apart because a file watcher needs a base that already exists, and the plugin's is created when the
+   plugin is installed, which may be after this extension has started. The plugin's folder has two names and can move
+   while the extension runs, so planDir() looks it up on every call. */
 const dataRoot = () => path.join(claudeDir(), 'plugins', 'data');
 const planDir = () => require('./data-folder').inUse(dataRoot());
 

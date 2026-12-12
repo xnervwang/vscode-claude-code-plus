@@ -34,20 +34,18 @@ const fs = require('fs');
 const path = require('path');
 
 const PLUGIN = 'agent-work-plan';
-/* How Claude Code knows the plugin: its marketplace, and <plugin>@<marketplace>. */
+/* A marketplace and the plugin's ref under it, <plugin>@<marketplace>. */
 const identity = (marketplace) => ({ marketplace, ref: PLUGIN + '@' + marketplace });
 const NOW = identity('claude-code-plus');
-/* The marketplace's earlier name. A conversation that started before the plugin was registered under the new one, and
-   Claude Code's records until then, name this one; it is unregistered once the new one is (src/data-folder.js moves the
-   plugin's data folder first, so that the registration under the new name finds the plans there). */
+/* The plugin's identity under the marketplace's earlier name. Older conversations and Claude Code's records from before
+   the new registration still use it. */
 const EARLIER = identity('claude-code-extras');
 const MARKETPLACE = NOW.marketplace;
 const REF = NOW.ref;
-/** The name of the data folder Claude Code gives the plugin under the new marketplace (src/data-folder.js). */
+/** The data folder's name under NOW (src/data-folder.js). */
 const DATA_DIR = require('./data-folder').NAME;
-/* Claude Code's own directory. Required when called, since src/claude-files.js is required by modules this one needs. */
 const configDir = () => require('./claude-files').claudeDir();
-/* The data folder in use: the one the hooks read and write. */
+/* The folder in use, where the hooks read and write plans. */
 const dataPath = () => require('./claude-files').planDir();
 /** Where an uninstall copies the plans first, in Claude Code's own directory, followed by a time stamp. */
 const RESCUE_PREFIX = PLUGIN + '-plans-';
@@ -82,8 +80,7 @@ function registrationGone(dir = configDir()) {
   return [NOW, EARLIER].every((id) => !has(listed, id.ref) && !has(markets, id.marketplace));
 }
 
-/** The identity Claude Code's records list the plugin under: the new one once it is listed, else the earlier one when
-    that is, else the new one. */
+/** NOW, unless Claude Code's records list the plugin only under EARLIER. */
 function registered(dir = configDir()) {
   if (listed(dir, NOW)) return NOW;
   return listed(dir, EARLIER) ? EARLIER : NOW;
@@ -275,16 +272,20 @@ async function install({ claudeBin, from, to, refreshOnly, python, data = dataPa
 }
 
 /**
- * Registers the plugin under the new marketplace name and unregisters the earlier one, once src/data-folder.js has
- * moved the plugin's data folder, which is what a registration under the new name is given. `to` has to be a folder of
- * its own: Claude Code knows a directory marketplace by its path, so adding the folder registered under the earlier name
- * again keeps that name. The new registration comes first and the earlier one goes after it, so that a conversation
- * starting in between finds one of the two; a plugin stopped from loading under the earlier name, by the user or by
- * the token mode, is stopped under the new one too.
+ * Registers the plugin under the new name, then unregisters the earlier marketplace. Before it runs, src/data-folder.js
+ * has moved the plans into the data folder Claude Code assigns to the new name and left a link at the data folder's
+ * earlier name that points to it. A directory marketplace is identified by its path, so `to`, where the plugin is
+ * staged, must be a different folder from the one the earlier marketplace is registered at. Registering first lets a
+ * conversation that starts between registration and removal find the plugin. If the user or the token mode
+ * (followTokenMode()) stopped the plugin from loading under the earlier name, switchRegistration() disables it under
+ * the new name too.
  *
- * Unregistering the earlier marketplace deletes its data folder, which by then is the link of the earlier name to the
- * moved folder: `earlierSafe()` says it is, or that nothing is there, and `keep()` puts the link back afterwards. With a
- * real folder there, which keep() could not move, the earlier marketplace stays until a later try.
+ * Unregistering a marketplace makes Claude Code delete the plugin's data folder under that marketplace's name. Before
+ * removal, keep() moves any real folder at the earlier name into the folder in use and restores the link of the earlier
+ * name (src/data-folder.js). Unregistering the earlier marketplace is safe only if that link exists or nothing remains
+ * at the earlier name. Removal deletes that link too, and a second keep() call restores it. If keep() cannot move a
+ * real folder at the earlier name, the earlier marketplace stays registered and a later switchRegistration() call
+ * retries.
  */
 async function switchRegistration({ claudeBin, from, to, python, earlierSafe = () => true, keep = () => {} }) {
   const config = configDir();
@@ -356,14 +357,14 @@ function removeSync(claudeBin, stamp) {
   if (saved.failed) return '';
   const known = readRecord(configDir(), 'known_marketplaces.json') || {};
   for (const id of [NOW, EARLIER]) {
-    /* The earlier name only while Claude Code still lists it. */
+    /* Skip the earlier name when Claude Code lists neither the plugin nor the marketplace under it. */
     if (id === EARLIER && !listed(configDir(), EARLIER) && !Object.prototype.hasOwnProperty.call(known, EARLIER.marketplace)) continue;
     for (const args of [['plugin', 'uninstall', id.ref], ['plugin', 'marketplace', 'remove', id.marketplace]]) {
       try { cp.execFileSync(claudeBin, args, { timeout: TIMEOUT_MS, stdio: 'ignore', windowsHide: true }); }
       catch (_) { /* already gone, or the binary went with the extension it lived in; either way nothing is left to do */ }
     }
   }
-  /* With the plan folder gone, the link of its earlier name names nothing. */
+  /* Without the plan folder, the earlier name's link dangles. */
   try { require('./data-folder').dropDangling(path.join(configDir(), 'plugins', 'data')); } catch (_) { /* left for the next install */ }
   return saved.to;
 }

@@ -480,7 +480,8 @@ function start(context, log, renamed, handing = false) {
   const liveLists = () => {
     const off = switchedOff();
     const bg = off.includes('backgroundSessions') ? [] : background.collect();
-    /* A session's cost appears when its process ends; Account & usage then has a new figure for the conversation. */
+    /* Claude Code writes a background session's cost when its process ends, which changes detachedCosts.key(), and the
+       Account & usage section of Agent Plus's session list (sessionList) is then drawn again. */
     const k = detachedCosts.key(bg);
     if (k !== costsKey) { costsKey = k; try { sessionList.accountChanged(); } catch (_) { /* the list is not set up yet */ } }
     return {
@@ -845,8 +846,8 @@ function start(context, log, renamed, handing = false) {
     /* The hook that tells the model about skill search follows Agent Plus's agentPlus.skillSearch, which the
        Interface features mode of agentPlus.tokenMode turns off. */
     values.skillSearch = enabled() && !removed() && !uninstalling() ? tokenMode.skillSearchValue(vscode) : 'off';
-    /* planDir(), the full path of the folder in use: a bare folder name would resolve against the extension host's
-       working directory, a config.json the hooks never read. Written only when it changes, and replaced whole
+    /* With a bare folder name, hookSettings.writeHookSettings() would write config.json relative to the extension
+       host's working directory, where the hooks never read it. Written only when it changes, and replaced whole
        (src/hook-settings.js). */
     try { hookSettings.writeHookSettings(planDir(), values); } catch (e) {
       log.appendLine('work plan hook settings: ' + e.message);
@@ -1492,7 +1493,7 @@ function start(context, log, renamed, handing = false) {
     replaced: () => !removed() && !uninstalling() && replaced(),
     build: () => ({ code: loadedCode, installed: !removed() && !uninstalling() && !replaced() }), offerReload,
     enabled: () => enabled() && !removed(),
-    /* A getter: the plan dir can move while the window runs (src/data-folder.js). */
+    /* `dir` is read on each use, since the plan dir can move after the window starts (src/data-folder.js). */
     log: (m) => log.appendLine(m), home: os.homedir(), get dir() { return planDir(); }, shownList, projectsDir,
     changed: () => redrawStewards(),
     focusWindow: () => focusThisWindow(),
@@ -1674,8 +1675,9 @@ function start(context, log, renamed, handing = false) {
   context.subscriptions.push({ dispose: () => {
     delete globalThis.__ccpEffortHere; delete globalThis.__ccpEffortAskHook; delete globalThis.__ccpEffortKeepHook;
   } });
-  /* Each conversation's model file, and a supervisor's change of its model and effort for the user (src/model-file.js).
-     The change is kept as the conversation's own model and effort, so it needs both settings that keep them. */
+  /* src/model-file.js keeps each conversation's model file (<session id>.model.json beside its plan) and carries out a
+     supervisor's change of a conversation's model or effort, made for the user. Such a change is kept for that
+     conversation only; modelsOn and effortsOn below say whether this window can keep one. */
   const modelFile = modelFileOf.create({
     planDir: () => planDir(),
     modelsOn: modelsHere,
@@ -1741,7 +1743,7 @@ function start(context, log, renamed, handing = false) {
   context.subscriptions.push({ dispose: () => clearInterval(stewardOrderTimer) });
   let stewardWatch = null, stewardWatchDir = '', stewardSettle = 0;
   /* The same watch keeps the plan directory's names current for the passes that list it (src/plan-names.js). It is
-     made again when the plan dir moves while the window runs (src/data-folder.js). */
+     opened again on the new folder after a move. */
   const watchStewards = () => {
     if (stewardWatch && stewardWatchDir === planDir()) return;
     if (stewardWatch) { planNames.watching(''); try { stewardWatch.close(); } catch (_) { /* closed */ } stewardWatch = null; }
@@ -2653,8 +2655,9 @@ function start(context, log, renamed, handing = false) {
      the plan is the way to get it. */
   const offerPython = () => pythonOffer.offer({
     ask: (message, ...buttons) => noticeTime.info(vscode, message, ...buttons), get: getPython });
-  /* Where the plugin is staged for Claude Code: `earlierCopy` is what the marketplace's earlier name was registered at,
-     and stays, refreshed with the other, while a conversation that started before the move can run its hooks from it. */
+  /* The marketplace under its earlier name, claude-code-extras, was registered at `earlierCopy`. A Claude Code process
+     that started while the plugin was still registered under the earlier name may run hooks from `earlierCopy`, so
+     `earlierCopy` must stay in sync with stagedCopy() after the data folder moves (src/data-folder.js). */
   const earlierCopy = path.join(storage, 'claude-plugin');
   const stagedCopy = () => (dataFolder.moved(dataRoot()) ? path.join(storage, 'work-plan-plugin') : earlierCopy);
   const syncPlugin = async (retry) => {
@@ -2669,8 +2672,8 @@ function start(context, log, renamed, handing = false) {
     const python = await pluginInstall.findPython(undefined, pythons());
     /* Trying each Python candidate can take seconds, and Remove may have been pressed meanwhile. */
     if (removed() || uninstalling() || replaced()) return;
-    /* The plugin's data folder is moved to its new name before the plugin is registered under the new marketplace name,
-       which Claude Code gives that folder (src/data-folder.js). Where it cannot move, everything stays as it was. */
+    /* A plugin's data folder takes its name from the marketplace, so src/data-folder.js moves the folder before
+       registration under the new name. If it cannot move, the plugin stays registered under the earlier name. */
     const root = dataRoot();
     const moving = dataFolder.move(root, { log: (m) => log.appendLine(m) });
     if (moving.how !== 'moved') log.appendLine(`work plan folder: ${moving.how}${moving.error ? ' - ' + moving.error : ''}`);
@@ -2693,10 +2696,8 @@ function start(context, log, renamed, handing = false) {
        moves the marketplace to this copy. */
     const legacyCopy = path.join(carryover.legacyStorage(context.globalStorageUri.fsPath), 'claude-plugin');
     const strayAt = registered && pluginInstall.strayRegistration(to, legacyCopy, undefined, id) ? pluginInstall.registeredAt(undefined, id) : '';
-    /* Moved, and still registered under the earlier name: registered under the new one, the earlier one unregistered. */
     const switching = moved && registered && pluginInstall.listed(undefined, pluginInstall.EARLIER);
     const fit = (dir) => pluginInstall.fitHooks(dir, python);
-    /* The earlier copy is kept the same as the one registered, for the conversations that run their hooks from it. */
     const refreshEarlier = () => {
       if (!moved || to === earlierCopy || !fs.existsSync(earlierCopy) || pluginInstall.digest(earlierCopy) === pluginInstall.digest(to)) return;
       try { pluginInstall.stage(from, earlierCopy, fit); } catch (e) { log.appendLine('work plan plugin: refreshing the copy of the earlier name: ' + e.message); }
@@ -2779,16 +2780,10 @@ function start(context, log, renamed, handing = false) {
   syncPlugin(false).then((unregistered) => { restorePlans(unregistered); return followTokenMode(); },
     (e) => log.appendLine('work plan plugin: ' + ((e && e.message) || e)));
   /*
-   * The old extension's uninstall hook takes the patch out of Claude Code and unregisters the plugin, and the editor
-   * runs it at its next start, when it deletes that extension's folder, which can happen after this extension is
-   * running. When Claude Code lists neither the plugin nor its marketplace although this extension registered them,
-   * that is what happened (see registrationGone): the patch and the plugin are put back and the plans copied back,
-   * without waiting for the next start.
-   */
-  /*
-   * After the move (src/data-folder.js): what a conversation that started before it put in a real folder of the earlier
-   * name goes into the folder in use, and the link comes back. The copy of the earlier name goes once no Claude Code
-   * process that started before the move runs any more, and the link once linkDue() says so.
+   * Moves hook output from a real folder at the earlier name into the folder in use and puts back the link at the
+   * earlier name that points to the folder in use (src/data-folder.js). Once the earlier marketplace is unregistered,
+   * Claude Code recreates that real folder for the hooks of conversations that started while the plugin was registered
+   * under the earlier name.
    */
   const keepDataFolder = () => {
     const root = dataRoot();
@@ -2799,7 +2794,7 @@ function start(context, log, renamed, handing = false) {
     const sessionsDir = path.join(claudeDir(), 'sessions');
     const switched = dataFolder.switchedAt(root);
     if (switched && fs.existsSync(earlierCopy) && !dataFolder.startedBefore(sessionsDir, switched, dataFolder.running)) {
-      try { fs.rmSync(earlierCopy, { recursive: true, force: true }); write('the plugin copy of the earlier name is removed: no conversation that started before the move runs'); }
+      try { fs.rmSync(earlierCopy, { recursive: true, force: true }); write('the plugin copy of the earlier name is removed: no conversation that started before the plugin was registered under the new name runs'); }
       catch (e) { write('removing the plugin copy of the earlier name: ' + e.message); }
     }
     try {
@@ -2807,6 +2802,13 @@ function start(context, log, renamed, handing = false) {
     } catch (e) { write('removing the link of the earlier name: ' + e.message); }
   };
 
+  /*
+   * The old extension's uninstall hook takes the patch out of Claude Code and unregisters the plugin, and the editor
+   * runs it at its next start, when it deletes that extension's folder, which can happen after this extension is
+   * running. When Claude Code lists neither the plugin nor its marketplace although this extension registered them,
+   * that is what happened (see registrationGone): the patch and the plugin are put back and the plans copied back,
+   * without waiting for the next start.
+   */
   let recovering = false;
   const recover = () => {
     if (recovering || removed() || closing || uninstalling() || replaced()) return;
