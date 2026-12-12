@@ -42,8 +42,8 @@ What Claude Code Plus adds to Anthropic's Claude Code extension for VS Code, one
 
 These features are written up once, in Agent Plus's handbook:
 
-- [Work plan](https://github.com/xnervwang/vscode-agent-plus#readme): the Work plan view, rows and states, questions and the Answer view
-- [Conversations](https://github.com/xnervwang/vscode-agent-plus#readme): the Conversations sidebar, Account & usage, temporary conversations, briefs, Recently closed, archive and delete
-- [Notifications](https://github.com/xnervwang/vscode-agent-plus#readme): status bar counts and notifications
-- [Messages](https://github.com/xnervwang/vscode-agent-plus#readme): messages between conversations
-- [Token mode](https://github.com/xnervwang/vscode-agent-plus#readme): which features may add text to the agent's context
+- [Work plan](https://github.com/xnervwang/vscode-agent-plus/blob/main/docs/work-plan.md), [Plan bar](https://github.com/xnervwang/vscode-agent-plus/blob/main/docs/plan-bar.md) and [Conversations panel](https://github.com/xnervwang/vscode-agent-plus/blob/main/docs/conversations-panel.md): the Work plan view, rows and states, the plan bar, questions and the Answer view, and briefs
+- [Conversations sidebar](https://github.com/xnervwang/vscode-agent-plus/blob/main/docs/conversations.md): the sidebar, Account & usage and Recently closed, with [Organize conversations](https://github.com/xnervwang/vscode-agent-plus/blob/main/docs/organize-conversations.md), [Archive and delete conversations](https://github.com/xnervwang/vscode-agent-plus/blob/main/docs/archive-and-delete.md) and [Temporary conversations](https://github.com/xnervwang/vscode-agent-plus/blob/main/docs/temporary-conversations.md)
+- [Notifications and the status bar](https://github.com/xnervwang/vscode-agent-plus/blob/main/docs/notifications.md): status bar counts and notifications
+- [Messages between conversations](https://github.com/xnervwang/vscode-agent-plus/blob/main/docs/messages.md): messages between conversations
+- [Token costs](https://github.com/xnervwang/vscode-agent-plus/blob/main/docs/token-costs.md): the token mode, which picks the features that may add text to the agent's context

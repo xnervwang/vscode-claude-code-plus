@@ -44,6 +44,6 @@ Off by default. With `claudeCodePlus.loadRestoredTabs` on, Claude Code conversat
 
 ## See also
 
-- [Notifications](https://github.com/xnervwang/vscode-agent-plus#readme) in Agent Plus's handbook: its notices and the status bar counts
+- [Notifications and the status bar](https://github.com/xnervwang/vscode-agent-plus/blob/main/docs/notifications.md) in Agent Plus's handbook: its notices and the status bar counts
 - [Claude Code conversations in the session list](session-list.md)
 - [The agent map](agent-map.md): the background work behind a green ring

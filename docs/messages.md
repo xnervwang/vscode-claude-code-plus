@@ -52,6 +52,6 @@ Inside the box, Claude Code shows a clock icon and a label on one line. The labe
 
 ## See also
 
-- [Messages](https://github.com/xnervwang/vscode-agent-plus#readme) in Agent Plus's handbook: how conversations reach each other
+- [Messages between conversations](https://github.com/xnervwang/vscode-agent-plus/blob/main/docs/messages.md) in Agent Plus's handbook: how conversations reach each other
 - [Messages through a supervisor](supervisor-messages.md): what a supervisor's message looks like
 - [Times and reply figures](reply-figures.md): the time on each message

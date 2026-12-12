@@ -21,7 +21,7 @@ Run `node build/plan-injection-stats.js` from a checkout of the [Agent Plus repo
 
 ## Token modes
 
-Choose one of the four token modes from Agent Plus's status bar entry to control which items Claude Code Plus adds to Claude's context: the work plan, time-zone note, conversation brief and detached-command notices. For a description of the modes, see Agent Plus's [Token costs](https://github.com/xnervwang/vscode-agent-plus#readme) chapter.
+Choose one of the four token modes from Agent Plus's status bar entry to control which items Claude Code Plus adds to Claude's context: the work plan, time-zone note, conversation brief and detached-command notices. For a description of the modes, see Agent Plus's [Token costs](https://github.com/xnervwang/vscode-agent-plus/blob/main/docs/token-costs.md) chapter.
 
 | Feature | Interface features | Essential features | All features | Custom |
 | --- | --- | --- | --- | --- |

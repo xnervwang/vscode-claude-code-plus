@@ -39,4 +39,4 @@ Disabling Claude Code Plus leaves its changes to Claude Code's files in place. R
 ## See also
 
 - [Turning Claude Code Plus off](turning-off.md): turn the additions off and keep the extension
-- [Uninstall](https://github.com/xnervwang/vscode-agent-plus#readme) in Agent Plus's handbook: Agent Plus stays installed until you uninstall it too
+- [Uninstall](https://github.com/xnervwang/vscode-agent-plus/blob/main/docs/uninstall.md) in Agent Plus's handbook: Agent Plus stays installed until you uninstall it too

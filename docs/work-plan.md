@@ -1,6 +1,6 @@
 # Work plan in Claude Code
 
-Claude Code Plus registers a work plan plugin with Claude Code so Claude can track unfinished work in each conversation when you switch topics or compaction summarizes older turns. The plugin gives Claude the plan, and you see a plan bar in Claude Code's panel. For details on rows, states and the `Work plan` and `Answer` views, see Agent Plus's [Work plan](https://github.com/xnervwang/vscode-agent-plus#readme) chapter.
+Claude Code Plus registers a work plan plugin with Claude Code so Claude can track unfinished work in each conversation when you switch topics or compaction summarizes older turns. The plugin gives Claude the plan, and you see a plan bar in Claude Code's panel. For details on rows, states and the `Work plan` view, see Agent Plus's [Work plan](https://github.com/xnervwang/vscode-agent-plus/blob/main/docs/work-plan.md) chapter; for the `Answer` view, its [Conversations panel](https://github.com/xnervwang/vscode-agent-plus/blob/main/docs/conversations-panel.md) chapter.
 
 ![The work plan view with rows in each state, three levels deep](../images/shots/work-plan.png)
 
@@ -33,7 +33,7 @@ When a Claude Code conversation has a work plan, a one-line bar appears directly
 
 Click the bar to open this conversation's plan in Agent Plus's "Work plan" view. Click "to decide" to open Agent Plus's "Answer" view at the first waiting question. In a panel narrower than 400 pixels, the bubbles stay visible, "Plan" and the arrow disappear, and "to decide" shows only its question mark and number.
 
-Agent Plus's [Plan bar](https://github.com/xnervwang/vscode-agent-plus#readme) chapter describes the bubbles, the list that opens when you rest the pointer on the bar, and the links under waiting rows. The supervisor label is in [Supervisor](supervisor.md#the-supervisor-label-on-the-plan-bar).
+Agent Plus's [Plan bar](https://github.com/xnervwang/vscode-agent-plus/blob/main/docs/plan-bar.md) chapter describes the bubbles, the list that opens when you rest the pointer on the bar, and the links under waiting rows. The supervisor label is in [Supervisor](supervisor.md#the-supervisor-label-on-the-plan-bar).
 
 ## Where the plan lives
 
@@ -74,6 +74,8 @@ Run `Claude Code Plus: Install the Work Plan Plugin for Claude Code` to register
 
 ## See also
 
-- [Work plan](https://github.com/xnervwang/vscode-agent-plus#readme) in Agent Plus's handbook: rows, states, the Work plan and Answer views, questions in the plan
+- [Work plan](https://github.com/xnervwang/vscode-agent-plus/blob/main/docs/work-plan.md) in Agent Plus's handbook: rows, states and the Work plan view
+- [Plan bar](https://github.com/xnervwang/vscode-agent-plus/blob/main/docs/plan-bar.md) in Agent Plus's handbook: the bubbles, the list on hover and the links under waiting rows
+- [Conversations panel](https://github.com/xnervwang/vscode-agent-plus/blob/main/docs/conversations-panel.md) in Agent Plus's handbook: questions in the plan and the Answer view
 - [Token costs](token-costs.md): what the plan adds to each message
 - [Supervisor](supervisor.md)

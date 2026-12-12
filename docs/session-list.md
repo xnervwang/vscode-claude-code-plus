@@ -1,6 +1,6 @@
 # Claude Code conversations in the session list
 
-Claude Code Plus adds your Claude Code conversations to Agent Plus's session list. For the session list's groups, pins, archive and `Account & usage` section, see Agent Plus's [Conversations](https://github.com/xnervwang/vscode-agent-plus#readme) chapter.
+Claude Code Plus adds your Claude Code conversations to Agent Plus's session list. For the session list itself and its `Account & usage` section, see Agent Plus's [Conversations sidebar](https://github.com/xnervwang/vscode-agent-plus/blob/main/docs/conversations.md) chapter; for groups and pins, its [Organize conversations](https://github.com/xnervwang/vscode-agent-plus/blob/main/docs/organize-conversations.md) chapter; for the archive, its [Archive and delete conversations](https://github.com/xnervwang/vscode-agent-plus/blob/main/docs/archive-and-delete.md) chapter.
 
 ## Find this folder's conversations
 
@@ -64,6 +64,8 @@ When the processes run copies in different folders, Claude Code Plus compares th
 
 ## See also
 
-- [Conversations](https://github.com/xnervwang/vscode-agent-plus#readme) in Agent Plus's handbook: the session list itself, its groups, pins, archive and Account & usage
+- [Conversations sidebar](https://github.com/xnervwang/vscode-agent-plus/blob/main/docs/conversations.md) in Agent Plus's handbook: the session list itself and Account & usage
+- [Organize conversations](https://github.com/xnervwang/vscode-agent-plus/blob/main/docs/organize-conversations.md) in Agent Plus's handbook: pins, title colors, read marks and groups
+- [Archive and delete conversations](https://github.com/xnervwang/vscode-agent-plus/blob/main/docs/archive-and-delete.md) in Agent Plus's handbook: archiving, restoring and deleting
 - [Editor tabs](tabs.md): the dots and the envelope that the session list rows share
 - [Uninstall](uninstall.md): what stays on disk
