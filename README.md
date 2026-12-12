@@ -30,7 +30,7 @@ If you've never set `claudeCodePlus.manageClaudeCodeUpdates`, Claude Code Plus a
 
 Turning `claudeCodePlus.manageClaudeCodeUpdates` off leaves Claude Code at its installed version. A notification says that Claude Code Plus no longer manages Claude Code's updates and has a button that shows Claude Code in the Extensions view. To resume VS Code's automatic updates, right-click Claude Code in the Extensions view and check `Auto Update`.
 
-When you uninstall Claude Code Plus, its uninstall step undoes the change that kept Claude Code at its installed version so VS Code can update Claude Code again during its automatic checks. If you uninstall Claude Code Plus in a VS Code window, this happens when that window closes; if you uninstall it while VS Code is not running, this happens the next time VS Code starts. VS Code keeps Claude Code at its installed version if you installed a specific version before Claude Code Plus began managing its updates or if you have since gone back to a version older than the one Claude Code Plus last installed.
+Uninstalling Claude Code Plus removes the pin it put on Claude Code, so VS Code can update Claude Code again during its automatic checks. If you uninstall Claude Code Plus in a VS Code window, this happens when that window reloads, restarts its extensions or closes; if you uninstall it while VS Code is not running, this happens the next time VS Code starts. VS Code keeps Claude Code at its installed version if you installed a specific version before Claude Code Plus began managing its updates or if you have since gone back to a version older than the one Claude Code Plus last installed.
 
 ## Features
 
