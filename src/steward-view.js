@@ -458,6 +458,10 @@ function body(model) {
   const away = model.hidden ? `<p class="away">${model.hidden} ticked conversation${model.hidden === 1 ? ' is' : 's are'} not open in any
       VS Code window, so the supervisor cannot send ${model.hidden === 1 ? 'it' : 'them'} anything; not listed.
       ${stale ? `<span data-why="${esc(lockWhy)}">` : ''}<button data-act="drop-hidden" ${stale ? 'disabled' : ''}>Untick ${model.hidden === 1 ? 'it' : 'them'}</button>${stale ? '</span>' : ''}</p>` : '';
+  /* The same count in the heading, beside the list's size, since the list's limit counts the conversations it does not show. */
+  const notOpen = model.hidden ? `, <span class="not-open" data-why="${esc(`${model.hidden} of the ${model.managed} conversations on this list `
+    + `${model.hidden === 1 ? 'is' : 'are'} not open in any VS Code window and not listed below. They still count toward the list's limit `
+    + `of ${stewards.MAX_MANAGED}.`)}">${model.hidden} not open</span>` : '';
   /* The two switches keep their own hover text unless the window cannot save them. */
   const sw = (title) => (stale ? `data-why="${esc(lockWhy)}"` : `title="${title}"`);
   /* The conversation whose list the panel shows: the one in front, or a supervisor of any agent chosen here
@@ -488,7 +492,7 @@ function body(model) {
   return pick + (!model.front
     ? '<p class="empty">Open a Claude Code conversation. The conversations ticked here are the ones it manages.</p>'
     : `${led}<div class="head"><span class="who"><span>Managed by </span><b><span class="t">${esc(titleMarks.withoutMarks(model.front.title) || UNTITLED_FRONT)}</span>${
-        model.managed || model.every || model.later ? `<span class="crown"> ${titleMarks.CROWN}</span>` : ''}</b><span>: ${model.managed}${
+        model.managed || model.every || model.later ? `<span class="crown"> ${titleMarks.CROWN}</span>` : ''}</b><span>: ${model.managed}${notOpen}${
         model.observed ? `, ${model.observed} observed` : ''}</span></span>
          <label class="every" ${sw('Ticks every conversation listed and every one opened later. Supervisors are never ticked.')}>
            <input type="checkbox" data-every="1" ${model.every ? 'checked' : ''} ${stale ? 'disabled' : ''}> All, including new ones</label>

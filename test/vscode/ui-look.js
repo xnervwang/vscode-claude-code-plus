@@ -2185,7 +2185,8 @@ const STEPS = [
     name: 'steward-closed', features: ['steward-close'],
     expect: 'The supervisor asked to close the conversation that waits for permission. The first request, without the user\'s '
       + 'confirmation, was refused; the second, with it, closed the tab. "Why does the nightly export skip archived rows?" has no tab any more. The '
-      + 'Supervisor panel says one ticked conversation is not open in any VS Code window, with a button to untick it.',
+      + 'Supervisor panel says one ticked conversation is not open in any VS Code window, with a button to untick it, and its '
+      + 'heading reads "1 not open" after the number of conversations on the list.',
     unchanged: 'The supervisor conversation is as before.',
     act: async (d) => {
       const t = d.threads[1];

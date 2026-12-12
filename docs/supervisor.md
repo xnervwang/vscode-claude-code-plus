@@ -26,6 +26,8 @@ A Codex or OpenCode Agent Plus conversation also keeps its place: it is in use w
 
 When the supervisor opens or resumes a conversation, Claude Code Plus ticks it for that supervisor. The same rule for making room applies when this adds a conversation to the list or when a conversation [moves to this supervisor from another](supervisor-requests.md#move-conversations-to-another-supervisor). Idle time starts when the transcript was last written, regardless of when the conversation joined the list.
 
+The panel lists only conversations open in a VS Code window, but closed ones stay on the list and count toward its limit of 100. The heading gives their number as "not open" beside the list's size, and a line under it has a button to untick them.
+
 ### When the list is full
 
 If Claude Code Plus unticks a conversation to make room, it does not count that as a conversation you unticked, so "New conversations" can add it back once it is open in a window. A supervisor can ask to start managing, open or resume a conversation, or to move conversations to another supervisor. If Claude Code Plus unticks a conversation to make room for that request, it tells the requesting supervisor which one it unticked. When "New conversations" or a tick in the panel makes room, the supervisor is not told.

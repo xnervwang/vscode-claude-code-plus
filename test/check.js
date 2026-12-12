@@ -12995,6 +12995,10 @@ if (section('the Supervisor panel')) {
           && JSON.stringify(out.dropped) === JSON.stringify([S(3)]) && JSON.stringify(out.everyShown) === JSON.stringify([S(2), S(3), S(6)].sort())) {
         ok('a ticked conversation open in no window is counted, not listed, and can be unticked; Select all ticks only the listed ones');
       } else bad(`with one ticked outside every window: ${JSON.stringify([out.away.slice(0, 400), out.dropped, out.everyShown])}`);
+      const heading = (out.away.match(/<span>: [^]*?<\/span><\/span>/) || [''])[0];
+      if (/^<span>: 2, <span class="not-open" data-why="1 of the 2 conversations on this list is not open in any VS Code window and not listed below\. They still count toward the list&#39;s limit of 100\.">1 not open<\/span><\/span>/.test(heading)) {
+        ok('the heading counts it too, beside the list\'s size, with a hover saying it still counts toward the limit of 100');
+      } else bad(`the heading with one ticked outside every window: ${heading.slice(0, 400)}`);
       const j = out.jump;
       if (j.opened.join() === 'here,sent,nowhere,nowhere' && j.asked === S(3) && j.took === true && j.stale === false && !j.left
           && j.focused === 1 && j.revealed.join() === [S(1), S(2)].join()) {
