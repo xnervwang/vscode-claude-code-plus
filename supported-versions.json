@@ -25,6 +25,7 @@
         "Claude Code host / session states reach this extension": "through 2.1.335: every panel but the sidebar is sent the same sidebar conversations",
         "Claude Code host / distinct tab titles without marks": "through 2.1.332: the new title is used as it is",
         "Claude Code host / a model picked stays in its conversation": "through 2.1.330: the pick passes the settings alone",
+        "Claude Code host / an effort picked stays in its conversation": "through 2.1.340: the request passes the settings, the flag and the scope alone",
         "Claude Code manifest / session list view follows claudeCodePlus.officialListHidden": "up to 2.1.333: the view shows while claude-vscode.sessionsListEnabled, which src/official-list.js sets; nothing changes"
       }
     },
@@ -52,6 +53,7 @@
         "Claude Code host / session states reach this extension": "through 2.1.335: every panel but the sidebar is sent the same sidebar conversations",
         "Claude Code host / distinct tab titles without marks": "through 2.1.332: the new title is used as it is",
         "Claude Code host / a model picked stays in its conversation": "through 2.1.330: the pick passes the settings alone",
+        "Claude Code host / an effort picked stays in its conversation": "through 2.1.340: the request passes the settings, the flag and the scope alone",
         "Claude Code manifest / session list view follows claudeCodePlus.officialListHidden": "up to 2.1.333: the view shows while claude-vscode.sessionsListEnabled, which src/official-list.js sets; nothing changes"
       }
     },
@@ -79,6 +81,7 @@
         "Claude Code host / session states reach this extension": "through 2.1.335: every panel but the sidebar is sent the same sidebar conversations",
         "Claude Code host / distinct tab titles without marks": "through 2.1.332: the new title is used as it is",
         "Claude Code host / a model picked stays in its conversation": "through 2.1.330: the pick passes the settings alone",
+        "Claude Code host / an effort picked stays in its conversation": "through 2.1.340: the request passes the settings, the flag and the scope alone",
         "Claude Code manifest / session list view follows claudeCodePlus.officialListHidden": "up to 2.1.333: the view shows while claude-vscode.sessionsListEnabled, which src/official-list.js sets; nothing changes"
       }
     },
@@ -106,6 +109,7 @@
         "Claude Code host / session states reach this extension": "through 2.1.335: every panel but the sidebar is sent the same sidebar conversations",
         "Claude Code host / distinct tab titles without marks": "through 2.1.332: the new title is used as it is",
         "Claude Code host / a model picked stays in its conversation": "2.1.331 and later: the pick names the settings scope",
+        "Claude Code host / an effort picked stays in its conversation": "through 2.1.340: the request passes the settings, the flag and the scope alone",
         "Claude Code manifest / session list view follows claudeCodePlus.officialListHidden": "up to 2.1.333: the view shows while claude-vscode.sessionsListEnabled, which src/official-list.js sets; nothing changes"
       }
     },
@@ -133,6 +137,7 @@
         "Claude Code host / session states reach this extension": "through 2.1.335: every panel but the sidebar is sent the same sidebar conversations",
         "Claude Code host / distinct tab titles without marks": "through 2.1.332: the new title is used as it is",
         "Claude Code host / a model picked stays in its conversation": "2.1.331 and later: the pick names the settings scope",
+        "Claude Code host / an effort picked stays in its conversation": "through 2.1.340: the request passes the settings, the flag and the scope alone",
         "Claude Code manifest / session list view follows claudeCodePlus.officialListHidden": "up to 2.1.333: the view shows while claude-vscode.sessionsListEnabled, which src/official-list.js sets; nothing changes"
       }
     },
@@ -160,6 +165,7 @@
         "Claude Code host / session states reach this extension": "through 2.1.335: every panel but the sidebar is sent the same sidebar conversations",
         "Claude Code host / distinct tab titles without marks": "2.1.333 and later: a function makes the new title distinct from the titles of the other Claude Code tabs",
         "Claude Code host / a model picked stays in its conversation": "2.1.331 and later: the pick names the settings scope",
+        "Claude Code host / an effort picked stays in its conversation": "through 2.1.340: the request passes the settings, the flag and the scope alone",
         "Claude Code manifest / session list view follows claudeCodePlus.officialListHidden": "up to 2.1.333: the view shows while claude-vscode.sessionsListEnabled, which src/official-list.js sets; nothing changes"
       }
     },
@@ -187,6 +193,7 @@
         "Claude Code host / session states reach this extension": "through 2.1.335: every panel but the sidebar is sent the same sidebar conversations",
         "Claude Code host / distinct tab titles without marks": "2.1.333 and later: a function makes the new title distinct from the titles of the other Claude Code tabs",
         "Claude Code host / a model picked stays in its conversation": "2.1.331 and later: the pick names the settings scope",
+        "Claude Code host / an effort picked stays in its conversation": "through 2.1.340: the request passes the settings, the flag and the scope alone",
         "Claude Code manifest / session list view follows claudeCodePlus.officialListHidden": "2.1.334 and later: the view has no when clause"
       }
     },
@@ -214,6 +221,7 @@
         "Claude Code host / session states reach this extension": "through 2.1.335: every panel but the sidebar is sent the same sidebar conversations",
         "Claude Code host / distinct tab titles without marks": "2.1.333 and later: a function makes the new title distinct from the titles of the other Claude Code tabs",
         "Claude Code host / a model picked stays in its conversation": "2.1.331 and later: the pick names the settings scope",
+        "Claude Code host / an effort picked stays in its conversation": "through 2.1.340: the request passes the settings, the flag and the scope alone",
         "Claude Code manifest / session list view follows claudeCodePlus.officialListHidden": "2.1.334 and later: the view has no when clause"
       }
     },
@@ -241,6 +249,7 @@
         "Claude Code host / session states reach this extension": "2.1.336 and later: the sidebar's conversations sent to a panel depend on the panel",
         "Claude Code host / distinct tab titles without marks": "2.1.333 and later: a function makes the new title distinct from the titles of the other Claude Code tabs",
         "Claude Code host / a model picked stays in its conversation": "2.1.331 and later: the pick names the settings scope",
+        "Claude Code host / an effort picked stays in its conversation": "through 2.1.340: the request passes the settings, the flag and the scope alone",
         "Claude Code manifest / session list view follows claudeCodePlus.officialListHidden": "2.1.334 and later: the view has no when clause"
       }
     },
@@ -268,6 +277,7 @@
         "Claude Code host / session states reach this extension": "2.1.336 and later: the sidebar's conversations sent to a panel depend on the panel",
         "Claude Code host / distinct tab titles without marks": "2.1.333 and later: a function makes the new title distinct from the titles of the other Claude Code tabs",
         "Claude Code host / a model picked stays in its conversation": "2.1.331 and later: the pick names the settings scope",
+        "Claude Code host / an effort picked stays in its conversation": "through 2.1.340: the request passes the settings, the flag and the scope alone",
         "Claude Code manifest / session list view follows claudeCodePlus.officialListHidden": "2.1.334 and later: the view has no when clause"
       }
     },
@@ -295,6 +305,7 @@
         "Claude Code host / session states reach this extension": "2.1.339 and later: each panel gets its own states and unread marks",
         "Claude Code host / distinct tab titles without marks": "2.1.333 and later: a function makes the new title distinct from the titles of the other Claude Code tabs",
         "Claude Code host / a model picked stays in its conversation": "2.1.331 and later: the pick names the settings scope",
+        "Claude Code host / an effort picked stays in its conversation": "through 2.1.340: the request passes the settings, the flag and the scope alone",
         "Claude Code manifest / session list view follows claudeCodePlus.officialListHidden": "2.1.334 and later: the view has no when clause"
       }
     },
@@ -322,6 +333,7 @@
         "Claude Code host / session states reach this extension": "2.1.339 and later: each panel gets its own states and unread marks",
         "Claude Code host / distinct tab titles without marks": "2.1.333 and later: a function makes the new title distinct from the titles of the other Claude Code tabs",
         "Claude Code host / a model picked stays in its conversation": "2.1.331 and later: the pick names the settings scope",
+        "Claude Code host / an effort picked stays in its conversation": "through 2.1.340: the request passes the settings, the flag and the scope alone",
         "Claude Code manifest / session list view follows claudeCodePlus.officialListHidden": "2.1.334 and later: the view has no when clause"
       }
     },
@@ -349,6 +361,7 @@
         "Claude Code host / session states reach this extension": "2.1.339 and later: each panel gets its own states and unread marks",
         "Claude Code host / distinct tab titles without marks": "2.1.333 and later: a function makes the new title distinct from the titles of the other Claude Code tabs",
         "Claude Code host / a model picked stays in its conversation": "2.1.331 and later: the pick names the settings scope",
+        "Claude Code host / an effort picked stays in its conversation": "2.1.341 and later: the request also says whether it is a step of the effort control",
         "Claude Code manifest / session list view follows claudeCodePlus.officialListHidden": "2.1.334 and later: the view has no when clause"
       }
     },
@@ -376,6 +389,7 @@
         "Claude Code host / session states reach this extension": "2.1.339 and later: each panel gets its own states and unread marks",
         "Claude Code host / distinct tab titles without marks": "2.1.333 and later: a function makes the new title distinct from the titles of the other Claude Code tabs",
         "Claude Code host / a model picked stays in its conversation": "2.1.331 and later: the pick names the settings scope",
+        "Claude Code host / an effort picked stays in its conversation": "2.1.341 and later: the request also says whether it is a step of the effort control",
         "Claude Code manifest / session list view follows claudeCodePlus.officialListHidden": "2.1.334 and later: the view has no when clause"
       }
     },
@@ -403,6 +417,7 @@
         "Claude Code host / session states reach this extension": "2.1.339 and later: each panel gets its own states and unread marks",
         "Claude Code host / distinct tab titles without marks": "2.1.333 and later: a function makes the new title distinct from the titles of the other Claude Code tabs",
         "Claude Code host / a model picked stays in its conversation": "2.1.331 and later: the pick names the settings scope",
+        "Claude Code host / an effort picked stays in its conversation": "2.1.341 and later: the request also says whether it is a step of the effort control",
         "Claude Code manifest / session list view follows claudeCodePlus.officialListHidden": "2.1.334 and later: the view has no when clause"
       }
     }
