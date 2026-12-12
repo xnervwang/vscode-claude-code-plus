@@ -115,8 +115,8 @@ const ID = PACKAGE.publisher + '.' + PACKAGE.name;
 /* Where this copy is installed, kept for deactivate for the same reason. */
 let selfPath = '';
 
-/* Settings and commands are named under this prefix. The keys this extension keeps in its own state are not settings,
-   are not seen by anyone, and keep the names they were first stored under. */
+/* Settings, commands and the keys this extension keeps in its own state are named under this prefix. State keys that
+   releases up to 1.32.1 stored under the earlier prefix are moved at start (EARLIER_KEYS). */
 const PREFIX = 'claudeCodePlus.';
 const UPDATE_HOLD_SETTING = PREFIX + 'manageClaudeCodeUpdates';
 /* Earlier prefixes of settings and commands, newest first. */
