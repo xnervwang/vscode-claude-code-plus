@@ -14,7 +14,7 @@ As with a Claude Code conversation, you can ask the supervisor to send a message
 
 When the conversation starts waiting for you or stops, the supervisor gets a notice under the same conditions as for a Claude Code conversation. The notice names the tool that needs your approval or tells the supervisor that you have a question to answer. The supervisor can read the conversation's work plan, its latest reply and your latest messages in that conversation. OpenCode Agent Plus writes the reply and messages to a file beside the plan at the end of each turn.
 
-Each turn, a managed OpenCode Agent Plus conversation is told which supervisor leads it. While its supervisors only observe it, it is told instead that no supervisor watches it now and to put its questions for you in its plan. This requires Agent Plus 1.6.0 or later and an OpenCode Agent Plus release later than 1.0.0. With those versions, it puts its questions for you in its work plan, and it can hand the supervisor a message it thinks belongs elsewhere while the conversation is open in a VS Code window.
+On each turn of a conversation managed by a supervisor, OpenCode Agent Plus adds a note naming the [lead supervisor](supervisor.md#which-supervisor-leads). If all of the conversation's supervisors only observe it, the note says "No supervisor watches this conversation now; put questions for the user in your plan." The note requires Agent Plus 1.6.0 or later and an OpenCode Agent Plus release later than 1.0.0. With those versions, the conversation puts its questions for you in its work plan, and it can hand the supervisor a message it thinks belongs elsewhere while the conversation is open in a VS Code window.
 
 ## Codex conversations
 

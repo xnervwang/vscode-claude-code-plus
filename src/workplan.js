@@ -68,9 +68,10 @@ const { readBounded } = require('./bounded');
  *   .steward-seen  how the conversations a supervisor manages stood at its previous turn (hooks/steward.py)
  *   .title.json    who gave the conversation its title (src/title-record.js)
  *   .titling.json  the renames and title suggestions the conversation has made, kept by the shared scripts
- *   .skills        the skills its model can load and whether Claude Code listed them whole (hooks/skill-list.py)
- *   .skills-seen   how far that hook has read the transcript, and the listing it read there
- *   .skill-search-told  whether the model was told how to search the skills, and the command (hooks/tell-skill-search.py)
+ *   .skills        the path to the SKILL.md of each skill the conversation's model can load, and whether Claude Code
+ *                  listed every skill in full (hooks/skill-list.py)
+ *   .skills-seen   how far that hook has read the transcript, and the listing found there
+ *   .skill-search-told  the skill search command the model was told, if any (hooks/tell-skill-search.py)
  *
  * The row command also moves rows closed for a day to closed/<session id>.json (CLOSED_DIR), deleted with the rest.
  */

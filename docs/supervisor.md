@@ -1,6 +1,6 @@
 # Supervisor
 
-A supervisor is a conversation that watches other conversations for you. It can read the work plan and the latest reply of each conversation it manages. When it leads a conversation, it passes that conversation's questions to you word for word, tells you when it needs you and carries your messages to it.
+A supervisor is a conversation that watches other conversations for you. For each one it manages, the supervisor can read the [work plan](work-plan.md) and the latest reply. When a conversation the supervisor [leads](#which-supervisor-leads) is waiting for you, the supervisor lets you know; it also passes questions from that conversation to you word for word and carries your messages to the conversation.
 
 ## Make a conversation a supervisor
 
@@ -40,7 +40,7 @@ A conversation can have several supervisors, and a supervisor has none. Each che
 
 Before a managed conversation can become a supervisor, all its supervisors must stop managing it. Its own panel greys out the checkboxes, both switches and the "Select all" and "Clear" buttons, and says which supervisors manage it. To make the managed conversation a supervisor, untick it in the Supervisor panel of each supervisor that manages it.
 
-If other supervisors also manage a conversation, its row ends with a small eye icon in a lighter color than the row text. The number beside the eye counts those other supervisors. Hover over the eye to see their names, then click a name to open that supervisor's conversation. In the session list, the hover text of a managed conversation's row has a line that starts with "Supervisors:". It names the lead first, marked "(lead)", or says "no lead", then the other supervisors after "observing:"; a supervisor no window shows is marked "not open".
+If other supervisors also manage a conversation, its row ends with a small eye icon in a lighter color than the row text. The number beside the eye counts those other supervisors. Hover over the eye to see their names, then click a name to open that supervisor's conversation. When you hover over a managed conversation's row in the [session list](session-list.md), one line starts with "Supervisors:" and gives the [lead supervisor](#which-supervisor-leads)'s title followed by "(lead)", or says "no lead". The line then lists the remaining supervisors' titles after "observing:"; if no VS Code window on your machine shows a supervisor's conversation, "not open" appears in parentheses after its title.
 
 Claude Code Plus reads a list saved by an earlier version as it is. If one supervisor appears on another's list, the first window allowed to write it (see [Limits](#limits)) removes that entry and saves the change.
 
@@ -48,17 +48,17 @@ A supervisor keeps its own title in its tab and session list row, with one crown
 
 ### Which supervisor leads
 
-A managed conversation has at most one lead supervisor at a time. The other supervisors that manage it observe it. Only the lead sends your messages to the conversation, gets notices about its questions for you and its permission prompts, and gets reminders when it stays stopped. Only the lead can draft answers to its questions in Agent Plus's Answer view or move it to another supervisor.
+A managed conversation has at most one lead supervisor at a time. The other supervisors managing the conversation are observers. Only the lead passes your messages to the conversation. It alone receives notices when the conversation has a question for you or is waiting at a permission prompt, and reminders when the conversation [stays stopped](supervisor-notices.md#a-conversation-that-stays-stopped). Only the lead can [draft answers](supervisor-messages.md#let-the-supervisor-draft-an-answer) to the conversation's questions in Agent Plus's Answer view or move it to another supervisor.
 
-When a conversation has no lead, the supervisor that opened it takes the lead. If no supervisor opened it, the supervisor that started managing it first takes the lead.
+When a conversation has no lead, the supervisor that opened it takes the lead. If no supervisor opened it, the role goes to the first supervisor to manage the conversation.
 
-The lead changes automatically if it stops managing the conversation, stops being a supervisor, is archived or has not been shown in any VS Code window for 10 minutes. Another supervisor that manages the conversation takes the lead, with preference for one currently shown in a VS Code window. If no supervisor is left, the conversation has no lead and the supervisor label on its plan bar reads "No lead supervisor".
+The lead changes automatically if it stops managing the conversation, stops being a supervisor, is archived or has not been shown in any VS Code window for 10 minutes. Another supervisor that manages the conversation takes the lead, with preference for one currently shown in a VS Code window. If no supervisor is left, the conversation has no lead and [the supervisor label on its plan bar](#the-supervisor-label-on-the-plan-bar) reads "No lead supervisor".
 
-In the Supervisor panel, "Lead" or "Observer" appears before the title of each conversation the supervisor in front manages. Hover over "Observer" to see which supervisor leads that conversation.
+In the Supervisor panel, only ticked rows show "Lead" or "Observer" before the conversation title, depending on the role of the supervisor in front. Hover over "Observer" to see which supervisor leads that conversation.
 
-To make the supervisor in front the lead, click "Lead it from here" beside a conversation marked "Observer", then click "Take over" in the confirmation dialog. You can also ask a supervisor to take over a conversation it observes by asking in the supervisor's own conversation. The supervisor asks whether it should take over and takes the lead only if your next message says yes.
+To make the supervisor in front the lead, click "Lead it from here" beside a conversation marked "Observer", then click "Take over" in the confirmation dialog. You can also type a request in a supervisor's own conversation asking it to take over one it observes. The supervisor prompts you to confirm and takes the lead only if your next message says yes.
 
-In either case, if the old lead is shown in a VS Code window, it first sends the managed conversation a hand-over note. The lead changes once the note is sent, or after 10 minutes if no note is sent. When the supervisor you chose takes the lead, the old lead becomes an observer.
+In either case, if the old lead is shown in a VS Code window, it first sends the managed conversation a hand-over note. The supervisor you chose takes the lead and the old lead becomes an observer when the old lead sends the note, or 10 minutes after you agree to the change if it sends no note.
 
 ## The supervisor label on the plan bar
 

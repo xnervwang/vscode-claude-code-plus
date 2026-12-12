@@ -2428,9 +2428,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       }
     });
 
-    /* Skill search reads <session id>.skills beside the plan, which a hook of the work plan plugin writes from the skill
-       listing the CLI records in the transcript at the first turn of each process. A turn here runs the real CLI, so the
-       records it writes must still be read: the plugin's own skills are in the file, each at a SKILL.md on disk. */
+    /* Skill search reads <session id>.skills beside the plan. A hook of the work plan plugin writes that file from the
+       skill listing the CLI records in the transcript at the first turn of each process. A turn here runs the real
+       CLI. */
     await step('the skill list a conversation keeps', async () => {
       if (!conv) throw new Error('the conversation did not open');
       const file = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras', `${tab0.id}.skills`);
@@ -2449,12 +2449,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         'after the turn the conversation has a skill list beside its plan', got || read());
       const own = got && got.skills.find((x) => x.invoke === 'agent-work-plan:maintain');
       check(!!own && own.name === 'maintain' && got.skills.every((x) => typeof x.path === 'string' && fs.existsSync(x.path)),
-        'with the work plan plugin\'s own skills in it, and every skill at a SKILL.md that is there', got && got.skills);
+        'with the work plan plugin\'s own skills in it, and a SKILL.md on disk for every skill', got && got.skills);
     });
 
-    /* With agentPlus.skillSearch on, the extension writes it into the work plan plugin's config.json, and the plugin tells
-       the model once how to search the skills: the command, with the conversation's session id, then runs Agent Plus's
-       search over the skill list the previous step checked. */
+    /* The search below runs over the skill list the previous step checked. */
     await step('skill search offered to a conversation', async () => {
       if (!conv) throw new Error('the conversation did not open');
       const dir = path.join(profile.home, '.claude', 'plugins', 'data', 'agent-work-plan-claude-code-extras');
@@ -2471,11 +2469,12 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         await conv.locator('[contenteditable][role="textbox"]').first().click();
         await page.keyboard.type(text);
         await page.keyboard.press('Enter');
-        /* The turn's own request, which offers tools; a side request such as a title carries the message alone. */
+        /* The turn's own request is the one that offers tools; a side request such as a title carries the message
+           alone. */
         const sent = await until(() => model.seen.filter((x) => x.context && x.context.tools > 0 && String(x.input || '').includes(text)).pop() || null, 30000, 500);
         const input = sent ? String(sent.input) : '';
         const m = /run `(.+?skill-search\.py'? '?[0-9a-f-]{36}'?) <keywords>`/.exec(input);
-        check(!!m && input.includes(tab0.id), 'the next message tells the model the command that searches its skills, with its session id', input.slice(-900));
+        check(!!m && input.includes(tab0.id), 'the next message gives the model the search command with this conversation\'s session id', input.slice(-900));
         if (m) {
           const words = m[1].match(/'[^']*'|\S+/g).map((w) => w.replace(/^'|'$/g, ''));
           const r = require('child_process').spawnSync(words[0], words.slice(1).concat(['work', 'plan']), { encoding: 'utf8', timeout: 30000 });

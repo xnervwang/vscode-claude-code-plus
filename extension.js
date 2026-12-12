@@ -817,8 +817,8 @@ function start(context, log, renamed, handing = false) {
        add one. The hook stays off until panelShowsImages is true, so the model is never told about images no panel
        can draw. */
     values.replyImages = panelShowsImages && enabled() && !removed() && !uninstalling() && !switchedOff().includes('replyImages');
-    /* Agent Plus's agentPlus.skillSearch, off in the Interface token mode, for the hooks that offer skill search; off as
-       well while this extension is switched off or going away, as the reply images are. */
+    /* The hook that tells the model about skill search follows Agent Plus's agentPlus.skillSearch, which the
+       Interface features mode of agentPlus.tokenMode turns off. */
     values.skillSearch = enabled() && !removed() && !uninstalling() ? tokenMode.skillSearchValue(vscode) : 'off';
     /* planDir(), not PLAN_DIR: that one is only the directory's name, and joined on its own it resolves against the
        extension host's working directory - a config.json the hooks never read. Written only when it changes, and

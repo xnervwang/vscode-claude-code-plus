@@ -3,47 +3,56 @@
 # Copyright (c) 2026, Xnerv Wang
 # All rights reserved.
 
-"""Keep <session id>.skills beside the conversation's work plan for Agent Plus's shared skill search with skillfind.
-When agentPlus.skillSearch is "auto", Agent Plus offers the search only if the conversation's file says "fits": false.
+"""Keep <session id>.skills beside the conversation's work plan: the skills Agent Plus's search ranks with skillfind.
+When agentPlus.skillSearch is "auto", Agent Plus tells the model about the search only if this file says "fits": false,
+meaning Claude Code left out or cut a skill's description.
 
 Agent Plus file format
 ----------------------
 
-Agent Plus defines the fields: format (1), agent ("claude-code"), writtenAt (the write time), fits, why (one line of
-English explaining fits), and skills. Each entry in skills has the skill's own name and the absolute path to its
-SKILL.md. When the model invokes the skill by a different name, invoke gives that name, such as plugin:skill.
+The file is JSON, with the fields Agent Plus reads for Claude Code, Codex and OpenCode alike:
+
+  format     1
+  agent      "claude-code"
+  writtenAt  when the file was written, in UTC
+  fits       whether Claude Code listed every skill with its full description (see "What the model received")
+  why        one line of English explaining fits
+  skills     each skill's own name and the absolute path to its SKILL.md
+
+Entries for plugin skills also have invoke, the plugin:skill name the model calls them by.
 
 What the model received
 -----------------------
 
 Claude Code records the listing it sends the model in transcript attachments of type skill_listing. An attachment with
-isInitial true lists all skills available to the model. Claude Code writes one when a process starts its first turn
-and after compaction. Later attachments list only added or changed skills. Claude Code has already excluded disabled
-skills, skills only the user can invoke, and skills turned off in skillOverrides.
+isInitial true lists all skills available to the model, and one is written when a process starts its first turn and
+after compaction. Later attachments list only added or changed skills. Disabled skills, skills only the user can invoke,
+and skills turned off in skillOverrides are already left out.
 
-Only the transcript shows what this conversation's model received. The rules for skillListingBudgetFraction and
-skillListingMaxDescChars are compiled into the Claude Code binary and have changed between releases.
+The rules for skillListingBudgetFraction and skillListingMaxDescChars are compiled into the Claude Code binary and have
+changed between releases, so the hook reads what this conversation's model received from the transcript rather than
+working it out.
 
-A listing line normally reads "- <name>: <description>". Claude Code can omit the description to meet its budget.
-A line containing only "- <name>" makes fits false unless the user chose "name-only" for that skill in skillOverrides.
-A "name-only" override is deliberate. A description ending in "…" also makes fits false if the skill's own SKILL.md
-does not contain the displayed text. In that case Claude Code cut the description.
+A listing line normally reads "- <name>: <description>". Claude Code can leave the description out to meet its budget,
+and a line containing only "- <name>" then makes fits false. A skill the user set to "name-only" in skillOverrides is
+listed that way on purpose and does not make fits false. A description that ends in "…" and is not in the skill's own
+SKILL.md was cut by Claude Code, and also makes fits false.
 
 Where Claude Code loads skills
 ------------------------------
 
-Skills outside plugins are looked for in the folders Claude Code reads, in its order. User skills are in the skills
-folder under CLAUDE_CONFIG_DIR, which defaults to ~/.claude. Managed skills are in the platform's managed folder. For
-project skills, Claude Code reads .claude/skills from the working folder up to and including its git root, nearest first,
-stopping before the home folder.
+The hook looks for a skill outside plugins where Claude Code reads it, in the same order: managed skills in the
+platform's managed folder, user skills in the skills folder under CLAUDE_CONFIG_DIR (by default ~/.claude), then project
+skills. For project skills, Claude Code reads .claude/skills from the working folder up to and including its git root,
+nearest first, stopping before the home folder.
 
-For a plugin skill, the invocation name is plugin:skill. Each folder between the plugin's skills folder and the skill
-adds a part to the name, as in plugin:folder:skill. The plugin manifest names the skills folder; the default is skills/.
+The model calls a plugin skill plugin:skill, and each folder between the plugin's skills folder and the skill adds a
+part, as in plugin:folder:skill. The plugin manifest names the skills folder; the default is skills/.
 
-Claude Code loads a directory marketplace plugin in place. Its root is the marketplace's installLocation joined with
-the plugin's source in marketplace.json. The installPath in installed_plugins.json can point to a stale copy that
-still exists on disk, so checking for SKILL.md there cannot establish which copy Claude Code loaded. For other
-marketplaces, installPath in installed_plugins.json is the loaded root. This plugin's root is CLAUDE_PLUGIN_ROOT.
+Claude Code loads a directory marketplace plugin in place. Its root is the marketplace's installLocation joined with the
+plugin's source in marketplace.json. The installPath in installed_plugins.json can point to a stale copy that still
+exists on disk, so finding a SKILL.md there does not show which copy Claude Code loaded. For other marketplaces,
+installPath in installed_plugins.json is the loaded root. CLAUDE_PLUGIN_ROOT is the root of this hook's own plugin.
 
 Skills without a matching SKILL.md have no entry in the file. Claude Code's bundled skills have no SKILL.md, and
 legacy commands use .claude/commands/*.md.
@@ -52,15 +61,17 @@ Transcript and write limits
 ---------------------------
 
 The hook runs on every message and at the end of every turn. A transcript can reach a gigabyte. The .skills-seen file
-beside the work plan records the transcript, the byte offset read, and the listing so far. Each run reads only new
-bytes, up to SCAN_MAX. On the first read, or if more than SCAN_MAX bytes have arrived, the hook searches the last
-SCAN_MAX bytes for the newest complete listing. Changed skills alone cannot establish the full list. Without a
-complete listing in that window, the hook writes no skills file until the next complete listing after compaction
-or resume.
+beside the work plan records the transcript's path, the byte offset read, and the listing so far. Each run reads only
+new bytes, up to SCAN_MAX.
 
-The hook replaces the skills file by renaming a temporary file only when content other than writtenAt changes.
-It sends nothing to the model and writes nothing when the work plan is off. Failures are ignored so a hook that
-runs on every message cannot interrupt the conversation.
+On the first read, or if more than SCAN_MAX bytes have arrived, the hook searches the last SCAN_MAX bytes for the newest
+complete listing. Changed skills alone cannot establish the full list. If that window holds no complete listing, the
+hook applies the changes it finds to the listing it already had. On a first read it has none, and writes no skills file
+until the next complete listing after compaction or resume.
+
+The hook replaces the skills file by renaming a temporary file only when content other than writtenAt changes. It prints
+nothing for the model, and while the work plan is off it stops before reading the transcript. Failures are ignored so a
+hook that runs on every message cannot interrupt the conversation.
 """
 import datetime
 import json
@@ -78,7 +89,6 @@ from plan_path import (SKILLS_SEEN_SUFFIX, SKILLS_SUFFIX, open_tail, plan_file, 
 
 FORMAT = 1
 AGENT = "claude-code"
-# The most of the transcript one run reads, backwards on a first look or forwards since the last one.
 SCAN_MAX = 6 << 20
 MARK = b'"skill_listing"'
 ELLIPSIS = "\u2026"
@@ -128,7 +138,6 @@ def entries_of(attachment):
         if head:
             out.append([head[0], head[1]])
         elif out and out[-1][1] is not None:
-            # A description that runs onto more lines.
             out[-1][1] += "\n" + line
     return [(n, d) for n, d in out]
 
@@ -197,10 +206,7 @@ def scan(transcript, seen):
                 listing = apply(listing, att)
         offset += used
     else:
-        # A first look, or more written since the last one than a run reads: the newest full listing in the last
-        # SCAN_MAX bytes, with what came after it. With none there, what was known stays.
         start = max(0, size - SCAN_MAX)
-        # One byte before the start says whether the first line read is whole.
         data = tail.bytes_after(max(0, start - 1))
         whole = start == 0 or data[:1] == b"\n"
         if start > 0:
