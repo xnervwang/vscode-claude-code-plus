@@ -80,6 +80,16 @@
   // so a first-time panel chimes without anything having been written. Both directions swallow their errors: storage
   // can be denied, and a denied read must not take the mute button's paint down with it.
   var CHIME_KEY = 'cce.chime';
+  /* The key releases up to 1.32 kept the choice under. Moved to CHIME_KEY once, as the script starts, unless CHIME_KEY
+     has a value of its own, which then stays. */
+  var EARLIER_CHIME_KEY = 'cce.chime'; // cce2ccp:keep
+  try {
+    var earlierChime = window.localStorage.getItem(EARLIER_CHIME_KEY);
+    if (earlierChime !== null) {
+      if (window.localStorage.getItem(CHIME_KEY) === null) window.localStorage.setItem(CHIME_KEY, earlierChime);
+      window.localStorage.removeItem(EARLIER_CHIME_KEY);
+    }
+  } catch (e) {}
   var chimeOn = function(){
     try { return window.localStorage.getItem(CHIME_KEY) !== '0'; } catch (e) { return true; }
   };

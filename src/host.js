@@ -31,7 +31,9 @@ const { patchTarget } = require('./patch-target');
 const filePart = require('./file-part');
 
 const VERSION = 25;
-const ANY_MARK = '/* CLAUDE-CODE-EXTRAS-HOST v';
+const ANY_MARK = '/* CLAUDE-CODE-PLUS-HOST v';
+/* How the mark began in releases up to 1.32; read as EARLIER_ANY_MARK in src/webview.js is. */
+const EARLIER_ANY_MARK = '/* CLAUDE-CODE-EXTRAS-HOST v';
 const BACKUP_SUFFIX = '.claude-code-plus-host.bak';
 const TMP_SUFFIX = '.claude-code-plus-host.tmp';
 /* The backup's suffix before the extension's marketplace took its new name; see EARLIER_BACKUP_SUFFIX in src/webview.js. */
@@ -720,7 +722,7 @@ const EDITS = [
 /* As in src/webview.js: the digest says whether the host runs the code this tree produces, so an edit changed without
    the number being raised still patches again. It covers each edit's pattern and replacement and the scripts the
    replacements put into the bundle. */
-const MARK = `/* CLAUDE-CODE-EXTRAS-HOST v${VERSION}-` + crypto.createHash('sha256')
+const MARK = `${ANY_MARK}${VERSION}-` + crypto.createHash('sha256')
   .update(EDITS.map((e) => [e.name, ...shapesOf(e).map((s) => [String(s.re), String(s.to), s.note || ''].join('\0'))].join('\0')).join('\n'))
   .update('\n').update([LOAD_WATCH, LOAD_WATCH_OFF, PANEL_TZ, WAITS_LEFT_ON, HELD_LEFT_ON, MODEL_HERE].map(String).join('\0'))
   .digest('hex').slice(0, 12) + ' */';
@@ -729,7 +731,7 @@ function hostFile(claudeExtensionPath) { return path.join(claudeExtensionPath, '
 
 /* Pure transform. Returns { out, chosen, stopped } or { error }; the groups left out are named on the line after the mark. */
 function patchSource(src) {
-  if (src.includes(ANY_MARK)) return { error: 'the source to patch already carries a host patch' };
+  if (src.includes(ANY_MARK) || src.includes(EARLIER_ANY_MARK)) return { error: 'the source to patch already carries a host patch' };
   const r = applyGroups(src, groups.withForced(EDITS), groups.GROUPS, 'Claude Code');
   if (r.error) return { error: r.error };
   const stopped = r.stopped.map((s) => s.name).filter((n) => groups.groupsIn(EDITS).includes(n));
@@ -743,7 +745,7 @@ function patchSource(src) {
 const write = (file, text) => writeAtomic(file, text, undefined, { tag: TMP_SUFFIX });
 
 const target = patchTarget({
-  file: hostFile, mark: MARK, anyMark: ANY_MARK, backupSuffix: BACKUP_SUFFIX, tmpTag: TMP_SUFFIX,
+  file: hostFile, mark: MARK, anyMark: [ANY_MARK, EARLIER_ANY_MARK], backupSuffix: BACKUP_SUFFIX, tmpTag: TMP_SUFFIX,
   transform: patchSource,
   /* patchSource puts the mark on the first line. */
   quickPatched: (dir, file) => filePart.head(file, 4096).includes(MARK),
@@ -759,7 +761,7 @@ const target = patchTarget({
 
 module.exports = {
   id: 'anthropic.claude-code', name: 'Claude Code host',
-  VERSION, MARK, ANY_MARK, BACKUP_SUFFIX, EARLIER_BACKUP_SUFFIX, EDITS, LOAD_WATCH, LOAD_WATCH_OFF, PANEL_TZ, WAITS_LEFT_ON, HELD_LEFT_ON,
+  VERSION, MARK, ANY_MARK, EARLIER_ANY_MARK, BACKUP_SUFFIX, EARLIER_BACKUP_SUFFIX, EDITS, LOAD_WATCH, LOAD_WATCH_OFF, PANEL_TZ, WAITS_LEFT_ON, HELD_LEFT_ON,
   patchSource, status: target.status,
   restore: (dir) => {
     const wv = require('./webview'), file = hostFile(dir);

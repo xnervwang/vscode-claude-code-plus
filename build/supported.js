@@ -87,7 +87,7 @@ function pristine(file, adapter) {
   for (const [p, from] of [...backups, [file, 'the file itself']]) {
     if (!fs.existsSync(p)) continue;
     const src = fs.readFileSync(p, 'utf8');
-    if (src.includes(adapter.ANY_MARK)) continue;
+    if ([adapter.ANY_MARK, adapter.EARLIER_ANY_MARK].some((m) => m && src.includes(m))) continue;
     const foreign = src.match(FOREIGN_MARKER);
     if (foreign) return { foreign: foreign[0].trim(), from };
     return { src, from };

@@ -380,8 +380,6 @@ if (section('what the page costs, in a browser')) {
         ok('the stand-in panel brings up the view button and the Focus view button');
       } else bad('the stand-in panel did not reach the code under test: '
         + JSON.stringify(runs.map(([what, r]) => [what, r.viewButton, r.focusButton])));
-      if (runs.every(([, r]) => r.alias)) ok('the page keeps __cceStats() as an alias of __ccpStats()');
-      else bad('the page has no __cceStats() beside __ccpStats()');
       /* The button is only a control for Claude Code's Focus view, so what it says has to come from there, and a press has
          to go there - nothing of its own to fall out of step with another page. */
       if (/^Focus view is on/.test(short.focusLabel) && /^Showing thinking and tool calls/.test(off.focusLabel)) {
@@ -1261,7 +1259,7 @@ if (explicit.length) {
     if (!adapter) { bad(`${arg}: no patch target is named ${base}`); continue; }
     if (!fs.existsSync(arg)) { bad(`${arg}: not found`); continue; }
     const src = fs.readFileSync(arg, 'utf8');
-    if (src.includes(adapter.ANY_MARK)) { bad(`${arg}: already carries our marker, so it is not pristine`); continue; }
+    if ([adapter.ANY_MARK, adapter.EARLIER_ANY_MARK].some((m) => m && src.includes(m))) { bad(`${arg}: already carries our marker, so it is not pristine`); continue; }
     // A bundle named here counts as the newest build: test/against-latest.js passes the one the marketplace ships now.
     checkEdits(adapter, src, `${adapter.name} <- ${arg}`, true);
   }
@@ -5022,7 +5020,8 @@ if (section('one live stylesheet, several windows')) {
       && many.length === tasks.MAX_DIRS && many[0] === '/p/00') {
       ok(`every window reads the same list: the running sessions' own directories, a session in a subfolder included, sorted, capped at ${tasks.MAX_DIRS}`);
     } else bad(`task directories ${JSON.stringify({ one, two, many: many.length })}`);
-    const extDirs = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
+    /* The earlier key of the folders is named once more, among the keys cleared at start (EARLIER_KEYS). */
+    const extDirs = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8').replace(/const EARLIER_KEYS = \{[^}]*\};/, '');
     if (/liveNow = perTick\(\(\) => background\.liveRecords\(\)\)/.test(extDirs) && /taskDirs\(liveNow\(\)\)/.test(extDirs)
       && !/projectDirDays|globalState\.update\(DIRS_KEY/.test(extDirs)) {
       ok('the host takes the directories from the session records, not from what this window has open');
@@ -5042,7 +5041,7 @@ if (section('one live stylesheet, several windows')) {
   if (webview.writeLive(root, opts) === false) ok('the same settings again writes nothing');
   else bad('an unchanged stylesheet is rewritten, which reloads it in every panel');
 
-  fs.writeFileSync(css, fs.readFileSync(css, 'utf8').replace('Extras ' + ours, 'Extras 9.9.9'));
+  fs.writeFileSync(css, fs.readFileSync(css, 'utf8').replace('Plus ' + ours, 'Plus 9.9.9'));
   if (webview.writeLive(root, { enabled: true, userEdge: false }) === false && head().includes('9.9.9')) {
     ok('what a newer build wrote is left alone');
   } else bad('an older build overwrites a newer one, which is the flicker this prevents');
@@ -5067,11 +5066,11 @@ if (section('one live stylesheet, several windows')) {
   } else bad('a withdrawn build keeps the stylesheet for good, and the panel silently stops being updated');
   if (hadRegistry) fs.writeFileSync(registry, savedRegistry); else fs.unlinkSync(registry);
 
-  fs.writeFileSync(css, fs.readFileSync(css, 'utf8').replace('Extras ' + ours, 'Extras 0.0.1'));
+  fs.writeFileSync(css, fs.readFileSync(css, 'utf8').replace('Plus ' + ours, 'Plus 0.0.1'));
   if (webview.writeLive(root, opts) === true && head().includes(ours)) ok('what an older build wrote is taken over');
   else bad('an older build keeps the file, so an upgrade never reaches the panel');
 
-  fs.writeFileSync(css, '/* Claude Code Extras live settings - written by the extension */\n');
+  fs.writeFileSync(css, '/* Claude Code Plus live settings - written by the extension */\n');
   if (webview.writeLive(root, opts) === true) ok('a file from before this rule is taken over');
   else bad('a stylesheet carrying no version is never replaced');
 
@@ -6392,6 +6391,30 @@ if (section('the chimes, against the browser\'s autoplay rule')) {
     if (running.keyResumes === 1) ok('a key pressed in the panel resumes a suspended context');
     else bad(`a key pressed with the context suspended resumed it ${running.keyResumes} time(s)`);
   }
+}
+
+/* The chimes' on or off, kept under an earlier key by releases up to 1.32, is moved to the current key as the page script
+   starts, unless the current key has a value of its own. */
+{
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '65-chime.js'), 'utf8');
+  const fragment = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '03-kit.js'), 'utf8') + '\n' + src;
+  const now = (/var CHIME_KEY = '([^']+)'/.exec(src) || [])[1], earlier = (/var EARLIER_CHIME_KEY = '([^']+)'/.exec(src) || [])[1];
+  const run = (stored) => {
+    const m = new Map(Object.entries(stored));
+    const localStorage = { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); } };
+    const env = { AudioContext: function () {}, window: { localStorage }, Promise, setTimeout, MUTE: null, document: { addEventListener() {} },
+      isOff: () => false, sessionRef: { busy: { value: false } }, acquireVsCodeApi: () => ({ postMessage() {} }) };
+    vm.createContext(env);
+    vm.runInContext(fragment, env);
+    return { kept: Object.fromEntries(m), on: vm.runInContext('chimeOn()', env) };
+  };
+  if (now && earlier && now !== earlier) {
+    const moved = run({ [earlier]: '0' }), both = run({ [earlier]: '0', [now]: '1' }), none = run({});
+    if (JSON.stringify(moved.kept) === JSON.stringify({ [now]: '0' }) && moved.on === false
+      && JSON.stringify(both.kept) === JSON.stringify({ [now]: '1' }) && both.on === true && JSON.stringify(none.kept) === '{}' && none.on === true) {
+      ok('the chimes turned off under the earlier key stay off under the current one, a value of the current key stays, and the earlier key is removed');
+    } else bad(`the chime key at start: ${JSON.stringify({ moved, both, none })}`);
+  } else bad(`src/page/65-chime.js has no CHIME_KEY and EARLIER_CHIME_KEY: ${JSON.stringify([now, earlier])}`);
 }
 
 /* The chime of a finished turn follows Agent Plus's notice (src/relay.js lastTurnByUser). */
@@ -8940,17 +8963,17 @@ if (section('the old id\'s last version, shim/')) {
   const exported = JSON.stringify({ 'claudeCodeExtras.removed': true, 'claudeCodeExtras.projectDirDays': { '/w': 20000 } });
   const imp = activateStub({ extensions: { [LEGACY_ID]: shimDesc, 'anthropic.claude-code': cc }, files: Object.assign({ [OLD + 'export.json']: exported }, ccFiles) });
   const st = imp.state || {};
-  if (!imp.threw && st['claudeCodeExtras.removed'] === true && st['claudeCodeExtras.projectDirDays'] && st['claudeCodeExtras.projectDirDays']['/w'] === 20000
+  if (!imp.threw && st['claudeCodePlus.removed'] === true && !Object.keys(st).some((k) => /projectDirDays|^claudeCodeExtras\./.test(k))
     && !(imp.logs || []).some((l) => l.startsWith('work plan plugin:')) && !Object.keys(imp.files || {}).some((k) => k.endsWith(webview.LIVE_CSS))) {
-    ok('the removed mark and the folders are imported, and with the mark nothing is patched and no plugin is registered');
+    ok('the removed mark is imported under this extension\'s key and the folders, which nothing reads, are not; with the mark nothing is patched and no plugin is registered');
   } else bad(`import: ${JSON.stringify({ threw: (imp.threw || '').slice(0, 300), state: st, logs: (imp.logs || []).slice(0, 6) })}`);
-  const own = activateStub({ extensions: { [LEGACY_ID]: shimDesc }, files: { [OLD + 'export.json']: exported }, state: { 'claudeCodeExtras.removed': false } });
-  if (!own.threw && (own.state || {})['claudeCodeExtras.removed'] === false) ok('an entry this extension already has is not imported over');
-  else bad(`with a value of its own: ${JSON.stringify((own.state || {})['claudeCodeExtras.removed'])}`);
+  const own = activateStub({ extensions: { [LEGACY_ID]: shimDesc }, files: { [OLD + 'export.json']: exported }, state: { 'claudeCodePlus.removed': false } });
+  if (!own.threw && (own.state || {})['claudeCodePlus.removed'] === false) ok('an entry this extension already has is not imported over');
+  else bad(`with a value of its own: ${JSON.stringify((own.state || {})['claudeCodePlus.removed'])}`);
   const late = activateStub({ extensions: { [LEGACY_ID]: shimDesc }, later: { [OLD + 'export.json']: exported }, after: 1500 });
-  if (!late.threw && late.activateMs < 1000 && (late.state || {})['claudeCodeExtras.removed'] === true && late.hooks === true) {
+  if (!late.threw && late.activateMs < 1000 && (late.state || {})['claudeCodePlus.removed'] === true && late.hooks === true) {
     ok('with the shim installed and no export.json yet, activation returns at once, and the start waits for the file and imports it');
-  } else bad(`export.json written after activation: ${JSON.stringify({ threw: (late.threw || '').slice(0, 300), ms: late.activateMs, removed: (late.state || {})['claudeCodeExtras.removed'], hooks: late.hooks })}`);
+  } else bad(`export.json written after activation: ${JSON.stringify({ threw: (late.threw || '').slice(0, 300), ms: late.activateMs, removed: (late.state || {})['claudeCodePlus.removed'], hooks: late.hooks })}`);
 
   /* This extension asks to uninstall the shim, but not at a start that asks for a reload. The button opens the old
      extension's page, or searches the Extensions view for it where the editor cannot open the page. The question stops
@@ -9397,11 +9420,11 @@ if (section('plans an uninstall copied aside come back')) {
     const real = { packageJSON: { name: 'claude-code-extras', version: '1.0.21', extensionDependencies: ['anthropic.claude-code'] }, extensionPath: '/x' };
     const usual = activateStub({ extensions: { 'anthropic.claude-code': cc }, files, aged: true, executable: [bin], after: 4000 });
     const removedRun = activateStub({ extensions: { 'anthropic.claude-code': cc }, files, aged: true, executable: [bin], after: 2000,
-      state: { 'claudeCodeExtras.removed': true } });
+      state: { 'claudeCodePlus.removed': true } });
     const asideRun = activateStub({ extensions: { 'anthropic.claude-code': cc, [LEGACY_ID]: real }, files, aged: true, executable: [bin], after: 2000 });
-    if (!usual.threw && back(usual) && (usual.state || {})['claudeCodeExtras.workPlanPlugin'] && usual.state['claudeCodeExtras.workPlanPlugin'].registered === true) {
+    if (!usual.threw && back(usual) && (usual.state || {})['claudeCodePlus.workPlanPlugin'] && usual.state['claudeCodePlus.workPlanPlugin'].registered === true) {
       ok('a start that registers the plugin copies the rescued plans back');
-    } else bad(`usual start: ${JSON.stringify({ threw: (usual.threw || '').slice(0, 300), back: back(usual), plugin: (usual.state || {})['claudeCodeExtras.workPlanPlugin'], logs: (usual.logs || []).filter((l) => /plugin|plans/.test(l)).slice(0, 5) })}`);
+    } else bad(`usual start: ${JSON.stringify({ threw: (usual.threw || '').slice(0, 300), back: back(usual), plugin: (usual.state || {})['claudeCodePlus.workPlanPlugin'], logs: (usual.logs || []).filter((l) => /plugin|plans/.test(l)).slice(0, 5) })}`);
     if (!removedRun.threw && !back(removedRun) && !asideRun.threw && !back(asideRun)) ok('after Remove, and while an earlier version of the old extension is installed, nothing is copied back');
     else bad(`copied back when it should not be: removed ${back(removedRun)}, standing aside ${back(asideRun)}`);
 
@@ -9430,12 +9453,12 @@ if (section('plans an uninstall copied aside come back')) {
   }
 }
 
-/* Names after the marketplace took the new name, and what each keeps of the earlier one. The patch markers and the state
-   key stay as they were: a marker another build wrote has to be recognized, and the last version of the old extension
-   exports that key for this one. The backups, the files beside the panel, the marketplace and the plan folder have new
-   names, and each keeps its earlier name in one place only, for the move: a backup found under the earlier suffix is
-   copied to the new one, files of the earlier name beside the panel are removed, the plugin is unregistered under the
-   earlier marketplace name, and the plan folder's two names come from the plugin's claude_data.py. */
+/* Names after the marketplace took the new name, and what each keeps of the earlier one. Everything has a new name, and
+   each earlier name is kept in one place only, to recognize or move what a release up to 1.32 left: a patch marker of the
+   earlier name is read but never written, a state key of the earlier name is moved to its new key at start, a backup
+   found under the earlier suffix is copied to the new one, files of the earlier name beside the panel are removed, the
+   plugin is unregistered under the earlier marketplace name, and the plan folder's two names come from the plugin's
+   claude_data.py. */
 if (section('names after the marketplace took its new name')) {
   const pi = require('../src/plugin-install');
   const src = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
@@ -9447,16 +9470,17 @@ if (section('names after the marketplace took its new name')) {
   else bad(`src/page/99-sweep.js still prints ${earlierTag}`);
   const wv = src('src/webview.js'), hs = src('src/host.js'), ext = src('extension.js');
   const market = JSON.parse(src('claude-plugin/.claude-plugin/marketplace.json'));
-  const checks = [
-    ['the patch markers', webview.ANY_MARK === '/* CLAUDE-CODE-EXTRAS-WEBVIEW ' && host.ANY_MARK === '/* CLAUDE-CODE-EXTRAS-HOST v'
-      && webview.MARK.startsWith(webview.ANY_MARK) && host.MARK.startsWith(host.ANY_MARK)],
-    ['the state key the old extension\'s last version exports and this one reads', /const REMOVED_KEY = 'claudeCodeExtras\.removed';/.test(ext)],
-  ];
-  for (const [what, pass] of checks) (pass ? ok : bad)(pass ? what + ' keep their earlier names' : what + ' were renamed');
   const df = require('../src/data-folder');
   const rule = src('claude-plugin/agent-work-plan/hooks/claude_data.py');
   const NEW = 'claude-code-plus', OLD = df.EARLIER_NAME.replace(/^agent-work-plan-/, '');
+  const OLD_CAMEL = OLD.replace(/-(\w)/g, (_, c) => c.toUpperCase()), OLD_UPPER = OLD.toUpperCase();
   const renamed = [
+    ['the patch markers', webview.ANY_MARK === '/* CLAUDE-CODE-PLUS-WEBVIEW ' && host.ANY_MARK === '/* CLAUDE-CODE-PLUS-HOST v'
+      && webview.MARK.startsWith(webview.ANY_MARK) && host.MARK.startsWith(host.ANY_MARK)
+      && webview.EARLIER_ANY_MARK === `/* ${OLD_UPPER}-WEBVIEW ` && host.EARLIER_ANY_MARK === `/* ${OLD_UPPER}-HOST v`],
+    ['the state keys', ['removed', 'workPlanPlugin', 'lastOrphanSweep'].every((k) => ext.includes(`'${OLD_CAMEL}.${k}': ${{ removed: 'REMOVED_KEY', workPlanPlugin: 'PLUGIN_KEY', lastOrphanSweep: 'SWEEP_KEY' }[k]}`))
+      && ext.includes("const REMOVED_KEY = 'claudeCodePlus.removed';") && ext.includes("const PLUGIN_KEY = 'claudeCodePlus.workPlanPlugin';")
+      && ext.includes("const SWEEP_KEY = 'claudeCodePlus.lastOrphanSweep';") && require('../src/carryover').KEPT_AS[`${OLD_CAMEL}.removed`] === 'claudeCodePlus.removed'],
     ['the backup and temporary-file suffixes', webview.BACKUP_SUFFIX === `.${NEW}-webview.bak` && host.BACKUP_SUFFIX === `.${NEW}-host.bak`
       && webview.EARLIER_BACKUP_SUFFIX === `.${OLD}-webview.bak` && host.EARLIER_BACKUP_SUFFIX === `.${OLD}-host.bak`
       && hs.includes(`const TMP_SUFFIX = '.${NEW}-host.tmp';`) && wv.includes(`const TMP_TAG = '.${NEW}-webview';`)],
@@ -9467,6 +9491,77 @@ if (section('names after the marketplace took its new name')) {
       && rule.includes(`NAME = "${df.NAME}"`) && rule.includes(`EARLIER_NAME = "${df.EARLIER_NAME}"`)],
   ];
   for (const [what, pass] of renamed) (pass ? ok : bad)(pass ? what + ' have the new name, and the earlier one only where the move needs it' : what + ' are not as the move expects');
+}
+
+/* What a release up to 1.32 left under the earlier names, taken up by this one: its patch is recognized as an earlier one,
+   restored from its backup and patched again under the new mark, and its state keys are moved. */
+if (section('what a release up to 1.32 left under the earlier names')) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-earlier-names-'));
+  try {
+    /* Each patch module: a file with the earlier mark reads as an older patch, the transform refuses it, and a restore
+       puts back the backup kept under the earlier suffix and leaves no backup of either name. */
+    for (const mod of [host, webview]) {
+      const dir = path.join(root, mod === host ? 'host' : 'panel');
+      const file = mod.targetFile(dir);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, mod.EARLIER_ANY_MARK + 'v1-000000000000 */\nold\n');
+      fs.writeFileSync(file + mod.EARLIER_BACKUP_SUFFIX, 'original\n');
+      const status = mod.status(dir);
+      const refused = !!(mod.patchSource(fs.readFileSync(file, 'utf8')) || {}).error;
+      const r = mod.restore(dir);
+      const back = fs.readFileSync(file, 'utf8');
+      const left = [mod.BACKUP_SUFFIX, mod.EARLIER_BACKUP_SUFFIX].filter((x) => fs.existsSync(file + x));
+      if (status === 'outdated' && refused && r.changed && back === 'original\n' && !left.length) {
+        ok(`${mod.name}: a file an earlier release patched reads as an older patch and is not patched over, and a restore puts back its backup and leaves no backup of either name`);
+      } else bad(`${mod.name} with an earlier release's patch: ${JSON.stringify({ status, refused, r, back: back.slice(0, 40), left })}`);
+    }
+    /* The panel and host of a real Claude Code: an earlier release's patch is taken out and this one put in, with this
+       mark only, and the earlier backup stays for a window still running that release until a restore takes both. */
+    const newest = (supported.installs().slice(-1)[0] || {}).dir;
+    const take = newest && [host, webview].map((a) => [a, pristine(a.targetFile(newest), a)]);
+    if (!take || take.some(([, p]) => !p || p.foreign)) note('no unpatched Claude Code install here to patch over an earlier release\'s patch');
+    else {
+      const dir = path.join(root, 'claude');
+      const live = path.join(dir, 'webview');
+      for (const [a, p] of take) {
+        const file = a.targetFile(dir);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, a.EARLIER_ANY_MARK + 'v1-000000000000 */\n' + p.src);
+        fs.writeFileSync(file + a.EARLIER_BACKUP_SUFFIX, p.src);
+      }
+      fs.writeFileSync(path.join(live, webview.LIVE_CSS.replace(/^[^.]+/, require('../src/data-folder').EARLIER_NAME.replace(/^agent-work-plan-/, ''))), '');
+      const got = take.map(([a, p]) => {
+        const r = a === webview ? a.apply(dir, {}) : a.apply(dir);
+        const file = a.targetFile(dir), now = fs.readFileSync(file, 'utf8');
+        return { name: a.name, changed: r.changed, current: r.current, mark: now.includes(a.MARK), earlier: now.includes(a.EARLIER_ANY_MARK),
+          backup: fs.existsSync(file + a.BACKUP_SUFFIX) && fs.readFileSync(file + a.BACKUP_SUFFIX, 'utf8') === p.src,
+          kept: fs.existsSync(file + a.EARLIER_BACKUP_SUFFIX) };
+      });
+      const leftLive = fs.readdirSync(live).filter((n) => n.startsWith(require('../src/data-folder').EARLIER_NAME.replace(/^agent-work-plan-/, '') + '.'));
+      if (got.every((g) => g.changed && g.current && g.mark && !g.earlier && g.backup && g.kept) && !leftLive.length) {
+        ok('over an earlier release\'s patch of a real Claude Code, the host and the panel are patched again with this mark only, '
+          + 'from a backup under the new suffix, and the earlier release\'s files beside the panel are gone');
+      } else bad(`patching over an earlier release: ${JSON.stringify({ got, leftLive })}`);
+      const restored = take.map(([a, p]) => {
+        a.restore(dir);
+        const file = a.targetFile(dir);
+        return fs.readFileSync(file, 'utf8') === p.src && ![a.BACKUP_SUFFIX, a.EARLIER_BACKUP_SUFFIX].some((x) => fs.existsSync(file + x));
+      });
+      if (restored.every(Boolean)) ok('a restore after that puts back Claude Code\'s own files and leaves no backup of either name');
+      else bad(`restore after patching over an earlier release: ${JSON.stringify(restored)}`);
+    }
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+
+  /* The state keys: each earlier key is moved to its new one unless the new one has a value, which stays, and the two
+     keys that are no longer read are cleared. */
+  const OLD = require('../src/data-folder').EARLIER_NAME.replace(/^agent-work-plan-/, '').replace(/-(\w)/g, (_, c) => c.toUpperCase());
+  const moved = activateStub({ state: { [`${OLD}.removed`]: true, [`${OLD}.workPlanPlugin`]: { registered: 'earlier' },
+    'claudeCodePlus.workPlanPlugin': { registered: 'now' }, [`${OLD}.lastOrphanSweep`]: 5, [`${OLD}.latencyOffset`]: 7, [`${OLD}.projectDirDays`]: { '/w': 1 } } });
+  const st = moved.state || {};
+  if (!moved.threw && st['claudeCodePlus.removed'] === true && st['claudeCodePlus.workPlanPlugin'] && st['claudeCodePlus.workPlanPlugin'].registered === 'now'
+    && st['claudeCodePlus.lastOrphanSweep'] === 5 && !Object.keys(st).some((k) => k.startsWith(OLD + '.'))) {
+    ok('at start the state kept under the earlier keys moves to the new ones, a value the new key has already stays, and no earlier key is left');
+  } else bad(`state keys at start: ${JSON.stringify({ threw: (moved.threw || '').slice(0, 300), state: st })}`);
 }
 
 if (section('the latest tool call, on the working line while Focus view folds the tool calls')) {

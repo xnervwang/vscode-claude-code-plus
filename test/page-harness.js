@@ -469,7 +469,7 @@ const SETUP = String.raw`
    happens; then a reply growing, which is what drives sweeps in use; then a new prompt, which rebuilds the contents
    list. */
 const PHASES = String.raw`
-  var R = { script: !!window.__ccpStats, alias: typeof window.__cceStats === 'function' };
+  var R = { script: !!window.__ccpStats };
   var stats = function(){ return window.__ccpStats ? window.__ccpStats() : null; };
   var snap = function(){ var s = stats(); return { n: s ? s.n : -1, cdp: COUNT.cdp, qsa: COUNT.qsa, doc: COUNT.doc, text: COUNT.text, userText: COUNT.userText, dates: COUNT.dates, gcs: COUNT.gcs }; };
   var finish = function(){ document.getElementById('out').textContent = 'CCE-' + 'RESULT:' + JSON.stringify(R); };

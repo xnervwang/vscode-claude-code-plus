@@ -119,15 +119,19 @@ let selfPath = '';
    are not seen by anyone, and keep the names they were first stored under. */
 const PREFIX = 'claudeCodePlus.';
 const UPDATE_HOLD_SETTING = PREFIX + 'manageClaudeCodeUpdates';
-/* Earlier prefixes of settings and commands, newest first. */
+/* Earlier prefixes of settings and commands, newest first, kept to move what a user set under them. */
 const LEGACY_PREFIXES = ['claudeCodeWorkPlan.', 'claudeCodeExtras.'];
 const SETTING = PREFIX + 'enabled';
 const COLOR_SETTING = PREFIX + 'userMessageColor';
 const EDGE_SETTING = PREFIX + 'userMessageEdge';
-const REMOVED_KEY = 'claudeCodeExtras.removed';
-const PLUGIN_KEY = 'claudeCodeExtras.workPlanPlugin';
-const SWEEP_KEY = 'claudeCodeExtras.lastOrphanSweep';
-const LATENCY_KEY = 'claudeCodeExtras.latencyOffset';
+const REMOVED_KEY = 'claudeCodePlus.removed';
+const PLUGIN_KEY = 'claudeCodePlus.workPlanPlugin';
+const SWEEP_KEY = 'claudeCodePlus.lastOrphanSweep';
+/* The names these three had in releases up to 1.32, moved to the new names at start (moveStateKeys). The two keys with no
+   new name, an earlier build's log offset and the folders taken from the old extension, are no longer read and are only
+   cleared. */
+const EARLIER_KEYS = { 'claudeCodeExtras.removed': REMOVED_KEY, 'claudeCodeExtras.workPlanPlugin': PLUGIN_KEY,
+  'claudeCodeExtras.lastOrphanSweep': SWEEP_KEY, 'claudeCodeExtras.latencyOffset': '', 'claudeCodeExtras.projectDirDays': '' };
 const THRESHOLD_SETTING = PREFIX + 'latencyThresholdSeconds';
 const LATENCY_ON_SETTING = PREFIX + 'recordOpenLatency';
 const PIN_MARGIN_SETTING = PREFIX + 'sessionPinsMarginDays';
@@ -327,10 +331,24 @@ function offerUninstallOld(context) {
  * In Restricted Mode nothing starts until the workspace is trusted: everything this extension does writes files or runs
  * Claude Code's command line. deactivate() still restores Claude Code's files on an uninstall, in Restricted Mode too.
  */
+/*
+ * Each key of EARLIER_KEYS that has a value is moved to its new name, which wins when it already has one, and the
+ * earlier name is cleared. A key with no new name is only cleared.
+ */
+async function moveStateKeys(state) {
+  for (const [earlier, now] of Object.entries(EARLIER_KEYS)) {
+    const v = state.get(earlier);
+    if (v === undefined) continue;
+    if (now && state.get(now) === undefined) await state.update(now, v);
+    await state.update(earlier, undefined);
+  }
+}
+
 async function activate(context) {
   selfPath = context.extensionPath;
   const log = vscode.window.createOutputChannel('Claude Code Plus');
   context.subscriptions.push(log);
+  try { await moveStateKeys(context.globalState); } catch (e) { log.appendLine('moving the saved state to its new keys: ' + ((e && e.message) || e)); }
   let earlier = '', handing = false;
   try {
     const old = vscode.extensions.getExtension(carryover.LEGACY_ID);
@@ -768,7 +786,6 @@ function start(context, log, renamed, handing = false) {
   /* Read offset, open pairings and the fast-open count for this window's log, kept in memory only: each window has its
      own log and a reload starts a new one, so shared storage would carry this state into the wrong log. */
   let latencyState = {};
-  if (context.globalState.get(LATENCY_KEY) !== undefined) context.globalState.update(LATENCY_KEY, undefined);
   function sampleLatency() {
     /* Off means nothing is read either. Stopping only the writing would leave the log being opened and parsed every
        thirty seconds, which is most of what this costs. */

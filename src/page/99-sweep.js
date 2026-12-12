@@ -455,8 +455,7 @@
     return bits.join('; ');
   };
   /*
-   * Printed on demand from the panel's devtools console: __ccpStats(), or __cceStats(), its name from before the
-   * extension was renamed, which says to use the new one. The one-line startup report cannot answer
+   * Printed on demand from the panel's devtools console: __ccpStats(). The one-line startup report cannot answer
    * "where is the time going" for a conversation that is already open, and this is the only channel a page script
    * has - it has no file system, and the channel to the extension side runs one way.
    */
@@ -478,10 +477,6 @@
         + (stats.worst ? '\n  slowest sweep: ' + where(stats.worst) : ''));
       return stats;
     } catch (e) { return null; }
-  };
-  window.__cceStats = function() {
-    try { console.log('[claude-code-plus] __cceStats() is the old name of __ccpStats(); call __ccpStats() from now on.'); } catch (e) {}
-    return window.__ccpStats();
   };
   var run = function(){
     queued = false; last = Date.now();

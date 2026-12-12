@@ -87,8 +87,11 @@ const VERSION = 39;
  * and the edits made inside the bundle, which is everything patching changes. Nothing to
  * remember, and a stale patch cannot look current. VERSION stays because a human reading
  * the file wants a number, not a hash. */
-const MARK_PREFIX = '/* CLAUDE-CODE-EXTRAS-WEBVIEW ';
+const MARK_PREFIX = '/* CLAUDE-CODE-PLUS-WEBVIEW ';
 const ANY_MARK = MARK_PREFIX;
+/* How the mark began in releases up to 1.32. A panel one of them patched still carries it, so telling whether the file is
+   patched, restoring it and patching it again look for this one too; only ANY_MARK is ever written. */
+const EARLIER_ANY_MARK = '/* CLAUDE-CODE-EXTRAS-WEBVIEW ';
 const BACKUP_SUFFIX = '.claude-code-plus-webview.bak';
 /* The backup's suffix before the extension's marketplace took its new name. A backup found only under it is copied to
    BACKUP_SUFFIX and left for a window still running an earlier release, until restore() takes both away; the next
@@ -246,7 +249,7 @@ const SELF = (() => {
   } catch (_) { return { version: '', id: '' }; }
 })();
 const OURS = SELF.version;
-const VERSION_LINE = /^\/\* Claude Code Extras ([0-9][0-9.]*) live settings/m;
+const VERSION_LINE = /^\/\* Claude Code Plus ([0-9][0-9.]*) live settings/m;
 
 /** Whether the first version is behind the second, comparing dot-separated numbers. */
 function older(a, b) {
@@ -306,7 +309,7 @@ function liveCss(opts = {}) {
   const color = safeColor(opts.userColor);
   const stopped = groups.closure(opts.stopped || []);
   const off = SWITCHES.filter((k) => (opts.off || []).includes(k) || groups.switchesOff(stopped).includes(k));
-  let css = `/* Claude Code Extras ${OURS} live settings - written by the extension */\n:root{--cce-on:${on ? 1 : 0};}\n`;
+  let css = `/* Claude Code Plus ${OURS} live settings - written by the extension */\n:root{--cce-on:${on ? 1 : 0};}\n`;
   /* Kept whenever anything is on: this one rule renders the attribute that carries the time, the sub-agent tag, the
      duration and the figures, so dropping it would switch off four things instead of one. */
   if (on) css += STAMP_CSS + '\n';
@@ -402,7 +405,7 @@ const moduleBlock = () => PAGE_MODULES.map(([name, file]) => `  var ${name} = (f
 function buildBody() {
   const parts = pageFragments().map((p) => `  /* ${p.name} */\n${p.code}`);
   return [';(function(){try{',
-    '  if (window.__claudeCodeExtras) return; window.__claudeCodeExtras = true;',
+    '  if (window.__claudeCodePlus) return; window.__claudeCodePlus = true;',
     configBlock(), moduleBlock(), ...parts, '}catch(e){}})();'].join('\n');
 }
 
@@ -1069,7 +1072,7 @@ function parseScript(text, filename) {
  * groups that need it (src/edit-groups.js), and the file names them in a line just before the page script.
  */
 function patchSource(src) {
-  if (src.includes(ANY_MARK)) return { error: 'the source to patch already carries a panel patch' };
+  if (src.includes(ANY_MARK) || src.includes(EARLIER_ANY_MARK)) return { error: 'the source to patch already carries a panel patch' };
   const r = applyGroups(src, groups.withForced(EDITS), groups.GROUPS, 'Claude Code');
   if (r.error) return { error: r.error };
   const stopped = r.stopped.map((s) => s.name).filter((n) => groups.groupsIn(EDITS).includes(n));
@@ -1247,7 +1250,7 @@ function wholeScript(text, filename) {
 }
 
 const target = patchTarget({
-  file: webviewFile, mark: MARK, anyMark: ANY_MARK, backupSuffix: BACKUP_SUFFIX, tmpTag: TMP_TAG, tries: 2,
+  file: webviewFile, mark: MARK, anyMark: [ANY_MARK, EARLIER_ANY_MARK], backupSuffix: BACKUP_SUFFIX, tmpTag: TMP_TAG, tries: 2,
   transform: patchSource,
   quickPatched: (dir, file) => filePart.tail(file, TAIL_BYTES).includes(MARK),
   usableBackup: (text) => wholeScript(text, 'index.js'),
@@ -1303,7 +1306,7 @@ function findInstalls(extensionsDir) {
 module.exports = {
   SWITCHES,
   id: 'anthropic.claude-code', name: 'Claude Code panel',
-  VERSION, MARK, ANY_MARK, BACKUP_SUFFIX, EDITS, SCRIPT, TITLE_MARKS, WAITS_LEFT,
+  VERSION, MARK, ANY_MARK, EARLIER_ANY_MARK, BACKUP_SUFFIX, EDITS, SCRIPT, TITLE_MARKS, WAITS_LEFT,
   safeColor, patchSource, status: target.status, apply, stoppedOf, restore, wholeScript, findInstalls, webviewFile, targetFile: webviewFile,
   writeLive, liveCss, liveFiles, readRev, LIVE_REV, LIVE_CSS, FOLD_LINES_SETTING, FOLD_LINES, FOLD_LINES_MIN, FOLD_LINES_MAX, foldLinesOf,
   writeEffort, pruneEfforts, EFFORT_PREFIX, carryBackup, dropEarlierBackup, EARLIER_BACKUP_SUFFIX,

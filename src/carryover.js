@@ -41,10 +41,11 @@ function earlierBuild(ext) {
   return handsOver(pkg) ? '' : String(pkg.version || '?');
 }
 
-/* The state keys the old id's last version exports (shim/extension.js); both extensions store them under these
-   names. */
+/* The state keys the old id's last version exports (shim/extension.js), under the names it stores them by. */
 const EXPORT_FILE = 'export.json';
 const EXPORTED_KEYS = ['claudeCodeExtras.removed', 'claudeCodeExtras.projectDirDays'];
+/* The key an exported value is kept under here. The remembered folders are not taken: nothing reads them any more. */
+const KEPT_AS = { 'claudeCodeExtras.removed': 'claudeCodePlus.removed' };
 
 /** The old extension's global storage folder, next to `storage`, which is this extension's. */
 const legacyStorage = (storage) => path.join(path.dirname(storage), LEGACY_ID);
@@ -165,8 +166,9 @@ async function importState(state, storage) {
   try { data = JSON.parse(fs.readFileSync(path.join(legacyStorage(storage), EXPORT_FILE), 'utf8')); } catch (_) { return []; }
   const taken = [];
   for (const k of EXPORTED_KEYS) {
-    if (!data || typeof data !== 'object' || data[k] === undefined || state.get(k) !== undefined) continue;
-    await state.update(k, data[k]);
+    const as = KEPT_AS[k];
+    if (!as || !data || typeof data !== 'object' || data[k] === undefined || state.get(as) !== undefined) continue;
+    await state.update(as, data[k]);
     taken.push(k);
   }
   return taken;
@@ -186,6 +188,6 @@ function waitFor(file, ms, every = 200) {
 }
 
 module.exports = {
-  LEGACY_ID, PLUS_ID, EXPORT_FILE, EXPORTED_KEYS, COPIED_BACK, RESCUE_SETTLE_MS, handsOver, earlierBuild, legacyStorage, copyFiles,
+  LEGACY_ID, PLUS_ID, EXPORT_FILE, EXPORTED_KEYS, KEPT_AS, COPIED_BACK, RESCUE_SETTLE_MS, handsOver, earlierBuild, legacyStorage, copyFiles,
   restoreRescued, importState, waitFor,
 };
