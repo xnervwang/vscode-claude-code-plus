@@ -1,6 +1,6 @@
 # Supervisor
 
-A supervisor is a conversation that watches other conversations for you. It passes their questions to you word for word, tells you when they need you and carries your messages to them.
+A supervisor is a conversation that watches other conversations for you. It can read the work plan and the latest reply of each conversation it manages. When it leads a conversation, it passes that conversation's questions to you word for word, tells you when it needs you and carries your messages to it.
 
 ## Make a conversation a supervisor
 
@@ -46,9 +46,23 @@ Claude Code Plus reads a list saved by an earlier version as it is. If one super
 
 A supervisor keeps its own title in its tab and session list row, with one crown (👑) drawn after the title whatever you type. The crown is just for display, so it stays out of the rename box and renaming cannot keep or double it.
 
+### Which supervisor leads
+
+A managed conversation has at most one lead supervisor at a time. The other supervisors that manage it observe it. Only the lead sends your messages to the conversation, gets notices about its questions for you and its permission prompts, and gets reminders when it stays stopped. Only the lead can draft answers to its questions in Agent Plus's Answer view or move it to another supervisor.
+
+When a conversation has no lead, the supervisor that opened it takes the lead. If no supervisor opened it, the supervisor that started managing it first takes the lead.
+
+The lead changes automatically if it stops managing the conversation, stops being a supervisor, is archived or has not been shown in any VS Code window for 10 minutes. Another supervisor that manages the conversation takes the lead, with preference for one currently shown in a VS Code window. If no supervisor is left, the conversation has no lead and the supervisor label on its plan bar reads "No lead supervisor".
+
+In the Supervisor panel, "Lead" or "Observer" appears before the title of each conversation the supervisor in front manages. Hover over "Observer" to see which supervisor leads that conversation.
+
+To make the supervisor in front the lead, click "Lead it from here" beside a conversation marked "Observer", then click "Take over" in the confirmation dialog. You can also ask a supervisor to take over a conversation it observes by asking in the supervisor's own conversation. The supervisor asks whether it should take over and takes the lead only if your next message says yes.
+
+In either case, if the old lead is shown in a VS Code window, it first sends the managed conversation a hand-over note. The lead changes once the note is sent, or after 10 minutes if no note is sent. When the supervisor you chose takes the lead, the old lead becomes an observer.
+
 ## The supervisor label on the plan bar
 
-The supervisor label sits at the right end of [the plan bar](work-plan.md#the-plan-bar), just before the arrow, and starts with a compass icon in the text color. A conversation can have several supervisors. The lead supervisor acts on it; the others observe it. "Supervisor:" is followed by the lead's title, with "not open" in grey after the title if no VS Code window on this machine shows the lead's conversation. If all supervisors observe the conversation, the label reads "No lead supervisor".
+The supervisor label sits at the right end of [the plan bar](work-plan.md#the-plan-bar), just before the arrow, and starts with a compass icon in the text color. A conversation can have several supervisors. The lead supervisor acts on it; the others observe it (see [Which supervisor leads](#which-supervisor-leads)). "Supervisor:" is followed by the lead's title, with "not open" in grey after the title if no VS Code window on this machine shows the lead's conversation. If all supervisors observe the conversation, the label reads "No lead supervisor".
 
 When space is tight, the label drops "Supervisor: " before shortening the title with an ellipsis. Below a panel width of 400 pixels, the lead's title follows the compass icon without "Supervisor: ". The label is a light grey capsule, as tall and round as "to decide", outlined in the high contrast themes.
 
