@@ -7220,12 +7220,16 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const others = rec.choices.filter((c) => c.model !== 'default' && c.model !== rec.model);
         if (others.length < 2) throw new Error(`the picker offers fewer than two other models: ${JSON.stringify(rec.choices)}`);
         const [one, two] = others;
+        /* What the conversation keeps before the supervisor asks: the model it showed when it was first opened. */
+        const keptBefore = kept();
 
         const bare = await sv.run(supT, ['--model', led.id, one.model]);
-        check(bare.startsWith('Not done: ') && !kept(), 'a model change that does not name the user\'s message with --said-at is refused, and nothing is kept', { bare, kept: kept() });
+        check(bare.startsWith('Not done: ') && kept() === keptBefore, 'a model change that does not name the user\'s message with --said-at is refused, and the kept model stays as it was',
+          { bare, kept: [keptBefore, kept()] });
         const at = sv.says(supT, `Switch "${led.title}" to ${one.label}.`);
         const unknown = await sv.run(supT, ['--model', led.id, 'no-such-model', '--said-at', String(at)]);
-        check(unknown.startsWith('Not done: ') && unknown.includes(one.label) && !kept(), 'a model the conversation\'s picker does not offer is refused, with the ones it offers', unknown);
+        check(unknown.startsWith('Not done: ') && unknown.includes(one.label) && kept() === keptBefore, 'a model the conversation\'s picker does not offer is refused, with the ones it offers',
+          { unknown, kept: [keptBefore, kept()] });
         const set = await sv.run(supT, ['--model', led.id, one.model, '--said-at', String(at)]);
         const now = await until(async () => { const s = await shown(f); return s && s.model === one.model && s; }, 15000, 300);
         const notice = await until(noticeOf, 10000, 300);

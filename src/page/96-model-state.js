@@ -8,10 +8,11 @@
   /*
    * The extension writes each conversation's model file (src/model-file.js) from what this posts as cce_model_state: the
    * model the picker shows, the name it shows for it, the effort when that model takes one, and the models the picker
-   * offers with the efforts each takes, in the picker's order. It posts whenever any of that changes, read on each sweep
-   * and when the panel's model or effort changes. A picker that shows no model follows Claude Code's default, posted as
-   * "". Until 96-model-memory.js and 96-effort-memory.js have their answers, the picker may still show what Claude Code
-   * started the conversation with rather than its own choice, so nothing is posted before then.
+   * offers with the efforts each takes, in the picker's order. It posts whenever any of that changes, read on each sweep,
+   * on each tick of the page's timer and when the panel's model or effort changes. A picker that shows no model follows
+   * Claude Code's default, posted as "". Until 96-model-memory.js and 96-effort-memory.js have their answers, the picker
+   * may still show what Claude Code started the conversation with rather than its own choice, so nothing is posted
+   * before then. Those answers can come after the last sweep, which is why the timer reads it too.
    *
    * cce_model_set comes when a supervisor asks, for the user, that the conversation use another model or effort
    * (src/model-file.js setModel). The page picks them through the panel's own setModel and setEffortLevel, as a person
