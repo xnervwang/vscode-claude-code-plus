@@ -4723,9 +4723,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
 
     /* When the user, typing in a supervisor's conversation, asks it to move the conversations it leads to another
        conversation, it moves them: the other conversation becomes their supervisor and lead, and they leave the first
-       one's list. A move that names a notice as the user's message is refused. Then, with no message of the user's, the
-       first supervisor moves to the other one a conversation its "New conversations" switch added (--transfer --auto),
-       and not one ticked by hand. */
+       one's list. A move that names a notice as the user's message is refused. Then the first supervisor runs
+       --transfer --auto without a message from the user: a conversation its "New conversations" switch added moves to
+       the other one. */
     await step('a supervisor moving conversations to another', async () => {
       const { moveBy: sup, moveOne: one, moveTwo: two, moveTo: to, moveNew: fresh, moveTicked: ticked } = LIST_THREADS;
       fakeHome.writeThreads(profile.home, profile.folder, [sup, one, two, to, fresh, ticked]);
@@ -4777,8 +4777,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         check(!!justRead && listed && !!then && !then.agent,
           'the Supervisor panel lists the conversation they were moved to before claude agents does, '
           + 'with its box greyed as a supervisor\'s', { justRead: justRead && justRead.listAge, listed, then });
-        /* The first supervisor's list again: one conversation ticked by hand, and one that "New conversations" added,
-           written as src/steward-view.js syncEvery writes it. */
+        /* The first supervisor's list again, as src/steward-view.js syncEvery writes it: one conversation ticked by hand,
+           and one that "New conversations" added. */
         st.setManaged(sup.id, [ticked.id], { [ticked.id]: ticked.title }, { dir: dataDir, title: sup.title });
         st.tick(dataDir, sup.id, fresh.id, { names: { [fresh.id]: fresh.title }, title: sup.title, byNew: true });
         const reason = `It works on the parser, which "${to.title}" watches.`;
@@ -4791,8 +4791,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const mine = after[sup.id] || { manages: [], byNew: [] }, theirs = after[to.id] || { manages: [], byNew: [] };
         check(auto.includes(`Moved: "${fresh.title}" (${fresh.id}).`) && theirs.manages.includes(fresh.id) && !mine.manages.includes(fresh.id)
           && lead.lead === to.id && lead.intro === 'auto' && lead.reason === reason && !mine.byNew.length && !theirs.byNew.length,
-        'with no message of the user\'s, a supervisor moves a conversation its "New conversations" switch added to another supervisor, which leads it, '
-          + 'and neither of them may move it that way again', { auto, after, lead });
+        'without a message from the user, a supervisor moves a conversation its "New conversations" switch added to another supervisor',
+        { auto, after, lead });
       } finally {
         st.setManaged(sup.id, [], {}, { dir: dataDir });
         st.setManaged(to.id, [], {}, { dir: dataDir });
@@ -9902,8 +9902,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       check(!!asked && asked.buttons.join('|') === 'Manage Updates|Keep Automatic Updates'
         && /VS Code will stop updating Claude Code automatically/.test(asked.text)
         && /If you uninstall Claude Code Plus, VS Code resumes automatic updates for Claude Code\.$/.test(asked.text),
-      'Check for Claude Code Updates, run while the setting is off, asks whether Claude Code Plus should manage the updates and says that uninstalling it '
-        + 'resumes automatic updates; its buttons are Manage Updates and Keep Automatic Updates', asked);
+      'Check for Claude Code Updates, run while the setting is off, asks whether Claude Code Plus should manage the updates', asked);
       if (!asked) return;
       await press('Manage Updates');
       check(!!await until(async () => (await value()) === true, 10000, 300), 'Manage Updates turns claudeCodePlus.manageClaudeCodeUpdates on', await value());

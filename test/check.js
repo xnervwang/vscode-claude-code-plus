@@ -17571,9 +17571,8 @@ if (section('the Supervisor panel')) {
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 }
 
-/* A supervisor moving a conversation on its own judgment (steward-relay.py --transfer --auto): "byNew" in stewards.json
-   holds the conversations "New conversations" added and the user has not ticked, unticked or moved since, and only one
-   of those moves without the user's request, once, to a conversation that is a supervisor already. */
+/* steward-relay.py --transfer --auto. "byNew" in stewards.json holds the conversations that "New conversations" added
+   and that the user has not ticked, unticked or moved since. Only those move without the user's request. */
 if (section('a supervisor moving a conversation that New conversations added, on its own judgment')) {
   const st = require('../src/stewards'), relay = require('../src/relay');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-auto-'));
@@ -17601,8 +17600,9 @@ if (section('a supervisor moving a conversation that New conversations added, on
       st.tick(dir, F, E, { byNew: true });
       const claimed = [st.claim(dir, F, [E]), st.claim(dir, F, [E]), of(F), st.read(dir)[F].manages.includes(E)];
       same([added, off, unticked, again, claimed], [[[B], [B]], [[B], 0], [], [true, [], false], [true, false, [], true]],
-        'only the New conversations switch puts a conversation in "byNew", which the file keeps while it is not empty; turning the switch off keeps '
-          + 'it, an untick takes the conversation out, and neither ticking it again nor a claim, made when the user ticks or takes it, puts it back');
+        'only the New conversations switch puts a conversation in "byNew", and the file has that key only while it lists one. Turning the switch '
+          + 'off keeps it. An untick takes the conversation out, and ticking it again does not put it back; claim(), which runs when the user '
+          + 'ticks or takes a conversation, takes it out and leaves it on the list');
 
       st.setManaged(O, [], {}, { dir, now: 20, later: true });
       st.setManaged(T, [], {}, { dir, now: 21, later: true });
@@ -17619,13 +17619,12 @@ if (section('a supervisor moving a conversation that New conversations added, on
       const back = st.transfer(dir, T, F, [Y], { auto: true }).results[0];
       same([afterUser, refused, moved, [back.outcome, back.reason]], [
         [['moved'], false, false, false],
-        ['"04" is not a supervisor, and a conversation is moved without the user\'s request only to one that is', false,
-          'they would be moved to the supervisor they are on', st.AUTO_REFUSED],
+        ['"04" is not a supervisor, and a move without the user\'s request does not make one', false,
+          'the target is the supervisor they are on', st.AUTO_REFUSED],
         [[{ key: Y, outcome: 'moved', reason: '' }], true, false, false, [T, 'handover', F, 'auto', 'It ports the parser, which T watches.']],
         ['refused', st.AUTO_REFUSED]],
-      'a move takes the conversation out of every supervisor\'s "byNew"; a move without the user\'s request takes only a conversation in the '
-        + 'supervisor\'s own "byNew", only to another conversation that is a supervisor, records the reason on one line with its new lead, '
-        + 'and cannot move it again');
+      'a move takes the conversation out of every supervisor\'s "byNew". A move without the user\'s request takes only a conversation in the '
+        + 'supervisor\'s own "byNew", and only to another supervisor');
 
       const taken = st.takeLead(dir, W, O);
       st.forget(dir, [Z]);
@@ -17633,8 +17632,7 @@ if (section('a supervisor moving a conversation that New conversations added, on
       st.tick(dir, F, Q, { byNew: true });
       st.rekey(dir, Q, Q2);
       const rekeyed = [of(F).includes(Q), of(F).includes(Q2)];
-      /* A table another window wrote: "byNew" names a conversation off the list, the supervisor itself, one twice, and
-         one that is a supervisor by a later entry. This extension and the plugin's hooks read the same "byNew". */
+      /* A table another window wrote, with entries in "byNew" that do not belong there. The plugin's hooks read it too. */
       const sdir = path.join(root, 'settle');
       fs.mkdirSync(sdir, { recursive: true });
       fs.writeFileSync(path.join(sdir, 'stewards.json'), JSON.stringify({ version: 5, rev: 1, stewards: {
@@ -17643,15 +17641,14 @@ if (section('a supervisor moving a conversation that New conversations added, on
         + 'print(json.dumps(t.by_new(t.read(sys.argv[2]), sys.argv[3])))', PLUGIN_HOOKS, sdir, F], { encoding: 'utf8' }).trim();
       same([['pending', 'lead'].includes(taken.outcome), of(F).includes(W), of(O).includes(W), forgot, rekeyed, st.read(sdir)[F].byNew, JSON.parse(hooks)],
         [true, false, false, false, [false, true], [A], [A]],
-        'a conversation leaves every supervisor\'s "byNew" when the user chooses its lead, and leaves it when it is deleted; a key fixed on the list '
-          + 'is fixed there too; and "byNew" holds only conversations on the list, also when one of them is a supervisor, read here as by the hooks');
+        'a conversation leaves every supervisor\'s "byNew" when the user chooses its lead or when it is deleted; a key fixed on the list is '
+          + 'fixed in "byNew" too; "byNew" keeps only conversations on the list that are not supervisors');
     }
 
-    /* The window's checks of a request to move a conversation on the supervisor's own judgment (src/relay.js): no message
-       of the user's is needed, but the call must be the supervisor's own, carry --auto and the reason, and name one
-       conversation in its "byNew" that it leads, going to another conversation that is a supervisor already. A request
-       without `auto` from a call with --auto is refused too. The new lead's first message after such a move says how it
-       got the conversation and gives the reason. */
+    /* What src/relay.js checks before a supervisor moves a conversation on its own judgment. Nothing from the user is
+       needed, but the supervisor conversation itself must have run steward-relay.py with --auto and the reason, naming
+       one conversation in its "byNew" that it leads, and the target must be a supervisor already. A request without
+       `auto` from a call with --auto is refused too. */
     {
       const tdir = path.join(root, 'relay'), ttdir = path.join(root, 'relay-transcripts');
       fs.mkdirSync(path.join(tdir, relay.RELAY_DIR), { recursive: true });
@@ -17724,13 +17721,12 @@ if (section('a supervisor moving a conversation that New conversations added, on
       const first = (to) => String((got.delivered || {})[to] || '').split('\n')[1];
       same([got.did, why_('01'), 'said' in r1, r1.targetLine, (r1.results || []).map((x) => x.outcome)],
         [[[P('01'), T, [P('02')], null, { auto: true, reason: why }]], 'submitted: ', false, 'It leads it now.', ['moved']],
-        'a window moves a conversation in the supervisor\'s "byNew" that it leads, to a supervisor, with no message of the user\'s in the supervisor '
-          + 'conversation, when the supervisor itself ran --transfer --auto with the reason; the answer quotes no message of the user\'s');
+        'a window moves a conversation in the supervisor\'s "byNew" to another supervisor');
       same(['02', '03', '04', '05', '06', '07', '08', '09', '10', '11'].map(why_), [
         `refused: ${P('03')}: ${st.AUTO_REFUSED}`,
-        'refused: a move without the user\'s request (--auto) names exactly one conversation; this one names 2',
-        `refused: ${N} is not a supervisor, and a move without the user's request (--auto) goes only to a conversation that is a supervisor already`,
-        'refused: the target is this supervisor itself',
+        'refused: 2 conversations are named, and a move with --auto takes exactly one',
+        `refused: ${N} is not a supervisor, and a move with --auto does not make one`,
+        'refused: a supervisor cannot move conversations to itself',
         'refused: the supervisor conversation ran steward-relay.py for that conversation with this text in the last 5 minutes, but its line has no --auto of its own',
         'refused: a subagent ran it; only the supervisor conversation itself moves a conversation to another supervisor',
         'refused: the supervisor conversation ran steward-relay.py for that conversation in the last 5 minutes, but its line has --auto, '
@@ -17738,22 +17734,16 @@ if (section('a supervisor moving a conversation that New conversations added, on
         `refused: ${P('08')} is led by ${O}; this supervisor observes it`,
         'refused: the supervisor conversation has not run steward-relay.py --transfer for that conversation with this text in its command in the last '
           + '5 minutes; put the text in a here-document inside that command',
-        'refused: a move without the user\'s request (--auto) carries the supervisor\'s reason, and this one has none'],
-      'a window refuses a move without the user\'s request of a conversation not in "byNew", of two conversations, to a conversation that is no '
-        + 'supervisor or is the supervisor itself, from a call without --auto, from a subagent, of one another supervisor leads, from a call without '
-        + 'the reason or with none; and a move at the user\'s request from a call with --auto');
+        'refused: a move with --auto must give a reason'],
+      'a window refuses each move without the user\'s request that breaks one of its conditions');
       same([why_('12'), first(P('11')), why_('13'), first(P('10'))], ['submitted: ',
-        `From your new lead supervisor "Billing supervisor": "Release supervisor" moved you here on its own judgment, not at the user's request, as its `
-          + `"New conversations" switch had put you on its list. Its reason: ${why}`,
+        `From your new lead supervisor "Billing supervisor": "Release supervisor" moved you here without the user's request. Its reason: ${why}`,
         'submitted: ', 'From your new lead supervisor "Billing supervisor": "Release supervisor" handed you over at the user\'s request.'],
-      'the new lead\'s first message after a move without the user\'s request says that the old lead moved it on its own judgment and gives the '
-        + 'reason, while one after a move the user asked for still says it was at the user\'s request');
+      'the new lead\'s first message after a move without the user\'s request says so and gives the old lead\'s reason');
     }
 
-    /* The panel (src/steward-view.js): "New conversations" puts what it adds in "byNew" for each supervisor with the switch
-       on; a tick by the supervisor's own opening, by hand or by All does not; the user's ticks, unticks, --take and --drop,
-       a lead chosen in the panel and any move take a conversation out; turning the switch off does not. A move without the
-       user's request sends the target a notice that says so, with the reason. */
+    /* The panel (src/steward-view.js): which ticks put a conversation in "byNew" and which actions take it out, and the
+       notice that a move without the user's request sends to the target. */
     {
       const ndir = path.join(root, 'panel'), ntdir = path.join(root, 'panel-transcripts');
       fs.mkdirSync(ndir, { recursive: true });
@@ -17807,7 +17797,7 @@ if (section('a supervisor moving a conversation that New conversations added, on
           await tick();
           const s = st.state(dir);
           out.moved = [on(N('09')), by(N('09')), by(N('01')), by(N('02')), s.leads[N('03')].lead, s.leads[N('03')].intro, s.leads[N('03')].reason];
-          out.notices = posted.filter((p) => p[1].includes('own judgment'));
+          out.notices = posted.filter((p) => p[1].includes('to you without the user'));
           out.again = await v._transfer(N('09'), N('01'), [N('03')], null, { auto: true, reason: 'Back again.' });
           const taken = await v._takeOver(N('02'), N('06'));
           out.taken = [taken && taken.outcome, by(N('02'))];
@@ -17830,32 +17820,31 @@ if (section('a supervisor moving a conversation that New conversations added, on
         { outcome: 'submitted', reason: `"Tag the release" (${N('08')}) is no longer ticked for this supervisor in the Supervisor panel` },
         { outcome: 'submitted', reason: 'New conversations is now off for this supervisor in the Supervisor panel' },
         [[N('03')], [N('03'), N('06'), N('07')], [N('03'), N('06'), N('07')]]],
-      '"New conversations" puts the conversations it adds in "byNew" of each supervisor with the switch on; one the supervisor opened or the user '
-        + 'ticked is not in it; the user\'s tick of a box the switch had ticked, an untick, --take and --drop take one out, and turning the switch '
-        + 'off keeps the rest');
+      '"New conversations" puts what it adds in "byNew" of each supervisor with the switch on, and a conversation the supervisor opened or the '
+        + 'user ticked does not go there. The user\'s tick of a box the switch had ticked takes a conversation out, as do an untick, --take and '
+        + '--drop');
       same([got.auto, got.moved, got.notices, got.again], [
         { outcome: 'submitted', reason: '', results: [{ key: N('03'), title: 'Port the billing export', outcome: 'moved', reason: '' }],
           targetLine: `"Billing supervisor" (${N('09')}) leads it; Claude Code Plus sent it one notice that lists it.` },
         [[N('03'), N('10')], [], [], [N('06'), N('07')], N('09'), 'auto', reason],
-        [['/sock/09', `Supervisor notice from Claude Code Plus, not a message from the user. "Release supervisor" (${N('01')}) moved a conversation to `
-          + 'you on its own judgment, not at the user\'s request, as its "New conversations" switch had put it on its list: '
-          + `"Port the billing export" (${N('03')}). You are its supervisor and lead it now. Load the supervisor skill if you have not. Claude Code `
-          + `Plus starts your first message to it with a line saying how you got it. Its reason for the move: ${reason}`]],
+        [['/sock/09', `Supervisor notice from Claude Code Plus, not a message from the user. "Release supervisor" (${N('01')}) moved `
+          + `"Port the billing export" (${N('03')}) to you without the user's request; its "New conversations" switch had put that conversation `
+          + 'on its list. It is on your list now, and you lead it. Load the supervisor skill if you have not. Claude Code Plus puts a line at the '
+          + `top of your first message to the conversation saying how it came to you. The reason given for the move: ${reason}`]],
         { outcome: 'submitted', reason: '', results: [{ key: N('03'), title: 'Port the billing export', outcome: 'refused', reason: st.AUTO_REFUSED }],
           targetLine: '' }],
-      'a move without the user\'s request takes the conversation to the supervisor, out of every "byNew", and sends the target one notice saying '
-        + 'the old supervisor moved it on its own judgment, with the reason; the target cannot move it on in turn');
+      'a move without the user\'s request takes the conversation to the other supervisor and out of every "byNew", and the target gets one notice. '
+        + 'The target cannot then move it on the same way');
       same([got.taken, got.user, got.every], [
         ['pending', [N('07')]],
         [['moved'], [], [], [['/sock/09', ', not a message from the user. The user, typing in "Night supervisor", moved a conversation to you, so you are '
           + 'its supervisor and lead it now']]],
         [[], true]],
-      'a lead the user chooses in the panel and a move the user asks for take the conversation out of "byNew" of the supervisors it leaves and '
-        + 'goes to, and "All, including new ones" puts nothing in it');
+      'a conversation whose lead the user chooses in the panel, or that the user asks to move, drops out of "byNew" of the supervisors it '
+        + 'leaves and goes to; "All, including new ones" puts nothing in "byNew"');
     }
 
-    /* End to end: steward-relay.py --transfer --auto, with the reason in a here-document and no message of the user's,
-       has the window move the conversation and prints what moved. */
+    /* End to end: steward-relay.py --transfer --auto, with the reason in a here-document and nothing from the user. */
     {
       const edir = path.join(root, 'e2e'), etdir = path.join(root, 'e2e-transcripts');
       fs.mkdirSync(path.join(edir, 'relay'), { recursive: true });
@@ -17897,14 +17886,13 @@ if (section('a supervisor moving a conversation that New conversations added, on
           for (let i = 0; done === null && i < 200; i++) { await v._takeRelays(); await new Promise((r) => setTimeout(r, 100)); }
           const t = st.read(dir), s = st.state(dir);
           process.stdout.write(JSON.stringify({ code: done, out: out.trim().split(/\\r?\\n/), lists: [t[C('01')].manages, t[C('10')].manages, t[C('01')].byNew],
-            lead: [s.leads[C('02')].lead, s.leads[C('02')].intro, s.leads[C('02')].reason], notices: posted.filter((p) => p[1].includes('own judgment')).length }));
+            lead: [s.leads[C('02')].lead, s.leads[C('02')].intro, s.leads[C('02')].reason], notices: posted.filter((p) => p[1].includes('to you without the user')).length }));
         })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack }))).finally(() => v.dispose());`], { encoding: 'utf8', timeout: 60000 }));
       if (e2e.error) bad(`the end-to-end move without the user's request stopped: ${e2e.error}`);
       same(e2e, { code: 0, out: [`Moved: "Tag the parser release" (${C('02')}).`,
         `"Parser supervisor" (${C('10')}) leads it; Claude Code Plus sent it one notice that lists it.`],
       lists: [[C('03')], [C('04'), C('02')], []], lead: [C('10'), 'auto', reason], notices: 1 },
-      'steward-relay.py --transfer --auto, run by the supervisor with its reason and no message of the user\'s, has the window move the conversation '
-        + 'to the other supervisor, which then leads it and is sent one notice, and prints what moved and the target\'s line');
+      'the window moves the conversation to the other supervisor and the script prints what moved');
     }
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 }
@@ -27451,7 +27439,7 @@ const repo = path.join(__dirname, '..');
     const plusStore = tmp('update-store');
     let claude = '2.1.341', pinned = false, setting, focusedNow = true, installFails = '';
     const claudeDir = () => path.join(exts, `anthropic.claude-code-${claude}-linux-x64`);
-    /* VS Code writes an unpinned install without the pinned key: it turns pinned: false into no key when it saves. */
+    /* VS Code drops pinned: false when it saves extensions.json, so an unpinned install has no pinned key. */
     const writeMeta = () => {
       fs.mkdirSync(claudeDir(), { recursive: true });
       fs.writeFileSync(path.join(exts, 'extensions.json'), JSON.stringify([{ identifier: { id: 'anthropic.claude-code' }, version: claude,
@@ -27518,7 +27506,7 @@ const repo = path.join(__dirname, '..');
         [true, true, ['Reload Window'], 'Managed Claude Code updates: On, 2.1.345 installed; reload the window'],
         'a newer version the patches fit is installed and pinned; its notice has a Reload Window button, and the status line asks for a reload');
       eq(gallerySeen.every((u) => u === 'https://gallery.example' || u.startsWith('https://cdn.example/')), true, 'nothing is fetched but the Marketplace\'s answer and the package');
-      eq(recorded(), [CC, '2.1.345'], 'the pin put on a Claude Code that had none is recorded beside extensions.json, with the version installed after it');
+      eq(recorded(), [CC, '2.1.345'], 'the pin is recorded beside extensions.json');
       // Reloaded onto 2.1.345; then 2.1.346 comes out, which does not fit.
       claude = '2.1.345'; pinned = true; writeMeta(); notices.length = 0; commands.length = 0; gallerySeen.length = 0;
       marketList = [ver('2.1.346', 'linux-x64')]; fits = false;
@@ -27548,7 +27536,7 @@ const repo = path.join(__dirname, '..');
       eq([setting, notices.map(([text]) => text.slice(0, 60)), commands.length],
         [false, ['Claude Code Plus detected that you checked "Auto Update" for'], 0],
         'when the user checks Auto Update after the pin, the setting is turned off with that one notice in one window, and Claude Code is not pinned again');
-      eq(recorded(), null, 'and the record of the pin is deleted, since the user took the pin off');
+      eq(recorded(), null, 'and the record of the pin is deleted');
       // Turned on again by the user, then off, in the one window left.
       other.dispose();
       notices.length = 0; commands.length = 0;
@@ -27561,9 +27549,9 @@ const repo = path.join(__dirname, '..');
       eq([!!off, off && off[1], commands.filter(([cmd]) => cmd === 'workbench.extensions.search').map(([, x]) => x), a.statusLine()],
         [true, ['Show in Extensions'], ['@id:anthropic.claude-code'], 'Managed Claude Code updates: Off'],
         'turning it off says that Claude Code stays at its version and where to check Auto Update, and the button lists Claude Code in the Extensions view');
-      // While it is off the user checks Auto Update, then turns the setting on again: the pin missing then is the user's
-      // doing from before, not Auto Update checked just now, so the check that turning it on starts pins Claude Code again.
-      // That check ends with the record written again, or deleted when the missing pin is read as Auto Update checked.
+      // The pin missing when the setting is turned on again is the user's doing from before, not Auto Update checked just
+      // now, so the check that runs then pins Claude Code again. The wait below ends once that check has written the record
+      // again, or deleted it after reading the missing pin as Auto Update checked.
       pinned = false; writeMeta(); notices.length = 0; commands.length = 0;
       const since = Date.now();
       await vs.workspace.getConfiguration('claudeCodePlus').update('manageClaudeCodeUpdates', true);
@@ -27571,7 +27559,7 @@ const repo = path.join(__dirname, '..');
       for (const until = Date.now() + 5000; !settled() && Date.now() < until;) await new Promise((r) => setTimeout(r, 10));
       eq([setting, commands.filter(([cmd]) => cmd === 'workbench.extensions.installExtension').map(([, x]) => x), notices.map(([text]) => text.slice(0, 40)), recorded()],
         [true, ['anthropic.claude-code@2.1.346'], [], [CC, '2.1.346']],
-        'turned on again after the user checked Auto Update while it was off, it pins Claude Code again, records the pin, and leaves the setting on');
+        'when the setting is turned on again, Claude Code Plus pins Claude Code');
       await vs.workspace.getConfiguration('claudeCodePlus').update('manageClaudeCodeUpdates', false);
       // An install that fails.
       setting = true; claude = '2.1.346'; pinned = true; writeMeta(); marketList = [ver('2.1.347', 'linux-x64')]; notices.length = 0; installFails = 'network is down';
@@ -27606,21 +27594,18 @@ const repo = path.join(__dirname, '..');
       await make('1.29.5').cycle({ force: true });
       eq([commands.length, gallerySeen.length], [0, 0], 'while a newer version waits for the reload, the older one running is not installed again and the Marketplace is not asked');
       installFails = '';
-      // Back on 2.1.348 by hand instead, with no newer version installed: it stays, and only a release newer than the
-      // 2.1.349 the user left is installed.
+      // Back on 2.1.348 by hand instead, with no newer version installed.
       claude = '2.1.348'; pinned = true; writeMeta(); commands.length = 0; marketList = [ver('2.1.349', 'linux-x64')]; fits = true;
       const back = make('1.29.5');
       await back.cycle({ force: true });
       const installs = () => commands.filter(([cmd]) => cmd === 'workbench.extensions.installExtension').map(([, x]) => x);
       eq([installs(), back.statusLine()], [[], 'Managed Claude Code updates: On, staying at 2.1.348, which you installed yourself'],
-        'a version the user went back to by hand stays, the version left is not installed again, and the status line says so');
+        'the version the user went back to stays, and the one left is not installed again');
       marketList = [ver('2.1.350', 'linux-x64')];
       await back.cycle({ force: true });
       eq(installs(), ['anthropic.claude-code@2.1.350'], 'a release newer than the one the user left is installed');
       back.dispose();
-      // A Claude Code pinned already when management starts has no record.
-      eq(recorded(), [CC, '2.1.350'], 'turned on again after the user took the pin off, Claude Code Plus records the pin it puts on again, '
-        + 'and the record follows the versions installed after it');
+      eq(recorded(), [CC, '2.1.350'], 'and the record follows it');
       const pinsCtx = { globalStorageUri: { fsPath: tmp('update-store-pins') }, extension: { id: PLUS, packageJSON: { version: '1.29.6' } } };
       const p1 = uh.create({ vscode: vs, context: pinsCtx, target: { id: CC, name: 'Claude Code' }, plusName: 'Claude Code Plus',
         setting: 'claudeCodePlus.manageClaudeCodeUpdates', files: trialMod.FILES, trial: () => ({ ok: false, problems: [] }), info: async () => undefined,
@@ -27628,7 +27613,7 @@ const repo = path.join(__dirname, '..');
       pins.forget(exts, PLUS);
       claude = '2.1.349'; pinned = true; writeMeta(); commands.length = 0;
       await p1.cycle({ force: true });
-      eq([recorded(), commands.length], [null, 0], 'a Claude Code pinned before management starts is not installed again and gets no record');
+      eq([recorded(), commands.length], [null, 0], 'Claude Code pinned before management starts is not installed again and gets no record');
       p1.dispose();
       // Asked at a first start and answered no: only the question, and the setting is off.
       const asked2 = tmp('update-store-no');
@@ -27681,8 +27666,7 @@ const repo = path.join(__dirname, '..');
   }
 
   if (section('the pin on Claude Code that the uninstall hook takes off (src/update-hold-pin.js)')) {
-    /* The record of the pin that managing Claude Code's updates put on Claude Code. The file, and these checks, are the
-       same as in Codex Plus. */
+    /* Codex Plus has the same src/update-hold-pin.js and the same checks. */
     const pins = require('../src/update-hold-pin');
     const PLUS = 'xnervwang.claude-code-plus', ID = 'anthropic.claude-code';
     const entry = (version, metadata) => ({ identifier: { id: ID, uuid: '5b2e8c4d-1f3a-4e6b-9c7d-8a0f2e4b6d13' }, version,
@@ -27703,42 +27687,42 @@ const repo = path.join(__dirname, '..');
     const file = path.join(d1, `.update-hold-${PLUS}.json`);
     const rec = JSON.parse(fs.readFileSync(file, 'utf8'));
     eq([fs.existsSync(file), rec.target, rec.version, typeof rec.at], [true, ID, '2.1.346', 'number'],
-      'the record is a file beside extensions.json, named after this extension, with the target and the version pinned');
+      'the record is .update-hold-<extension id>.json beside extensions.json, with the target and the version pinned');
     const said = pins.restore({ extensionsDir: d1, plusId: PLUS, targetId: ID });
     eq([said, ccMeta(d1), listOf(d1)[0], fs.existsSync(file), fs.readdirSync(d1).sort()],
       ['unpinned anthropic.claude-code 2.1.346, so VS Code updates it automatically again',
         { installedTimestamp: 1765400000000, source: 'gallery', targetPlatform: 'linux-x64' }, other, false, ['extensions.json']],
-      'while the recorded version is installed and pinned, the uninstall hook removes the pin key as VS Code does, keeps the rest '
-        + 'of the metadata and the other extensions, and deletes the record and leaves no temporary file');
+      'while the recorded version is installed and pinned, the uninstall hook removes the pin key as VS Code does and keeps the rest of '
+        + 'the metadata and the other extensions');
     eq(pins.restore({ extensionsDir: d1, plusId: PLUS, targetId: ID }), '', 'a second run of the hook finds no record and does nothing');
 
     const d2 = setup([entry('2.1.347', { pinned: true })]);
     pins.remember(d2, PLUS, ID, '2.1.346');
     eq([pins.restore({ extensionsDir: d2, plusId: PLUS, targetId: ID }), ccMeta(d2), pins.read(d2, PLUS)],
       ['unpinned anthropic.claude-code 2.1.347, so VS Code updates it automatically again', {}, null],
-      'a newer version installed by hand through Update, which keeps the pin the version before had, is unpinned too');
+      'a newer version the user installed through Update is unpinned too, since Update keeps the pin of the version it replaces');
     const d2b = setup([entry('2.1.346', { pinned: true })]);
     pins.remember(d2b, PLUS, ID, '2.1.347');
     const before2 = fs.readFileSync(path.join(d2b, 'extensions.json'), 'utf8');
     eq([pins.restore({ extensionsDir: d2b, plusId: PLUS, targetId: ID }), unchanged(d2b, before2), pins.read(d2b, PLUS)],
       ['anthropic.claude-code is at 2.1.346, older than the 2.1.347 recorded; its pin is left', true, null],
-      'an older version the user went back to keeps its pin; the record is deleted');
+      'after the user goes back to an older version, its pin stays and the record is deleted');
 
     const d3 = setup([entry('2.1.346', { source: 'gallery' })]);
     pins.remember(d3, PLUS, ID, '2.1.346');
     const before3 = fs.readFileSync(path.join(d3, 'extensions.json'), 'utf8');
     eq([pins.restore({ extensionsDir: d3, plusId: PLUS, targetId: ID }), unchanged(d3, before3), pins.read(d3, PLUS)],
       ['anthropic.claude-code 2.1.346 is not pinned any more', true, null],
-      'a pin the user already took off, by checking Auto Update, leaves extensions.json as it is');
+      'when the user has already taken the pin off by checking Auto Update, extensions.json is left as it is');
 
     const d4 = setup([entry('2.1.346', { pinned: true })]);
     const before4 = fs.readFileSync(path.join(d4, 'extensions.json'), 'utf8');
     eq([pins.restore({ extensionsDir: d4, plusId: PLUS, targetId: ID }), unchanged(d4, before4)],
-      ['', true], 'without a record, as for a Claude Code pinned before management started, the pin is left');
+      ['', true], 'without a record the pin is left, as for Claude Code pinned before management started');
 
     pins.remember(d4, PLUS, 'openai.chatgpt', '26.1209.22210');
     eq([pins.restore({ extensionsDir: d4, plusId: PLUS, targetId: ID }), ccMeta(d4).pinned, !!pins.read(d4, PLUS)],
-      ['the record is for openai.chatgpt, not anthropic.claude-code', true, true], 'a record of another target is not acted on');
+      ['the record is for openai.chatgpt, not anthropic.claude-code', true, true], 'the hook ignores a record of another target');
     pins.forget(d4, PLUS);
 
     const d5 = tmp('pin-exts-broken');
@@ -27754,12 +27738,12 @@ const repo = path.join(__dirname, '..');
     pins.moved(d6, PLUS, '2.1.347');
     eq(pins.read(d6, PLUS), null, 'and without a record nothing is written');
 
-    /* The uninstall hook, run as VS Code runs it: node with the argument VS Code adds, from the extension's folder in an
-       extensions folder where the editor has marked that folder for deletion. The hook also restores Claude Code's files
-       in every editor's extensions folder under the home folder and, as the last copy, unregisters the plugin through
-       Claude Code's binary; so it runs with an environment of its own, made from nothing: a temporary home folder, no
-       VSCODE_EXTENSIONS, CLAUDE_CONFIG_DIR or AGENT_WORK_PLAN_HOME but ones inside it, and a PATH with node's folder only.
-       Its extensions folder holds no Claude Code folder, so there is no binary to run and no file to restore. */
+    /* Runs the uninstall hook the way VS Code does: node runs uninstall.js from the extension's folder with
+       --type=extension-post-uninstall, and .obsolete in the extensions folder marks that folder for deletion. Besides
+       taking off the pin, the hook restores Claude Code's files in the editors' extensions folders under the home folder
+       and, when no other editor still has a copy of this extension, unregisters the plugin through Claude Code's binary,
+       so here it runs with a temporary home folder and only node's folder on PATH. With no Claude Code in its extensions
+       folder, it has no files to restore and no binary to run. */
     const exts = tmp('pin-hook-exts');
     const folder = `${PLUS}-1.29.0`;
     const own = path.join(exts, folder);
@@ -27781,7 +27765,7 @@ const repo = path.join(__dirname, '..');
       fs.readdirSync(exts).sort(), fs.readdirSync(home)];
     const want = [0, true, { source: 'gallery' }, null, ['.obsolete', 'extensions.json', folder], []];
     if (JSON.stringify(got) === JSON.stringify(want)) {
-      ok('the uninstall hook takes off the recorded pin in its own extensions folder, deletes the record, and writes nothing in the home folder');
+      ok('the uninstall hook takes the recorded pin off in its own extensions folder');
     } else bad(`the uninstall hook and the recorded pin: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}; it said ${JSON.stringify(`${r.stdout || ''}${r.stderr || ''}${r.error ? r.error.message : ''}`)}`);
   }
 

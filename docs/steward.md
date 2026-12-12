@@ -90,7 +90,7 @@ If the target is not a supervisor yet, every supervisor that manages it stops ma
 
 The moved conversations leave the earlier supervisor's list. If "All, including new ones" is on, they stay off until you turn it off and on again or ask the earlier supervisor to take one back. "New conversations" does not add them back either. The window accepts a move command only within 30 minutes of your request for the move. The supervisor lists the conversations it moved and gives a reason for each one it skipped. If another supervisor already leads a skipped conversation, your supervisor names that lead.
 
-A supervisor can move a conversation to an existing supervisor on its own judgment only if its "New conversations" switch added the conversation to its list and you have not since ticked it, unticked it, moved it, or chosen which supervisor leads it. It moves one conversation at a time this way, and a conversation can move this way only once; every other move needs your request. The target supervisor's first message to the moved conversation says that the earlier supervisor moved it on its own judgment and gives the earlier supervisor's reason.
+Without your request, a supervisor can move a conversation only to an existing supervisor, and only if that supervisor's own "New conversations" switch added it and you have not since changed its tick in the Supervisor panel, moved it to another supervisor, or chosen which supervisor leads it. Each such move takes one conversation; once a conversation has moved for any reason, moving it again requires your request. Claude Code Plus starts the target's first message to the moved conversation with a line saying the earlier supervisor made the move on its own and quoting its reason.
 
 ### Questions and notices
 

@@ -59,13 +59,12 @@
  * Another agent's conversation has no start time this extension can read, so one counts as new when it was not among
  * "newBefore", that agent's conversations listed when the switch was turned on.
  *
- * "byNew" lists the conversations on the list that "New conversations" put there and that the user has not ticked,
- * unticked or moved since. They are the only ones the supervisor may move to another supervisor without the user's
- * request (steward-relay.py --transfer --auto, src/relay.js). A conversation leaves "byNew" when the user unticks it in
- * the panel or ticks it there again, when the supervisor takes or drops it at the user's request, when it is moved to
- * any supervisor or the user chooses its lead, and when it leaves the list for any reason; neither side of a move puts
- * it back, so a conversation is moved without the user's request at most once. Turning the switch off keeps "byNew",
- * and nothing but the switch adds to it: a conversation the supervisor opened, or one that "All" added, is never in it.
+ * "byNew" holds the conversations that "New conversations" put on the list. They are the only ones the supervisor may
+ * move to another supervisor without the user's request (steward-relay.py --transfer --auto, src/relay.js). A
+ * conversation leaves "byNew" when the user ticks or unticks it in the panel, asks the supervisor to take or drop it, or
+ * chooses its lead; when it is moved to any supervisor; and when it leaves the list for any reason. Neither side of a
+ * move puts it back. Turning "New conversations" off keeps "byNew". A conversation the supervisor opened, or one that
+ * "All" added, is never in it.
  *
  * Every reader takes the file through settle(), whatever wrote it, so a table an older build wrote with a supervisor on a
  * list reads the same in every window and hook; the window that may write the table writes the settled one back
@@ -356,8 +355,8 @@ function updated(d, change, { now, opened }) {
  * Makes `sup` the lead of `key`, as the user chose in the Supervisor panel. As with a take-over the user agreed to in a
  * supervisor conversation (src/relay.js takeLead), a lead that is alive hands the conversation over first (the caller
  * tells it to); when the lead is gone, or there is none, the conversation changes hands at once. Returns { outcome:
- * 'lead' | 'pending' | 'refused', reason, lead }, `lead` being the lead it had before. Unless it is refused, the user
- * has chosen where the conversation belongs, so it leaves every supervisor's "byNew".
+ * 'lead' | 'pending' | 'refused', reason, lead }, `lead` being the lead it had before. Unless it is refused, it also
+ * takes the conversation out of every supervisor's "byNew".
  */
 function takeLead(dir, key, sup, { by = 'panel', now = Date.now() } = {}) {
   let out = { outcome: 'refused', reason: 'that supervisor does not manage the conversation', lead: '' };
@@ -391,10 +390,9 @@ function takeLead(dir, key, sup, { by = 'panel', now = Date.now() } = {}) {
  * as in tick(). Returns { results, supervisor, unticked }, `supervisor` saying whether `to`
  * was a supervisor before and `unticked` listing the conversations that made room.
  *
- * With `auto`, `from` moves them on its own judgment rather than at the user's request (src/relay.js checks the rest):
- * only conversations in its "byNew" move, and only to a `to` that is a supervisor already. Their leads then record
- * `reason`, what `from` gave for the move, for `to`'s first message to each (src/relay.js introLine). Whether or not
- * `auto` is set, a moved conversation leaves every supervisor's "byNew".
+ * With `auto`, `from` moves them without the user's request (src/relay.js checks the rest): only conversations in its
+ * "byNew" move, and `to` must be a supervisor already. Their leads then record `reason`, which `to`'s first message to
+ * each quotes (src/relay.js introLine).
  */
 function transfer(dir, from, to, list, { names = {}, paths = {}, title = '', now = Date.now(), label = (id) => id, room, auto = false, reason = '' } = {}) {
   const results = [], unticked = [];
@@ -420,12 +418,12 @@ function transfer(dir, from, to, list, { names = {}, paths = {}, title = '', now
     };
     for (const key of asked) {
       const lead = leadsOf.leadOf(table, L, key), e = L[key];
-      if (to === from) no(key, 'they would be moved to the supervisor they are on');
+      if (to === from) no(key, 'the target is the supervisor they are on');
       else if (key === to) no(key, 'it is the conversation they are moved to');
       else if (key === from || table[key]) no(key, 'it is a supervisor');
       else if (!f || !manages(table, from, key)) no(key, 'it is not on this supervisor\'s list');
       else if (lead && lead !== from) no(key, `it is led by ${label(lead)}; this supervisor observes it`);
-      else if (auto && !supervisor) no(key, `${label(to)} is not a supervisor, and a conversation is moved without the user's request only to one that is`);
+      else if (auto && !supervisor) no(key, `${label(to)} is not a supervisor, and a move without the user's request does not make one`);
       else if (auto && !(f.byNew || []).includes(key)) no(key, AUTO_REFUSED);
       else if (e && e.pending && e.pending.to !== to) no(key, `it is being handed over to ${label(e.pending.to)}`);
       else if (!t.manages.includes(key) && t.manages.length >= MAX_MANAGED && !makeRoom()) {
@@ -478,16 +476,16 @@ function transfer(dir, from, to, list, { names = {}, paths = {}, title = '', now
   return { results: results.slice(), supervisor, unticked: unticked.slice() };
 }
 
-/* The refusal of a move without the user's request of a conversation that is not in the supervisor's "byNew". */
-const AUTO_REFUSED = 'it did not come to this supervisor through New conversations, or the user ticked, unticked or moved it since; '
-  + 'only the user\'s request moves it';
-/* The reason a supervisor gives for a move without the user's request, as a lead keeps it: on one line, at most
-   MAX_REASON characters, as steward-relay.py --auto passes it on. */
+/* The refusal when the conversation is not in the supervisor's "byNew". */
+const AUTO_REFUSED = 'it did not come to this supervisor through New conversations, or the user has ticked, unticked or moved it since, '
+  + 'so it moves only when the user asks';
+/* The reason given for a move without the user's request, collapsed to one line and cut to MAX_REASON characters, the
+   same limit steward-relay.py --auto applies. */
 const MAX_REASON = 500;
 const reasonOf = (s) => [...String(s || '').replace(/\s+/g, ' ').trim()].slice(0, MAX_REASON).join('');
 
-/* Takes each of `list` out of the "byNew" of every supervisor in `table`, in place: the user chose where it belongs,
-   or it was moved once already. */
+/* Takes the conversations in `list` out of the "byNew" of every supervisor in `table`, in place: the user chose where
+   they belong, or they were moved once already. */
 function unmarkNew(table, list) {
   const drop = new Set(list);
   for (const t of Object.values(table)) {
@@ -497,9 +495,8 @@ function unmarkNew(table, list) {
 }
 
 /*
- * Takes `list` out of supervisor `steward`'s "byNew", since the user has just ticked them for it, or asked it to take
- * them: only the user's request moves them after that. It checks the cached table first and locks the file only when
- * one of them is in "byNew". Returns whether it wrote the file.
+ * unmarkNew for one supervisor, `steward`, done on the file. It checks the cached table first and locks the file only
+ * when one of `list` is in that supervisor's "byNew". Returns whether it wrote the file.
  */
 function claim(dir, steward, list) {
   const id = keys.managedId(steward), want = (Array.isArray(list) ? list : []).map((k) => keys.managedId(k)).filter(Boolean);
@@ -715,7 +712,6 @@ function setIn(all, id, list, names, { now, every, ticked, paths, title, later, 
     const allSince = keepAll ? (was && was.all && was.allSince) || now : 0;
     /* "allSkip" lasts while "all" stays on; a conversation put back on the list leaves it. */
     const allSkip = keepAll && was && was.all ? (was.allSkip || []).filter((m) => !manages.includes(m)) : [];
-    /* A conversation unticked leaves "byNew" with the list, and none joins it here (tick with `byNew`). */
     const byNew = was ? (was.byNew || []).filter((m) => manages.includes(m)) : [];
     all[id] = { manages, ticked: own ? manages.filter((m) => own.has(m)) : manages, names: kept, paths: files, at: now, all: keepAll, allSkip,
       title: own_, newSince: since, newSkip: skip, newBefore: seen, allSince, since: began, byNew };

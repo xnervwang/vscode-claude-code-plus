@@ -13,8 +13,8 @@
  * Without it, uninstalling this extension would leave every patched Claude Code file behind — still carrying our
  * marker, still running our script, with nothing left installed that knows how to undo it. So this restores the installs
  * in this editor's extensions folder, and in any other editor's folder on this machine that has no copy of this extension
- * left to undo them (src/removal.js, uninstallPlan). In its own extensions folder it then takes off the pin that managing
- * Claude Code's updates put on Claude Code, so that VS Code updates Claude Code automatically again (src/update-hold-pin.js).
+ * left to undo them (src/removal.js, uninstallPlan). In its own extensions folder it then takes off the pin this extension
+ * put on Claude Code while managing its updates (src/update-hold-pin.js).
  *
  * The adapter list comes from src/adapters.js, the same list the entry point uses, so a target cannot be wired into
  * one and forgotten here.
@@ -39,8 +39,7 @@ const plan = removal.uninstallPlan(path.dirname(__dirname), id);
 // Leave anything that could not be restored; Claude Code's next update replaces the files anyway.
 const found = Array.from(new Set(removal.restoreAll(plan.restore).map((r) => r.dir)));
 
-/* Claude Code goes back to automatic updates if this extension pinned it, unless the user has since taken the pin off or
-   gone back to an older version (src/update-hold-pin.js). */
+/* Does nothing when the user has since taken the pin off, or gone back to an older version, whose pin is then theirs. */
 const unpinned = require('./src/update-hold-pin').restore({ extensionsDir: path.dirname(__dirname), plusId: id, targetId: 'anthropic.claude-code' });
 if (unpinned) console.log(unpinned);
 

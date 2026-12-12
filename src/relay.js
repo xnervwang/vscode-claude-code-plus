@@ -54,12 +54,12 @@
  * (TYPED_DIR) do not count.
  *
  * A `transfer` moves the conversations in `ids` to supervisor `to` (src/stewards.js transfer). The user asks for it in
- * the supervisor conversation, and the window finds that message within SAID_MS before the call (saidBefore). One with
- * `auto` is the supervisor's own judgment instead: it moves exactly one conversation, which "New conversations" put on
- * the supervisor's list and the user has not ticked, unticked or moved since ("byNew" in stewards.json), and which the
- * supervisor leads or nobody leads, to a conversation that is a supervisor already. It needs no message from the user,
- * but its call must carry --auto, which no other transfer may, and `text`, the supervisor's reason, which the target's
- * first message to the conversation quotes (introLine).
+ * the supervisor conversation, and the window finds that message within SAID_MS before the call (saidBefore). A
+ * transfer with `auto` is the supervisor's own decision instead and needs no message from the user. It moves exactly
+ * one conversation, to a conversation that is a supervisor already. That conversation must be in the supervisor's
+ * "byNew" in stewards.json, the ones "New conversations" put on its list and the user has not ticked, unticked or moved
+ * since, and no other supervisor may lead it. Its call must carry --auto and `text`, the supervisor's reason, which the
+ * target's first message to the conversation quotes (introLine).
  *
  * Any process can write a request file. A window carries one out only if the asker's own transcript has the tool call
  * that ran steward-relay.py for it in the last RAN_MS (ranBy), with the action's flag, at most once per call, and only
@@ -151,7 +151,7 @@ const LEAD_ONLY = ['send', 'rename', 'close', 'resume', 'hand-over', 'draft'];
 /* A plan row number, as steward-relay.py --draft and Agent Plus's answerDraft() take it. */
 const ROW = /^[0-9]+(\.[0-9]+)*$/;
 const ASK = '--ask';
-/* Marks a transfer the supervisor makes on its own judgment. */
+/* Marks a transfer the supervisor makes without the user's request. */
 const AUTO = '--auto';
 const ACTIONS = ['send', ...Object.keys(FLAGS)];
 const LIST = ['take', 'drop', 'all', 'new'];
@@ -270,9 +270,10 @@ const MAX_DROPPED = 80;
  * supervisor's, or for a handoff that of the conversation handing off. It must be the asker's own, not a subagent's, at
  * most RAN_MS old, and its command must contain `to` (a session id; for `open`, the folder; for `take` and `drop`, what
  * the supervisor named), the text and each of `also`; the line that runs the script must carry the flag of `action` and none of the
- * others, with --confirmed when `confirmed` is set, --temp when `temp` is, `row` as a word of its own when given, --auto exactly when
- * `auto` is true (it is null for actions that take no --auto), and, for a switch, the value right after the flag. A subagent's call that would otherwise match sets found.sidechain. The newest of the
- * asker's own calls that names the conversation and the text but is missing a flag, or has one too many, sets
+ * others, with --confirmed when `confirmed` is set, --temp when `temp` is, `row` as a word of its own when given, and, for a switch,
+ * the value right after the flag. For a transfer, `auto` is true or false, and the line has --auto exactly when it is
+ * true; for the other actions it is null. A subagent's call that would otherwise match sets found.sidechain. The newest
+ * of the asker's own calls that names the conversation and the text but is missing a flag, or has one too many, sets
  * found.flag to what is wrong with it, and the refusal says so. Claude Code writes a tool call to the transcript before
  * running it, so the call is already there while the script waits for an answer.
  *
@@ -1305,7 +1306,7 @@ function textFor(action, raw) {
     const wide = titleRecord.tooWide(titleRecord.clean(title));
     return wide ? { why: wide } : { text: title };
   }
-  if (action === 'auto' && !text) return { why: `a move without the user's request (${AUTO}) carries the supervisor's reason, and this one has none` };
+  if (action === 'auto' && !text) return { why: `a move with ${AUTO} must give a reason` };
   return text && text.length <= MAX_TEXT ? { text } : { why: `there is no text, or it is longer than ${MAX_TEXT} characters` };
 }
 
@@ -1329,9 +1330,7 @@ function leadState(deps) {
 }
 const leadNow = (deps, key) => { const st = leadState(deps); return leads.leadOf(st.table, st.leads, key); };
 const titled = (deps, id) => { const t = (deps.titleOf && deps.titleOf(id)) || ''; return t ? `"${t}"` : id; };
-/* Why a move without the user's request to `to` is refused when `to` is no supervisor: it never makes one. */
-const autoTargetRefused = (deps, to) => `${titled(deps, to)} is not a supervisor, and a move without the user's request (${AUTO}) `
-  + 'goes only to a conversation that is a supervisor already';
+const autoTargetRefused = (deps, to) => `${titled(deps, to)} is not a supervisor, and a move with ${AUTO} does not make one`;
 /* How the supervisor named by `who` asks for each of these: a Claude Code supervisor with steward-relay.py, one of
    another agent with that agent's supervise_* tool (Agent Plus's docs/protocol.md, "Supervisor tools"). */
 const toolUser = (who) => keys.isOther(who);
@@ -1426,7 +1425,7 @@ function takeLead(req, asker, key, file, call, dir, deps, now, said = null) {
       return;
     }
     delete tickets[`${asker} ${key}`];
-    /* The user chose its lead, so no supervisor moves it on its own judgment any more. */
+    /* The user chose its lead, so from now on it moves only at the user's request. */
     stewardTable.unmarkNew(table, [key]);
     const live = lead && !(deps.gone && deps.gone(lead)) && (!deps.alive || deps.alive(lead));
     if (live) {
@@ -1452,13 +1451,13 @@ const handOverAsked = (key, conversation, to, lead = '') => `The user agreed to 
 
 /* The first line of a hand-over note, after the line naming the supervisor that sends it. */
 const handLine = (deps, from, to) => `From your lead supervisor ${titled(deps, from)}: from now on your lead supervisor is ${titled(deps, to)}.`;
-/* The line that starts the new lead's first message when no hand-over note came before it. A move the old lead made on
-   its own judgment ("auto") quotes the reason it gave. */
+/* The line that starts the new lead's first message when no hand-over note came before it. After a move the user did
+   not ask for ("auto"), it quotes the reason the old lead gave. */
 const introLine = (deps, to, was, why, reason = '') => `From your new lead supervisor ${titled(deps, to)}: `
   + (was ? `${titled(deps, was)} ${introWhy(why)}.${why === 'auto' && reason ? ` Its reason: ${reason}` : ''}` : 'no supervisor led you before.');
 /* Why the old lead stopped leading, in the words of the new lead's first message. */
 const introWhy = (why) => (why === 'unhanded' ? 'did not hand you over' : why === 'moved' ? 'handed you over at the user\'s request'
-  : why === 'auto' ? 'moved you here on its own judgment, not at the user\'s request, as its "New conversations" switch had put you on its list'
+  : why === 'auto' ? 'moved you here without the user\'s request'
   : why === 'dropped' ? 'no longer manages you'
   : why === 'archived' ? 'was archived' : 'is no longer open');
 
@@ -1565,10 +1564,10 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
   } else if (transferring) {
     if (!t) return { outcome: 'refused', reason: 'the one asking is not a supervisor' };
     if (!SESSION.test(to)) return { outcome: 'refused', reason: 'conversations are moved only to a Claude Code conversation' };
-    if (to === asker) return { outcome: 'refused', reason: 'the target is this supervisor itself' };
+    if (to === asker) return { outcome: 'refused', reason: 'a supervisor cannot move conversations to itself' };
     if (!ids.length) return { outcome: 'refused', reason: 'the request names no conversations' };
     if (ids.length > TRANSFER_MAX) return { outcome: 'refused', reason: `it names ${ids.length} conversations; at most ${TRANSFER_MAX} go in one request` };
-    if (auto && ids.length !== 1) return { outcome: 'refused', reason: `a move without the user's request (${AUTO}) names exactly one conversation; this one names ${ids.length}` };
+    if (auto && ids.length !== 1) return { outcome: 'refused', reason: `${ids.length} conversations are named, and a move with ${AUTO} takes exactly one` };
     if (auto && !table[to]) return { outcome: 'refused', reason: autoTargetRefused(deps, to) };
   } else if (listing) {
     if (!t) {
@@ -1589,7 +1588,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
       return { outcome: 'refused', reason: `${label} conversations take no ${FLAGS[action] || action}` };
     }
   }
-  /* The reason of an automatic move is looked for in the call, as a message's text is. */
+  /* A move with --auto carries its reason as `text`, which ranBy looks for in the call. */
   const { text, why } = auto ? textFor('auto', req.text)
     : listing || archiving || transferring || action === 'take-lead' ? { text: '' } : textFor(action === 'hand-over' ? 'send' : action, req.text);
   if (why) return { outcome: 'refused', reason: why };
@@ -1646,7 +1645,7 @@ async function carryOut(req, action, to, dir, deps, now, begin = () => {}) {
     }
   }
   let said = null;
-  /* A move on the supervisor's own judgment has no message of the user's to find; byNew below takes its place. */
+  /* A move with --auto has no message from the user to find; the "byNew" check below stands in for it. */
   if (transferring && !auto) {
     said = saidBefore(file, call.id, req.saidAt, path.dirname(dir), deps.now ? deps.now() : Date.now());
     if (said.why) {

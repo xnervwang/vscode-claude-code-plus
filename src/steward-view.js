@@ -929,7 +929,7 @@ function create(vscode, deps) {
       const room = t.manages.length + add.length > stewards.MAX_MANAGED ? roomOf(steward, { act: true }) : undefined;
       if (stewards.fullReason(t) && !room.length) continue;
       for (const id of add) {
-        /* Recorded in "byNew": the supervisor may move one of these to another supervisor on its own judgment. */
+        /* Recorded in "byNew": the supervisor may move one of these to another supervisor without the user's request. */
         const r = stewards.tick(deps.dir, steward, id, { names: titlesOf([id]), paths: plansOf([id]), title: nameOf(steward), room, byNew: true });
         if (r.outcome === 'ticked') { changed = true; madeRoom(steward, r.unticked, id); }
         else if (r.outcome === 'full') break;
@@ -1699,7 +1699,7 @@ function create(vscode, deps) {
       if (id === steward) return refuse('a supervisor does not manage itself');
       if (table[id]) return refuse(`${label} is a supervisor, so no supervisor can manage it`);
       if (!keys.isClaude(id) && !keys.allowed(id)) return refuse(`a supervisor cannot manage ${keys.labelOf(id)} conversations`);
-      /* The user asked for it here, so the supervisor no longer moves it on its own judgment. */
+      /* The user asked for it here, so from now on it moves only at the user's request. */
       if (stewards.claim(deps.dir, steward, [id])) deps.changed();
       if (t.manages.includes(id)) return { outcome: 'submitted', reason: `${label} was already ticked for this supervisor` };
       if (t.all && !(t.allSkip || []).includes(id)) return { outcome: 'submitted', reason: `All, including new ones, is on, so this supervisor manages ${label} already` };
@@ -1739,10 +1739,10 @@ function create(vscode, deps) {
   };
 
   /*
-   * Carries out a supervisor's request to move conversations it leads to `target` (stewards.transfer); src/relay.js
-   * has checked that the user asked for it in that supervisor conversation, or, with `auto`, that the supervisor may
-   * move that one conversation on its own judgment, giving `reason`. The target is sent one notice that lists them
-   * (leadChanged).
+   * Carries out a supervisor's request to move conversations it leads to `target` (stewards.transfer). src/relay.js
+   * has checked that the user asked for it in that supervisor conversation. With `auto` there is one conversation,
+   * which it has checked the supervisor may move without the user's request. The target is sent one notice that lists
+   * them (leadChanged).
    */
   const transferFor = async (steward, target, ids, said, { auto = false, reason = '' } = {}) => {
     if (!writes()) return { outcome: 'refused', reason: NOT_SAVED };
@@ -1821,8 +1821,8 @@ function create(vscode, deps) {
     dead: 'its lead was gone for 10 minutes', dropped: 'its lead stopped managing it', archived: 'its lead was archived' };
   /* Sends the notices for each change of lead this window made (stewards.onLeadChange). */
   const leadChanged = (changes) => {
-    /* Conversations moved to another supervisor (transferFor): one notice for each supervisor they went to, and one for
-       each conversation a supervisor moved on its own judgment, which its lead entry marks "auto" with the reason. */
+    /* Conversations moved to another supervisor (transferFor): one notice for each supervisor they went to, and a
+       notice of its own for each conversation moved with `auto`, whose lead entry has the intro "auto" and the reason. */
     const moved = new Map(), auto = [];
     const leadsAfter = changes.some((c) => c.why === 'handover' && c.to) ? stewards.state(deps.dir).leads : {};
     for (const c of changes) {
@@ -1846,9 +1846,10 @@ function create(vscode, deps) {
     for (const c of auto) {
       const from = fromOf([c]), e = leadsAfter[c.key] || {};
       const by = from ? named(from) : 'Another supervisor';
-      postNotice(c.to, `${by} moved a conversation to you on its own judgment, not at the user's request, as its "New conversations" switch had `
-        + `put it on its list: ${named(c.key)}. You are its supervisor and lead it now. Load the supervisor skill if you have not. Claude Code `
-        + `Plus starts your first message to it with a line saying how you got it.${e.reason ? ` Its reason for the move: ${e.reason}` : ''}`)
+      postNotice(c.to, `${by} moved ${named(c.key)} to you without the user's request; its "New conversations" switch had put that `
+        + 'conversation on its list. It is on your list now, and you lead it. Load the supervisor skill if you have not. Claude Code Plus '
+        + 'puts a line at the top of your first message to the conversation saying how it came to you.'
+        + `${e.reason ? ` The reason given for the move: ${e.reason}` : ''}`)
         .catch(() => {});
     }
     for (const c of changes) {
