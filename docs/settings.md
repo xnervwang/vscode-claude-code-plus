@@ -4,7 +4,7 @@ Back to the [README](../README.md).
 
 ## Settings
 
-Open `Claude Code Plus: Settings` for all 39 settings. Most take effect without a reload. Installing or upgrading the patch needs one.
+Open `Claude Code Plus: Settings` for all 40 settings. Most take effect without a reload. Installing or upgrading the patch needs one.
 
 **Work plan settings**
 
@@ -26,6 +26,7 @@ Open `Claude Code Plus: Settings` for all 39 settings. Most take effect without 
 | Work plan plugin, its skill descriptions included | Run `Claude Code Plus: Stop Loading the Work Plan Plugin`. |
 | Reopening Claude Code tabs VS Code did not restore | Set `claudeCodePlus.reopenDroppedTabs` to off. |
 | Each conversation's own model | Set `claudeCodePlus.rememberModelPerConversation` to off. Then, when you choose a model in any conversation, new and reopened conversations use it. |
+| Each conversation's own effort level | Set `claudeCodePlus.rememberEffortPerConversation` to off. Then, when you choose an effort level in any conversation, Claude Code saves it as the default for that model, and the other conversations, running ones included, follow it. |
 | Patch and restore Claude Code's files | Run `Claude Code Plus: Remove from Claude Code (restore original files)`, or uninstall. |
 | Managed Claude Code updates | Set `claudeCodePlus.manageClaudeCodeUpdates` to off. VS Code does not update Claude Code automatically until you right-click it in the Extensions view and check Auto Update. |
 

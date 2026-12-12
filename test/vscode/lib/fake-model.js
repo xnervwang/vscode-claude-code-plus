@@ -334,7 +334,8 @@ async function start({ reply: plain = 'Done. The retry delay is set in config/sy
         : named || (linked ? `It is [${LINK_TEXT}](vscode://xnervwang.claude-code-plus/open?session=${linked}).`
           : picture ? `Here it is:\n\n![${IMAGE_ALT}](${picture})\n\nAnd the one on the web:\n\n![a web picture](${IMAGE_WEB})`
             : printed !== null ? `It printed:\n\n${printed}` : plain);
-      const entry = { method: req.method, url: req.url, bytes: body.length, stream: !!ask.stream, model: ask.model || '', tool, helping, review, choice, wake,
+      const entry = { method: req.method, url: req.url, bytes: body.length, stream: !!ask.stream, model: ask.model || '',
+        effort: ask.output_config && typeof ask.output_config.effort === 'string' ? ask.output_config.effort : '', tool, helping, review, choice, wake,
         parts: lastParts(ask).map((p) => (p && p.type) || typeof p), result: resultText(ask), ask: (lastAsk(ask) || '').slice(0, 400),
         typed: typedText(ask).slice(0, 400),
         picture, imagesNote: imagesNote(ask), context: contextOf(ask) };

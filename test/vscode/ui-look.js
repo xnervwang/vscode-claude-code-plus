@@ -373,6 +373,19 @@ const modelIn = (frame, source) => frame.evaluate((src) => {
   }
   return null;
 }, source || '').catch(() => null);
+/* The effort level a conversation's panel shows, after setting it to `level` through the panel's own setEffortLevel
+   when one is given. */
+const effortIn = (frame, level) => frame.evaluate((lv) => {
+  const send = document.querySelector('button[type="submit"][data-permission-mode]');
+  const k = send && Object.keys(send).find((x) => x.startsWith('__reactFiber$'));
+  for (let n = k ? send[k] : null, i = 0; n && i < 60; n = n.return, i++) {
+    const s = n.memoizedProps && n.memoizedProps.session;
+    if (!s || !s.agentMapAgents) continue;
+    if (lv && typeof s.setEffortLevel === 'function') { const p = s.setEffortLevel(lv); if (p && p.catch) p.catch(() => {}); }
+    return (s.effortLevel && s.effortLevel.value) || null;
+  }
+  return null;
+}, level || '').catch(() => null);
 /* The text of the model button in a conversation's footer. */
 const pillOf = (frame) => frame.evaluate(() => { const b = document.querySelector('[class*="modelPill_"]'); return b ? b.textContent : ''; }).catch(() => '');
 /* Closes a conversation's tab, found by its title. The label is compared without the marks Claude Code Plus puts in it
@@ -1281,6 +1294,46 @@ const STEPS = [
         if (back) await d.until(async () => (await modelIn(frame)) === back, 10000, 300);
       }
       d.modelWas = null;
+      await d.sleep(2000);
+      await closeTab(d, t);
+    },
+  },
+  {
+    name: 'effort-kept-reopened', features: ['effort-per-conversation'],
+    expect: 'The bottom of a conversation reopened after its effort level was set to Low, with the footer\'s mode menu open: '
+      + 'the menu lists the modes and, under them, an Effort row that says Low. Neither the menu, the footer nor the message '
+      + 'box is cut off.',
+    unchanged: null,
+    act: async (d) => {
+      const t = d.threads[1];
+      let frame = await thread(d, t);
+      if (!await d.until(async () => !!(await effortIn(frame)), 20000, 300)) throw new Error('the panel shows no effort level');
+      if (!d.effortWas) d.effortWas = await effortIn(frame);
+      await effortIn(frame, 'low');
+      if (!await d.until(async () => (await effortIn(frame)) === 'low', 10000, 300)) throw new Error('the effort level did not become Low');
+      await d.sleep(1500);
+      await closeTab(d, t);
+      frame = await thread(d, t);
+      if (!await d.until(async () => (await effortIn(frame)) === 'low', 30000, 300)) {
+        throw new Error('opened again, the panel shows the effort level ' + JSON.stringify(await effortIn(frame)));
+      }
+      await frame.locator('button[class*="footerButtonPrimary_"]').first().click({ timeout: 5000 });
+      if (!await d.until(() => frame.evaluate(() => !!document.querySelector('[class*="effortRow_"]')), 5000, 200)) {
+        throw new Error('the mode menu with its Effort row did not open');
+      }
+      await d.away();
+      return d.editor();
+    },
+    /* The menu is closed and the level the conversation had is set again, before the tab closes. */
+    undo: async (d) => {
+      const t = d.threads[1];
+      const frame = await thread(d, t);
+      await d.page.keyboard.press('Escape').catch(() => {});
+      if (d.effortWas) {
+        await effortIn(frame, d.effortWas);
+        await d.until(async () => (await effortIn(frame)) === d.effortWas, 10000, 300);
+      }
+      d.effortWas = null;
       await d.sleep(2000);
       await closeTab(d, t);
     },

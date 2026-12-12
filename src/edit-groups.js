@@ -34,6 +34,7 @@ const GROUPS = [
   { name: 'session-list', label: 'Claude Code\'s conversations in Agent Plus\'s session list', needs: ['host-core'] },
   { name: 'titles', label: 'titles without marks', needs: ['host-core'] },
   { name: 'model', label: 'a model of its own' },
+  { name: 'effort', label: 'an effort level of its own' },
   { name: 'open-file', label: 'only files attached as the open file' },
   { name: 'usage', label: 'the figures in Account & usage', needs: ['host-core'] },
   { name: 'health', label: 'the checks of a panel that does not load', needs: ['host-core'] },

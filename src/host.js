@@ -56,6 +56,13 @@ const HELD_LEFT_ON = '__cceHeldAnnounced';
    turning claudeCodePlus.rememberModelPerConversation off takes effect at once; when the hook is missing or throws, the
    pick is written to the settings file. */
 const MODEL_HERE = '(()=>{try{return typeof globalThis.__cceModelHere==="function"&&globalThis.__cceModelHere()===!0}catch(e){return!1}})()';
+/* The same for an effort level picked in a panel (src/effort-memory.js, claudeCodePlus.rememberEffortPerConversation). */
+const EFFORT_HERE = '(()=>{try{return typeof globalThis.__cceEffortHere==="function"&&globalThis.__cceEffortHere()===!0}catch(e){return!1}})()';
+
+/* applySettings' flag for "applied to the process only": as Claude Code passes it, or set for a request that changes only
+   the effort level, and ultracode with it, while the setting is on. A flag setting cannot go to localSettings. */
+const effortOnly = (settings, flags, scope) => `${flags}||(${scope}!=="localSettings"&&typeof ${settings}.effortLevel==="string"`
+  + `&&Object.keys(${settings}).every((cceK)=>cceK==="effortLevel"||cceK==="ultracode")&&${EFFORT_HERE})`;
 
 /* Sidebar branch of Claude Code's open command for "a sidebar open that the new sidebar missed is asked again". `leave`
    and `undo` contain the build's steps unchanged. */
@@ -167,7 +174,8 @@ const EDITS = [
    * for extension.js), a request for a plan summary and a click on anything in a plan bar or its hover list
    * (src/page/96-plan-bar.js, for src/plan-bar.js), a reply's figures to keep and a request for those kept for a
    * conversation (src/page/77-kept-figures.js, for src/reply-figures.js), a request for the model kept for a
-   * conversation and a model to keep for it (src/page/96-model-memory.js, for src/model-memory.js), a click on Stop in
+   * conversation and a model to keep for it (src/page/96-model-memory.js, for src/model-memory.js), the same for an effort
+   * level (src/page/96-effort-memory.js, for src/effort-memory.js), a click on Stop in
    * the agent map with what it stops (src/page/82-scheduled-tasks.js, for src/map-stop.js), a request for a
    * conversation's agent map lists (the same fragment, for src/live-data.js), and the state a panel reports for its
    * conversation: whether a turn runs, and what the conversation waits for (src/webview.js, for src/activity.js and
@@ -213,6 +221,10 @@ const EDITS = [
       + `globalThis.__cceModelAskHook&&globalThis.__cceModelAskHook(${msg}.sessionId)}`
       + `else if(${msg}&&${msg}.type==="cce_model_keep"&&typeof ${msg}.sessionId==="string"&&typeof ${msg}.model==="string"){`
       + `globalThis.__cceModelKeepHook&&globalThis.__cceModelKeepHook(${msg}.sessionId,${msg}.model)}`
+      + `else if(${msg}&&${msg}.type==="cce_effort_ask"&&typeof ${msg}.sessionId==="string"){`
+      + `globalThis.__cceEffortAskHook&&globalThis.__cceEffortAskHook(${msg}.sessionId)}`
+      + `else if(${msg}&&${msg}.type==="cce_effort_keep"&&typeof ${msg}.sessionId==="string"&&typeof ${msg}.effort==="string"){`
+      + `globalThis.__cceEffortKeepHook&&globalThis.__cceEffortKeepHook(${msg}.sessionId,${msg}.effort)}`
       + `else if(${msg}&&${msg}.type==="cce_figures_keep"&&typeof ${msg}.sessionId==="string"&&Array.isArray(${msg}.replies)){`
       + `globalThis.__cceFiguresKeepHook&&globalThis.__cceFiguresKeepHook(${msg}.sessionId,${msg}.replies)}`
       + `else if(${msg}&&${msg}.type==="cce_figures_ask"&&typeof ${msg}.sessionId==="string"){`
@@ -516,6 +528,45 @@ const EDITS = [
         to: (m, channel, pick) => `writeUserSettingsAndPush(${channel},{model:${pick}.value==="default"?null:${pick}.value},${MODEL_HERE})`,
       },
     ],
+  },
+  /*
+   * Claude Code saves an effort level picked in a panel as the default for the conversation's model in
+   * ~/.claude/settings.json and applies it to that panel's Claude process as a flag setting. Every Claude process
+   * follows the file, the running ones included, so a pick in one conversation becomes the effort of all of them.
+   * applySettings passes writeUserSettingsAndPush a third argument that applies the settings to the process only and
+   * leaves the file alone; it is set for a request that changes the effort level alone (ultracode, a flag setting, may
+   * come with it) while claudeCodePlus.rememberEffortPerConversation is on (__cceEffortHere, src/effort-memory.js).
+   * With the setting off the pick writes the file. 2.1.341 and later pass two more arguments.
+   */
+  {
+    name: 'an effort picked stays in its conversation',
+    group: 'effort',
+    shapes: [
+      {
+        note: '2.1.341 and later: the request also says whether it is a step of the effort control',
+        re: /if\(await this\.writeUserSettingsAndPush\(([\w$]+),([\w$]+),([\w$]+),([\w$]+),void 0,([\w$]+)\),!\3&&\4!=="localSettings"/g,
+        to: (m, channel, settings, flags, scope, step) => `if(await this.writeUserSettingsAndPush(${channel},${settings},${effortOnly(settings, flags, scope)},${scope},void 0,${step}),`
+          + `!${flags}&&${scope}!=="localSettings"`,
+      },
+      {
+        note: 'through 2.1.340: the request passes the settings, the flag and the scope alone',
+        re: /if\(await this\.writeUserSettingsAndPush\(([\w$]+),([\w$]+),([\w$]+),([\w$]+)\),!\3&&\4!=="localSettings"/g,
+        to: (m, channel, settings, flags, scope) => `if(await this.writeUserSettingsAndPush(${channel},${settings},${effortOnly(settings, flags, scope)},${scope}),`
+          + `!${flags}&&${scope}!=="localSettings"`,
+      },
+    ],
+  },
+  /*
+   * The extension sets a conversation's kept effort level again only while the edit above is in the running host
+   * (src/effort-memory.js): without it, setting the level would write the file and change every other conversation's.
+   * The host says so once, as it starts, right after it reads the tabs it remembers. Both edits are in one group, so
+   * the host says it only when the edit above is in too.
+   */
+  {
+    name: 'the effort edit says it is in',
+    group: 'effort',
+    re: /this\.reconcileRememberedTabSessions\(\),this\.disposables\.push\(([\w$]+)\.window\.tabGroups\.onDidChangeTabs\(/g,
+    to: (m, vs) => `this.reconcileRememberedTabSessions(),globalThis.__cceEffortEdit=!0,this.disposables.push(${vs}.window.tabGroups.onDidChangeTabs(`,
   },
   /*
    * The colour of a tab's icon (src/tabdot.js says what it is for).

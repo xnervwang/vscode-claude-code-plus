@@ -32,11 +32,15 @@ const MAX_LEN = 200;
 const fileOf = (dir, id) => (typeof dir === 'string' && dir && SESSION.test(String(id || '')) ? path.join(dir, String(id).toLowerCase() + '.json') : '');
 const validModel = (m) => typeof m === 'string' && m.length > 0 && m.length <= MAX_LEN && !/[\u0000-\u001f]/.test(m);
 
-function read(file) {
+/* Which field of a file holds the value kept, and what counts as one. src/effort-memory.js keeps a conversation's effort
+   level the same way, under a field and folder of its own. */
+const MODEL = { field: 'model', valid: validModel };
+
+function read(file, kind = MODEL) {
   if (!file) return null;
   let d;
   try { d = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { return null; }
-  return d && typeof d === 'object' && validModel(d.model) ? d.model : null;
+  return d && typeof d === 'object' && kind.valid(d[kind.field]) ? d[kind.field] : null;
 }
 
 /* `spare`, the file just written, is never removed. */
@@ -58,13 +62,13 @@ function prune(dir, max, spare) {
 
 /** Keeps `model` for the conversation. A model the file already holds is not written again, so a file's time says when
     its model last changed. */
-function keep(dir, id, model, { maxFiles = MAX_FILES, now = Date.now() } = {}) {
+function keep(dir, id, model, { maxFiles = MAX_FILES, now = Date.now(), kind = MODEL } = {}) {
   const file = fileOf(dir, id);
-  if (!file || !validModel(model)) return false;
+  if (!file || !kind.valid(model)) return false;
   const existed = fs.existsSync(file);
-  if (existed && read(file) === model) return false;
+  if (existed && read(file, kind) === model) return false;
   fs.mkdirSync(dir, { recursive: true });
-  writeAtomic(file, JSON.stringify({ v: 1, model, at: now }));
+  writeAtomic(file, JSON.stringify({ v: 1, [kind.field]: model, at: now }));
   if (!existed) prune(dir, maxFiles, file);
   return true;
 }
@@ -97,4 +101,4 @@ function create({ dir, sendTo, on = () => true, log = () => {} }) {
   };
 }
 
-module.exports = { create, read, keep, prune, fileOf, validModel, DIR, MAX_FILES, MAX_LEN };
+module.exports = { create, read, keep, prune, fileOf, validModel, MODEL, DIR, MAX_FILES, MAX_LEN };

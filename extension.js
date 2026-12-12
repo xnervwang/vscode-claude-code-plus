@@ -48,6 +48,7 @@ const supervisorBadge = require('./src/supervisor-badge');
 const planBars = require('./src/plan-bar');
 const replyFigures = require('./src/reply-figures');
 const modelMemory = require('./src/model-memory');
+const effortMemory = require('./src/effort-memory');
 const efforts = require('./src/efforts');
 const { sweepOrphans, planDir, readPlan } = require('./src/workplan');
 const { transcriptOf, projectsDir, claudeDir } = require('./src/claude-files');
@@ -130,6 +131,7 @@ const PIN_MARGIN_SETTING = PREFIX + 'sessionPinsMarginDays';
 const REOPEN_SETTING = PREFIX + 'reopenDroppedTabs';
 const LOAD_TABS_SETTING = PREFIX + 'loadRestoredTabs';
 const MODEL_SETTING = PREFIX + 'rememberModelPerConversation';
+const EFFORT_SETTING = PREFIX + 'rememberEffortPerConversation';
 const HIDE_BG_SETTING = PREFIX + 'hideBackgroundSessions';
 const HIDE_OFFICIAL_LIST_SETTING = PREFIX + officialList.SETTING;
 /* The command the Hide It and Keep It buttons above Agent Plus's session list run; it is not in the Command Palette. */
@@ -1123,6 +1125,7 @@ function start(context, log, renamed, handing = false) {
           try { sessionColors.setColor(colorsFile(), [id], null); } catch (_) { /* not coloured */ }
           keptFigures.forget(id);
           keptModels.forget(id);
+          keptEfforts.forget(id);
           /* A deleted conversation is no supervisor and on no list any more. */
           try { if (keepsShared()) stewards.forget(planDir(), [id]); } catch (e) { log.appendLine('supervisors after a delete: ' + ((e && e.message) || e)); }
         },
@@ -1620,6 +1623,23 @@ function start(context, log, renamed, handing = false) {
   globalThis.__cceModelKeepHook = (id, model) => { keptModels.keep(id, model); };
   context.subscriptions.push({ dispose: () => {
     delete globalThis.__cceModelHere; delete globalThis.__cceModelAskHook; delete globalThis.__cceModelKeepHook;
+  } });
+  /* Each conversation's own effort level (src/effort-memory.js, src/page/96-effort-memory.js), the same way. A level is
+     set again only while Claude Code's running host has the edit that keeps a pick out of its settings file. */
+  const effortsHere = () => !removed() && !uninstalling() && cfg().get(EFFORT_SETTING, true) === true;
+  const keptEfforts = effortMemory.create({
+    dir: () => path.join(context.globalStorageUri.fsPath, effortMemory.DIR),
+    on: () => effortsHere() && globalThis.__cceEffortEdit === true,
+    locked: () => effortMemory.envLock({ extra: () => vscode.workspace.getConfiguration('claudeCode').get('environmentVariables', []),
+      settingsFile: path.join(claudeDir(), 'settings.json') }),
+    sendTo: (id, m) => typeof globalThis.__cceToPanel === 'function' && globalThis.__cceToPanel(id, m) === true,
+    log: (m) => log.appendLine(m),
+  });
+  globalThis.__cceEffortHere = () => { try { return effortsHere(); } catch (_) { return false; } };
+  globalThis.__cceEffortAskHook = (id) => { keptEfforts.ask(id); };
+  globalThis.__cceEffortKeepHook = (id, effort) => { keptEfforts.keep(id, effort); };
+  context.subscriptions.push({ dispose: () => {
+    delete globalThis.__cceEffortHere; delete globalThis.__cceEffortAskHook; delete globalThis.__cceEffortKeepHook;
   } });
   /* vscode://xnervwang.claude-code-plus/open?session=<id>, the link a supervisor gives for a conversation it names; a link
      the page made for another agent's conversation also says which (&source=). */

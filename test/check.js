@@ -23457,6 +23457,331 @@ if (section('the model kept for each conversation')) {
   }
 }
 
+/* ── the effort level kept for each conversation ──
+   src/effort-memory.js keeps one small file per conversation, as src/model-memory.js does for the model; the host edit
+   "an effort picked stays in its conversation" keeps a pick out of Claude Code's settings file while
+   claudeCodePlus.rememberEffortPerConversation is on; and src/page/96-effort-memory.js sets a conversation's level again
+   when the panel shows the conversation, and keeps the level each time it changes. */
+if (section('the effort level kept for each conversation')) {
+  const em = require('../src/effort-memory');
+  const mm = require('../src/model-memory');
+  const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-efforts-'));
+  const S1 = '11111111-1111-4111-8111-111111111111', S2 = '22222222-2222-4222-8222-222222222222';
+  try {
+    same([em.keep(dir, S1, 'max'), em.read(mm.fileOf(dir, S1))], [true, 'max'], 'a conversation\'s effort level is written to its file and reads back, Max included');
+    same(JSON.parse(fs.readFileSync(mm.fileOf(dir, S1), 'utf8')).effort, 'max', 'the file holds the level under "effort"');
+    same([mm.read(mm.fileOf(dir, S1)), em.read(mm.fileOf(dir, S1))], [null, 'max'], 'a level\'s file is not read as a model, nor a model\'s as a level');
+    same([em.keep(dir, S1, 'max'), em.keep(dir, S1, 'low'), em.read(mm.fileOf(dir, S1))], [false, true, 'low'], 'the level the file already holds is not written again, and another one replaces it');
+    same([em.keep(dir, S2, 'auto'), em.keep(dir, S2, ''), em.keep(dir, S2, 'High'), em.keep(dir, S2, 'x'.repeat(21)), em.keep(dir, S2, 3), em.keep(dir, 'nope', 'low')],
+      [false, false, false, false, false, false], 'auto, an empty, capitalised, overlong or non-text level, and an id that is not a session id, are not kept');
+    fs.writeFileSync(mm.fileOf(dir, S2), '{"v":1,"effort":"auto"}');
+    same(em.read(mm.fileOf(dir, S2)), null, 'a file holding a level the panel cannot set counts as no level kept');
+
+    const extra = (list) => () => list;
+    const set = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-efforts-env-'));
+    try {
+      const file = path.join(set, 'settings.json');
+      same(em.envLock({ env: {}, extra: extra([]), settingsFile: file }), '', 'with CLAUDE_CODE_EFFORT_LEVEL set nowhere, nothing fixes the level');
+      same(em.envLock({ env: { CLAUDE_CODE_EFFORT_LEVEL: 'high' }, extra: extra([]), settingsFile: file }), 'high', 'the extension host\'s environment fixes it');
+      same(em.envLock({ env: { CLAUDE_CODE_EFFORT_LEVEL: '  ' }, extra: extra([{ name: 'CLAUDE_CODE_EFFORT_LEVEL', value: 'low' }]), settingsFile: file }), 'low',
+        'a blank value counts as unset, and claudeCode.environmentVariables fixes it');
+      same(em.envLock({ env: { CLAUDE_CODE_EFFORT_LEVEL: 'high' }, extra: extra([{ name: 'CLAUDE_CODE_EFFORT_LEVEL', value: '' }]), settingsFile: file }), 'high',
+        'an empty value in claudeCode.environmentVariables leaves the environment\'s');
+      fs.writeFileSync(file, JSON.stringify({ env: { CLAUDE_CODE_EFFORT_LEVEL: 'medium' } }));
+      same(em.envLock({ env: {}, extra: () => { throw new Error('x'); }, settingsFile: file }), 'medium', 'the env of Claude Code\'s settings file fixes it, even when the VS Code setting cannot be read');
+      fs.writeFileSync(file, '{ not json');
+      same(em.envLock({ env: {}, extra: extra([]), settingsFile: file }), '', 'a settings file that is not JSON fixes nothing');
+    } finally { fs.rmSync(set, { recursive: true, force: true }); }
+
+    const sent = [];
+    let on = true, lock = '';
+    const store = em.create({ dir: () => dir, on: () => on, locked: () => lock, sendTo: (id, m) => { sent.push([id, m]); return true; } });
+    store.keep(S1, 'high');
+    store.ask(S1);
+    store.ask('33333333-3333-4333-8333-333333333333');
+    same(sent.map(([id, m]) => [id, m.type, m.sessionId, m.on, m.locked, m.effort]),
+      [[S1, 'cce_effort', S1, true, false, 'high'], ['33333333-3333-4333-8333-333333333333', 'cce_effort', '33333333-3333-4333-8333-333333333333', true, false, null]],
+      'asked for a conversation\'s level, the extension answers its panel with the level kept, or with none');
+    lock = 'low';
+    store.keep(S1, 'max');
+    store.ask(S1);
+    same([em.read(mm.fileOf(dir, S1)), sent[2] && [sent[2][1].on, sent[2][1].locked, sent[2][1].effort]], ['high', [true, true, 'high']],
+      'while CLAUDE_CODE_EFFORT_LEVEL is set nothing is kept, and the answer says the level is fixed');
+    lock = '';
+    on = false;
+    store.keep(S1, 'max');
+    store.ask(S1);
+    same([em.read(mm.fileOf(dir, S1)), sent[3] && [sent[3][1].on, sent[3][1].locked, sent[3][1].effort]], ['high', [false, false, null]],
+      'with the setting off, or without the host edit, nothing is kept, and the answer says it is off');
+    on = true;
+    store.forget(S1);
+    let threw = null;
+    try { store.forget(S1); store.forget('nope'); } catch (e) { threw = e; }
+    same([fs.existsSync(mm.fileOf(dir, S1)), threw], [false, null], 'a deleted conversation takes its level\'s file with it, and forgetting one with no file is quiet');
+  } catch (e) { bad(`the kept effort levels module threw: ${(e && e.stack) || e}`); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  {
+    const extM = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
+    const forgets = /keptModels\.forget\(id\);\s*keptEfforts\.forget\(id\);/.test(extM);
+    const gate = extM.includes("const effortsHere = () => !removed() && !uninstalling() && cfg().get(EFFORT_SETTING, true) === true;")
+      && /effortMemory\.create\(\{[\s\S]{0,200}?on: \(\) => effortsHere\(\) && globalThis\.__cceEffortEdit === true,/.test(extM);
+    same([forgets, gate], [true, true], 'deleting a conversation deletes the level kept for it, and nothing is set again while the extension is removed or being uninstalled, or while Claude Code\'s host lacks the edit');
+  }
+
+  // The host's request to apply settings, in both of its shapes.
+  try {
+    const { applyEdits } = require('../src/edits');
+    const edit = host.EDITS.find((e) => e.name === 'an effort picked stays in its conversation');
+    const shapes = [
+      ['2.1.341 and later', 'async function apply(e,t,n,r,o){if(await this.writeUserSettingsAndPush(e,t,n,r,void 0,o),!n&&r!=="localSettings"&&typeof t.remoteControlAtStartup==="boolean")this.after();return 1}'],
+      ['through 2.1.340', 'async function apply(e,t,n,r){if(await this.writeUserSettingsAndPush(e,t,n,r),!n&&r!=="localSettings"&&typeof t.remoteControlAtStartup==="boolean")this.after();return 1}'],
+    ];
+    for (const [label, src] of shapes) {
+      const r = applyEdits(src, [edit]);
+      if (r.error) { bad(`the effort edit on the host's settings request (${label}): ${r.error}`); continue; }
+      const run = async (here, settings, flags, scope) => {
+        const env = { __cceEffortHere: here };
+        env.globalThis = env;
+        vm.createContext(env);
+        let args = null;
+        vm.runInContext(r.out, env);
+        await env.apply.call({ writeUserSettingsAndPush: async (...x) => { args = x; }, after() {} }, 'ch', settings, flags, scope, true);
+        return args && args[2];
+      };
+      Promise.all([
+        run(() => true, { effortLevel: 'max' }, undefined, 'userSettings'),
+        run(() => true, { effortLevel: 'high', ultracode: true }, undefined, undefined),
+        run(() => false, { effortLevel: 'high' }, undefined, 'userSettings'),
+        run(undefined, { effortLevel: 'high' }, undefined, 'userSettings'),
+        run(() => { throw new Error('x'); }, { effortLevel: 'high' }, undefined, 'userSettings'),
+        run(() => true, { effortLevel: 'high', switchModelsOnFlag: true }, undefined, 'userSettings'),
+        run(() => true, { switchModelsOnFlag: true }, undefined, 'userSettings'),
+        run(() => true, { effortLevel: 'high' }, undefined, 'localSettings'),
+        run(() => true, { ultracode: true }, true, undefined),
+      ]).then((got) => same(got.map((x) => x === true), [true, true, false, false, false, false, false, false, true],
+        `${label}: an effort level, with or without ultracode, is applied to its conversation alone while the setting is on, and goes to the settings file when it is off, `
+        + 'when the extension is not there, when the hook throws, when other user settings come with it, and for localSettings; a request already for the process alone stays so'))
+        .catch((e) => bad(`the effort edit on the host's settings request (${label}) threw: ${(e && e.stack) || e}`));
+    }
+    const marker = host.EDITS.find((e) => e.name === 'the effort edit says it is in');
+    const tab = host.EDITS.find((e) => e.name === 'tab record at start');
+    const start = 'function C(r){this.rememberedTabSessions=r.getPanelTabSessions?.()??[],this.reconcileRememberedTabSessions(),this.disposables.push(ee.window.tabGroups.onDidChangeTabs(()=>{}))}';
+    const env = {};
+    env.globalThis = env;
+    const both = applyEdits(start, [tab, marker]), alone = applyEdits(start, [marker]);
+    let said = null;
+    if (!both.error) {
+      vm.createContext(env);
+      vm.runInContext('var ee={window:{tabGroups:{onDidChangeTabs:()=>({})}}};' + both.out + ';C.call({reconcileRememberedTabSessions(){},disposables:{push(){}},sessionPanels:new Map(),panelComms:new Map()},{getPanelTabSessions:()=>[]})', env);
+      said = env.__cceEffortEdit;
+    }
+    same([both.error || '', alone.error || '', said], ['', '', true], 'the host says as it starts that the effort edit is in, with or without the tab record\'s edit before it');
+    same([marker.group, edit.group], ['effort', 'effort'], 'both edits are in the effort group, so the host says the edit is in only when it is');
+  } catch (e) { bad(`the effort edit threw: ${(e && e.stack) || e}`); }
+
+  try {
+    const edit = host.EDITS.find((e) => e.name === 'panel messages');
+    const r = require('../src/edits').applyEdits('function eT($,J){let Q=`Received message from webview: ${bl0(J)}`;$.info(Q)}', [edit]);
+    const got = [];
+    const henv = { bl0: (m) => JSON.stringify(m), __cceEffortAskHook: (s) => got.push(['ask', s]), __cceEffortKeepHook: (s, e) => got.push(['keep', s, e]) };
+    henv.globalThis = henv;
+    vm.createContext(henv);
+    if (!r.error) vm.runInContext(r.out + ';eT({info(){}},{type:"cce_effort_ask",sessionId:"s1"});eT({info(){}},{type:"cce_effort_ask"});'
+      + 'eT({info(){}},{type:"cce_effort_keep",sessionId:"s1",effort:"max"});eT({info(){}},{type:"cce_effort_keep",sessionId:"s1",effort:5});'
+      + 'eT({info(){}},{type:"cce_effort_keep",effort:"low"});', henv);
+    same([r.error || '', got], ['', [['ask', 's1'], ['keep', 's1', 'max']]],
+      'in the patched host, a request for a conversation\'s level and a level to keep reach their hooks, and malformed ones do not');
+  } catch (e) { bad(`the kept levels' messages in the host threw: ${(e && e.stack) || e}`); }
+
+  // The page's side.
+  try {
+    const listeners = [], posts = [], sets = [], microtasks = [];
+    const state = { sid: S1, level: undefined, now: 1e12, modelStep: 2, modelFor: S1, env: null };
+    const box = {
+      out: {}, window: { addEventListener: (type, fn) => { if (type === 'message') listeners.push(fn); } },
+      Promise: { resolve: () => ({ then: (fn) => { microtasks.push(fn); } }) },
+      acquireVsCodeApi: () => ({ postMessage: (m) => posts.push(JSON.parse(JSON.stringify(m))) }),
+      sigValue: (name) => (name === 'sessionId' ? state.sid : name === 'effortLevel' ? state.level : undefined),
+      sessionRef: null, Date: { now: () => state.now }, JSON,
+    };
+    Object.defineProperty(box, 'modelStep', { get: () => state.modelStep });
+    Object.defineProperty(box, 'modelFor', { get: () => state.modelFor });
+    new vm.Script(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '96-effort-memory.js'), 'utf8')}\n;`
+      + 'out.follow = ownEffortFollow;})()', { filename: 'kept effort levels' }).runInNewContext(box);
+    const panel = (channel, seeded = true) => {
+      box.sessionRef = { claudeChannelId: channel, effortSeeded: seeded, effortChangeCount: 0,
+        connection: { value: { config: { value: { claudeSettings: { effective: { env: state.env } } } } } },
+        setEffortLevel(l) { sets.push(l); state.level = l; this.effortChangeCount++; return Promise.resolve(); } };
+    };
+    const answer = (sid, on, effort, locked = false) => listeners.forEach((fn) => fn({ data: { type: 'from-extension', message: { type: 'cce_effort', sessionId: sid, on, locked, effort } } }));
+    const asks = () => posts.filter((m) => m.type === 'cce_effort_ask').map((m) => m.sessionId);
+    const keeps = () => posts.filter((m) => m.type === 'cce_effort_keep').map((m) => [m.sessionId, m.effort]);
+    const tick = (ms = 0) => { state.now += ms; box.out.follow(); };
+    const pick = (l) => { state.level = l; box.sessionRef.effortChangeCount++; };
+
+    panel(undefined, false);
+    state.level = 'high';
+    tick();
+    box.sessionRef.claudeChannelId = 'ch1';
+    tick();
+    same(asks(), [], 'nothing is asked before the panel has the effort level the conversation\'s process reports');
+    box.sessionRef.effortSeeded = true;
+    state.modelStep = 1;
+    tick();
+    same(asks(), [], 'nor before the model kept for the conversation has been put back');
+    state.modelStep = 2;
+    tick();
+    tick(200);
+    same(asks(), [S1], 'then the panel asks once for the level kept for the conversation');
+    tick(1000);
+    same(asks().length, 2, 'and asks again a second later while no answer comes');
+    answer(S2, true, 'max');
+    same(sets, [], 'an answer for another conversation is ignored');
+    answer(S1, true, 'max');
+    same([sets, keeps()], [['max'], []], 'a kept level other than the one shown is set again, Max included, and nothing is kept for that');
+    tick(5000);
+    same(asks().length, 2, 'after the answer the panel stops asking');
+    pick('low');
+    tick();
+    tick();
+    same(keeps(), [[S1, 'low']], 'a level picked afterwards is kept once');
+    state.level = 'medium';
+    tick();
+    same(keeps().slice(-1), [[S1, 'medium']], 'and so is a level Claude Code moves the conversation to, as when another model has no Low');
+
+    state.sid = S2;
+    state.modelFor = S2;
+    state.level = 'high';
+    panel('ch2');
+    tick();
+    same(asks().slice(-1), [S2], 'for another conversation in the panel, the panel asks again from the start');
+    answer(S2, true, null);
+    same(keeps().slice(-1), [[S2, 'high']], 'when nothing is kept for a conversation, the level it is shown with is kept');
+    answer(S2, true, 'low');
+    same(sets.length, 1, 'a second answer for the same conversation is ignored');
+
+    state.sid = '33333333-3333-4333-8333-333333333333';
+    state.modelFor = state.sid;
+    state.level = 'high';
+    panel('ch3');
+    tick();
+    answer(state.sid, true, 'low', true);
+    pick('xhigh');
+    tick(20000);
+    same([sets.length, keeps().length, asks().filter((s) => s === state.sid).length], [1, 3, 1],
+      'with the level fixed by CLAUDE_CODE_EFFORT_LEVEL, nothing is set or kept and the panel does not ask again for that conversation');
+
+    state.sid = '44444444-4444-4444-8444-444444444444';
+    state.modelFor = state.sid;
+    state.env = { CLAUDE_CODE_EFFORT_LEVEL: 'medium' };
+    panel('ch4');
+    tick();
+    answer(state.sid, true, 'low');
+    same([sets.length, keeps().length], [1, 3], 'nor when the env of the settings the panel is given fixes it, as a project\'s settings file can');
+    state.env = null;
+
+    state.sid = '55555555-5555-4555-8555-555555555555';
+    state.modelFor = state.sid;
+    panel('ch5');
+    tick();
+    answer(state.sid, false, null);
+    pick('low');
+    tick(20000);
+    same([sets.length, keeps().length, asks().filter((s) => s === state.sid).length], [1, 3, 1],
+      'with the setting off, nothing is set or kept and the panel does not ask again for that conversation');
+
+    state.sid = '66666666-6666-4666-8666-666666666666';
+    state.modelFor = state.sid;
+    state.level = 'high';
+    panel('ch6');
+    tick();
+    pick('low');
+    tick();
+    same(keeps().slice(-1), [[state.sid, 'low']], 'a level picked before the answer arrives is kept at once, so closing the tab before the answer comes does not lose it');
+    const sets6 = sets.length, keeps6 = keeps().length;
+    answer(state.sid, true, 'max');
+    tick(20000);
+    same([sets.length - sets6, keeps().length - keeps6, asks().filter((s) => s === state.sid).length], [0, 0, 1],
+      'and the answer that comes after it does not set the level kept before, nor does the panel ask again');
+
+    state.sid = '77777777-7777-4777-8777-777777777777';
+    state.modelFor = state.sid;
+    state.level = 'high';
+    panel('ch7');
+    tick();
+    const sets7 = sets.length;
+    pick('low');
+    answer(state.sid, true, 'max');
+    same([sets.length - sets7, keeps().slice(-1)], [0, [[state.sid, 'low']]],
+      'a pick made just before the answer arrives, with no sweep in between, wins over the level named in the answer and is kept');
+
+    state.sid = '88888888-8888-4888-8888-888888888888';
+    state.modelFor = state.sid;
+    state.level = 'low';
+    panel('ch8');
+    tick();
+    answer(state.sid, true, 'low');
+    tick();
+    same([sets.length, keeps().slice(-1)[0][0] === state.sid], [sets7, false], 'a kept level that is already shown is neither set nor kept again');
+
+    state.sid = '99999999-9999-4999-8999-999999999999';
+    state.modelFor = state.sid;
+    state.modelStep = 3;
+    state.level = 'high';
+    box.sessionRef = { claudeChannelId: 'ch9', effortSeeded: true, effortChangeCount: 0 };
+    tick();
+    answer(state.sid, true, 'max');
+    same([asks().slice(-1), sets.length], [[state.sid], sets7], 'with the model memory off the panel asks at once, and a panel without a setEffortLevel to call sets nothing');
+
+    /* The effort signal, which calls a subscriber the way Claude Code's signals do: right away, then on each change. */
+    const subs = [];
+    let unsubscribed = 0;
+    state.sid = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    state.modelFor = state.sid;
+    state.level = 'high';
+    panel('chA');
+    box.sessionRef.effortLevel = { subscribe(fn) { subs.push(fn); fn(); return () => { unsubscribed++; }; } };
+    tick();
+    answer(state.sid, true, null);
+    while (microtasks.length) microtasks.shift()();
+    const keptA = keeps().length;
+    pick('low');
+    subs.forEach((fn) => fn());
+    const beforeTask = keeps().length;
+    while (microtasks.length) microtasks.shift()();
+    same([beforeTask - keptA, keeps().slice(-1)], [0, [[state.sid, 'low']]],
+      'a pick is kept in the task that made it, a microtask later, without waiting for a sweep or the page\'s timer');
+    state.sid = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    panel('chB');
+    tick();
+    same(unsubscribed, 1, 'the watch on the effort signal goes with the session it was on');
+  } catch (e) { bad(`the kept effort levels in a page threw: ${(e && e.stack) || e}`); }
+
+  /* What the page uses of Claude Code's panel, in each installed panel's bundle: setEffortLevel shows a level and counts
+     it in effortChangeCount before it first waits, effortChangeCount is counted nowhere else, and the session says
+     when it has the effort its process reports (effortSeeded). */
+  {
+    const adapter = ADAPTERS.find((a) => a.name === 'Claude Code panel');
+    let seen = 0;
+    for (const dir of Array.from(new Set(extensionsDirs()))) {
+      for (const install of webview.findInstalls(dir)) {
+        const p = adapter ? pristine(adapter.targetFile(install), adapter) : null;
+        if (!p || p.foreign) continue;
+        seen++;
+        const at = p.src.indexOf('async setEffortLevel(');
+        const sync = at >= 0 ? p.src.slice(at, at + 2000).split(/\bawait\b/)[0] : '';
+        const counted = sync.search(/\+\+this\.effortChangeCount/), shown = sync.search(/this\.effortLevel\.value=[\w$]+/);
+        const counters = p.src.split('++this.effortChangeCount').length - 1 + p.src.split('this.effortChangeCount++').length - 1;
+        const seeded = /this\.effortSeeded=!0/.test(p.src);
+        if (counted >= 0 && shown >= 0 && counters === 1 && seeded) {
+          ok(`${path.basename(install)}: setEffortLevel shows a level and counts it before it first waits, is the only place effortChangeCount is counted, and the session marks effortSeeded`);
+        } else bad(`${path.basename(install)}: setEffortLevel: counted at ${counted}, shown at ${shown}, effortChangeCount counted in ${counters} places, effortSeeded ${seeded}`);
+      }
+    }
+    if (!seen) note('no Claude Code install here has a panel bundle to read setEffortLevel from');
+  }
+}
+
 /* ── a supervisor's request: its flags and who may act on it ──
    src/relay.js reads a request's flags from the line of the supervisor's command that ran steward-relay.py, where the
    shell's operators can follow a flag. */

@@ -60,6 +60,7 @@
   "a conversation tab nobody has touched": 24,
   "reply figures through a reload": 60,
   "a model kept for its conversation": 45,
+  "an effort level kept for its conversation": 100,
   "restored tabs keep their envelopes": 46,
   "a restored tab opened late": 54,
   "restored tabs through three reloads": 61,

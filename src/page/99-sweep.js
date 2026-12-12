@@ -130,6 +130,7 @@
     try { wireStewardLinks(); wireConversationLinks(); mentionsFollow(); askConversations(); } catch (e) {}
     try { wirePlanBar(); ensurePlanBar(); } catch (e) {}
     try { modelFollow(); } catch (e) {}
+    try { ownEffortFollow(); } catch (e) {}
     try { peerSweep(); } catch (e) {}
     fedAt = Date.now();
     try { wakeSweep(); } catch (e) {}
@@ -750,7 +751,7 @@
       var t0 = clock();
       try { followSession(document.querySelector(USER)); } catch (e) {}
       try { watchIdle(); } catch (e) {} try { fillWindow(); } catch (e) {} try { effortsWanted(); } catch (e) {} try { liveWanted(); } catch (e) {}
-      try { modelFollow(); } catch (e) {} try { labelFollow(); } catch (e) {}
+      try { modelFollow(); } catch (e) {} try { ownEffortFollow(); } catch (e) {} try { labelFollow(); } catch (e) {}
       if (!drawQueued) { drawQueued = true; requestAnimationFrame(drawTick); }
       ticks++; tickMs += clock() - t0;
     }, TICK_MS);

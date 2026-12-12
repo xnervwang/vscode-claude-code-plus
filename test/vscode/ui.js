@@ -6929,6 +6929,170 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     });
 
     /*
+     * An effort level picked in a conversation stays with it (claudeCodePlus.rememberEffortPerConversation,
+     * src/effort-memory.js). The test picks through the panel's own setEffortLevel, which is what the effort menu calls.
+     * Two conversations get different levels, Max in one when the model offers it, and each turn of each is asked with
+     * its own level, which the transcript records on the reply. Claude Code's settings file keeps the levels it had.
+     * After the tab is closed and opened, and after a reload, each conversation shows and uses its own level again.
+     * With the setting off, a pick goes to the settings file, as in Claude Code without the extension.
+     */
+    await step('an effort level kept for its conversation', async () => {
+      const keptFile = (id) => path.join(profile.user, 'User', 'globalStorage', 'xnervwang.claude-code-plus', 'effort-levels', id + '.json');
+      const kept = (id) => { try { return JSON.parse(fs.readFileSync(keptFile(id), 'utf8')).effort || null; } catch (_) { return null; } };
+      const claudeSettings = path.join(profile.home, '.claude', 'settings.json');
+      const settingsText = () => { try { return fs.readFileSync(claudeSettings, 'utf8'); } catch (_) { return null; } };
+      /* The effort levels the settings file holds: the top-level one and each model's. */
+      const fileLevels = () => {
+        let d = null;
+        try { d = JSON.parse(settingsText()); } catch (_) { return '{}'; }
+        const per = {};
+        for (const [k, v] of Object.entries((d && d.modelSettings) || {})) if (v && v.effortLevel !== undefined) per[k] = v.effortLevel;
+        return JSON.stringify({ effortLevel: d && d.effortLevel, models: per });
+      };
+      const setOn = (v) => call(`await vscode.workspace.getConfiguration('claudeCodePlus').update('rememberEffortPerConversation', arg === null ? undefined : arg,
+        vscode.ConfigurationTarget.Global); return true;`, v);
+      const inSession = (f, what, arg) => f.evaluate(([w, a]) => {
+        const send = document.querySelector('button[type="submit"][data-permission-mode]');
+        const k = send && Object.keys(send).find((x) => x.startsWith('__reactFiber$'));
+        for (let n = k ? send[k] : null, i = 0; n && i < 60; n = n.return, i++) {
+          const s = n.memoizedProps && n.memoizedProps.session;
+          if (!s || !s.agentMapAgents) continue;
+          if (w === 'shown') return { level: (s.effortLevel && s.effortLevel.value) || null, seeded: s.effortSeeded === true, started: !!s.claudeChannelId };
+          if (w === 'levels') {
+            const c = s.drawnClaudeConfig && s.drawnClaudeConfig.value, m = s.modelSelection && s.modelSelection.value;
+            const o = ((c && c.models) || []).find((x) => x && x.value === m);
+            return o ? { effort: o.supportsEffort === true, levels: Array.isArray(o.supportedEffortLevels) ? o.supportedEffortLevels : null } : null;
+          }
+          if (w === 'env') {
+            const c = s.connection && s.connection.value, cfg = c && c.config && c.config.value;
+            const eff = cfg && cfg.claudeSettings && cfg.claudeSettings.effective;
+            return eff ? { keys: Object.keys(eff).sort(), env: eff.env ? Object.keys(eff.env).sort() : null } : null;
+          }
+          if (w === 'pick') { const p = s.setEffortLevel(a); if (p && p.catch) p.catch(() => {}); return true; }
+        }
+        return null;
+      }, [what, arg]).catch(() => null);
+      const shownLevel = async (f) => { const s = await inSession(f, 'shown'); return s && s.level; };
+      const open = async (t) => {
+        await exec('claude-vscode.editor.open', t.id);
+        const f = await conversation(t, 60000);
+        if (!f) throw new Error('the conversation "' + t.title + '" did not open');
+        if (!await until(async () => { const s = await inSession(f, 'shown'); return !!(s && s.started && s.seeded); }, 30000, 300)) {
+          throw new Error('the Claude process of "' + t.title + '" did not start, or the panel never learned its effort level');
+        }
+        return f;
+      };
+      const sessions = path.join(profile.home, '.claude', 'sessions');
+      const statusOf = (id) => {
+        let names = [];
+        try { names = fs.readdirSync(sessions).filter((n) => n.endsWith('.json')); } catch (_) { return null; }
+        for (const n of names) {
+          try { const d = JSON.parse(fs.readFileSync(path.join(sessions, n), 'utf8')); if (d.sessionId === id) return d.status || null; } catch (_) { /* being written */ }
+        }
+        return null;
+      };
+      /* The effort the transcript records on the conversation's last reply, and how many replies it has. */
+      const lastReply = (t) => {
+        let rows = [];
+        try { rows = fs.readFileSync(transcriptOf(t), 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch (_) { return {}; } }); } catch (_) { rows = []; }
+        const replies = rows.filter((r) => r.type === 'assistant' && !r.isSidechain);
+        const last = replies[replies.length - 1];
+        return { n: replies.length, effort: last ? (last.perTurnEffort || last.effort || null) : null };
+      };
+      /* Sends `text` and returns the effort the reply was asked with: as the transcript records it, and as the request
+         to the model carried it. */
+      const asksWith = async (f, t, text) => {
+        const from = model.seen.length, before = lastReply(t).n;
+        await f.locator('[contenteditable][role="textbox"]').first().click();
+        await page.keyboard.type(text);
+        await page.keyboard.press('Enter');
+        const ask = await until(() => model.seen.slice(from).find((s) => s.method === 'POST' && s.stream && /\/v1\/messages(\?|$)/.test(s.url) && s.model), 30000, 300);
+        if (!await until(() => statusOf(t.id) === 'idle', 30000, 300)) note('"' + t.title + '" was still ' + statusOf(t.id) + ' 30 s after "' + text + '"');
+        await until(() => lastReply(t).n > before, 10000, 300);
+        return { transcript: lastReply(t).effort, request: ask ? ask.effort || null : null };
+      };
+
+      const other = threads[1];
+      const fileBefore = settingsText(), levelsBefore = fileLevels();
+      model.release();
+      try {
+        await exec('workbench.action.closeAllEditors');
+        let f = await open(tab0);
+        const start = await shownLevel(f);
+        const offered = await inSession(f, 'levels');
+        if (offered && offered.effort === false) throw new Error('the model the conversation shows has no effort levels');
+        const levels = (offered && offered.levels) || ['low', 'medium', 'high'];
+        note('effort levels offered: ' + JSON.stringify(levels) + ', shown at the start: ' + start + '; the panel\'s settings: ' + JSON.stringify(await inSession(f, 'env')));
+        /* Max where the model offers it, since Claude Code's settings file never holds it; the lowest level for the
+           other conversation. */
+        const mine = levels.includes('max') ? 'max' : levels[levels.length - 1];
+        const theirs = levels.find((l) => l !== mine && l !== start) || levels[0];
+        if (mine === theirs) throw new Error('the model offers one effort level only: ' + JSON.stringify(levels));
+        await inSession(f, 'pick', mine);
+        const keptMine = await until(() => kept(tab0.id) === mine, 15000, 300);
+        check(!!keptMine && fileLevels() === levelsBefore, 'picking an effort level in a conversation keeps it for that conversation, and Claude Code\'s settings file keeps the levels it had',
+          { mine, kept: kept(tab0.id), settings: [levelsBefore, fileLevels()] });
+        const asked1 = await asksWith(f, tab0, 'which effort answers after the pick');
+        check(asked1.transcript === mine, 'and the conversation\'s next turn is asked with that level', { mine, asked1 });
+
+        const g = await open(other);
+        await inSession(g, 'pick', theirs);
+        const keptTheirs = await until(() => kept(other.id) === theirs, 15000, 300);
+        const asked2 = await asksWith(g, other, 'which effort answers in the other conversation');
+        check(!!keptTheirs && asked2.transcript === theirs && fileLevels() === levelsBefore,
+          'another conversation picks another level: it is kept for that conversation, its turn is asked with it, and the settings file still keeps its levels',
+          { theirs, kept: kept(other.id), asked2, settings: [levelsBefore, fileLevels()] });
+
+        f = await open(tab0);
+        const asked3 = await asksWith(f, tab0, 'which effort answers after the other conversation picked');
+        check(asked3.transcript === mine && await shownLevel(f) === mine,
+          'the first conversation, whose process kept running, still shows and is asked with its own level after the other conversation picked another',
+          { mine, asked3, shown: await shownLevel(f) });
+
+        await exec('workbench.action.closeAllEditors');
+        f = await open(tab0);
+        const back = await until(async () => (await shownLevel(f)) === mine, 20000, 300);
+        const asked4 = await asksWith(f, tab0, 'which effort answers after reopening');
+        check(!!back && asked4.transcript === mine, 'closed and opened again, the conversation shows the level picked in it, and its next turn is asked with that level',
+          { mine, shown: await shownLevel(f), asked4 });
+        await shot('effort-kept-after-reopen');
+
+        /* Both tabs open, the first in front, for the reload. */
+        await exec('claude-vscode.editor.open', other.id);
+        await sleep(1500);
+        await exec('claude-vscode.editor.open', tab0.id);
+        await sleep(1500);
+        await reloadAndWait(tab0);
+        f = await conversation(tab0, 60000);
+        if (!f) throw new Error('the conversation did not draw after the reload');
+        const reloaded = await until(async () => (await shownLevel(f)) === mine, 30000, 300);
+        const asked5 = await asksWith(f, tab0, 'which effort answers after a reload');
+        g = await open(other);
+        const reloadedOther = await until(async () => (await shownLevel(g)) === theirs, 30000, 300);
+        const asked6 = await asksWith(g, other, 'which effort answers in the other conversation after a reload');
+        check(!!reloaded && !!reloadedOther && asked5.transcript === mine && asked6.transcript === theirs
+          && kept(tab0.id) === mine && kept(other.id) === theirs,
+          'after a reload each conversation shows its own level again, each one\'s next turn is asked with it, and the kept levels are unchanged',
+          { mine, theirs, shown: [await shownLevel(f), await shownLevel(g)], asked5, asked6, kept: [kept(tab0.id), kept(other.id)] });
+
+        await setOn(false);
+        const written = levels.find((l) => l !== 'max' && l !== theirs && l !== mine) || levels.find((l) => l !== 'max' && l !== theirs);
+        if (written) {
+          await inSession(g, 'pick', written);
+          const wrote = await until(() => fileLevels() !== levelsBefore, 15000, 300);
+          check(!!wrote && kept(other.id) === theirs, 'with the setting off, a pick goes to Claude Code\'s settings file and is not kept',
+            { written, settings: fileLevels(), kept: kept(other.id) });
+        } else note('the model offers no level other than Max and the two already picked, so a pick with the setting off is not tried');
+      } finally {
+        await setOn(null).catch(() => {});
+        try { if (fileBefore === null) fs.rmSync(claudeSettings, { force: true }); else fs.writeFileSync(claudeSettings, fileBefore); } catch (_) { /* left as it is */ }
+        for (const t of [tab0, other]) try { fs.rmSync(keptFile(t.id), { force: true }); } catch (_) { /* never written */ }
+        await exec('workbench.action.closeAllEditors').catch(() => {});
+        conv = await open(tab0).catch(() => null);
+      }
+    });
+
+    /*
      * A record the test keeps in the extension host from the moment watchHost() is called: each change of the window's
      * tabs (each group's labels, the tab in front starred), each change of the set of conversations Claude Code's host
      * marks unread, which it sends with the open conversations, and each change of the set whose state the host has,
