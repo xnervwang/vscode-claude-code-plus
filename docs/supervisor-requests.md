@@ -28,7 +28,7 @@ In the supervisor's own conversation, you can ask it to change the model, the ef
 
 The VS Code window showing the supervisor makes the change only if its command names a request you typed in the supervisor's conversation within the 30 minutes before the command. A notice, a message from another conversation, or a handoff does not count. To change the model, you need `claudeCodePlus.rememberModelPerConversation` on. To change the effort level, you need `claudeCodePlus.rememberEffortPerConversation` on. If a required setting is off, nothing changes and the supervisor tells you why. For a Codex or OpenCode Agent Plus conversation, the change goes through Agent Plus to the conversation's extension. If either cannot make model changes, the supervisor tells you.
 
-The change applies from the conversation's next message. A turn already running keeps the old model. If a VS Code window shows the conversation, its model picker switches at once and a notice names the supervisor that made the change. If no window shows the conversation, Claude Code Plus remembers the new model. The conversation opens with that model, and the notice appears then.
+The change applies from the conversation's next message. A turn already running keeps the old model. If a VS Code window shows the conversation, its model picker switches at once and a notice names the supervisor that made the change. If no window shows the conversation, the change is kept for it: by Claude Code Plus for a Claude Code conversation, and by the conversation's own extension for a Codex or OpenCode Agent Plus one. The conversation opens with the new model, and the notice appears then.
 
 ## Change whom a supervisor manages
 
