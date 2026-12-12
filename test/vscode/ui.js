@@ -8913,6 +8913,12 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         for (const x of shows) {
           if (apWaits && x.name === 'second') continue;
           const told = await until(() => noticeOf(Z, x.p), 20000, 250) || (await listedNotices(x.p, x.folder)).find(about(Z));
+          /* With both windows counted as focused, the second, which shows the conversation, has the user told of the
+             question already, and from Agent Plus 1.23.0 a plan question is told once across the windows. */
+          if (!told && apWaits && shows.some((w) => w.name === 'second')) {
+            note(`the ${x.name} window shows no notice: VS Code counts both windows as focused, and the second shows the conversation`);
+            continue;
+          }
           check(!!told && said.includes(told.text), `the ${x.name} window, which VS Code counts as focused, shows Agent Plus's notice of it`,
             told || { toasts: await needNotices(x.p), agentPlus: attentionOf(Z.id) });
         }
