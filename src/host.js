@@ -353,9 +353,9 @@ const EDITS = [
    * parts, and the page takes a whole message as well. Otherwise, or when the post throws, the message goes through send().
    * For Agent Plus's session list, read once when it starts for this project: Claude Code's list of archived conversations
    * and its groups for this window's first folder (__cceOfficialLists), and a way to have the reopen shortcut's context key
-   * worked out again (__cceLastClosedAgain). And the record of the tabs as it stands, with the conversations and titles
-   * of the panels, the sidebar's conversations and the label of a tab Claude Code is closing to replace it
-   * (__cceTabRecord), from which this extension tells which conversation a tab closed before it was ever shown held
+   * worked out again (__cceLastClosedAgain). __cceTabRecord returns the record of the tabs as it stands, with the
+   * conversations and titles of the panels, the sidebar's conversations and the label of a tab Claude Code is closing to
+   * replace it. When a tab closes before it was ever shown, this extension finds from it which conversation the tab held
    * (src/closed-unshown.js).
    */
   {

@@ -10733,41 +10733,41 @@ if (section('restored tabs closed before they were shown')) {
   eq(cu.readRecord({ tabs: [{ sessionId: id(1), title: 'Tune the cache', inferred: true }, { sessionId: 7, title: 'x' }, null, { sessionId: id(2) }],
     panels: [id(3), 4], panelTitles: 'x', sidebar: [id(4)], replacing: 5 }),
   { tabs: [{ sessionId: id(1), title: 'Tune the cache' }], panels: [id(3)], panelTitles: [], sidebar: [id(4)], replacing: '' },
-  'the host\'s record of the tabs is read with every entry not of the expected shape left out');
-  eq([cu.readRecord(null), cu.readRecord('x')], [null, null], 'and no record is read from a host that hands none over');
+  'reading the host\'s record of the tabs drops every entry of the wrong shape');
+  eq([cu.readRecord(null), cu.readRecord('x')], [null, null], 'and null for anything that is not a record');
 
   const one = [{ sessionId: id(1), title: 'Tune the cache' }];
   eq(cu.closedBy({ before: one, closed: ['Tune the cache'], labels: [], record: rec() }), [id(1)],
-    'a closed tab whose label is the title of one recorded conversation, with no other tab of that label left, closed that conversation');
+    'closing the last tab whose label is a recorded conversation\'s title closes that conversation');
   eq(cu.closedBy({ before: one, closed: ['Tune the cache'], labels: ['Tune the cache'], record: rec({ tabs: one }) }), [],
-    'a tab of that label still open without a panel, as after a move to another group, which opens it there first, is not a close');
+    'a tab of that label still open without a panel is not a close');
   eq(cu.closedBy({ before: one, closed: ['Tune the cache'], labels: [], record: rec({ panels: [id(1)] }) }), [],
-    'nor is a close of a conversation a panel of this window holds');
+    'nor is it a close when a panel of this window holds the conversation');
   eq(cu.closedBy({ before: one, closed: ['Tune the cache'], labels: [], record: rec({ sidebar: [id(1)] }) }), [],
-    'nor of one the sidebar shows');
+    'nor when the sidebar shows it');
   eq(cu.closedBy({ before: [{ sessionId: id(1), title: 'Claude Code' }], closed: ['Claude Code'], labels: [], record: rec() }), [],
-    'a tab with Claude Code\'s default title, which Claude Code does not match to a conversation, is never reported');
+    'a tab with Claude Code\'s default title is never reported');
   eq(cu.closedBy({ before: one, closed: ['Tune the cache'], labels: [], record: rec({ replacing: 'Tune the cache' }) }), [],
     'nor a tab Claude Code is closing to replace it');
   eq(cu.closedBy({ before: one, closed: ['Read the logs'], labels: [], record: rec() }), [],
-    'a closed tab of another label closed no recorded conversation');
+    'a tab of another label reports no conversation when it closes');
 
   /* Two conversations recorded under one label, both in tabs with no page: closing one leaves the other tab, and the
-     record cannot tell which conversation closed; once neither tab is left, both did. */
+     record cannot tell which conversation closed. */
   const twins = [{ sessionId: id(1), title: 'Same start' }, { sessionId: id(2), title: 'Same start' }];
   eq(cu.closedBy({ before: twins, closed: ['Same start'], labels: ['Same start'], record: rec({ tabs: twins }) }), [],
-    'of two conversations recorded under one label, the first tab closed reports neither, since one tab of that label is left');
+    'closing the first of the two tabs reports neither');
   eq(cu.closedBy({ before: twins, closed: ['Same start'], labels: [], record: rec() }), [id(1), id(2)],
-    'and the second reports both');
-  /* One tab of the label has a panel (it was shown), the other none: the panel's title counts that tab out. */
+    'and closing the second reports both');
+  /* One tab of the label was shown and has a panel, whose title counts that tab out; the other has none. */
   const mixed = [{ sessionId: id(2), title: 'Same start' }];
   eq(cu.closedBy({ before: mixed, closed: ['Same start'], labels: ['Same start'], record: rec({ panels: [id(1)], panelTitles: ['Same start'] }) }), [id(2)],
-    'with a shown tab of the same label left open, its panel counts it out and the closed tab without a panel reports its conversation');
+    'with a shown tab of the same label left open, the closed tab without a panel still reports its conversation');
   eq(cu.closedBy({ before: mixed, closed: ['Same start'], labels: ['Same start'], record: rec({ tabs: mixed }) }), [],
     'while closing the shown tab, which Claude Code reports itself, leaves the tab without a panel and reports nothing here');
 
   eq(cu.stillClosed({ ids: [id(1), id(2), id(3)], labels: ['Moved'], record: rec({ tabs: [{ sessionId: id(2), title: 'Moved' }], panels: [id(3)] }) }), [id(1)],
-    'a moment later a conversation is still closed unless a panel holds it again or a tab without a panel carries its recorded title');
+    'stillClosed keeps a conversation unless a panel holds it again or a tab without a panel carries its recorded title');
 
   /* The watcher, with the host's record, the tabs and the timers as stand-ins. */
   const world = { tabs: [], panels: [], panelTitles: [], sidebar: [], replacing: '', labels: [] };
@@ -10796,7 +10796,7 @@ if (section('restored tabs closed before they were shown')) {
   pass(cu.SETTLE_MS - 1);
   const early = reported.slice();
   pass(1);
-  eq([early, reported], [[], [id(1)]], 'a restored tab closed before it was shown is reported once the moment has passed, from the record read before the close');
+  eq([early, reported], [[], [id(1)]], 'a restored tab closed before it was shown is reported SETTLE_MS later, from the record read before the close');
   /* A second event for the same close, read before Claude Code has dropped the entry. */
   world.tabs = [A, B];
   w.tabsChanged([A.title]);
@@ -10804,7 +10804,7 @@ if (section('restored tabs closed before they were shown')) {
   pass(cu.SETTLE_MS);
   eq(reported, [id(1)], 'and only once, though a second event names the same close');
 
-  /* B's tab moves to another group: VS Code opens it there, then closes it here. */
+  /* VS Code moves B's tab to another group by opening it there and then closing it here. */
   world.labels = [B.title, B.title, 'Shown'];
   w.tabsChanged([]);
   world.labels = [B.title, 'Shown'];
@@ -10812,7 +10812,7 @@ if (section('restored tabs closed before they were shown')) {
   pass(cu.SETTLE_MS);
   eq(reported, [id(1)], 'a restored tab moved to another group is not reported closed');
 
-  /* B's tab is shown after all, then closed: Claude Code reports it from the panel, and this waits and finds that report. */
+  /* B's tab is shown after all, then closed: Claude Code reports it from the panel, and the watcher waits and finds that report. */
   const C = { sessionId: id(3), title: 'Read the error budget' };
   world.tabs = [B, C]; world.labels = [B.title, C.title, 'Shown'];
   w.look();
@@ -10820,16 +10820,16 @@ if (section('restored tabs closed before they were shown')) {
   w.tabsChanged([C.title]);
   w.noteReported(C.sessionId);
   pass(cu.SETTLE_MS);
-  eq(reported, [id(1)], 'a conversation Claude Code reported closed itself around the close is not reported again');
+  eq(reported, [id(1)], 'a close that Claude Code reports itself is not reported a second time');
 
-  /* Claude Code replaces B's tab with a new one: the close comes first, the new tab's panel holds B a moment later. */
+  /* When Claude Code replaces B's tab with a new one, the close comes first and the new tab's panel holds B a moment later. */
   world.tabs = []; world.labels = ['Shown'];
   w.tabsChanged([B.title]);
   world.panels = [id(5), id(2)]; world.panelTitles = ['Shown', B.title]; world.labels = ['Shown', B.title];
   pass(cu.SETTLE_MS);
-  eq(reported, [id(1)], 'a tab replaced by a new one holding its conversation is not reported closed');
+  eq(reported, [id(1)], 'replacing a tab with a new one that holds its conversation is not a close');
 
-  /* A tab Claude Code is closing to replace it is left alone from the start. */
+  /* D's tab is the one Claude Code is closing to replace it, which closedBy skips at once. */
   const D = { sessionId: id(4), title: 'Name the owners' };
   world.tabs = [D]; world.labels = ['Shown', B.title, D.title];
   w.look();
@@ -10837,11 +10837,11 @@ if (section('restored tabs closed before they were shown')) {
   w.tabsChanged([D.title]);
   pass(cu.SETTLE_MS);
   world.replacing = '';
-  eq(reported, [id(1)], 'a tab Claude Code is closing to replace it is not reported closed');
+  eq(reported, [id(1)], 'a tab Claude Code closes to replace it is skipped');
   w.tabsChanged([]);
   w.dispose();
   eq(timers.length, 0, 'disposing the watcher stops its timers');
-  /* The tabs can stay as they were restored until one closes, so the record read at start is the one compared with. */
+  /* The tabs can stay as they were restored until one closes, so a close is compared with the record read at start. */
   {
     let made = null;
     const got = [], queued = [];
@@ -10852,10 +10852,10 @@ if (section('restored tabs closed before they were shown')) {
     made = { tabs: [] };
     w2.tabsChanged(['Left as restored']);
     while (queued.length) queued.shift()();
-    eq([before, after, got], [false, true, [id(6)]], 'the record is read once the host hands it over, and a restored tab untouched until it closes is reported from that read');
+    eq([before, after, got], [false, true, [id(6)]], 'look() is false until the host hands over a record, and a restored tab left alone until it closes is reported from the first record read');
   }
 
-  /* The host edit that hands over the record as it stands. */
+  /* The host edit behind __cceTabRecord. */
   const edit = host.EDITS.find((e) => e.name === 'tab record at start');
   const src = 'class V{constructor(X){this.sessionPanels=new Map([["p",{}]]);this.liveElsewhereSessions=[];this.panelComms=new Map([[{title:"Shown"},{}]]);'
     + 'this.replacedTabLabel="Being replaced";this.rememberedTabSessions=X.getPanelTabSessions?.()??[],this.reconcileRememberedTabSessions()}'
@@ -10873,7 +10873,7 @@ if (section('restored tabs closed before they were shown')) {
   const extSrc = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
   if (/try \{ sessionList\.closed\(id, 'tab'\); \} catch \(_\) \{[^}]*\}\s*unshownCloses\.noteReported\(id\);/.test(extSrc) && /onDidChangeTabs\(\(e\) => closedTabs\(e\.closed\)\)/.test(extSrc)
       && /globalThis\.__cceClosedHook\(id\)/.test(extSrc) && /if \(!unshownCloses\.look\(\) && \+\+recordTries < 45\)/.test(extSrc)) {
-    ok('every closed tab Claude Code reports is noted, a restored tab closed before it was shown is reported through the same hook, and the record is read once the host has made it');
+    ok('extension.js notes each close Claude Code reports, sends its own reports through the same hook and keeps trying, for about 90 s at most, to read the record until the host has made it');
   } else bad('the report of restored tabs closed before they were shown is not wired as expected');
 }
 

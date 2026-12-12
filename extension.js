@@ -917,8 +917,8 @@ function start(context, log, renamed, handing = false) {
     return out;
   });
   /* Restored tabs closed before they were ever shown, which have no panel to report their close (src/closed-unshown.js).
-     The host sends the states whenever the conversations its record counts open change, as when it matches a tab to a
-     conversation by the tab's title, so the record is read again after that too. */
+     The host sends the states each time its record counts a different set of conversations open, as when it matches a
+     tab to a conversation by the tab's title, so the record is read again after that too. */
   const unshownCloses = closedUnshown.create({
     record: () => (typeof globalThis.__cceTabRecord === 'function' ? globalThis.__cceTabRecord() : null),
     labels: () => claudeLabels(),

@@ -254,7 +254,6 @@ const LIST_THREADS = {
     turns: [['Compare the export timings of the night run.', 'The night run took 41 minutes, 6 more than last week.']] },
   neverRanSameStartTwo: { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e6d7', title: 'Compare the export timings of the day run', days: 0,
     turns: [['Compare the export timings of the day run.', 'The day run took 18 minutes, the same as last week.']] },
-  /* Restored tabs closed or moved before they were shown: a pair closed, then a pair moved to another group. */
   unshownFront: { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e8b1', title: 'Check the size of the thumbnail cache', days: 0,
     turns: [['Check the size of the thumbnail cache.', 'It holds 12,400 files, 1.1 GB, most of them older than a month.']] },
   unshownBehind: { id: '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e8b2', title: 'Find the slowest step of the deploy script', days: 0,
@@ -7340,11 +7339,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
 
     /*
      * VS Code builds a restored tab's page only when the tab is first shown, and Claude Code makes its panel then; until
-     * that, Claude Code knows the tab's conversation only from its record of the tabs, by the tab's title. Such a tab,
-     * closed as it is, still puts its conversation in Recently closed in Agent Plus's session list, reported once
-     * (src/closed-unshown.js). A shown tab closed afterwards is reported once too, by Claude Code itself. A restored tab
-     * moved to another group while it is still not shown is not a close. Every report of a closed tab goes through
-     * __cceClosedHook, which the step wraps to count them.
+     * then Claude Code knows which conversation the tab holds only from its record of the tabs, which matches tabs by
+     * title. Closing such a tab still puts its conversation in Recently closed in Agent Plus's session list, with one
+     * report (src/closed-unshown.js). The tab in front has been shown, so Claude Code reports its close itself, also
+     * once. Every report of a closed tab goes through __cceClosedHook, which the step wraps to count them.
      */
     await step('restored tabs closed or moved before they were shown', async () => {
       const { unshownFront: F, unshownBehind: B, movedFront: MF, movedBehind: MB } = LIST_THREADS;
@@ -7357,15 +7355,15 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const reports = (t) => call('return (globalThis.__cceTestClosed || []).filter((id) => id === arg).length;', t.id);
       const stopCounting = () => call(`const w = globalThis.__cceClosedHook; if (w && w.__cceTestWraps) globalThis.__cceClosedHook = w.__cceTestWraps;
         delete globalThis.__cceTestClosed; return true;`).catch(() => {});
-      /* Whether a panel of this window holds the conversation, whether Claude Code counts it shown here, and the titles
-         Claude Code's record of the tabs holds it under. */
+      /* For a conversation: `panel`, whether a panel of this window holds it; `shown`, whether Claude Code counts it as
+         open in this window, page or no page; `record`, the titles it has in Claude Code's record of the tabs. */
       const facts = (t) => call(`return { panel: typeof globalThis.__cceAnswer === 'function' ? globalThis.__cceAnswer(arg) : null,
         shown: typeof globalThis.__cceSessionsShown === 'function' ? globalThis.__cceSessionsShown().includes(arg) : null,
         record: typeof globalThis.__cceTabRecord === 'function' ? globalThis.__cceTabRecord().tabs.filter((e) => e.sessionId === arg).map((e) => e.title) : null };`, t.id);
       const closedRows = async (t) => (await slRowsOf(t.id)).filter((x) => x.section === 'closed').length;
-      /* Opens `behind`, then `front`, in tabs of the first group, each until its page has drawn its conversation, then
-         `also` (a step of its own), and reloads with `front` in front of its group. Returns once Claude Code counts
-         `behind` open here, with what is known of it then. */
+      /* Opens `behind`, then `front`, in tabs of the first group, waiting each time until the page shows the
+         conversation; then runs `also`, if given, and reloads with `front` the active tab of its group. Returns once
+         Claude Code counts `behind` open in this window, with what is known of it then. */
       const restore = async (front, behind, also) => {
         await exec('workbench.action.closeAllEditors');
         await until(async () => !(await claudeTabs()).length, 15000, 500);
@@ -7386,26 +7384,26 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         console.log(`        behind after the reload: ${JSON.stringify(at)}`);
         if (!at.tab) throw new Error(`"${B.title}" has no tab after the reload`);
         check(at.counted && !at.loaded && at.facts.panel === false,
-          'after a reload the tab behind is restored with no page and no panel, and Claude Code counts its conversation open here', at);
+          'after the reload the tab behind has no page or panel yet, and Claude Code counts its conversation open in this window', at);
         if (!await countReports()) throw new Error('the patched host has no __cceClosedHook');
         await showSl();
         if (!await closeTabTitled(B.title)) throw new Error(`"${B.title}" had no tab to close`);
         const listed = await until(async () => (await closedRows(B)) > 0, 20000, 500);
         await sleep(5000);
         check(!!listed && await closedRows(B) === 1 && await reports(B) === 1,
-          'closed before it was shown, the restored tab puts its conversation in Recently closed, reported once',
+          'closed before it was shown, the restored tab puts its conversation in Recently closed, with exactly one report',
           { rows: await slRowsOf(B.id), reports: await reports(B), facts: await facts(B), tabs: await claudeTabs() });
         if (!await closeTabTitled(F.title)) throw new Error(`"${F.title}" had no tab to close`);
         const listedF = await until(async () => (await closedRows(F)) > 0, 20000, 500);
         await sleep(5000);
         check(!!listedF && await closedRows(F) === 1 && await reports(F) === 1,
-          'the tab that was in front, shown and then closed, is in Recently closed too, reported once',
+          'so does the tab that was in front, which had been shown',
           { rows: await slRowsOf(F.id), reports: await reports(F) });
         await shot('restored-tabs-closed-unshown');
         await stopCounting();
 
-        /* The notes file in a second group, so that joining the first group with it moves both tabs there: the tab in
-           front comes to the front of the second group, and the one behind stays behind, still not shown. */
+        /* With the notes file (openNotes) open in a second group, joining the first group into it moves both tabs there;
+           the tab behind should still not be shown then, which the note at the end checks. */
         const moved = await restore(MF, MB, () => openNotes(2));
         console.log(`        behind after the reload: ${JSON.stringify(moved)}`);
         if (!moved.tab || moved.loaded) throw new Error(`"${MB.title}" was not restored unshown: ${JSON.stringify(moved)}`);
@@ -7418,8 +7416,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const still = { reports: [await reports(MB), await reports(MF)], rows: [await closedRows(MB), await closedRows(MF)],
           loaded: await loaded(MB), facts: await facts(MB), tabs: await claudeTabs(), groups: (await tabs()).length };
         check(!!joined && still.reports.every((n) => n === 0) && still.rows.every((n) => n === 0) && still.facts.shown === true,
-          'a restored tab moved to another group before it was shown is not reported closed, nor the tab moved with it', still);
-        if (still.loaded) note('the restored tab was shown once it was moved, so the move did not keep it without a page');
+          'after both tabs move to another group, neither is reported closed', still);
+        if (still.loaded) note('the restored tab was shown once it was moved, so this run did not cover moving a tab that has no page');
       } finally {
         await stopCounting();
         await exec('workbench.action.closeAllEditors').catch(() => {});

@@ -3867,8 +3867,8 @@ const STEPS = [
       + 'off, notices when a detached command stops on | Managed Claude Code updates: Off". No notification says a setting '
       + 'has no effect. Agent Plus\'s status '
       + 'bar entry (whole-window picture) says Custom.',
-    unchanged: 'The editor is as before, except that the context usage popup the step before left open now also lists the work '
-      + 'plan. The side bar\'s work plan view shows the conversation\'s plan again, as Custom turns the work plan back on.',
+    unchanged: 'The editor is as before, except that the context usage popup now also lists the work plan. The side bar\'s '
+      + 'work plan view shows the conversation\'s plan again.',
     act: async (d) => {
       await modeTo(d, 'custom');
       await setting(d, 'claudeCodePlus.conversationBrief', false);
