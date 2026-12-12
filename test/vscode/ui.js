@@ -2478,7 +2478,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         check(!!m && input.includes(tab0.id), 'the next message tells the model the command that searches its skills, with its session id', input.slice(-900));
         if (m) {
           const words = m[1].match(/'[^']*'|\S+/g).map((w) => w.replace(/^'|'$/g, ''));
-          const r = cp.spawnSync(words[0], words.slice(1).concat(['work', 'plan']), { encoding: 'utf8', timeout: 30000 });
+          const r = require('child_process').spawnSync(words[0], words.slice(1).concat(['work', 'plan']), { encoding: 'utf8', timeout: 30000 });
           check(r.status === 0 && /agent-work-plan:maintain/.test(r.stdout), 'and that command lists the conversation\'s skills that match', (r.stdout || '') + (r.stderr || ''));
         }
       } finally {
