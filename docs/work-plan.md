@@ -33,7 +33,7 @@ When a Claude Code conversation has a work plan, a one-line bar appears directly
 
 Click the bar to open this conversation's plan in Agent Plus's "Work plan" view. Click "to decide" to open Agent Plus's "Answer" view at the first waiting question. In a panel narrower than 400 pixels, the bubbles stay visible, "Plan" and the arrow disappear, and "to decide" shows only its question mark and number.
 
-Agent Plus's [Work plan](https://github.com/xnervwang/vscode-agent-plus#readme) chapter describes the bubbles, the list that opens when you rest the pointer on the bar, and the links under waiting rows. The supervisor label is in [Supervisor](supervisor.md#the-supervisor-label-on-the-plan-bar).
+Agent Plus's [Plan bar](https://github.com/xnervwang/vscode-agent-plus#readme) chapter describes the bubbles, the list that opens when you rest the pointer on the bar, and the links under waiting rows. The supervisor label is in [Supervisor](supervisor.md#the-supervisor-label-on-the-plan-bar).
 
 ## Where the plan lives
 
