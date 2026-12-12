@@ -50,7 +50,7 @@ const INSTALL_POLL_MS = 5000;
 const T = {
   ask: 'Let {0} manage updates for {1}? VS Code will stop updating {1} automatically, and {0} will check each new '
     + 'version against its patches and install it if they fit. You can still update manually. If you uninstall {0}, '
-    + '{1} stays at its installed version until you right-click {1} in the Extensions view and check "Auto Update".',
+    + 'VS Code resumes automatic updates for {1}.',
   yes: 'Manage Updates',
   no: 'Keep Automatic Updates',
   updated: '{1} was updated from {2} to {3}, which {0} supports. Reload the window to use the new version.',
@@ -68,6 +68,7 @@ const T = {
   statusChecking: 'Managed {1} updates: On, checking {3}',
   statusWaiting: 'Managed {1} updates: On, staying at {2} until {0} supports {3}',
   statusReload: 'Managed {1} updates: On, {3} installed; reload the window',
+  statusKept: 'Managed {1} updates: On, staying at {2}, which you installed yourself',
 };
 
 function cmp(a, b) {
@@ -501,22 +502,28 @@ function create(opts) {
       if (s.installing && Date.now() - s.installing.at < INSTALL_WAIT_MS + 60 * 1000) return statusLine();
       // A newer version installed and waiting for a reload: until then this window runs the older one, whose entry the
       // install took out of the metadata, and pinning it would install it again over the newer one.
-      if (newerInstalled(inst) || (s.installed && cmp(s.installed.version, inst.version) > 0)) return statusLine();
-      // The user checked Auto Update after this extension pinned the version. The other windows see the setting go off
-      // too, and the time written here keeps them from showing a second notice.
-      if (s.pinned && s.pinned.confirmed && meta && meta.pinned === false && cmp(inst.version, s.pinned.version) >= 0) {
+      if (newerInstalled(inst)) return statusLine();
+      // The version this extension installed last is gone and no newer one is installed: the user went back to an older
+      // version by hand. It stays, as VS Code keeps a version picked by hand, and only a release newer than the one the
+      // user left is installed.
+      if (s.installed && cmp(s.installed.version, inst.version) > 0) {
+        change((x) => { if (x.installed) { x.left = x.installed.version; delete x.installed; } });
+        s = read();
+      }
+      if (s.left && cmp(inst.version, s.left) >= 0) {
+        change((x) => { delete x.left; });
+        s = read();
+      }
+      // The user checked Auto Update after this extension pinned the version. VS Code takes the pin off by removing the
+      // key, so a pin that is not there any more counts. The other windows see the setting go off too, and the time
+      // written here keeps them from showing a second notice.
+      if (s.pinned && s.pinned.confirmed && meta && meta.pinned !== true && cmp(inst.version, s.pinned.version) >= 0) {
         offByUs = true;
         change((x) => { delete x.pinned; x.offByUsAt = Date.now(); });
         record(inst, (dir) => pins.forget(dir, plusId));
         await vscode.workspace.getConfiguration(section).update(key, false, vscode.ConfigurationTarget.Global);
         info(t(T.unpinned));
         return statusLine();
-      }
-      // Another version, still pinned, was installed by hand: a newer one through Update, which keeps the pin it had, an
-      // older one picked by the user, whose pin is theirs.
-      const rec = plusId ? pins.read(path.dirname(inst.dir), plusId) : null;
-      if (rec && meta && meta.pinned === true && rec.version !== inst.version) {
-        record(inst, (dir) => (cmp(inst.version, rec.version) > 0 ? pins.moved(dir, plusId, inst.version) : pins.forget(dir, plusId)));
       }
       if (!meta || meta.pinned !== true) {
         try { await pin(inst, meta); } catch (e) { log(`update hold: pinning failed: ${e.message}`); }
@@ -532,7 +539,7 @@ function create(opts) {
         log(`update hold: the Marketplace could not be read: ${e.message}`);
         return statusLine();
       }
-      const have = s.installed && cmp(s.installed.version, inst.version) > 0 ? s.installed.version : inst.version;
+      const have = s.left && cmp(s.left, inst.version) > 0 ? s.left : inst.version;
       if (!next || cmp(next.version, have) <= 0) {
         change((x) => { x.checkedAt = Date.now(); x.checkedWith = plusVersion; x.newest = null; });
         return statusLine();
@@ -557,7 +564,7 @@ function create(opts) {
           info(t(T.failed, inst.version, next.version, failed));
           return statusLine();
         }
-        change((x) => { x.installed = { version: next.version, at: Date.now() }; x.pinned = { version: next.version, at: Date.now(), confirmed: true }; });
+        change((x) => { x.installed = { version: next.version, at: Date.now() }; x.pinned = { version: next.version, at: Date.now(), confirmed: true }; delete x.left; });
         record(inst, (dir) => pins.moved(dir, plusId, next.version));
         const reload = t(T.reload);
         Promise.resolve(info(t(T.updated, inst.version, next.version), reload)).then((p) => {
@@ -582,6 +589,7 @@ function create(opts) {
     if (checking) return t(T.statusChecking, current, checking);
     if (s.installed && inst && cmp(s.installed.version, current) > 0) return t(T.statusReload, current, s.installed.version);
     if (s.newest && !s.newest.ok && inst && cmp(s.newest.version, current) > 0) return t(T.statusWaiting, current, s.newest.version);
+    if (s.left && inst && cmp(s.left, current) > 0) return t(T.statusKept, current);
     return t(T.statusLatest, current);
   }
 
@@ -603,7 +611,10 @@ function create(opts) {
     wasOn = on();
     if (wasOn === before) return;
     if (wasOn) {
-      if (read().offByUsAt) change((x) => { delete x.offByUsAt; });
+      // A pin taken off while this was off is the user's: the first check pins the target again, rather than reading the
+      // missing pin as Auto Update checked just now.
+      const s0 = read();
+      if (s0.offByUsAt || s0.pinned) change((x) => { delete x.offByUsAt; delete x.pinned; });
       schedule();
       if (focused()) cycle().catch((err) => log(`update hold: ${err.stack || err.message}`));
       return;

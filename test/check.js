@@ -27113,10 +27113,11 @@ const repo = path.join(__dirname, '..');
     const plusStore = tmp('update-store');
     let claude = '2.1.341', pinned = false, setting, focusedNow = true, installFails = '';
     const claudeDir = () => path.join(exts, `anthropic.claude-code-${claude}-linux-x64`);
+    /* VS Code writes an unpinned install without the pinned key: it turns pinned: false into no key when it saves. */
     const writeMeta = () => {
       fs.mkdirSync(claudeDir(), { recursive: true });
       fs.writeFileSync(path.join(exts, 'extensions.json'), JSON.stringify([{ identifier: { id: 'anthropic.claude-code' }, version: claude,
-        relativeLocation: path.basename(claudeDir()), metadata: { pinned, targetPlatform: 'linux-x64', isPreReleaseVersion: false } }]));
+        relativeLocation: path.basename(claudeDir()), metadata: { ...(pinned ? { pinned: true } : {}), targetPlatform: 'linux-x64', isPreReleaseVersion: false } }]));
     };
     writeMeta();
     const listeners = [], notices = [], commands = [];
@@ -27222,6 +27223,18 @@ const repo = path.join(__dirname, '..');
       eq([!!off, off && off[1], commands.filter(([cmd]) => cmd === 'workbench.extensions.search').map(([, x]) => x), a.statusLine()],
         [true, ['Show in Extensions'], ['@id:anthropic.claude-code'], 'Managed Claude Code updates: Off'],
         'turning it off says that Claude Code stays at its version and where to check Auto Update, and the button lists Claude Code in the Extensions view');
+      // While it is off the user checks Auto Update, then turns the setting on again: the pin missing then is the user's
+      // doing from before, not Auto Update checked just now, so the check that turning it on starts pins Claude Code again.
+      // That check ends with the record written again, or deleted when the missing pin is read as Auto Update checked.
+      pinned = false; writeMeta(); notices.length = 0; commands.length = 0;
+      const since = Date.now();
+      await vs.workspace.getConfiguration('claudeCodePlus').update('manageClaudeCodeUpdates', true);
+      const settled = () => { const r = pins.read(exts, PLUS); return !r || r.at >= since; };
+      for (const until = Date.now() + 5000; !settled() && Date.now() < until;) await new Promise((r) => setTimeout(r, 10));
+      eq([setting, commands.filter(([cmd]) => cmd === 'workbench.extensions.installExtension').map(([, x]) => x), notices.map(([text]) => text.slice(0, 40)), recorded()],
+        [true, ['anthropic.claude-code@2.1.346'], [], [CC, '2.1.346']],
+        'turned on again after the user checked Auto Update while it was off, it pins Claude Code again, records the pin, and leaves the setting on');
+      await vs.workspace.getConfiguration('claudeCodePlus').update('manageClaudeCodeUpdates', false);
       // An install that fails.
       setting = true; claude = '2.1.346'; pinned = true; writeMeta(); marketList = [ver('2.1.347', 'linux-x64')]; notices.length = 0; installFails = 'network is down';
       await make('1.29.2').cycle();
@@ -27255,9 +27268,20 @@ const repo = path.join(__dirname, '..');
       await make('1.29.5').cycle({ force: true });
       eq([commands.length, gallerySeen.length], [0, 0], 'while a newer version waits for the reload, the older one running is not installed again and the Marketplace is not asked');
       installFails = '';
-      // A Claude Code pinned already when management starts has no record; one updated by hand, which keeps its pin,
-      // moves the record along; one put back to an older version by hand is the user's pin.
-      eq(recorded(), [CC, '2.1.349'], 'turned on again after the user took the pin off, Claude Code Plus records the pin it puts on again, '
+      // Back on 2.1.348 by hand instead, with no newer version installed: it stays, and only a release newer than the
+      // 2.1.349 the user left is installed.
+      claude = '2.1.348'; pinned = true; writeMeta(); commands.length = 0; marketList = [ver('2.1.349', 'linux-x64')]; fits = true;
+      const back = make('1.29.5');
+      await back.cycle({ force: true });
+      const installs = () => commands.filter(([cmd]) => cmd === 'workbench.extensions.installExtension').map(([, x]) => x);
+      eq([installs(), back.statusLine()], [[], 'Managed Claude Code updates: On, staying at 2.1.348, which you installed yourself'],
+        'a version the user went back to by hand stays, the version left is not installed again, and the status line says so');
+      marketList = [ver('2.1.350', 'linux-x64')];
+      await back.cycle({ force: true });
+      eq(installs(), ['anthropic.claude-code@2.1.350'], 'a release newer than the one the user left is installed');
+      back.dispose();
+      // A Claude Code pinned already when management starts has no record.
+      eq(recorded(), [CC, '2.1.350'], 'turned on again after the user took the pin off, Claude Code Plus records the pin it puts on again, '
         + 'and the record follows the versions installed after it');
       const pinsCtx = { globalStorageUri: { fsPath: tmp('update-store-pins') }, extension: { id: PLUS, packageJSON: { version: '1.29.6' } } };
       const p1 = uh.create({ vscode: vs, context: pinsCtx, target: { id: CC, name: 'Claude Code' }, plusName: 'Claude Code Plus',
@@ -27267,13 +27291,6 @@ const repo = path.join(__dirname, '..');
       claude = '2.1.349'; pinned = true; writeMeta(); commands.length = 0;
       await p1.cycle({ force: true });
       eq([recorded(), commands.length], [null, 0], 'a Claude Code pinned before management starts is not installed again and gets no record');
-      pins.remember(exts, PLUS, CC, '2.1.349');
-      claude = '2.1.350'; pinned = true; writeMeta();
-      await p1.cycle({ force: true });
-      eq(recorded(), [CC, '2.1.350'], 'a newer version installed by hand, pinned as Update keeps it, moves the record to it');
-      claude = '2.1.349'; pinned = true; writeMeta();
-      await p1.cycle({ force: true });
-      eq(recorded(), null, 'an older version installed by hand is the user\'s pin, and the record is deleted');
       p1.dispose();
       // Asked at a first start and answered no: only the question, and the setting is off.
       const asked2 = tmp('update-store-no');
@@ -27359,10 +27376,15 @@ const repo = path.join(__dirname, '..');
 
     const d2 = setup([entry('2.1.347', { pinned: true })]);
     pins.remember(d2, PLUS, ID, '2.1.346');
-    const before2 = fs.readFileSync(path.join(d2, 'extensions.json'), 'utf8');
-    eq([pins.restore({ extensionsDir: d2, plusId: PLUS, targetId: ID }), unchanged(d2, before2), pins.read(d2, PLUS)],
-      ['anthropic.claude-code is at 2.1.347, not the 2.1.346 recorded; its pin is left', true, null],
-      'another version installed since is the user\'s, and its pin is left alone; the record is deleted');
+    eq([pins.restore({ extensionsDir: d2, plusId: PLUS, targetId: ID }), ccMeta(d2), pins.read(d2, PLUS)],
+      ['unpinned anthropic.claude-code 2.1.347, so VS Code updates it automatically again', {}, null],
+      'a newer version installed by hand through Update, which keeps the pin the version before had, is unpinned too');
+    const d2b = setup([entry('2.1.346', { pinned: true })]);
+    pins.remember(d2b, PLUS, ID, '2.1.347');
+    const before2 = fs.readFileSync(path.join(d2b, 'extensions.json'), 'utf8');
+    eq([pins.restore({ extensionsDir: d2b, plusId: PLUS, targetId: ID }), unchanged(d2b, before2), pins.read(d2b, PLUS)],
+      ['anthropic.claude-code is at 2.1.346, older than the 2.1.347 recorded; its pin is left', true, null],
+      'an older version the user went back to keeps its pin; the record is deleted');
 
     const d3 = setup([entry('2.1.346', { source: 'gallery' })]);
     pins.remember(d3, PLUS, ID, '2.1.346');
