@@ -1152,7 +1152,7 @@ const STEPS = [
       + '3 Hand the export over and 4 Document the export, each with its number and a mark for its state. 1.2 is indented below 1. '
       + 'Under "2 Import the orders" a second line reads waiting for row 1.1 "Write the CSV exporter" (done), and under "3 '
       + 'Hand the export over" one reads waiting for "Review the export before it ships". Both are in the link colour and '
-      + 'start where the row\'s title starts. Nothing in the box is cut off or outside the window.',
+      + 'start under the row\'s number, where its line starts after the mark. Nothing in the box is cut off or outside the window.',
     unchanged: 'The conversation above the bar and the message box below it are as before. The bar\'s bubbles and the Work plan '
       + 'view in the side bar, if it is open, now show the plan this step writes instead of the demo\'s.',
     act: async (d) => {
