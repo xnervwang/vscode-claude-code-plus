@@ -3187,6 +3187,44 @@ if (section('background sessions')) {
   if (!bg.collect({ dir: plans, jobs }).some((e) => e.id === '77777777')) ok('a session whose record is gone drops out');
   else bad('a session with no record left was still listed');
 
+  // What a session cost: the cost-state row its CLI writes after its last reply as its process ends.
+  {
+    const C1 = 'c0c0c0c0-1111-4222-8333-444444444444', C2 = 'c1c1c1c1-1111-4222-8333-444444444444';
+    const reply = (at) => JSON.stringify({ type: 'assistant', timestamp: at, message: { role: 'assistant', content: [{ type: 'text', text: 'done' }] } }) + '\n';
+    const costRow = (usd) => JSON.stringify({ type: 'cost-state', totalCostUSD: usd }) + '\n';
+    fs.writeFileSync(path.join(proj, C1 + '.jsonl'), reply('2026-10-02T10:01:00.000Z') + costRow(3.2) + reply('2026-10-02T10:05:00.000Z') + costRow(14.1409));
+    fs.writeFileSync(path.join(proj, C2 + '.jsonl'), reply('2026-10-02T10:01:00.000Z') + costRow(2.5) + reply('2026-10-02T10:06:00.000Z'));
+    job('1a2b3c4d', { sessionId: C1, cwd: '/p', state: 'done' });
+    job('5e6f7a8b', { sessionId: C2, cwd: '/p' });
+    const projects = path.join(root, 'projects');
+    const costs = () => Object.fromEntries(bg.collect({ dir: plans, jobs, projects }).map((e) => [e.id, e.cost]));
+    const first = costs();
+    fs.appendFileSync(path.join(proj, C2 + '.jsonl'), costRow(20.004));
+    const grown = costs();
+    const others = Object.entries(first).filter(([id]) => id !== '1a2b3c4d' && id !== '5e6f7a8b');
+    if (first['1a2b3c4d'] === 14.14 && first['5e6f7a8b'] === null && others.length && others.every(([, usd]) => usd === null)) {
+      ok('a session has the cost on the row after its last reply, rounded to the cent; one whose last reply has none after it, and one with no session id, have no cost');
+    } else bad(`the sessions' costs were ${JSON.stringify(first)}`);
+    if (grown['5e6f7a8b'] === 20 && grown['1a2b3c4d'] === 14.14) ok('once the transcript grows with that row, the session has its cost');
+    else bad(`after the row was written the costs were ${JSON.stringify(grown)}`);
+
+    const dc = require(path.join(__dirname, '..', 'src', 'detached-costs'));
+    const listed = [{ session: SID, id: 'a', name: 'one', cost: 14.14 }, { session: SID, id: 'b', name: 'two', cost: null },
+      { session: 'bbbbbbbb-1111-2222-3333-444444444444', id: 'c', name: 'three', cost: 5 }];
+    const row = dc.rows(SID, listed)[0] || {};
+    const all = (dc.rows(SID, [{ session: SID, id: 'a', name: 'one', cost: 1.5 }, { session: SID, id: 'b', cost: 2 }])[0] || {});
+    if (row.label === 'Detached sessions' && row.value === '2 · $14.14 so far'
+        && row.tooltip === 'one: $14.14\ntwo: no cost yet, as Claude Code writes it when the session\'s process ends'
+        && all.value === '2 · $3.50' && all.tooltip === 'one: $1.50\nb: $2.00' && !dc.rows('cccccccc-1111-2222-3333-444444444444', listed).length) {
+      ok('Account & usage counts the sessions a conversation started and adds what they cost, naming each with its cost in the hover');
+    } else bad(`the Account & usage rows were ${JSON.stringify([row, all])}`);
+    const many = Array.from({ length: 12 }, (_, i) => ({ session: SID, id: 'x' + i, name: 'job ' + i, cost: 1 }));
+    const long = (dc.rows(SID, many)[0] || {}).tooltip || '';
+    if (long.split('\n').length === dc.MAX_LISTED + 1 && long.endsWith('and 2 more') && (dc.rows(SID, many)[0] || {}).value === '12 · $12.00') {
+      ok(`the hover names at most ${dc.MAX_LISTED} of them and counts the rest`);
+    } else bad(`with 12 sessions the hover was ${JSON.stringify(long)}`);
+  }
+
   /* Ordered by last launch time, which every window reads the same. Link files are rewritten as transcripts are read,
      so ordering by modification time would reshuffle the list, push sessions past MAX_SESSIONS in and out, and rewrite
      the stylesheet every panel reloads. Files from before the launch time was stored are ordered by their sessions' own

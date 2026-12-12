@@ -38,6 +38,8 @@ Such a session leader counts only if one of the conversation's commands from the
 
 The agent map lists this conversation's `claude --bg` sessions. Each card shows the session's state under its name and uses the same dot Claude Code uses for an agent in that state. Clicking a card shows what the session waits for, its result, and the attach and logs commands.
 
+While a `claude --bg` session runs, its card in the agent map shows only the token count for usage. When the process ends, the session's Claude Code CLI writes the total cost to the session's transcript, and the card shows that cost.
+
 A session that is still running or waiting has a Stop button below its card, which stops it without asking first. Claude Code Plus runs `claude stop` using the `claude` program in Claude Code's VS Code extension. The `claude stop` command keeps the session's conversation. The card shows the session as stopped the next time the agent map refreshes.
 
 ## Read a scheduled prompt
