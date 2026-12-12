@@ -268,10 +268,13 @@ async function open(page, handle, title) {
       if (framesBefore.has(f) || !await onScreen(f)) continue;
       const empty = await f.evaluate((sel) => {
         const box = document.querySelector(sel), r = box && box.getBoundingClientRect();
-        return !!r && r.width > 0 && r.height > 0 && document.visibilityState === 'visible' && !new URLSearchParams(location.search).get('session')
-          && document.querySelectorAll('[class*="userMessage_"]').length === 0;
-      }, INPUT).catch(() => false);
-      if (empty) return f;
+        if (!r || r.width <= 0 || r.height <= 0 || document.visibilityState !== 'visible'
+          || document.querySelectorAll('[class*="userMessage_"]').length > 0) return null;
+        return { session: new URLSearchParams(location.search).get('session') || '' };
+      }, INPUT).catch(() => null);
+      /* Claude Code puts the new conversation's session id in the panel's address once its process reports one, often
+         before the panel is first seen here, so the id may be there as long as no transcript had it before. */
+      if (empty && (!empty.session || !before.has(`${empty.session}.jsonl`))) return f;
     }
     return null;
   }, 60000, 500);
