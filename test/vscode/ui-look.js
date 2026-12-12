@@ -2168,8 +2168,9 @@ const STEPS = [
     name: 'steward-model', features: ['steward-model'],
     expect: 'The conversation "Why does the nightly export skip archived rows?" is in front. Its supervisor, the demo conversation, changed its '
       + 'model to Haiku as you asked there: the model button in the footer, beside the message box, names Haiku, and a notice at the bottom '
-      + 'right says that Supervisor, then the demo conversation\'s title in quotes, changed the model of "Why does the nightly export skip '
-      + 'archived rows?" to Haiku, as you asked. Neither the footer nor the notice is cut off.',
+      + 'right, opened out to its full text, says that Supervisor, then the demo conversation\'s title in quotes, changed the model of "Why '
+      + 'does the nightly export skip archived rows?" to Haiku, with the effort level it uses when Haiku takes one, as you asked. Neither the '
+      + 'footer nor the notice is cut off.',
     unchanged: null,
     act: async (d) => {
       const t = d.threads[1];
@@ -2188,6 +2189,9 @@ const STEPS = [
       if (!await d.until(async () => /haiku/i.test(await pillOf(frame)), 15000, 300)) throw new Error('the footer names ' + JSON.stringify(await pillOf(frame)));
       if (!await d.until(() => d.page.evaluate(() => [...document.querySelectorAll('.notifications-toasts .notification-list-item')]
         .some((n) => n.offsetParent && /changed the model of/.test(n.innerText))), 10000, 300)) throw new Error('no notice of the change at the bottom right');
+      /* A toast shows one line; opened out it shows the whole sentence. */
+      await d.exec('notifications.focusFirstToast').catch(() => {});
+      await d.exec('notification.expand').catch(() => {});
       await d.sleep(800);
       await d.away();
       return d.body();
