@@ -1,5 +1,5 @@
 {
-  "core": "0470741e812cff46bc67c6295bfd7f0a6c0baedc",
+  "core": "f19f54fef3c7a80d7b845e5aa5d840972172380c",
   "files": [
     {
       "path": "build/sync-shared.js",
@@ -79,7 +79,7 @@
     {
       "path": "claude-plugin/agent-work-plan/hooks/claude_data.py",
       "from": "shared/plugin/hooks/claude_data.py",
-      "sha256": "2576578c0c8431e455eb7538db546bb4fa3202b5b0dcd1bcf74845ebac512af8"
+      "sha256": "6fa262567633ea3a4596cb7efb06ff3c3c6d91d2dae25b39842ae103aa13d96b"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/plan_common.py",
