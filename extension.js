@@ -119,7 +119,7 @@ let selfPath = '';
    are not seen by anyone, and keep the names they were first stored under. */
 const PREFIX = 'claudeCodePlus.';
 const UPDATE_HOLD_SETTING = PREFIX + 'manageClaudeCodeUpdates';
-/* Earlier prefixes of settings and commands, newest first, kept to move what a user set under them. */
+/* Earlier prefixes of settings and commands, newest first. */
 const LEGACY_PREFIXES = ['claudeCodeWorkPlan.', 'claudeCodeExtras.'];
 const SETTING = PREFIX + 'enabled';
 const COLOR_SETTING = PREFIX + 'userMessageColor';
@@ -127,8 +127,8 @@ const EDGE_SETTING = PREFIX + 'userMessageEdge';
 const REMOVED_KEY = 'claudeCodePlus.removed';
 const PLUGIN_KEY = 'claudeCodePlus.workPlanPlugin';
 const SWEEP_KEY = 'claudeCodePlus.lastOrphanSweep';
-/* The names these three had in releases up to 1.32.1, moved to the new names at start (moveStateKeys). The two keys with no
-   new name, an earlier build's log offset and the folders taken from the old extension, are no longer read and are only
+/* Keys of releases up to 1.32.1, and the key each one moves to at start (moveStateKeys). The two mapped to '' are an
+   earlier build's log offset and the folders taken from the old extension: nothing reads them, so they are only
    cleared. */
 const EARLIER_KEYS = { 'claudeCodeExtras.removed': REMOVED_KEY, 'claudeCodeExtras.workPlanPlugin': PLUGIN_KEY,
   'claudeCodeExtras.lastOrphanSweep': SWEEP_KEY, 'claudeCodeExtras.latencyOffset': '', 'claudeCodeExtras.projectDirDays': '' };
@@ -327,14 +327,6 @@ function offerUninstallOld(context) {
   }, () => {});
 }
 
-/*
- * In Restricted Mode nothing starts until the workspace is trusted: everything this extension does writes files or runs
- * Claude Code's command line. deactivate() still restores Claude Code's files on an uninstall, in Restricted Mode too.
- */
-/*
- * Each key of EARLIER_KEYS that has a value is moved to its new name, which wins when it already has one, and the
- * earlier name is cleared. A key with no new name is only cleared.
- */
 async function moveStateKeys(state) {
   for (const [earlier, now] of Object.entries(EARLIER_KEYS)) {
     const v = state.get(earlier);
@@ -344,6 +336,10 @@ async function moveStateKeys(state) {
   }
 }
 
+/*
+ * In Restricted Mode nothing starts until the workspace is trusted: everything this extension does writes files or runs
+ * Claude Code's command line. deactivate() still restores Claude Code's files on an uninstall, in Restricted Mode too.
+ */
 async function activate(context) {
   selfPath = context.extensionPath;
   const log = vscode.window.createOutputChannel('Claude Code Plus');

@@ -89,8 +89,9 @@ const VERSION = 39;
  * the file wants a number, not a hash. */
 const MARK_PREFIX = '/* CLAUDE-CODE-PLUS-WEBVIEW ';
 const ANY_MARK = MARK_PREFIX;
-/* How the mark began in releases up to 1.32.1. A panel one of them patched still carries it, so telling whether the file is
-   patched, restoring it and patching it again look for this one too; only ANY_MARK is ever written. */
+/* The mark's prefix in releases up to 1.32.1. A panel patched by one of those releases still carries it, so this prefix
+   also counts when the status is read, when the file is restored and when it is patched again; only ANY_MARK is ever
+   written. */
 const EARLIER_ANY_MARK = '/* CLAUDE-CODE-EXTRAS-WEBVIEW ';
 const BACKUP_SUFFIX = '.claude-code-plus-webview.bak';
 /* The backup's suffix in releases up to 1.32.1. A backup found only under it is copied to BACKUP_SUFFIX and kept for a
@@ -1289,7 +1290,8 @@ function apply(claudeExtensionPath, opts = {}) {
 
 function restore(claudeExtensionPath) {
   const file = webviewFile(claudeExtensionPath);
-  /* The earlier backup goes only once the copy of it has been put back: when copying it failed, it is the only original. */
+  /* The earlier backup is deleted only after its copy has been restored: if the copy failed, the earlier backup is the
+     only original left. */
   const carried = carryBackup(file, EARLIER_BACKUP_SUFFIX, BACKUP_SUFFIX, writeAtomic);
   const r = target.restore(claudeExtensionPath);
   if (carried && !fs.existsSync(file + BACKUP_SUFFIX)) dropEarlierBackup(file, EARLIER_BACKUP_SUFFIX);

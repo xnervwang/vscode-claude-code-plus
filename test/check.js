@@ -5020,7 +5020,8 @@ if (section('one live stylesheet, several windows')) {
       && many.length === tasks.MAX_DIRS && many[0] === '/p/00') {
       ok(`every window reads the same list: the running sessions' own directories, a session in a subfolder included, sorted, capped at ${tasks.MAX_DIRS}`);
     } else bad(`task directories ${JSON.stringify({ one, two, many: many.length })}`);
-    /* The earlier key of the folders is named once more, among the keys cleared at start (EARLIER_KEYS). */
+    /* EARLIER_KEYS in extension.js lists projectDirDays, the remembered folders' earlier key, among the keys cleared at
+       start; that list is cut out before the file is searched for the key. */
     const extDirs = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8').replace(/const EARLIER_KEYS = \{[^}]*\};/, '');
     if (/liveNow = perTick\(\(\) => background\.liveRecords\(\)\)/.test(extDirs) && /taskDirs\(liveNow\(\)\)/.test(extDirs)
       && !/projectDirDays|globalState\.update\(DIRS_KEY/.test(extDirs)) {
@@ -6393,8 +6394,8 @@ if (section('the chimes, against the browser\'s autoplay rule')) {
   }
 }
 
-/* The chimes' on or off, kept under an earlier key by releases up to 1.32.1, is moved to the current key as the page script
-   starts, unless the current key has a value of its own. */
+/* Releases up to 1.32.1 kept the chimes' setting under an earlier key. The page script moves it to the current key as
+   it starts, unless the current key is already set. */
 {
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '65-chime.js'), 'utf8');
   const fragment = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '03-kit.js'), 'utf8') + '\n' + src;
@@ -6412,9 +6413,9 @@ if (section('the chimes, against the browser\'s autoplay rule')) {
     const moved = run({ [earlier]: '0' }), both = run({ [earlier]: '0', [now]: '1' }), none = run({});
     if (JSON.stringify(moved.kept) === JSON.stringify({ [now]: '0' }) && moved.on === false
       && JSON.stringify(both.kept) === JSON.stringify({ [now]: '1' }) && both.on === true && JSON.stringify(none.kept) === '{}' && none.on === true) {
-      ok('the chimes turned off under the earlier key stay off under the current one, a value of the current key stays, and the earlier key is removed');
+      ok('chimes turned off under the earlier key stay off under the current one, a value already under the current key is kept, and the earlier key is removed');
     } else bad(`the chime key at start: ${JSON.stringify({ moved, both, none })}`);
-  } else bad(`src/page/65-chime.js has no CHIME_KEY and EARLIER_CHIME_KEY: ${JSON.stringify([now, earlier])}`);
+  } else bad(`src/page/65-chime.js does not define two different keys as CHIME_KEY and EARLIER_CHIME_KEY: ${JSON.stringify([now, earlier])}`);
 }
 
 /* The chime of a finished turn follows Agent Plus's notice (src/relay.js lastTurnByUser). */
@@ -8967,7 +8968,7 @@ if (section('the old id\'s last version, shim/')) {
   const st = imp.state || {};
   if (!imp.threw && st['claudeCodePlus.removed'] === true && !Object.keys(st).some((k) => /projectDirDays|^claudeCodeExtras\./.test(k))
     && !(imp.logs || []).some((l) => l.startsWith('work plan plugin:')) && !Object.keys(imp.files || {}).some((k) => k.endsWith(webview.LIVE_CSS))) {
-    ok('the removed mark is imported under this extension\'s key and the folders, which nothing reads, are not; with the mark nothing is patched and no plugin is registered');
+    ok('the removed mark is imported under this extension\'s key and the remembered folders are not; with the mark, nothing is patched and no plugin is registered');
   } else bad(`import: ${JSON.stringify({ threw: (imp.threw || '').slice(0, 300), state: st, logs: (imp.logs || []).slice(0, 6) })}`);
   const own = activateStub({ extensions: { [LEGACY_ID]: shimDesc }, files: { [OLD + 'export.json']: exported }, state: { 'claudeCodePlus.removed': false } });
   if (!own.threw && (own.state || {})['claudeCodePlus.removed'] === false) ok('an entry this extension already has is not imported over');
@@ -9209,8 +9210,8 @@ if (section('the plan folder moving to its new name')) {
     /* After the move. */
     {
       const s = roots('keep');
-      /* A minute old, so that the write after the link went is the newer one even where two writes a moment apart get
-         the same modification time. */
+      /* Dated a minute back. Further down, plan A is written again once the link is gone, and that copy has to be the
+         newer one; two writes a moment apart can get the same modification time. */
       put(s.earlier, A + '.json', 'plan A', 60000);
       df.move(s.root);
       fs.unlinkSync(s.earlier);
@@ -9459,12 +9460,14 @@ if (section('plans an uninstall copied aside come back')) {
   }
 }
 
-/* These checks cover the names after the marketplace took its new name. Every name changed. The temporary-file suffixes
-   keep no earlier name, and each other one keeps its earlier name in exactly one place, to recognize or move what a
-   release up to 1.32.1 left: a patch marker of the earlier name is read but never written; a state key of the earlier
-   name is moved to its new key at start; a backup found only under the earlier suffix is copied to the new suffix;
-   files with the earlier name beside the panel are deleted; the plugin is unregistered under the earlier marketplace
-   name; and the plan folder's new and earlier names come from the plugin's hooks/claude_data.py. */
+/* Each name checked below that carried the earlier name now carries the new one. A name keeps its earlier form only to
+   recognize or move what a release up to 1.32.1 left:
+   - a patch marker of the earlier name is read, never written;
+   - a state key is moved to its new key when the extension starts;
+   - a backup found only under the earlier suffix is copied to the new suffix;
+   - files with the earlier name beside the panel are deleted;
+   - the plugin is unregistered under the earlier name of its Claude Code plugin marketplace;
+   - the plan folder's new and earlier names come from the plugin's hooks/claude_data.py. */
 if (section('names after the marketplace took its new name')) {
   const pi = require('../src/plugin-install');
   const src = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
@@ -9499,15 +9502,14 @@ if (section('names after the marketplace took its new name')) {
   for (const [what, pass] of renamed) (pass ? ok : bad)(pass ? what + ' have the new name; the earlier name is left only where the move uses it' : what + ' do not have the names the move expects');
 }
 
-/* What a release up to 1.32.1 left under the earlier names, taken up by this one: its patch is recognized as an earlier one,
-   restored from its backup and patched again under the new mark, and its state keys are moved. */
+/* Claude Code files patched by a release up to 1.32.1, their backups and that release's saved state, all under the
+   earlier names. This release reads the patch as an older one, restores the files from their backups, patches them
+   again under the new mark and moves the state keys. */
 if (section('what a release up to 1.32.1 left under the earlier names')) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-earlier-names-'));
   try {
-    /* Each patch module: a file with the earlier mark reads as an older patch, the transform refuses it, and a restore
-       puts back the backup kept under the earlier suffix and leaves no backup of either name. */
-    /* A copy of the earlier backup that cannot be written, as on a full disk, leaves that backup where it is: it is then
-       the only original. */
+    /* Copying the earlier backup to the new suffix fails as it would on a full disk. The earlier backup is then the
+       only original. */
     for (const mod of [host, webview]) {
       const dir = path.join(root, (mod === host ? 'host' : 'panel') + '-full');
       const file = mod.targetFile(dir);
@@ -9537,14 +9539,15 @@ if (section('what a release up to 1.32.1 left under the earlier names')) {
       const back = fs.readFileSync(file, 'utf8');
       const left = [mod.BACKUP_SUFFIX, mod.EARLIER_BACKUP_SUFFIX].filter((x) => fs.existsSync(file + x));
       if (status === 'outdated' && refused && r.changed && back === 'original\n' && !left.length) {
-        ok(`${mod.name}: a file an earlier release patched reads as an older patch and is not patched over, and a restore puts back its backup and leaves no backup of either name`);
+        ok(`${mod.name}: a file with an earlier release's patch reads as outdated and is not patched over; a restore puts back the original and leaves no backup under either suffix`);
       } else bad(`${mod.name} with an earlier release's patch: ${JSON.stringify({ status, refused, r, back: back.slice(0, 40), left })}`);
     }
-    /* The panel and host of a real Claude Code: an earlier release's patch is taken out and this one put in, with this
-       mark only, and the earlier backup stays for a window still running that release until a restore takes both. */
+    /* Copies of the panel and host of the newest Claude Code installed here, with the patch of a release up to 1.32.1
+       written into them: this extension's patch replaces it, with the new mark only, and the earlier backup stays for a
+       window still running that release until a restore removes both backups. */
     const newest = (supported.installs().slice(-1)[0] || {}).dir;
     const take = newest && [host, webview].map((a) => [a, pristine(a.targetFile(newest), a)]);
-    if (!take || take.some(([, p]) => !p || p.foreign)) note('no unpatched Claude Code install here to patch over an earlier release\'s patch');
+    if (!take || take.some(([, p]) => !p || p.foreign)) note('no unpatched Claude Code install here to build an earlier release\'s patch from');
     else {
       const dir = path.join(root, 'claude');
       const live = path.join(dir, 'webview');
@@ -9564,7 +9567,7 @@ if (section('what a release up to 1.32.1 left under the earlier names')) {
       });
       const leftLive = fs.readdirSync(live).filter((n) => n.startsWith(require('../src/data-folder').EARLIER_NAME.replace(/^agent-work-plan-/, '') + '.'));
       if (got.every((g) => g.changed && g.current && g.mark && !g.earlier && g.backup && g.kept) && !leftLive.length) {
-        ok('over an earlier release\'s patch of a real Claude Code, the host and the panel are patched again with this mark only, '
+        ok('over an earlier release\'s patch of an installed Claude Code\'s files, the host and the panel are patched again with the new mark only, '
           + 'from a backup under the new suffix, and the earlier release\'s files beside the panel are gone');
       } else bad(`patching over an earlier release: ${JSON.stringify({ got, leftLive })}`);
       const restored = take.map(([a, p]) => {
@@ -9572,20 +9575,20 @@ if (section('what a release up to 1.32.1 left under the earlier names')) {
         const file = a.targetFile(dir);
         return fs.readFileSync(file, 'utf8') === p.src && ![a.BACKUP_SUFFIX, a.EARLIER_BACKUP_SUFFIX].some((x) => fs.existsSync(file + x));
       });
-      if (restored.every(Boolean)) ok('a restore after that puts back Claude Code\'s own files and leaves no backup of either name');
+      if (restored.every(Boolean)) ok('a restore after that puts back Claude Code\'s own files and leaves no backup under either suffix');
       else bad(`restore after patching over an earlier release: ${JSON.stringify(restored)}`);
     }
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 
-  /* The state keys: each earlier key is moved to its new one unless the new one has a value, which stays, and the two
-     keys that are no longer read are cleared. */
+  /* The state keys: each earlier key is moved to its new key unless that key is already set, and the two keys that
+     nothing reads, latencyOffset and projectDirDays, are cleared. */
   const OLD = require('../src/data-folder').EARLIER_NAME.replace(/^agent-work-plan-/, '').replace(/-(\w)/g, (_, c) => c.toUpperCase());
   const moved = activateStub({ state: { [`${OLD}.removed`]: true, [`${OLD}.workPlanPlugin`]: { registered: 'earlier' },
     'claudeCodePlus.workPlanPlugin': { registered: 'now' }, [`${OLD}.lastOrphanSweep`]: 5, [`${OLD}.latencyOffset`]: 7, [`${OLD}.projectDirDays`]: { '/w': 1 } } });
   const st = moved.state || {};
   if (!moved.threw && st['claudeCodePlus.removed'] === true && st['claudeCodePlus.workPlanPlugin'] && st['claudeCodePlus.workPlanPlugin'].registered === 'now'
     && st['claudeCodePlus.lastOrphanSweep'] === 5 && !Object.keys(st).some((k) => k.startsWith(OLD + '.'))) {
-    ok('at start the state kept under the earlier keys moves to the new ones, a value the new key has already stays, and no earlier key is left');
+    ok('at start the state kept under the earlier keys moves to the new ones, a value already under a new key is kept, and no earlier key is left');
   } else bad(`state keys at start: ${JSON.stringify({ threw: (moved.threw || '').slice(0, 300), state: st })}`);
 }
 

@@ -392,10 +392,10 @@ const tokenStep = (n) => {
 };
 
 /*
- * A session's cost in US dollars, rounded to a hundredth of a cent, so that one under a cent still shows as such. It is
- * the cost on the cost-state row its CLI writes after the session's last reply as the process ends
- * (src/session-totals.js afterLastReply), so it is null while the process runs, and also when the transcript cannot be
- * found.
+ * A session's cost in US dollars, rounded to a hundredth of a cent so that a cost under a cent shows as <$0.01.
+ * It comes from the cost-state row the CLI writes after the session's last reply, as its process ends
+ * (src/session-totals.js afterLastReply). Until that row is written, or when the transcript cannot be
+ * found, it is null.
  */
 const costs = new Map();
 function costOf(sessionId, cwd, projects) {

@@ -457,7 +457,7 @@
   /*
    * Printed on demand from the panel's devtools console: __ccpStats(). The one-line startup report cannot answer
    * "where is the time going" for a conversation that is already open, and this is the only channel a page script
-   * has - it has no file system, and the channel to the extension side runs one way.
+   * has. It has no file system, and the channel to the extension side runs one way.
    */
   window.__ccpStats = function() {
     try {

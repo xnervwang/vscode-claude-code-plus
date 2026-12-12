@@ -32,7 +32,7 @@ const filePart = require('./file-part');
 
 const VERSION = 25;
 const ANY_MARK = '/* CLAUDE-CODE-PLUS-HOST v';
-/* How the mark began in releases up to 1.32.1; read as EARLIER_ANY_MARK in src/webview.js is. */
+/* The mark's prefix in releases up to 1.32.1, read for the same reasons as EARLIER_ANY_MARK in src/webview.js. */
 const EARLIER_ANY_MARK = '/* CLAUDE-CODE-EXTRAS-HOST v';
 const BACKUP_SUFFIX = '.claude-code-plus-host.bak';
 const TMP_SUFFIX = '.claude-code-plus-host.tmp';
@@ -765,7 +765,7 @@ module.exports = {
   patchSource, status: target.status,
   restore: (dir) => {
     const wv = require('./webview'), file = hostFile(dir);
-    /* As in the panel's restore(): the earlier backup goes only once its copy has been put back. */
+    /* As in restore() in src/webview.js, the earlier backup is deleted only after its copy has been restored. */
     const carried = wv.carryBackup(file, EARLIER_BACKUP_SUFFIX, BACKUP_SUFFIX, write);
     const r = target.restore(dir);
     if (carried && !fs.existsSync(file + BACKUP_SUFFIX)) wv.dropEarlierBackup(file, EARLIER_BACKUP_SUFFIX);

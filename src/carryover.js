@@ -41,10 +41,11 @@ function earlierBuild(ext) {
   return handsOver(pkg) ? '' : String(pkg.version || '?');
 }
 
-/* The state keys the old id's last version exports (shim/extension.js), under the names it stores them by. */
+/* The old id's state keys that its last version writes to export.json (shim/extension.js). */
 const EXPORT_FILE = 'export.json';
 const EXPORTED_KEYS = ['claudeCodeExtras.removed', 'claudeCodeExtras.projectDirDays'];
-/* The key an exported value is kept under here. The remembered folders are not taken: nothing reads them any more. */
+/* This extension's key for each exported value it takes. The remembered folders are not taken: nothing here reads
+   them. */
 const KEPT_AS = { 'claudeCodeExtras.removed': 'claudeCodePlus.removed' };
 
 /** The old extension's global storage folder, next to `storage`, which is this extension's. */
