@@ -2164,15 +2164,16 @@ const STEPS = [
       await d.sleep(2000);
     },
   },
-  /* The demo conversation, which supervises "Why does the nightly export skip archived rows?", changes that
-     conversation's model to Haiku as the user asked in it. The model it had is picked again afterwards. */
+  /* The demo conversation supervises "Why does the nightly export skip archived rows?" and, as the user asks in the
+     demo conversation, switches the supervised conversation to Haiku. undo picks that conversation's earlier model
+     again. */
   {
     name: 'steward-model', features: ['steward-model'],
-    expect: 'The conversation "Why does the nightly export skip archived rows?" is in front. Its supervisor, the demo conversation, changed its '
-      + 'model to Haiku as you asked there: the model button in the footer, beside the message box, names Haiku, and a notice at the bottom '
-      + 'right, opened out to its full text, says that Supervisor, then the demo conversation\'s title in quotes, changed the model of "Why '
-      + 'does the nightly export skip archived rows?" to Haiku, with the effort level it uses when Haiku takes one, as you asked. Neither the '
-      + 'footer nor the notice is cut off.',
+    expect: 'The conversation "Why does the nightly export skip archived rows?" is in front. You asked in the demo conversation to switch '
+      + 'the conversation in front to Haiku. In the footer, the model button beside the message box shows Haiku. The notice at the bottom '
+      + 'right is expanded to show its full text. It reads: Supervisor "<the demo conversation\'s title>" changed the model of "Why does '
+      + 'the nightly export skip archived rows?" to <Haiku\'s name>, as you asked. If Haiku takes an effort level, ", effort <level>" '
+      + 'appears immediately after Haiku\'s name. Neither the footer nor the notice is cut off.',
     unchanged: null,
     act: async (d) => {
       const t = d.threads[1];

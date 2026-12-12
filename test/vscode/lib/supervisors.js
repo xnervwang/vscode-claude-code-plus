@@ -45,7 +45,7 @@ function spawnWithInput(command, args, options, input) {
 }
 
 function create({ home }) {
-  /* The work plan plugin's data folder; the window moves it there when it starts (src/data-folder.js). */
+  /* The work plan plugin's data folder, under the new name that a starting window moves it to (src/data-folder.js). */
   const dataDir = path.join(home, '.claude', 'plugins', 'data', require('../../../src/data-folder').NAME);
   const file = path.join(dataDir, 'stewards.json');
   const relayDir = path.join(dataDir, 'relay');

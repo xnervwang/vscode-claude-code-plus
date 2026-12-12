@@ -3185,7 +3185,7 @@ if (section('background sessions')) {
   if (!bg.collect({ dir: plans, jobs }).some((e) => e.id === '77777777')) ok('a session whose record is gone drops out');
   else bad('a session with no record left was still listed');
 
-  // What a session cost: the cost-state row its CLI writes after its last reply as its process ends.
+  // The CLI writes a session's cost on a cost-state row after the session's last reply, when the process ends.
   {
     const C1 = 'c0c0c0c0-1111-4222-8333-444444444444', C2 = 'c1c1c1c1-1111-4222-8333-444444444444';
     const reply = (at) => JSON.stringify({ type: 'assistant', timestamp: at, message: { role: 'assistant', content: [{ type: 'text', text: 'done' }] } }) + '\n';
@@ -3201,9 +3201,9 @@ if (section('background sessions')) {
     const grown = costs();
     const others = Object.entries(first).filter(([id]) => id !== '1a2b3c4d' && id !== '5e6f7a8b');
     if (first['1a2b3c4d'] === 14.1409 && first['5e6f7a8b'] === null && others.length && others.every(([, usd]) => usd === null)) {
-      ok('a session has the cost on the row after its last reply, rounded to a hundredth of a cent; one whose last reply has none after it, and one with no session id, have no cost');
+      ok('a session\'s cost is the one on the row after its last reply, rounded to a hundredth of a cent; a session with no such row, or with no session id, has none');
     } else bad(`the sessions' costs were ${JSON.stringify(first)}`);
-    if (grown['5e6f7a8b'] === 0.004 && grown['1a2b3c4d'] === 14.1409) ok('once the transcript grows with that row, the session has its cost, one under a cent included');
+    if (grown['5e6f7a8b'] === 0.004 && grown['1a2b3c4d'] === 14.1409) ok('a cost row written later is picked up the next time the sessions are read, one under a cent included');
     else bad(`after the row was written the costs were ${JSON.stringify(grown)}`);
 
     const dc = require(path.join(__dirname, '..', 'src', 'detached-costs'));
@@ -3214,7 +3214,7 @@ if (section('background sessions')) {
     if (row.label === 'Detached sessions' && row.value === '2 · $14.14 so far'
         && row.tooltip === 'one: $14.14\ntwo: no cost until its process ends'
         && all.value === '2 · $3.50' && all.tooltip === 'one: $1.50\nb: $2.00' && !dc.rows('cccccccc-1111-2222-3333-444444444444', listed).length) {
-      ok('Account & usage counts the sessions a conversation started and adds what they cost, naming each with its cost in the hover');
+      ok('Account & usage shows how many sessions a conversation started and their total cost, with each one\'s cost in the hover');
     } else bad(`the Account & usage rows were ${JSON.stringify([row, all])}`);
     const many = Array.from({ length: 12 }, (_, i) => ({ session: SID, id: 'x' + i, name: 'job ' + i, cost: 1 }));
     const long = (dc.rows(SID, many)[0] || {}).tooltip || '';
@@ -4593,7 +4593,7 @@ if (section('a Claude Code build the patch does not fit yet')) {
       || held.some((k) => marks(b[k]) !== marks(k)) || Object.values(b).some((v) => typeof v !== 'string' || !v.trim());
   });
   if (bundles.includes('bundle.l10n.zh-cn.json') && bundles.includes('bundle.l10n.zh-tw.json') && !off.length) {
-    ok(`each of the ${bundles.length} translations has exactly the strings passed to vscode.l10n.t, the groups' names and the words of the supervisor badge, of managed Claude Code updates and of a supervisor's model change, and keeps the placeholders`);
+    ok(`each of the ${bundles.length} translations has exactly the strings passed to vscode.l10n.t, the groups' names, the supervisor badge's words and the messages about managed Claude Code updates and a supervisor's model change, with the same placeholders`);
   } else bad(`translations: ${JSON.stringify({ bundles, off })}`);
 }
 
@@ -7731,7 +7731,7 @@ if (section('the work plan plugin after an uninstall and a reinstall')) {
     const cfg = path.join(h, 'elsewhere');
     try {
       fs.mkdirSync(path.join(cfg, 'plugins', 'data', pi.DATA_DIR), { recursive: true });
-      /* The folder of the new name, moved there (src/data-folder.js). */
+      /* The mark that makes the folder of the new name the one in use (src/data-folder.js). */
       fs.writeFileSync(path.join(cfg, 'plugins', 'data', pi.DATA_DIR, require('../src/data-folder').MARK), '{}');
       fs.writeFileSync(path.join(cfg, 'plugins', 'data', pi.DATA_DIR, 'abababab-1111-4222-8333-444444444444.json'), '{}');
       fs.writeFileSync(path.join(cfg, 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { [pi.REF]: [{ scope: 'user' }] } }));
@@ -7976,7 +7976,8 @@ if (section('the work plan plugin after an uninstall and a reinstall')) {
       const pi = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'plugin-install.js'))});
       pi.disable([${JSON.stringify(path.join(root, 'install'))}]).then((r) => process.stdout.write(JSON.stringify(r)));`;
     let r;
-    /* Claude Code's records of an empty configuration folder: the plugin is named as registered under the new name. */
+    /* An empty configuration folder: Claude Code's records list nothing, so the plugin is disabled under its new
+       name. */
     const env = Object.assign({}, process.env, { CLAUDE_CONFIG_DIR: path.join(root, 'config') });
     try { r = JSON.parse(cp.execFileSync(process.execPath, ['-e', script], { encoding: 'utf8', env })); } catch (e) { r = { error: e.message }; }
     let told = '';
@@ -8323,7 +8324,8 @@ const activateStub = (opts = {}) => {
     const walk = (dir) => {
       for (const n of fs.readdirSync(dir, { withFileTypes: true })) {
         const p = path.join(dir, n.name);
-        /* A link, such as the one src/data-folder.js leaves of the plan folder's earlier name, is kept as what it names. */
+        /* A link, such as the one src/data-folder.js leaves at the plan folder's earlier name, is recorded as its
+           target. */
         if (n.isSymbolicLink()) r.files[path.relative(home, p).split(path.sep).join('/')] = { link: path.relative(home, path.resolve(dir, fs.readlinkSync(p))).split(path.sep).join('/') };
         else if (n.isDirectory()) walk(p);
         else if (n.name !== 'vscode-stub.js') {
@@ -9130,10 +9132,13 @@ if (section('the work plan\'s part of the context')) {
   } else bad(`the figures came out ${JSON.stringify(f)}`);
 }
 
-/* The plan folder moving to its new name (src/data-folder.js), in each state a machine can be in: only the earlier
-   folder, both folders, the new one already in use, and neither. Then what keeps the move whole afterwards (the link of
-   the earlier name put back, and a real folder there moved in), when the link may go, the two ways a move can fail, the
-   switch of the plugin's registration, and the hooks' rule agreeing with this extension's. */
+/* The plan folder moving to its new name (src/data-folder.js), with the earlier folder, the new one, both or neither
+   present; a mark file in the new folder makes it the one in use, and a link of the earlier name leads to it. Switching
+   the plugin's registration to the new marketplace name unregisters the earlier one, which removes that link, and
+   Claude Code creates a real folder there. keep() moves its contents into the folder in use and restores the link.
+   linkDue() determines when the link may be removed. If move() cannot create the link, nothing moves. If it cannot
+   rename the folder, it copies it. Where Python is available, the rule in the hooks' claude_data.py must select the
+   same folder as src/data-folder.js. */
 if (section('the plan folder moving to its new name')) {
   const df = require('../src/data-folder');
   const pi = require('../src/plugin-install');
@@ -9158,7 +9163,7 @@ if (section('the plan folder moving to its new name')) {
   const hooks = path.join(__dirname, '..', 'claude-plugin', 'agent-work-plan', 'hooks');
   const ruleSays = (root) => (python ? String(cp.spawnSync(python, ['-B', '-c', 'import sys; sys.path.insert(0, sys.argv[1]); import claude_data; print(claude_data.folder_in(sys.argv[2]))', hooks, root], { encoding: 'utf8' }).stdout).trim() : null);
   try {
-    /* Only the earlier folder: renamed, the mark in it, and a link of the earlier name to it. */
+    /* Only the earlier folder. */
     {
       const s = roots('only');
       put(s.earlier, A + '.json', 'plan A');
@@ -9169,11 +9174,11 @@ if (section('the plan folder moving to its new name')) {
       same([before, r.how, df.inUse(s.root), read(path.join(s.now, A + '.json')), read(path.join(s.now, 'closed', A + '.json')),
         read(path.join(s.now, 'stewards.json')), isLink(s.earlier), read(path.join(s.earlier, A + '.json')), fs.existsSync(path.join(s.now, df.MARK))],
       [s.earlier, 'renamed', s.now, 'plan A', 'closed A', '{"version":5}', true, 'plan A', true],
-      'with only the earlier folder, it is renamed to the new name with the mark in it, every file kept, and a link of the earlier name reaches the same files');
+      'with only the earlier folder, it is renamed to the new name with the mark in it and every file kept, and the earlier name becomes a link to it');
       if (python) same(ruleSays(s.root), s.now, 'and the hooks\' rule in claude_data.py finds the same folder');
       same([df.move(s.root).how, read(path.join(s.now, A + '.json'))], ['moved', 'plan A'], 'a second move, from this or another window, changes nothing');
     }
-    /* Both folders, the new one holding files: merged, the newer of two kept and the older put aside. */
+    /* Both folders, the new one holding files. */
     {
       const s = roots('both');
       put(s.earlier, A + '.json', 'A from the earlier folder');
@@ -9186,23 +9191,22 @@ if (section('the plan folder moving to its new name')) {
       const aside = replaced.length ? read(path.join(s.now, replaced[0], B + '.json')) : null;
       same([r.how, read(path.join(s.now, A + '.json')), read(path.join(s.now, B + '.json')), aside, isLink(s.earlier), df.inUse(s.root)],
         ['merged', 'A from the earlier folder', 'B newer, new folder', 'B older, earlier folder', true, s.now],
-        'with both folders, the earlier one is merged into the new one: what the new one lacks is copied, of two plans the newer stays and the older is kept in replaced-<time>, and the earlier name becomes the link');
+        'with both folders, the earlier one is merged into the new one: files the new one lacks are copied, where both have a plan the newer stays and the older goes to replaced-<time>, and the earlier name becomes a link');
     }
-    /* The new folder already in use: nothing moves. */
+    /* Only the new folder, already in use. */
     {
       const s = roots('now');
       put(s.now, df.MARK, '{}');
       put(s.now, A + '.json', 'plan A');
       same([df.move(s.root).how, df.inUse(s.root), fs.existsSync(s.earlier)], ['moved', s.now, false], 'with only the new folder, in use, nothing is moved or made');
     }
-    /* Neither: the new folder is made in use, with the link for releases that know only the earlier name. */
+    /* Neither folder. The link is still made, for releases that know only the earlier name. */
     {
       const s = roots('none');
       same([df.move(s.root).how, df.inUse(s.root), isLink(s.earlier), fs.existsSync(path.join(s.now, df.MARK))], ['fresh', s.now, true, true],
-        'with neither folder, the new one is made the one in use, and the earlier name links to it');
+        'with neither folder, the new one is created with the mark, and the earlier name links to it');
     }
-    /* After the move: a real earlier folder, as Claude Code makes before a hook once unregistering took the link away,
-       is moved in and the link put back; once the link has gone for good, it is moved in and no link is made. */
+    /* After the move. */
     {
       const s = roots('keep');
       /* A minute old, so that the write after the link went is the newer one even where two writes a moment apart get
@@ -9213,8 +9217,8 @@ if (section('the plan folder moving to its new name')) {
       put(s.earlier, B + '.json', 'written while the link was gone');
       const kept = df.keep(s.root);
       same([kept, isLink(s.earlier), read(path.join(s.now, B + '.json')), df.earlierSafe(s.root)], ['linked', true, 'written while the link was gone', true],
-        'a real folder of the earlier name after the move is moved into the folder in use and the link comes back');
-      same(df.keep(s.root), 'kept', 'and keep() leaves a link that is right as it is');
+        'what a hook wrote into a real folder of the earlier name goes into the folder in use, and the link comes back');
+      same(df.keep(s.root), 'kept', 'and keep() leaves a correct link alone');
       fs.unlinkSync(s.earlier);
       put(s.earlier, B + '.json', 'a newer write');
       same(df.earlierSafe(s.root), false, 'a real folder with files under the earlier name is not safe to unregister');
@@ -9222,7 +9226,7 @@ if (section('the plan folder moving to its new name')) {
       df.dropLink(s.root);
       put(s.earlier, A + '.json', 'after the link went');
       same([df.keep(s.root), fs.existsSync(s.earlier), read(path.join(s.now, A + '.json'))], ['emptied', false, 'after the link went'],
-        'once the link has gone for good, a real earlier folder is still moved in, and no link is made again');
+        'after dropLink(), keep() still empties a real earlier folder into the folder in use but makes no link');
     }
     /* When the link may go. */
     {
@@ -9238,13 +9242,12 @@ if (section('the plan folder moving to its new name')) {
       const early = due(none);
       fs.writeFileSync(path.join(sessions, '4242.json'), JSON.stringify({ pid: 4242, startedAt: df.switchedAt(s.root) - 5000 }));
       same([early, due(old), due(follows), due(follows, () => true), due(none, (pid) => pid !== 4242)], [true, false, true, false, true],
-        'the link may go once the move is a week old, every installed reader declares the rule and no Claude Code process from before the switch runs');
+        'the link may go a week after the switch, once every installed extension that reads the folder says in its package.json that it follows the rule, and no Claude Code process from before the switch runs');
       const fresh = roots('due-fresh');
       df.move(fresh.root);
       df.noteSwitched(fresh.root);
       same(df.linkDue(fresh.root, { sessionsDir: sessions, alive: () => false, extensions: none }), false, 'and not within a week of the switch');
     }
-    /* Where no link can be made, nothing moves; where the folder cannot be renamed, it is copied. */
     {
       const s = roots('nolink');
       put(s.earlier, A + '.json', 'plan A');
@@ -9262,9 +9265,9 @@ if (section('the plan folder moving to its new name')) {
         r = df.move(t.root);
       } finally { fs.renameSync = realRename; }
       same([r.how, read(path.join(t.now, A + '.json')), isLink(t.earlier), df.inUse(t.root)], ['merged', 'plan A', true, t.now],
-        'a folder that cannot be renamed, as on Windows while a hook has a file in it open, is copied instead');
+        'a folder that cannot be renamed is copied instead, as on Windows while a hook holds a file in it open');
     }
-    /* The registration switch, with a stand-in for Claude Code's command line that records what it is told. */
+    /* The registration switch, against a stand-in claude that writes its arguments to a file. */
     if (process.platform === 'win32') note('the stand-in binary is a shell script, which Windows cannot run as claude.exe');
     else {
       const home = path.join(box, 'switch');
@@ -9292,9 +9295,10 @@ if (section('the plan folder moving to its new name')) {
       const told = (read(path.join(home, 'told')) || '').trim().split('\n');
       same([got.moved, got.r && got.r.ok, told], ['renamed', true, [`plugin marketplace add ${path.join(home, 'staged')}`, `plugin install ${pi.REF}`, `plugin disable ${pi.REF}`,
         `plugin marketplace remove ${pi.EARLIER.marketplace}`]],
-      'the switch registers the plugin under the new name at a folder of its own, keeps it from loading when it was kept from loading before, and unregisters the earlier name last');
+      'the switch registers the plugin under the new name at a folder of its own, disables it again since it was disabled under the earlier name, and unregisters the earlier name last');
     }
-    /* The same against Claude Code's own command line, in a configuration folder of its own, where an install is here. */
+    /* The same with Claude Code's real command line, in a separate configuration folder, when an install is on this
+       machine. */
     const install = (supported.installs().slice(-1)[0] || {}).dir;
     const claudeBin = install ? pi.findClaude([install]) : '';
     if (!claudeBin || process.platform === 'win32') note('no Claude Code binary here (or Windows): the move was not tried against Claude Code\'s own command line');
@@ -9328,7 +9332,7 @@ if (section('the plan folder moving to its new name')) {
       same([got.moved, got.r && got.r.ok, Object.keys((rec('installed_plugins.json').plugins) || {}), Object.keys(rec('known_marketplaces.json')), settings,
         read(path.join(root, df.NAME, A + '.json')), isLink(path.join(root, df.EARLIER_NAME))],
       ['renamed', true, [pi.REF], [pi.MARKETPLACE], { [pi.REF]: true }, 'plan A', true],
-      'against Claude Code\'s own command line, the moved plans survive unregistering the earlier name, Claude Code lists the plugin under the new name alone, and the link is back');
+      'with the real command line, the plans survive unregistering the earlier name, the plugin is listed under the new name only, and the link is back');
     }
   } finally { fs.rmSync(box, { recursive: true, force: true }); }
 }
@@ -9455,12 +9459,12 @@ if (section('plans an uninstall copied aside come back')) {
   }
 }
 
-/* Names after the marketplace took the new name, and what each keeps of the earlier one. Everything has a new name, and
-   each earlier name is kept in one place only, to recognize or move what a release up to 1.32.1 left: a patch marker of the
-   earlier name is read but never written, a state key of the earlier name is moved to its new key at start, a backup
-   found under the earlier suffix is copied to the new one, files of the earlier name beside the panel are removed, the
-   plugin is unregistered under the earlier marketplace name, and the plan folder's two names come from the plugin's
-   claude_data.py. */
+/* These checks cover the names after the marketplace took its new name. Every name changed. The temporary-file suffixes
+   keep no earlier name, and each other one keeps its earlier name in exactly one place, to recognize or move what a
+   release up to 1.32.1 left: a patch marker of the earlier name is read but never written; a state key of the earlier
+   name is moved to its new key at start; a backup found only under the earlier suffix is copied to the new suffix;
+   files with the earlier name beside the panel are deleted; the plugin is unregistered under the earlier marketplace
+   name; and the plan folder's new and earlier names come from the plugin's hooks/claude_data.py. */
 if (section('names after the marketplace took its new name')) {
   const pi = require('../src/plugin-install');
   const src = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
@@ -9492,7 +9496,7 @@ if (section('names after the marketplace took its new name')) {
       && pi.EARLIER.marketplace === OLD && pi.DATA_DIR === df.NAME && df.NAME === `agent-work-plan-${NEW}`
       && rule.includes(`NAME = "${df.NAME}"`) && rule.includes(`EARLIER_NAME = "${df.EARLIER_NAME}"`)],
   ];
-  for (const [what, pass] of renamed) (pass ? ok : bad)(pass ? what + ' have the new name, and the earlier one only where the move needs it' : what + ' are not as the move expects');
+  for (const [what, pass] of renamed) (pass ? ok : bad)(pass ? what + ' have the new name; the earlier name is left only where the move uses it' : what + ' do not have the names the move expects');
 }
 
 /* What a release up to 1.32.1 left under the earlier names, taken up by this one: its patch is recognized as an earlier one,
@@ -9834,7 +9838,7 @@ if (section('a window whose install was replaced by a rebuild of the same versio
    map's lists, so the map follows the work that runs. */
 if (section('the live stylesheet in a window whose build was replaced')) {
   const SID = 'dddddddd-1111-4222-8333-444444444444', JOB = '9a8b7c6d';
-  /* The plan folder after the move, with its mark (src/data-folder.js). */
+  /* The plan folder under its new name; the mark in it makes it the one in use (src/data-folder.js). */
   const df = require('../src/data-folder');
   const DATA = `.claude/plugins/data/${df.NAME}/`;
   const WV = 'ext/anthropic.claude-code-2.1.999-linux-x64/webview/';
@@ -13376,8 +13380,8 @@ if (section('the Supervisor panel')) {
       } else bad(`with one ticked outside every window: ${JSON.stringify([out.away.slice(0, 400), out.dropped, out.everyShown])}`);
       const heading = (out.away.match(/<span>: [^]*?<\/span><\/span>/) || [''])[0];
       if (/^<span>: 2, <span class="not-open" data-why="1 of the 2 conversations on this list is not open in any VS Code window and not listed below\. They still count toward the list&#39;s limit of 100\.">1 not open<\/span><\/span>/.test(heading)) {
-        ok('the heading counts it too, beside the list\'s size, with a hover saying it still counts toward the limit of 100');
-      } else bad(`the heading with one ticked outside every window: ${heading.slice(0, 400)}`);
+        ok('the heading shows "1 not open" after the list\'s size, and its hover says the conversation still counts toward the limit of 100');
+      } else bad(`with one conversation ticked in no window, the heading was ${heading.slice(0, 400)}`);
       const j = out.jump;
       if (j.opened.join() === 'here,sent,nowhere,nowhere' && j.asked === S(3) && j.took === true && j.stale === false && !j.left
           && j.focused === 1 && j.revealed.join() === [S(1), S(2)].join()) {
@@ -15575,8 +15579,8 @@ if (section('the Supervisor panel')) {
         } else bad(`renaming through Agent Plus gave ${JSON.stringify([vc, named.asks])}`);
       }
 
-      /* A supervisor's model change (Agent Plus's protocol, "Changing a conversation's model"): carried out only with
-         --said-at naming the user's own message, and through Agent Plus's setModel(), or here when that is missing. */
+      /* A supervisor's model change (Agent Plus's protocol, "Changing a conversation's model"). It needs --said-at to
+         name the user's own message in the supervisor conversation and goes through Agent Plus's setModel(). */
       {
         const mdir = path.join(root, 'relay-model');
         fs.mkdirSync(path.join(mdir, relay.RELAY_DIR), { recursive: true });
@@ -15608,7 +15612,8 @@ if (section('the Supervisor panel')) {
             setModel: async (key, how) => { did.push([key, how]); return { outcome: 'set', reason: '', model: how.model, effort: how.effort, label: how.model, from: { model: 'opus', effort: 'medium' } }; } };
           (async () => {
             const results = Object.fromEntries((await relay.take(dir, deps)).map((r) => [r.to, [r.outcome, String(r.reason || '').slice(0, 300), r.said || null]]));
-            /* take() leaves another agent's conversation to finish on its own, so its answer is read from its file. */
+            /* take() returns before another agent's conversation has answered, so that answer is read from the
+               request's result file. */
             await relay.settled();
             try {
               const oc = JSON.parse(fs.readFileSync(path.join(dir, relay.RELAY_DIR, R(5) + '.result.json'), 'utf8'));
@@ -15627,14 +15632,14 @@ if (section('the Supervisor panel')) {
             && res[S(2)] && res[S(2)][0] === 'set' && res[S(2)][2] && res[S(2)][2].at === asked && res[S(2)][2].text === 'Put the parser one on Sonnet'
             && res[S(3)] && res[S(3)][0] === 'refused' && /^a conversation's model is changed only when the user asks for it, typing in this supervisor conversation in the last 30 minutes, and the request names that message with --said-at\./.test(res[S(3)][1])
             && res[S(4)] && res[S(4)][0] === 'set' && res[OC] && res[OC][0] === 'set') {
-          ok('a supervisor\'s --model is carried out, for a Claude Code or another agent\'s conversation and for an effort alone, when --said-at names the user\'s own message, '
-            + 'and its answer gives that message; one without --said-at is refused');
+          ok('with --said-at naming the user\'s own message, a supervisor\'s --model is carried out for a Claude Code conversation, for another agent\'s '
+            + 'and for an effort alone, and the answer includes that message; without --said-at it is refused');
         } else bad(`supervisor model changes gave ${JSON.stringify(changed)}`);
         const vc = changed.viaCore || [];
         if (vc[0] && vc[0].outcome === 'refused' && vc[0].reason === changed.update && vc[1] && vc[1].outcome === 'set' && JSON.stringify(changed.here) === '[1]'
             && vc[2] && vc[2].outcome === 'set' && vc[2].label === 'Sonnet 5.5' && vc[2].from.model === 'opus'
             && JSON.stringify(changed.asks) === JSON.stringify([{ sourceId: 'claude-code', sessionId: S(2), model: 'sonnet', effort: '', by: { key: S(1), title: 'Sup' } }])) {
-          ok('a model change goes through Agent Plus\'s setModel() with who asked, for a Claude Code conversation too; without it, a Claude Code conversation is changed from this window and another agent\'s is refused');
+          ok('a model change goes through Agent Plus\'s setModel() with the supervisor who asked, for a Claude Code conversation too; with no setModel() in Agent Plus, this window changes a Claude Code conversation itself and refuses another agent\'s');
         } else bad(`model changes through Agent Plus gave ${JSON.stringify([vc, changed.asks, changed.here])}`);
       }
 
@@ -22832,7 +22837,7 @@ if (section('the token mode')) {
     const MODEL = LIST.replace(/\]$/, ',"setModel"]');
     if (f.interface === '["shows","prefill"' + LIST && f.essential === '["shows","stewards","stewardList","supervise","stewardManaged","prefill"' + MODEL
         && f.all === '["shows","brief","stewards","stewardList","supervise","stewardManaged","prefill"' + MODEL && d.interface > 0 && d.essential > 0 && d.all > 0) {
-      ok('the brief is offered to Agent Plus only in a mode that runs it, and supervisors and a supervisor\'s change of a conversation\'s model only in one that runs the work plan, prefill, the session list, its temporary conversations and messages between conversations in every mode, and every change of mode redraws its list');
+      ok('Agent Plus is offered the brief only in a mode that runs it; supervisors and setModel only in a mode that runs the work plan; prefill, the session list, its temporary conversations and messages between conversations in every mode; and each change of mode redraws its list');
     } else bad(`features ${JSON.stringify(f)}, redraws ${JSON.stringify(d)}`);
     const told = r.told || [];
     if (told.length === 1 && /^Claude Code Plus: the token mode is Essential features, so claudeCodePlus\.conversationBrief has no effect/.test(told[0][0])
@@ -24366,7 +24371,8 @@ if (section('the effort level kept for each conversation')) {
 
 /* ── a conversation's model file and a supervisor's change of its model ──
    src/model-file.js writes <session id>.model.json beside the plan from what the panel posts
-   (src/page/96-model-state.js), and is this source's part of Agent Plus's setModel() for a Claude Code conversation. */
+   (src/page/96-model-state.js). The setModel() of src/model-file.js is the Claude Code source's setModel(), which
+   Agent Plus calls for a Claude Code conversation. */
 let modelChanges = Promise.resolve();
 if (section('a conversation\'s model file and a supervisor\'s change of its model')) modelChanges = (async () => {
   const mf = require('../src/model-file');
@@ -24398,7 +24404,7 @@ if (section('a conversation\'s model file and a supervisor\'s change of its mode
   const again = m.noteState(ID, { model: 'opus', label: 'Opus 5.5', effort: 'high', choices });
   if (first && !again && f1 && f1.format === 1 && f1.agent === 'claude-code' && f1.writtenAt === 1000 && f1.model === 'opus' && f1.label === 'Opus 5.5'
       && f1.effort === 'high' && JSON.stringify(f1.choices) === JSON.stringify(choices) && !f1.change) {
-    ok('the model the panel shows, its name, the effort and what it can switch to are written beside the plan, and not again while only the time would change');
+    ok('the file beside the plan holds the model the panel shows, its label, the effort and the models the conversation can switch to, and is not rewritten when only writtenAt would change');
   } else bad(`the model file was ${JSON.stringify(f1)} (${first}, ${again})`);
   const by = { key: '5e5e5e5e-0000-4000-8000-000000000001', title: 'Plus supervisor' };
   const refusals = [await m.setModel(ID, { model: 'gpt-x', by }), await m.setModel(ID, { model: 'opus', effort: 'max', by }),
@@ -24407,7 +24413,7 @@ if (section('a conversation\'s model file and a supervisor\'s change of its mode
       && refusals[1].outcome === 'refused' && /^Opus 5\.5 takes low, medium, high, xhigh, not max/.test(refusals[1].reason)
       && refusals[2].outcome === 'refused' && refusals[3].outcome === 'unchanged' && refusals[3].label === 'Opus 5.5' && refusals[4].outcome === 'refused'
       && !kept.model && !read().change) {
-    ok('a model the conversation cannot switch to, an effort its model does not take, or nothing named are refused with what it can switch to, and what it uses already is unchanged');
+    ok('setModel() refuses a model the conversation cannot switch to, an effort its model does not take and a request that names neither, saying what it can switch to or which efforts the model takes, and what it uses already is unchanged');
   } else bad(`setModel refusals gave ${JSON.stringify(refusals)}`);
   t = 3000;
   const away = await m.setModel(ID, { model: 'sonnet', by, shown: false });
@@ -24415,24 +24421,24 @@ if (section('a conversation\'s model file and a supervisor\'s change of its mode
   if (away.outcome === 'set' && away.model === 'sonnet' && away.effort === '' && away.label === 'Sonnet 5.5' && JSON.stringify(away.from) === JSON.stringify({ model: 'opus', effort: 'high' })
       && kept.model === 'sonnet' && f3.model === 'sonnet' && f3.effort === '' && JSON.stringify(f3.change) === JSON.stringify({ by: by.key, byTitle: by.title, at: 3000, from: { model: 'opus', effort: 'high' } })
       && !notes.length && fs.existsSync(notice) && !sent.length && logs.some((l) => /changed the model of .* to sonnet \(it was opus, effort high\); it takes effect when the conversation opens/.test(l))) {
-    ok('with no panel showing the conversation, the model is kept as its own, the file records the change, the notice waits, and a line goes to the log');
+    ok('with no panel showing the conversation, the model is kept for that conversation, the file records the change, the notice is saved for later and the log says it takes effect when the conversation opens');
   } else bad(`a change with no panel gave ${JSON.stringify({ away, f3, notes, sent, logs })}`);
   t = 4000;
   m.noteState(ID, { model: 'sonnet', label: 'Sonnet 5.5', effort: '', choices });
   const f4 = read();
   if (f4.change && f4.change.at === 3000 && JSON.stringify(notes) === JSON.stringify(['Plus supervisor|Port the importer|Sonnet 5.5|']) && !fs.existsSync(notice)) {
-    ok('once a panel shows it with that model, the change stays in the file and the notice that waited is shown');
+    ok('once a panel shows it with that model, the change stays in the file and the saved notice is shown');
   } else bad(`opening it after the change gave ${JSON.stringify({ f4, notes })}`);
   m.noteState(ID, { model: 'opus', label: 'Opus 5.5', effort: 'medium', choices });
   const f5 = read();
-  if (f5.model === 'opus' && f5.effort === 'medium' && !('change' in f5)) ok('a model the user then picks there takes the change out of the file');
+  if (f5.model === 'opus' && f5.effort === 'medium' && !('change' in f5)) ok('a model the user picks in the panel afterwards removes the change from the file');
   else bad(`a pick after the change left ${JSON.stringify(f5)}`);
   shown = true; t = 5000;
   const here = await m.setModel(ID, { model: 'sonnet', by, shown: true });
   const f6 = read(), asked = sent[sent.length - 1] || {};
   if (here.outcome === 'set' && asked.type === 'ccp_model_set' && asked.model === 'sonnet' && asked.effort === '' && f6.model === 'sonnet' && f6.change && f6.change.at === 5000
       && notes.length === 2 && notes[1] === 'Plus supervisor|Port the importer|Sonnet 5.5|') {
-    ok('with a panel showing it here, the panel picks the model as a person would and says what it shows, and the notice is shown at once');
+    ok('with a panel showing it in this window, the panel picks the model as a person would and reports what it then shows, and the notice appears at once');
   } else bad(`a change with a panel gave ${JSON.stringify({ here, asked, f6, notes })}`);
   answers = false;
   const silent = await m.setModel(ID, { effort: 'low', by, shown: true });
@@ -24442,11 +24448,11 @@ if (section('a conversation\'s model file and a supervisor\'s change of its mode
   const off = await make({ modelsOn: () => false }).setModel(ID, { model: 'opus', by });
   const noEffort = await make({ effortsOn: () => false }).setModel(ID, { effort: 'high', by });
   if (off.outcome === 'refused' && /rememberModelPerConversation is off/.test(off.reason) && noEffort.outcome === 'refused' && /rememberEffortPerConversation/.test(noEffort.reason)) {
-    ok('with either setting that keeps a model or an effort to one conversation off, a change of it is refused, since it would become every conversation\'s');
+    ok('with rememberModelPerConversation off a model change is refused, and with rememberEffortPerConversation off an effort change, since the change would then apply to every conversation');
   } else bad(`with the settings off: ${JSON.stringify([off, noEffort])}`);
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '96-model-state.js'), 'utf8');
   if (/sessionRef\.setModel\(\{ value: m\.model \}\)/.test(src) && /sessionRef\.setEffortLevel\(m\.effort\)/.test(src) && /if \(!sid \|\| !msSettled\(sid\)\) return;/.test(src)) {
-    ok('the page picks a supervisor\'s change through the panel\'s own setModel and setEffortLevel, and posts nothing before the kept model and effort have their answers');
+    ok('the page applies a supervisor\'s change through the panel\'s own setModel and setEffortLevel, and posts no model state until the extension host has told it the model and effort kept for the conversation');
   } else bad('src/page/96-model-state.js does not pick through setModel and setEffortLevel or posts before the answers');
   fs.rmSync(dir, { recursive: true, force: true });
 })().catch((e) => bad(`the model file checks stopped: ${(e && e.stack) || e}`));
@@ -28745,7 +28751,7 @@ const repo = path.join(__dirname, '..');
     fs.mkdirSync(own);
     for (const f of ['uninstall.js', 'package.json']) fs.copyFileSync(path.join(repo, f), path.join(own, f));
     fs.cpSync(path.join(repo, 'src'), path.join(own, 'src'), { recursive: true });
-    /* src/data-folder.js reads the plan folder's names from the plugin's rule. */
+    /* src/data-folder.js reads the plan folder's two names from hooks/claude_data.py, so the copy needs that file. */
     const rule = path.join('claude-plugin', 'agent-work-plan', 'hooks', 'claude_data.py');
     fs.mkdirSync(path.dirname(path.join(own, rule)), { recursive: true });
     fs.copyFileSync(path.join(repo, rule), path.join(own, rule));

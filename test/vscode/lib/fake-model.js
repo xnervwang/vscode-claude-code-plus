@@ -80,8 +80,8 @@ const BG_OUTPUT_RUN = 'sleep 15; "$HOME/fake-bg/claude" --bg "Write the weekly d
  * ~/.claude/jobs/<id>/state.json as working, prints the CLI's `backgrounded · <id>` line and its three hints, and leaves
  * a process running detached from any terminal, in its own process group. That process writes a busy session record of
  * kind "bg" for the job and keeps the job's record fresh; after `seconds` it records the job as done with a result,
- * writes a reply and the cost-state row the CLI writes as its process ends (BG_SESSION_COST) into the session's
- * transcript, removes its session record and exits. The session's own transcript says it is a `claude --bg` session.
+ * appends a reply and a cost-state row of BG_SESSION_COST to the session's transcript, as the CLI does when its process
+ * ends, removes its session record and exits. The session's own transcript says it is a `claude --bg` session.
  * Run with `stop <id>`, it adds the line "stop <id>" to stops.log beside itself, ends that session's
  * process, records the job as stopped, removes its session record and prints "stopped <id>"; for a job with no running
  * session it says what the CLI says and exits 1.

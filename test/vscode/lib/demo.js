@@ -74,8 +74,8 @@ function cli(te, exe) {
   };
 }
 
-/* The work plan plugin's data folder under `home`, as a window of the extension leaves it after the move
-   (src/data-folder.js): the folder of the new name, with its mark. */
+/* Creates the work plan plugin's data folder under `home` with its new name and writes the mark that makes it the
+   one in use (src/data-folder.js). */
 function movedPlans(home) {
   const df = require('../../../src/data-folder');
   const plans = path.join(home, '.claude', 'plugins', 'data', df.NAME);

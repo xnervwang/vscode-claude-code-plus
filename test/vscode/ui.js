@@ -170,7 +170,8 @@ const { baselines } = require('./lib/baseline');
 const steps = require('./lib/steps');
 const pixels = require('./lib/pixels');
 const fakeHome = require('./lib/fake-home');
-/* The work plan plugin's data folder; a window of this extension moves it there when it starts (src/data-folder.js). */
+/* The work plan plugin's data folder is moved to this name when a window of this extension starts
+   (src/data-folder.js). */
 const DATA_NAME = require('../../src/data-folder').NAME;
 const { folderName } = fakeHome;
 const { ASK_TO_RUN, RUN, ASK_TO_BACKGROUND, BG_RUN, ASK_TO_BACKGROUND_LONG, BG_LONG_RUN, ASK_FOR_HELPER, ASK_TO_DETACH, ASK_TO_DETACH_SHORT, LINK_TEXT, IMAGE_ALT, IMAGE_WEB,
@@ -3299,12 +3300,12 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         check(!!over && !!over.m.own && over.m.own.state === 'idle' && !over.m.own.ring, 'the map keeps it as done, with a grey dot and its result, and the map\'s own row is grey',
           over ? { sec: over.sec, own: over.m.own } : await map());
         const usd = '$' + BG_SESSION_COST.toFixed(2);
-        check(!!over && over.sec.cards[0].meta.split(' · ').includes(usd), `and its card shows what it cost, ${usd}, from the row its CLI wrote as it ended`,
+        check(!!over && over.sec.cards[0].meta.split(' · ').includes(usd), `and the session's card shows ${usd}, the cost its CLI wrote when it ended`,
           over ? over.sec.cards[0] : null);
         await shot('agent-map-bg-done');
         await page.keyboard.press('Escape');
         await sleep(500);
-        /* The conversation's part of Account & usage counts the session and adds up what it cost. */
+        /* Account & usage lists, under this conversation, how many sessions it started and what they cost. */
         await exec('workbench.view.extension.agentPlusSessions');
         const sl = await frameWhere(() => !!document.querySelector('.sl-root .sl-new'), 30000);
         if (sl) {
@@ -7171,11 +7172,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     });
 
     /*
-     * A supervisor changes the model of a conversation it leads, as the user asked in the supervisor conversation
-     * (steward-relay.py --model, src/relay.js, src/model-file.js). An open conversation writes its model file beside its
-     * work plan, with the models its picker offers. The request names the user's message with --said-at. With the
-     * conversation open, its picker changes, the model is kept for it and a notice says so; with it closed, the change
-     * is kept and the notice waits until the conversation opens.
+     * The user asks a supervisor, in its own conversation, to switch the model of a conversation it leads
+     * (steward-relay.py --model, src/relay.js, src/model-file.js). The supervisor's request names the user's message
+     * with --said-at. The extension keeps the requested model even when the led conversation's tab is closed, in which
+     * case the window shows a notice naming the supervisor when that conversation reopens.
      */
     await step('a supervisor changing a conversation\'s model', async () => {
       const { modelBy: sup, modelFor: led } = LIST_THREADS;
@@ -7222,15 +7222,15 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const others = rec.choices.filter((c) => c.model !== 'default' && c.model !== rec.model);
         if (others.length < 2) throw new Error(`the picker offers fewer than two other models: ${JSON.stringify(rec.choices)}`);
         const [one, two] = others;
-        /* What the conversation keeps before the supervisor asks: the model it showed when it was first opened. */
+        /* Before the supervisor asks, the kept model is the one the conversation showed when it first opened. */
         const keptBefore = kept();
 
         const bare = await sv.run(supT, ['--model', led.id, one.model]);
-        check(bare.startsWith('Not done: ') && kept() === keptBefore, 'a model change that does not name the user\'s message with --said-at is refused, and the kept model stays as it was',
+        check(bare.startsWith('Not done: ') && kept() === keptBefore, 'a model change without --said-at naming the user\'s message is refused, and the kept model does not change',
           { bare, kept: [keptBefore, kept()] });
         const at = sv.says(supT, `Switch "${led.title}" to ${one.label}.`);
         const unknown = await sv.run(supT, ['--model', led.id, 'no-such-model', '--said-at', String(at)]);
-        check(unknown.startsWith('Not done: ') && unknown.includes(one.label) && kept() === keptBefore, 'a model the conversation\'s picker does not offer is refused, with the ones it offers',
+        check(unknown.startsWith('Not done: ') && unknown.includes(one.label) && kept() === keptBefore, 'a model the conversation\'s picker does not offer is refused, and the refusal lists the ones it does offer',
           { unknown, kept: [keptBefore, kept()] });
         const set = await sv.run(supT, ['--model', led.id, one.model, '--said-at', String(at)]);
         const now = await until(async () => { const s = await shown(f); return s && s.model === one.model && s; }, 15000, 300);
@@ -7239,10 +7239,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         check(set.startsWith('Set: ') && !!now && kept() === one.model && !!after && after.model === one.model && !!after.change
           && after.change.by === sup.id && after.change.from.model === rec.model && !!notice && notice.includes(`"${sup.title}"`),
         'with the user\'s message named, the change is carried out: the conversation\'s picker shows the new model, the model is kept for that conversation, '
-          + 'its model file says which supervisor changed it from what, and a notice in the window says so', { set, now, kept: kept(), after, notice });
+          + 'its model file records which supervisor changed it and from which model, and a notice in the window names that supervisor', { set, now, kept: kept(), after, notice });
         await shot('supervisor-model');
         const again = await sv.run(supT, ['--model', led.id, one.model, '--said-at', String(at)]);
-        check(/already\.$|^Already: /m.test(again), 'asking again for the model the conversation uses changes nothing and says it uses it already', again);
+        check(/already\.$|^Already: /m.test(again), 'asking again for the current model changes nothing, and the answer says it is in use already', again);
 
         await exec('notifications.clearAll').catch(() => {});
         const closed = await closeTabTitled(led.title);
@@ -7251,11 +7251,11 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const later = await sv.run(supT, ['--model', led.id, two.model, '--said-at', String(at2)]);
         const waits = fs.existsSync(noticeFile);
         check(later.startsWith('Set: ') && kept() === two.model && waits && !await noticeOf(),
-          'with the conversation open in no window, the change is kept for it and its notice waits', { later, kept: kept(), waits });
+          'with the conversation\'s tab closed, the change is kept for it and its notice is saved for later', { later, kept: kept(), waits });
         f = await openLed();
         const reopened = await until(async () => { const s = await shown(f); return s && s.model === two.model && s; }, 20000, 300);
         const shownLate = await until(noticeOf, 15000, 300);
-        check(!!reopened && !!shownLate && !fs.existsSync(noticeFile), 'opened, the conversation uses that model and the notice shows', { reopened, notice: shownLate });
+        check(!!reopened && !!shownLate && !fs.existsSync(noticeFile), 'once the conversation is opened again, it uses that model and the notice appears', { reopened, notice: shownLate });
       } finally {
         st.setManaged(sup.id, [], {}, { dir: dataDir });
         for (const file of [keptFile, noticeFile]) try { fs.rmSync(file, { force: true }); } catch (_) { /* never written */ }
