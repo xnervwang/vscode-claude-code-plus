@@ -22,5 +22,5 @@
   var zone = '';
   try { zone = String(Intl.DateTimeFormat().resolvedOptions().timeZone || ''); } catch (e) { return; }
   if (!zone) return;
-  try { globalThis.acquireVsCodeApi().postMessage({ type: 'cce_client_tz', timeZone: zone }); } catch (e) { /* lost */ }
+  try { globalThis.acquireVsCodeApi().postMessage({ type: 'ccp_client_tz', timeZone: zone }); } catch (e) { /* lost */ }
 })();

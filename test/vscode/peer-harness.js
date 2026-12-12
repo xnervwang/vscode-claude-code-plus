@@ -246,7 +246,7 @@ async function typeIn(page, frame, text) {
    is not live yet, as ui.js's step "the reload" does. */
 async function patched(page, handle) {
   if (handle.patched) return;
-  const live = () => call(handle, 'return typeof globalThis.__cceAnswer === "function" && typeof globalThis.__cceToPanel === "function";', undefined, 10000).catch(() => false);
+  const live = () => call(handle, 'return typeof globalThis.__ccpAnswer === "function" && typeof globalThis.__ccpToPanel === "function";', undefined, 10000).catch(() => false);
   if (!await until(live, 30000, 1000)) {
     log(handle, 'the patch of Claude Code\'s host is not live; reloading the window');
     await call(handle, 'setTimeout(() => vscode.commands.executeCommand("workbench.action.reloadWindow"), 200); return true;').catch(() => {});
@@ -420,20 +420,20 @@ async function lastReceived(page, handle, key) {
       for (const m of c.matchAll(/"((?:[^"\\]|\\.)*)"|attr\(([\w-]+)\)/g)) out += m[1] !== undefined ? JSON.parse('"' + m[1] + '"') : el.getAttribute(m[2]) || '';
       return out;
     };
-    const all = [...document.querySelectorAll('[data-cce-peer-line], [data-cce-peer], [class*="userMessage_"] > [data-cce-sup-head]')];
+    const all = [...document.querySelectorAll('[data-ccp-peer-line], [data-ccp-peer], [class*="userMessage_"] > [data-ccp-sup-head]')];
     const last = all[all.length - 1];
     if (!last) return null;
-    if (last.matches('[data-cce-sup-head]')) {
+    if (last.matches('[data-ccp-sup-head]')) {
       const row = last.parentElement, head = (last.innerText || '').trim(), whole = (row.innerText || '').trim();
-      const badge = [...last.querySelectorAll('[data-cce-sup-full], [data-cce-sup-short]')].find((e) => getComputedStyle(e).display !== 'none');
+      const badge = [...last.querySelectorAll('[data-ccp-sup-full], [data-ccp-sup-short]')].find((e) => getComputedStyle(e).display !== 'none');
       return { text: head && whole.startsWith(head) ? whole.slice(head.length).trim() : whole, kind: 'supervisor', label: drawn(badge),
         barColor: getComputedStyle(row).borderLeftColor };
     }
-    const head = last.matches('[data-cce-peer-line]') ? last : last.querySelector('[data-cce-peer-head]');
-    const row = last.matches('[data-cce-peer-line]') ? last.parentElement : last;
-    const name = head && head.querySelector('[data-cce-peer-name]');
-    const kind = (last.getAttribute('data-cce-peer-line') || last.getAttribute('data-cce-peer')) === 'supervisor' ? 'supervisor' : 'peer';
-    const label = head ? said(head.querySelector('[data-cce-peer-pre]')) + (name ? name.getAttribute('data-cce-peer-title') || '' : '') + said(head.querySelector('[data-cce-peer-post]')) : '';
+    const head = last.matches('[data-ccp-peer-line]') ? last : last.querySelector('[data-ccp-peer-head]');
+    const row = last.matches('[data-ccp-peer-line]') ? last.parentElement : last;
+    const name = head && head.querySelector('[data-ccp-peer-name]');
+    const kind = (last.getAttribute('data-ccp-peer-line') || last.getAttribute('data-ccp-peer')) === 'supervisor' ? 'supervisor' : 'peer';
+    const label = head ? said(head.querySelector('[data-ccp-peer-pre]')) + (name ? name.getAttribute('data-ccp-peer-title') || '' : '') + said(head.querySelector('[data-ccp-peer-post]')) : '';
     const all2 = (row.innerText || '').trim(), headText = head ? (head.innerText || '').trim() : '';
     return { text: headText && all2.startsWith(headText) ? all2.slice(headText.length).trim() : all2, kind, label, barColor: getComputedStyle(row).borderLeftColor };
   });

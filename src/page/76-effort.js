@@ -52,12 +52,12 @@
   var readEfforts = function(){
     if (!effortCarrier || !effortCarrier.isConnected) {
       effortCarrier = document.createElement('div');
-      effortCarrier.id = 'cce-effort';
+      effortCarrier.id = 'ccp-effort';
       effortCarrier.style.display = 'none';
       document.body.appendChild(effortCarrier);
     }
     var raw = '';
-    try { raw = String(getComputedStyle(effortCarrier).getPropertyValue('--cce-effort') || '').trim(); } catch (e) {}
+    try { raw = String(getComputedStyle(effortCarrier).getPropertyValue('--ccp-effort') || '').trim(); } catch (e) {}
     /* The revision moves when any conversation's efforts change, so most loads bring back exactly what this page
        already has. Then there is nothing to relabel, and a sweep would be work for its own sake. */
     if (raw === effortRaw) return;

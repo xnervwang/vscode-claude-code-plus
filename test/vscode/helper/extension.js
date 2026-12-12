@@ -18,7 +18,7 @@ const vscode = require('vscode');
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
 
 function activate(context) {
-  context.subscriptions.push(vscode.window.registerCustomEditorProvider('cceTests.notAFile', {
+  context.subscriptions.push(vscode.window.registerCustomEditorProvider('ccpTests.notAFile', {
     openCustomDocument: (uri) => ({ uri, dispose() {} }),
     resolveCustomEditor: (doc, panel) => { panel.webview.html = '<p>test custom editor</p>'; },
   }));

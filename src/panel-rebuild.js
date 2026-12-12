@@ -21,11 +21,11 @@
  * notice stays.
  */
 const DELAYS_MS = [2000, 10000];
-const MARK = /\n?<!-- cce-built-again \d+ -->$/;
+const MARK = /\n?<!-- ccp-built-again \d+ -->$/;
 
 /* The editor sends a new page only when the HTML changes. */
 function marked(html, n) {
-  return String(html).replace(MARK, '') + `\n<!-- cce-built-again ${n} -->`;
+  return String(html).replace(MARK, '') + `\n<!-- ccp-built-again ${n} -->`;
 }
 
 /*

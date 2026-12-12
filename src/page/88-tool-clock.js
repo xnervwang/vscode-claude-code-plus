@@ -35,7 +35,7 @@
     return false;
   };
   var resultBack = function(b){
-    if (typeof b.cceResultAt === 'number') return true;
+    if (typeof b.ccpResultAt === 'number') return true;
     var r = b.toolResult;
     return !!(r && typeof r === 'object' && 'value' in r && r.value !== undefined);
   };
@@ -57,7 +57,7 @@
         var b = m.content[k], c = b && b.content;
         if (!c || (c.type !== 'tool_use' && c.type !== 'server_tool_use')) continue;
         if (m.timestamp >= s.at) { s.at = m.timestamp; s.name = c.name || 'tool'; }
-        if (typeof b.cceResultAt === 'number') { if (b.cceResultAt > s.doneAt) s.doneAt = b.cceResultAt; }
+        if (typeof b.ccpResultAt === 'number') { if (b.ccpResultAt > s.doneAt) s.doneAt = b.ccpResultAt; }
         else if (c.type === 'tool_use' && !resultBack(b)) {
           s.open++;
           if (!s.openAt || m.timestamp < s.openAt) s.openAt = m.timestamp;
@@ -152,7 +152,7 @@
     var list = sessionRef && sessionRef.messages && sessionRef.messages.value;
     if (!TOOLCLOCK || !TOOLCLOCK.isConnected) {
       TOOLCLOCK = document.createElement('div');
-      TOOLCLOCK.setAttribute('data-cce-toolclock', '1');
+      TOOLCLOCK.setAttribute('data-ccp-toolclock', '1');
       var s = TOOLCLOCK.style;
       s.position = 'fixed'; s.zIndex = '30'; s.pointerEvents = 'none'; s.whiteSpace = 'nowrap';
       s.fontSize = '11px'; s.opacity = '0.8'; s.color = 'var(--vscode-descriptionForeground, #9d9d9d)';

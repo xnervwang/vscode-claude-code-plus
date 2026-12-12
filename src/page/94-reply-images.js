@@ -10,7 +10,7 @@
    * URLs first, so no image is ever drawn.
    *
    * The panel's content policy loads images from data: URLs only, so a file is read by the extension host and comes back
-   * as one (cce_image, src/reply-images.js). A web address is never fetched: if it were drawn on sight, a prompt
+   * as one (ccp_image, src/reply-images.js). A web address is never fetched: if it were drawn on sight, a prompt
    * injection could put one into a reply and carry data out as the reply renders. It is shown as a link, and an agent
    * that wants to show an image from the web downloads it first and links the local file.
    */
@@ -42,7 +42,7 @@
   /* Each render reads this signal; bumping it when the host answers redraws the image. */
   var imgTick = null;
   var imgRenders = function(){
-    if (!imgTick && typeof window.__cceSignal === 'function') imgTick = window.__cceSignal(0);
+    if (!imgTick && typeof window.__ccpSignal === 'function') imgTick = window.__ccpSignal(0);
     var v = imgTick ? imgTick.value : 0;
     if (v !== imgPassAt) { imgPassAt = v; imgPass++; }
     return v;
@@ -91,7 +91,7 @@
         if (m.request.isVisible === true) imgRetryPending();
         return;
       }
-      if (!m || m.type !== 'cce_image' || typeof m.id !== 'string' || !imgWaiting[m.id]) return;
+      if (!m || m.type !== 'ccp_image' || typeof m.id !== 'string' || !imgWaiting[m.id]) return;
       var src = imgWaiting[m.id];
       for (var w in imgWaiting) if (Object.prototype.hasOwnProperty.call(imgWaiting, w) && imgWaiting[w] === src) delete imgWaiting[w];
       imgKeep(src, m.ok === true && typeof m.dataUrl === 'string' && IMG_DATA.test(m.dataUrl) ? { state: 'ok', url: m.dataUrl }
@@ -138,7 +138,7 @@
     imgKeep(src, { state: 'loading' });
     var n = tries || 0;
     try {
-      acquireVsCodeApi().postMessage({ type: 'cce_image', id: id, src: src, sessionId: sid });
+      acquireVsCodeApi().postMessage({ type: 'ccp_image', id: id, src: src, sessionId: sid });
       setTimeout(function(){
         if (imgWaiting[id] !== src) return;
         if (n + 1 >= IMG_RETRY_MAX) { imgKeep(src, { state: 'error', reason: 'The image did not load. Reopen the conversation to show it.' }); imgRedraw(); return; }
@@ -172,7 +172,7 @@
     for (var id in imgWaiting) if (Object.prototype.hasOwnProperty.call(imgWaiting, id)) delete imgWaiting[id];
     if (changed) imgRedraw();
   };
-  window.__cceImagesRetry = imgRetryPending;
+  window.__ccpImagesRetry = imgRetryPending;
   /* Clicking a scaled-down image shows it over the conversation, as large as the panel allows, until another click or
      Escape. That Escape never reaches the panel, where it would stop the running turn. */
   var IMG_VIEW = null;
@@ -183,7 +183,7 @@
   var imgOpen = function(src, alt){
     if (!IMG_VIEW) {
       IMG_VIEW = document.createElement('div');
-      IMG_VIEW.id = 'cce-img-view';
+      IMG_VIEW.id = 'ccp-img-view';
       IMG_VIEW.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:2147483000;display:none;align-items:center;'
         + 'justify-content:center;background:rgba(0,0,0,0.78);cursor:zoom-out;';
       var shown = document.createElement('img');
@@ -234,12 +234,12 @@
   };
 
   // Asked by the link filter whether to keep an image address it would otherwise empty. Web addresses it keeps itself.
-  window.__cceImageSrc = function(src){
+  window.__ccpImageSrc = function(src){
     try { return typeof src === 'string' && (IMG_DATA.test(src) || IMG_LOCAL.test(src)); }
     catch (e) { return false; }
   };
   // Called for each markdown image in a reply. Returns the element to draw, or null to leave the image to Claude Code.
-  window.__cceImage = function(h, src, alt){
+  window.__ccpImage = function(h, src, alt){
     try {
       if (typeof h !== 'function' || typeof src !== 'string' || !src) return null;
       var label = typeof alt === 'string' ? alt : '';

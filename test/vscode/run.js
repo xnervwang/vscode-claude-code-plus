@@ -75,7 +75,7 @@ async function fetchStage() {
   if (args[1] && !fs.existsSync(core)) throw new Error(`no Agent Plus .vsix at ${core}`);
   const te = require('@vscode/test-electron');
   /* The real path: Claude Code names a conversation's folder after its cwd, and macOS's temporary folder is a link. */
-  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(process.env.RUNNER_TEMP || os.tmpdir(), 'cce-')));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(process.env.RUNNER_TEMP || os.tmpdir(), 'ccp-')));
   const out = path.resolve(OUT || path.join(root, 'out'));
   const p = profileOf(root);
   for (const d of [p.exts, p.user, p.folder, p.control, p.home, out]) fs.mkdirSync(d, { recursive: true });

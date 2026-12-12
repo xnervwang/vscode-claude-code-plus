@@ -1,6 +1,6 @@
 {
   "name": "claude-code-plus-ui-helper",
-  "publisher": "cce-tests",
+  "publisher": "ccp-tests",
   "version": "0.0.0",
   "private": true,
   "engines": { "vscode": "^1.96.0" },
@@ -9,10 +9,10 @@
   "contributes": {
     "customEditors": [
       {
-        "viewType": "cceTests.notAFile",
+        "viewType": "ccpTests.notAFile",
         "displayName": "Test custom editor",
         "priority": "default",
-        "selector": [{ "filenamePattern": "cce-tests-notafile:/**/*" }, { "filenamePattern": "*.cce-test" }]
+        "selector": [{ "filenamePattern": "ccp-tests-notafile:/**/*" }, { "filenamePattern": "*.ccp-test" }]
       }
     ]
   }

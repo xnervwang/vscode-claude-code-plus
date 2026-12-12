@@ -12,7 +12,7 @@ const path = require('path');
 
 (async () => {
   const st = require('../src/stewards'), relay = require('../src/relay'), stewardCore = require('../src/steward-core');
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-draft-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-draft-'));
   const dir = path.join(root, 'plans'), rdir = path.join(dir, relay.RELAY_DIR);
   fs.mkdirSync(rdir, { recursive: true });
   const S = (n) => `d4af7000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`;

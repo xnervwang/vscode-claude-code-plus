@@ -453,7 +453,7 @@ function body(model) {
   const staleLine = model.stale ? `<p class="stale">This window runs an earlier build of Claude Code Plus than the one now installed, so
       ticks made here cannot be saved and the boxes are greyed out${model.every ? '; new conversations are not added to this supervisor either' : ''}.
       <button data-act="reload">Reload Window</button></p>` : '';
-  const fullLine = model.full ? `<p class="full" data-cce-full="1" data-why="${esc(FULL_WHY)}">This list is full at ${stewards.MAX_MANAGED}
+  const fullLine = model.full ? `<p class="full" data-ccp-full="1" data-why="${esc(FULL_WHY)}">This list is full at ${stewards.MAX_MANAGED}
       conversations, all of them in use; untick one first.</p>` : '';
   const away = model.hidden ? `<p class="away">${model.hidden} ticked conversation${model.hidden === 1 ? ' is' : 's are'} not open in any
       VS Code window, so the supervisor cannot send ${model.hidden === 1 ? 'it' : 'them'} anything; not listed.
@@ -486,7 +486,7 @@ function body(model) {
     model.ledBy.observers.length ? `; observed by ${model.ledBy.observers.map(named).join(', ')}` : ''}</p>` : '';
   /* For a managed conversation, a line saying who manages it and the two ways out. */
   const by = model.ledBy ? [model.ledBy.lead].concat(model.ledBy.observers).filter(Boolean) : [];
-  const managedLine = model.ledBy ? `<p class="stale" data-cce-managed="1">This conversation is managed by ${by.map(named).join(', ') || 'another supervisor'}, so it
+  const managedLine = model.ledBy ? `<p class="stale" data-ccp-managed="1">This conversation is managed by ${by.map(named).join(', ') || 'another supervisor'}, so it
       cannot be a supervisor and the boxes here are greyed out. To make it one, untick it in the Supervisor panel of ${by.length > 1 ? 'each of them' : 'that supervisor'},
       or ask a supervisor, in its own conversation, to move conversations to it.</p>` : '';
   return pick + (!model.front

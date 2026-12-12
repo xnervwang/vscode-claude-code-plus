@@ -12,7 +12,7 @@
      user message hold some text, all of it quiet, and otherwise only thinking. The messages are peeked at, not read,
      so that a signal effect asking this is not run again on every message. */
   var QUIET_WALK_MAX = 400;
-  window.__cceQuietEnd = function(s){
+  window.__ccpQuietEnd = function(s){
     var sig = s && s.messages;
     var list = sig && (typeof sig.peek === 'function' ? sig.peek() : sig.value);
     if (!Array.isArray(list)) return false;

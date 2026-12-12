@@ -9,8 +9,8 @@
    * The message's first line is 'Sent by the supervisor "<title>" (<key>) for the user:' (fromLine in src/stewards.js),
    * which the model reads; the key is the supervisor's session id, or `<source id>:<session id>` for a supervisor that is
    * another agent's conversation (src/steward-keys.js). The panel draws the message without it through the edit "supervisor
-   * messages drawn with a badge" (src/webview.js), which asks this fragment for two things: __cceSupBody gives the
-   * block without the line, and __cceSupHead a row to put in front of it, with a badge showing the supervisor's title
+   * messages drawn with a badge" (src/webview.js), which asks this fragment for two things: __ccpSupBody gives the
+   * block without the line, and __ccpSupHead a row to put in front of it, with a badge showing the supervisor's title
    * and a link that opens the supervisor's conversation through Agent Plus (93-steward-links.js takes the click). For
    * any other message both return null and the panel draws it as before. The badge's words are generated content of
    * this fragment's own stylesheet, so a change of language rewrites that stylesheet and the panel redraws nothing. The
@@ -20,7 +20,7 @@
    *
    * The badge is in Chinese when VS Code's display language is Chinese and in English for any other, unless
    * claudeCodePlus.supervisorBadgeLanguage fixes it to one language. The host writes that setting, the display language
-   * and the Chinese words, which live in src/l10n, into the live stylesheet (--cce-supervisor, src/webview.js); without
+   * and the Chinese words, which live in src/l10n, into the live stylesheet (--ccp-supervisor, src/webview.js); without
    * them the badge is in English.
    */
   /* SUP_LINE is src/supervisor-line.js, which src/webview.js puts in the page; a test that loads this file on its own
@@ -39,7 +39,7 @@
   var SUP_ICON_RING = { cx: '8', cy: '8', r: '6.5' }, SUP_ICON_NEEDLE = 'M10.9 5.1 9.1 9.1 5.1 10.9 6.9 6.9Z';
   /* The compass as the panel's element, from its element function `h`; stroke and fill come from the stylesheet. */
   var supIcon = function(h){
-    return h('svg', { 'data-cce-sup-icon': '', viewBox: '0 0 16 16', 'aria-hidden': 'true', children: [
+    return h('svg', { 'data-ccp-sup-icon': '', viewBox: '0 0 16 16', 'aria-hidden': 'true', children: [
       h('circle', SUP_ICON_RING, 'ring'), h('path', { d: SUP_ICON_NEEDLE }, 'needle')] }, 'icon');
   };
   /* The same compass as a DOM element, for the list of your messages (45-toc.js). SVG_NS is from 87-focus-view.js. */
@@ -100,7 +100,7 @@
 
   /* ── the language ── */
   var supLive = function(){
-    var p = typeof readProp === 'function' ? readProp('--cce-supervisor') : [];
+    var p = typeof readProp === 'function' ? readProp('--ccp-supervisor') : [];
     return { choice: typeof p[0] === 'string' ? p[0] : 'auto', ui: typeof p[1] === 'string' ? p[1] : '',
       words: p[2] && typeof p[2] === 'object' ? p[2] : null };
   };
@@ -118,19 +118,19 @@
     if (!set || typeof set.sent !== 'string' || typeof set.open !== 'string') set = all.en && typeof all.en.sent === 'string' ? all.en : SUP_EN;
     return set;
   };
-  /* The badge's words as generated content: the supervisor's title comes from the element's data-cce-sup-name, which
+  /* The badge's words as generated content: the supervisor's title comes from the element's data-ccp-sup-name, which
      is its title or, without one, the start of its session id. */
   var supQuote = function(t){ return '"' + String(t).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\a ') + '"'; };
   var supWordsCss = function(lang){
     var t = supTemplate(lang), cut = t.sent.split('{0}');
-    return SUP_IN + '[data-cce-sup-full]::before{content:' + supQuote(cut[0]) + ' attr(data-cce-sup-name) ' + supQuote(cut.slice(1).join('')) + ';}'
-      + SUP_IN + '[data-cce-sup-short]::before{content:attr(data-cce-sup-name);}'
-      + SUP_IN + '[data-cce-sup-open]::before{content:' + supQuote(t.open + SUP_ARROW) + ';}';
+    return SUP_IN + '[data-ccp-sup-full]::before{content:' + supQuote(cut[0]) + ' attr(data-ccp-sup-name) ' + supQuote(cut.slice(1).join('')) + ';}'
+      + SUP_IN + '[data-ccp-sup-short]::before{content:attr(data-ccp-sup-name);}'
+      + SUP_IN + '[data-ccp-sup-open]::before{content:' + supQuote(t.open + SUP_ARROW) + ';}';
   };
 
   /* ── what the page looks like ── */
-  var SUP_ROW = '[class*="userMessage_"]:has(> [data-cce-sup-head])';
-  var SUP_IN = '[class*="userMessage_"] > [data-cce-sup-head] ';
+  var SUP_ROW = '[class*="userMessage_"]:has(> [data-ccp-sup-head])';
+  var SUP_IN = '[class*="userMessage_"] > [data-ccp-sup-head] ';
   var SUP_CSS = [
     /* Purple in place of the blue fill your own messages have (EDGE_CSS in src/webview.js), not on top of it. */
     SUP_ROW + '{border-left:3px solid #c084fc !important;padding-left:8px !important;background:rgba(192,132,252,.10) !important;box-shadow:none !important;}',
@@ -140,27 +140,27 @@
        ellipsis. In Claude Code's new look (claudeCode.newLook) the top right of a message holds Claude Code's own time
        and the message's actions button, and the panel keeps a message's first line clear of them by --stamp-room and
        --button-room; the head row is that first line here. Neither is set in the old look. While this extension's
-       times are shown, Claude Code's are hidden, and the live stylesheet sets --cce-stamp-room to nothing and puts the
+       times are shown, Claude Code's are hidden, and the live stylesheet sets --ccp-stamp-room to nothing and puts the
        message's actions button at its edge (src/webview.js). */
-    '[data-cce-sup-head]{display:flex;flex-wrap:nowrap;align-items:center;column-gap:.6em;margin:0 0 .4em;min-width:0;container-type:inline-size;'
-      + 'padding-inline-end:calc(var(--cce-stamp-room, var(--stamp-room, 0px)) + var(--button-room, 0px));}',
+    '[data-ccp-sup-head]{display:flex;flex-wrap:nowrap;align-items:center;column-gap:.6em;margin:0 0 .4em;min-width:0;container-type:inline-size;'
+      + 'padding-inline-end:calc(var(--ccp-stamp-room, var(--stamp-room, 0px)) + var(--button-room, 0px));}',
     SUP_IN.trim() + '::before{flex:none;white-space:nowrap !important;margin-inline-end:0 !important;}',
-    SUP_IN + '[data-cce-sup-badge]{display:block;flex:0 1 auto;min-width:0;padding:0 .7em;border:1px solid #c084fc;border-radius:999px;background:#3b2a52;'
+    SUP_IN + '[data-ccp-sup-badge]{display:block;flex:0 1 auto;min-width:0;padding:0 .7em;border:1px solid #c084fc;border-radius:999px;background:#3b2a52;'
       + 'color:#e9d5ff !important;font-size:.9em;line-height:1.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'
       + 'text-decoration:none !important;cursor:pointer;}',
-    SUP_IN + '[data-cce-sup-short]{display:none;}',
-    SUP_IN + '[data-cce-sup-icon]{display:inline-block;width:1em;height:1em;vertical-align:-0.15em;flex:none;margin-inline-end:.35em;'
+    SUP_IN + '[data-ccp-sup-short]{display:none;}',
+    SUP_IN + '[data-ccp-sup-icon]{display:inline-block;width:1em;height:1em;vertical-align:-0.15em;flex:none;margin-inline-end:.35em;'
       + 'fill:none;stroke:currentColor;stroke-width:1.4;}',
-    SUP_IN + '[data-cce-sup-icon] path{fill:currentColor;stroke:none;}',
-    SUP_IN + '[data-cce-sup-open]{flex:none;color:#a78bfa !important;font-size:.85em;text-decoration:underline;cursor:pointer;white-space:nowrap;}',
-    'body.vscode-light ' + SUP_IN + '[data-cce-sup-badge]{background:#ede9fe;border-color:#7c3aed;color:#5b21b6 !important;}',
-    'body.vscode-light ' + SUP_IN + '[data-cce-sup-open]{color:#6d28d9 !important;}',
-    '@container (max-width: 420px){' + SUP_IN + '[data-cce-sup-full]{display:none;}' + SUP_IN + '[data-cce-sup-short]{display:inline;}'
-      + SUP_IN + '[data-cce-sup-open]{display:none;}}',
-    '::highlight(cce-sup-own){background-color:rgba(192,132,252,.24);color:#e9d5ff;}',
-    'body.vscode-light ::highlight(cce-sup-own){background-color:rgba(124,58,237,.13);color:#4c1d95;}',
+    SUP_IN + '[data-ccp-sup-icon] path{fill:currentColor;stroke:none;}',
+    SUP_IN + '[data-ccp-sup-open]{flex:none;color:#a78bfa !important;font-size:.85em;text-decoration:underline;cursor:pointer;white-space:nowrap;}',
+    'body.vscode-light ' + SUP_IN + '[data-ccp-sup-badge]{background:#ede9fe;border-color:#7c3aed;color:#5b21b6 !important;}',
+    'body.vscode-light ' + SUP_IN + '[data-ccp-sup-open]{color:#6d28d9 !important;}',
+    '@container (max-width: 420px){' + SUP_IN + '[data-ccp-sup-full]{display:none;}' + SUP_IN + '[data-ccp-sup-short]{display:inline;}'
+      + SUP_IN + '[data-ccp-sup-open]{display:none;}}',
+    '::highlight(ccp-sup-own){background-color:rgba(192,132,252,.24);color:#e9d5ff;}',
+    'body.vscode-light ::highlight(ccp-sup-own){background-color:rgba(124,58,237,.13);color:#4c1d95;}',
   ].join('\n');
-  /* The stylesheet is written again only when the language or its words change; data-cce-sup-lang on it says which
+  /* The stylesheet is written again only when the language or its words change; data-ccp-sup-lang on it says which
      language. */
   var supCss = null, supCssText = '', supCssLang = '', supCssWords = null, supCssUi = '';
   var supStyle = function(lang){
@@ -171,12 +171,12 @@
     try {
       if (!supCss) {
         supCss = document.createElement('style');
-        supCss.setAttribute('data-cce-sup', '1');
+        supCss.setAttribute('data-ccp-sup', '1');
         (document.head || document.documentElement).appendChild(supCss);
       }
       if (text === supCssText) return;
       supCss.textContent = text;
-      supCss.setAttribute('data-cce-sup-lang', lang);
+      supCss.setAttribute('data-ccp-sup-lang', lang);
       supCssText = text;
     } catch (e) { /* drawn with the panel's own look */ }
   };
@@ -192,29 +192,29 @@
       var name = info.title || info.sessionId.slice(0, 8);
       var href = STEWARD_LINK + 'session=' + encodeURIComponent(info.sessionId) + '&source=' + encodeURIComponent(info.sourceId);
       /* The badge opens the supervisor too, which is the only way to open it while a narrow panel hides the link. */
-      return h('div', { 'data-cce-sup-head': info.steward, children: [
-        h('a', { 'data-cce-sup-badge': '', role: 'button', href: href, children: [
+      return h('div', { 'data-ccp-sup-head': info.steward, children: [
+        h('a', { 'data-ccp-sup-badge': '', role: 'button', href: href, children: [
           supIcon(h),
-          h('span', { 'data-cce-sup-full': '', 'data-cce-sup-name': name }, 'full'),
-          h('span', { 'data-cce-sup-short': '', 'data-cce-sup-name': name }, 'short')] }, 'badge'),
-        h('a', { 'data-cce-sup-open': '', role: 'button', href: href }, 'open')] });
+          h('span', { 'data-ccp-sup-full': '', 'data-ccp-sup-name': name }, 'full'),
+          h('span', { 'data-ccp-sup-short': '', 'data-ccp-sup-name': name }, 'short')] }, 'badge'),
+        h('a', { 'data-ccp-sup-open': '', role: 'button', href: href }, 'open')] });
     } catch (e) { return null; }
   };
   if (typeof window === 'object' && window) {
-    window.__cceSupHead = supHead;
-    window.__cceSupBody = function(block){ try { return supBody(block); } catch (e) { return null; } };
-    window.__cceSupText = function(text){ try { return supText(text); } catch (e) { return null; } };
+    window.__ccpSupHead = supHead;
+    window.__ccpSupBody = function(block){ try { return supBody(block); } catch (e) { return null; } };
+    window.__ccpSupText = function(text){ try { return supText(text); } catch (e) { return null; } };
   }
 
   /* The row with the badge at the top of user message `b`, if it has one, or the label of a message from another
      conversation (98-peer-messages.js msgHead); supBadgeOf only the former. */
   var supHeadOf = function(b){
     var h = b && b.firstElementChild;
-    return h && h.hasAttribute && (h.hasAttribute('data-cce-sup-head') || h.hasAttribute('data-cce-peer-line')) ? h : null;
+    return h && h.hasAttribute && (h.hasAttribute('data-ccp-sup-head') || h.hasAttribute('data-ccp-peer-line')) ? h : null;
   };
   var supBadgeOf = function(b){
     var h = supHeadOf(b);
-    return h && h.hasAttribute('data-cce-sup-head') ? h : null;
+    return h && h.hasAttribute('data-ccp-sup-head') ? h : null;
   };
   /* For the list of your messages (45-toc.js): the message's text after its badge row. */
   var supRowText = function(b, live){
@@ -249,7 +249,7 @@
      ranges still in it is enough, without reading the text again. */
   var supRangesOf = function(b, live){
     var body = b.lastElementChild;
-    if (!body || body.hasAttribute('data-cce-sup-head')) return [];
+    if (!body || body.hasAttribute('data-ccp-sup-head')) return [];
     var kept = supMarks ? supMarks.get(b) : null;
     if (!live && kept && kept.body === body && supRangesIn(kept.ranges, body)) return kept.ranges;
     var key = String(body.textContent || '');
@@ -291,7 +291,7 @@
     if (all.length !== supShaded.length) changed = true;
     else for (var j = 0; j < all.length && !changed; j++) if (all[j] !== supShaded[j]) changed = true;
     if (!changed) return;
-    if (!supHighlight) { supHighlight = new window.Highlight(); reg.set('cce-sup-own', supHighlight); }
+    if (!supHighlight) { supHighlight = new window.Highlight(); reg.set('ccp-sup-own', supHighlight); }
     supHighlight.clear();
     for (var k = 0; k < all.length; k++) supHighlight.add(all[k]);
     supShaded = all;

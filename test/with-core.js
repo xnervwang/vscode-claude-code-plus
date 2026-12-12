@@ -16,7 +16,7 @@
  *
  * Claude Code is a folder with a stand-in `claude` that answers `agents --json` with one conversation and fails anything
  * else, so installing the work plan plugin fails and leaves its notice above the plan. The patched host is played by
- * the globals it would set: __cceAnswer hands an answer over, and __cceAnswerHook carries the panel's report back.
+ * the globals it would set: __ccpAnswer hands an answer over, and __ccpAnswerHook carries the panel's report back.
  *
  * Last, a supervisor's message to an OpenCode Agent Plus conversation of a stand-in source registered with Agent Plus
  * here: the relay request goes through the window that shows the supervisor, Agent Plus's deliver() and its answers
@@ -132,12 +132,12 @@ async function run() {
   const handed = [];
   let report = { sent: true, reason: '' };
   const STEWARD = 'efefefef-1111-4222-8333-444444444444', toSteward = [];
-  globalThis.__cceAnswer = (id, text, key) => {
+  globalThis.__ccpAnswer = (id, text, key) => {
     if (id !== SID && id !== STEWARD) return false;
     if (text === undefined) return true;
     (id === SID ? handed : toSteward).push(text);
     const r = report;
-    setTimeout(() => { if (typeof globalThis.__cceAnswerHook === 'function') globalThis.__cceAnswerHook(key, r.sent, r.reason); }, 20);
+    setTimeout(() => { if (typeof globalThis.__ccpAnswerHook === 'function') globalThis.__ccpAnswerHook(key, r.sent, r.reason); }, 20);
     return true;
   };
   const self = require(path.join(root, 'extension.js'));
@@ -150,14 +150,14 @@ async function run() {
     /* The two panels' pages say they listen for answers, as src/page/91-answer.js does once it runs: until then the
        extension tells Agent Plus the conversation cannot take one. */
     const READY = (/var ANSWERS_READY = '([^']+)';/.exec(fs.readFileSync(path.join(root, 'src', 'page', '91-answer.js'), 'utf8')) || [])[1];
-    for (const id of [SID, STEWARD]) globalThis.__cceAnswerHook(READY, true, '', id);
+    for (const id of [SID, STEWARD]) globalThis.__ccpAnswerHook(READY, true, '', id);
     const registered = await until(() => control.state.log.some((l) => /conversation source registered: Claude Code \(claude-code\)/.test(l)), 5000);
     eq(!!registered, true, 'the Claude Code source is registered with Agent Plus');
 
     const tree = control.state.views['agentPlus.conversations'].provider;
     const rowsNow = () => tree.getChildren().filter((e) => e.kind === 'conversation').map((e) => tree.getTreeItem(e));
     /* The list it drew at registration may predate `claude agents`; the source asks Agent Plus to list again. */
-    globalThis.__cceStatesHook([], '', [], []);
+    globalThis.__ccpStatesHook([], '', [], []);
     await until(() => rowsNow().length, 5000);
     const rows = rowsNow();
     /* The session list reads the transcripts every 30 seconds and whenever the tabs change. */
@@ -172,7 +172,7 @@ async function run() {
     /* The tab icon hook is how the patched host says which conversation a panel shows. */
     const panel = { title: 'Asks two questions', visible: true, active: true, viewColumn: 1,
       onDidChangeViewState: () => ({ dispose() {} }), onDidDispose: () => ({ dispose() {} }) };
-    globalThis.__cceTabIcon(panel, 'idle', 'idle', claudeExt, SID);
+    globalThis.__ccpTabIcon(panel, 'idle', 'idle', claudeExt, SID);
     control.setTabs([{ label: 'Asks two questions', input: new vscode.TabInputWebview('mainThreadWebview-claudeVSCodePanel') }]);
     control.fireTabs();
     const plan = control.state.views['agentPlus.workPlan'];
@@ -194,12 +194,12 @@ async function run() {
 
     /* A page reports focus and a Codex tab comes to front before Agent Plus takes the report. */
     const codexTab = { label: 'Codex', input: new vscode.TabInputCustom(vscode.Uri.file('/codex/thread'), 'chatgpt.conversationEditor') };
-    globalThis.__cceFocusHook(SID);
+    globalThis.__ccpFocusHook(SID);
     control.setTabs([codexTab]);
     control.fireTabs();
     await wait(200);
     eq(plan.provider.shown(), null, 'a focus report overtaken by another agent\'s tab leaves the view where it was');
-    globalThis.__cceFocusHook(SID);
+    globalThis.__ccpFocusHook(SID);
     await until(() => plan.provider.shown(), 3000);
     eq(plan.provider.shown() && plan.provider.shown().file, path.join(plans, SID + '.json'),
       'a sidebar conversation that gets focus while a Codex tab is open moves the view to its plan');
@@ -210,13 +210,13 @@ async function run() {
     await open();
     eq(control.state.said.slice(said).map((m) => /^"Asks two questions" is not open in any VS Code window on this machine\.$/.test(m.message)), [true],
       'a conversation no window shows gets Agent Plus\'s message that it is not open in any window');
-    globalThis.__cceSessionsShown = () => [SID];
+    globalThis.__ccpSessionsShown = () => [SID];
     await open();
     eq([control.state.said.length - said, control.state.commands.some((c) => c[0] === 'claude-vscode.editor.open' && c[1] === SID)], [1, true],
       'a conversation shown in this window is brought to front with no message');
 
     /* Notices: this window's unread reply, and a permission prompt in a folder no window here has open. */
-    globalThis.__cceStatesHook([], '', [], [SID]);
+    globalThis.__ccpStatesHook([], '', [], [SID]);
     /* The entry's hover as plain text: a string, or a MarkdownString with its headings in bold and its text escaped. */
     const plainTip = (t) => (t && typeof t === 'object' && typeof t.value === 'string'
       ? t.value.replace(/\*\*/g, '').replace(/\\([\\`*_{}[\]()#+\-.!:|<>~])/g, '$1') : String(t || ''));
@@ -272,7 +272,7 @@ async function run() {
     if (oc && oc.registration) selfContext.subscriptions.push(oc.registration);
     fs.writeFileSync(path.join(plans, 'stewards.json'), JSON.stringify({ version: 2, stewards: { [STEWARD]: { manages: [KEY], names: { [KEY]: 'Port the parser' },
       paths: { [KEY]: path.join(home, 'oc-plans', `${OC}.json`) }, at: Date.now() } } }));
-    globalThis.__cceSessionsShown = () => [STEWARD];
+    globalThis.__ccpSessionsShown = () => [STEWARD];
     const projects = path.join(home, '.claude', 'projects', '-ws');
     fs.mkdirSync(projects, { recursive: true });
     fs.writeFileSync(path.join(projects, `${STEWARD}.jsonl`), JSON.stringify({ type: 'assistant', uuid: 'a1', timestamp: new Date().toISOString(), isSidechain: false,
@@ -422,12 +422,12 @@ async function run() {
       transcript(LC, 3, 'Neither');
       /* What the patched host hands over from Claude Code's own list (src/host.js). */
       let official = { archived: [LA, 'f0f0f0f0-1111-4222-8333-444444444444'], groups: [{ name: 'Parser', sessionIds: [LB] }] };
-      globalThis.__cceOfficialLists = () => official;
+      globalThis.__ccpOfficialLists = () => official;
       const due = () => ap.sessionDeletionDue('claude-code') || {};
       const has = (...ids) => ids.every((id) => Object.prototype.hasOwnProperty.call(due(), id));
       /* A change of states calls claude.changed(), with which the source tells the list, and the list then reads the
          source again. */
-      globalThis.__cceStatesHook([], '', [], []);
+      globalThis.__ccpStatesHook([], '', [], []);
       const read = await until(() => has(LA, LB, LC) && typeof due()[LA] === 'number', 15000);
       const d1 = due();
       eq([!!read, typeof d1[LA] === 'number' && d1[LA] > Date.now() + 89 * DAY && d1[LA] <= Date.now() + 90 * DAY, d1[LB], d1[LC]], [true, true, null, null],
@@ -455,11 +455,11 @@ async function run() {
       control.changeConfig(['agentPlus.sessions.deleteAfterDays']);
       official = { archived: [LA, LB], groups: [] };
       transcript(LD, 2, 'Started after the import');
-      globalThis.__cceStatesHook([], '', [], []);
+      globalThis.__ccpStatesHook([], '', [], []);
       const again = await until(() => has(LD), 15000);
       eq([!!again, due()[LB], due()[LD]], [true, null, null], 'a conversation Claude Code\'s own list archives after the import stays unarchived in the session list');
       /* Restricted Mode: the list archives and deletes nothing on its own, so Ctrl+Shift+T is Claude Code's again. */
-      const reopens = () => (typeof globalThis.__cceListReopens === 'function' ? globalThis.__cceListReopens() : null);
+      const reopens = () => (typeof globalThis.__ccpListReopens === 'function' ? globalThis.__ccpListReopens() : null);
       const trusted = reopens();
       control.state.trusted = false;
       control.changeConfig(['agentPlus.sessions']);
@@ -469,13 +469,13 @@ async function run() {
       const back = await until(() => reopens() === true, 3000) ? true : reopens();
       eq([ap.sessionListManages(), trusted, untrusted, back], [true, true, false, true],
         'while the session list archives and deletes on its own, Claude Code\'s own Ctrl+Shift+T is left to it; in Restricted Mode, where the list changes nothing, it is Claude Code\'s again, and left to the list once the folder is trusted');
-      delete globalThis.__cceOfficialLists;
+      delete globalThis.__ccpOfficialLists;
     }
   } finally {
     for (const c of [selfContext, coreContext]) for (const d of c.subscriptions.splice(0)) { try { d.dispose(); } catch (_) { /* gone */ } }
     try { self.deactivate(); } catch (_) { /* closing */ }
-    delete globalThis.__cceAnswer;
-    delete globalThis.__cceSessionsShown;
+    delete globalThis.__ccpAnswer;
+    delete globalThis.__ccpSessionsShown;
     undo();
   }
 }

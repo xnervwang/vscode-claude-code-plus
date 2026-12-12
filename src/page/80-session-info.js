@@ -66,7 +66,7 @@
     }
     // From 2.1.336 only the patched panel keeps the size ('transcript size for the info box' in src/webview.js).
     var size = sigValue('fileSize');
-    if (typeof size !== 'number' && sessionRef) size = sessionRef.cceFileSize;
+    if (typeof size !== 'number' && sessionRef) size = sessionRef.ccpFileSize;
     if (typeof size === 'number') rows.push(['On disk', bytesFmt(size)]);
     var plan = sid && PLANS[sid];
     if (plan && plan.mode) rows.push(['Token mode', plan.mode]);
@@ -74,10 +74,10 @@
     if (paused) rows.push(['Paused on this build', paused]);
     return rows;
   };
-  // --cce-stopped from the live stylesheet (liveCss in src/webview.js), read each time the box opens.
+  // --ccp-stopped from the live stylesheet (liveCss in src/webview.js), read each time the box opens.
   var stoppedHere = function(){
     try {
-      var v = String(getComputedStyle(document.documentElement).getPropertyValue('--cce-stopped') || '').trim();
+      var v = String(getComputedStyle(document.documentElement).getPropertyValue('--ccp-stopped') || '').trim();
       return v ? JSON.parse(v) : '';
     } catch (e) { return ''; }
   };
@@ -117,7 +117,7 @@
     procsWired = true;
     window.addEventListener('message', function(ev){
       var d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
-      if (m && m.type === 'cce_plan' && typeof m.sessionId === 'string') {
+      if (m && m.type === 'ccp_plan' && typeof m.sessionId === 'string') {
         var f = m.plan && typeof m.plan === 'object' && typeof m.plan.tokens === 'number' ? m.plan : null;
         PLANS[m.sessionId] = { plan: f, text: typeof m.text === 'string' ? m.text : '', mode: typeof m.mode === 'string' ? m.mode : '',
           at: Date.now() };
@@ -125,7 +125,7 @@
         try { planArrived(m.sessionId); } catch (e) {}
         return;
       }
-      if (!m || m.type !== 'cce_process' || typeof m.sessionId !== 'string' || !PROCS[m.sessionId]) return;
+      if (!m || m.type !== 'ccp_process' || typeof m.sessionId !== 'string' || !PROCS[m.sessionId]) return;
       var pids = Array.isArray(m.pids) ? m.pids.filter(function(n){ return typeof n === 'number'; }) : null;
       PROCS[m.sessionId] = { at: Date.now(), pids: pids };
       if (infoOpen() && sigValue('sessionId') === m.sessionId) renderInfo();
@@ -134,7 +134,7 @@
   /* The context meter's hover sends the same request to get the work plan's figures, and ignores the process id. */
   var askPlan = function(sid){
     wireReplies();
-    try { acquireVsCodeApi().postMessage({ type: 'cce_process_ask', sessionId: sid }); } catch (e) {}
+    try { acquireVsCodeApi().postMessage({ type: 'ccp_process_ask', sessionId: sid }); } catch (e) {}
   };
 
   var askProcess = function(){
@@ -142,7 +142,7 @@
     if (typeof sid !== 'string' || !sid) return;
     PROCS[sid] = { at: Date.now() };
     wireReplies();
-    try { acquireVsCodeApi().postMessage({ type: 'cce_process_ask', sessionId: sid }); }
+    try { acquireVsCodeApi().postMessage({ type: 'ccp_process_ask', sessionId: sid }); }
     catch (e) { PROCS[sid].pids = null; return; }
     setTimeout(function(){
       var p = PROCS[sid];
@@ -180,7 +180,7 @@
   var ensureInfoBox = function(){
     if (INFOBOX && INFOBOX.isConnected) return;
     INFOBOX = document.createElement('div');
-    INFOBOX.id = 'cce-info';
+    INFOBOX.id = 'ccp-info';
     var s = INFOBOX.style;
     s.position = 'fixed'; s.zIndex = '33'; s.display = 'none';
     s.width = '400px'; s.maxWidth = 'calc(100vw - 32px)';
@@ -211,7 +211,7 @@
     if (!mode || !mode.parentElement) return;
     INFO = document.createElement('button');
     INFO.type = 'button';
-    INFO.setAttribute('data-cce-info', '1');
+    INFO.setAttribute('data-ccp-info', '1');
     INFO.textContent = String.fromCharCode(8505);   // information source
     setLabel(INFO, 'About this conversation: its session id, process id, the directory it started in, where its '
       + 'transcripts are kept, their size, and the token mode');

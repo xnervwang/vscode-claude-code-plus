@@ -36,7 +36,7 @@ const MAX_BACK = 16 * 1024 * 1024;
 
 /*
  * host: the state the patched host has for it in this window ('idle', 'running', 'waiting'), with background work
- * already counted as 'running' (__cceWithBackground in extension.js), or '' when no panel here shows it. turn:
+ * already counted as 'running' (__ccpWithBackground in extension.js), or '' when no panel here shows it. turn:
  * { busy, bg } as its panel last reported, or null. bg: whether src/background.js finds background work. agent: its
  * merged `claude agents` record, or null.
  *

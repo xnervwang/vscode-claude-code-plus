@@ -71,7 +71,7 @@
   var ownEffortKeep = function(sid, level){
     if (!level || level === ownEffortLast) return;
     ownEffortLast = level;
-    ownEffortPost({ type: 'cce_effort_keep', sessionId: sid, effort: level });
+    ownEffortPost({ type: 'ccp_effort_keep', sessionId: sid, effort: level });
   };
   var ownEffortArrived = function(m){
     if (m.on !== true || m.locked === true || ownEffortEnvFixed()) { ownEffortStep = 3; return; }
@@ -99,7 +99,7 @@
       ownEffortWired = true;
       window.addEventListener('message', function(ev){
         var d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
-        if (!m || m.type !== 'cce_effort' || typeof m.sessionId !== 'string' || !ownEffortFor
+        if (!m || m.type !== 'ccp_effort' || typeof m.sessionId !== 'string' || !ownEffortFor
           || m.sessionId.toLowerCase() !== ownEffortFor.toLowerCase() || ownEffortStep !== 1) return;
         try { ownEffortArrived(m); } catch (e) { /* asked again on a later sweep */ }
       });
@@ -115,5 +115,5 @@
     if (ownEffortAskedAt && now - ownEffortAskedAt < (ownEffortAsks < OWN_EFFORT_FAST_ASKS ? OWN_EFFORT_ASK_MS : OWN_EFFORT_ASK_SLOW_MS)) return;
     ownEffortAskedAt = now;
     ownEffortAsks++;
-    ownEffortPost({ type: 'cce_effort_ask', sessionId: sid });
+    ownEffortPost({ type: 'ccp_effort_ask', sessionId: sid });
   };

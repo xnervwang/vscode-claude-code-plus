@@ -132,7 +132,7 @@ function css(state) {
     if (!f || !f.last) continue;
     sections.push(f.runs.map(([u, e]) => hex(u) + '=' + e).join(',') + '!' + hex(f.last));
   }
-  return '#cce-effort{--cce-effort:"' + sections.join(';') + '"}\n';
+  return '#ccp-effort{--ccp-effort:"' + sections.join(';') + '"}\n';
 }
 
 /* What this host has read per conversation, so a pass does not re-read the state file it wrote itself. */

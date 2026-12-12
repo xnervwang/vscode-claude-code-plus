@@ -8,7 +8,7 @@ const path = require('path');
 const ADAPTERS = require('./adapters');
 
 /* Zip entry names use forward slashes. */
-const ROOT = path.join(path.sep, 'cce-root');
+const ROOT = path.join(path.sep, 'ccp-root');
 const relOf = (adapter) => path.relative(ROOT, adapter.targetFile(ROOT)).split(path.sep).join('/');
 const FILES = ADAPTERS.map(relOf);
 

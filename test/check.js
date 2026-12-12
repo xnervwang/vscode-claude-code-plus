@@ -30,14 +30,14 @@ const vm = require('vm');
 /* The folder Agent Plus and its extensions share (sharedHome in src/files.js: the Python download and the mark that it
    was offered) is a temporary one for every check and every process they start, so a run never reads or writes the
    real ~/.agent-work-plan. */
-const SHARED_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-shared-home-'));
+const SHARED_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-shared-home-'));
 process.env.AGENT_WORK_PLAN_HOME = SHARED_HOME;
 
 /* steward-relay.py reads nothing from a socket, and on Linux and macOS Node's pipe to a child process is one, so the
    checks pass its input in a file, as a shell does for a here-document. */
 let relayInputs = 0, relayInputDir = '';
 const relayInput = (text) => {
-  relayInputDir = relayInputDir || fs.mkdtempSync(path.join(os.tmpdir(), 'cce-relay-input-'));
+  relayInputDir = relayInputDir || fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-relay-input-'));
   const file = path.join(relayInputDir, `${++relayInputs}.txt`);
   fs.writeFileSync(file, text || '');
   return file;
@@ -53,9 +53,9 @@ const host = require('../src/host');
 const liveData = require('../src/live-data');
 /* Hands a page (82-scheduled-tasks.js, run on its own) what the extension host sends the panel of conversation `sid`:
    that conversation's part of `lists` ({ tasks, background, workers, detached }), as its message listener does. */
-const feedLive = (win, sid, lists) => { win.__cceLive(liveData.message(sid, liveData.sliceFor(lists, sid))); return win; };
+const feedLive = (win, sid, lists) => { win.__ccpLive(liveData.message(sid, liveData.sliceFor(lists, sid))); return win; };
 /* The live stylesheet must carry none: the panel gets the lists in a message. */
-const WORK_PROPS = /--cce-(?:schedule|background|workers|detached):/;
+const WORK_PROPS = /--ccp-(?:schedule|background|workers|detached):/;
 const ADAPTERS = require('../src/adapters');
 const supported = require('../build/supported');
 const { pickShape } = require('../src/edits');
@@ -306,7 +306,7 @@ else bad('the injected script carries code marked TEMPORARY, which belongs to an
 {
   const page = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', 'page', f), 'utf8');
   const focus = page('87-focus-view.js'), view = page('85-view-filter.js');
-  if (focus.includes("if (FOCUSBTN.getAttribute('data-cce-fold') !== want) {")) {
+  if (focus.includes("if (FOCUSBTN.getAttribute('data-ccp-fold') !== want) {")) {
     ok('the Focus view button rebuilds its icon only when the state turns over');
   } else bad('the Focus view button rebuilds its icon on every tick, which keeps an idle page sweeping');
   if (view.includes('if (VIEWBTN.textContent !== label) VIEWBTN.textContent = label;')) {
@@ -356,13 +356,13 @@ else bad('the injected script carries code marked TEMPORARY, which belongs to an
    The real injected script against a stand-in panel (test/page-harness.js), counted rather than timed, so a threshold
    can be exact without depending on the machine. The same conversation at two lengths, so that work growing with the
    conversation shows up as a ratio. A runner with no browser would let every regression here through while reporting
-   green, so CI sets CCE_REQUIRE_BROWSER and a missing browser fails there; elsewhere it is reported as skipped. */
+   green, so CI sets CCP_REQUIRE_BROWSER and a missing browser fails there; elsewhere it is reported as skipped. */
 if (section('what the page costs, in a browser')) {
   const harness = require('./page-harness');
   const browser = harness.findBrowser();
   if (!browser) {
-    if (process.env.CCE_REQUIRE_BROWSER) bad('no Chrome or Chromium found, and this run requires one (CCE_REQUIRE_BROWSER)');
-    else note('skipped: no Chrome or Chromium here - set CCE_BROWSER to one to run these');
+    if (process.env.CCP_REQUIRE_BROWSER) bad('no Chrome or Chromium found, and this run requires one (CCP_REQUIRE_BROWSER)');
+    else note('skipped: no Chrome or Chromium here - set CCP_BROWSER to one to run these');
   } else {
     const SHORT = 100, LONG = 400;
     const runs = [
@@ -540,7 +540,7 @@ if (section('what the page costs, in a browser')) {
          once when it starts and then only every few minutes; told the revisions, it asks nothing more and uses what the
          telling carries. */
       const probeRate = (opts) => harness.run(browser, Object.assign({ turns: SHORT, focus: true, grows: 1,
-        idleMs: 9000, efforts: { sid: '00000000-0000-4000-8000-00000000abcd', css: '#cce-effort{--cce-effort:""}\n' } },
+        idleMs: 9000, efforts: { sid: '00000000-0000-4000-8000-00000000abcd', css: '#ccp-effort{--ccp-effort:""}\n' } },
         opts));
       const quiet = probeRate({}), told = probeRate({ nudges: [2000, 2100, 2300, 6000] });
       /* The stylesheet loaded at the start may be older than the first revision the panel hears, which comes from an
@@ -560,7 +560,7 @@ if (section('what the page costs, in a browser')) {
       }
       const setup = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '05-page-setup.js'), 'utf8')
         .replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-      if (!/new Image\(|fetch\(/.test(setup) && /cce_style_rev_ask/.test(setup)) ok('the page script neither fetches nor loads an image to learn the revisions');
+      if (!/new Image\(|fetch\(/.test(setup) && /ccp_style_rev_ask/.test(setup)) ok('the page script neither fetches nor loads an image to learn the revisions');
       else bad('the page script fetches or loads an image for the revisions again');
       /* A reply growing is what drives sweeps in use. Ordering two messages costs the browser a walk along every message
          between them, so a sweep that compares at all costs in proportion to the conversation squared. */
@@ -725,7 +725,7 @@ if (section('what the periodic work reads')) {
     const L = require(${JSON.stringify(path.join(src, 'openlatency.js'))});
     const E = require(${JSON.stringify(path.join(src, 'efforts.js'))});
     (async () => {
-      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-reads-'));
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-reads-'));
       try {
         const jobs = path.join(root, 'jobs'), plans = path.join(root, 'plans');
         fs.mkdirSync(path.join(jobs, '1a2b3c4d'), { recursive: true });
@@ -812,7 +812,7 @@ if (section('what the hooks read of a transcript')) {
   if (!fs.existsSync('/proc/self/io')) note('skipped: no /proc/self/io here, which is how a process says how much it read');
   else {
     const hooksDir = path.join(__dirname, '..', 'claude-plugin', 'agent-work-plan', 'hooks');
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-hook-reads-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-hook-reads-'));
     try {
       const SID = '46000000-0000-0000-0000-000000000000';
       const data = path.join(dir, 'data');
@@ -838,7 +838,7 @@ if (section('what the hooks read of a transcript')) {
         '    with open("/proc/self/io") as fh:',
         '        for line in fh:',
         '            if line.startswith("rchar:"):',
-        '                sys.stderr.write("CCE-RCHAR " + line.split()[1] + "\\n")',
+        '                sys.stderr.write("CCP-RCHAR " + line.split()[1] + "\\n")',
         'atexit.register(report)',
         'script = sys.argv[1]',
         'sys.argv = sys.argv[1:]',
@@ -850,7 +850,7 @@ if (section('what the hooks read of a transcript')) {
       fs.writeFileSync(control, 'import json, sys\npath = json.load(sys.stdin)["transcript_path"]\nwith open(path, "rb") as fh:\n    fh.read()\n');
       const readOf = (script, payload) => {
         const r = cp.spawnSync('python3', [wrapper, script, data], { input: JSON.stringify(payload), encoding: 'utf8' });
-        const m = /CCE-RCHAR (\d+)/.exec(r.stderr || '');
+        const m = /CCP-RCHAR (\d+)/.exec(r.stderr || '');
         return m ? Number(m[1]) : NaN;
       };
       const hooks = [
@@ -903,7 +903,7 @@ if (section('what the hooks read of a transcript')) {
    file is several megabytes. */
 if (section('whether a patched file is read whole')) {
   const manifest = require('../src/manifest');
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-quick-patched-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-quick-patched-'));
   const readFileSync = fs.readFileSync;
   try {
     const filler = (n) => '// filler line\n'.repeat(Math.ceil(n / 15));
@@ -1014,8 +1014,8 @@ if (section('groups of edits')) {
   const line = eg.stoppedLine(['links', 'times']), css = webview.liveCss({ stopped: ['host-core'] });
   const labels = eg.labelsOf(eg.closure(['host-core']));
   if (eg.stoppedLine([]) === '' && JSON.stringify(eg.stoppedIn('x' + line + 'y')) === '["links","times"]' && JSON.stringify(eg.stoppedIn('nothing')) === '[]'
-      && eg.closure(['states']).join() === 'states,unread' && css.includes(`--cce-stopped:${JSON.stringify(labels.join(', '))}`)
-      && css.includes('--cce-off-conversationLinks:1') && !webview.liveCss({}).includes('--cce-stopped')) {
+      && eg.closure(['states']).join() === 'states,unread' && css.includes(`--ccp-stopped:${JSON.stringify(labels.join(', '))}`)
+      && css.includes('--ccp-off-conversationLinks:1') && !webview.liveCss({}).includes('--ccp-stopped')) {
     ok('a patched file names the groups it left out and reads them back; stopping a group also stops the groups that need it and turns off their page switches, and the live stylesheet names them');
   } else bad(`stopped groups: ${JSON.stringify({ line, closure: eg.closure(['states']), css: css.slice(-400) })}`);
 
@@ -1053,9 +1053,9 @@ if (section('groups of edits')) {
     else bad(`groups set to match nothing in ${path.basename(newest)}: ${wrong.join(' | ').slice(0, 1500)}`);
   }
   const page = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '80-session-info.js'), 'utf8');
-  if (/getPropertyValue\('--cce-stopped'\)/.test(page) && /rows\.push\(\['Paused on this build', paused\]\)/.test(page)) {
+  if (/getPropertyValue\('--ccp-stopped'\)/.test(page) && /rows\.push\(\['Paused on this build', paused\]\)/.test(page)) {
     ok('the info box lists the additions this Claude Code build paused, read from the live stylesheet');
-  } else bad('the info box does not read --cce-stopped');
+  } else bad('the info box does not read --ccp-stopped');
 }
 
 
@@ -1634,7 +1634,7 @@ if (section('a reopened conversation')) {
 
 if (section('where a stamp may wrap, and where a tool call\'s goes')) {
   const fragment = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '35-marks.js'), 'utf8');
-  const box = { out: {}, ATTR: 'data-cce-ts', WALK: { text: 0 }, WeakMap, Set };
+  const box = { out: {}, ATTR: 'data-ccp-ts', WALK: { text: 0 }, WeakMap, Set };
   new vm.Script(`(function(){${fragment}\n;out.set = set; out.breakable = breakable;})()`, { filename: '35-marks.js' }).runInNewContext(box);
   {
     const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
@@ -1649,7 +1649,7 @@ if (section('where a stamp may wrap, and where a tool call\'s goes')) {
   const el = (kids = [], text = '') => ({ attrs: {}, className: '', tagName: 'DIV', isConnected: true, children: kids,
     childNodes: text ? [{ nodeType: 3, nodeValue: text }] : [], contains: () => true,
     getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }, setAttribute(k, v) { this.attrs[k] = v; } });
-  const stampOf = (v) => { const line = el([], 'Done.'); box.out.set(el([line]), v); return line.attrs['data-cce-ts']; };
+  const stampOf = (v) => { const line = el([], 'Done.'); box.out.set(el([line]), v); return line.attrs['data-ccp-ts']; };
   const NB = '\u00a0', SEP = `${NB}\u00b7 `, J = '\u2060';
   const cases = [
     ['a reply with all its figures', '11/09 04:05:06  40s · ctx 10% · cost $0.003 · sonnet-5-5 high',
@@ -1665,8 +1665,8 @@ if (section('where a stamp may wrap, and where a tool call\'s goes')) {
   }
   const name = el([], 'Bash '), header = el([name]), tool = el([header]);
   box.out.set(tool, '04:41:12', true);
-  if (tool.attrs['data-cce-ts'] === '04:41:12' && !('data-cce-ts' in name.attrs)) ok('a tool call\'s stamp goes on its block, not on the tool\'s name');
-  else bad(`a tool call's stamp went on ${'data-cce-ts' in name.attrs ? 'the tool\'s name' : 'nothing'}`);
+  if (tool.attrs['data-ccp-ts'] === '04:41:12' && !('data-ccp-ts' in name.attrs)) ok('a tool call\'s stamp goes on its block, not on the tool\'s name');
+  else bad(`a tool call's stamp went on ${'data-ccp-ts' in name.attrs ? 'the tool\'s name' : 'nothing'}`);
   /* The panel builds each message of the conversation in one of two shapes: returned at once, and, from 2.1.333,
      assigned first. */
   {
@@ -1694,22 +1694,22 @@ if (section('a stamp\'s size, and where it breaks, in a browser')) {
   const harness = require('./page-harness');
   const browser = harness.findBrowser();
   if (!browser) {
-    if (process.env.CCE_REQUIRE_BROWSER) bad('no Chrome or Chromium found, and this run requires one (CCE_REQUIRE_BROWSER)');
+    if (process.env.CCP_REQUIRE_BROWSER) bad('no Chrome or Chromium found, and this run requires one (CCP_REQUIRE_BROWSER)');
     else note('skipped: no Chrome or Chromium here for the stamp\'s size and breaks');
   } else {
     const fragment = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '35-marks.js'), 'utf8');
-    const box = { out: {}, ATTR: 'data-cce-ts', WALK: { text: 0 }, WeakMap, Set };
+    const box = { out: {}, ATTR: 'data-ccp-ts', WALK: { text: 0 }, WeakMap, Set };
     new vm.Script(`(function(){${fragment}\n;out.breakable = breakable;})()`, { filename: '35-marks.js' }).runInNewContext(box);
     const v = box.out.breakable('11/10 01:37:27  2m · opus-5-5 xhigh');
     const at = v.indexOf('opus'), end = v.length;
-    const mark = ['CCE', 'STAMP:'].join('-');
+    const mark = ['CCP', 'STAMP:'].join('-');
     const html = '<!doctype html><html><head><style>:root{--vscode-chat-font-size:13px}'
       + 'body{font-size:var(--vscode-chat-font-size,13px);font-family:sans-serif}' + webview.liveCss({ enabled: true }) + '</style></head><body>'
       + '<pre id="out"></pre><h2 id="h">The CSV export works</h2><p id="p">Running the tests</p>'
       + '<div id="w" style="font-family:monospace;font-size:10.4px;white-space:normal;overflow-wrap:anywhere"></div>'
       + '<span id="part" style="font-family:monospace;font-size:10.4px;white-space:nowrap"></span><script>'
       + 'var v = ' + JSON.stringify(v) + ', at = ' + at + ', end = ' + end + ';'
-      + 'var h = document.getElementById("h"), p = document.getElementById("p"); h.setAttribute("data-cce-ts", v); p.setAttribute("data-cce-ts", v);'
+      + 'var h = document.getElementById("h"), p = document.getElementById("p"); h.setAttribute("data-ccp-ts", v); p.setAttribute("data-ccp-ts", v);'
       + 'var w = document.getElementById("w"), part = document.getElementById("part"); w.textContent = v; part.textContent = v.slice(at);'
       + 'var t = w.firstChild, splits = [];'
       + 'var lineOf = function(i){ var r = document.createRange(); r.setStart(t, i); r.setEnd(t, i + 1); return Math.round(r.getBoundingClientRect().top); };'
@@ -1719,7 +1719,7 @@ if (section('a stamp\'s size, and where it breaks, in a browser')) {
       + 'document.getElementById("out").textContent = "' + mark + '" + JSON.stringify({ h: getComputedStyle(h, "::before").fontSize,'
       + '  p: getComputedStyle(p, "::before").fontSize, splits: splits });'
       + '</script></body></html>';
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-stamp-page-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-stamp-page-'));
     fs.writeFileSync(path.join(dir, 'p.html'), html);
     const r = cp.spawnSync(browser, ['--headless=new', '--no-sandbox', '--disable-gpu', '--virtual-time-budget=3000', '--dump-dom',
       'file://' + path.join(dir, 'p.html')], { encoding: 'utf8', timeout: 120000 });
@@ -1747,7 +1747,7 @@ if (section('the usage meter, kept on screen or left to Claude Code')) {
   else {
     const meter = (kept) => {
       const env = { window: {} };
-      if (kept !== undefined) env.window.__cceMeterKept = () => kept;
+      if (kept !== undefined) env.window.__ccpMeterKept = () => kept;
       vm.createContext(env);
       vm.runInContext(r.out, env);
       return JSON.stringify([env.Yy5(55), env.Yy5(80), env.vy0({ usedTokens: 10, contextWindow: 100 }), env.vy0({ usedTokens: 60, contextWindow: 100 })]);
@@ -1766,7 +1766,7 @@ if (section('the usage meter, kept on screen or left to Claude Code')) {
     document: { querySelector: () => btn }, usageButton: () => btn, sessionRef: null };
   vm.createContext(env);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '70-meter.js'), 'utf8'), env);
-  const kept = () => (typeof env.window.__cceMeterKept === 'function' ? env.window.__cceMeterKept() : 'not asked');
+  const kept = () => (typeof env.window.__ccpMeterKept === 'function' ? env.window.__ccpMeterKept() : 'not asked');
   vm.runInContext('markCtxLow()', env);
   const drawn = [arc.style.strokeDasharray, btn.style.outline, kept()];
   off = true;
@@ -1805,7 +1805,7 @@ if (section('the context breakdown on the usage meter')) {
       addEventListener(t, f) { (this.on = this.on || {})[t] = f; },
       // Stand-in layout for the breakdown: right edge from style.right, width from style.width or 200 px.
       getBoundingClientRect() {
-        if (this.id !== 'cce-ctx') return { top: 500, bottom: 520, left: 280, right: 300 };
+        if (this.id !== 'ccp-ctx') return { top: 500, bottom: 520, left: 280, right: 300 };
         const right = 400 - parseFloat(this.style.right || '0'), width = parseFloat(this.style.width || '200');
         return { top: 0, bottom: 0, left: right - width, right };
       } };
@@ -1835,7 +1835,7 @@ if (section('the context breakdown on the usage meter')) {
   env.out.wire();
   const run = () => { const due = timers.splice(0); due.forEach((f) => f()); };
   const leave = () => { btn.on.mouseleave(); unmount(); run(); };
-  const box = () => made.find((e) => e.id === 'cce-ctx');
+  const box = () => made.find((e) => e.id === 'ccp-ctx');
   const open = () => !!(box() && box().style.display === 'block');
   const texts = (e) => (e ? [e.textContent].concat(...(e.children || []).map(texts)) : []);
   const usage = { totalTokens: 5 };
@@ -2011,7 +2011,7 @@ if (section('reply efforts')) {
 
   /* The extension's half, against a transcript holding every shape a row comes in. Run in a child process because the
      reads are asynchronous, and twice more after it to check what a restart keeps. */
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-efforts-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-efforts-'));
   try {
     const sid = 'aaaaaaaa-2222-4333-8444-555555555555';
     const transcript = path.join(root, sid + '.jsonl');
@@ -2051,7 +2051,7 @@ if (section('reply efforts')) {
         }
         process.stdout.write(JSON.stringify(out));
       })().catch((err) => process.stdout.write(JSON.stringify([{ error: err.message }])));`], { encoding: 'utf8' }));
-    const rule = (main, sub) => `#cce-effort{--cce-effort:"${main};${sub}"}\n`;
+    const rule = (main, sub) => `#ccp-effort{--ccp-effort:"${main};${sub}"}\n`;
     const sub = `${H(11)}=low!${H(12)}`;
     const [a, b, c] = run([{}, { append: reply(5, 'xhigh') }, {}]);
     if (a.css === rule(`${H(1)}=max,${H(3)}=high,${H(4)}=xhigh!${H(4)}`, sub)) {
@@ -2113,7 +2113,7 @@ if (section('reply efforts')) {
 
   /* Where it is written: beside the panel, one file per conversation, its change carried by the revision image's height
      while the width stays the live stylesheet's. */
-  const inst = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-effort-install-'));
+  const inst = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-effort-install-'));
   try {
     fs.mkdirSync(path.join(inst, 'webview'));
     const rev = () => {
@@ -2123,16 +2123,16 @@ if (section('reply efforts')) {
     const sid = 'bbbbbbbb-2222-4333-8444-555555555555', other = 'cccccccc-2222-4333-8444-555555555555';
     webview.writeLive(inst, { enabled: true });
     const r0 = rev();
-    const wrote = webview.writeEffort(inst, sid, '#cce-effort{--cce-effort:"x"}\n');
+    const wrote = webview.writeEffort(inst, sid, '#ccp-effort{--ccp-effort:"x"}\n');
     const r1 = rev();
-    const again = webview.writeEffort(inst, sid, '#cce-effort{--cce-effort:"x"}\n');
+    const again = webview.writeEffort(inst, sid, '#ccp-effort{--ccp-effort:"x"}\n');
     const r2 = rev();
     webview.writeLive(inst, { enabled: true, userColor: '#90EE90' });
     const r3 = rev();
     if (wrote && !again && r1[0] === r0[0] && r1[1] === r0[1] + 1 && r2.join() === r1.join() && r3[0] === r1[0] + 1 && r3[1] === r1[1]) {
       ok('the efforts move the revision image\'s height, the live stylesheet its width, and neither undoes the other');
     } else bad(`revisions went ${JSON.stringify([r0, r1, r2, r3])}, wrote ${wrote}, rewrote unchanged ${again}`);
-    webview.writeEffort(inst, other, '#cce-effort{--cce-effort:"y"}\n');
+    webview.writeEffort(inst, other, '#ccp-effort{--ccp-effort:"y"}\n');
     const kept = webview.pruneEfforts(inst, new Set([sid]));
     const left = fs.readdirSync(path.join(inst, 'webview')).filter((n) => n.startsWith(webview.EFFORT_PREFIX));
     webview.restore(inst);
@@ -2148,7 +2148,7 @@ if (section('reply efforts')) {
      effort file next to it had already been written, so the next write of the same content must still move the counter,
      or the panel never loads them. Seen in CI on Windows, where a switch turned back on did not reach the panel. */
   {
-    const inst2 = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-rev-owed-'));
+    const inst2 = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-rev-owed-'));
     const realRename = fs.renameSync;
     let refuse = 0;
     fs.renameSync = function (from, to) {
@@ -2166,7 +2166,7 @@ if (section('reply efforts')) {
       };
       const sid = 'dddddddd-2222-4333-8444-555555555555';
       webview.writeLive(inst2, { enabled: true });
-      webview.writeEffort(inst2, sid, '#cce-effort{--cce-effort:"x"}\n');
+      webview.writeEffort(inst2, sid, '#ccp-effort{--ccp-effort:"x"}\n');
       const r0 = rev();
       const threw = (f) => { try { f(); return false; } catch (_) { return true; } };
       /* Every rename is refused, including the retries the write makes on Windows while it waits for the file to be
@@ -2179,10 +2179,10 @@ if (section('reply efforts')) {
       const r2 = rev();
       const liveThird = webview.writeLive(inst2, { enabled: true, userColor: '#90EE90' });
       refuse = Infinity;
-      const effortThrew = threw(() => webview.writeEffort(inst2, sid, '#cce-effort{--cce-effort:"y"}\n'));
+      const effortThrew = threw(() => webview.writeEffort(inst2, sid, '#ccp-effort{--ccp-effort:"y"}\n'));
       refuse = 0;
       const r3 = rev();
-      const effortAgain = webview.writeEffort(inst2, sid, '#cce-effort{--cce-effort:"y"}\n');
+      const effortAgain = webview.writeEffort(inst2, sid, '#ccp-effort{--ccp-effort:"y"}\n');
       const r4 = rev();
       if (liveThrew && r1.join() === r0.join() && liveAgain === true && r2[0] === r0[0] + 1 && r2[1] === r0[1]
         && liveThird === false && effortThrew && r3.join() === r2.join() && effortAgain === true
@@ -2207,14 +2207,14 @@ if (section('reply efforts')) {
   const harness = require('./page-harness');
   const browser = harness.findBrowser();
   if (!browser) {
-    if (process.env.CCE_REQUIRE_BROWSER) bad('no Chrome or Chromium found, and this run requires one (CCE_REQUIRE_BROWSER)');
-    else note('skipped: no Chrome or Chromium here - set CCE_BROWSER to one to run the efforts in a page');
+    if (process.env.CCP_REQUIRE_BROWSER) bad('no Chrome or Chromium found, and this run requires one (CCP_REQUIRE_BROWSER)');
+    else note('skipped: no Chrome or Chromium here - set CCP_BROWSER to one to run the efforts in a page');
   } else {
     const sid = 'dddddddd-2222-4333-8444-555555555555';
     // A longer cap than the default: the quiet spell waits for the efforts to arrive (page-harness.js), and the time is
     // virtual, so the wait costs nothing unless they never come.
     const r = harness.run(browser, { turns: 30, focus: false, subagent: false, settleCapMs: 15000,
-      efforts: { sid, css: `#cce-effort{--cce-effort:"${H(1)}=max,${H(40)}=high!${H(80)}"}\n` } });
+      efforts: { sid, css: `#ccp-effort{--ccp-effort:"${H(1)}=max,${H(40)}=high!${H(80)}"}\n` } });
     // The page keeps each part of a stamp together with no-break spaces and word joiners; only the effort matters here.
     const plain = (l) => String(l || '').replace(/\u00a0/g, ' ').replace(/\u2060/g, '');
     const shown = (r.labels || []).map((l) => plain(l).split('  ').pop().replace(/^\d+s · /, ''));
@@ -2228,7 +2228,7 @@ if (section('reply efforts')) {
        seconds in: past the point a fixed quiet spell would have closed. This is how the check above failed on slower
        runners, and it must neither miss the efforts nor count the sweeps that apply them as the page failing to rest. */
     const late = harness.run(browser, { turns: 30, focus: false, subagent: false, settleCapMs: 15000,
-      efforts: { sid, sidAfterMs: 2500, css: `#cce-effort{--cce-effort:"${H(1)}=max,${H(40)}=high!${H(80)}"}\n` } });
+      efforts: { sid, sidAfterMs: 2500, css: `#ccp-effort{--ccp-effort:"${H(1)}=max,${H(40)}=high!${H(80)}"}\n` } });
     const lateShown = (late.labels || []).map((l) => plain(l).split('  ').pop().replace(/^\d+s · /, ''));
     if (late.error) bad('the page with late efforts did not run: ' + late.error);
     else if (lateShown.join('|') === want.join('|') && late.idleSweeps === 0 && late.effortsAt >= 2500) {
@@ -2238,7 +2238,7 @@ if (section('reply efforts')) {
     /* Focus view draws no row for the replies it folds away, and the first of those is where the first run starts. The
        panel's own list of messages still holds them, so the replies after them carry that run's effort. */
     const folded = harness.run(browser, { turns: 30, focus: false, subagent: false, settleCapMs: 15000, listMessages: true, foldFirst: 3,
-      efforts: { sid, css: `#cce-effort{--cce-effort:"${H(1)}=max,${H(40)}=high!${H(80)}"}\n` } });
+      efforts: { sid, css: `#ccp-effort{--ccp-effort:"${H(1)}=max,${H(40)}=high!${H(80)}"}\n` } });
     const foldShown = (folded.labels || []).map((l) => plain(l).split('  ').pop().replace(/^\d+s · /, ''));
     if (folded.error) bad('the page with folded replies did not run: ' + folded.error);
     else if (foldShown.length === 87 && foldShown.join('|') === want.slice(3).join('|') && folded.idleSweeps === 0) {
@@ -2436,7 +2436,7 @@ if (section('scheduled prompts')) {
   const sent = liveData.message('sess-1', liveData.sliceFor({ tasks: [task, other] }, 'sess-1'));
   const css = webview.liveCss({ enabled: true, userColor: '', tasks: [task], background: [{ session: 'sess-1', id: '1a2b3c4d', state: 'working' }],
     workers: [{ session: 'sess-1', id: 'w', pid: 1 }], detached: [{ session: 'sess-1', pid: 2, command: 'sleep 9' }] });
-  if (sent.type !== 'cce_live' || sent.sessionId !== 'sess-1' || JSON.stringify(sent.schedule) !== JSON.stringify([task])) {
+  if (sent.type !== 'ccp_live' || sent.sessionId !== 'sess-1' || JSON.stringify(sent.schedule) !== JSON.stringify([task])) {
     bad(`the host's message for the conversation: ${JSON.stringify(sent).slice(0, 300)}`);
   } else if (WORK_PROPS.test(css)) bad('the live stylesheet carries a list of work: ' + (css.match(WORK_PROPS) || [])[0]);
   else ok('the host sends a conversation its own tasks as they are, and the live stylesheet carries no list of work');
@@ -2461,10 +2461,10 @@ if (section('scheduled prompts')) {
   }
 
   const api = sandbox.window;
-  if (typeof api.__cceSchedule !== 'function' || typeof api.__cceLive !== 'function') bad('__cceSchedule or __cceLive was not defined');
+  if (typeof api.__ccpSchedule !== 'function' || typeof api.__ccpLive !== 'function') bad('__ccpSchedule or __ccpLive was not defined');
   else {
-    api.__cceLive(sent);
-    const tree = api.__cceSchedule(h);
+    api.__ccpLive(sent);
+    const tree = api.__ccpSchedule(h);
     if (!tree) bad('the section was empty for a task belonging to this session');
     else {
       const tags = calls.map((c) => c.type);
@@ -2480,14 +2480,14 @@ if (section('scheduled prompts')) {
     }
     // The panel moved to another conversation, which it holds nothing for yet.
     sandbox.sigValue = (name) => (name === 'sessionId' ? 'someone-else' : undefined);
-    const otherTree = api.__cceSchedule(h);
+    const otherTree = api.__ccpSchedule(h);
     if (!otherTree || otherTree.props.children.length !== 1) bad("another conversation's tasks were shown in this panel");
     else ok("a panel that moves to another conversation does not show the tasks sent for the first");
     sandbox.sigValue = (name) => (name === 'sessionId' ? 'sess-1' : undefined);
     const preStyle = (look) => {
       sandbox.document.body = look ? { dataset: { look } } : undefined;
       calls.length = 0;
-      api.__cceSchedule(h);
+      api.__ccpSchedule(h);
       const pre = calls.find((c) => c.type === 'pre');
       return pre && pre.props.style;
     };
@@ -2502,7 +2502,7 @@ if (section('scheduled prompts')) {
      recalculation, and the page reads none of them from the stylesheet. */
   {
     styleReads = 0;
-    for (let i = 0; i < 5; i++) { api.__cceSchedule(h); api.__cceScheduleCount(); }
+    for (let i = 0; i < 5; i++) { api.__ccpSchedule(h); api.__ccpScheduleCount(); }
     const setup = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '05-page-setup.js'), 'utf8');
     const named = WORK_PROPS.test(fragment) || WORK_PROPS.test(setup) || /readProp\(/.test(fragment);
     if (styleReads === 0 && !named) ok('five renders of the agent map and its button read no computed style, and the page reads no list of work from the stylesheet');
@@ -2547,9 +2547,9 @@ if (section('scheduled prompts')) {
     const fragment = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '82-scheduled-tasks.js'), 'utf8');
     new vm.Script(`(function(){${fragment}})()`, { filename: '82-scheduled-tasks.js' }).runInNewContext(sandbox);
     feedLive(sandbox.window, 'sess-1', { tasks });
-    sandbox.window.__cceSchedule(h);
+    sandbox.window.__ccpSchedule(h);
     // Each card's second line starts with the reading.
-    const read = calls.filter((c) => c.type === 'span' && c.props && c.props.className === 'cce-map-meta').map((c) => c.props.children[0].split(' · ')[0]);
+    const read = calls.filter((c) => c.type === 'span' && c.props && c.props.className === 'ccp-map-meta').map((c) => c.props.children[0].split(' · ')[0]);
     const wrong = [];
     READINGS.forEach(([expr, want], i) => {
       if (read[i] !== want) wrong.push(`${JSON.stringify(expr)} read as ${JSON.stringify(read[i])}, expected ${JSON.stringify(want)}`);
@@ -2559,9 +2559,9 @@ if (section('scheduled prompts')) {
     else ok(`all ${READINGS.length} schedule shapes read as intended`);
   }
 
-  if (typeof api.__cceAgentsLabel !== 'function') bad('__cceAgentsLabel was not defined');
+  if (typeof api.__ccpAgentsLabel !== 'function') bad('__ccpAgentsLabel was not defined');
   else {
-    const passthrough = api.__cceAgentsLabel('3 agents', 3);
+    const passthrough = api.__ccpAgentsLabel('3 agents', 3);
     if (typeof passthrough === 'string') ok('the button label stays a string');
     else bad('the button label came back as ' + typeof passthrough);
   }
@@ -2574,7 +2574,7 @@ if (section('scheduled prompts')) {
 console.log("\nClaude Code's directory, read the same way everywhere");
 {
   const cf = require('../src/claude-files');
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-files-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-files-'));
   try {
     const SID = 'abababab-1111-4222-8333-444444444444';
     const cfg = path.join(root, 'cfg');
@@ -2815,7 +2815,7 @@ if (section('background sessions')) {
      read once, since its creation time and its prompt never change, and a call's command is dropped once its result
      is in. */
   {
-    const r2 = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-bg-facts-'));
+    const r2 = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-bg-facts-'));
     try {
       const S2 = 'aaaaaaaa-1111-2222-3333-555555555555';
       const jobs2 = path.join(r2, 'jobs'), t2 = path.join(r2, S2 + '.jsonl');
@@ -2847,7 +2847,7 @@ if (section('background sessions')) {
       else bad(`a launch named only by its prompt: ${JSON.stringify(got)}`);
     } finally { fs.rmSync(r2, { recursive: true, force: true }); }
   }
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-bg-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-bg-'));
   const jobs = path.join(root, 'jobs'), plans = path.join(root, 'plans'), proj = path.join(root, 'projects', '-p');
   fs.mkdirSync(plans, { recursive: true });
   fs.mkdirSync(proj, { recursive: true });
@@ -3289,7 +3289,7 @@ if (section('background sessions')) {
   {
     /* The new look folds a message to three lines with an !important rule; while the marks are on, a message of the
        user's folds to claudeCodePlus.foldedMessageLines lines. */
-    const FOLD = '{max-height:calc(var(--cce-fold-lines) * 1lh) !important;}';
+    const FOLD = '{max-height:calc(var(--ccp-fold-lines) * 1lh) !important;}';
     if (webview.liveCss({ enabled: true }).includes(FOLD) && !webview.liveCss({ enabled: false }).includes(FOLD)) {
       ok('while the marks are on, the new look folds a message of the user\'s to the set number of lines, and to Claude Code\'s three when they are off');
     } else bad('the new look\'s fold height is not in the live stylesheet as expected');
@@ -3301,15 +3301,15 @@ if (section('background sessions')) {
       ok('Claude Code\'s own message times are hidden while ours are on, and come back when ours or the whole extension is off');
     } else bad(`the rule hiding Claude Code's times: on ${dflt.includes(HIDE)}, times off ${noTimes.includes(HIDE)}, all off ${allOff.includes(HIDE)}`);
     /* In the new look a message's actions button sits beside its time and takes clicks even while transparent. */
-    const ROOM = ':root{--cce-stamp-room:0px;}';
-    const EDGE = '[class*="container_"]:has(+ [class*="userMessage_"] > :is([data-cce-sup-head],[data-cce-peer-head])){--stamp-room:0px !important;}';
+    const ROOM = ':root{--ccp-stamp-room:0px;}';
+    const EDGE = '[class*="container_"]:has(+ [class*="userMessage_"] > :is([data-ccp-sup-head],[data-ccp-peer-head])){--stamp-room:0px !important;}';
     const rooms = [dflt, noTimes, allOff].map((c) => [c.includes(ROOM), c.includes(EDGE)]);
     if (JSON.stringify(rooms) === JSON.stringify([[true, true], [false, false], [false, false]])) {
       ok('while Claude Code\'s time is hidden, a supervisor\'s badge row and another conversation\'s label leave room only for the actions button, and that button is moved to the edge of their message');
     } else bad(`the room left for the actions button and the rule moving it to the edge, with times on, times off and all off: ${JSON.stringify(rooms)}`);
     /* From 2.1.336 the new look puts a helper's transcript link at the top left of its line in a wide column, where the
        stamp of that line is drawn. */
-    const LINK = 'body [data-testid="background-agent-line"][data-link][data-cce-ts]{--link-side:initial;--link-gap:initial;--link-place:initial;}';
+    const LINK = 'body [data-testid="background-agent-line"][data-link][data-ccp-ts]{--link-side:initial;--link-gap:initial;--link-place:initial;}';
     if (dflt.includes(LINK) && !allOff.includes(LINK)) {
       ok('on a helper\'s line under its call that carries a stamp, the transcript link keeps its place at the top right, clear of the stamp');
     } else bad('the rule that keeps a helper\'s transcript link clear of the stamp is not in the live stylesheet as expected');
@@ -3334,16 +3334,16 @@ if (section('background sessions')) {
   new vm.Script(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '82-scheduled-tasks.js'), 'utf8')}})()`,
     { filename: '82-scheduled-tasks.js' }).runInNewContext(sandbox);
   const api = feedLive(sandbox.window, SID, { background: list });
-  const tree = api.__cceSchedule(h);
+  const tree = api.__ccpSchedule(h);
   const flat = JSON.stringify(calls);
-  if (tree && calls.some((c) => c.props && c.props['data-cce-map-head'] === 'claude --bg sessions') && calls.some((c) => c.props && c.props.className === 'cce-map-count' && c.props.children[0] === '5')
+  if (tree && calls.some((c) => c.props && c.props['data-ccp-map-head'] === 'claude --bg sessions') && calls.some((c) => c.props && c.props.className === 'ccp-map-count' && c.props.children[0] === '5')
       && flat.includes('Waiting for you: decide which of the two copies')) {
     ok('the agent map lists this conversation\'s sessions, a waiting one saying what it waits for');
   } else bad('the section did not render the sessions as expected');
   {
     /* Each card's dot is the one Claude Code gives an agent in that state, and its second line starts with the state. */
-    const metas = calls.filter((c) => c.type === 'span' && c.props && c.props.className === 'cce-map-meta').map((c) => c.props.children[0].split(' · ')[0]);
-    const dots = calls.filter((c) => c.type === 'span' && c.props && c.props.className === 'cce-map-dot').map((c) => c.props['data-cce-map-dot']);
+    const metas = calls.filter((c) => c.type === 'span' && c.props && c.props.className === 'ccp-map-meta').map((c) => c.props.children[0].split(' · ')[0]);
+    const dots = calls.filter((c) => c.type === 'span' && c.props && c.props.className === 'ccp-map-dot').map((c) => c.props['data-ccp-map-dot']);
     const want = { running: 'running', 'waiting for you': 'waiting', done: 'idle', stopped: 'failed', failed: 'failed' };
     const pairs = metas.map((m, i) => [m, dots[i]]);
     if (['running', 'waiting for you', 'done'].every((w) => metas.includes(w)) && pairs.every(([m, d]) => want[m] === d)) {
@@ -3356,7 +3356,7 @@ if (section('background sessions')) {
   const bare = calls.filter((c) => c.props && 'children' in c.props && !Array.isArray(c.props.children));
   if (!bare.length) ok('every element passes its children as an array');
   else bad(`${bare.length} element(s) pass children as a bare value`);
-  const label = api.__cceAgentsLabel('3 agents', 3);
+  const label = api.__ccpAgentsLabel('3 agents', 3);
   if (label === '3 agents · 4 bg (1 waiting)') ok(`the button counts the sessions still running or waiting (${label})`);
   else bad(`the button read "${label}"`);
   /* Finished sessions are named only while no agent runs. In Claude Code's new look the count is then every agent the
@@ -3367,29 +3367,29 @@ if (section('background sessions')) {
     new vm.Script(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '82-scheduled-tasks.js'), 'utf8')}})()`,
       { filename: '82-scheduled-tasks.js' }).runInNewContext(env);
     feedLive(env.window, SID, done);
-    const got = [env.window.__cceAgentsLabel('0 agents', 0), env.window.__cceAgentsLabel('2 agents', 2, undefined, 'idle'),
-      env.window.__cceAgentsLabel('2 agents', 2, undefined, 'running')];
+    const got = [env.window.__ccpAgentsLabel('0 agents', 0), env.window.__ccpAgentsLabel('2 agents', 2, undefined, 'idle'),
+      env.window.__ccpAgentsLabel('2 agents', 2, undefined, 'running')];
     if (JSON.stringify(got) === JSON.stringify(['1 bg done', '2 agents · 1 bg done', '2 agents'])) {
       ok('a finished session is named only while no agent runs, even when the new look counts finished agents too');
     } else bad(`a finished session on the button: ${JSON.stringify(got)}`);
     /* From 2.1.336 the new look gives an idle button its hover text alone as its accessible name, so the hover names
        the finished session too; otherwise the hover is left as it was. */
     const IDLE = 'No agents are working · Click to open the agent map';
-    const hovers = [env.window.__cceAgentsTitle(IDLE, 'idle', 'idle', 1, undefined, true),
-      env.window.__cceAgentsTitle(IDLE, 'idle', 'idle', 1, undefined, false),
-      env.window.__cceAgentsTitle('Click to open the agent map', 'idle', 'idle', 0),
-      env.window.__cceAgentsTitle('Agents are working · Click to open the agent map', 'running', 'running', 2, undefined, false)];
+    const hovers = [env.window.__ccpAgentsTitle(IDLE, 'idle', 'idle', 1, undefined, true),
+      env.window.__ccpAgentsTitle(IDLE, 'idle', 'idle', 1, undefined, false),
+      env.window.__ccpAgentsTitle('Click to open the agent map', 'idle', 'idle', 0),
+      env.window.__ccpAgentsTitle('Agents are working · Click to open the agent map', 'running', 'running', 2, undefined, false)];
     const offEnv = Object.assign({}, env, { window: {}, isOff: (k) => k === 'backgroundSessions' });
     new vm.Script(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '82-scheduled-tasks.js'), 'utf8')}})()`,
       { filename: '82-scheduled-tasks.js' }).runInNewContext(offEnv);
     feedLive(offEnv.window, SID, done);
-    hovers.push(offEnv.window.__cceAgentsTitle(IDLE, 'idle', 'idle', 1, undefined, true));
+    hovers.push(offEnv.window.__ccpAgentsTitle(IDLE, 'idle', 'idle', 1, undefined, true));
     const wantHovers = ['1 bg done · ' + IDLE, IDLE, 'Click to open the agent map', 'Agents are working · Click to open the agent map', IDLE];
     if (JSON.stringify(hovers) === JSON.stringify(wantHovers)) {
       ok('while the new look shows the button idle its hover names the finished session as the label does; it is left as it was when the button is not idle or the sessions are switched off');
     } else bad(`the hover with a finished session: got ${JSON.stringify(hovers)}, want ${JSON.stringify(wantHovers)}`);
   }
-  if (api.__cceScheduleCount() >= 2) ok('the sessions open the button even with no agent running');
+  if (api.__ccpScheduleCount() >= 2) ok('the sessions open the button even with no agent running');
   else bad('the button would stay hidden with only background sessions');
 
   /* Claude Code darkens what is behind a dialog to three quarters black on every theme. Behind the map on a light theme
@@ -3398,7 +3398,7 @@ if (section('background sessions')) {
     const frag = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '82-scheduled-tasks.js'), 'utf8');
     const rules = (frag.match(/\[class\*="overlay_"\]:has\([^)]*\)\{--app-modal-background:[^}]*\}/g) || []);
     /* One :has() only: a selector with one inside another is invalid, and the browser drops the whole rule. */
-    const light = /':is\(body\.vscode-light,body\.vscode-high-contrast-light\) \[class\*="overlay_"\]:has\(\[data-cce-map-me\]\)\{--app-modal-background:rgba\(0,0,0,\.(\d+)\)\}'/.exec(frag);
+    const light = /':is\(body\.vscode-light,body\.vscode-high-contrast-light\) \[class\*="overlay_"\]:has\(\[data-ccp-map-me\]\)\{--app-modal-background:rgba\(0,0,0,\.(\d+)\)\}'/.exec(frag);
     if (rules.length === 1 && light && Number('0.' + light[1]) <= 0.4) ok('behind the agent map on a light theme the panel is dimmed to a light grey rather than near black');
     else bad(`the backdrop behind the agent map: ${rules.length} rule(s), light ${light && light[0]}`);
   }
@@ -3416,8 +3416,8 @@ if (section('background sessions')) {
       return env.window;
     };
     const one = withTasks(1), two = withTasks(2), none = withTasks(0), mixed = withTasks(1);
-    const got = [one.__cceScheduleCount(), one.__cceAgentsLabel('0 agents', 0), two.__cceAgentsLabel('0 agents', 0),
-      none.__cceScheduleCount(), none.__cceAgentsLabel('0 agents', 0), mixed.__cceAgentsLabel('2 agents', 2)];
+    const got = [one.__ccpScheduleCount(), one.__ccpAgentsLabel('0 agents', 0), two.__ccpAgentsLabel('0 agents', 0),
+      none.__ccpScheduleCount(), none.__ccpAgentsLabel('0 agents', 0), mixed.__ccpAgentsLabel('2 agents', 2)];
     const want = [1, '1 task', '2 tasks', 0, '0 agents', '2 agents · 1 task'];
     if (JSON.stringify(got) === JSON.stringify(want)) {
       ok('a running background command opens the button and is named on it, beside any agents');
@@ -3431,11 +3431,11 @@ if (section('background sessions')) {
       return name === 'sessionId' ? 'nobody' : name === 'backgroundTasks' ? tasks : name === 'backgroundTaskIds' ? helpers : undefined;
     } });
     new vm.Script(`(function(){${frag}})()`, { filename: '82-scheduled-tasks.js' }).runInNewContext(env);
-    const before = [env.window.__cceAgentsDot('idle'), env.window.__cceAgentsLabel('1 agent', 1)];
+    const before = [env.window.__ccpAgentsDot('idle'), env.window.__ccpAgentsLabel('1 agent', 1)];
     const first = reads.length;
     tasks = new Map();
     helpers = new Set();
-    const after = [env.window.__cceAgentsDot('idle'), env.window.__cceAgentsLabel('0 agents', 0)];
+    const after = [env.window.__ccpAgentsDot('idle'), env.window.__ccpAgentsLabel('0 agents', 0)];
     const again = reads.slice(first);
     if (JSON.stringify([before, after]) === JSON.stringify([['running', '1 agent · 1 task'], ['idle', '0 agents']])
         && ['backgroundTasks', 'backgroundTaskIds'].every((n) => again.filter((x) => x === n).length >= 2)) {
@@ -3445,17 +3445,17 @@ if (section('background sessions')) {
 
   sandbox.sigValue = (name) => (name === 'sessionId' ? 'someone-else' : undefined);
   calls.length = 0;
-  const otherTree = api.__cceSchedule(h);
+  const otherTree = api.__ccpSchedule(h);
   if (otherTree && otherTree.props.children.length === 1) ok("another conversation's sessions are not shown here");
   else bad("another conversation's sessions leaked into this panel");
 
   sandbox.sigValue = (name) => (name === 'sessionId' ? SID : undefined);
   off2.on = true;
   calls.length = 0;
-  const offTree = api.__cceSchedule(h);
+  const offTree = api.__ccpSchedule(h);
   // The counts are held for half a second, so wait that out before asking the label again.
   const until = Date.now() + 600; while (Date.now() < until) { /* spin */ }
-  if (offTree && offTree.props.children.length === 1 && api.__cceAgentsLabel('3 agents', 3) === '3 agents') ok('switched off, nothing is drawn or counted');
+  if (offTree && offTree.props.children.length === 1 && api.__ccpAgentsLabel('3 agents', 3) === '3 agents') ok('switched off, nothing is drawn or counted');
   else bad('the switch left the section or the count in place');
 
   fs.rmSync(root, { recursive: true, force: true });
@@ -3486,17 +3486,17 @@ if (section('detached commands in the agent map')) {
       sigValue: (name) => (name === 'sessionId' ? sid : undefined),
       isOff: (k) => offNow.on && k === 'detachedCommands',
     };
-    env.window.__cceSignal = (v) => ({ value: v });
+    env.window.__ccpSignal = (v) => ({ value: v });
     new vm.Script(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '82-scheduled-tasks.js'), 'utf8')}})()`,
       { filename: '82-scheduled-tasks.js' }).runInNewContext(env);
     return feedLive(env.window, sid, lists);
   };
   const api = make(SID);
-  const tree = api.__cceSchedule(h);
+  const tree = api.__ccpSchedule(h);
   const flat = JSON.stringify(calls);
-  const titles = calls.filter((c) => c.type === 'span' && c.props && c.props.className === 'cce-map-text').map((c) => c.props.children[0]);
-  const lines = calls.filter((c) => c.type === 'span' && c.props && c.props.className === 'cce-map-meta').map((c) => c.props.children[0]);
-  same([!!tree, calls.some((c) => c.props && c.props['data-cce-map-head'] === 'Detached commands'), titles, flat.includes('sleep 99')],
+  const titles = calls.filter((c) => c.type === 'span' && c.props && c.props.className === 'ccp-map-text').map((c) => c.props.children[0]);
+  const lines = calls.filter((c) => c.type === 'span' && c.props && c.props.className === 'ccp-map-meta').map((c) => c.props.children[0]);
+  same([!!tree, calls.some((c) => c.props && c.props['data-ccp-map-head'] === 'Detached commands'), titles, flat.includes('sleep 99')],
     [true, true, [long, 'java -jar build-server.jar'], false],
     'the section lists this conversation\'s commands, newest first, and none of another conversation\'s; a job that carries no title is titled by its command');
   /* Just after midnight these start times fall on the previous day, and a row then shows the date as well. */
@@ -3504,14 +3504,14 @@ if (section('detached commands in the agent map')) {
   same([started(4343, '2 min').test(lines[0] || ''), started(4242, '25 min').test(lines[1] || ''),
     calls.some((c) => c.props && c.props['aria-label'] === `${long}\n${lines[0]}`)], [true, true, true], 'each card gives the pid, when it started and how long it has run, with the whole command on hover');
   const bare = calls.filter((c) => c.props && 'children' in c.props && !Array.isArray(c.props.children));
-  same([bare.length, api.__cceAgentsLabel('3 agents', 3), api.__cceAgentsLabel('0 agents', 0), api.__cceScheduleCount()],
+  same([bare.length, api.__ccpAgentsLabel('3 agents', 3), api.__ccpAgentsLabel('0 agents', 0), api.__ccpScheduleCount()],
     [0, '3 agents · 2 detached', '2 detached', 2], 'the Agents button counts them first and opens for them alone');
   {
     // The signal the footer reads during its render; a message from the host with different lists bumps it.
     let made = null;
     const fresh = make(SID, {});
-    fresh.__cceSignal = (v) => (made = { value: v });
-    fresh.__cceScheduleCount();
+    fresh.__ccpSignal = (v) => (made = { value: v });
+    fresh.__ccpScheduleCount();
     const ticks = [];
     feedLive(fresh, SID, { detached: jobs }); ticks.push(made && made.value);
     feedLive(fresh, SID, { detached: jobs }); ticks.push(made && made.value);
@@ -3521,9 +3521,9 @@ if (section('detached commands in the agent map')) {
     feedLive(fresh, OTHER, { detached: jobs, tasks: [sched(OTHER)] }); ticks.push(made && made.value);
     feedLive(fresh, SID, { detached: jobs, tasks: [sched(SID)] }); ticks.push(made && made.value);
     feedLive(fresh, SID, { detached: jobs }); ticks.push(made && made.value);
-    const kept = fresh.__cceScheduleCount();
+    const kept = fresh.__ccpScheduleCount();
     offNow.on = true;
-    fresh.__cceStyleArrived(); ticks.push(made && made.value);
+    fresh.__ccpStyleArrived(); ticks.push(made && made.value);
     offNow.on = false;
     same([ticks.slice(2), kept], [[1, 2, 3, 4], 2], 'a scheduled prompt of this conversation coming or going in a later message redraws them as well, another conversation\'s does not, '
       + 'and a stylesheet that switches the commands off redraws them');
@@ -3533,9 +3533,9 @@ if (section('detached commands in the agent map')) {
     const one = [{ session: SID, pid: 5151, start: '9', startedAt: Date.now() - 60000, kind: 'leader', command: 'perl -e use strict; 2014 /w/.sandbox/demo/cache.sock cache-relay:demo:',
       title: 'perl -e \u2026 cache-relay:demo:' }];
     calls.length = 0;
-    make(SID, { detached: one }).__cceSchedule(h);
-    const text = calls.find((c) => c.type === 'span' && c.props && c.props.className === 'cce-map-text');
-    const card = calls.find((c) => c.props && c.props.className === 'cce-map-card');
+    make(SID, { detached: one }).__ccpSchedule(h);
+    const text = calls.find((c) => c.type === 'span' && c.props && c.props.className === 'ccp-map-text');
+    const card = calls.find((c) => c.props && c.props.className === 'ccp-map-card');
     same([text && text.props.children[0], card && card.props['aria-label'].split('\n')[0]], [one[0].title, one[0].command],
       'the card shows that title, and the whole command line on hover');
   }
@@ -3544,7 +3544,7 @@ if (section('detached commands in the agent map')) {
        worker to SID. */
     const bgm = require(path.join(__dirname, '..', 'src', 'background.js'));
     const WORKER = 'abcdef01-0000-4000-8000-000000000031';
-    const plans = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-worker-left-'));
+    const plans = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-worker-left-'));
     try {
       fs.writeFileSync(path.join(plans, SID + bgm.SUFFIX), JSON.stringify({ ids: [], workers: [WORKER], scannedTo: 0, reader: 5 }) + '\n');
       const left = { session: WORKER, pid: 5858, start: '9', startedAt: Date.now() - 3 * 24 * 3600000, kind: 'leader', command: 'python3 tools/qd.py q 10', title: 'python3 qd.py' };
@@ -3557,10 +3557,10 @@ if (section('detached commands in the agent map')) {
       const shownFor = (sid) => {
         calls.length = 0;
         const w = make(sid, { detached: rows });
-        w.__cceSchedule(h);
-        const titlesNow = calls.filter((c) => c.type === 'span' && c.props && c.props.className === 'cce-map-text').map((c) => c.props.children[0]);
-        const metas = calls.filter((c) => c.type === 'span' && c.props && c.props.className === 'cce-map-meta').map((c) => c.props.children[0]);
-        return { titles: titlesNow, worker: metas.filter((m) => / \u00b7 by worker abcdef01$/.test(m)).length, label: w.__cceAgentsLabel('0 agents', 0) };
+        w.__ccpSchedule(h);
+        const titlesNow = calls.filter((c) => c.type === 'span' && c.props && c.props.className === 'ccp-map-text').map((c) => c.props.children[0]);
+        const metas = calls.filter((c) => c.type === 'span' && c.props && c.props.className === 'ccp-map-meta').map((c) => c.props.children[0]);
+        return { titles: titlesNow, worker: metas.filter((m) => / \u00b7 by worker abcdef01$/.test(m)).length, label: w.__ccpAgentsLabel('0 agents', 0) };
       };
       const forSid = shownFor(SID), forOther = shownFor(OTHER);
       same([forSid, forOther], [{ titles: ['sleep 77', 'python3 qd.py'], worker: 1, label: '2 detached' }, { titles: ['sleep 88'], worker: 0, label: '1 detached' }],
@@ -3570,7 +3570,7 @@ if (section('detached commands in the agent map')) {
   const other = make('abcdef01-0000-4000-8000-000000000003');
   offNow.on = true;
   const offApi = make(SID);
-  same([other.__cceSchedule(h).props.children.length, offApi.__cceSchedule(h).props.children.length, offApi.__cceAgentsLabel('3 agents', 3)], [1, 1, '3 agents'],
+  same([other.__ccpSchedule(h).props.children.length, offApi.__ccpSchedule(h).props.children.length, offApi.__ccpAgentsLabel('3 agents', 3)], [1, 1, '3 agents'],
     'a conversation with none, or the switch off, shows and counts nothing');
 }
 
@@ -3621,23 +3621,23 @@ if (section('workers in the agent map, and the dots that follow background work'
 
   const api = make();
   calls.length = 0;
-  api.__cceSchedule(h);
+  api.__ccpSchedule(h);
   const shown = texts();
-  const hovers = calls.filter((c) => c.props && c.props.className === 'cce-map-card').map((c) => c.props['aria-label'] || '');
-  const dotsOf = calls.filter((c) => c.props && c.props.className === 'cce-map-dot').map((c) => c.props['data-cce-map-dot']);
-  same([calls.some((c) => c.props && c.props['data-cce-map-head'] === 'claude -p sessions'), shown.includes('joinwin-1b'), shown.includes('inner-check'),
+  const hovers = calls.filter((c) => c.props && c.props.className === 'ccp-map-card').map((c) => c.props['aria-label'] || '');
+  const dotsOf = calls.filter((c) => c.props && c.props.className === 'ccp-map-dot').map((c) => c.props['data-ccp-map-dot']);
+  same([calls.some((c) => c.props && c.props['data-ccp-map-head'] === 'claude -p sessions'), shown.includes('joinwin-1b'), shown.includes('inner-check'),
     shown.some((t) => /^pid 7001 · started (?:[A-Z][a-z]{2} \d{1,2} )?\d\d:\d\d · 2h$/.test(t)), hovers.some((x) => x.startsWith(`claude -p session ${W} · running\npid 7001 · `)),
     hovers.some((x) => x.startsWith(`claude -p session ${INNER} · idle\npid 7002 · `)), dotsOf.filter((d) => d === 'running').length >= 2, dotsOf.includes('idle'),
-    calls.some((c) => c.props && c.props['data-cce-map-head'] === 'Detached commands'), shown.includes('sleep 999'),
+    calls.some((c) => c.props && c.props['data-ccp-map-head'] === 'Detached commands'), shown.includes('sleep 999'),
     JSON.stringify(calls).includes('setsid nohup claude -p go'), JSON.stringify(calls).includes('theirs')],
   [true, true, true, true, true, true, true, true, true, true, false, false],
   'the map lists the workers with name, pid, start and running time, their session id and state on hover, and leaves out the shell that holds one; another conversation\'s worker is not shown');
-  same([api.__cceAgentsLabel('0 agents', 0), api.__cceAgentsLabel('2 agents', 2), api.__cceScheduleCount()],
+  same([api.__ccpAgentsLabel('0 agents', 0), api.__ccpAgentsLabel('2 agents', 2), api.__ccpScheduleCount()],
     ['1 detached · 1 worker', '2 agents · 1 detached · 1 worker', 3],
     'the button counts the worker once, not its shell, and not one still inside a Bash call of this conversation, and opens for them');
-  same([api.__cceAgentsDot('idle'), api.__cceAgentsDot('failed'), api.__cceAgentsDot('waiting'), api.__cceAgentsDot('running'),
-    api.__cceAgentsTitle('Click to open the agent map', 'running', 'idle'), api.__cceAgentsTitle('Agents are working · Click to open the agent map', 'running', 'running'),
-    api.__cceAgentsTitle('Click to open the agent map', 'idle', 'idle')],
+  same([api.__ccpAgentsDot('idle'), api.__ccpAgentsDot('failed'), api.__ccpAgentsDot('waiting'), api.__ccpAgentsDot('running'),
+    api.__ccpAgentsTitle('Click to open the agent map', 'running', 'idle'), api.__ccpAgentsTitle('Agents are working · Click to open the agent map', 'running', 'running'),
+    api.__ccpAgentsTitle('Click to open the agent map', 'idle', 'idle')],
   ['running', 'running', 'waiting', 'running', 'Background work is running · Click to open the agent map',
     'Agents are working · Click to open the agent map', 'Click to open the agent map'],
   'with work running the button\'s dot is green and says why; an agent waiting for permission keeps its own colour');
@@ -3648,19 +3648,19 @@ if (section('workers in the agent map, and the dots that follow background work'
     const many = { workers, detached: jobs,
       tasks: [{ id: 'cafe1234', cron: '*/5 * * * *', prompt: 'Check the build.', session: SID, recurring: true }] };
     const four = make({ lists: many, tasks: 2 });
-    same([four.__cceAgentsLabel('0 agents', 0), four.__cceAgentsLabel('2 agents', 2),
-      four.__cceAgentsTitle('Click to open the agent map', 'running', 'idle', 0),
-      four.__cceAgentsTitle('Agents are working · Click to open the agent map', 'running', 'running', 2),
-      api.__cceAgentsTitle('Click to open the agent map', 'running', 'idle', 0)],
+    same([four.__ccpAgentsLabel('0 agents', 0), four.__ccpAgentsLabel('2 agents', 2),
+      four.__ccpAgentsTitle('Click to open the agent map', 'running', 'idle', 0),
+      four.__ccpAgentsTitle('Agents are working · Click to open the agent map', 'running', 'running', 2),
+      api.__ccpAgentsTitle('Click to open the agent map', 'running', 'idle', 0)],
     ['1 detached · 1 timer · 3 more', '2 agents · 1 detached · 4 more',
       '1 detached · 1 timer · 2 tasks · 1 worker · Background work is running · Click to open the agent map',
       '2 agents · 1 detached · 1 timer · 2 tasks · 1 worker · Agents are working · Click to open the agent map',
       'Background work is running · Click to open the agent map'],
     'past three parts the button names the first ones and adds up the rest as "N more", counting Claude Code\'s agents as a part, and its hover names them all');
     const three = make({ tasks: 1 });
-    same([three.__cceAgentsLabel('0 agents', 0), three.__cceAgentsLabel('2 agents', 2),
-      three.__cceAgentsTitle('Click to open the agent map', 'running', 'idle', 0),
-      three.__cceAgentsTitle('Agents are working · Click to open the agent map', 'running', 'running', 2)],
+    same([three.__ccpAgentsLabel('0 agents', 0), three.__ccpAgentsLabel('2 agents', 2),
+      three.__ccpAgentsTitle('Click to open the agent map', 'running', 'idle', 0),
+      three.__ccpAgentsTitle('Agents are working · Click to open the agent map', 'running', 'running', 2)],
     ['1 detached · 1 task · 1 worker', '2 agents · 1 detached · 2 more',
       'Background work is running · Click to open the agent map',
       '2 agents · 1 detached · 1 task · 1 worker · Agents are working · Click to open the agent map'],
@@ -3668,8 +3668,8 @@ if (section('workers in the agent map, and the dots that follow background work'
     /* In Claude Code's new look the footer hands the button words of its own while no agent runs and commands run in
        the background. They lead the label whatever the count of agents, and the commands are not counted again. */
     const words = { label: '2 tasks', tooltip: 'Background tasks are running · Click to open the agent map' };
-    same([four.__cceAgentsLabel('2 tasks', 0, words), four.__cceAgentsLabel('2 tasks', 3, words),
-      four.__cceAgentsTitle(words.tooltip, 'running', 'running', 3, words)],
+    same([four.__ccpAgentsLabel('2 tasks', 0, words), four.__ccpAgentsLabel('2 tasks', 3, words),
+      four.__ccpAgentsTitle(words.tooltip, 'running', 'running', 3, words)],
     ['2 tasks · 1 detached · 2 more', '2 tasks · 1 detached · 2 more',
       '2 tasks · 1 detached · 1 timer · 1 worker · Background tasks are running · Click to open the agent map'],
     'in the new look Claude Code\'s own count of the commands leads the label and the commands are not counted again, also when the label runs past three parts');
@@ -3677,8 +3677,8 @@ if (section('workers in the agent map, and the dots that follow background work'
 
   const noWorkers = make({ off: ['backgroundSessions'] });
   calls.length = 0;
-  noWorkers.__cceSchedule(h);
-  same([noWorkers.__cceAgentsLabel('0 agents', 0), texts().some((t) => /workers?\b/.test(t)), JSON.stringify(calls).includes('setsid nohup claude -p go')],
+  noWorkers.__ccpSchedule(h);
+  same([noWorkers.__ccpAgentsLabel('0 agents', 0), texts().some((t) => /workers?\b/.test(t)), JSON.stringify(calls).includes('setsid nohup claude -p go')],
     ['2 detached', false, true], 'with background sessions switched off, no worker is listed and the shell holding one is a detached command again');
 
   /* What the footer of the conversation in the screenshot had: one command put in the background and nothing else. */
@@ -3687,33 +3687,33 @@ if (section('workers in the agent map, and the dots that follow background work'
     tasks: [{ id: 'cafe1234', cron: '*/5 * * * *', recurring: true, session: SID, project: '/p', prompt: 'check', armed, why: armed ? '' : 'ended' }] });
   const timer = timerOf(false);
   const one = make({ lists: empty, tasks: 1 }), helping = make({ lists: empty, helpers: 1 }), timed = make({ lists: timer }), nothing = make({ lists: empty });
-  same([one.__cceAgentsLabel('0 agents', 0), one.__cceAgentsDot('idle'), helping.__cceAgentsDot('idle'),
-    timed.__cceAgentsLabel('0 agents', 0), timed.__cceAgentsDot('idle'), nothing.__cceAgentsDot('idle'), nothing.__cceAgentsDot('failed')],
+  same([one.__ccpAgentsLabel('0 agents', 0), one.__ccpAgentsDot('idle'), helping.__ccpAgentsDot('idle'),
+    timed.__ccpAgentsLabel('0 agents', 0), timed.__ccpAgentsDot('idle'), nothing.__ccpAgentsDot('idle'), nothing.__ccpAgentsDot('failed')],
   ['1 task', 'running', 'running', '1 timer', 'idle', 'idle', 'failed'],
   'a command or a helper in the background turns the dot green; a scheduled prompt that will not be delivered does not');
   /* An armed prompt makes the dot orange while nothing runs. Work that runs keeps it green, and an agent waiting for
      permission keeps Claude Code's colour. */
   {
     const armed = make({ lists: timerOf(true) }), armedBusy = make({ lists: timerOf(true), tasks: 1 });
-    same([armed.__cceAgentsLabel('0 agents', 0), armed.__cceAgentsDot('idle'), armed.__cceAgentsDot(undefined), armed.__cceAgentsDot('waiting'),
-      armed.__cceAgentsDot('running'), armed.__cceAgentsDot('failed'), armedBusy.__cceAgentsDot('idle'),
-      armed.__cceAgentsTitle('None is working · Click to open the agent map', 'scheduled', 'idle', 0),
-      armedBusy.__cceAgentsTitle('Click to open the agent map', 'running', 'idle', 0)],
+    same([armed.__ccpAgentsLabel('0 agents', 0), armed.__ccpAgentsDot('idle'), armed.__ccpAgentsDot(undefined), armed.__ccpAgentsDot('waiting'),
+      armed.__ccpAgentsDot('running'), armed.__ccpAgentsDot('failed'), armedBusy.__ccpAgentsDot('idle'),
+      armed.__ccpAgentsTitle('None is working · Click to open the agent map', 'scheduled', 'idle', 0),
+      armedBusy.__ccpAgentsTitle('Click to open the agent map', 'running', 'idle', 0)],
     ['1 timer', 'scheduled', 'scheduled', 'waiting', 'running', 'failed', 'running',
       'A scheduled prompt is waiting for its time · Click to open the agent map',
       'Background work is running · Click to open the agent map'],
     'a scheduled prompt that will be delivered turns the button\'s dot orange while nothing runs, and says so on hover; work running keeps it green and waiting for permission keeps its own colour');
   }
-  same([one.__cceAgentsLabel('1 task', 2, { label: '1 task', tooltip: 'A background task is running · Click to open the agent map' }),
-    one.__cceAgentsLabel('1 task', 0, { label: '1 task' }), one.__cceAgentsLabel('2 agents', 2, { label: '2 agents' })],
+  same([one.__ccpAgentsLabel('1 task', 2, { label: '1 task', tooltip: 'A background task is running · Click to open the agent map' }),
+    one.__ccpAgentsLabel('1 task', 0, { label: '1 task' }), one.__ccpAgentsLabel('2 agents', 2, { label: '2 agents' })],
   ['1 task', '1 task', '2 agents · 1 task'],
   'in the new look one command in the background is counted once, by Claude Code\'s own words, whatever agents the map holds');
 
   const session = { sessionId: { value: SID } };
-  same([nothing.__cceMainDot(true, session), nothing.__cceMainDot(false, session), one.__cceMainDot(false, session), api.__cceMainDot(false, session),
-    make({ lists: empty, dots: { [SID]: 'background' } }).__cceMainDot(false, session),
-    make({ lists: empty, dots: { [SID]: 'waiting' } }).__cceMainDot(false, session),
-    make({ lists: empty, dots: { [OTHER]: 'background' } }).__cceMainDot(false, session)],
+  same([nothing.__ccpMainDot(true, session), nothing.__ccpMainDot(false, session), one.__ccpMainDot(false, session), api.__ccpMainDot(false, session),
+    make({ lists: empty, dots: { [SID]: 'background' } }).__ccpMainDot(false, session),
+    make({ lists: empty, dots: { [SID]: 'waiting' } }).__ccpMainDot(false, session),
+    make({ lists: empty, dots: { [OTHER]: 'background' } }).__ccpMainDot(false, session)],
   [{ state: 'running' }, { state: 'idle' }, { state: 'running', ring: true }, { state: 'running', ring: true },
     { state: 'running', ring: true }, { state: 'waiting' }, { state: 'idle' }],
   'the map\'s own row: green while a turn runs, a green ring once only background work runs - counted here or found by the host - red while it waits for you, and grey otherwise');
@@ -3728,8 +3728,8 @@ if (section('workers in the agent map, and the dots that follow background work'
     window: win, OAe: (n) => `${n} agents`, azn: (d) => `says ${d}`, vt: () => {}, Ef: 'Ef',
     k: (type, p) => ({ type, p }), m: (type, p) => ({ type, p }) });
   const dotOf = (tree) => tree.p.children[0].p.children[0].p;
-  const stub = { __cceAgentsDot: (d) => (d === 'idle' ? 'running' : d), __cceAgentsLabel: (t) => t + ' · 1 task',
-    __cceAgentsTitle: (t, d, was, n) => `${t} (${was} -> ${d}, ${n})`, __cceMainDot: (busy, s) => ({ state: busy ? 'running' : 'idle', ring: s.ring }) };
+  const stub = { __ccpAgentsDot: (d) => (d === 'idle' ? 'running' : d), __ccpAgentsLabel: (t) => t + ' · 1 task',
+    __ccpAgentsTitle: (t, d, was, n) => `${t} (${was} -> ${d}, ${n})`, __ccpMainDot: (busy, s) => ({ state: busy ? 'running' : 'idle', ring: s.ring }) };
   same([button.error || null, row.error || null,
     button.out && run(button.out, 'szn({count:0,dot:"idle",onOpen:null})', stub),
     button.out && run(button.out, 'szn({count:2,dot:"waiting",onOpen:null})', {}),
@@ -3742,7 +3742,7 @@ if (section('workers in the agent map, and the dots that follow background work'
      and hover are whole expressions. */
   const newButton = applyEdits('function szn({count:e,dot:t,onOpen:n,failed:o=0,words:r}){let i=r?r.label:OAe(e),a=r?r.tooltip:azn(t),s=1;return{dot:t,title:a,label:i}}',
     pick('agent button label and dot'));
-  const record = { __cceAgentsDot: (d) => (d === 'idle' ? 'running' : d), __cceAgentsLabel: (...a) => JSON.stringify(a), __cceAgentsTitle: (...a) => JSON.stringify(a) };
+  const record = { __ccpAgentsDot: (d) => (d === 'idle' ? 'running' : d), __ccpAgentsLabel: (...a) => JSON.stringify(a), __ccpAgentsTitle: (...a) => JSON.stringify(a) };
   const words = '{label:"1 task",tooltip:"T"}';
   same([newButton.error || null,
     newButton.out && run(newButton.out, `szn({count:3,dot:"idle",onOpen:null,words:${words}})`, record),
@@ -3762,7 +3762,7 @@ if (section('workers in the agent map, and the dots that follow background work'
   const button336 = applyEdits(src336, pick('agent button label and dot'));
   const older = pick('agent button label and dot').map((e) => ({ name: e.name, ...(e.shapes || [e])[(e.shapes || [e]).length - 1] }));
   const run336 = (call, win) => vm.runInNewContext(`${button336.out};${call}`, { window: win, w: () => true, OAe: (n) => `${n} agents`, azn: (d) => `says ${d}` });
-  const keepsIdle = Object.assign({}, record, { __cceAgentsDot: (d) => d });
+  const keepsIdle = Object.assign({}, record, { __ccpAgentsDot: (d) => d });
   same([button336.error || null, applyEdits(src336, older).error ? 'refused' : 'taken',
     button336.out && run336('szn({count:2,dot:"idle",onOpen:null})', record),
     button336.out && run336('szn({count:2,dot:"idle",onOpen:null})', keepsIdle).title,
@@ -3779,7 +3779,7 @@ if (section('workers in the agent map, and the dots that follow background work'
   const take = (body) => `function tk(o,e){if(o.isExplicit.value=!0,${body}o.archived.value=e.archived===!0,e.x)o.y=1;return o}`;
   const sig = () => ({ value: void 0 });
   const taken = (code) => vm.runInNewContext(`${code};var o={isExplicit:sig(),gitBranch:sig(),fileSize:sig(),archived:sig()};tk(o,{gitBranch:"b",fileSize:4096});`
-    + '[o.fileSize.value,o.cceFileSize,o.gitBranch.value]', { sig });
+    + '[o.fileSize.value,o.ccpFileSize,o.gitBranch.value]', { sig });
   const sizes = [take('o.gitBranch.value=e.gitBranch,o.fileSize.value=e.fileSize,'), take('o.gitBranch.value=e.gitBranch,')]
     .map((s) => applyEdits(s, pick('transcript size for the info box')));
   same(sizes.map((r) => r.error || taken(r.out)), [[4096, undefined, 'b'], [undefined, 4096, 'b']],
@@ -3835,8 +3835,8 @@ if (section('the agent map: headings, sections and cards')) {
     setAttribute: (k, v) => { attrs[k] = String(v); }, removeAttribute: (k) => { delete attrs[k]; } });
   const heads = [node('2 agents · click an agent for details'), node('1 background task · click a task for details'),
     node('0 agents · click an agent for details'), node('Two helpers are running'),
-    node('Helpers: 3', { 'data-cce-map-cc': 'Subagents', 'data-cce-map-count': '3' }),
-    node('Agents and tasks show here while they run.'), node('Two helpers are running', { 'data-cce-map-empty': '1' }),
+    node('Helpers: 3', { 'data-ccp-map-cc': 'Subagents', 'data-ccp-map-count': '3' }),
+    node('Agents and tasks show here while they run.'), node('Two helpers are running', { 'data-ccp-map-empty': '1' }),
     node('1 agent'), node('3 background tasks')];
   const styles = [];
   /* The page reads Claude Code's headings in a microtask after the render; here that task is run by hand. */
@@ -3863,39 +3863,39 @@ if (section('the agent map: headings, sections and cards')) {
   const all = (e, out = []) => { if (e && typeof e === 'object') { out.push(e); kids(e).forEach((k) => all(k, out)); } return out; };
   const cls = (e) => String((e && e.props.className) || '');
   const api = make(sheet);
-  const tree = api.__cceSchedule(h);
-  api.__cceSchedule(h);
+  const tree = api.__ccpSchedule(h);
+  api.__ccpSchedule(h);
   const putOnce = styles.length;
   const parts = kids(tree);
-  const sections = parts.filter((p) => p.props['data-cce-map-section']);
+  const sections = parts.filter((p) => p.props['data-ccp-map-section']);
   const headOf = (s) => kids(s)[0];
-  same([tree && tree.props['data-cce-map'], parts[0] && parts[0].props['data-cce-map-me'], text(parts[0]), sections.map((s) => s.props['data-cce-map-section'])],
+  same([tree && tree.props['data-ccp-map'], parts[0] && parts[0].props['data-ccp-map-me'], text(parts[0]), sections.map((s) => s.props['data-ccp-map-section'])],
     ['1', '1', 'This conversation', ['detached', 'scheduled', 'workers', 'background']],
     'the map gets a heading for the conversation\'s own row, then a section for each kind of work there is, in a fixed order');
-  same(sections.map((s) => [cls(headOf(s)).includes('cce-map-head'), headOf(s).props['data-cce-map-head'],
-    text(kids(headOf(s)).find((k) => cls(k) === 'cce-map-count')), !!headOf(s).props['aria-label']]),
+  same(sections.map((s) => [cls(headOf(s)).includes('ccp-map-head'), headOf(s).props['data-ccp-map-head'],
+    text(kids(headOf(s)).find((k) => cls(k) === 'ccp-map-count')), !!headOf(s).props['aria-label']]),
   [[true, 'Detached commands', '1', true], [true, 'Scheduled prompts', '2', true], [true, 'claude -p sessions', '1', true],
     [true, 'claude --bg sessions', '3', true]],
   'each section is headed by a short label and its count, with the longer note as hover text');
-  const cards = all(tree).filter((e) => cls(e) === 'cce-map-card');
+  const cards = all(tree).filter((e) => cls(e) === 'ccp-map-card');
   const form = cards.map((c) => {
     const [line, meta] = kids(c);
-    const dot = kids(line).find((k) => cls(k) === 'cce-map-dot');
-    return { parts: kids(c).length, dot: dot && dot.props['data-cce-map-dot'], title: text(kids(line).find((k) => cls(k) === 'cce-map-text')), meta: text(meta),
+    const dot = kids(line).find((k) => cls(k) === 'ccp-map-dot');
+    return { parts: kids(c).length, dot: dot && dot.props['data-ccp-map-dot'], title: text(kids(line).find((k) => cls(k) === 'ccp-map-text')), meta: text(meta),
       line: cls(line), metaClass: cls(meta) };
   });
-  same([cards.length, form.every((f) => f.parts === 2 && f.line === 'cce-map-title' && f.metaClass === 'cce-map-meta' && f.title && f.meta)],
+  same([cards.length, form.every((f) => f.parts === 2 && f.line === 'ccp-map-title' && f.metaClass === 'ccp-map-meta' && f.title && f.meta)],
     [7, true], 'every row the map gets from this page is a card of a dot, a title line and one line under it');
   const started = (ago) => `started (?:[A-Z][a-z]{2} \\d{1,2} )?\\d\\d:\\d\\d · ${ago}`;
-  const at = (kind) => form[cards.findIndex((c) => c.props['data-cce-map-card'] === kind)] || {};
-  const hover = (kind) => (cards.find((c) => c.props['data-cce-map-card'] === kind) || { props: {} }).props['aria-label'];
-  const bg = cards.filter((c) => c.props['data-cce-map-card'] === 'background').map((c) => form[cards.indexOf(c)]);
+  const at = (kind) => form[cards.findIndex((c) => c.props['data-ccp-map-card'] === kind)] || {};
+  const hover = (kind) => (cards.find((c) => c.props['data-ccp-map-card'] === kind) || { props: {} }).props['aria-label'];
+  const bg = cards.filter((c) => c.props['data-ccp-map-card'] === 'background').map((c) => form[cards.indexOf(c)]);
   same([at('detached').dot, at('detached').title, new RegExp(`^pid 4242 · ${started('25 min')}$`).test(at('detached').meta),
     hover('detached') === jobs[0].command + '\n' + at('detached').meta],
   ['running', 'perl -e \u2026 cache-relay:demo:', true, true],
   'a detached command\'s card: a green dot, the host\'s title, its pid, start and running time, and the whole command line on hover');
-  const sched = cards.filter((c) => c.props['data-cce-map-card'] === 'schedule').map((c) => form[cards.indexOf(c)]);
-  const schedHovers = cards.filter((c) => c.props['data-cce-map-card'] === 'schedule').map((c) => String(c.props['aria-label'] || '').split('\n')[0]);
+  const sched = cards.filter((c) => c.props['data-ccp-map-card'] === 'schedule').map((c) => form[cards.indexOf(c)]);
+  const schedHovers = cards.filter((c) => c.props['data-ccp-map-card'] === 'schedule').map((c) => String(c.props['aria-label'] || '').split('\n')[0]);
   same([sched.map((f) => [f.dot, f.title, f.meta]), schedHovers],
     [[['scheduled', 'Check the build.', 'every 20 min · last fired 7 min ago'], ['idle', '(the prompt was not recorded)', 'daily at 9:30 · never fired']],
       ['*/20 * * * * · cafe1234',
@@ -3907,20 +3907,20 @@ if (section('the agent map: headings, sections and cards')) {
   same(bg.map((f) => [f.title, f.dot, String(f.meta).split(' · ')[0], String(f.meta).split(' · ').pop()]),
     [['third', 'failed', 'stopped', '9c0d1e2f'], ['weekly', 'idle', 'done', '5e6f7a8b'], ['nightly', 'running', 'running', '1a2b3c4d']],
   'a claude --bg session\'s card takes the dot Claude Code gives an agent in that state, and says the state, newest first');
-  const opened = all(tree).filter((e) => e.type === 'details' && cls(e) === 'cce-map-item');
-  same([opened.length, opened.every((d) => kids(d)[0].type === 'summary' && cls(kids(d)[0]) === 'cce-map-card' && cls(kids(d)[1]) === 'cce-map-body'),
+  const opened = all(tree).filter((e) => e.type === 'details' && cls(e) === 'ccp-map-item');
+  same([opened.length, opened.every((d) => kids(d)[0].type === 'summary' && cls(kids(d)[0]) === 'ccp-map-card' && cls(kids(d)[1]) === 'ccp-map-body'),
     all(tree).some((e) => e.type === 'pre' && text(e) === 'Check the build.\nThen report.'), all(tree).some((e) => e.type === 'button' && text(e) === 'claude attach 5e6f7a8b')],
   [5, true, true, true], 'a card with more to show opens it below on a click: a prompt, a session\'s result and the commands that reach it');
   const bare = all(tree).filter((e) => 'children' in e.props && !Array.isArray(e.props.children));
   same(bare.length, 0, 'every element passes its children as an array');
   /* Nothing of the kinds this page lists: the heading over the conversation's row only. */
-  const empty = make({}).__cceSchedule(h);
-  same([kids(empty).length, kids(empty)[0] && kids(empty)[0].props['data-cce-map-me']], [1, '1'], 'with nothing to list, no section and no empty heading is drawn');
-  same(kids(make(sheet, 'abcdef01-0000-4000-8000-000000000099').__cceSchedule(h)).length, 1, 'another conversation\'s work is not listed');
+  const empty = make({}).__ccpSchedule(h);
+  same([kids(empty).length, kids(empty)[0] && kids(empty)[0].props['data-ccp-map-me']], [1, '1'], 'with nothing to list, no section and no empty heading is drawn');
+  same(kids(make(sheet, 'abcdef01-0000-4000-8000-000000000099').__ccpSchedule(h)).length, 1, 'another conversation\'s work is not listed');
   /* Claude Code's headings, once the render that drew them has run. */
   {
     while (queued.length) queued.shift()();
-    same(heads.map((e) => [e.attrs['data-cce-map-cc'] || null, e.attrs['data-cce-map-count'] || null, e.attrs['aria-label'] || null]),
+    same(heads.map((e) => [e.attrs['data-ccp-map-cc'] || null, e.attrs['data-ccp-map-count'] || null, e.attrs['aria-label'] || null]),
       [['Subagents', '2', 'Click an agent for details.'], ['Background tasks', '1', 'Click a task for details.'], ['Subagents', '0', 'Click an agent for details.'],
         [null, null, null], [null, null, null], [null, null, null], [null, null, null], ['Subagents', '1', null], ['Background tasks', '3', null]],
       'Claude Code\'s headings get a label and a count from their own words, the hint as hover text, and without the hint as the new look draws them from 2.1.336; worded otherwise they are left as they are');
@@ -3929,15 +3929,15 @@ if (section('the agent map: headings, sections and cards')) {
       const box = { querySelectorAll: (sel) => { inDialog.push(sel); return heads.slice(0, 2); } };
       const placed = { isConnected: true, closest: (sel) => (sel === '[role="dialog"]' ? box : null) };
       const api2 = make(sheet);
-      const drawn = api2.__cceSchedule(h);
+      const drawn = api2.__ccpSchedule(h);
       const before = heads.map((e) => Object.assign({}, e.attrs));
       heads.forEach((e) => { Object.keys(e.attrs).forEach((k) => { delete e.attrs[k]; }); });
       if (drawn && typeof drawn.props.ref === 'function') drawn.props.ref(placed);
-      api2.__cceSchedule(h);
+      api2.__ccpSchedule(h);
       while (queued.length) queued.shift()();
-      const firstTwo = heads.slice(0, 2).map((e) => e.attrs['data-cce-map-cc'] || null), restLeft = heads.slice(2).every((e) => !e.attrs['data-cce-map-cc']);
+      const firstTwo = heads.slice(0, 2).map((e) => e.attrs['data-ccp-map-cc'] || null), restLeft = heads.slice(2).every((e) => !e.attrs['data-ccp-map-cc']);
       placed.isConnected = false;
-      api2.__cceSchedule(h);
+      api2.__ccpSchedule(h);
       while (queued.length) queued.shift()();
       const back = heads.map((e) => Object.assign({}, e.attrs));
       same([typeof (drawn && drawn.props.ref), inDialog, firstTwo, restLeft, JSON.stringify(back) === JSON.stringify(before)],
@@ -3945,11 +3945,11 @@ if (section('the agent map: headings, sections and cards')) {
         'with the map\'s element known, Claude Code\'s headings are read in its dialog alone, and in the whole page once that element is gone');
     }
     const css = styles.map((e) => e.textContent || '').join('\n');
-    same([heads.map((e) => e.attrs['data-cce-map-empty'] || null), /\[data-cce-map-empty\]\{display:none !important\}/.test(css)],
+    same([heads.map((e) => e.attrs['data-ccp-map-empty'] || null), /\[data-ccp-map-empty\]\{display:none !important\}/.test(css)],
       [[null, null, null, null, null, '1', null, null, null], true],
       'the new look\'s sentence for a map with no agents and no tasks is marked and hidden, as the old look\'s "0 agents" is, and a mark is taken off once the text changes');
-    same([putOnce, /\[data-cce-map-cc\]\[data-cce-map-count="0"\][^{]*\{display:none/.test(css), /display:contents/.test(css),
-      /:has\(>\[class\*="tree_"\]>\[class\*="node_"\]>\[class\*="rowMain_"\]\)/.test(css), /\.cce-map-head[^{]*\{[^}]*border-top:1px solid/.test(css)],
+    same([putOnce, /\[data-ccp-map-cc\]\[data-ccp-map-count="0"\][^{]*\{display:none/.test(css), /display:contents/.test(css),
+      /:has\(>\[class\*="tree_"\]>\[class\*="node_"\]>\[class\*="rowMain_"\]\)/.test(css), /\.ccp-map-head[^{]*\{[^}]*border-top:1px solid/.test(css)],
     [1, true, true, true, true],
     'the stylesheet goes in once: it hides the empty agents heading, and moves the rows only where the dialog has the shape it was written against');
     const orders = [...css.matchAll(/\{[^}]*\border:(\d+)/g)].map((m) => Number(m[1])).filter((n) => n !== 7);
@@ -3960,13 +3960,13 @@ if (section('the agent map: headings, sections and cards')) {
   {
     const shownAt = [];
     const withHint = make(sheet);
-    const card = all(withHint.__cceSchedule(h)).find((e) => cls(e) === 'cce-map-card');
+    const card = all(withHint.__ccpSchedule(h)).find((e) => cls(e) === 'ccp-map-card');
     const env2 = { window: {}, navigator: {}, console, Promise: microtask, document: { documentElement: {} },
       sigValue: () => SID, isOff: () => false, showLabelAt: (el) => shownAt.push(el), hideLabel: () => {} };
     new vm.Script(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '82-scheduled-tasks.js'), 'utf8')}})()`,
       { filename: '82-scheduled-tasks.js' }).runInNewContext(env2);
     feedLive(env2.window, SID, sheet);
-    const card2 = all(env2.window.__cceSchedule(h)).find((e) => cls(e) === 'cce-map-card');
+    const card2 = all(env2.window.__ccpSchedule(h)).find((e) => cls(e) === 'ccp-map-card');
     const at = { id: 'card' };
     if (card2 && card2.props.onMouseEnter) card2.props.onMouseEnter({ currentTarget: at });
     same([!!(card && card.props.onMouseEnter && card.props.onMouseLeave), shownAt], [true, [at]],
@@ -4071,23 +4071,23 @@ if (section('the agent map\'s text in full')) {
     'Command running in background with ID: b2nd0task.')] }];
   env.sessionRef = { messages: { value: msgs } };
   const task = { taskId: 'besn3f6dx', toolUseId: 'toolu_1', taskType: 'local_bash', description: SHORT };
-  const names = [w.__cceTaskName(task), w.__cceTaskName({ taskId: 'besn3f6dx', taskType: 'local_bash', description: SHORT }),
-    w.__cceTaskName({ taskId: 'b2nd0task', taskType: 'local_bash', description: 'npm run build -- --wat...' }),
-    w.__cceTaskName({ taskId: 'nosuch999', taskType: 'local_bash', description: SHORT }),
-    w.__cceTaskName({ taskId: 'besn3f6dx', toolUseId: 'toolu_1', taskType: 'local_bash', description: FULL }),
-    w.__cceTaskName({ taskId: 'besn3f6dx', toolUseId: 'toolu_1', taskType: 'local_bash', description: 'Watch the logs' }),
-    w.__cceTaskName({ taskId: 'besn3f6dx', toolUseId: 'toolu_1', taskType: 'local_bash' })];
+  const names = [w.__ccpTaskName(task), w.__ccpTaskName({ taskId: 'besn3f6dx', taskType: 'local_bash', description: SHORT }),
+    w.__ccpTaskName({ taskId: 'b2nd0task', taskType: 'local_bash', description: 'npm run build -- --wat...' }),
+    w.__ccpTaskName({ taskId: 'nosuch999', taskType: 'local_bash', description: SHORT }),
+    w.__ccpTaskName({ taskId: 'besn3f6dx', toolUseId: 'toolu_1', taskType: 'local_bash', description: FULL }),
+    w.__ccpTaskName({ taskId: 'besn3f6dx', toolUseId: 'toolu_1', taskType: 'local_bash', description: 'Watch the logs' }),
+    w.__ccpTaskName({ taskId: 'besn3f6dx', toolUseId: 'toolu_1', taskType: 'local_bash' })];
   same(names, [FULL, FULL, 'npm run build -- --watch --verbose', '', '', '', FULL],
     'a task\'s name is the whole description of the call that started it, found by the call\'s id or, without one, by the task id its result names; '
     + 'a shortened command when the call gave no description; kept as the panel has it when it is already whole, says something else, or no call is found');
   env.on = false;
-  same([w.__cceTaskName(task), w.__cceTaskCommand((t, p) => ({ t, p }), task)], ['', null], 'switched off, the page gives the panel nothing');
+  same([w.__ccpTaskName(task), w.__ccpTaskCommand((t, p) => ({ t, p }), task)], ['', null], 'switched off, the page gives the panel nothing');
   env.on = true;
   walks = 0;
-  for (let i = 0; i < 5; i++) { w.__cceTaskName({ taskId: 'nosuch999', taskType: 'local_bash', description: SHORT }); w.__cceTaskName(task); }
+  for (let i = 0; i < 5; i++) { w.__ccpTaskName({ taskId: 'nosuch999', taskType: 'local_bash', description: SHORT }); w.__ccpTaskName(task); }
   const idle = walks;
   msgs.push(said('Still going.'));
-  w.__cceTaskName({ taskId: 'nosuch999', taskType: 'local_bash', description: SHORT });
+  w.__ccpTaskName({ taskId: 'nosuch999', taskType: 'local_bash', description: SHORT });
   same([idle, walks > idle], [0, true], 'a call found is kept and a miss is not looked for again until a message arrives, so the map\'s renders do not walk the conversation');
   /* After a miss, a message added at the end is searched together with the 40 before it, where a call's result can
      arrive late, and so is a list redrawn with the same last message. A list whose messages changed before that point
@@ -4097,25 +4097,25 @@ if (section('the agent map\'s text in full')) {
     const late = { taskId: 'blate0001', taskType: 'local_bash', description: SHORT };
     env.sessionRef = { messages: { value: long } };
     walks = 0;
-    w.__cceTaskName(late);
+    w.__ccpTaskName(late);
     const whole = walks;
-    walks = 0; long.push(counted(said('more'))); w.__cceTaskName(late);
+    walks = 0; long.push(counted(said('more'))); w.__ccpTaskName(late);
     const added = walks;
     const lateCall = { type: 'assistant', content: [call('toolu_late', { command: CMD, description: FULL, run_in_background: true }, 'Command running in background with ID: blate0001.')] };
     long[195] = lateCall;
     long.push(counted(said('more')));
     walks = 0;
-    const foundLate = w.__cceTaskName(late), afterLate = walks;
+    const foundLate = w.__ccpTaskName(late), afterLate = walks;
     const other = { taskId: 'bnone0002', taskType: 'local_bash', description: SHORT };
-    w.__cceTaskName(other);
+    w.__ccpTaskName(other);
     const anew = long.slice();
     env.sessionRef = { messages: { value: anew } };
-    walks = 0; w.__cceTaskName(other);
+    walks = 0; w.__ccpTaskName(other);
     const redrawn = walks;
     anew[0] = counted(said('rewritten'));
     anew.push(counted(said('and one more')));
     anew[anew.length - 2] = counted(said('changed'));
-    walks = 0; w.__cceTaskName(other);
+    walks = 0; w.__ccpTaskName(other);
     /* Searching a message reads its blocks twice. */
     same([whole / 2, added / 2 <= 41, foundLate, afterLate / 2 <= 42, redrawn / 2 <= 40, walks / 2], [200, true, FULL, true, true, 202],
       'after a miss, a new message is searched with the 40 before it, which finds a call whose result came late; a redrawn list is searched as far back, and one changed before its end in full');
@@ -4124,14 +4124,14 @@ if (section('the agent map\'s text in full')) {
 
   const made = [];
   const h = (type, props) => { const n = { type, props }; made.push(n); return n; };
-  const block = w.__cceTaskCommand(h, task);
+  const block = w.__ccpTaskCommand(h, task);
   const texts = (n) => (n && n.props && Array.isArray(n.props.children) ? n.props.children.map((c) => (typeof c === 'string' ? c : texts(c))).flat() : []);
   same([block && block.type, texts(block), made.every((n) => !('children' in n.props) || Array.isArray(n.props.children)),
-    w.__cceTaskCommand(h, { taskId: 'nosuch999', taskType: 'local_bash' }), w.__cceTaskCommand(h, { taskId: 'x', toolUseId: 'toolu_9', taskType: 'local_bash' }),
-    w.__cceTaskCommand('not a function', task)],
+    w.__ccpTaskCommand(h, { taskId: 'nosuch999', taskType: 'local_bash' }), w.__ccpTaskCommand(h, { taskId: 'x', toolUseId: 'toolu_9', taskType: 'local_bash' }),
+    w.__ccpTaskCommand('not a function', task)],
   ['div', ['Command', CMD], true, null, null, null],
   'a task\'s card gets the command its call ran, as written, under a label; nothing when no call is found');
-  same(env.styles.some((el) => /\[data-task-command\]~\[data-cce-task-cmd\]\{display:none\}/.test(String(el.textContent || ''))), true,
+  same(env.styles.some((el) => /\[data-task-command\]~\[data-ccp-task-cmd\]\{display:none\}/.test(String(el.textContent || ''))), true,
     'the block is hidden in a card where Claude Code shows the command itself before it, as the new look does from 2.1.336');
 
   const SENTENCE = 'This agent\'s report was delivered to you as a message from "a03755bc70ac94a4b" (its SubagentHandback call). Read it there; it is not repeated here.';
@@ -4141,13 +4141,13 @@ if (section('the agent map\'s text in full')) {
     content: [{ content: { type: 'text', text: origin.text || '' } }] });
   const agent = { taskId: 'a03755bc70ac94a4b', status: 'finished' };
   const framed = [FRAME].concat(REPORT.split('\n').map((l) => '  ' + l)).join('\n');
-  same([w.__cceHanded(agent, [said('x'), handback({ handbackReportText: REPORT })], SENTENCE),
-    w.__cceHanded(agent, [handback({ body: framed })], 'Note above.\n' + SENTENCE),
-    w.__cceHanded(agent, [handback({ text: framed })], SENTENCE),
-    w.__cceHanded(agent, [handback({ handbackReportText: REPORT, senderTaskId: 'someoneelse' })], SENTENCE),
-    w.__cceHanded(agent, [handback({ text: FRAME + '\nnot indented' })], SENTENCE),
-    w.__cceHanded(agent, [handback({ handbackReportText: REPORT })], 'The agent\'s own last words.'),
-    w.__cceHanded({}, [handback({ handbackReportText: REPORT })], SENTENCE)],
+  same([w.__ccpHanded(agent, [said('x'), handback({ handbackReportText: REPORT })], SENTENCE),
+    w.__ccpHanded(agent, [handback({ body: framed })], 'Note above.\n' + SENTENCE),
+    w.__ccpHanded(agent, [handback({ text: framed })], SENTENCE),
+    w.__ccpHanded(agent, [handback({ handbackReportText: REPORT, senderTaskId: 'someoneelse' })], SENTENCE),
+    w.__ccpHanded(agent, [handback({ text: FRAME + '\nnot indented' })], SENTENCE),
+    w.__ccpHanded(agent, [handback({ handbackReportText: REPORT })], 'The agent\'s own last words.'),
+    w.__ccpHanded({}, [handback({ handbackReportText: REPORT })], SENTENCE)],
   [REPORT, 'Note above.\n' + REPORT, REPORT, null, null, null, null],
   'a finished subagent\'s card shows the report it handed back in place of the line that sends you to the message, read from the message\'s report '
     + 'or from its text as the panel reads it; the line stays when no message from that agent carries one, and any other text is left alone');
@@ -4198,15 +4198,15 @@ if (section('the agent map\'s text in full')) {
   const pick = (name) => webview.EDITS.filter((e) => e.name === name);
   const run = (code, call, win, extra) => vm.runInNewContext(`${code};${call}`, Object.assign({ window: win }, extra || {}));
   const name = applyEdits('function B9(e){return e.description||wI(e.taskType)}', pick('background task names in full'));
-  const names3 = name.out ? [run(name.out, 'B9({description:"Wait ...",taskType:"local_bash"})', { __cceTaskName: () => FULL }, { wI: () => 'shell' }),
-    run(name.out, 'B9({description:"Wait ...",taskType:"local_bash"})', { __cceTaskName: () => '' }, { wI: () => 'shell' }),
+  const names3 = name.out ? [run(name.out, 'B9({description:"Wait ...",taskType:"local_bash"})', { __ccpTaskName: () => FULL }, { wI: () => 'shell' }),
+    run(name.out, 'B9({description:"Wait ...",taskType:"local_bash"})', { __ccpTaskName: () => '' }, { wI: () => 'shell' }),
     run(name.out, 'B9({taskType:"local_bash"})', {}, { wI: () => 'shell' })] : null;
   same([name.error || null, names3], [null, [FULL, 'Wait ...', 'shell']], 'a task\'s name is the page\'s when it gives one, and Claude Code\'s otherwise');
   const card = applyEdits('function tUt({session:e,task:i,showOutput:o}){return g("div",{children:[d("div",{className:"meta"}),o&&i.taskType==="local_bash"&&d(pD,{session:e,taskId:i.taskId,running:!0}),null]})}',
     pick('background task command in its card'));
   const kids = (win) => run(card.out, 'tUt({session:{},task:{taskId:"t1",taskType:"local_bash"},showOutput:!0})', win,
     { g: (type, p) => p.children.map((c) => (c && c.type) || c), d: (type, p) => ({ type, p }), pD: 'output' });
-  same([card.error || null, card.out && kids({ __cceTaskCommand: (hh, t) => hh('pre', { children: [t.taskId] }) }), card.out && kids({})],
+  same([card.error || null, card.out && kids({ __ccpTaskCommand: (hh, t) => hh('pre', { children: [t.taskId] }) }), card.out && kids({})],
     [null, ['div', 'pre', 'output', null], ['div', null, 'output', null]], 'a task\'s card has the page\'s command block between its state and its output, and nothing there without the page');
   const handedIn = (code) => applyEdits(code, pick('a subagent\'s handed-back report in its card'));
   const NEW = 'B=fe(()=>y==="finished"?W?.report??k3(o,S,fye(o,S,_),L?.toolResult.value):void 0,[y,_,o,S,L,W])';
@@ -4214,8 +4214,8 @@ if (section('the agent map\'s text in full')) {
   const OLD = 'R=ge(()=>y==="finished"?B$e(i,_,Pfe(w),S?.toolResult.value):void 0,[y,i,_,S])';
   const a = handedIn(NEW), b = handedIn(MID), c = handedIn(OLD);
   const result = (code, value, win, W) => run(`let fe=(f)=>f(),ge=fe,y="finished",o={taskId:"a1"},S=["m"],_=[],L={toolResult:{value:"r"}},I=L,W=${W || 'void 0'},`
-    + `k3=(a,m)=>${JSON.stringify(value)},Efe=k3,fye=()=>0,_fe=fye;let ${code.replace(/^([\w$]+)=/, 'cceOut=')}`, 'cceOut', win);
-  const swap = { __cceHanded: (ag, m, text) => (text === SENTENCE && ag.taskId === 'a1' && m[0] === 'm' ? REPORT : null) };
+    + `k3=(a,m)=>${JSON.stringify(value)},Efe=k3,fye=()=>0,_fe=fye;let ${code.replace(/^([\w$]+)=/, 'ccpOut=')}`, 'ccpOut', win);
+  const swap = { __ccpHanded: (ag, m, text) => (text === SENTENCE && ag.taskId === 'a1' && m[0] === 'm' ? REPORT : null) };
   same([a.error || null, b.error || null, c.error || null, c.out === OLD, c.chosen && c.chosen[0].index, a.chosen && a.chosen[0].index, b.chosen && b.chosen[0].index],
     [null, null, null, true, 1, 0, 0], 'the report edit has a shape for 2.1.333 and later, and leaves a card of 2.1.332 or before as it is');
   same(a.out && b.out ? [result(a.out, SENTENCE, swap), result(a.out, 'Done.', swap), result(a.out, SENTENCE, {}), result(b.out, SENTENCE, swap),
@@ -4244,7 +4244,7 @@ if (section('images in replies, the page')) {
       sigValue: (name) => (name === 'sessionId' ? sid.v : undefined),
       isOff: (k) => off && k === 'replyImages', console, setTimeout: (fn) => timers.push(fn),
     };
-    env.window.__cceSignal = (v) => (signal = { value: v });
+    env.window.__ccpSignal = (v) => (signal = { value: v });
     new vm.Script(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '94-reply-images.js'), 'utf8')}\n;window.__testFollowSession = imgFollowSession;`
       + `window.__testRedraw = imgRedraw; window.__testChars = function(){ return imgChars; };${extra}})()`,
       { filename: '94-reply-images.js' }).runInNewContext(env);
@@ -4254,33 +4254,33 @@ if (section('images in replies, the page')) {
   const h = (type, props) => ({ type, props });
   const on = make(false);
   const png = 'data:image/png;base64,iVBORw0KGgo=';
-  const drawn = on.api.__cceImage(h, png, 'chart');
-  const web = on.api.__cceImage(h, 'https://example.com/a.png', 'a chart');
-  const first = on.api.__cceImage(h, '/tmp/chart.png', 'weekly');
+  const drawn = on.api.__ccpImage(h, png, 'chart');
+  const web = on.api.__ccpImage(h, 'https://example.com/a.png', 'a chart');
+  const first = on.api.__ccpImage(h, '/tmp/chart.png', 'weekly');
   same([drawn.type, drawn.props.src, web.type, web.props.href, web.props.children[0], first.type, on.posted.length, on.posted[0] && on.posted[0].src],
     ['img', png, 'a', 'https://example.com/a.png', 'a chart', 'span', 1, '/tmp/chart.png'],
     'a data: image is drawn at once, a web address is left a link and never asked for, and a local file is asked of the host once');
-  const again = on.api.__cceImage(h, '/tmp/chart.png', 'weekly');
-  on.answer({ type: 'cce_image', id: on.posted[0].id, ok: true, dataUrl: png });
-  const after = on.api.__cceImage(h, '/tmp/chart.png', 'weekly');
-  on.api.__cceImage(h, '/tmp/missing.png', '');
-  on.answer({ type: 'cce_image', id: on.posted[1].id, ok: false, reason: 'There is no such file.' });
-  const missing = on.api.__cceImage(h, '/tmp/missing.png', '');
+  const again = on.api.__ccpImage(h, '/tmp/chart.png', 'weekly');
+  on.answer({ type: 'ccp_image', id: on.posted[0].id, ok: true, dataUrl: png });
+  const after = on.api.__ccpImage(h, '/tmp/chart.png', 'weekly');
+  on.api.__ccpImage(h, '/tmp/missing.png', '');
+  on.answer({ type: 'ccp_image', id: on.posted[1].id, ok: false, reason: 'There is no such file.' });
+  const missing = on.api.__ccpImage(h, '/tmp/missing.png', '');
   same([again.type, on.posted.length, after.type, after.props.src, on.tick() > 0, missing.type, JSON.stringify(missing).includes('There is no such file.')],
     ['span', 2, 'img', png, true, 'span', true],
     'while the host reads it the image waits without asking again, then the answer draws it, and a file that cannot be read says why');
-  same([on.api.__cceImageSrc(png), on.api.__cceImageSrc('file:///tmp/a.png'), on.api.__cceImageSrc('/tmp/a.png'), on.api.__cceImageSrc('javascript:x'),
-    on.api.__cceImage(h, 'notes.png', '')], [true, true, true, false, null], 'the link check keeps data: and local sources, and a relative path is left to Claude Code');
+  same([on.api.__ccpImageSrc(png), on.api.__ccpImageSrc('file:///tmp/a.png'), on.api.__ccpImageSrc('/tmp/a.png'), on.api.__ccpImageSrc('javascript:x'),
+    on.api.__ccpImage(h, 'notes.png', '')], [true, true, true, false, null], 'the link check keeps data: and local sources, and a relative path is left to Claude Code');
   /* A panel with no conversation id yet, as after a reload. */
   const sid = { v: undefined }, late = make(false, sid);
-  const early = late.api.__cceImage(h, '/tmp/late.png', 'chart');
+  const early = late.api.__ccpImage(h, '/tmp/late.png', 'chart');
   const waited = late.timers.length;
   late.timers.splice(0).forEach((fn) => fn());
   sid.v = 'abcdef01-0000-4000-8000-000000000010';
-  late.api.__cceImage(h, '/tmp/late.png', 'chart');
+  late.api.__ccpImage(h, '/tmp/late.png', 'chart');
   const neverSid = { v: undefined }, never = make(false, neverSid);
-  for (let i = 0; i < 41; i++) { never.api.__cceImage(h, '/tmp/none.png', ''); never.timers.splice(0).forEach((fn) => fn()); }
-  const gaveUp = never.api.__cceImage(h, '/tmp/none.png', '');
+  for (let i = 0; i < 41; i++) { never.api.__ccpImage(h, '/tmp/none.png', ''); never.timers.splice(0).forEach((fn) => fn()); }
+  const gaveUp = never.api.__ccpImage(h, '/tmp/none.png', '');
   same([early.type, JSON.stringify(early).includes('Loading'), waited, late.tick() > 0, late.posted.length, late.posted[0] && late.posted[0].sessionId,
     never.posted.length, JSON.stringify(gaveUp).includes('no conversation yet')],
     ['span', true, 1, true, 1, 'abcdef01-0000-4000-8000-000000000010', 0, true],
@@ -4289,7 +4289,7 @@ if (section('images in replies, the page')) {
      timer serves all of them, and the ten seconds are counted in its rounds. */
   {
     const five = make(false, { v: undefined }), srcs = [1, 2, 3, 4, 5].map((n) => `/tmp/wait${n}.png`);
-    const pass = () => srcs.map((src) => five.api.__cceImage(h, src, ''));
+    const pass = () => srcs.map((src) => five.api.__ccpImage(h, src, ''));
     let most = 0, fired = 0, givenUp = 0;
     pass();
     while (five.timers.length && fired < 100) {
@@ -4304,39 +4304,39 @@ if (section('images in replies, the page')) {
   /* A slow machine: the conversation is known only after that. */
   const tickBefore = never.tick();
   never.api.__testFollowSession();
-  const stillOff = never.api.__cceImage(h, '/tmp/none.png', '');
+  const stillOff = never.api.__ccpImage(h, '/tmp/none.png', '');
   neverSid.v = 'abcdef01-0000-4000-8000-000000000011';
   never.api.__testFollowSession();
   const tickAfter = never.tick();
-  never.api.__cceImage(h, '/tmp/none.png', '');
+  never.api.__ccpImage(h, '/tmp/none.png', '');
   never.api.__testFollowSession();
-  never.api.__cceImage(h, '/tmp/none.png', '');
+  never.api.__ccpImage(h, '/tmp/none.png', '');
   same([JSON.stringify(stillOff).includes('no conversation yet'), tickAfter > tickBefore, never.posted.length, never.posted[0] && never.posted[0].sessionId],
     [true, true, 1, 'abcdef01-0000-4000-8000-000000000011'],
     'once the conversation is known, the first sweep asks again, once, for an image that gave up waiting for it');
   {
     const many = make(false), pics = Array.from({ length: 100 }, (_, n) => `/tmp/many${n}.png`);
-    pics.forEach((src) => many.api.__cceImage(h, src, ''));
+    pics.forEach((src) => many.api.__ccpImage(h, src, ''));
     const asked = many.posted.length;
-    many.posted.slice().forEach((m) => many.answer({ type: 'cce_image', id: m.id, ok: true, dataUrl: png }));
-    const shown = pics.map((src) => many.api.__cceImage(h, src, '').type);
-    pics.forEach((src) => many.api.__cceImage(h, src, ''));
+    many.posted.slice().forEach((m) => many.answer({ type: 'ccp_image', id: m.id, ok: true, dataUrl: png }));
+    const shown = pics.map((src) => many.api.__ccpImage(h, src, '').type);
+    pics.forEach((src) => many.api.__ccpImage(h, src, ''));
     same([asked, many.posted.length, shown.every((t) => t === 'img')], [100, 100, true],
       'a hundred images on screen are each asked for once and all drawn from what was kept, without asking again');
     const big = 'data:image/png;base64,' + 'A'.repeat(1478);
     const tight = make(false, undefined, {}, 'IMG_KEEP_CHARS = 4096;'), six = [1, 2, 3, 4, 5, 6].map((n) => `/tmp/six${n}.png`);
-    const answerAll = (from) => tight.posted.slice(from).forEach((m) => tight.answer({ type: 'cce_image', id: m.id, ok: true, dataUrl: big }));
-    six.forEach((src) => tight.api.__cceImage(h, src, ''));
+    const answerAll = (from) => tight.posted.slice(from).forEach((m) => tight.answer({ type: 'ccp_image', id: m.id, ok: true, dataUrl: big }));
+    six.forEach((src) => tight.api.__ccpImage(h, src, ''));
     answerAll(0);
-    const onScreen = six.map((src) => tight.api.__cceImage(h, src, '').type), keptOver = tight.api.__testChars();
+    const onScreen = six.map((src) => tight.api.__ccpImage(h, src, '').type), keptOver = tight.api.__testChars();
     tight.api.__testRedraw();
-    tight.api.__cceImage(h, '/tmp/seven.png', '');
+    tight.api.__ccpImage(h, '/tmp/seven.png', '');
     answerAll(6);
     const afterOne = tight.api.__testChars();
-    tight.api.__cceImage(h, '/tmp/seven.png', '');
-    tight.api.__cceImage(h, '/tmp/eight.png', '');
+    tight.api.__ccpImage(h, '/tmp/seven.png', '');
+    tight.api.__ccpImage(h, '/tmp/eight.png', '');
     const afterTwo = tight.api.__testChars(), postedNow = tight.posted.length;
-    const sixth = tight.api.__cceImage(h, six[5], '').type, first = tight.api.__cceImage(h, six[0], '').type;
+    const sixth = tight.api.__ccpImage(h, six[5], '').type, first = tight.api.__ccpImage(h, six[0], '').type;
     same([onScreen.every((t) => t === 'img'), keptOver, afterOne, afterTwo <= 4096, postedNow, sixth, first, tight.posted.length - postedNow],
       [true, 6 * 1500, 7 * 1500, true, 8, 'img', 'span', 1],
       'over its room, what is kept holds the images drawn in the last two render passes, and the ones not drawn since go first, oldest first, until it fits; '
@@ -4346,92 +4346,92 @@ if (section('images in replies, the page')) {
      is sent again and the retry gets through; if none of the tries gets an answer, the image shows an error instead of
      loading forever. */
   const retry = make(false);
-  retry.api.__cceImage(h, '/tmp/r.png', 'c');
+  retry.api.__ccpImage(h, '/tmp/r.png', 'c');
   const askedOnce = retry.posted.length;
   retry.timers.splice(0).forEach((fn) => fn());
   const askedTwice = retry.posted.length;
-  retry.answer({ type: 'cce_image', id: retry.posted[retry.posted.length - 1].id, ok: true, dataUrl: png });
-  const drewOnRetry = retry.api.__cceImage(h, '/tmp/r.png', 'c');
+  retry.answer({ type: 'ccp_image', id: retry.posted[retry.posted.length - 1].id, ok: true, dataUrl: png });
+  const drewOnRetry = retry.api.__ccpImage(h, '/tmp/r.png', 'c');
   const postedAfterAnswer = retry.posted.length;
   retry.timers.splice(0).forEach((fn) => fn());
   const noMoreAfterAnswer = retry.posted.length === postedAfterAnswer;
   const silent = make(false);
-  silent.api.__cceImage(h, '/tmp/s.png', 'c');
+  silent.api.__ccpImage(h, '/tmp/s.png', 'c');
   for (let i = 0; i < 20 && silent.timers.length; i++) silent.timers.splice(0).forEach((fn) => fn());
-  const gaveUpSilent = silent.api.__cceImage(h, '/tmp/s.png', 'c');
+  const gaveUpSilent = silent.api.__ccpImage(h, '/tmp/s.png', 'c');
   same([askedTwice === askedOnce + 1, drewOnRetry.type, drewOnRetry.props.src, noMoreAfterAnswer,
     silent.posted.length, JSON.stringify(gaveUpSilent).includes('did not load'), silent.timers.length],
     [true, 'img', png, true, 7, true, 0],
     'a request with no answer is sent again; once one is answered the image is drawn and no more are sent, and after a fixed number with no answer the image shows an error');
   /* A host slower than the page's wait between tries: its answer to one try comes after the next try was sent. */
   const slow = make(false);
-  slow.api.__cceImage(h, '/tmp/slow.png', 'c');
+  slow.api.__ccpImage(h, '/tmp/slow.png', 'c');
   slow.timers.splice(0).forEach((fn) => fn());
   const slowAsked = slow.posted.length;
-  slow.answer({ type: 'cce_image', id: slow.posted[0].id, ok: true, dataUrl: png });
-  const slowDrawn = slow.api.__cceImage(h, '/tmp/slow.png', 'c');
-  slow.answer({ type: 'cce_image', id: slow.posted[1].id, ok: false, reason: 'gone' });
-  const slowKept = slow.api.__cceImage(h, '/tmp/slow.png', 'c');
+  slow.answer({ type: 'ccp_image', id: slow.posted[0].id, ok: true, dataUrl: png });
+  const slowDrawn = slow.api.__ccpImage(h, '/tmp/slow.png', 'c');
+  slow.answer({ type: 'ccp_image', id: slow.posted[1].id, ok: false, reason: 'gone' });
+  const slowKept = slow.api.__ccpImage(h, '/tmp/slow.png', 'c');
   slow.timers.splice(0).forEach((fn) => fn());
   const slowStopped = slow.posted.length === slowAsked;
   const last = make(false);
-  last.api.__cceImage(h, '/tmp/last.png', 'c');
+  last.api.__ccpImage(h, '/tmp/last.png', 'c');
   for (let i = 0; i < 20 && last.timers.length; i++) last.timers.splice(0).forEach((fn) => fn());
-  const lastGaveUp = JSON.stringify(last.api.__cceImage(h, '/tmp/last.png', 'c')).includes('did not load');
-  last.answer({ type: 'cce_image', id: last.posted[2].id, ok: true, dataUrl: png });
-  const lastDrawn = last.api.__cceImage(h, '/tmp/last.png', 'c');
+  const lastGaveUp = JSON.stringify(last.api.__ccpImage(h, '/tmp/last.png', 'c')).includes('did not load');
+  last.answer({ type: 'ccp_image', id: last.posted[2].id, ok: true, dataUrl: png });
+  const lastDrawn = last.api.__ccpImage(h, '/tmp/last.png', 'c');
   same([slowAsked, slowDrawn.type, slowDrawn.props && slowDrawn.props.src, slowKept.type, slowStopped, last.posted.length, lastGaveUp, lastDrawn.type],
     [2, 'img', png, 'img', true, 7, true, 'img'],
     'an answer to an earlier try that arrives after the next try was sent draws the image, after which the next try\'s answer is ignored and no more tries are sent; '
       + 'and an answer that comes after the last try gave up draws the image too');
   const revive = make(false);
-  revive.api.__cceImage(h, '/tmp/v1.png', 'a');
-  revive.api.__cceImage(h, '/tmp/v2.png', 'b');
-  revive.answer({ type: 'cce_image', id: revive.posted[1].id, ok: false, reason: 'gone' });
+  revive.api.__ccpImage(h, '/tmp/v1.png', 'a');
+  revive.api.__ccpImage(h, '/tmp/v2.png', 'b');
+  revive.answer({ type: 'ccp_image', id: revive.posted[1].id, ok: false, reason: 'gone' });
   const beforeRetry = revive.posted.length;
-  revive.api.__cceImagesRetry();
-  const loadingReset = revive.api.__cceImage(h, '/tmp/v1.png', 'a');
-  const errorReset = revive.api.__cceImage(h, '/tmp/v2.png', 'b');
-  same([typeof revive.api.__cceImagesRetry, JSON.stringify(loadingReset).includes('Loading'), JSON.stringify(errorReset).includes('Loading'),
+  revive.api.__ccpImagesRetry();
+  const loadingReset = revive.api.__ccpImage(h, '/tmp/v1.png', 'a');
+  const errorReset = revive.api.__ccpImage(h, '/tmp/v2.png', 'b');
+  same([typeof revive.api.__ccpImagesRetry, JSON.stringify(loadingReset).includes('Loading'), JSON.stringify(errorReset).includes('Loading'),
     revive.posted.length === beforeRetry + 2],
     ['function', true, true, true],
     'bringing the panel back into view asks again for every image still loading or in error');
   const docOn = {}, doc = { visibilityState: 'visible', addEventListener: (type, fn) => { docOn[type] = fn; } };
   const shownAgain = make(false, undefined, doc);
-  shownAgain.api.__cceImage(h, '/tmp/v3.png', 'c');
-  shownAgain.answer({ type: 'cce_image', id: shownAgain.posted[0].id, ok: false, reason: 'gone' });
+  shownAgain.api.__ccpImage(h, '/tmp/v3.png', 'c');
+  shownAgain.answer({ type: 'ccp_image', id: shownAgain.posted[0].id, ok: false, reason: 'gone' });
   const postsBefore = shownAgain.posted.length;
   doc.visibilityState = 'hidden';
   if (docOn.visibilitychange) docOn.visibilitychange();
   const postsHidden = shownAgain.posted.length - postsBefore;
   doc.visibilityState = 'visible';
   if (docOn.visibilitychange) docOn.visibilitychange();
-  const asked = shownAgain.api.__cceImage(h, '/tmp/v3.png', 'c');
+  const asked = shownAgain.api.__ccpImage(h, '/tmp/v3.png', 'c');
   same([typeof docOn.visibilitychange, postsHidden, JSON.stringify(asked).includes('Loading'), shownAgain.posted.length - postsBefore],
     ['function', 0, true, 1],
     'the page asks again only when its document becomes visible');
   /* Another editor that covers the tab in the same window leaves the panel's document visible; Claude Code's host tells
      the panel when its view is shown or hidden. */
   const viewShown = make(false);
-  viewShown.api.__cceImage(h, '/tmp/v4.png', 'c');
-  viewShown.answer({ type: 'cce_image', id: viewShown.posted[0].id, ok: false, reason: 'There is no such file.' });
+  viewShown.api.__ccpImage(h, '/tmp/v4.png', 'c');
+  viewShown.answer({ type: 'ccp_image', id: viewShown.posted[0].id, ok: false, reason: 'There is no such file.' });
   const viewBefore = viewShown.posted.length;
   const viewSays = (isVisible) => viewShown.answer({ type: 'request', channelId: '', requestId: '', request: { type: 'visibility_changed', isVisible } });
   viewSays(false);
-  const viewHidden = viewShown.api.__cceImage(h, '/tmp/v4.png', 'c');
+  const viewHidden = viewShown.api.__ccpImage(h, '/tmp/v4.png', 'c');
   const postsViewHidden = viewShown.posted.length - viewBefore;
   viewSays(true);
-  const viewAsked = viewShown.api.__cceImage(h, '/tmp/v4.png', 'c');
+  const viewAsked = viewShown.api.__ccpImage(h, '/tmp/v4.png', 'c');
   same([postsViewHidden, JSON.stringify(viewHidden).includes('no such file'), JSON.stringify(viewAsked).includes('Loading'), viewShown.posted.length - viewBefore],
     [0, true, true, 1],
     'the page asks again when Claude Code\'s host says the panel is shown again, and not when it says the panel is hidden');
   const offPage = make(true);
-  const offData = offPage.api.__cceImage(h, png, 'chart'), offLocal = offPage.api.__cceImage(h, '/tmp/chart.png', 'weekly');
+  const offData = offPage.api.__ccpImage(h, png, 'chart'), offLocal = offPage.api.__ccpImage(h, '/tmp/chart.png', 'weekly');
   same([offData.type, JSON.stringify(offData).includes('base64'), offLocal.type, JSON.stringify(offLocal).includes('/tmp/chart.png'), offPage.posted.length,
-    offPage.api.__cceImage(h, 'https://example.com/a.png', '').type],
+    offPage.api.__ccpImage(h, 'https://example.com/a.png', '').type],
     ['span', false, 'span', true, 0, 'a'], 'switched off, nothing is drawn or read: an image shows as its text and path, and a web address as a link');
   const sized = make(false);
-  const img = sized.api.__cceImage(h, png, 'chart');
+  const img = sized.api.__ccpImage(h, png, 'chart');
   const st = img.props.style;
   const el = (w, cw) => ({ naturalWidth: w, naturalHeight: w / 2, clientWidth: cw, clientHeight: cw / 2, src: png, alt: 'chart', style: {} });
   const click = (t) => { const ev = { currentTarget: t, stopped: 0, preventDefault() {}, stopPropagation() { ev.stopped++; } }; img.props.onClick(ev); return ev; };
@@ -4457,7 +4457,7 @@ if (section('images in replies, the page')) {
       acquireVsCodeApi: () => ({ postMessage() {} }), sigValue: () => 'abcdef01-0000-4000-8000-000000000011',
       isOff: (k) => sw.off && k === 'replyImages', console, setTimeout() {},
     };
-    env.window.__cceSignal = (v) => (signal = { reads: 0, v, get value() { this.reads++; return this.v; }, set value(x) { this.v = x; } });
+    env.window.__ccpSignal = (v) => (signal = { reads: 0, v, get value() { this.reads++; return this.v; }, set value(x) { this.v = x; } });
     let follow = null;
     try {
       new vm.Script(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '94-reply-images.js'), 'utf8')}\n;window.__testFollow = imgFollowSwitch;})()`,
@@ -4468,17 +4468,17 @@ if (section('images in replies, the page')) {
     else {
       const ticks = () => (signal ? signal.v : null);
       follow();
-      const drawn = env.window.__cceImage(h, png, 'chart'), t0 = ticks();
+      const drawn = env.window.__ccpImage(h, png, 'chart'), t0 = ticks();
       follow();
       const still = ticks();
       sw.off = true;
       follow();
       const offTick = ticks(), readsBefore = signal.reads;
-      const asText = env.window.__cceImage(h, png, 'chart');
+      const asText = env.window.__ccpImage(h, png, 'chart');
       const readOff = signal.reads > readsBefore;
       sw.off = false;
       follow();
-      const onTick = ticks(), back = env.window.__cceImage(h, png, 'chart');
+      const onTick = ticks(), back = env.window.__ccpImage(h, png, 'chart');
       same([drawn.type, still === t0, offTick === t0 + 1, asText.type, readOff, onTick === t0 + 2, back.type],
         ['img', true, true, 'span', true, true, 'img'],
         'switching images off redraws an image already on screen as its text, switching them on draws it again, and a sweep with no change redraws nothing');
@@ -4554,9 +4554,9 @@ if (section('a Claude Code host loaded before its file was patched')) {
   } else bad(`stale host checks (reloads asked, checks made): ${JSON.stringify(runs)}`);
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
   if (/adapter === host && !r\.changed && r\.current && dir === \(vscode\.extensions\.getExtension\(host\.id\) \|\| \{\}\)\.extensionPath\) hostPatchedBefore = true;/.test(ext)
-      && /hostLoaded\.watch\(\{[\s\S]{0,200}?hooked: \(\) => typeof globalThis\.__cceSessionsShown === 'function'/.test(ext)
+      && /hostLoaded\.watch\(\{[\s\S]{0,200}?hooked: \(\) => typeof globalThis\.__ccpSessionsShown === 'function'/.test(ext)
       && fs.readFileSync(path.join(__dirname, '..', 'src', 'host-loaded.js'), 'utf8').includes('the edit "tab record at start"')
-      && host.EDITS.some((e) => e.name === 'tab record at start' && /globalThis\.__cceSessionsShown=/.test(String((e.shapes ? e.shapes[0] : e).to(
+      && host.EDITS.some((e) => e.name === 'tab record at start' && /globalThis\.__ccpSessionsShown=/.test(String((e.shapes ? e.shapes[0] : e).to(
         'this.rememberedTabSessions=s.getPanelTabSessions?.()??[],this.reconcileRememberedTabSessions()', 's'))))) {
     ok('a window that found its Claude Code host already patched watches for the patched host\'s functions after its first sync');
   } else bad('the check for a Claude Code host loaded before its file was patched is not wired as expected');
@@ -4567,7 +4567,7 @@ if (section('a Claude Code build the patch does not fit yet')) {
   const { pickShape } = require('../src/edits');
   const miss = pickShape('nothing here', { name: 'some rule', re: /absent/g }, 'Claude Code');
   const root = path.join(__dirname, '..');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-unsupported-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-unsupported-'));
   fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ version: '9.8.7' }));
   const version = un.versionOf(dir), fallback = un.versionOf(path.join(dir, 'anthropic.claude-code-1.2.3-linux-x64'));
   fs.rmSync(dir, { recursive: true, force: true });
@@ -4696,7 +4696,7 @@ if (section('abandoned work plans')) {
   /* A tree holding the transcripts named in `live`, a plan for each id in `plans`, and an offered-mark for each id in
      `marks` - all with the age given beside them. */
   const build = (live, plans, marks) => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-sweep-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-sweep-'));
     const projects = path.join(root, 'projects');
     const dir = path.join(root, 'plans');
     fs.mkdirSync(path.join(projects, '-some-project'), { recursive: true });
@@ -4940,7 +4940,7 @@ if (section('abandoned work plans')) {
 if (section('scheduled prompts that will still be delivered')) {
   const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
   const tasks = require('../src/tasks');
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-armed-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-armed-'));
   const proc = path.join(root, 'proc');
   const running = new Map([[101, '5000'], [102, '6000'], [103, '7000']]);
   for (const [pid, start] of running) {
@@ -4987,7 +4987,7 @@ if (section('scheduled prompts that will still be delivered')) {
    each time - which is a setting that appears and disappears on a timer. A regression here is silent, hence these. */
 if (section('one live stylesheet, several windows')) {
   const tasks = require('../src/tasks');
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-live-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-live-'));
   const project = (name, n, tag) => {
     const d = path.join(root, name);
     fs.mkdirSync(path.join(d, '.claude'), { recursive: true });
@@ -5079,15 +5079,15 @@ if (section('one live stylesheet, several windows')) {
      - so the bar on your own messages is carried by the injected script, switched by a property that counts as on when
      it is absent. That is what makes an older build unable to turn it off. */
   const edge = webview.SCRIPT.includes('var EDGE_CSS =');
-  const onByDefault = /var\(--cce-edge,\s*1\)/.test(webview.SCRIPT);
-  const notInSheet = !webview.liveCss({ enabled: true, userEdge: true }).includes('--cce-edge');
-  const offWhenAsked = webview.liveCss({ enabled: true, userEdge: false }).includes('--cce-edge:0');
+  const onByDefault = /var\(--ccp-edge,\s*1\)/.test(webview.SCRIPT);
+  const notInSheet = !webview.liveCss({ enabled: true, userEdge: true }).includes('--ccp-edge');
+  const offWhenAsked = webview.liveCss({ enabled: true, userEdge: false }).includes('--ccp-edge:0');
   /* Your own messages have a fill of the theme's blue that reads as blue, more opaque than a supervisor message's purple
      because it lies over the panel's grey box. The bar's switch turns it on and off, and high-contrast themes have none. */
   const sup = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '97-supervisor-rows.js'), 'utf8');
   const purple = [/SUP_ROW \+ '\{border-left:3px solid #c084fc !important;padding-left:8px !important;background:rgba\(192,132,252,\.10\) !important;box-shadow:none !important;\}'/.test(sup),
     /'body\.vscode-light ' \+ SUP_ROW \+ '\{border-left-color:#7c3aed !important;background:rgba\(124,58,237,\.06\) !important;\}'/.test(sup)];
-  const fill = (a) => `rgb(from var(--vscode-charts-blue, #3794ff) r g b / calc(${a} * var(--cce-edge, 1) * var(--cce-on, 1)))`;
+  const fill = (a) => `rgb(from var(--vscode-charts-blue, #3794ff) r g b / calc(${a} * var(--ccp-edge, 1) * var(--ccp-on, 1)))`;
   const filled = webview.SCRIPT.includes(fill('0.18')) && webview.SCRIPT.includes(fill('0.12'))
     && webview.SCRIPT.includes('body.vscode-high-contrast [class*=\\"userMessage_\\"],body.vscode-high-contrast-light [class*=\\"userMessage_\\"]{box-shadow:none !important;}');
   if (filled && purple.every(Boolean)) ok('your own messages have a fill of the theme\'s blue, more opaque than the purple of a supervisor\'s message; the bar\'s switch turns it on and off, and high-contrast themes have none');
@@ -5112,7 +5112,7 @@ if (section('one live stylesheet, several windows')) {
   /* Two windows at once: one writes the stylesheet while the other writes efforts between that write and the
      revision-image update. Each updates only its own counter, so neither restores the other's old value. */
   {
-    const inst = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-rev-race-'));
+    const inst = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-rev-race-'));
     const wv = path.join(inst, 'webview');
     fs.mkdirSync(wv);
     const revOf = () => {
@@ -5194,7 +5194,7 @@ if (section('what is left to do, drawn first')) {
   const cp = require('child_process');
   const hook = path.join(__dirname, '..', 'claude-plugin', 'agent-work-plan', 'hooks', 'inject-work-plan.py');
   const numbersRaw = (nodes) => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-raw-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-raw-'));
     const session = '41000000-0000-0000-0000-000000000000';
     fs.writeFileSync(path.join(dir, session + '.json'), JSON.stringify({ nodes }));
     const r = cp.spawnSync('python3', [hook, dir], {
@@ -5205,7 +5205,7 @@ if (section('what is left to do, drawn first')) {
     try { return JSON.parse(r.stdout).hookSpecificOutput.additionalContext; } catch (_) { return ''; }
   };
   const numbers = (nodes) => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-num-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-num-'));
     const session = '40000000-0000-0000-0000-000000000000';
     fs.writeFileSync(path.join(dir, session + '.json'), JSON.stringify({ nodes }));
     const r = cp.spawnSync('python3', [hook, dir], {
@@ -5257,7 +5257,7 @@ if (section('what the Stop hook says, and how often')) {
   /* `turns` messages from the user, the last of them followed by `tools` calls. The hook walks the transcript backwards
      to that last message for the turn, and over the whole tail for how many times the user has spoken. */
   const stage = (tools, plan, turns = 3, limits) => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-nudge-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-nudge-'));
     const data = path.join(dir, 'data');
     fs.mkdirSync(data);
     const transcript = path.join(dir, 'transcript.jsonl');
@@ -5570,7 +5570,7 @@ if (section('the waiting, paired out of the official log')) {
     /* Claude Code's line for a panel message it does not know follows that message at once; it is no event of the host's,
        so neither the silence after it nor one it falls into is credited to it. */
     const unknown = '2026-09-29 21:00:00.001 [error] Unknown message: [object Object]';
-    const alive = 'Received message from webview: {"type":"cce_alive"}';
+    const alive = 'Received message from webview: {"type":"ccp_alive"}';
     const after = one([at('0:00.000', alive), unknown, at('0:20.000', 'Spawning Claude with SDK query function')].join('\n'));
     const inside = one([at('0:00.000', 'Loaded settings'), unknown, at('0:20.000', 'Saved settings')].join('\n'));
     if (!after.some((r) => /Unknown message/.test(r.trigger)) && !inside.some((r) => /Unknown message/.test(r.trigger))
@@ -5580,7 +5580,7 @@ if (section('the waiting, paired out of the official log')) {
   }
   {
     /* The day's count must reach the file, and as one line rather than one per open. */
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-lat5-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-lat5-'));
     const log = path.join(root, 'Claude VSCode.log');
     const dir = path.join(root, 'rec');
     const fastPair = (m) => [at(`${m}:00.000`, clicked), at(`${m}:00.500`, up)].join('\n');
@@ -5652,7 +5652,7 @@ if (section('the waiting, paired out of the official log')) {
   }
   {
     /* Closing the window is the other moment the count is complete; losing it would lose the denominator. */
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-lat6-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-lat6-'));
     const n = L.flush({ dir, state: { day: '2026-09-29', version: 'v1', counts: { 'panel/click': 5 } }, pid: 707 });
     const recs = L.readRecords(L.recordFile(dir, 707));
     if (n === 5 && recs.length === 1 && recs[0].counts['panel/click'] === 5) ok('closing the window writes the day\'s count out');
@@ -5691,7 +5691,7 @@ if (section('the waiting, paired out of the official log')) {
   }
   {
     /* Sampling twice must not count the same wait twice, and the second read starts mid-line. */
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-lat-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-lat-'));
     const log = path.join(root, 'Claude VSCode.log');
     const dir = path.join(root, 'rec');
     fs.writeFileSync(log, [at('0:00.000', clicked), at('0:30.000', up)].join('\n') + '\n');
@@ -5707,7 +5707,7 @@ if (section('the waiting, paired out of the official log')) {
   {
     /* Two windows, each with its own log, writing at the same time. Sharing one record file loses whichever wrote
        first, so this is the check that says they are not sharing it. */
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-lat2-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-lat2-'));
     const dir = path.join(root, 'rec');
     const one = path.join(root, 'a.log'), two = path.join(root, 'b.log');
     fs.writeFileSync(one, [at('0:00.000', clicked), at('0:30.000', up)].join('\n') + '\n');
@@ -5723,7 +5723,7 @@ if (section('the waiting, paired out of the official log')) {
   }
   {
     /* A window that is gone leaves its file behind; without pruning a machine collects one per host it ever ran. */
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-lat3-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-lat3-'));
     const old = L.recordFile(dir, 303), mine = L.recordFile(dir, 404);
     for (const f of [old, mine]) fs.writeFileSync(f, JSON.stringify({ what: 'panel', waited: 2000, at: 'x' }) + '\n');
     const back = (Date.now() - L.STALE_MS - 60000) / 1000;
@@ -5761,7 +5761,7 @@ if (section('the waiting, paired out of the official log')) {
     else bad(`exited() gave ${JSON.stringify(got)}, expected [true, false, false]`);
   }
   {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-lat14-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-lat14-'));
     const dead = exitedPids(2), running = sleeper();
     try {
       const now = Date.now(), old = now - DAY - 60000, recent = now - DAY + 60000;
@@ -5793,7 +5793,7 @@ if (section('the waiting, paired out of the official log')) {
   }
   {
     /* Window A lists the folder, and before its rename lands window B folds the same file. */
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-lat15-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-lat15-'));
     const now = Date.now();
     const rows = [1, 2, 3].map((n) => ({ what: 'panel', trigger: 'click', waited: 10000 + n, at: `2026-09-1${n}T00:00:00.000Z` }));
     const shared = putRecords(dir, `open-latency-${exitedPids(1)[0]}.jsonl`, rows, now - DAY - 60000);
@@ -5814,7 +5814,7 @@ if (section('the waiting, paired out of the official log')) {
     fs.rmSync(dir, { recursive: true, force: true });
   }
   {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-lat16-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-lat16-'));
     const now = Date.now(), n = L.TRIM_AT + 50, start = Date.UTC(2026, 0, 1);
     const halves = [[], []];
     for (let i = 0; i < n; i++) halves[i % 2].push({ what: 'panel', trigger: 'click', waited: 10000, at: new Date(start + i * 60000).toISOString(), i });
@@ -5828,7 +5828,7 @@ if (section('the waiting, paired out of the official log')) {
   }
   {
     /* Trimming must not throw away the newest records, which is the only thing it could get wrong. */
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-lat4-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-lat4-'));
     const f = L.recordFile(dir, 505);
     const rows = [];
     for (let i = 0; i < L.TRIM_AT + 10; i++) rows.push(JSON.stringify({ what: 'panel', waited: i, at: String(i) }));
@@ -5844,7 +5844,7 @@ if (section('the waiting, paired out of the official log')) {
     /* The failure this whole design turns on: a wait longer than the gap between two reads has its start in one piece of
        log and its end in another. Pairing that only lived inside one read dropped every one of them, which meant it
        dropped exactly the waits worth recording and kept the short ones. */
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-lat7-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-lat7-'));
     const log = path.join(root, 'Claude VSCode.log');
     const dir = path.join(root, 'rec');
     /* `now` has to sit near the log's own clock, or the pending request is older than the ceiling and gets written off
@@ -5880,7 +5880,7 @@ if (section('the waiting, paired out of the official log')) {
   }
   {
     /* A panel that never opens at all: the ceiling is what decides it, and it leaves a record rather than silence. */
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-lat8-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-lat8-'));
     const log = path.join(root, 'Claude VSCode.log');
     const dir = path.join(root, 'rec');
     const t0 = new Date(2026, 8, 29, 21, 0, 0).getTime();
@@ -5898,7 +5898,7 @@ if (section('the waiting, paired out of the official log')) {
   }
   {
     /* A read that returns short must not turn the rest of an unsafely allocated buffer into records. */
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-lat9-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-lat9-'));
     const log = path.join(root, 'Claude VSCode.log');
     const dir = path.join(root, 'rec');
     fs.writeFileSync(log, [at('0:00.000', clicked), at('0:30.000', up)].join('\n') + '\n');
@@ -5926,7 +5926,7 @@ if (section('the waiting, paired out of the official log')) {
     const script = `
       const fs = require('fs'), os = require('os'), path = require('path');
       const L = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'openlatency.js'))});
-      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-lattz-'));
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-lattz-'));
       try {
         const now = Date.now(), d = new Date(now - 5000), p = (n, w = 2) => String(n).padStart(w, '0');
         const local = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':'
@@ -5948,7 +5948,7 @@ if (section('the waiting, paired out of the official log')) {
   /* Each window has its own log and a reload starts a new one; a panel coming up in another window's log answers a
      different request. */
   {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-lat10-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-lat10-'));
     const one = path.join(root, 'exthost1', 'Claude VSCode.log'), two = path.join(root, 'exthost2', 'Claude VSCode.log');
     fs.mkdirSync(path.dirname(one)); fs.mkdirSync(path.dirname(two));
     const t0 = new Date(2026, 8, 29, 21, 0, 5).getTime();
@@ -5972,7 +5972,7 @@ if (section('the waiting, paired out of the official log')) {
   }
   {
     /* The host's own silence can start in one read and end in the next, like any other wait. */
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-lat11-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-lat11-'));
     const log = path.join(root, 'Claude VSCode.log'), dir = path.join(root, 'rec');
     const t0 = new Date(2026, 8, 29, 21, 0, 1).getTime();
     fs.writeFileSync(log, at('0:00.000', 'AuthManager initialized') + '\n');
@@ -5987,7 +5987,7 @@ if (section('the waiting, paired out of the official log')) {
   {
     /* The last line may be mid-write when read; taken as is it would be classified on half its text and the rest would
        not parse as a line. */
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-lat12-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-lat12-'));
     const log = path.join(root, 'Claude VSCode.log'), dir = path.join(root, 'rec');
     const t0 = new Date(2026, 8, 29, 21, 0, 31).getTime();
     const head = at('0:00.000', clicked) + '\n', tail = at('0:30.000', up) + '\n';
@@ -6005,7 +6005,7 @@ if (section('the waiting, paired out of the official log')) {
        the last read are taken from there first, then the new log from its start, whether it is still shorter than the
        old offset or already past it. */
     const rotated = (grown) => {
-      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-lat13-'));
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-lat13-'));
       const log = path.join(root, 'Claude VSCode.log'), dir = path.join(root, 'rec');
       const t0 = new Date(2026, 8, 29, 21, 0, 1).getTime();
       fs.writeFileSync(log, at('0:00.000', clicked) + '\n');
@@ -6065,8 +6065,8 @@ if (section('one switch per addition, wired at both ends')) {
   /* Off has to be the thing that is written, so a build that never heard of a switch treats it as on. */
   const allOn = webview.liveCss({ enabled: true });
   const someOff = webview.liveCss({ enabled: true, off: ['cost', 'chime'] });
-  if (!allOn.includes('--cce-off') && someOff.includes('--cce-off-cost:1')
-      && someOff.includes('--cce-off-chime:1')) {
+  if (!allOn.includes('--ccp-off') && someOff.includes('--ccp-off-cost:1')
+      && someOff.includes('--ccp-off-chime:1')) {
     ok('defaults write nothing, and only what is off appears in the stylesheet');
   } else bad(`all on wrote ${JSON.stringify(allOn.slice(0, 80))}`);
 
@@ -6078,21 +6078,21 @@ if (section('one switch per addition, wired at both ends')) {
 
   /* A name that is not a switch must not become a property, or a typo in settings would write arbitrary CSS. */
   const junk = webview.liveCss({ enabled: true, off: ['cost', 'nonsense; }*{display:none'] });
-  if (junk.includes('--cce-off-cost:1') && !junk.includes('nonsense')) {
+  if (junk.includes('--ccp-off-cost:1') && !junk.includes('nonsense')) {
     ok('a name that is not a switch is dropped rather than written into the stylesheet');
   } else bad(`an unknown switch reached the stylesheet: ${JSON.stringify(junk.slice(0, 120))}`);
 
   /* The rule that draws the annotation carries four switchable things, so it cannot go when one of them does. */
   const noStamps = webview.liveCss({ enabled: true, off: ['timestamps'] });
-  if (noStamps.includes('::before') && noStamps.includes('--cce-off-timestamps:1')) {
+  if (noStamps.includes('::before') && noStamps.includes('--ccp-off-timestamps:1')) {
     ok('switching the time off leaves the rule that also draws the duration and figures');
   } else bad('turning off timestamps dropped the rule the other three need');
 
   /* The main switch removes only the marks: additions switched off individually stay off, and the supervisor badge
      keeps its data. */
   const marksOff = webview.liveCss({ enabled: false, off: ['cost', 'toc'], supervisor: ['auto', 'en', {}] });
-  if (marksOff.includes('--cce-off-cost:1;--cce-off-toc:1;') && /--cce-supervisor:"/.test(marksOff)
-      && !marksOff.includes('::before') && marksOff.includes('--cce-on:0')) {
+  if (marksOff.includes('--ccp-off-cost:1;--ccp-off-toc:1;') && /--ccp-supervisor:"/.test(marksOff)
+      && !marksOff.includes('::before') && marksOff.includes('--ccp-on:0')) {
     ok('with the marks off, the switches and the supervisor badge\'s data are still written');
   } else bad(`with the marks off the stylesheet was ${JSON.stringify(marksOff)}`);
 }
@@ -6106,7 +6106,7 @@ if (section('switched off, the work plan costs nothing and keeps nothing')) {
   const session = '42000000-0000-0000-0000-000000000000';
 
   const stage = (enabled) => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-off-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-off-'));
     fs.writeFileSync(path.join(dir, session + '.json'),
       JSON.stringify({ title: 'demo', nodes: [{ title: 'a row', state: 'todo' }] }));
     if (enabled !== undefined) fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ enabled }));
@@ -6272,7 +6272,7 @@ if (section('switched off, the work plan costs nothing and keeps nothing')) {
         '    runpy.run_path(script, run_name="__main__")',
         'except SystemExit:',
         '    pass',
-        'sys.stderr.write("CCE-LOADED %d\\n" % ("plan_path" in sys.modules))',
+        'sys.stderr.write("CCP-LOADED %d\\n" % ("plan_path" in sys.modules))',
       ].join('\n') + '\n');
       const tooLong = JSON.stringify({ nodes: [{ title: 'long', state: 'todo', detail: 'x'.repeat(901) }] });
       const guard = (file, tool) => {
@@ -6281,7 +6281,7 @@ if (section('switched off, the work plan costs nothing and keeps nothing')) {
           : { file_path: file, content: tooLong };
         const r = cp.spawnSync('python3', [probe, path.join(hooks, 'guard-work-plan.py'), on.dir], {
           encoding: 'utf8', input: JSON.stringify({ tool_name: tool, hook_event_name: 'PreToolUse', tool_input }) });
-        const m = /CCE-LOADED (\d)/.exec(r.stderr || '');
+        const m = /CCP-LOADED (\d)/.exec(r.stderr || '');
         return { said: (r.stdout || '').trim(), loaded: m ? m[1] === '1' : null };
       };
       const planFile = path.join(on.dir, session + '.json');
@@ -6379,13 +6379,13 @@ if (section('the chimes, against the browser\'s autoplay rule')) {
   if (r.error) bad('the chime run threw: ' + r.error);
   else {
     const { running, unlocked, refused } = r;
-    if (running.contexts === 1 && running.started === 4 && JSON.stringify(running.posts) === '["cce_chime chime done running"]') {
+    if (running.contexts === 1 && running.started === 4 && JSON.stringify(running.posts) === '["ccp_chime chime done running"]') {
       ok('two finished turns play two chimes through one context, and only the first is told to Claude Code');
     } else bad(`two turns with a running context: ${JSON.stringify(running)}`);
-    if (unlocked.resumed >= 1 && unlocked.started === 4 && JSON.stringify(unlocked.posts) === '["cce_chime chime done running"]') {
+    if (unlocked.resumed >= 1 && unlocked.started === 4 && JSON.stringify(unlocked.posts) === '["ccp_chime chime done running"]') {
       ok('a suspended context is resumed before the chime is played');
     } else bad(`a suspended context the browser lets resume: ${JSON.stringify(unlocked)}`);
-    if (refused.started === 0 && JSON.stringify(refused.posts) === '["cce_chime chime done suspended","cce_chime chime done suspended"]') {
+    if (refused.started === 0 && JSON.stringify(refused.posts) === '["ccp_chime chime done suspended","ccp_chime chime done suspended"]') {
       ok('a context that stays suspended plays nothing later, and each chime it held back is told to Claude Code');
     } else bad(`a suspended context the browser does not let resume: ${JSON.stringify(refused)}`);
     if (running.keyResumes === 1) ok('a key pressed in the panel resumes a suspended context');
@@ -6436,7 +6436,7 @@ if (section('the chimes, against the browser\'s autoplay rule')) {
         return me;
       }
       const win = { AudioContext: Spy, localStorage: { getItem: () => null, setItem() {} },
-        addEventListener: (t, f) => { if (t === 'message') listeners.push(f); }, __cceQuietEnd: () => quiet };
+        addEventListener: (t, f) => { if (t === 'message') listeners.push(f); }, __ccpQuietEnd: () => quiet };
       const env = { AudioContext: Spy, window: win, Promise, setTimeout, clearTimeout, MUTE: null,
         document: { addEventListener() {} }, isOff: () => false, sessionRef: { busy: { value: false } }, sigValue: (n) => (n === 'sessionId' ? SID : undefined),
         acquireVsCodeApi: () => ({ postMessage: (m) => posts.push(m) }) };
@@ -6444,8 +6444,8 @@ if (section('the chimes, against the browser\'s autoplay rule')) {
       vm.runInContext(fragment, env);
       env.sessionRef.busy.value = true; vm.runInContext('watchIdle()', env);
       env.sessionRef.busy.value = false; vm.runInContext('watchIdle()', env);
-      const asked = posts.filter((m) => m.type === 'cce_turn_ask').map((m) => m.sessionId);
-      if (answer !== undefined) listeners.forEach((f) => f({ data: { type: 'from-extension', message: { type: 'cce_turn', sessionId: SID.toUpperCase(), byUser: answer } } }));
+      const asked = posts.filter((m) => m.type === 'ccp_turn_ask').map((m) => m.sessionId);
+      if (answer !== undefined) listeners.forEach((f) => f({ data: { type: 'from-extension', message: { type: 'ccp_turn', sessionId: SID.toUpperCase(), byUser: answer } } }));
       await new Promise((r) => setTimeout(r, answer === undefined ? 2600 : 400));
       return { asked, started: made.reduce((n, c) => n + c.started, 0) };
     };
@@ -6518,7 +6518,7 @@ if (section('what the injected block says about the work in hand')) {
   const hooks = path.join(__dirname, '..', 'claude-plugin', 'agent-work-plan', 'hooks');
   const session = '43000000-0000-0000-0000-000000000000';
   const inject = (nodes, extra = {}) => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-inj-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-inj-'));
     fs.writeFileSync(path.join(dir, session + '.json'), JSON.stringify({ nodes }));
     const r = cp.spawnSync('python3', [path.join(hooks, 'inject-work-plan.py'), dir], {
       encoding: 'utf8',
@@ -6601,7 +6601,7 @@ if (section('what the injected block says about the work in hand')) {
   {
     /* The file is hand-edited, so anything can be where a row's children belong; a walk that trusted it would raise on
        every prompt until the file was fixed. */
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-inj-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-inj-'));
     fs.writeFileSync(path.join(dir, session + '.json'), JSON.stringify({ nodes: [
       { title: 'numbered', state: 'todo', children: 5 }, { title: 'keyed', state: 'doing', children: { a: 1 } }] }));
     const r = cp.spawnSync('python3', [path.join(hooks, 'inject-work-plan.py'), dir], {
@@ -6622,7 +6622,7 @@ if (section('the reminder when a turn starts working')) {
   const hooks = path.join(__dirname, '..', 'claude-plugin', 'agent-work-plan', 'hooks');
   const session = '44000000-0000-0000-0000-000000000000';
   const stage = (nodes, limits) => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-remind-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-remind-'));
     const plan = path.join(dir, session + '.json');
     fs.writeFileSync(plan, JSON.stringify({ nodes }));
     const back = Date.now() / 1000 - 3600;
@@ -6737,7 +6737,7 @@ if (section('the reminder when a turn starts working')) {
     done(t);
   }
   {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-remind-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-remind-'));
     if (!batch({ dir }, 'p1', [E, E])) ok('a conversation with no plan is not told anything');
     else bad('a conversation with no plan was told to mark a row');
     fs.rmSync(dir, { recursive: true, force: true });
@@ -6762,7 +6762,7 @@ if (section('the row command')) {
   const tool = path.join(__dirname, '..', 'claude-plugin', 'agent-work-plan', 'hooks', 'plan-row.py');
   const session = '45000000-0000-0000-0000-000000000000';
   const stage = (body, name = session + '.json') => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-row-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-row-'));
     const file = path.join(dir, name);
     if (body !== undefined) fs.writeFileSync(file, typeof body === 'string' ? body : JSON.stringify(body, null, 2));
     return { dir, file };
@@ -7007,7 +7007,7 @@ if (section('the row command')) {
   }
   {
     /* The first row of a conversation can come before anything has made the plugin's data directory. */
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-row-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-row-'));
     const file = path.join(dir, 'data', session + '.json');
     const r = cp.spawnSync('python3', [tool, file, 'add', 'doing', 'first'], { encoding: 'utf8' });
     if (r.status === 0 && fs.existsSync(file)) ok('the first row, added where the data directory does not exist yet, makes it');
@@ -7029,7 +7029,7 @@ if (section('where the hook settings are written')) {
      does the writing, so the test runs it and checks that neither file is ever written directly. */
   const zone = (/const writeClientZone = \(\) => \{[\s\S]*?\n  \};\n/.exec(ext) || [''])[0];
   const hs = require('../src/hook-settings');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-hook-settings-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-hook-settings-'));
   const targets = [];
   const realWrite = fs.writeFileSync;
   try {
@@ -7132,7 +7132,7 @@ if (section('one hook command per event')) {
     else bad(`hook_runner.py under Python ${v}: ${out.split('\n').filter((l) => /^FAIL|Error|Traceback/.test(l)).join(' | ') || out.slice(-400)}`);
   }
 
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-run-event-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-run-event-'));
   try {
     const SID = '4e4e4e4e-0000-4000-8000-000000000001';
     const env = Object.assign({}, process.env, { HOME: path.join(root, 'home'), CLAUDE_CONFIG_DIR: path.join(root, 'home', '.claude'),
@@ -7239,7 +7239,7 @@ console.log("\nthe reader's time zone, told to the model");
 
   if (process.platform === 'win32') note('no time.tzset in Python on Windows, and the zone checks need it');
   else {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-tz-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-tz-'));
     try {
       const run = (tz, payload) => {
         const r = cp.spawnSync('python3', [hook, dir], { input: JSON.stringify(payload), encoding: 'utf8',
@@ -7279,7 +7279,7 @@ console.log("\nthe reader's time zone, told to the model");
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
   const writer = (/const writeClientZone = \(\) => \{[\s\S]*?\n  \};\n/.exec(ext) || [''])[0];
   const defaults = planPathSource(hooks);
-  const zoneDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-zone-'));
+  const zoneDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-zone-'));
   const hs = require('../src/hook-settings');
   const wroteEmpty = hs.writeClientZone(zoneDir, '');
   const leftEmpty = fs.readdirSync(zoneDir).length;
@@ -7289,7 +7289,7 @@ console.log("\nthe reader's time zone, told to the model");
   fs.rmSync(zoneDir, { recursive: true, force: true });
   if (/hookSettings\.writeClientZone\(planDir\(\), clientZone\(\)\)/.test(writer) && wroteEmpty === false && leftEmpty === 0
       && zoneRead === 'Asia/Tokyo'
-      && /globalThis\.__cceTzHook = \(\) => \{[\s\S]*?writeClientZone\(\);[\s\S]*?\};\n[\s\S]*?\n  writeClientZone\(\);/.test(ext)
+      && /globalThis\.__ccpTzHook = \(\) => \{[\s\S]*?writeClientZone\(\);[\s\S]*?\};\n[\s\S]*?\n  writeClientZone\(\);/.test(ext)
       && /tellTimeZone: TIME_ZONE_SETTING/.test(ext) && /const TIME_ZONE_SETTING = PREFIX \+ 'tellClaudeYourTimeZone';/.test(ext) && /"tellTimeZone": True/.test(defaults)) {
     ok('a reported zone is written where the hook reads it, never as empty, and the setting reaches the hook');
   } else bad('extension.js does not write client-time-zone.json into planDir() on a report, or does not pass tellClaudeYourTimeZone to the hooks');
@@ -7428,7 +7428,7 @@ if (section('an uninstall puts Claude Code back at once')) {
   const ID = 'xnervwang.claude-code-plus';
   const me = ID + '-1.0.5';
   const stage = (folders, marked, body) => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-uninst-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-uninst-'));
     for (const f of folders) fs.mkdirSync(path.join(dir, f));
     if (body !== undefined) fs.writeFileSync(path.join(dir, '.obsolete'), body);
     else if (marked) fs.writeFileSync(path.join(dir, '.obsolete'), JSON.stringify(Object.fromEntries(marked.map((m) => [m, true]))));
@@ -7472,7 +7472,7 @@ if (section('an uninstall puts Claude Code back at once')) {
   })();
   if (!source) note('no pristine Claude Code install here to try a restore on');
   else {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-restore-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-restore-'));
     const copy = path.join(root, 'anthropic.claude-code-9.9.9-linux-x64');
     ADAPTERS.forEach((a, i) => {
       const f = a.targetFile(copy);
@@ -7526,7 +7526,7 @@ if (section('an uninstall puts Claude Code back at once')) {
   }
 
   {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-badbak-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-badbak-'));
     const copy = path.join(root, 'anthropic.claude-code-9.9.9-linux-x64');
     const inUse = '/* in use */ var x = 1;\n';
     const wrong = [];
@@ -7580,7 +7580,7 @@ if (section('an uninstall puts Claude Code back at once')) {
         /const keepsWork = \(\) => !uninstalling\(\) && !removed\(\) && /.test(ext)
         && /const writeLiveNow = \(\) => \{\s*pushLive\(\);\s*if \(!keepsWork\(\)\) \{ revWatch\.watch\(\[\]\); return; \}/.test(ext)
         && /const pushLive = \(\) => \{\s*if \(removed\(\) \|\| uninstalling\(\)\) return;/.test(ext)
-        && /globalThis\.__cceLiveAskHook = \(sessionId\) => \{\s*if \(removed\(\) \|\| uninstalling\(\) \|\|/.test(ext)
+        && /globalThis\.__ccpLiveAskHook = \(sessionId\) => \{\s*if \(removed\(\) \|\| uninstalling\(\) \|\|/.test(ext)
         && /if \(removed\(\) \|\| !enabled\(\) \|\| uninstalling\(\) \|\| yields\) \{\s*if \(yields\) scanBackground\(\);\s*unwatchEffort\(\);\s*return;\s*\}/.test(ext)],
       ['the uninstall hook restores through the same code, in the folders uninstallPlan gives',
         /removal\.uninstallPlan\(path\.dirname\(__dirname\), id\)/.test(un) && /removal\.restoreAll\(plan\.restore\)/.test(un)
@@ -7596,7 +7596,7 @@ if (section('an uninstall puts Claude Code back at once')) {
 
 if (section('the uninstall hook with another editor on the machine')) {
   const removal = require('../src/removal');
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-two-editors-'));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-two-editors-'));
   const realHome = process.env.HOME, realProfile = process.env.USERPROFILE, realExt = process.env.VSCODE_EXTENSIONS;
   const ID = 'xnervwang.claude-code-plus';
   const dirOf = (p) => { const d = path.join(home, p, 'extensions'); fs.mkdirSync(d, { recursive: true }); return d; };
@@ -7637,7 +7637,7 @@ if (section('the uninstall hook with another editor on the machine')) {
 if (section('the work plan plugin after an uninstall and a reinstall')) {
   const pi = require('../src/plugin-install');
   const home = (plugins, markets) => {
-    const h = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-reg-'));
+    const h = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-reg-'));
     fs.mkdirSync(path.join(h, '.claude', 'plugins'), { recursive: true });
     if (plugins !== undefined) fs.writeFileSync(path.join(h, '.claude', 'plugins', 'installed_plugins.json'), plugins);
     if (markets !== undefined) fs.writeFileSync(path.join(h, '.claude', 'plugins', 'known_marketplaces.json'), markets);
@@ -7665,7 +7665,7 @@ if (section('the work plan plugin after an uninstall and a reinstall')) {
      matches the one staged: otherwise every window that starts copies the plugin again, and one that loses the race to
      stage the same copy as another reports a failure. */
   {
-    const h = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-pyc-'));
+    const h = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-pyc-'));
     try {
       const from = path.join(h, 'from'), to = path.join(h, 'to');
       fs.mkdirSync(path.join(from, 'hooks'), { recursive: true });
@@ -7701,7 +7701,7 @@ if (section('the work plan plugin after an uninstall and a reinstall')) {
     } finally { fs.rmSync(h, { recursive: true, force: true }); }
   }
   {
-    const h = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-stray-')));
+    const h = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-stray-')));
     try {
       const cfg = path.join(h, '.claude');
       const mine = path.join(h, 'storage', 'xnervwang.claude-code-plus', 'claude-plugin');
@@ -7727,7 +7727,7 @@ if (section('the work plan plugin after an uninstall and a reinstall')) {
   /* With CLAUDE_CONFIG_DIR set, Claude Code keeps its plugin records and every plugin's data there instead of in
      ~/.claude, and so does this extension. */
   {
-    const h = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-cfgdir-')));
+    const h = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-cfgdir-')));
     const cfg = path.join(h, 'elsewhere');
     try {
       fs.mkdirSync(path.join(cfg, 'plugins', 'data', pi.DATA_DIR), { recursive: true });
@@ -7791,7 +7791,7 @@ if (section('the work plan plugin after an uninstall and a reinstall')) {
   }
   {
     const src = path.join(__dirname, '..', 'claude-plugin');
-    const copy = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-fit-')); fs.cpSync(src, d, { recursive: true }); return d; };
+    const copy = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-fit-')); fs.cpSync(src, d, { recursive: true }); return d; };
     const hooksOf = (d) => JSON.parse(fs.readFileSync(path.join(d, pi.PLUGIN, 'hooks', 'hooks.json'), 'utf8'));
     const all = (cfg) => Object.values(cfg.hooks).flatMap((groups) => groups.flatMap((g) => g.hooks));
     const original = fs.readFileSync(path.join(src, pi.PLUGIN, 'hooks', 'hooks.json'), 'utf8');
@@ -7818,7 +7818,7 @@ if (section('the work plan plugin after an uninstall and a reinstall')) {
     else bad('python3 changed the staged plugin');
     /* The block the model reads names the same launcher in the row command it gives. */
     const sess = '47000000-0000-0000-0000-000000000000';
-    const data = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-fit-data-'));
+    const data = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-fit-data-'));
     fs.writeFileSync(path.join(data, sess + '.json'), JSON.stringify({ nodes: [{ title: 'a', state: 'todo' }] }));
     const r = cp.spawnSync('python3', [path.join(a, pi.PLUGIN, 'hooks', 'inject-work-plan.py'), data], {
       encoding: 'utf8', input: JSON.stringify({ session_id: sess, hook_event_name: 'UserPromptSubmit' }) });
@@ -7842,7 +7842,7 @@ if (section('the work plan plugin after an uninstall and a reinstall')) {
   /* The hooks' bytecode in the data directory belongs to the copy staged earlier. Staging a new copy removes it along
      with the old copy; a copy that could not be staged leaves it, since the old copy is still what runs. */
   {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-bytecode-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-bytecode-'));
     try {
       const data = path.join(root, 'data'), cache = path.join(data, pi.BYTECODE_DIR, 'hooks');
       const fill = () => { fs.mkdirSync(cache, { recursive: true }); fs.writeFileSync(path.join(cache, 'plan_path.cpython-312.pyc'), 'bytecode'); };
@@ -7878,7 +7878,7 @@ if (section('the work plan plugin after an uninstall and a reinstall')) {
       const fs = require('fs'), path = require('path'), os = require('os');
       Object.defineProperty(process, 'platform', { value: 'win32' });
       Object.defineProperty(process, 'arch', { value: 'x64' });
-      const store = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-pyrt-'));
+      const store = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-pyrt-'));
       const sha = rt.build().sha256;
       const fetchOk = async (url, file) => { fs.writeFileSync(file, 'zip'); return sha; };
       const fetchBad = async (url, file) => { fs.writeFileSync(file, 'zip'); return '0'.repeat(64); };
@@ -7902,7 +7902,7 @@ if (section('the work plan plugin after an uninstall and a reinstall')) {
   {
     /* The embeddable build runs from a ._pth file, which keeps the script's folder off the import path, as -I does. */
     const sess = '48000000-0000-0000-0000-000000000000';
-    const data = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-iso-'));
+    const data = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-iso-'));
     fs.writeFileSync(path.join(data, sess + '.json'), JSON.stringify({ nodes: [{ title: 'a', state: 'todo' }] }));
     const hooks = path.join(__dirname, '..', 'claude-plugin', 'agent-work-plan', 'hooks');
     const r = cp.spawnSync('python3', ['-I', path.join(hooks, 'inject-work-plan.py'), data], {
@@ -7910,7 +7910,7 @@ if (section('the work plan plugin after an uninstall and a reinstall')) {
     if (r.status === 0 && r.stdout.includes('To change a row:')) ok('a hook still finds its own modules when Python leaves its folder off the import path');
     else bad(`hook under python -I: ${r.status} ${r.stderr.slice(0, 300)}`);
     /* A launcher whose path needs quoting runs in Bash as written, and in PowerShell only after &. */
-    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-amp-'));
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-amp-'));
     fs.cpSync(hooks, copy, { recursive: true });
     fs.writeFileSync(path.join(copy, 'launcher.json'), JSON.stringify({ row: ['C:/Users/Jo Ann/py/python.exe'] }));
     // The first injection left a record of what it showed; without removing it, an unchanged plan comes back as one line.
@@ -7928,7 +7928,7 @@ if (section('the work plan plugin after an uninstall and a reinstall')) {
   /* All windows stage into the same folder; with one shared name for the copy in progress, two windows would delete
      each other's half-made copy. Finding the same plugin already in place counts as success. */
   {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-stage-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-stage-'));
     const from = path.join(root, 'from'), to = path.join(root, 'storage', 'claude-plugin');
     fs.mkdirSync(path.join(from, 'agent-work-plan'), { recursive: true });
     fs.writeFileSync(path.join(from, 'agent-work-plan', 'a.txt'), 'plugin');
@@ -7967,7 +7967,7 @@ if (section('the work plan plugin after an uninstall and a reinstall')) {
      nothing. A stand-in binary records the command. */
   if (process.platform === 'win32') note('the stand-in binary is a shell script, which Windows cannot run as claude.exe');
   else {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-disable-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-disable-'));
     const bin = path.join(root, 'install', pi.BINARY);
     fs.mkdirSync(path.dirname(bin), { recursive: true });
     fs.writeFileSync(bin, '#!/bin/sh\necho "$@" > "$(dirname "$0")/told"\necho done\n');
@@ -7991,7 +7991,7 @@ if (section('the work plan plugin after an uninstall and a reinstall')) {
      out. When the copy fails, nothing is unregistered and the plans stay where they are. */
   if (process.platform === 'win32') note('the stand-in binary is a shell script, which Windows cannot run as claude.exe');
   else {
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-rescue-'));
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-rescue-'));
     const bin = path.join(home, 'install', pi.BINARY);
     fs.mkdirSync(path.dirname(bin), { recursive: true });
     fs.writeFileSync(bin, '#!/bin/sh\necho "$@" >> "$(dirname "$0")/told"\n');
@@ -8040,7 +8040,7 @@ if (section('the sweep of abandoned plans')) {
 if (section('settings moved from their old names')) {
   // A real path: on macOS the temporary folder is reached through a symbolic link, and a module required by two spellings
   // of its path is loaded twice, leaving this test and the extension with two different stand-ins.
-  const stub = path.join(fs.realpathSync(os.tmpdir()), 'cce-vscode-rename-stub.js');
+  const stub = path.join(fs.realpathSync(os.tmpdir()), 'ccp-vscode-rename-stub.js');
   fs.writeFileSync(stub, `
     class TreeItem { constructor(label, state) { this.label = label; this.collapsibleState = state; } }
     const store = { values: {}, refuseLegacyClear: false, refuseWrite: false, folders: [{ name: 'f', uri: {} }] };
@@ -8179,7 +8179,7 @@ if (section('the name a person sees')) {
 /* A .vsix is an Open Packaging Conventions zip, and the Marketplace reads it as one: a file whose extension has no entry
    in [Content_Types].xml is not in the package, and a declared one it cannot find fails the upload. */
 if (section('what the package format can carry')) {
-  const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-manifest-'));
+  const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-manifest-'));
   const put = (rel) => { fs.mkdirSync(path.dirname(path.join(stage, rel)), { recursive: true }); fs.writeFileSync(path.join(stage, rel), ''); };
   try {
     ['extension/package.json', 'extension/extension.js', 'extension/README.md', 'extension/LICENSE.txt', 'extension/images/icon.png',
@@ -8232,7 +8232,7 @@ const LEGACY_ID = 'xnervwang.claude-code-extras';
  * under the home folder afterwards, relative, with its content when it is JSON.
  */
 const activateStub = (opts = {}) => {
-  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-plus-')));
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-plus-')));
   try {
     const hourAgo = new Date(Date.now() - 3600000);
     for (const [rel, body] of Object.entries(opts.files || {})) {
@@ -8303,7 +8303,7 @@ const activateStub = (opts = {}) => {
             fs.writeFileSync(path.join(home, rel), body);
           }
           await new Promise((r) => setTimeout(r, ${Number(opts.after) || 300}));
-          out.hooks = typeof globalThis.__cceChatHook === 'function';
+          out.hooks = typeof globalThis.__ccpChatHook === 'function';
           out.extra = ${opts.report || 'null'};
         } catch (e) { out.threw = String(e && e.stack); }
         out.state = Object.fromEntries(globalState.m);
@@ -8430,9 +8430,9 @@ if (section('Claude Code\'s own session list hidden on request')) {
       && /officialSessionList\.apply\(\); sessionList\.noticeChanged\(\); \}/.test(ext)
       && /works: \(\) => officialList\.gated\(\(vscode\.extensions\.getExtension\(webview\.id\) \|\| \{\}\)\.packageJSON\)/.test(ext),
     source: /const claude = createClaudeSource\(\{\s*sessionList,/.test(ext),
-    totals: /globalThis\.__cceSessionTotalsHook = \(id, totals\) => \{ try \{ sessionTotals\.note\(id, totals\);/.test(ext) && /delete globalThis\.__cceSessionTotalsHook/.test(ext),
-    closed: /globalThis\.__cceClosedHook = \(id\) => \{\s*try \{ sessionList\.closed\(id, 'tab'\);/.test(ext),
-    reopen: /globalThis\.__cceListReopens = \(\) => listManages;/.test(ext) && /agentCore\.sessionListManages\(\) === true/.test(ext)
+    totals: /globalThis\.__ccpSessionTotalsHook = \(id, totals\) => \{ try \{ sessionTotals\.note\(id, totals\);/.test(ext) && /delete globalThis\.__ccpSessionTotalsHook/.test(ext),
+    closed: /globalThis\.__ccpClosedHook = \(id\) => \{\s*try \{ sessionList\.closed\(id, 'tab'\);/.test(ext),
+    reopen: /globalThis\.__ccpListReopens = \(\) => listManages;/.test(ext) && /agentCore\.sessionListManages\(\) === true/.test(ext)
       && /decideWaits\(\);\s*decideReopen\(\);/.test(ext) && /affectsConfiguration\('agentPlus\.sessions'\)[^\n]*decideReopen\(\)/.test(ext),
   };
   if (Object.values(wired).every(Boolean)) {
@@ -8451,7 +8451,7 @@ if (section('Claude Code\'s manifest patched so its session list can be hidden')
   const fresh = pkg({ type: 'webview', id: ol.VIEW, name: 'Sessions' });
   const older = pkg({ type: 'webview', id: ol.VIEW, name: 'Sessions', when: ol.KEY });
   const run = (text) => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-manifest-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-manifest-'));
     const dir = path.join(root, 'anthropic.claude-code-9.9.9');
     fs.mkdirSync(dir);
     fs.writeFileSync(path.join(dir, 'package.json'), text);
@@ -8489,7 +8489,7 @@ if (section('Claude Code\'s manifest patched so its session list can be hidden')
    (src/claude-elsewhere.js), for the session list's rows. */
 if (section('where else a Claude Code conversation is open')) {
   const el = require('../src/claude-elsewhere');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-elsewhere-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-elsewhere-'));
   try {
     const S = (n) => `5e5e5e5e-0000-4000-8000-0000000007${String(n).padStart(2, '0')}`;
     const t0 = 1_800_000_000_000, cwd = path.join(os.homedir(), 'src', 'parser'), TILDE = path.join('~', 'src', 'parser');
@@ -8569,7 +8569,7 @@ if (section('where else a Claude Code conversation is open')) {
        time its record was written, so a table older than the process is read again and the panel is known as this
        window's, not taken for another VS Code window's. */
     {
-      const d3 = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-elsewhere-new-'));
+      const d3 = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-elsewhere-new-'));
       try {
         fs.writeFileSync(path.join(d3, '150.json'), JSON.stringify({ pid: 150, sessionId: S(41), entrypoint: 'claude-vscode', kind: 'interactive', cwd, procStart: '1500' }));
         const since = [];
@@ -8584,7 +8584,7 @@ if (section('where else a Claude Code conversation is open')) {
     /* On Windows a process id is soon given to another process: the names are asked for again when a new process
        has the id, with the time its record was written, so a process table read before that is read again. */
     {
-      const d2 = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-elsewhere-'));
+      const d2 = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-elsewhere-'));
       try {
         const asked = [];
         const wsys = { alive: () => true, startToken: () => null, parentOf: () => 0, tty: () => '', env: () => ({}), tmuxSession: () => '',
@@ -8613,7 +8613,7 @@ if (section('where else a Claude Code conversation is open')) {
       } else bad(`walks up Windows parents: ${got}`);
     }
     {
-      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-jobs-'));
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-jobs-'));
       try {
         fs.mkdirSync(path.join(root, 'jobs', 'a1b2c3d4'), { recursive: true });
         fs.writeFileSync(path.join(root, 'jobs', 'a1b2c3d4', 'state.json'), JSON.stringify({ name: '  weekly\n digest ', state: 'working' }));
@@ -8693,18 +8693,18 @@ if (section('the figures of a conversation running here, for the Account & usage
   clock = 2000;
   u.note('a', report(0.2, mu));
   same(told, ['a', 'a'], 'usageChanged is called when the cost or windows change, and not for the same report again');
-  same(u.pushed('a'), { type: 'cce_usage', sessionId: 'a', usd: 0.2, windows: mw }, 'the message for the panel carries the latest cost and windows');
-  same(u.asked('a', () => ({ at: 1500, usd: 0.15 })), { type: 'cce_usage', sessionId: 'a', usd: 0.2, windows: mw },
+  same(u.pushed('a'), { type: 'ccp_usage', sessionId: 'a', usd: 0.2, windows: mw }, 'the message for the panel carries the latest cost and windows');
+  same(u.asked('a', () => ({ at: 1500, usd: 0.15 })), { type: 'ccp_usage', sessionId: 'a', usd: 0.2, windows: mw },
     'a panel that asks gets the report when it was noted after the transcript\'s newest reply');
-  same(u.asked('a', () => ({ at: 2500, usd: 0.25 })), { type: 'cce_usage', sessionId: 'a', usd: 0.25, windows: {} },
+  same(u.asked('a', () => ({ at: 2500, usd: 0.25 })), { type: 'ccp_usage', sessionId: 'a', usd: 0.25, windows: {} },
     'when the newest reply is newer than the report, the answer is the cost recorded after that reply, with no windows');
   same([u.asked('a', () => ({ at: 2500, usd: null })), u.asked('b', () => ({ at: null, usd: null })), u.asked('b', () => { throw new Error('x'); })],
     [null, null, null], 'there is no answer without a report or a cost after the newest reply, or when the transcript cannot be read');
   same(u.asked('b', () => ({ at: null, usd: 0.3 })), null, 'a cost in a transcript with no reply gives no answer');
   u.note('a', null);
-  same([told.slice(-1), u.pushed('a'), u.asked('a')], [['a'], { type: 'cce_usage', sessionId: 'a', usd: null, windows: {} }, null],
+  same([told.slice(-1), u.pushed('a'), u.asked('a')], [['a'], { type: 'ccp_usage', sessionId: 'a', usd: null, windows: {} }, null],
     'an empty report drops the cost and windows, and the panel is sent that');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-usage-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-usage-'));
   try {
     const f = path.join(dir, 't.jsonl'), L = (o) => JSON.stringify(o), t0 = '2026-12-05T12:00:00.000Z', t1 = '2026-12-05T12:10:00.000Z';
     fs.writeFileSync(f, [L({ type: 'cost-state', totalCostUSD: 0.01 }), L({ type: 'assistant', timestamp: t0, message: { role: 'assistant' } }),
@@ -8720,7 +8720,7 @@ if (section('the figures of a conversation running here, for the Account & usage
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
   same([/usageChanged: \(id\) => \{ if \(pushUsage\) pushUsage\(id\); \}/.test(ext), /pushUsage = \(id\) => \{[^]*?toPanel\(id, sessionTotals\.pushed\(id\)\)/.test(ext),
-    /__cceFiguresAskHook = \(id\) => \{ keptFigures\.ask\(id\); askUsage\(id\); \}/.test(ext),
+    /__ccpFiguresAskHook = \(id\) => \{ keptFigures\.ask\(id\); askUsage\(id\); \}/.test(ext),
     /sessionTotals\.asked\(id, \(\) => sessionTotalsOf\.afterLastReply\(transcriptOf\(id\)\)\)/.test(ext)], [true, true, true, true],
     'a new report goes to the panel showing the conversation, and the answer to a panel that asks for its kept figures carries the report or the transcript\'s cost');
 }
@@ -8761,8 +8761,8 @@ if (section('panels the editor restored before this extension started')) {
   const cc = '$HOME/ext/anthropic.claude-code-2.1.999-linux-x64';
   const r = activateStub({ files: { 'ext/anthropic.claude-code-2.1.999-linux-x64/webview/index.js': '', 'ext/anthropic.claude-code-2.1.999-linux-x64/extension.js': '' },
     extensions: { 'anthropic.claude-code': { packageJSON: { name: 'claude-code', version: '2.1.999' }, extensionPath: cc } },
-    preamble: 'globalThis.__asked = []; globalThis.__cceRefreshTabIcons = () => globalThis.__asked.push(["icons", typeof globalThis.__cceTabIcon]);'
-      + ' globalThis.__cceSendSessionStates = () => globalThis.__asked.push(["states", typeof globalThis.__cceStatesHook]);',
+    preamble: 'globalThis.__asked = []; globalThis.__ccpRefreshTabIcons = () => globalThis.__asked.push(["icons", typeof globalThis.__ccpTabIcon]);'
+      + ' globalThis.__ccpSendSessionStates = () => globalThis.__asked.push(["states", typeof globalThis.__ccpStatesHook]);',
     report: 'globalThis.__asked' });
   const asked = (r.extra || []).filter((a, i, all) => all.findIndex((b) => b[0] === a[0]) === i);
   if (!r.threw && JSON.stringify(asked) === JSON.stringify([['icons', 'function'], ['states', 'function']])) {
@@ -8821,7 +8821,7 @@ if (section('while the old extension is still installed')) {
 if (section('an uninstall while the old extension is still installed')) {
   const removal = require('../src/removal');
   const ID = 'xnervwang.claude-code-plus';
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-uninst-old-'));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-uninst-old-'));
   const realHome = process.env.HOME, realProfile = process.env.USERPROFILE, realExt = process.env.VSCODE_EXTENSIONS;
   const put = (dir, folder, pkg) => { fs.mkdirSync(path.join(dir, folder), { recursive: true }); if (pkg) fs.writeFileSync(path.join(dir, folder, 'package.json'), JSON.stringify(pkg)); };
   const realPkg = { name: 'claude-code-extras', publisher: 'xnervwang', version: '1.0.21', extensionDependencies: ['anthropic.claude-code'] };
@@ -8898,7 +8898,7 @@ if (section('the old id\'s last version, shim/')) {
 
   /* Its activation, against a stand-in editor: the two state entries this extension imports are written to export.json,
      and nothing is shown. */
-  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-shim-')));
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-shim-')));
   try {
     const stub = path.join(home, 'vscode-stub.js');
     fs.writeFileSync(stub, `
@@ -9014,7 +9014,7 @@ if (section('the old id\'s last version, shim/')) {
     return `${p.hour}:${p.minute}` + (named ? ` ${p.timeZoneName}` : '');
   };
   const lately = (f) => [0, 1, 2, 3].map((m) => f(Date.now() - m * 60000));
-  const inTokyo = ask({ preamble: 'globalThis.__cceClientTimeZone = "Asia/Tokyo";' });
+  const inTokyo = ask({ preamble: 'globalThis.__ccpClientTimeZone = "Asia/Tokyo";' });
   if (lately(clockOf('Asia/Tokyo', false)).includes(timeOf(inTokyo)) && lately(clockOf(undefined, true)).includes(timeOf(dismissed))) {
     ok('the question starts with the hour and minute in the zone a panel reported, or, before any panel has reported one, in this machine\'s zone with its name');
   } else bad(`the question's time: with a panel's zone ${JSON.stringify(timeOf(inTokyo))}, without ${JSON.stringify(timeOf(dismissed))}`);
@@ -9023,7 +9023,7 @@ if (section('the old id\'s last version, shim/')) {
 /* What the work plan has added to the context, counted from the transcript back to its latest compaction. */
 if (section('the work plan\'s part of the context')) {
   const pi = require('../src/plan-injections');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-planline-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-planline-'));
   const rec = (o) => JSON.stringify(o) + '\n';
   const hook = (uuid, event, text) => rec({ type: 'attachment', uuid, attachment: { type: 'hook_additional_context', hookEvent: event, hookName: event, content: [text] } });
   const plan = pi.MARK + ' (1 doing). Only open rows are shown; ' + 'x'.repeat(340);
@@ -9113,12 +9113,12 @@ if (section('the work plan\'s part of the context')) {
   })().catch((e) => bad(`measuring a growing transcript threw: ${(e && e.stack) || e}`)).finally(() => fs.rmSync(dir, { recursive: true, force: true }));
   const page = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '80-session-info.js'), 'utf8');
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
-  const hookAt = ext.indexOf('globalThis.__cceProcessHook = (sessionId) => {');
+  const hookAt = ext.indexOf('globalThis.__ccpProcessHook = (sessionId) => {');
   const procHook = ext.slice(hookAt, ext.indexOf('\n  };', hookAt));
   const sendAt = ext.indexOf('const sendPlan = (sessionId) => {');
   const sendPlan = sendAt < 0 ? '' : ext.slice(sendAt, ext.indexOf('\n  };', sendAt));
-  if (/m\.type === 'cce_plan'/.test(page) && !/\['Work plan'/.test(page) && /rows\.push\(\['Token mode', plan\.mode\]\)/.test(page)
-    && /type: 'cce_plan', sessionId, text: planInjections\.describe\(m\), plan: planInjections\.figures\(m\), mode/.test(sendPlan)
+  if (/m\.type === 'ccp_plan'/.test(page) && !/\['Work plan'/.test(page) && /rows\.push\(\['Token mode', plan\.mode\]\)/.test(page)
+    && /type: 'ccp_plan', sessionId, text: planInjections\.describe\(m\), plan: planInjections\.figures\(m\), mode/.test(sendPlan)
     && /runs\(WORK_PLAN_SETTING\) \? transcriptOf\(sessionId\)/.test(sendPlan)
     && procHook.indexOf("if (switchedOff().includes('footerInfo')) return;") > procHook.indexOf('sendPlan(sessionId);') && procHook.indexOf('sendPlan(sessionId);') > 0) {
     ok('the extension sends the work plan\'s figures, none while the work plan does not run, also with the info button off; the box keeps only the token mode');
@@ -9138,7 +9138,7 @@ if (section('the plan folder moving to its new name')) {
   const df = require('../src/data-folder');
   const pi = require('../src/plugin-install');
   const same = (got, want, msg) => (JSON.stringify(got) === JSON.stringify(want) ? ok(msg) : bad(`${msg}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`));
-  const box = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-move-')));
+  const box = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-move-')));
   let n = 0;
   const roots = (kind) => {
     const root = path.join(box, `${++n}-${kind}`, 'plugins', 'data');
@@ -9205,7 +9205,9 @@ if (section('the plan folder moving to its new name')) {
        is moved in and the link put back; once the link has gone for good, it is moved in and no link is made. */
     {
       const s = roots('keep');
-      put(s.earlier, A + '.json', 'plan A');
+      /* A minute old, so that the write after the link went is the newer one even where two writes a moment apart get
+         the same modification time. */
+      put(s.earlier, A + '.json', 'plan A', 60000);
       df.move(s.root);
       fs.unlinkSync(s.earlier);
       put(s.earlier, B + '.json', 'written while the link was gone');
@@ -9338,7 +9340,7 @@ if (section('the plan folder moving to its new name')) {
 if (section('plans an uninstall copied aside come back')) {
   let carry = {};
   try { carry = require('../src/carryover'); } catch (_) { carry = {}; }
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-rescue-'));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-rescue-'));
   const plans = path.join(home, '.claude', 'plugins', 'data', require('../src/data-folder').NAME);
   const A = 'aaaaaaaa-1111-4222-8333-444444444444', B = 'bbbbbbbb-1111-4222-8333-444444444444', C = 'cccccccc-1111-4222-8333-444444444444';
   const rescue = (stamp, files, ageMs) => {
@@ -9496,7 +9498,7 @@ if (section('names after the marketplace took its new name')) {
 /* What a release up to 1.32 left under the earlier names, taken up by this one: its patch is recognized as an earlier one,
    restored from its backup and patched again under the new mark, and its state keys are moved. */
 if (section('what a release up to 1.32 left under the earlier names')) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-earlier-names-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-earlier-names-'));
   try {
     /* Each patch module: a file with the earlier mark reads as an older patch, the transform refuses it, and a restore
        puts back the backup kept under the earlier suffix and leaves no backup of either name. */
@@ -9588,7 +9590,7 @@ if (section('the latest tool call, on the working line while Focus view folds th
   const prompt = (at, extra) => Object.assign({ type: 'user', timestamp: at, content: [{ content: { type: 'text' } }] }, extra);
   const results = (at, extra) => Object.assign({ type: 'user', timestamp: at, content: [{ content: { type: 'tool_result' } }] }, extra);
   const call = (at, name, doneAt, type = 'tool_use', returned) => ({ type: 'assistant', timestamp: at,
-    content: [{ content: { type, name }, cceResultAt: doneAt, toolResult: { value: returned } }] });
+    content: [{ content: { type, name }, ccpResultAt: doneAt, toolResult: { value: returned } }] });
   const expect = (got, want, label) => (got === want ? ok(label) : bad(`${label}: got "${got}", expected "${want}"`));
   const says = (msgs, now, short) => o.text(o.state(msgs), now, !!short);
 
@@ -9657,7 +9659,7 @@ if (section('the heartbeat carries the panel process\'s heap and what the script
   /* The function is taken from the page and run against stand-ins for what it reads. */
   const sweep = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '99-sweep.js'), 'utf8');
   const body = /var beat = [\s\S]*?\n    var beatText = function\(\)\{[\s\S]*?\n    \};/.exec(sweep);
-  const sent = /postMessage\(\{ type: 'cce_alive', requestId: beatText\(\) \}\)/.test(sweep);
+  const sent = /postMessage\(\{ type: 'ccp_alive', requestId: beatText\(\) \}\)/.test(sweep);
   let first = null, second = null, beatMaxAfter = null;
   if (body) {
     const run = new Function('performance', 'document', `
@@ -9678,7 +9680,7 @@ if (section('the heartbeat carries the panel process\'s heap and what the script
 
 if (section('the plan directory\'s names, kept from a watch')) {
   const names = require('../src/plan-names');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-names-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-names-'));
   fs.writeFileSync(path.join(dir, 'a.json'), '{}');
   const t0 = 1000000;
   const unwatched = (fs.writeFileSync(path.join(dir, 'b.json'), '{}'), names.names(dir, t0).sort().join());
@@ -9704,7 +9706,7 @@ if (section('the plan directory\'s names, kept from a watch')) {
     ok('the plan directory is listed once while watched, changes are taken by name, and it is listed again after 5 minutes, after a change without a name, or once the watch is gone');
   } else bad(`plan directory names: ${JSON.stringify({ unwatched, first, cached, told, later, unnamed, after })}`);
   {
-    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-names-has-'));
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-names-has-'));
     fs.writeFileSync(path.join(d, 'a.json'), '{}');
     const t1 = 5000000;
     const plain = [names.has(d, 'a.json', t1), names.has(d, 'b.json', t1)];
@@ -9724,7 +9726,7 @@ if (section('the plan directory\'s names, kept from a watch')) {
 
 if (section('one pass over the pinned conversations does for every window')) {
   const sp = require('../src/sessionpins');
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-pin-pass-'));
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-pin-pass-'));
   try {
     const t0 = 1800000000000, every = 25 * 60000, key = JSON.stringify([['a'], 30, 14, false]);
     const none = sp.passDue(d, key, every, t0);
@@ -9744,7 +9746,7 @@ if (section('one pass over the pinned conversations does for every window')) {
 
 if (section('a window whose install was replaced by a rebuild of the same version')) {
   const removal = require('../src/removal');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-replaced-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-replaced-'));
   const write = (meta) => fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'x', version: '1.0.8', ...(meta ? { __metadata: meta } : {}) }));
   write({ installedTimestamp: 1000 });
   const loaded = removal.installStamp(dir);
@@ -9761,7 +9763,7 @@ if (section('a window whose install was replaced by a rebuild of the same versio
   /* Two installs of one package differ only in package.json's __metadata, which the digest leaves out. */
   {
     const digest = require('../src/build-digest').digest;
-    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-digest-'));
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-digest-'));
     const put = (rel, body) => { fs.mkdirSync(path.dirname(path.join(copy, rel)), { recursive: true }); fs.writeFileSync(path.join(copy, rel), body); };
     put('package.json', JSON.stringify({ name: 'x', version: '1.1.0', __metadata: { installedTimestamp: 1000 } }));
     put('extension.js', 'module.exports = 1;\n');
@@ -9822,15 +9824,15 @@ if (section('the live stylesheet in a window whose build was replaced')) {
   const later = { [DATA + SID + '.background']: JSON.stringify({ ids: [JOB] }), [`.claude/jobs/${JOB}/state.json`]: JSON.stringify({ state: 'working', name: 'Nightly build' }) };
   /* The patched host's lookups, for one panel showing SID; what the extension sends it is kept. */
   const preamble = `require(${JSON.stringify(path.join(__dirname, '..', 'src', 'removal.js'))}).standing = () => 'replaced';`
-    + `globalThis.__cceSessionsShown = () => [${JSON.stringify(SID)}]; globalThis.__cceSessionsElsewhere = () => [];`
-    + 'globalThis.__cceToPanel = (id, m) => { (globalThis.__cceTold || (globalThis.__cceTold = [])).push([id, m]); return true; };';
-  const report = '(() => { const told = (globalThis.__cceTold || []).slice(); if (typeof globalThis.__cceLiveAskHook === "function") '
-    + `globalThis.__cceLiveAskHook(${JSON.stringify(SID)}); return { told, asked: (globalThis.__cceTold || []).slice(told.length) }; })()`;
+    + `globalThis.__ccpSessionsShown = () => [${JSON.stringify(SID)}]; globalThis.__ccpSessionsElsewhere = () => [];`
+    + 'globalThis.__ccpToPanel = (id, m) => { (globalThis.__ccpTold || (globalThis.__ccpTold = [])).push([id, m]); return true; };';
+  const report = '(() => { const told = (globalThis.__ccpTold || []).slice(); if (typeof globalThis.__ccpLiveAskHook === "function") '
+    + `globalThis.__ccpLiveAskHook(${JSON.stringify(SID)}); return { told, asked: (globalThis.__ccpTold || []).slice(told.length) }; })()`;
   const run = (extra, early) => activateStub({ extensions: { 'anthropic.claude-code': cc }, files: Object.assign({}, files, extra || {}), preamble,
     tickMs: 200, laterMs: 500, after: 2500, later: early ? {} : later, report });
   const cssOf = (r) => (r.files || {})[WV + webview.LIVE_CSS];
   const lastLive = (r, key = 'told') => {
-    const told = (r.extra && Array.isArray(r.extra[key]) ? r.extra[key] : []).filter(([id, m]) => id === SID && m && m.type === 'cce_live');
+    const told = (r.extra && Array.isArray(r.extra[key]) ? r.extra[key] : []).filter(([id, m]) => id === SID && m && m.type === 'ccp_live');
     return told.length ? told[told.length - 1][1] : null;
   };
   const has = (m) => !!m && Array.isArray(m.background) && m.background.some((b) => b && b.id === JOB);
@@ -9856,7 +9858,7 @@ if (section('a window still running a version that another one has replaced')) {
   const ID = 'xnervwang.claude-code-plus';
   const old = ID + '-1.0.17', next = ID + '-1.0.18';
   const stage = (folders, marked, stamp) => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-standing-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-standing-'));
     for (const f of folders) {
       fs.mkdirSync(path.join(dir, f));
       fs.writeFileSync(path.join(dir, f, 'package.json'), JSON.stringify({ name: 'x', __metadata: { installedTimestamp: stamp || 1000 } }));
@@ -9914,7 +9916,7 @@ if (section('what a tick and a change of setting cost')) {
 
   /* Host side: a backup carrying its own patch is reported as such, not as "already patched", which would leave the
      bundle outdated without a warning. */
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-current-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-current-'));
   try {
     fs.writeFileSync(host.hostFile(dir), host.ANY_MARK + '1-000000000000 */\nold');
     fs.writeFileSync(host.hostFile(dir) + host.BACKUP_SUFFIX, host.ANY_MARK + '0-000000000000 */\nolder');
@@ -9926,7 +9928,7 @@ if (section('what a tick and a change of setting cost')) {
     } else bad(`with both patched: ${JSON.stringify(both)}; with this patch in: ${JSON.stringify(now)}`);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   // The panel's adapter answers the same way.
-  const wdir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-current-panel-'));
+  const wdir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-current-panel-'));
   try {
     const file = webview.webviewFile(wdir);
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -9943,7 +9945,7 @@ if (section('what a tick and a change of setting cost')) {
   /* Nothing else runs extension.js itself, so a name used before its declaration or a throwing hook would only show in
      the editor. This runs it against a stand-in editor API, with a temporary home folder, through activation, a
      settings change, each timer once, the hooks the patched bundles call, an extensions change, and deactivation. */
-  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-activate-')));
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-activate-')));
   try {
     const stub = path.join(home, 'vscode-stub.js');
     fs.writeFileSync(stub, `
@@ -9980,7 +9982,7 @@ if (section('what a tick and a change of setting cost')) {
       const SID = 'abababab-1111-4222-8333-444444444444';
       (async () => {
         const out = { threw: '', sent: [] };
-        globalThis.__cceSendSessionStates = () => out.sent.push('states');
+        globalThis.__ccpSendSessionStates = () => out.sent.push('states');
         try {
           await ext.activate({ subscriptions: subs, extensionPath: ${JSON.stringify(root)}, globalState: memo(), workspaceState: memo(),
             extension: { id: 'x.y', packageJSON: require(${JSON.stringify(path.join(root, 'package.json'))}) },
@@ -9990,10 +9992,10 @@ if (section('what a tick and a change of setting cost')) {
           out.timers = timers.map((t) => t.ms).sort((a, b) => a - b);
           for (const fn of vs.listeners.config) fn({ affectsConfiguration: () => true });
           for (const t of timers) t.fn();
-          globalThis.__cceActiveChat = SID;
-          globalThis.__cceChatHook();
-          globalThis.__cceClosedHook(SID);
-          out.closedHook = typeof globalThis.__cceClosedHook;
+          globalThis.__ccpActiveChat = SID;
+          globalThis.__ccpChatHook();
+          globalThis.__ccpClosedHook(SID);
+          out.closedHook = typeof globalThis.__ccpClosedHook;
           await new Promise((r) => setTimeout(r, 200));
           for (const fn of vs.listeners.ext) await fn();
           ext.deactivate();
@@ -10016,7 +10018,7 @@ if (section('what a tick and a change of setting cost')) {
   /* The 10-second scan of running work falls due with the 30-second tick, and Node runs the tick first. The detached
      commands the tick holds are then the previous scan's, so sending them would put an older list in front of the
      panels, and a newer one a moment later. */
-  const tsHome = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-tick-scan-')));
+  const tsHome = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-tick-scan-')));
   try {
     const cc = path.join(tsHome, 'ext', 'anthropic.claude-code-2.1.999-linux-x64');
     fs.mkdirSync(path.join(cc, 'webview'), { recursive: true });
@@ -10135,7 +10137,7 @@ if (section('conversation links, wired up at activation')) {
   const CX = '0199a213-81c0-7800-8aa1-bbab2a035a53';
   const r = activateStub({ after: 1500, preamble: `
     const sent = [], cfg = {}, cfgListeners = [], agent = { subs: 0, disposed: 0, listeners: [] };
-    globalThis.__cceToAllPanels = (m) => { sent.push(JSON.parse(JSON.stringify(m))); return 1; };
+    globalThis.__ccpToAllPanels = (m) => { sent.push(JSON.parse(JSON.stringify(m))); return 1; };
     const list = [{ sourceId: 'codex', label: 'Codex', sessionId: '${CX}', title: 'Fix the login redirect', cwd: '/w', lastActiveAt: 5, steward: false }];
     const core = { family: 'agent-plus', version: '1.3.0', protocol: 1, accepts: [1], features: ['allConversations'],
       registerSource: () => ({ accepted: true, code: '', reason: '', registration: { dispose() {} } }),
@@ -10156,14 +10158,14 @@ if (section('conversation links, wired up at activation')) {
     setTimeout(() => {
       o.first = sent.map((m) => [m.type, m.rev, m.list.map((c) => [c.sourceId, c.sessionId, c.title, c.cwd, c.label])]);
       o.subs = agent.subs;
-      globalThis.__cceConversationsAskHook();
+      globalThis.__ccpConversationsAskHook();
       o.asked = sent.slice(o.first.length).map((m) => m.rev);
-      globalThis.__cceOpenConversationHook('codex', '${CX.toUpperCase()}');
+      globalThis.__ccpOpenConversationHook('codex', '${CX.toUpperCase()}');
       if (uri) uri.handleUri({ path: '/open', query: 'session=${CX}&source=codex' });
       flip(false);
       o.disposedOff = agent.disposed;
       const n = sent.length;
-      globalThis.__cceConversationsAskHook();
+      globalThis.__ccpConversationsAskHook();
       agent.listeners.forEach((fn) => fn());
       o.sentOff = sent.length - n;
       list.push({ sourceId: 'claude-code', label: 'Claude Code', sessionId: 'S2', title: 'Started while off', cwd: '/v', lastActiveAt: 6 });
@@ -10174,7 +10176,7 @@ if (section('conversation links, wired up at activation')) {
   const o = r.extra || {};
   const opens = (r.executed || []).filter((a) => a[0] === 'agentPlus.openConversation').map((a) => a[1]);
   const target = { sourceId: 'codex', sessionId: CX, title: 'Fix the login redirect', cwd: '/w' };
-  same([r.threw || '', o.first, o.subs, o.asked], ['', [['cce_conversations', 1, [['codex', CX, 'Fix the login redirect', '/w', 'Codex']]]], 1, [1]],
+  same([r.threw || '', o.first, o.subs, o.asked], ['', [['ccp_conversations', 1, [['codex', CX, 'Fix the login redirect', '/w', 'Codex']]]], 1, [1]],
     'once registered with an Agent Plus that offers every agent\'s conversations, the extension listens for them and sends them to every panel, and again to a panel that asks');
   same(opens, [target, target], 'a link clicked in a panel, and the same address through the URI handler, open through agentPlus.openConversation with the conversation\'s title and folder');
   same([o.disposedOff, o.sentOff, o.subsOn, o.sentOn], [1, 0, 2, [[2, 2]]],
@@ -10187,8 +10189,8 @@ if (section('conversation links, wired up at activation')) {
 if (section('closing the window with Agent Plus registered')) {
   const r = activateStub({ after: 1500, preamble: `
     const closeOut = globalThis.__closeOut = { panels: [], reopen: 0 };
-    globalThis.__cceToAllPanels = (m) => { if (m && m.type === 'cce_waits_announced') closeOut.panels.push(m.on); return 1; };
-    globalThis.__cceLastClosedAgain = () => { closeOut.reopen++; };
+    globalThis.__ccpToAllPanels = (m) => { if (m && m.type === 'ccp_waits_announced') closeOut.panels.push(m.on); return 1; };
+    globalThis.__ccpLastClosedAgain = () => { closeOut.reopen++; };
     const core = { family: 'agent-plus', version: '1.3.0', protocol: 1, accepts: [1], features: ['waitingFor'],
       registerSource: () => ({ accepted: true, code: '', reason: '', registration: { dispose() {} } }),
       announcesWaits: () => true, sessionListManages: () => true };
@@ -10199,7 +10201,7 @@ if (section('closing the window with Agent Plus registered')) {
       return { appendLine(l) { if (closed) throw new Error('Channel has been closed'); vs.rec.logs.push(l); }, show() {}, dispose() { closed = true; } };
     };
     setTimeout(() => {
-      const reopens = globalThis.__cceListReopens;
+      const reopens = globalThis.__ccpListReopens;
       closeOut.open = [closeOut.panels.slice(), closeOut.reopen, reopens()];
       Object.defineProperty(closeOut, 'reopensAtEnd', { enumerable: true, get: () => reopens() });
     }, 1200);`, report: 'globalThis.__closeOut' });
@@ -10228,8 +10230,8 @@ if (section('a session list row of a conversation another window shows')) {
     setTimeout(async () => {
       const o = globalThis.__elseOut;
       try {
-        o.there = await globalThis.__cceOpenElsewhere('${A.toUpperCase()}');
-        o.nowhere = await globalThis.__cceOpenElsewhere('${B}');
+        o.there = await globalThis.__ccpOpenElsewhere('${A.toUpperCase()}');
+        o.nowhere = await globalThis.__ccpOpenElsewhere('${B}');
       } catch (e) { o.threw = String(e && e.stack || e); }
     }, 700);`, report: 'globalThis.__elseOut' });
   const o = r.extra || {};
@@ -10258,8 +10260,8 @@ if (section('a panel whose bundle never arrives says so')) {
     const controller = 'controller' in opts ? opts.controller : {
       state: 'activated',
       postMessage: (m) => {
-        if (!opts.answers || !m || m.channel !== 'cce-status') return;
-        const reply = { data: { channel: 'cce-status', nonce: m.nonce, data: 'self=activated@x inflight=1' } };
+        if (!opts.answers || !m || m.channel !== 'ccp-status') return;
+        const reply = { data: { channel: 'ccp-status', nonce: m.nonce, data: 'self=activated@x inflight=1' } };
         swListeners.slice().forEach((fn) => fn(reply));
       },
     };
@@ -10351,7 +10353,7 @@ if (section('a panel whose bundle never arrives says so')) {
       && / fresh=pending worker\{no-answer\}$/.test(t[0])) {
       ok('a bundle still missing at 15 s is reported, with a fresh request unanswered and a worker that does not answer');
     } else bad(`at 17 s: ${JSON.stringify(t)}`);
-    if (p.images.length === 1 && /\/webview\/index\.css\?cce-fresh=\d+$/.test(p.images[0].src)) ok('the fresh request is one, for the stylesheet, made from scratch');
+    if (p.images.length === 1 && /\/webview\/index\.css\?ccp-fresh=\d+$/.test(p.images[0].src)) ok('the fresh request is one, for the stylesheet, made from scratch');
     else bad(`fresh requests: ${JSON.stringify(p.images.map((i) => i.src))}`);
     p.advance(700000 - 17000);
     t = texts(p);
@@ -10369,7 +10371,7 @@ if (section('a panel whose bundle never arrives says so')) {
   }
   {
     /* The request made from scratch is for the stylesheet as well; its timing entry must not pass for the panel's own. */
-    const p = page({ entries: [{ name: CSS + '?cce-fresh=1', startTime: 10000, responseStart: 10002, responseEnd: 10003 }] });
+    const p = page({ entries: [{ name: CSS + '?ccp-fresh=1', startTime: 10000, responseStart: 10002, responseEnd: 10003 }] });
     p.advance(17000);
     const t = texts(p);
     if (t.length === 1 && / css=pending /.test(t[0])) ok('the fresh request\'s answer is not taken for the stylesheet arriving');
@@ -10401,7 +10403,7 @@ if (section('a panel whose bundle never arrives says so')) {
     const p = page({ css: NEW, entries: [{ name: NEW, startTime: 10, responseStart: 14, responseEnd: 15 }] });
     p.advance(17000);
     const t = texts(p);
-    if (t.length === 1 && / css=ok@before-watch /.test(t[0]) && p.images.length === 1 && /\/webview\/newLook\.css\?cce-fresh=\d+$/.test(p.images[0].src)) {
+    if (t.length === 1 && / css=ok@before-watch /.test(t[0]) && p.images.length === 1 && /\/webview\/newLook\.css\?ccp-fresh=\d+$/.test(p.images[0].src)) {
       ok('in the new look, newLook.css is the stylesheet the watch follows');
     } else bad(`with newLook.css: ${JSON.stringify([t, p.images.map((i) => i.src)])}`);
   }
@@ -10468,7 +10470,7 @@ if (section('a panel whose bundle never arrives says so')) {
     vm.runInContext(host.PANEL_TZ, env, { filename: 'panel-tz.js' });
     const later = env.acquireVsCodeApi();
     const m = posted[0] || {};
-    if (posted.length === 1 && m.type === 'cce_client_tz' && typeof m.timeZone === 'string' && m.timeZone) {
+    if (posted.length === 1 && m.type === 'ccp_client_tz' && typeof m.timeZone === 'string' && m.timeZone) {
       ok('the panel sends its time zone once, as it starts');
     } else bad(`the panel sent ${JSON.stringify(posted)}`);
     if (later === handle && made === 1) ok('and the panel\'s own bundle still gets the one handle the editor allows');
@@ -10483,18 +10485,18 @@ if (section('a panel whose bundle never arrives says so')) {
       const heard = [];
       const env = { bl0: (m) => JSON.stringify(m), out: null };
       env.globalThis = env;
-      env.__cceTzHook = (z) => heard.push(z);
+      env.__ccpTzHook = (z) => heard.push(z);
       vm.createContext(env);
-      vm.runInContext(r.out + ';eT({info:(q)=>out=q},{type:"other"});var a=globalThis.__cceClientTimeZone;'
-        + 'eT({info:(q)=>out=q},{type:"cce_client_tz",timeZone:"America/Los_Angeles"});', env);
-      if (env.a === undefined && env.__cceClientTimeZone === 'America/Los_Angeles' && JSON.stringify(heard) === '["America/Los_Angeles"]'
+      vm.runInContext(r.out + ';eT({info:(q)=>out=q},{type:"other"});var a=globalThis.__ccpClientTimeZone;'
+        + 'eT({info:(q)=>out=q},{type:"ccp_client_tz",timeZone:"America/Los_Angeles"});', env);
+      if (env.a === undefined && env.__ccpClientTimeZone === 'America/Los_Angeles' && JSON.stringify(heard) === '["America/Los_Angeles"]'
         && /^Received message from webview: /.test(env.out)) {
         ok('the patched host keeps the zone a panel reports, calls this extension, and still logs the message');
-      } else bad(`after the time zone message: kept ${env.__cceClientTimeZone}, heard ${JSON.stringify(heard)}, logged ${env.out}`);
+      } else bad(`after the time zone message: kept ${env.__ccpClientTimeZone}, heard ${JSON.stringify(heard)}, logged ${env.out}`);
       env.out = null;
-      env.__ccePinHook = () => { throw new Error('no longer a message of this extension'); };
-      vm.runInContext('eT({info:(q)=>out=q},{type:"cce_session_pin",sessionId:"s1",pinned:true});'
-        + 'eT({info:(q)=>out=q},{type:"cce_client_tz",timeZone:"Asia/Tokyo"});', env);
+      env.__ccpPinHook = () => { throw new Error('no longer a message of this extension'); };
+      vm.runInContext('eT({info:(q)=>out=q},{type:"ccp_session_pin",sessionId:"s1",pinned:true});'
+        + 'eT({info:(q)=>out=q},{type:"ccp_client_tz",timeZone:"Asia/Tokyo"});', env);
       if (/^Received message from webview: /.test(env.out) && JSON.stringify(heard) === '["America/Los_Angeles","Asia/Tokyo"]') {
         ok('a pin message, which this extension does not handle, is only logged, and the zone is still kept');
       } else bad(`after a pin message: zones ${JSON.stringify(heard)}, logged ${env.out}`);
@@ -10511,7 +10513,7 @@ if (section('a panel whose bundle never arrives says so')) {
     else {
       const env = {};
       vm.createContext(env);
-      vm.runInContext(r.out + ';var p=new P();for(const m of [{type:"cce_alive"},{type:"request",request:{type:"init"}},{type:"cce_page_focus",sessionId:"s"},'
+      vm.runInContext(r.out + ';var p=new P();for(const m of [{type:"ccp_alive"},{type:"request",request:{type:"init"}},{type:"ccp_page_focus",sessionId:"s"},'
         + '{type:"io_message"},null,{type:7}])p.fromClient(m);var got=JSON.stringify(p.fromClientStream.got),ready=p.ready;', env);
       if (env.got === '[{"type":"request","request":{"type":"init"}},{"type":"io_message"},null,{"type":7}]' && env.ready === 6) {
         ok('this extension\'s panel messages stop before Claude Code\'s switch, which then logs no "Unknown message" for them, and its own still reach it');
@@ -10525,7 +10527,7 @@ if (section('a panel whose bundle never arrives says so')) {
     else {
       const env = {};
       vm.createContext(env);
-      vm.runInContext(r336.out + ';var p=new C();for(const m of [{type:"cce_alive"},{type:"io_message"},{type:"cce_page_focus",sessionId:"s"},'
+      vm.runInContext(r336.out + ';var p=new C();for(const m of [{type:"ccp_alive"},{type:"io_message"},{type:"ccp_page_focus",sessionId:"s"},'
         + '{type:"request"}])p.fromClient(m);var got=JSON.stringify(p.fromClientStream.got.map((m)=>m.type)),timedTypes=JSON.stringify(seen);', env);
       if (env.got === '["io_message","request"]' && env.timedTypes === '["io_message","request"]') {
         ok('on 2.1.336 they stop before the host times them too, and Claude Code\'s own are timed and reach the switch as before');
@@ -10568,7 +10570,7 @@ if (section('a panel whose bundle never arrives says so')) {
       ok('a window\'s pages count as quiet once none has been heard for the quiet time, while claude agents is fresh, and never before the first is heard');
     } else bad('pagesSilent: ' + JSON.stringify(quietCases));
     const extQ = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
-    const quietUses = ['globalThis.__cceAliveHook = () => { pageAt = Date.now(); };',
+    const quietUses = ['globalThis.__ccpAliveHook = () => { pageAt = Date.now(); };',
       'activity.pagesSilent({ pageAt, agentsAt: a.records ? a.at : 0, quietMs: duplicates.NO_PAGE_MS, trustMs: AGENTS_TRUST_MS })',
       'activity.activityOf({ host, turn: turns.get(id), bg: bgWorking.has(id), agent: agentOf(id), silent: silent() })'];
     const quietMissing = quietUses.filter((u) => !extQ.includes(u));
@@ -10603,7 +10605,7 @@ if (section('a panel whose bundle never arrives says so')) {
       ok('withDot draws a larger dot, filled green or red, or a green ring of the same size');
     } else bad(`dots: ${JSON.stringify([green, ring, red])}`);
 
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-tabicon-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-tabicon-'));
     const res = path.join(root, 'resources'), out = path.join(root, 'icons');
     fs.mkdirSync(res);
     for (const name of Object.values(tabdot.FILES)) fs.writeFileSync(path.join(res, name), name === tabdot.FILES.waiting ? waiting : '<svg/>');
@@ -10645,13 +10647,13 @@ if (section('a panel whose bundle never arrives says so')) {
       const env = { pick, Pa1: { done: 'd.svg', plain: 'p.svg', pending: 'w.svg' }, N1: { Uri: { file: (f) => ({ f }) } },
         z5: { join: (a, b, c) => [a, b, c].join('/') } };
       env.globalThis = env;
-      env.__cceTabIcon = (panel, state, run, home, sid, unread) => { heard.push([state, run, sid, unread]); return run === 'running' ? ours : undefined; };
+      env.__ccpTabIcon = (panel, state, run, home, sid, unread) => { heard.push([state, run, sid, unread]); return run === 'running' ? ours : undefined; };
       vm.createContext(env);
       vm.runInContext(r.out + ';var t=new T();t.panelTab={title:"Fix the build"};t.context={extensionPath:"/x"};'
         + 't.isSessionUnread=(id)=>id==="S1";t.applyTabIcon();var first=t.panelTab.iconPath.f;'
         + 't.badge1={state:"running",sessionId:"S1"};t.lastRenameTabFlags={hasPendingPermissions:true};t.applyTabIcon();var second=t.panelTab.iconPath;'
         + 't.badge1={state:"idle",sessionId:"S2"};t.lastRenameTabFlags={};t.applyTabIcon();'
-        + 'globalThis.__cceTabIcon=function(){throw new Error("x")};t.applyTabIcon();var third=t.panelTab.iconPath.f;', env);
+        + 'globalThis.__ccpTabIcon=function(){throw new Error("x")};t.applyTabIcon();var third=t.panelTab.iconPath.f;', env);
       if (JSON.stringify(heard) === '[["plain",null,null,false],["pending","running","S1",true],["plain","idle","S2",false]]'
           && env.first === '/x/resources/p.svg' && env.second === ours && env.third === '/x/resources/p.svg') {
         ok('applyTabIcon says whether a reply is unread even while the conversation runs or waits, and falls back to its own icon when the hook gives none');
@@ -10670,7 +10672,7 @@ if (section('a panel whose bundle never arrives says so')) {
       env.globalThis = env;
       vm.createContext(env);
       vm.runInContext(r.out + ';var s=new S();s.extensionUri={fsPath:"/x"};var p1={};s.setupPanel(p1);'
-        + 'globalThis.__cceTabIcon=function(p,st,run,home){asked.push([st,run,home]);return ours};var p2={};s.setupPanel(p2);', Object.assign(env, { asked, ours }));
+        + 'globalThis.__ccpTabIcon=function(p,st,run,home){asked.push([st,run,home]);return ours};var p2={};s.setupPanel(p2);', Object.assign(env, { asked, ours }));
       if (env.p1.iconPath.light.f === '/x/resources/claude-logo.svg' && env.p1.ready && env.p2.iconPath === ours && env.p2.ready
           && JSON.stringify(asked) === '[["plain",null,"/x"]]') {
         ok('setupPanel starts a tab with the hook\'s idle icon');
@@ -10716,10 +10718,10 @@ if (section('a panel whose bundle never arrives says so')) {
     }
   }
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
-  if (/globalThis\.__cceTzHook = /.test(ext) && /timeZone: \(\) => clientZone\(\),/.test(ext)) {
+  if (/globalThis\.__ccpTzHook = /.test(ext) && /timeZone: \(\) => clientZone\(\),/.test(ext)) {
     ok('the panel\'s time zone reaches both the hooks and timeZone()');
   } else bad('extension.js does not pass on the reported time zone');
-  if (/globalThis\.__cceTabIcon = \(panel, state, run, home, sessionId, unread\) =>/.test(ext)
+  if (/globalThis\.__ccpTabIcon = \(panel, state, run, home, sessionId, unread\) =>/.test(ext)
       && /: run === 'running' \|\| bgWorking\.has\(sessionId\) \? 'running' : 'idle';/.test(ext)
       && /if \(!enabled\(\) \|\| removed\(\) \|\| typeof home !== 'string'\) return undefined;/.test(ext)
       && /icons\[\(typeof sessionId === 'string' && sessionId \? dotFor\(sessionId, host\) : ''\) \|\| 'stopped'\]/.test(ext)
@@ -10739,7 +10741,7 @@ if (section('conversations kept from Claude Code\'s cleanup')) {
   const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-222222222222';
   const C = '33333333-3333-4333-8333-333333333333', D = '44444444-4444-4444-8444-444444444444';
 
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-pins-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-pins-'));
   try {
     const f = (name, v) => { const p = path.join(tmp, name); fs.writeFileSync(p, JSON.stringify(v)); return p; };
     const days = [pins.retentionDays([f('u.json', { cleanupPeriodDays: 90 }), f('m.json', { cleanupPeriodDays: 60 })]),
@@ -10778,7 +10780,7 @@ if (section('conversations kept from Claude Code\'s cleanup')) {
   const script = `
     const fs = require('fs'), os = require('os'), path = require('path');
     const pins = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'sessionpins.js'))});
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-keep-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-keep-'));
     const DAY = 86400000, now = Date.UTC(2026, 9, 16, 12);
     const put = (rel, ageDays) => { const p = path.join(root, rel); fs.mkdirSync(path.dirname(p), { recursive: true });
       fs.writeFileSync(p, 'x'); const t = new Date(now - ageDays * DAY); fs.utimesSync(p, t, t); return p; };
@@ -10866,7 +10868,7 @@ if (section('conversations kept from Claude Code\'s cleanup')) {
   const manifest = require('../package.json').contributes.configuration.properties;
   if (/const pinsOn = \(\) => !removed\(\);/.test(extSrc) && /if \(!pinsOn\(\) && !keeps\) return;/.test(extSrc)
     && /agentCore\.features\.includes\('sessionList'\)\) due = agentCore\.sessionDeletionDue\(claude\.source\.id\)/.test(extSrc)
-    && !manifest['claudeCodePlus.sessionPins'] && manifest['claudeCodePlus.sessionPinsMarginDays'] && !/__ccePinHook|__ccePinnedIds/.test(extSrc)) {
+    && !manifest['claudeCodePlus.sessionPins'] && manifest['claudeCodePlus.sessionPinsMarginDays'] && !/__ccpPinHook|__ccpPinnedIds/.test(extSrc)) {
     ok('conversations pinned with an earlier version, and those Agent Plus\'s session list keeps, are kept from the cleanup, with the margin a setting of its own');
   } else bad('extension.js or the manifest does not keep conversations from the cleanup as expected');
 }
@@ -10909,7 +10911,7 @@ if (section('the date on a message or reply from before today')) {
     } else bad(`message dates kept: ${JSON.stringify({ first, again, madeAgain, nextDay })}`);
   }
   const sweep = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '99-sweep.js'), 'utf8');
-  const lit = /fmt\(cx\.block\.cceResultAt\)\.replace\((\/.+?\/), ''\)/.exec(sweep);
+  const lit = /fmt\(cx\.block\.ccpResultAt\)\.replace\((\/.+?\/), ''\)/.exec(sweep);
   const strip = lit ? new Function('return ' + lit[1])() : null;
   const ends = ['10/01 21:09:33', '2025/12/31 23:30:00'].map((s) => strip ? s.replace(strip, '') : null);
   if (ends[0] === '21:09:33' && ends[1] === '23:30:00') ok('a tool call\'s result time drops the date in either form');
@@ -10928,7 +10930,7 @@ if (section('opening in the sidebar on request')) {
     vm.createContext(cenv);
     vm.runInContext(cr.out, cenv);
     const t = (how, loc, open) => { const v = cenv.CI1({ programmatic: how, preferredLocation: loc, sessionAlreadyOpenInPanel: open }); return v.target + (v.updatePreferredLocationToPanel ? '+set' : ''); };
-    const got = [t('cce-pin-to-sidebar', 'panel', false), t('cce-pin-to-sidebar', 'sidebar', false), t('cce-pin-to-sidebar', 'panel', true),
+    const got = [t('ccp-pin-to-sidebar', 'panel', false), t('ccp-pin-to-sidebar', 'sidebar', false), t('ccp-pin-to-sidebar', 'panel', true),
       t('pin-to-panel', 'sidebar', false), t('honor-preferred-location', 'sidebar', false), t('honor-preferred-location', 'panel', false), t(undefined, 'sidebar', false)];
     const want = ['sidebar', 'sidebar', 'panel', 'panel', 'sidebar', 'panel', 'panel+set'];
     if (JSON.stringify(got) === JSON.stringify(want)) {
@@ -10955,21 +10957,21 @@ if (section('the open conversations\' states, as the host sends them')) {
     const shown = { v: true };
     const mgr = { sidebarComms: sidebar, allComms: [sidebar, list], activeSessionId: 'A',
       webviews: new Set([{ comms: sidebar, isVisible: () => shown.v }, { comms: list, isVisible: () => true }]) };
-    env.__cceActivityMap = () => ({ A: 'working' });
-    env.b.call(mgr); mgr.sidebarComms = undefined; env.__cceActivityMap = () => { throw new Error('x'); }; env.b.call(mgr);
-    const got = list.sent.map((m) => [m.request.sidebarSessionIds, m.request.cceActivity]);
+    env.__ccpActivityMap = () => ({ A: 'working' });
+    env.b.call(mgr); mgr.sidebarComms = undefined; env.__ccpActivityMap = () => { throw new Error('x'); }; env.b.call(mgr);
+    const got = list.sent.map((m) => [m.request.sidebarSessionIds, m.request.ccpActivity]);
     if (JSON.stringify(got) === JSON.stringify([[['S'], { A: 'working' }], [['S'], undefined]]) && sidebar.sent[0].request.sidebarSessionIds === undefined) {
       ok('with each update the patched host sends the dots this extension works out, or none when working them out fails, and leaves the sidebar ids as they were');
     } else bad(`the session list was sent ${JSON.stringify(got)}`);
     const hooked = [];
-    env.__cceStatesHook = (st) => hooked.push(st[0].state);
-    env.__cceWithBackground = (st) => st.map((x) => Object.assign({}, x, { state: 'running' }));
+    env.__ccpStatesHook = (st) => hooked.push(st[0].state);
+    env.__ccpWithBackground = (st) => st.map((x) => Object.assign({}, x, { state: 'running' }));
     env.b.call(mgr);
-    env.__cceWithBackground = () => { throw new Error('x'); };
+    env.__ccpWithBackground = () => { throw new Error('x'); };
     env.b.call(mgr);
     const states = list.sent.slice(-2).map((m) => m.request.sessions[0].state);
     if (JSON.stringify(states) === '["running","idle"]' && JSON.stringify(hooked) === '["running","idle"]') {
-      ok('session states go through __cceWithBackground, and are sent unchanged if it throws');
+      ok('session states go through __ccpWithBackground, and are sent unchanged if it throws');
     } else bad(`states sent ${JSON.stringify(states)}, heard ${JSON.stringify(hooked)}`);
     // 2.1.330: the session list is sent its own list of open conversations, chosen inside the loop.
     const loop330 = 'function b3(){let z=this.sidebarComms,u=this.listComms,G=["S"],t=["A"],d=["A","S"];for(let p of this.allComms)p.sendSessionStates([{sessionId:"A",state:"idle"}],this.activeSessionId,p===u?d:t,[],[],p===z?void 0:G);return 1}';
@@ -10978,8 +10980,8 @@ if (section('the open conversations\' states, as the host sends them')) {
     else {
       vm.runInContext(l3.out + ';this.b3=b3;', env);
       const sb = new env.C(), ls = new env.C(), heard = [];
-      env.__cceStatesHook = (st, active, open) => heard.push(open);
-      env.__cceWithBackground = undefined;
+      env.__ccpStatesHook = (st, active, open) => heard.push(open);
+      env.__ccpWithBackground = undefined;
       let threw = '';
       try { env.b3.call({ sidebarComms: sb, listComms: ls, allComms: [sb, ls], activeSessionId: 'A', webviews: new Set() }); } catch (e) { threw = e.message; }
       const got330 = JSON.stringify([threw, ls.sent[0] && ls.sent[0].request.openSessionIds, sb.sent[0] && sb.sent[0].request.openSessionIds, heard]);
@@ -10997,7 +10999,7 @@ if (section('the open conversations\' states, as the host sends them')) {
       vm.runInContext(l6.out + ';this.b6=b6;', env);
       const panel = (runs) => Object.assign(new env.C(), { hasChannelOnSession: (h) => runs.includes(h) });
       const sb = panel([]), ls = panel([]), tab = panel(['L1']), heard = [];
-      env.__cceStatesHook = (...args) => heard.push(args.length);
+      env.__ccpStatesHook = (...args) => heard.push(args.length);
       env.b6.call({ sidebarComms: sb, listComms: ls, allComms: [sb, ls, tab], activeSessionId: 'A', webviews: new Set() });
       const got336 = JSON.stringify([sb, ls, tab].map((p) => p.sent[0] && p.sent[0].request.sidebarSessionIds).concat([heard]));
       if (got336 === JSON.stringify([undefined, ['S'], ['S', 'L2'], [5]])) {
@@ -11020,13 +11022,13 @@ if (section('the open conversations\' states, as the host sends them')) {
       vm.runInContext(l9.out + ';' + s9.out + ';this.b9=b9;this.C9=C9;', env);
       const panel = (runs) => Object.assign(new env.C9(), { hasChannelOnSession: (h) => runs.includes(h) });
       const sb = panel([]), ls = panel([]), tab = panel([]), heard = [];
-      env.__cceStatesHook = (st, active, open, unread, elsewhere) => heard.push([st.map((x) => x.sessionId + ':' + x.state), unread, open]);
-      env.__cceWithBackground = (st) => st.map((x) => Object.assign({}, x, { state: 'running' }));
-      env.__cceActivityMap = () => ({ A: 'working' });
+      env.__ccpStatesHook = (st, active, open, unread, elsewhere) => heard.push([st.map((x) => x.sessionId + ':' + x.state), unread, open]);
+      env.__ccpWithBackground = (st) => st.map((x) => Object.assign({}, x, { state: 'running' }));
+      env.__ccpActivityMap = () => ({ A: 'working' });
       env.b9.call({ sidebarComms: sb, listComms: ls, allComms: [sb, ls, tab], activeSessionId: 'A', lastSentInFront: 'A', webviews: new Set() });
       const rq = (p) => p.sent[0] && p.sent[0].request;
       const got339 = JSON.stringify([[sb, ls, tab].map((p) => [rq(p).sessions.map((x) => x.sessionId + ':' + x.state), rq(p).unreadSessionKeys,
-        rq(p).sidebarSessionIds, rq(p).sessionInFront, rq(p).cceActivity]), heard]);
+        rq(p).sidebarSessionIds, rq(p).sessionInFront, rq(p).ccpActivity]), heard]);
       const want339 = JSON.stringify([[[['A:running'], ['A'], ['L1'], 'A', { A: 'working' }], [['A:running', 'Z:running'], ['A', 'Z'], ['S'], 'A', { A: 'working' }],
         [['A:running'], ['A'], ['S', 'L1'], 'A', { A: 'working' }]], [[['A:running', 'Z:running'], ['A', 'Z'], ['A', 'S']]]]);
       if (got339 === want339) {
@@ -11120,7 +11122,7 @@ if (section('tabs VS Code did not restore')) {
   const many = Array.from({ length: 30 }, (_, i) => ({ sessionId: `${String(i).padStart(8, '0')}-0000-4000-8000-000000000000`, title: 't' + i }));
   if (dropped.find({ record: many, shown: [], labels: [], exists: () => true }).length === dropped.LIMIT) ok(`no more than ${dropped.LIMIT} are reopened at once`);
   else bad('the limit on reopened tabs did not hold');
-  const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'cce-dropped-'));
+  const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'ccp-dropped-'));
   try {
     fs.mkdirSync(path.join(tmp, '-work-a')); fs.mkdirSync(path.join(tmp, '-work-b'));
     fs.writeFileSync(path.join(tmp, '-work-b', id(8) + '.jsonl'), '{}\n');
@@ -11141,15 +11143,15 @@ if (section('tabs VS Code did not restore')) {
     env.globalThis = env;
     vm.createContext(env);
     vm.runInContext(r.out + ';new V({getPanelTabSessions:()=>[{sessionId:"a"},{sessionId:"b"}]});', env);
-    if (JSON.stringify(env.__cceTabsAtStart) === '[{"sessionId":"a"},{"sessionId":"b"}]' && JSON.stringify(env.__cceSessionsShown()) === '["p","a","w","s"]'
-        && JSON.stringify(env.__cceSessionsElsewhere()) === '["w"]') {
+    if (JSON.stringify(env.__ccpTabsAtStart) === '[{"sessionId":"a"},{"sessionId":"b"}]' && JSON.stringify(env.__ccpSessionsShown()) === '["p","a","w","s"]'
+        && JSON.stringify(env.__ccpSessionsElsewhere()) === '["w"]') {
       ok('the patched host hands over its tab record as read, before dropping missing tabs, and what is shown now in tabs, restored tabs, other windows and the sidebar');
-    } else bad(`the host handed over ${JSON.stringify(env.__cceTabsAtStart)} and ${env.__cceSessionsShown && JSON.stringify(env.__cceSessionsShown())}`);
+    } else bad(`the host handed over ${JSON.stringify(env.__ccpTabsAtStart)} and ${env.__ccpSessionsShown && JSON.stringify(env.__ccpSessionsShown())}`);
     const asked = [];
     vm.runInContext('var v=new V({});v.allComms=[{refreshTabIcon(){asked.push(1)}},{refreshTabIcon(){throw new Error("x")}},{refreshTabIcon(){asked.push(3)}}];'
       + 'v.constructor;', Object.assign(env, { asked }));
-    try { env.__cceRefreshTabIcons(); } catch (_) { /* reported below */ }
-    if (JSON.stringify(asked) === '[1,3]') ok('__cceRefreshTabIcons refreshes every tab icon, even after one panel throws');
+    try { env.__ccpRefreshTabIcons(); } catch (_) { /* reported below */ }
+    if (JSON.stringify(asked) === '[1,3]') ok('__ccpRefreshTabIcons refreshes every tab icon, even after one panel throws');
     else bad(`refreshing tab icons reached ${JSON.stringify(asked)}`);
   }
   if (!r.error) {
@@ -11160,9 +11162,9 @@ if (section('tabs VS Code did not restore')) {
     vm.createContext(env);
     vm.runInContext(r.out.replace('class V{', 'class V{updateLastClosedWasSessionContext(){again++}')
       + ';new V({getArchivedSessionIds:()=>new Set(["x","y"]),getSessionGroups:()=>[{name:"Parser",sessionIds:new Set(["a","b"]),id:"g1"}]});'
-      + 'var lists=__cceOfficialLists();__cceLastClosedAgain();'
-      + 'new V({getArchivedSessionIds:()=>{throw new Error("x")}});var broken=__cceOfficialLists();'
-      + 'new V({});var none=__cceOfficialLists();', env);
+      + 'var lists=__ccpOfficialLists();__ccpLastClosedAgain();'
+      + 'new V({getArchivedSessionIds:()=>{throw new Error("x")}});var broken=__ccpOfficialLists();'
+      + 'new V({});var none=__ccpOfficialLists();', env);
     if (JSON.stringify(env.lists) === '{"archived":["x","y"],"groups":[{"name":"Parser","sessionIds":["a","b"]}]}' && env.broken === null
         && JSON.stringify(env.none) === '{"archived":[],"groups":[]}' && env.again === 1) {
       ok('the patched host hands over Claude Code\'s archived conversations and its groups as plain arrays, null when reading them fails, and works the reopen key out again when asked');
@@ -11178,9 +11180,9 @@ if (section('tabs VS Code did not restore')) {
       env.globalThis = env;
       vm.createContext(env);
       vm.runInContext(rr.out + ';var x=new R();x.updateLastClosedWasSessionContext();x.recentlyClosedSessions.push("a");x.updateLastClosedWasSessionContext();'
-        + 'globalThis.__cceListReopens=()=>true;x.updateLastClosedWasSessionContext();'
-        + 'globalThis.__cceListReopens=()=>{throw new Error("x")};x.updateLastClosedWasSessionContext();'
-        + 'globalThis.__cceListReopens=()=>1;x.updateLastClosedWasSessionContext();', env);
+        + 'globalThis.__ccpListReopens=()=>true;x.updateLastClosedWasSessionContext();'
+        + 'globalThis.__ccpListReopens=()=>{throw new Error("x")};x.updateLastClosedWasSessionContext();'
+        + 'globalThis.__ccpListReopens=()=>1;x.updateLastClosedWasSessionContext();', env);
       if (JSON.stringify(env.set) === '[false,true,false,true,true]') {
         ok('Claude Code\'s reopen key stays off while the session list reopens closed conversations, and follows Claude Code\'s own list otherwise');
       } else bad(`the reopen key was set to ${JSON.stringify(env.set)}`);
@@ -11194,8 +11196,8 @@ if (section('tabs VS Code did not restore')) {
       env.globalThis = env;
       vm.createContext(env);
       vm.runInContext(tr.out + ';var x=new T();x.keepSessionTotals("a",{total_cost_usd:1});'
-        + 'globalThis.__cceSessionTotalsHook=(i,t)=>got.push([i,t.total_cost_usd]);x.keepSessionTotals("b",{total_cost_usd:2});'
-        + 'globalThis.__cceSessionTotalsHook=()=>{throw new Error("x")};x.keepSessionTotals("c",{total_cost_usd:3});var size=x.m.size;', env);
+        + 'globalThis.__ccpSessionTotalsHook=(i,t)=>got.push([i,t.total_cost_usd]);x.keepSessionTotals("b",{total_cost_usd:2});'
+        + 'globalThis.__ccpSessionTotalsHook=()=>{throw new Error("x")};x.keepSessionTotals("c",{total_cost_usd:3});var size=x.m.size;', env);
       if (JSON.stringify(env.got) === '[["b",2]]' && env.size === 3) {
         ok('each set of figures the host keeps reaches this extension, and a failing hook does not stop the host keeping them');
       } else bad(`the totals hook got ${JSON.stringify(env.got)}, the host kept ${env.size}`);
@@ -11341,7 +11343,7 @@ if (section('restored tabs closed before they were shown')) {
     eq([before, after, got], [false, true, [id(6)]], 'look() is false until the host hands over a record, and a restored tab left alone until it closes is reported from the first record read');
   }
 
-  /* The host edit behind __cceTabRecord. */
+  /* The host edit behind __ccpTabRecord. */
   const edit = host.EDITS.find((e) => e.name === 'tab record at start');
   const src = 'class V{constructor(X){this.sessionPanels=new Map([["p",{}]]);this.liveElsewhereSessions=[];this.panelComms=new Map([[{title:"Shown"},{}]]);'
     + 'this.replacedTabLabel="Being replaced";this.rememberedTabSessions=X.getPanelTabSessions?.()??[],this.reconcileRememberedTabSessions()}'
@@ -11352,13 +11354,13 @@ if (section('restored tabs closed before they were shown')) {
     const env = {};
     env.globalThis = env;
     vm.createContext(env);
-    vm.runInContext(r.out + ';new V({getPanelTabSessions:()=>[{sessionId:"a",title:"Tune the cache",inferred:true}]});var got=__cceTabRecord();', env);
+    vm.runInContext(r.out + ';new V({getPanelTabSessions:()=>[{sessionId:"a",title:"Tune the cache",inferred:true}]});var got=__ccpTabRecord();', env);
     eq(JSON.parse(JSON.stringify(env.got)), { tabs: [{ sessionId: 'a', title: 'Tune the cache' }], panels: ['p'], panelTitles: ['Shown'], sidebar: ['s'], replacing: 'Being replaced' },
       'the patched host hands over its record of the tabs as it stands, the panels\' conversations and titles, the sidebar\'s and the tab it is replacing');
   }
   const extSrc = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
   if (/try \{ sessionList\.closed\(id, 'tab'\); \} catch \(_\) \{[^}]*\}\s*unshownCloses\.noteReported\(id\);/.test(extSrc) && /onDidChangeTabs\(\(e\) => closedTabs\(e\.closed\)\)/.test(extSrc)
-      && /globalThis\.__cceClosedHook\(id\)/.test(extSrc) && /if \(!unshownCloses\.look\(\) && \+\+recordTries < 45\)/.test(extSrc)) {
+      && /globalThis\.__ccpClosedHook\(id\)/.test(extSrc) && /if \(!unshownCloses\.look\(\) && \+\+recordTries < 45\)/.test(extSrc)) {
     ok('extension.js notes each close Claude Code reports, sends its own reports through the same hook and keeps trying, for about 90 s at most, to read the record until the host has made it');
   } else bad('the report of restored tabs closed before they were shown is not wired as expected');
 }
@@ -11367,7 +11369,7 @@ if (section('deleting an archived conversation')) {
   const del = require('../src/deletesession');
   const { applyEdits } = require('../src/edits');
   const A = '0aaaaaaa-0000-4000-8000-000000000000', B = '0bbbbbbb-0000-4000-8000-000000000000';
-  const root = fs.mkdtempSync(path.join(require('os').tmpdir(), 'cce-delete-'));
+  const root = fs.mkdtempSync(path.join(require('os').tmpdir(), 'ccp-delete-'));
   const put = (rel, text = 'x') => { const f = path.join(root, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
   try {
     put(`projects/-a/${A}.jsonl`, '0123456789'); put(`projects/-b/${A}.jsonl`);
@@ -11421,7 +11423,7 @@ if (section('deleting an archived conversation')) {
      their sizes: from the record beside its plan, each one's job record, transcripts and session data (src/deletesession.js
      startedBackground). One whose job record is gone is left out. */
   {
-    const broot = fs.mkdtempSync(path.join(require('os').tmpdir(), 'cce-delete-bg-'));
+    const broot = fs.mkdtempSync(path.join(require('os').tmpdir(), 'ccp-delete-bg-'));
     try {
       const J = '0ccccccc-0000-4000-8000-000000000000';
       const putB = (rel, text) => { const f = path.join(broot, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
@@ -11472,7 +11474,7 @@ if (section('deleting an archived conversation')) {
   /* The conversations other windows show, from the entries each window keeps; a restored tab that has not loaded is
      among them though no process runs it, so a delete must not count only processes (src/deletesession.js). */
   {
-    const wroot = fs.mkdtempSync(path.join(require('os').tmpdir(), 'cce-delete-windows-'));
+    const wroot = fs.mkdtempSync(path.join(require('os').tmpdir(), 'ccp-delete-windows-'));
     try {
       fs.mkdirSync(path.join(wroot, 'windows'));
       const now = Date.now(), id = (n) => `abcdabcd-0000-4000-8000-00000000000${n}`;
@@ -11525,7 +11527,7 @@ if (section('deleting an archived conversation')) {
   /* A session folder that is a symlink is deleted as a link; following it would add the target, which could be
      anywhere, to the confirmation and the deletion. */
   {
-    const base = fs.mkdtempSync(path.join(require('os').tmpdir(), 'cce-delete-link-'));
+    const base = fs.mkdtempSync(path.join(require('os').tmpdir(), 'ccp-delete-link-'));
     const root2 = path.join(base, 'claude'), outside = path.join(base, 'elsewhere');
     try {
       fs.mkdirSync(path.join(root2, 'projects', '-a'), { recursive: true });
@@ -11546,7 +11548,7 @@ if (section('deleting an archived conversation')) {
   /* One walk of the project folders finds several conversations at once, and a plan's lock directory is deleted with
      the plan. */
   {
-    const root3 = fs.mkdtempSync(path.join(require('os').tmpdir(), 'cce-delete-many-'));
+    const root3 = fs.mkdtempSync(path.join(require('os').tmpdir(), 'ccp-delete-many-'));
     try {
       for (const p of ['-a', '-b', '-c']) fs.mkdirSync(path.join(root3, 'projects', p), { recursive: true });
       fs.writeFileSync(path.join(root3, 'projects', '-a', A + '.jsonl'), 'x');
@@ -11580,7 +11582,7 @@ if (section('the margin kept from Claude Code\'s cleanup')) {
   const script = `
     const fs = require('fs'), os = require('os'), path = require('path');
     const sp = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'sessionpins.js'))});
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-margin-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-margin-'));
     const id = '0ccccccc-0000-4000-8000-000000000000', DAY = 86400000, now = Date.UTC(2026, 9, 26);
     (async () => {
       try {
@@ -11617,7 +11619,7 @@ if (section('a new tab in a window that drew no page takes its conversation\'s t
       const { listed = [], states = [], hook } = given, id = 'id' in given ? given.id : 'S1';
       const env = { out: null, asked: [], open: (t) => t };
       env.globalThis = env;
-      if (hook !== undefined) env.__cceTitleOf = (x) => { env.asked.push(x); return hook(x); };
+      if (hook !== undefined) env.__ccpTitleOf = (x) => { env.asked.push(x); return hook(x); };
       vm.createContext(env);
       vm.runInContext(`${tr.out};out=f.call({listedSessions:new Map(${JSON.stringify(listed)}),`
         + `sessionStates:new Map(${JSON.stringify(states)})},${JSON.stringify(id)})`, env);
@@ -11643,7 +11645,7 @@ if (section('a new tab in a window that drew no page takes its conversation\'s t
   }
   const csl = require('../src/claude-session-list');
   const marks = require('../src/title-marks');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-titled-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-titled-'));
   const S = (n) => `7a7b1000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`;
   const T = (m) => new Date(Date.UTC(2026, 10, 27, 23, m)).toISOString();
   const user = (m, content) => ({ type: 'user', parentUuid: null, timestamp: T(m), cwd: dir, message: { role: 'user', content } });
@@ -11661,8 +11663,8 @@ if (section('a new tab in a window that drew no page takes its conversation\'s t
     ok('the title read for a new tab is the first there is of the renamed title without its marks, the generated title and the first prompt, and none without a transcript');
   } else bad(`titles read for new tabs: ${JSON.stringify(titles)}, wanted ${JSON.stringify(wantTitles)}`);
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
-  const at = ext.indexOf('globalThis.__cceTitleOf = '), start = ext.indexOf('const go = async () => {');
-  if (at > 0 && start > at && /claudeSessionList\.titleOf\(sessionId\)/.test(ext.slice(at, at + 400)) && /delete globalThis\.__cceTitleOf/.test(ext)) {
+  const at = ext.indexOf('globalThis.__ccpTitleOf = '), start = ext.indexOf('const go = async () => {');
+  if (at > 0 && start > at && /claudeSessionList\.titleOf\(sessionId\)/.test(ext.slice(at, at + 400)) && /delete globalThis\.__ccpTitleOf/.test(ext)) {
     ok('the title hook is set when the extension activates, before anything it starts, and is taken away with it');
   } else bad('the title hook is not set early in activation, or not taken away');
   fs.rmSync(dir, { recursive: true, force: true });
@@ -11811,7 +11813,7 @@ if (section('a supervisor that is another agent\'s conversation, and Codex conve
     const find = (n, attr) => (n && n.props ? (attr in n.props ? n : [].concat(n.props.children || []).map((c) => find(c, attr)).find(Boolean)) : null);
     const head = (key, title) => {
       const h = ctx.out.head(new Block({ type: 'text', text: line(key, title) + '\nRun the tests.' }), el);
-      return h && [h.props['data-cce-sup-head'], find(h, 'data-cce-sup-badge').props.href, find(h, 'data-cce-sup-open').props.href, find(h, 'data-cce-sup-full').props['data-cce-sup-name']];
+      return h && [h.props['data-ccp-sup-head'], find(h, 'data-ccp-sup-badge').props.href, find(h, 'data-ccp-sup-open').props.href, find(h, 'data-ccp-sup-full').props['data-ccp-sup-name']];
     };
     const heads = [head(CX, ''), head(OC, 'Port lead'), head(CL, '')];
     const L = 'vscode://xnervwang.claude-code-plus/open?';
@@ -11833,8 +11835,8 @@ if (section('a supervisor that is another agent\'s conversation, and Codex conve
     const taken = heads.map((x) => click(x[1])).concat([click(`${L}session=ses_AbC1xYz`), click(`${L}session=ses_AbC1xYz&source=claude-code`),
       click(`${L}session=ses AbC&source=opencode-plus`)]);
     if (JSON.stringify(taken) === '[true,true,true,false,false,false]' && JSON.stringify(sent) === JSON.stringify([
-      { type: 'cce_open_conversation', sourceId: 'codex', sessionId: CX.slice(6) }, { type: 'cce_open_conversation', sourceId: 'opencode-plus', sessionId: 'ses_AbC1xYz' },
-      { type: 'cce_open_conversation', sourceId: 'claude-code', sessionId: CL }])) {
+      { type: 'ccp_open_conversation', sourceId: 'codex', sessionId: CX.slice(6) }, { type: 'ccp_open_conversation', sourceId: 'opencode-plus', sessionId: 'ses_AbC1xYz' },
+      { type: 'ccp_open_conversation', sourceId: 'claude-code', sessionId: CL }])) {
       ok('clicking that badge opens the supervisor\'s conversation through its agent, with the session id\'s letter '
         + 'case kept; a link with no agent, or Claude Code\'s, still needs a Claude Code session id');
     } else bad(`clicking the badge of another agent's supervisor: ${JSON.stringify({ taken, sent })}`);
@@ -11875,7 +11877,7 @@ if (section('a tab the person closes')) {
   const hr = he ? applyEdits(hsrc, [he]) : { error: 'no such edit' };
   const henv = { closed: [], pushed: [] };
   henv.globalThis = henv;
-  henv.__cceClosedHook = (x) => henv.closed.push(x);
+  henv.__ccpClosedHook = (x) => henv.closed.push(x);
   if (hr.error) bad('the closed-tab edit did not apply: ' + hr.error);
   else {
     vm.createContext(henv);
@@ -11890,7 +11892,7 @@ if (section('a tab the person closes')) {
     const lr = he ? applyEdits(loop, [he]) : { error: 'no such edit' };
     const lenv = { pushed: [], after: [], threw: '' };
     lenv.globalThis = lenv;
-    lenv.__cceClosedHook = () => { throw new Error('broken hook'); };
+    lenv.__ccpClosedHook = () => { throw new Error('broken hook'); };
     if (lr.error) bad('the closed-tab edit did not apply inside a loop: ' + lr.error);
     else {
       vm.createContext(lenv);
@@ -11910,7 +11912,7 @@ if (section('a conversation asking for a title of its own')) {
   eq(marks, ['Port the reader', 'Fix the import', 111, ''],
     'a requested title gets one space for each run of white space, loses the crown and the envelope, and keeps its full length');
 
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-retitle-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-retitle-'));
   const NOW = Date.parse('2026-11-27T20:00:00Z');
   const call = (id, command, at, extra) => JSON.stringify(Object.assign({ type: 'assistant', timestamp: new Date(at).toISOString(),
     message: { role: 'assistant', content: [{ type: 'tool_use', id, name: 'Bash', input: { command } }] } }, extra || {}));
@@ -11931,7 +11933,7 @@ if (section('a conversation asking for a title of its own')) {
   /* In a child process: the host answers asynchronously and this script ends synchronously. */
   const script = `const fs = require('fs'), os = require('os'), path = require('path');
     const rt = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'retitle.js'))});
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-retitle-host-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-retitle-host-'));
     const folder = path.join(dir, rt.DIR); fs.mkdirSync(folder);
     let t = Date.parse('2026-11-27T20:00:00Z');
     const A = '5e000000-0000-4000-8000-00000000000a', B = '5e000000-0000-4000-8000-00000000000b', C = '5e000000-0000-4000-8000-00000000000c';
@@ -12000,7 +12002,7 @@ print(json.dumps([pc.title_fault('x' * 40), pc.title_rule({'by': 'user', 'at': T
     }
   }
 
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-titles-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-titles-'));
   const id = (n) => '7e000000-0000-4000-8000-00000000000' + n, SUP = '5e000000-0000-4000-8000-000000000001';
   let t = NOW;
   const here = tr.create({ dir: () => dir, now: () => t });
@@ -12035,7 +12037,7 @@ print(json.dumps([pc.title_fault('x' * 40), pc.title_rule({'by': 'user', 'at': T
   /* A conversation's own rename request against the title it has, in a child process as above. */
   const script = `const fs = require('fs'), os = require('os'), path = require('path');
     const rt = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'retitle.js'))});
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-retitle-rec-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-retitle-rec-'));
     const folder = path.join(dir, rt.DIR); fs.mkdirSync(folder);
     const t = Date.parse('2026-11-30T12:00:00Z');
     const ids = { wide: 1, user: 2, asked: 3, relayed: 4, fresh: 5, stale: 6 }, S = (n) => '6e000000-0000-4000-8000-00000000000' + n;
@@ -12100,7 +12102,7 @@ if (section('a panel whose script never arrived')) {
   else {
     const fenv = { got: [] };
     fenv.globalThis = fenv;
-    fenv.__ccePanelFailedHook = (w, r) => fenv.got.push([w.name, r.reason]);
+    fenv.__ccpPanelFailedHook = (w, r) => fenv.got.push([w.name, r.reason]);
     vm.createContext(fenv);
     vm.runInContext(fr.out + ';var p=new P;p.webview={name:"W"};p.handled=[];p.receivePanelLoadFailure({type:"panel_load_failed",reason:"not_delivered"});var h1=p.handled;', fenv);
     if (JSON.stringify(fenv.got) === '[["W","not_delivered"]]' && JSON.stringify(fenv.h1) === '["not_delivered"]') {
@@ -12108,7 +12110,7 @@ if (section('a panel whose script never arrived')) {
     } else bad(`the hook got ${JSON.stringify(fenv.got)}, Claude Code handled ${JSON.stringify(fenv.h1)}`);
     const tenv = {};
     tenv.globalThis = tenv;
-    tenv.__ccePanelFailedHook = () => { throw new Error('broken hook'); };
+    tenv.__ccpPanelFailedHook = () => { throw new Error('broken hook'); };
     vm.createContext(tenv);
     vm.runInContext(fr.out + ';var p=new P;p.webview={};p.handled=[];p.receivePanelLoadFailure({type:"panel_load_failed",reason:"not_delivered"});var h2=p.handled;', tenv);
     if (JSON.stringify(tenv.h2) === '["not_delivered"]') ok('a failed-panel hook that throws leaves Claude Code\'s own handling of the report as it was');
@@ -12130,7 +12132,7 @@ if (section('a panel whose script never arrived')) {
   const third = onFailed(view, report);
   const fourth = onFailed(view, report);
   if (first === 2000 && second === 10000 && third === 0 && fourth === 0 && !timers.length
-      && afterFirst === '<html>page</html>\n<!-- cce-built-again 1 -->' && afterSecond === '<html>page</html>\n<!-- cce-built-again 2 -->'
+      && afterFirst === '<html>page</html>\n<!-- ccp-built-again 1 -->' && afterSecond === '<html>page</html>\n<!-- ccp-built-again 2 -->'
       && lines.length === 3 && /time 1$/.test(lines[0]) && /time 2$/.test(lines[1]) && /left on its notice$/.test(lines[2])) {
     ok('a panel whose script was not delivered is built again after 2 s and again after 10 s, with different HTML each time, and then left on Claude Code\'s notice with one line saying so');
   } else bad(`builds ${JSON.stringify([first, second, third, fourth])}, HTML ${JSON.stringify([afterFirst, afterSecond])}, log ${JSON.stringify(lines)}`);
@@ -12158,7 +12160,7 @@ if (section('a panel whose script never arrived')) {
 }
 
 if (section('a patched file written by several windows at once')) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-atomic-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-atomic-'));
   const file = host.hostFile(dir);
   const renames = [];
   const realRename = fs.renameSync;
@@ -12187,7 +12189,7 @@ if (section('a patched file written by several windows at once')) {
    keeps a backup. The other window's patch is run from inside the restore's rename, right after it lands. */
 if (section('a restore and a patch in two windows at once')) {
   for (const [name, adapter] of [['the panel', webview], ['the host', host]]) {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-race-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-race-'));
     const file = adapter.targetFile(dir);
     const backup = file + adapter.BACKUP_SUFFIX;
     const realRename = fs.renameSync;
@@ -12223,7 +12225,7 @@ if (section('a restore and a patch in two windows at once')) {
 if (section('text colours kept from earlier versions, for the session list\'s import')) {
   const colors = require('../src/sessioncolors');
   const A = '7d2a5c81-9e4f-4b63-8a17-c5f0e2b9d346', B = '3c9e1f27-5b4d-4e8a-9f61-2d7c8b0a4e53', C = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
-  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'cce-colors-'));
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'ccp-colors-'));
   const file = path.join(dir, colors.FILE);
   try {
     const steps = [
@@ -12252,7 +12254,7 @@ if (section('background sessions left out of the session list')) {
   const { applyEdits } = require('../src/edits');
   const A = '2e6b9d14-7c3a-4f58-b2e9-6a1d8c4f7b30', B = '3c9e1f27-5b4d-4e8a-9f61-2d7c8b0a4e53', C = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
   const D = 'dddddddd-bbbb-cccc-dddd-eeeeeeeeeeee', E = 'eeeeeeee-bbbb-cccc-dddd-eeeeeeeeeeee';
-  const root = fs.mkdtempSync(path.join(require('os').tmpdir(), 'cce-bg-'));
+  const root = fs.mkdtempSync(path.join(require('os').tmpdir(), 'ccp-bg-'));
   try {
     const cwd = '/work/my project';
     const dir = path.join(root, bg.folderName(cwd));
@@ -12372,7 +12374,7 @@ if (section('background sessions left out of the session list')) {
     const r = he ? applyEdits(src, [he]) : { error: 'no such edit' };
     if (r.error) return 'the background-session edit did not apply: ' + r.error;
     // The patched function is async, and this suite is not, so it runs in a child process.
-    const script = r.out + `;(async()=>{let seen=null;const run=async(h)=>{globalThis.__cceListedSessions=h;`
+    const script = r.out + `;(async()=>{let seen=null;const run=async(h)=>{globalThis.__ccpListedSessions=h;`
       + `return(await new S().buildSessionList()).map((x)=>x.id).join(",")};`
       + `const kept=await run((l,c)=>{seen=c;return l.filter((x)=>x.id!=="a")});`
       + `const none=await run(undefined),broken=await run(()=>{throw new Error("x")}),odd=await run(()=>"not a list");`
@@ -12397,11 +12399,11 @@ if (section('background sessions left out of the session list')) {
       env.globalThis = env;
       vm.createContext(env);
       vm.runInContext(gr.out + ';var s=new S(),seen=[];seen.push(s.includeProgrammaticSessions);'
-        + 'globalThis.__cceListProgrammatic=()=>true;seen.push(s.includeProgrammaticSessions);'
-        + 'globalThis.__cceListProgrammatic=()=>false;seen.push(s.includeProgrammaticSessions);'
-        + 'globalThis.__cceListProgrammatic=()=>{throw new Error("x")};seen.push(s.includeProgrammaticSessions);'
-        + 'globalThis.__cceListProgrammatic=()=>"yes";seen.push(s.includeProgrammaticSessions);'
-        + 'delete globalThis.__cceListProgrammatic;wrap="/bin/wrap";seen.push(s.includeProgrammaticSessions);', env);
+        + 'globalThis.__ccpListProgrammatic=()=>true;seen.push(s.includeProgrammaticSessions);'
+        + 'globalThis.__ccpListProgrammatic=()=>false;seen.push(s.includeProgrammaticSessions);'
+        + 'globalThis.__ccpListProgrammatic=()=>{throw new Error("x")};seen.push(s.includeProgrammaticSessions);'
+        + 'globalThis.__ccpListProgrammatic=()=>"yes";seen.push(s.includeProgrammaticSessions);'
+        + 'delete globalThis.__ccpListProgrammatic;wrap="/bin/wrap";seen.push(s.includeProgrammaticSessions);', env);
       if (JSON.stringify(env.seen) === '[false,true,false,false,false,true]') {
         ok('the patched host keeps claude -p sessions in its listing while this extension asks, and otherwise as before');
       } else bad(`includeProgrammaticSessions read ${JSON.stringify(env.seen)}`);
@@ -12410,16 +12412,16 @@ if (section('background sessions left out of the session list')) {
   const extSrc = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
   const setting = require('../package.json').contributes.configuration.properties['claudeCodePlus.hideBackgroundSessions'];
   if (/const showBackground = \(\) => cfg\(\)\.get\(HIDE_BG_SETTING, true\) === false;/.test(extSrc)
-      && /globalThis\.__cceListProgrammatic = \(\) => !removed\(\) && showBackground\(\);/.test(extSrc)
-      && /globalThis\.__cceListedSessions = \(entries, cwd\) => \{\s*if \(removed\(\)\) return entries;\s*(?:const t0 = Date\.now\(\);\s*)?const listed = showBackground\(\) \? bgSessions\.withoutDaemons\(entries, cwd\) : bgSessions\.withoutBackground\(entries, cwd\);/.test(extSrc)
-      && /if \(e\.affectsConfiguration\(HIDE_BG_SETTING\)\) \{\s*try \{ if \(typeof globalThis\.__cceSessionsChanged === 'function'\) globalThis\.__cceSessionsChanged\(\);/.test(extSrc)
+      && /globalThis\.__ccpListProgrammatic = \(\) => !removed\(\) && showBackground\(\);/.test(extSrc)
+      && /globalThis\.__ccpListedSessions = \(entries, cwd\) => \{\s*if \(removed\(\)\) return entries;\s*(?:const t0 = Date\.now\(\);\s*)?const listed = showBackground\(\) \? bgSessions\.withoutDaemons\(entries, cwd\) : bgSessions\.withoutBackground\(entries, cwd\);/.test(extSrc)
+      && /if \(e\.affectsConfiguration\(HIDE_BG_SETTING\)\) \{\s*try \{ if \(typeof globalThis\.__ccpSessionsChanged === 'function'\) globalThis\.__ccpSessionsChanged\(\);/.test(extSrc)
       && setting && setting.default === true) {
     ok('background sessions are left out by default, a setting turns that off and has Claude Code list claude -p sessions, and flipping it makes every panel read the list again');
   } else bad('the background-session setting is not wired as expected');
 }
 if (section('conversations whose background sessions are busy')) {
   const bgr = require('../src/background');
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-busy-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-busy-'));
   try {
     const sessions = path.join(root, 'sessions'), plans = path.join(root, 'plans');
     fs.mkdirSync(sessions); fs.mkdirSync(plans);
@@ -12441,7 +12443,7 @@ if (section('conversations whose background sessions are busy')) {
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
   /* Work a conversation's Stop and SubagentStop hooks reported (hooks/record-background.py), which counts while the
      process that wrote it runs. */
-  const rootHooks = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-hookwork-'));
+  const rootHooks = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-hookwork-'));
   try {
     const plans = path.join(rootHooks, 'plans');
     fs.mkdirSync(plans);
@@ -12494,7 +12496,7 @@ if (section('conversations whose background sessions are busy')) {
   } finally { fs.rmSync(rootHooks, { recursive: true, force: true }); }
   /* `claude -p` workers: named by the launching conversation's transcript, or tied to it by the worker's CLAUDE_PID while
      that conversation's process runs, and written to its link file so that the tie outlasts a window reload. */
-  const root2 = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-workers-'));
+  const root2 = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-workers-'));
   try {
     const plans = path.join(root2, 'plans');
     fs.mkdirSync(plans);
@@ -12560,7 +12562,7 @@ if (section('conversations whose background sessions are busy')) {
   } finally { fs.rmSync(root2, { recursive: true, force: true }); }
 
   /* The /proc side, on a made-up /proc: which processes count as work left running, and which worker came from where. */
-  const root3 = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-proc-'));
+  const root3 = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-proc-'));
   try {
     const S = (n) => `eeeeeeee-0000-4000-8000-00000000000${n}`;
     const put = (pid, { comm, state = 'S', ppid = 1, start = 100, argv, env = {} }) => {
@@ -12602,7 +12604,7 @@ if (section('conversations whose background sessions are busy')) {
     } else bad(`shells still running: ${JSON.stringify(snap)}`);
     /* Shells with another HOME, on a /proc of their own: one with another Claude folder, one whose CLAUDE_CONFIG_DIR is
        this window's Claude folder, and one whose HOME is a link to this HOME. Only the last two count as this window's. */
-    const root4 = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-proc-home-'));
+    const root4 = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-proc-home-'));
     try {
       const ownDir = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
       const linked = path.join(root4, 'home-link');
@@ -12662,7 +12664,7 @@ if (section('conversations whose background sessions are busy')) {
         const stat = path.join(proc, '200', 'stat');
         fs.writeFileSync(stat, fs.readFileSync(stat, 'utf8').replace(' 100 0 0', ' 150 0 0'));
         const third = await d.snapshot({ proc, records });
-        const plans = fs.mkdtempSync(path.join(require('os').tmpdir(), 'cce-share-'));
+        const plans = fs.mkdtempSync(path.join(require('os').tmpdir(), 'ccp-share-'));
         const sessions = path.join(plans, 'sessions');
         fs.writeFileSync(path.join(plans, bg.SNAPSHOT_FILE), JSON.stringify({ at: Date.now(), shells: ['ffffffff-0000-4000-8000-000000000009'], launchers: [],
           jobs: [{ session: 'ffffffff-0000-4000-8000-000000000009', pid: 42, start: '7', startedAt: null, kind: 'leader', command: 'python3 job.py' }], workers: [], checked: [] }));
@@ -12753,7 +12755,7 @@ if (section('conversations whose background sessions are busy')) {
   } finally { fs.rmSync(root3, { recursive: true, force: true }); }
   /* A program started with setsid leads a session of its own; outside every claude process it counts too, and the
      counted processes there are listed as jobs, the top of each tree only. */
-  const root4 = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-proc-jobs-'));
+  const root4 = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-proc-jobs-'));
   try {
     const S = (n) => `eeeeeeee-0000-4000-8000-0000000000${n}`;
     const put = (pid, { comm, ppid = 1, sid = 0, start = 100, argv, env = {} }) => {
@@ -12791,7 +12793,7 @@ if (section('conversations whose background sessions are busy')) {
   /* Which detached jobs are the conversation's own work (src/detached-origin.js): a session leader that none of the
      conversation's commands from the half hour before it started names, or that runs a tool's own "__" subcommand, is
      left out of the jobs and of the running set; a shell always counts. Each job is judged once. */
-  const root4b = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-proc-origin-'));
+  const root4b = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-proc-origin-'));
   try {
     const eqo = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
     const S = (n) => `cccccccc-0000-4000-8000-0000000000${n}`;
@@ -12883,7 +12885,7 @@ if (section('conversations whose background sessions are busy')) {
      CLAUDE_CODE_SESSION_ID claude -p` leaves it (the launching shell, two of the CLI's own stubs, then the process with
      the session record), a worker that worker started, one whose launcher has exited, and one still inside a Bash call
      of its launcher. */
-  const root5 = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-proc-workers-'));
+  const root5 = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-proc-workers-'));
   try {
     const S = (n) => `dddddddd-0000-4000-8000-0000000000${n}`;
     const L1 = S('01'), L2 = S('02'), L3 = S('03'), L4 = S('04'), L5 = S('05');
@@ -12950,7 +12952,7 @@ if (section('conversations whose background sessions are busy')) {
   } finally { fs.rmSync(root5, { recursive: true, force: true }); }
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
   if (/i && i\.state === 'idle' && bgWorking\.has\(i\.sessionId\) \? Object\.assign\(\{\}, i, \{ state: 'running' \}\)/.test(ext)
-      && /globalThis\.__cceRefreshTabIcons\(\)/.test(ext) && /globalThis\.__cceSendSessionStates\(\)/.test(ext)
+      && /globalThis\.__ccpRefreshTabIcons\(\)/.test(ext) && /globalThis\.__ccpSendSessionStates\(\)/.test(ext)
       && /await background\.workingNow\(\{ write: keepsWork\(\), transcriptOf: transcriptNow \}\)/.test(ext)) {
     ok('an idle conversation with work still running is reported as running, and a replaced window writes link files only when keepsWork allows it');
   } else bad('extension.js does not mark conversations whose background sessions are busy');
@@ -13046,7 +13048,7 @@ if (section('loading restored tabs')) {
    for it, and the panel posts a notice to the supervisor's inbox when one of them stops. */
 if (section('the Supervisor panel')) {
   const st = require('../src/stewards');
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-stw-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-stw-'));
   try {
     const dir = path.join(root, 'plans');
     const S = (n) => `5e5e5e5e-0000-4000-8000-00000000000${n}`;
@@ -13094,7 +13096,7 @@ if (section('the Supervisor panel')) {
     const asked = 'Start a new piece of work: list the scripts in the repository.';
     const stripped = [st.withFrom(S(1), 'CSV export and budgets', asked), `${st.fromLine(S(1), '')} ${asked}`, 'Sent by the steward "CSV export and bud',
       st.fromLine(S(1), 'CSV export and budgets'), asked, `Asked: ${st.fromLine(S(1), 'x')}`, 'Sent by the supervisor "CSV export and bud'].map((x) => st.withoutFrom(x));
-    const tFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-from-')), `${S(7)}.jsonl`);
+    const tFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-from-')), `${S(7)}.jsonl`);
     fs.writeFileSync(tFile, [{ type: 'user', message: { role: 'user', content: st.withFrom(S(1), 'CSV export and budgets', asked) }, sessionId: S(7), timestamp: new Date().toISOString(), cwd: os.tmpdir() }]
       .map((r) => JSON.stringify(r)).join('\n') + '\n');
     const firstPrompt = require('../src/claude-session-list').summarize(tFile).firstPrompt;
@@ -13129,7 +13131,7 @@ if (section('the Supervisor panel')) {
       const ocNotice = 'Supervisor notice from OpenCode Agent Plus, not a message from the user. Conversations you manage changed:';
       const notNotices = ['The Supervisor notice from Claude Code Plus said so.', 'Supervisor notice', 'Steward notes from Claude Code Plus',
         'Supervisor notice from OpenCode Plus, not a message from the user.'];
-      const tdir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-forms-'));
+      const tdir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-forms-'));
       const at = (m) => new Date(Date.UTC(2026, 10, 21, 10, m)).toISOString();
       const row = (m, text) => ({ type: 'user', timestamp: at(m), message: { role: 'user', content: text } });
       const callRow = (m, id) => ({ type: 'assistant', timestamp: at(m), message: { role: 'assistant', content: [{ type: 'tool_use', id, name: 'Bash', input: { command: 'x' } }] } });
@@ -13150,7 +13152,7 @@ if (section('the Supervisor panel')) {
       } else bad(`reading both wordings gave ${JSON.stringify({ senders, words, why, ocWhy, last, notices: noticeForms.map((t) => st.isNotice(t)), not: notNotices.map((t) => st.isNotice(t)) })}`);
       fs.rmSync(tdir, { recursive: true, force: true });
     }
-    const sockDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-sk-'));
+    const sockDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-sk-'));
     // A Unix socket elsewhere, a named pipe on Windows; post() is told it is not on Windows so that it connects.
     const sock = process.platform === 'win32' ? '\\\\.\\pipe\\' + path.basename(sockDir) : path.join(sockDir, 's.sock');
     const posted = JSON.parse(cp.execFileSync(process.execPath, ['-e', `
@@ -13305,7 +13307,7 @@ if (section('the Supervisor panel')) {
         v.dispose();
         process.stdout.write(JSON.stringify({ reshown, replacedTook, first, second, ticked, heldStop, afterDone, held, posts, stillTicked, cleared, reloaded: shellAfter !== shellFirst, idle, ownWindow, groupOn, groupOff, allTicked, away, dropped, everyShown, jump, every }));
       })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack })));`;
-    if (process.env.CCE_DUMP_PANEL) fs.writeFileSync(process.env.CCE_DUMP_PANEL, PANEL_SCRIPT);
+    if (process.env.CCP_DUMP_PANEL) fs.writeFileSync(process.env.CCP_DUMP_PANEL, PANEL_SCRIPT);
     const out = JSON.parse(cp.execFileSync(process.execPath, ['-e', PANEL_SCRIPT], { encoding: 'utf8', timeout: 30000 }));
     if (out.error) bad('the panel threw: ' + out.error);
     else {
@@ -14771,7 +14773,7 @@ if (section('the Supervisor panel')) {
           v._listChange(S, 'take', N(10));
           out.justTaken = justTaken.concat([on(S).length, on(S).includes(N(9)), on(S).includes(N(10)), on(S).includes(E(98))]);
           const mS = v._model(v._last(), S), mU = v._model(v._last(), U);
-          out.lines = [on(S).length, mS.full, /data-cce-full/.test(sv.body(mS)), mU.full, /data-cce-full/.test(sv.body(mU))];
+          out.lines = [on(S).length, mS.full, /data-ccp-full/.test(sv.body(mS)), mU.full, /data-ccp-full/.test(sv.body(mU))];
           out.refused = v._listChange(U, 'take', N(5)).reason;
           out.busyKept = on(U).length === 100 && !on(U).includes(N(5));
           const moved = await v._transfer(S, T, [E(9)]);
@@ -14896,12 +14898,12 @@ if (section('the Supervisor panel')) {
       else {
         const boxes = (h) => [...String(h).matchAll(/<input type="checkbox"[^>]*>/g)].map((m) => m[0]);
         const off = (t) => /\sdisabled(\s|>|$)/.test(t);
-        const line = /<p class="stale" data-cce-managed="1">This conversation is managed by <a href="#" data-open="[^"]+">New ones supervisor<\/a>, so it\s+cannot be a supervisor/.test(out.locked)
+        const line = /<p class="stale" data-ccp-managed="1">This conversation is managed by <a href="#" data-open="[^"]+">New ones supervisor<\/a>, so it\s+cannot be a supervisor/.test(out.locked)
           && /untick it in the Supervisor panel of that supervisor,\s+or ask a supervisor, in its own conversation, to move conversations to it\./.test(out.locked);
         if (former.includes(N('05')) && JSON.stringify(out.taken) === JSON.stringify([N('06'), N('07')].sort())
             && boxes(out.locked).length && boxes(out.locked).every(off) && line && /data-why="Another supervisor manages this conversation/.test(out.locked)
             && !out.refused[N('06')] && out.refused[N('01')].manages.includes(N('06'))
-            && boxes(out.free).length && !boxes(out.free).every(off) && !/data-cce-managed/.test(out.free)
+            && boxes(out.free).length && !boxes(out.free).every(off) && !/data-ccp-managed/.test(out.free)
             && out.became[N('06')] && JSON.stringify(out.became[N('06')].manages) === JSON.stringify([N('07')]) && out.former.includes(N('06'))) {
           ok('"New conversations" leaves out a conversation that has been a supervisor and takes one started later that has not; a managed conversation\'s panel '
             + 'greys out every box and switch, names who manages it and the two ways out, and its clicks change nothing; unticked there, its panel is free and a tick makes it a supervisor');
@@ -15681,14 +15683,14 @@ if (section('the Supervisor panel')) {
         };
         const fresh = make('Start on the parser', undefined), other = make('Start on the parser', 'OLD-ID'), draft = make('something else', undefined);
         const early = make('Start on the parser', 'EARLY-ID', []), used = make('Start on the parser', 'USED-ID', [{ type: 'user' }]);
-        for (const p of [fresh, other, draft, early, used]) { p.submit({ type: 'cce_submit', id: 'o1', text: 'Start on the parser' }); }
-        setTimeout(() => fresh.submit({ type: 'cce_submit', id: 'o1', text: 'Start on the parser' }), 100);
+        for (const p of [fresh, other, draft, early, used]) { p.submit({ type: 'ccp_submit', id: 'o1', text: 'Start on the parser' }); }
+        setTimeout(() => fresh.submit({ type: 'ccp_submit', id: 'o1', text: 'Start on the parser' }), 100);
         setTimeout(() => process.stdout.write(JSON.stringify({ fresh: fresh.posted, other: other.posted, draft: draft.posted, early: early.posted, used: used.posted,
           left: [other.box.textContent, draft.box.textContent, early.box.textContent, used.box.textContent] })), 1500);`],
         { encoding: 'utf8', timeout: 30000 }));
-      if (JSON.stringify(page.fresh) === JSON.stringify([{ type: 'cce_submit_result', id: 'o1', sent: true, reason: '', sessionId: 'NEW-ID' }])
+      if (JSON.stringify(page.fresh) === JSON.stringify([{ type: 'ccp_submit_result', id: 'o1', sent: true, reason: '', sessionId: 'NEW-ID' }])
           && page.other.length === 0 && page.draft.length === 0 && page.used.length === 0
-          && JSON.stringify(page.early) === JSON.stringify([{ type: 'cce_submit_result', id: 'o1', sent: true, reason: '', sessionId: 'EARLY-ID' }])
+          && JSON.stringify(page.early) === JSON.stringify([{ type: 'ccp_submit_result', id: 'o1', sent: true, reason: '', sessionId: 'EARLY-ID' }])
           && JSON.stringify(page.left) === JSON.stringify(['Start on the parser', 'something else', '', 'Start on the parser'])) {
         ok('a new tab sends the supervisor\'s first message once and answers with its conversation\'s id, also when Claude Code gave it the id before any message; '
           + 'a panel with a conversation that has messages, or other text in its input, does nothing');
@@ -15904,7 +15906,7 @@ if (section('the Supervisor panel')) {
         const lateRun = JSON.parse(cp.execFileSync(process.execPath, ['-e', `
           const fs = require('fs'), os = require('os'), path = require('path');
           const relay = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'relay.js'))});
-          const ldir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-late-'));
+          const ldir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-late-'));
           const sup = '5e5e5e5e-0000-4000-8000-000000000001', to = '5e5e5e5e-0000-4000-8000-000000000004', t0 = 1800000000000;
           const posted = [];
           const deps = { now: () => t0, titleOf: (id) => (id === to ? 'Parser work' : ''),
@@ -16883,7 +16885,7 @@ if (section('the Supervisor panel')) {
           return { before: ctx.out.before, atStart, after: posted.slice(atStart.length), listeners };
         };
         process.stdout.write(JSON.stringify({ known: run('S-1'), unknown: run(undefined) }));`], { encoding: 'utf8', timeout: 30000 }));
-      const said = (sid) => ({ type: 'cce_answer_result', id: readyId, sent: false, reason: 'confirms', detail: sid });
+      const said = (sid) => ({ type: 'ccp_answer_result', id: readyId, sent: false, reason: 'confirms', detail: sid });
       if (readyPage.known.before === 0 && JSON.stringify(readyPage.known.atStart) === JSON.stringify([said('S-1')])
           && JSON.stringify(readyPage.known.after) === JSON.stringify([said('S-LATER')])
           && JSON.stringify(readyPage.known.listeners) === '["message"]'
@@ -18128,7 +18130,7 @@ if (section('the Supervisor panel')) {
    and that the user has not ticked, unticked or moved since. Only those move without the user's request. */
 if (section('a supervisor moving a conversation that New conversations added, on its own judgment')) {
   const st = require('../src/stewards'), relay = require('../src/relay');
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-auto-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-auto-'));
   const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
   try {
     /* The table (src/stewards.js): what puts a conversation in "byNew", and what takes it out. */
@@ -18479,8 +18481,8 @@ if (section('the patch markers follow the code')) {
     return m.exports.MARK;
   };
   const cases = [
-    ['src/host.js', 'host.js', require('../src/host').MARK, (src) => src.replace('==="cce-pin-to-sidebar"||', '==="cce-pin-to-sidebar-x"||')],
-    ['src/webview.js', 'webview.js', require('../src/webview').MARK, (src) => src.replace('window.__cceSetActivity(${msg}.request.cceActivity)', 'window.__cceSetActivity(${msg}.request.cceActivity,1)')],
+    ['src/host.js', 'host.js', require('../src/host').MARK, (src) => src.replace('==="ccp-pin-to-sidebar"||', '==="ccp-pin-to-sidebar-x"||')],
+    ['src/webview.js', 'webview.js', require('../src/webview').MARK, (src) => src.replace('window.__ccpSetActivity(${msg}.request.ccpActivity)', 'window.__ccpSetActivity(${msg}.request.ccpActivity,1)')],
     // An edit with several shapes has no pattern or replacement of its own; one of its shapes changing counts all the same.
     ['src/webview.js, one shape of an edit with several', 'webview.js', require('../src/webview').MARK,
       (src) => src.replace('${row}.setToolResult(${item},${opts});', '${row}.setToolResult(${item},${opts}) ;')],
@@ -18573,7 +18575,7 @@ if (section('conversations')) {
   {
     /* Stopped conversations: listed when the plan was written in the last week, still has open rows, and the transcript
        was started in a workspace folder; never when the conversation is still running. */
-    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-stopped-')));
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-stopped-')));
     const dir = path.join(root, 'plans'), ws = path.join(root, 'ws'), elsewhere = path.join(root, 'other');
     for (const d of [dir, ws, elsewhere]) fs.mkdirSync(d);
     const transcripts = {};
@@ -18617,8 +18619,8 @@ if (section('conversations')) {
 
   {
     /* Only this workspace's conversations, by real path, and never a background session. */
-    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-ws-')));
-    const other = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-ws-other-')));
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-ws-')));
+    const other = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-ws-other-')));
     fs.mkdirSync(path.join(root, 'sub'));
     fs.mkdirSync(root + '-sibling');
     const link = path.join(other, 'link');
@@ -18636,7 +18638,7 @@ if (section('conversations')) {
       ok('Waiting on you takes the conversations started in a workspace folder or under one, through links, and no background session');
     } else bad(`inFolders kept ${kept}`);
     /* claude agents calls both of these interactive; only S(17)'s transcript says bg. */
-    const projects = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-ws-projects-')));
+    const projects = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-ws-projects-')));
     const resumed = w.merge([
       { sessionId: S(17), kind: 'interactive', cwd: root, status: 'busy' },
       { sessionId: S(18), kind: 'interactive', cwd: root, status: 'busy' },
@@ -18656,8 +18658,8 @@ if (section('conversations')) {
   }
 
   {
-    const real = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-ws-gone-')));
-    const holder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-ws-link-')));
+    const real = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-ws-gone-')));
+    const holder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-ws-link-')));
     const link = path.join(holder, 'ws');
     fs.symlinkSync(real, link);
     const gone = w.folderTest([real])(path.join(link, 'deleted', 'deeper'));
@@ -18672,7 +18674,7 @@ if (section('conversations')) {
   }
 
   {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-wait-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-wait-'));
     const file = path.join(dir, 't.jsonl');
     fs.writeFileSync(file, [
       '{"type":"custom-title","customTitle":"First name","sessionId":"x"}',
@@ -18693,7 +18695,7 @@ if (section('conversations')) {
        user typed, and the Supervisor panel does too. */
     const { claudeTitle } = require('../src/conversations');
     const { firstPromptOf } = require('../src/claude-session-list');
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-first-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-first-'));
     const file = path.join(dir, 't.jsonl');
     fs.writeFileSync(file, [
       '{"type":"queue-operation","operation":"enqueue"}',
@@ -18732,7 +18734,7 @@ if (section('conversations')) {
       ok('the running conversations come from `claude agents --json`, and an answer that is not a list is reported, not shown as nothing');
     } else bad(`listAgents: ${r.stdout} ${r.stderr}`);
     /* Shared between windows: a list another window wrote a moment ago is used without running the binary. */
-    const shareDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-agents-'));
+    const shareDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-agents-'));
     const shareFile = path.join(shareDir, 'agents.json');
     const shared = cp.spawnSync(process.execPath, ['-e', `const w = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'waiting.js'))});
       const fs = require('fs'), file = ${JSON.stringify(shareFile)};
@@ -18758,7 +18760,7 @@ if (section('conversations')) {
   {
     /* After a tab closes here, a list another window read before the close may still hold its process, so it is not
        reused however young it is. */
-    const shareDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-agents-'));
+    const shareDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-agents-'));
     const shareFile = path.join(shareDir, 'agents.json');
     const r = cp.spawnSync(process.execPath, ['-e', `const w = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'waiting.js'))});
       const fs = require('fs'), file = ${JSON.stringify(shareFile)};
@@ -18780,7 +18782,7 @@ if (section('conversations')) {
   }
   {
     /* Another window writes the shared file while a run here is still going: the run's list is the older one. */
-    const shareDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-agents-'));
+    const shareDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-agents-'));
     const shareFile = path.join(shareDir, 'agents.json');
     const overlap = cp.spawnSync(process.execPath, ['-e', `const w = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'waiting.js'))});
       const fs = require('fs'), file = ${JSON.stringify(shareFile)};
@@ -18807,7 +18809,7 @@ if (section('conversations')) {
   {
     /* Windows that ask at once: the one holding the lock runs claude agents and the others take the list it writes; one
        whose holder ends without a list runs its own. Requests for a fresh list made at the same time share one run. */
-    const shareDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-agents-'));
+    const shareDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-agents-'));
     const shareFile = path.join(shareDir, 'agents.json');
     const once = cp.spawnSync(process.execPath, ['-e', `const w = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'waiting.js'))});
       const fs = require('fs'), file = ${JSON.stringify(shareFile)};
@@ -18833,7 +18835,7 @@ if (section('conversations')) {
     } else bad(`one run of claude agents for windows asking at once: ${once.stdout} ${once.stderr}`);
   }
   {
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-wait-home-'));
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-wait-home-'));
     const id = S(9);
     const dir = path.join(home, '.claude', 'plugins', 'data', require('../src/plugin-install').DATA_DIR);
     fs.mkdirSync(dir, { recursive: true });
@@ -18863,7 +18865,7 @@ if (section('answering from the Conversations tab')) {
     const host = require('../src/host');
     const edit = host.EDITS.find((e) => e.name === 'tab record at start');
     const code = edit.to('', 'settings');
-    const m = /globalThis\.__cceAnswer=(\(cceId,cceText,cceKey\)=>\{.*?return!0\}),/.exec(code);
+    const m = /globalThis\.__ccpAnswer=(\(ccpId,ccpText,ccpKey\)=>\{.*?return!0\}),/.exec(code);
     const sentTo = [];
     const comm = (name) => ({ send: (msg) => sentTo.push([name, msg]) });
     const tab = {}, fake = { sessionPanels: new Map([['A', tab]]), panelComms: new Map([[tab, comm('tab')]]), sidebarComms: comm('sidebar'),
@@ -18872,20 +18874,20 @@ if (section('answering from the Conversations tab')) {
     try { fn = m && new Function('return function(){ return ' + m[1] + '; }')().call(fake); } catch (_) { fn = null; }
     const results = fn ? [fn('A'), fn('B'), fn('C'), fn('A', 'hi', 'k1'), fn('B', 'yo', 'k2'), fn('C', 'no', 'k3')] : [];
     if (fn && JSON.stringify(results) === JSON.stringify([true, true, false, true, true, false])
-      && JSON.stringify(sentTo) === JSON.stringify([['tab', { type: 'cce_answer', sessionId: 'A', text: 'hi', id: 'k1' }],
-        ['sidebar', { type: 'cce_answer', sessionId: 'B', text: 'yo', id: 'k2' }]])) {
+      && JSON.stringify(sentTo) === JSON.stringify([['tab', { type: 'ccp_answer', sessionId: 'A', text: 'hi', id: 'k1' }],
+        ['sidebar', { type: 'ccp_answer', sessionId: 'B', text: 'yo', id: 'k2' }]])) {
       ok('the host gives an answer to the tab or the sidebar showing that conversation, and to nothing else');
     } else bad(`host answer hand-off: ${JSON.stringify([!!m, results, sentTo])}`);
 
-    const p = /globalThis\.__cceToPanel=(\(cceId,cceMsg\)=>\{.*?return!0\}),/.exec(code);
+    const p = /globalThis\.__ccpToPanel=(\(ccpId,ccpMsg\)=>\{.*?return!0\}),/.exec(code);
     sentTo.length = 0;
     let toPanel = null;
     try { toPanel = p && new Function('return function(){ return ' + p[1] + '; }')().call(fake); } catch (_) { toPanel = null; }
-    const said = toPanel ? [toPanel('A', { type: 'cce_process', pids: [1] }), toPanel('B', { type: 'cce_process', pids: [] }),
-      toPanel('C', { type: 'cce_process', pids: null })] : [];
+    const said = toPanel ? [toPanel('A', { type: 'ccp_process', pids: [1] }), toPanel('B', { type: 'ccp_process', pids: [] }),
+      toPanel('C', { type: 'ccp_process', pids: null })] : [];
     if (toPanel && JSON.stringify(said) === '[true,true,false]'
-      && JSON.stringify(sentTo) === JSON.stringify([['tab', { type: 'cce_process', pids: [1] }], ['sidebar', { type: 'cce_process', pids: [] }]])) {
-      ok('__cceToPanel sends only to the tab or sidebar showing the conversation');
+      && JSON.stringify(sentTo) === JSON.stringify([['tab', { type: 'ccp_process', pids: [1] }], ['sidebar', { type: 'ccp_process', pids: [] }]])) {
+      ok('__ccpToPanel sends only to the tab or sidebar showing the conversation');
     } else bad(`host process hand-off: ${JSON.stringify([!!p, said, sentTo])}`);
 
     /* A panel channel written like Claude Code's: send() queues each post until the previous one is taken, which here
@@ -18914,45 +18916,45 @@ if (section('answering from the Conversations tab')) {
     vm.createContext(env2);
     let ran = '';
     try { vm.runInContext('(function(){' + code + '}).call(fake2)', env2); } catch (e) { ran = String(e); }
-    const say = (n) => ({ type: 'cce_answer', sessionId: 'A', text: 't' + n, id: 'k' + n, confirm: true });
-    const now = !ran && typeof env2.__cceToPanelNow === 'function'
-      ? [env2.__cceToPanelNow('A', say(1)), env2.__cceToPanelNow('B', say(2)), env2.__cceToPanelNow('D', say(3)),
-        env2.__cceToPanelNow('E', say(4)), env2.__cceToPanelNow('C', say(5))] : [];
+    const say = (n) => ({ type: 'ccp_answer', sessionId: 'A', text: 't' + n, id: 'k' + n, confirm: true });
+    const now = !ran && typeof env2.__ccpToPanelNow === 'function'
+      ? [env2.__ccpToPanelNow('A', say(1)), env2.__ccpToPanelNow('B', say(2)), env2.__ccpToPanelNow('D', say(3)),
+        env2.__ccpToPanelNow('E', say(4)), env2.__ccpToPanelNow('C', say(5))] : [];
     const env = (m) => ({ type: 'from-extension', message: m });
     if (JSON.stringify(now) === '[true,true,true,true,false]'
       && JSON.stringify(qTab.posted) === JSON.stringify([env(say(1))]) && qTab.sent.length === 0
       && JSON.stringify(qSide.posted) === JSON.stringify([env(say(2))]) && qSide.sent.length === 0
       && JSON.stringify(plain.sent) === JSON.stringify([say(3)]) && plain.posted.length === 0
       && JSON.stringify(bare.sent) === JSON.stringify([say(4)])) {
-      ok('__cceToPanelNow posts the envelope Claude Code\'s send() would post straight to the webview, and falls back to send() when this build\'s send() posts something else');
+      ok('__ccpToPanelNow posts the envelope Claude Code\'s send() would post straight to the webview, and falls back to send() when this build\'s send() posts something else');
     } else bad(`direct hand-off: ${JSON.stringify([ran, now, qTab, qSide, plain.sent, plain.posted, bare.sent])}`);
 
     const hostAdapter = ADAPTERS.find((a) => a.name === 'Claude Code host');
     for (const dir of Array.from(new Set(extensionsDirs()))) {
       for (const install of webview.findInstalls(dir)) {
         const p = hostAdapter ? pristine(hostAdapter.targetFile(install), hostAdapter) : null;
-        if (ran || !p || p.foreign || typeof env2.__ccePostNow !== 'function') continue;
+        if (ran || !p || p.foreign || typeof env2.__ccpPostNow !== 'function') continue;
         const at = p.src.indexOf('this.sendQueue=this.sendQueue.then(');
         const from = at < 0 ? -1 : p.src.lastIndexOf('send(', at);
         const own = from < 0 ? '' : p.src.slice(from, at + 500);
         const posted = [], sent = [];
         const ch = { webview: { postMessage(m) { posted.push(m); return Promise.resolve(true); } },
           send: Object.assign((m) => { sent.push(m); }, { toString: () => own }) };
-        const direct = own ? env2.__ccePostNow(ch, say(9)) : null;
+        const direct = own ? env2.__ccpPostNow(ch, say(9)) : null;
         if (direct === true && JSON.stringify(posted) === JSON.stringify([env(say(9))]) && sent.length === 0) {
           ok(`${path.basename(install)}: the direct post works with this build's send()`);
         } else bad(`${path.basename(install)}: no direct post: ${JSON.stringify([direct, posted.length, sent.length, own.slice(0, 160)])}`);
       }
     }
 
-    if (!ran && typeof env2.__cceToPanel === 'function') env2.__cceToPanel('A', say(6));
+    if (!ran && typeof env2.__ccpToPanel === 'function') env2.__ccpToPanel('A', say(6));
     const ordinary = JSON.stringify(qTab.sent) === JSON.stringify([say(6)]) && qTab.posted.length === 1;
-    const go = { type: 'cce_answer_go', id: 'k1' };
-    const all = !ran && typeof env2.__cceToAllPanelsNow === 'function' ? env2.__cceToAllPanelsNow(go) : -1;
+    const go = { type: 'ccp_answer_go', id: 'k1' };
+    const all = !ran && typeof env2.__ccpToAllPanelsNow === 'function' ? env2.__ccpToAllPanelsNow(go) : -1;
     if (ordinary && all === 4 && JSON.stringify(qTab.posted.slice(1)) === JSON.stringify([env(go)])
       && JSON.stringify(qSide.posted.slice(1)) === JSON.stringify([env(go)]) && qTab.sent.length === 1 && qSide.sent.length === 0
       && JSON.stringify(plain.sent.slice(1)) === JSON.stringify([go]) && JSON.stringify(bare.sent.slice(1)) === JSON.stringify([go])) {
-      ok('while send() holds a panel\'s posts, __cceToAllPanelsNow still gives the go to every panel at once and counts the ones it reached');
+      ok('while send() holds a panel\'s posts, __ccpToAllPanelsNow still gives the go to every panel at once and counts the ones it reached');
     } else bad(`direct go: ${JSON.stringify([ran, ordinary, all, qTab, qSide, plain.sent, bare.sent])}`);
 
     /* A webview that refuses the post, or is gone. */
@@ -18970,7 +18972,7 @@ if (section('answering from the Conversations tab')) {
         allComms: new Set([refusing, throwing]), reconcileRememberedTabSessions() {} } };
       vm.createContext(env);
       vm.runInContext('(function(){' + code + '}).call(fake)', env);
-      out.r = [env.__cceToPanelNow('A', { type: 'x' }), env.__cceToPanelNow('B', { type: 'y' }), env.__cceToAllPanelsNow({ type: 'z' })];
+      out.r = [env.__ccpToPanelNow('A', { type: 'x' }), env.__ccpToPanelNow('B', { type: 'y' }), env.__ccpToAllPanelsNow({ type: 'z' })];
       setTimeout(() => process.stdout.write(JSON.stringify(out)), 50);`;
     let refused;
     try { refused = JSON.parse(cp.execFileSync(process.execPath, ['-e', script], { encoding: 'utf8' })); } catch (e) { refused = String(e); }
@@ -18988,12 +18990,12 @@ if (section('answering from the Conversations tab')) {
     const run = (withNow) => {
       const calls = [];
       const g = { ANSWER_GO_WAIT_MS: 6000, ANSWER_SEND_MS: 8000,
-        __cceAnswer: (...a) => { calls.push(['answer', a[0]]); return true; },
-        __cceToPanel: (id, m) => { calls.push(['toPanel', id, m.type]); return true; },
-        __cceToAllPanels: (m) => { calls.push(['toAll', m.type]); return 2; } };
+        __ccpAnswer: (...a) => { calls.push(['answer', a[0]]); return true; },
+        __ccpToPanel: (id, m) => { calls.push(['toPanel', id, m.type]); return true; },
+        __ccpToAllPanels: (m) => { calls.push(['toAll', m.type]); return 2; } };
       if (withNow) {
-        g.__cceToPanelNow = (id, m) => { calls.push(['toPanelNow', id, m.type, m.confirm, m.goWaitMs]); return true; };
-        g.__cceToAllPanelsNow = (m) => { calls.push(['toAllNow', m.type, m.draft === true]); return 2; };
+        g.__ccpToPanelNow = (id, m) => { calls.push(['toPanelNow', id, m.type, m.confirm, m.goWaitMs]); return true; };
+        g.__ccpToAllPanelsNow = (m) => { calls.push(['toAllNow', m.type, m.draft === true]); return 2; };
       }
       vm.createContext(g);
       const hand = vm.runInContext('(' + handSrc + ')', g), go = vm.runInContext('(' + goSrc + ')', g);
@@ -19003,9 +19005,9 @@ if (section('answering from the Conversations tab')) {
     let withNow, without;
     try { withNow = handSrc && goSrc ? run(true) : null; without = handSrc && goSrc ? run(false) : null; } catch (e) { withNow = String(e); }
     if (withNow && without && JSON.stringify(withNow) === JSON.stringify({ r: [true, true, true],
-      calls: [['toPanelNow', 'S', 'cce_answer', true, 6000], ['toAllNow', 'cce_answer_go', true], ['answer', 'S']] })
+      calls: [['toPanelNow', 'S', 'ccp_answer', true, 6000], ['toAllNow', 'ccp_answer_go', true], ['answer', 'S']] })
       && JSON.stringify(without) === JSON.stringify({ r: [true, true, true],
-        calls: [['toPanel', 'S', 'cce_answer'], ['toAll', 'cce_answer_go'], ['answer', 'S']] })) {
+        calls: [['toPanel', 'S', 'ccp_answer'], ['toAll', 'ccp_answer_go'], ['answer', 'S']] })) {
       ok('the host sends a confirmed answer and the go signal through the direct post when the patch provides it, and through the panel channel otherwise');
     } else bad(`hand and go: ${JSON.stringify([!!handSrc, !!goSrc, withNow, without])}`);
   }
@@ -19016,20 +19018,20 @@ if (section('answering from the Conversations tab')) {
     const fn = 'function eT($,J){let Q=`Received message from webview: ${bl0(J)}`;$.info(Q)}';
     const r = require('../src/edits').applyEdits(fn, [edit]);
     const asked = [];
-    const env = { bl0: (m) => JSON.stringify(m), out: null, __cceProcessHook: (id) => asked.push(id) };
+    const env = { bl0: (m) => JSON.stringify(m), out: null, __ccpProcessHook: (id) => asked.push(id) };
     env.globalThis = env;
     vm.createContext(env);
     if (!r.error) {
-      vm.runInContext(r.out + ';eT({info:(q)=>out=q},{type:"cce_process_ask",sessionId:"s1"});'
-        + 'eT({info:(q)=>out=q},{type:"cce_process_ask",sessionId:7});', env);
+      vm.runInContext(r.out + ';eT({info:(q)=>out=q},{type:"ccp_process_ask",sessionId:"s1"});'
+        + 'eT({info:(q)=>out=q},{type:"ccp_process_ask",sessionId:7});', env);
     }
     if (!r.error && JSON.stringify(asked) === '["s1"]' && /^Received message from webview: /.test(env.out)) {
-      ok('a cce_process_ask message reaches __cceProcessHook and is still logged');
+      ok('a ccp_process_ask message reaches __ccpProcessHook and is still logged');
     } else bad(`process question: ${r.error || JSON.stringify([asked, env.out])}`);
     const opened = [];
-    env.__cceOpenSessionHook = (id) => opened.push(id);
-    if (!r.error) vm.runInContext('eT({info:()=>{}},{type:"cce_open_session",sessionId:"s2"});eT({info:()=>{}},{type:"cce_open_session"});', env);
-    if (!r.error && JSON.stringify(opened) === '["s2"]') ok('a cce_open_session message reaches __cceOpenSessionHook');
+    env.__ccpOpenSessionHook = (id) => opened.push(id);
+    if (!r.error) vm.runInContext('eT({info:()=>{}},{type:"ccp_open_session",sessionId:"s2"});eT({info:()=>{}},{type:"ccp_open_session"});', env);
+    if (!r.error && JSON.stringify(opened) === '["s2"]') ok('a ccp_open_session message reaches __ccpOpenSessionHook');
     else bad(`opening a conversation from a panel: ${r.error || JSON.stringify(opened)}`);
   }
 
@@ -19052,7 +19054,7 @@ if (section('answering from the Conversations tab')) {
     const taken = [click('vscode://xnervwang.claude-code-plus/open?session=' + id), click('https://example.com/'),
       click('vscode://xnervwang.claude-code-plus/open?session=not-an-id'), click(null)];
     if (listeners.length === 1 && listeners[0][0] === 'click' && listeners[0][2] === true && JSON.stringify(taken) === '[true,false,false,false]'
-        && JSON.stringify(sent) === JSON.stringify([{ type: 'cce_open_session', sessionId: id.toLowerCase() }])) {
+        && JSON.stringify(sent) === JSON.stringify([{ type: 'ccp_open_session', sessionId: id.toLowerCase() }])) {
       ok('clicking a supervisor\'s link posts the session id to the extension and cancels the click; other links go to Claude Code as before');
     } else bad(`supervisor links in a panel: ${JSON.stringify({ listeners: listeners.length, taken, sent })}`);
   }
@@ -19085,7 +19087,7 @@ if (section('answering from the Conversations tab')) {
     const linkEdit = webview.EDITS.find((e) => e.name === 'supervisor links pass the link check');
     const r1 = applyEdits(check, [linkEdit]);
     const keeps = (src) => /^(data:image\/|\/|file:\/\/)/.test(src);
-    const run = r1.error ? null : new Function('Ckn', 'window', `${r1.out};return Tre;`)(/^(https?|ircs?|mailto|xmpp)$/i, { __cceImageSrc: keeps });
+    const run = r1.error ? null : new Function('Ckn', 'window', `${r1.out};return Tre;`)(/^(https?|ircs?|mailto|xmpp)$/i, { __ccpImageSrc: keeps });
     const urls = ['data:image/png;base64,AAAA', 'file:///tmp/a.png', 'C:\\x.png', 'https://example.com/a.png', 'javascript:alert(1)'];
     const asSrc = run ? urls.map((u) => run(u, 'src')) : [], asHref = run ? urls.map((u) => run(u, 'href')) : [];
     if (JSON.stringify(asSrc) === JSON.stringify([urls[0], urls[1], '', urls[3], '']) && JSON.stringify(asHref) === JSON.stringify(['', '', '', urls[3], ''])) {
@@ -19099,8 +19101,8 @@ if (section('answering from the Conversations tab')) {
       + 'return m("span",{title:`Image blocked: ${y||"unknown"}`,children:"[Image]"})}};';
     const r3 = applyEdits(img, [webview.EDITS.find((e) => e.name === 'images in replies')]);
     const comp = (win) => new Function('m', 'window', `${r3.out};return c.img;`)((t, p) => ({ t, p }), win);
-    const drawn = r3.error ? null : comp({ __cceImage: (h, src, alt) => h('ours', { src, alt }) })({ src: '/a.png', alt: 'chart' });
-    const left = r3.error ? null : comp({ __cceImage: () => null })({ src: '/a.png', alt: '' });
+    const drawn = r3.error ? null : comp({ __ccpImage: (h, src, alt) => h('ours', { src, alt }) })({ src: '/a.png', alt: 'chart' });
+    const left = r3.error ? null : comp({ __ccpImage: () => null })({ src: '/a.png', alt: '' });
     if (drawn && drawn.t === 'ours' && drawn.p.src === '/a.png' && drawn.p.alt === 'chart' && left && left.t === 'span') {
       ok('a reply\'s image is drawn by the page when it answers, and by Claude Code as before when it does not');
     } else bad(`the image component: ${JSON.stringify({ error: r3.error, drawn, left })}`);
@@ -19112,8 +19114,8 @@ if (section('answering from the Conversations tab')) {
     const picOf = (win) => new Function('m', 'window', 'K', 'Z', 'b', `${r4.out};return c.picture;`)((t, p) => ({ t, p }), win,
       { MarkdownTable: 'table' }, { PictureOfFile: 'note' }, () => true);
     const node = { node: { properties: { dataPath: '/w/a red.png', alt: 'chart' } } };
-    const ours = r4.error ? null : picOf({ __cceImage: (h, src, alt) => h('ours', { src, alt }) })(node);
-    const theirs = r4.error ? null : picOf({ __cceImage: () => null })(node);
+    const ours = r4.error ? null : picOf({ __ccpImage: (h, src, alt) => h('ours', { src, alt }) })(node);
+    const theirs = r4.error ? null : picOf({ __ccpImage: () => null })(node);
     const old = applyEdits('const c={img:({src:y,alt:b})=>{if(y?.startsWith("data:"))return m("img",{src:y,alt:b||""});return null}};',
       [webview.EDITS.find((e) => e.name === 'images of files in replies in the new look')]);
     if (ours && ours.t === 'ours' && ours.p.src === '/w/a red.png' && ours.p.alt === 'chart' && theirs && theirs.t === 'note' && theirs.p === node
@@ -19139,10 +19141,10 @@ if (section('answering from the Conversations tab')) {
           sigValue: (n) => (n === 'sessionId' ? sid : undefined), isOff: (k) => !!off[k],
           showLabel: (el, t) => shown.push(t), hideLabel: () => shown.push(null), Date, out: {},
         };
-        env.window.__cceSignal = (v) => (signal = { value: v });
+        env.window.__ccpSignal = (v) => (signal = { value: v });
         new vm.Script(`(function(){${KIT}\n${fragment}\n;out.follow = mentionsFollow; out.wire = wireConversationLinks; out.ask = askConversations; out.kit = agentPlusKit;})()`,
           { filename: '95-conversation-links.js' }).runInNewContext(env);
-        const tell = (list, rev) => listeners.message({ data: { type: 'from-extension', message: { type: 'cce_conversations', rev, list } } });
+        const tell = (list, rev) => listeners.message({ data: { type: 'from-extension', message: { type: 'ccp_conversations', rev, list } } });
         return { env, sent, docListeners, shown, tell, tick: () => (signal ? signal.value : null), setSid: (v) => { sid = v; } };
       };
       const known = [
@@ -19154,12 +19156,12 @@ if (section('answering from the Conversations tab')) {
       const el = (tagName, children, properties = {}) => ({ type: 'element', tagName, properties, children });
       const flat = (n) => (n.type === 'text' ? n.value : `<${n.tagName}${n.properties.href ? ' ' + n.properties.href : ''}>${n.children.map(flat).join('')}</${n.tagName}>`);
       const p = make();
-      p.env.window.__cceMentionsRev();
+      p.env.window.__ccpMentionsRev();
       p.env.out.wire();
       p.env.out.follow();
-      const before = [p.env.window.__cceMentionPlugins(['math'], 'live'), p.tick()];
+      const before = [p.env.window.__ccpMentionPlugins(['math'], 'live'), p.tick()];
       p.tell(known, 1);
-      const plugins = p.env.window.__cceMentionPlugins(['math'], 'live');
+      const plugins = p.env.window.__ccpMentionPlugins(['math'], 'live');
       const tree = { type: 'root', children: [
         el('p', [t('See Why does the nightly export skip archived rows? and \u300cFix the login redirect\u300d, by id 7d1f3c2a here and ' + CODEX.slice(0, 8) + '.')]),
         el('p', [t('Find where the retry delay for the inventory sync is set is this one, ' + SELF + ' too.')]),
@@ -19180,7 +19182,7 @@ if (section('answering from the Conversations tab')) {
       p.docListeners.mouseout({ target: a, relatedTarget: null });
       same([p.shown[0] && p.shown[0].split('\n').slice(0, 2), p.shown[1]], [['Fix the login redirect', 'Codex conversation 0199a213, active 2m ago'], null],
         'hovering over a link shows the conversation and its agent, and the label goes when the pointer leaves');
-      same([p.env.window.__cceMentionPlugins(['math'], 'text'), make({ conversationLinks: true }).env.window.__cceMentionPlugins(['math'], 'live')],
+      same([p.env.window.__ccpMentionPlugins(['math'], 'text'), make({ conversationLinks: true }).env.window.__ccpMentionPlugins(['math'], 'live')],
         [['math'], ['math']], 'where Claude Code draws links as text, and with claudeCodePlus.show.conversationLinks off, no plugin is added');
       const t0 = p.tick();
       p.env.out.follow();
@@ -19198,7 +19200,7 @@ if (section('answering from the Conversations tab')) {
         const DUP = '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5e6f3';
         const base = [...known, { sourceId: 'claude-code', label: 'Claude Code', sessionId: DUP, title: 'Fix the login redirect', lastActiveAt: 1 }];
         const r = make();
-        r.env.window.__cceMentionsRev();
+        r.env.window.__ccpMentionsRev();
         r.env.out.wire();
         r.env.out.follow();
         let built = 0;
@@ -19206,7 +19208,7 @@ if (section('answering from the Conversations tab')) {
         r.env.out.kit.mentionIndex = (...a) => { built++; return realIndex(...a); };
         const render = () => {
           const tr = { type: 'root', children: [el('p', [t('See 「Fix the login redirect」 and Why does the nightly export skip archived rows?')])] };
-          r.env.window.__cceMentionPlugins(['math'], 'live')[1]()(tr);
+          r.env.window.__ccpMentionPlugins(['math'], 'live')[1]()(tr);
           return tr.children.map(flat);
         };
         r.tell(base, 1);
@@ -19232,20 +19234,20 @@ if (section('answering from the Conversations tab')) {
       for (const at of [1000, 1500, 2100, 3200, 4300, 5400, 6500, 7600]) { stamps.push(at); q.env.out.ask(); }
       q.tell(known, 4);
       stamps.push(9000); q.env.out.ask();
-      same(q.sent.filter((m) => m.type === 'cce_conversations_ask').length, 5,
+      same(q.sent.filter((m) => m.type === 'ccp_conversations_ask').length, 5,
         'a panel with no list asks for it at most once a second and five times, and not once it has it');
       const off = {}, sw = make(off);
-      sw.env.window.__cceMentionsRev();
+      sw.env.window.__ccpMentionsRev();
       sw.env.out.wire();
       sw.env.out.follow();
       sw.tell(known, 1);
       const s0 = sw.tick();
       off.conversationLinks = true;
       sw.env.out.follow();
-      const s1 = sw.tick(), plain = sw.env.window.__cceMentionPlugins(['math'], 'live');
+      const s1 = sw.tick(), plain = sw.env.window.__ccpMentionPlugins(['math'], 'live');
       off.conversationLinks = false;
       sw.env.out.follow();
-      same([s1 - s0, plain, sw.tick() - s1, sw.env.window.__cceMentionPlugins(['math'], 'live').length], [1, ['math'], 1, 2],
+      same([s1 - s0, plain, sw.tick() - s1, sw.env.window.__ccpMentionPlugins(['math'], 'live').length], [1, ['math'], 1, 2],
         'switching the links off and on again draws the reply again each time, without its links while off');
       const quiet = make({ conversationLinks: true });
       quiet.env.out.wire();
@@ -19268,22 +19270,22 @@ if (section('answering from the Conversations tab')) {
       const id = '0199a213-81c0-7800-8aa1-bbab2a035a53';
       click(`vscode://xnervwang.claude-code-plus/open?session=${id}&source=codex`);
       click(`vscode://xnervwang.claude-code-plus/open?session=${id}`);
-      same(sent, [{ type: 'cce_open_conversation', sourceId: 'codex', sessionId: id }, { type: 'cce_open_session', sessionId: id }],
+      same(sent, [{ type: 'ccp_open_conversation', sourceId: 'codex', sessionId: id }, { type: 'ccp_open_session', sessionId: id }],
         'a conversation link clicked in a panel posts its agent and session to the extension; a supervisor\'s own link still posts the session alone');
       const edit = host.EDITS.find((e) => e.name === 'panel messages');
       const r = require('../src/edits').applyEdits('function eT($,J){let Q=`Received message from webview: ${bl0(J)}`;$.info(Q)}', [edit]);
       const got = [];
-      const henv = { bl0: (m) => JSON.stringify(m), __cceOpenConversationHook: (s, i) => got.push(['open', s, i]), __cceConversationsAskHook: () => got.push(['ask']) };
+      const henv = { bl0: (m) => JSON.stringify(m), __ccpOpenConversationHook: (s, i) => got.push(['open', s, i]), __ccpConversationsAskHook: () => got.push(['ask']) };
       henv.globalThis = henv;
       vm.createContext(henv);
-      if (!r.error) vm.runInContext(r.out + ';eT({info(){}},{type:"cce_open_conversation",sourceId:"codex",sessionId:"s1"});eT({info(){}},{type:"cce_open_conversation",sessionId:"s2"});'
-        + 'eT({info(){}},{type:"cce_conversations_ask"});', henv);
+      if (!r.error) vm.runInContext(r.out + ';eT({info(){}},{type:"ccp_open_conversation",sourceId:"codex",sessionId:"s1"});eT({info(){}},{type:"ccp_open_conversation",sessionId:"s2"});'
+        + 'eT({info(){}},{type:"ccp_conversations_ask"});', henv);
       same([r.error || '', got], ['', [['open', 'codex', 's1'], ['ask']]], 'in the patched host, a link clicked and a panel asking for the list each reach their hook');
       const revs = [];
-      const renv = { bl0: (m) => JSON.stringify(m), __cceStyleRevAskHook: (s) => revs.push(s) };
+      const renv = { bl0: (m) => JSON.stringify(m), __ccpStyleRevAskHook: (s) => revs.push(s) };
       renv.globalThis = renv;
       vm.createContext(renv);
-      if (!r.error) vm.runInContext(r.out + ';eT({info(){}},{type:"cce_style_rev_ask",sessionId:"s1"});eT({info(){}},{type:"cce_style_rev_ask"});', renv);
+      if (!r.error) vm.runInContext(r.out + ';eT({info(){}},{type:"ccp_style_rev_ask",sessionId:"s1"});eT({info(){}},{type:"ccp_style_rev_ask"});', renv);
       same([r.error || '', revs], ['', ['s1', '']], 'in the patched host, a panel asking for the revisions reaches its hook with its conversation, or none');
     } catch (e) { bad(`a conversation link clicked threw: ${(e && e.stack) || e}`); }
   }
@@ -19332,10 +19334,10 @@ if (section('answering from the Conversations tab')) {
            older Agent Plus does not know. */
         const keepOptions = ';(function(){ var made = agentPlusPlanBar.create; agentPlusPlanBar.create = function(d, o){ out.options = o; return made.call(agentPlusPlanBar, d, o); }; })();';
         new vm.Script(`(function(){${BAR}\n${keepOptions}\n${fragment}\n;out.ensure = ensurePlanBar; out.wire = wirePlanBar; out.planBar = function(){ return PLANBAR; };})()`, { filename: '96-plan-bar.js' }).runInNewContext(env);
-        const tell = (sessionId, summary) => listeners.message({ data: { type: 'from-extension', message: { type: 'cce_plan_bar', sessionId, summary } } });
-        const ready = () => listeners.message({ data: { type: 'from-extension', message: { type: 'cce_plan_bar_ready' } } });
+        const tell = (sessionId, summary) => listeners.message({ data: { type: 'from-extension', message: { type: 'ccp_plan_bar', sessionId, summary } } });
+        const ready = () => listeners.message({ data: { type: 'from-extension', message: { type: 'ccp_plan_bar_ready' } } });
         const bar = () => wrapper.childNodes.find((c) => c.getAttribute('data-agent-plus-plan-bar') === '1') || null;
-        return { env, sent, tell, ready, bar, wrapper, form, s, asks: () => sent.filter((m) => m.type === 'cce_plan_bar_ask').map((m) => m.sessionId) };
+        return { env, sent, tell, ready, bar, wrapper, form, s, asks: () => sent.filter((m) => m.type === 'ccp_plan_bar_ask').map((m) => m.sessionId) };
       };
       const SUM = { total: 4, done: 1, counts: { done: 1, doing: 2, discussing: 1 }, questions: 1, allDone: false,
         current: { number: '2.1', title: 'Write the CSV exporter', state: 'doing', dim: false }, open: [] };
@@ -19396,7 +19398,7 @@ if (section('answering from the Conversations tab')) {
       }
       p.bar().fire('click');
       p.bar().find('apb-q').fire('click');
-      same(p.sent.filter((m) => m.type === 'cce_plan_bar_open'), [{ type: 'cce_plan_bar_open', sessionId: 'S1', part: 'plan' }, { type: 'cce_plan_bar_open', sessionId: 'S1', part: 'answer' }],
+      same(p.sent.filter((m) => m.type === 'ccp_plan_bar_open'), [{ type: 'ccp_plan_bar_open', sessionId: 'S1', part: 'plan' }, { type: 'ccp_plan_bar_open', sessionId: 'S1', part: 'answer' }],
         'a click on the bar asks for the work plan view at this conversation, one on its questions part for the Answer view');
       {
         /* Links under waiting rows in the bar's hover list, from `awaits` in the summary's `open`. The list shows at
@@ -19418,18 +19420,18 @@ if (section('answering from the Conversations tab')) {
         if (toRow) toRow.fire('click');
         const toConv = linkTo('data-session'), convWords = toConv && toConv.textContent;
         if (toConv) toConv.fire('click');
-        same([rowWords, convWords, wp.sent.filter((m) => m.type === 'cce_plan_bar_open')],
+        same([rowWords, convWords, wp.sent.filter((m) => m.type === 'ccp_plan_bar_open')],
           ['waiting for row 1 "Export"', 'waiting for "Review the export"', [
-            { type: 'cce_plan_bar_open', sessionId: 'S1', part: 'plan', row: '1' },
-            { type: 'cce_plan_bar_open', sessionId: 'S1', part: 'conversation', toSourceId: 'codex', toSessionId: 'thr-9' }]],
+            { type: 'ccp_plan_bar_open', sessionId: 'S1', part: 'plan', row: '1' },
+            { type: 'ccp_plan_bar_open', sessionId: 'S1', part: 'conversation', toSourceId: 'codex', toSessionId: 'thr-9' }]],
           'in the hover list, a click on the link to row 1 asks for the work plan view at row 1, and one on the link to a conversation asks the extension to open it');
         const o = wp.env.out.options || {};
         wp.sent.length = 0;
         let threw = '';
         try { o.onOpen(); o.onConversation(); o.onConversation({ sourceId: 'codex' }); o.onConversation({ sourceId: 7, sessionId: 'thr-9' }); } catch (e) { threw = String(e); }
-        same([threw, wp.sent.filter((m) => m.type === 'cce_plan_bar_open')], ['', [
-          { type: 'cce_plan_bar_open', sessionId: 'S1', part: 'plan' },
-          { type: 'cce_plan_bar_open', sessionId: 'S1', part: 'conversation', toSourceId: '', toSessionId: 'thr-9' }]],
+        same([threw, wp.sent.filter((m) => m.type === 'ccp_plan_bar_open')], ['', [
+          { type: 'ccp_plan_bar_open', sessionId: 'S1', part: 'plan' },
+          { type: 'ccp_plan_bar_open', sessionId: 'S1', part: 'conversation', toSourceId: '', toSessionId: 'thr-9' }]],
           'a bar from an older Agent Plus calls onOpen with nothing, which sends no row; onConversation without a session id sends nothing');
       }
       {
@@ -19445,7 +19447,7 @@ if (section('answering from the Conversations tab')) {
         sp.tell('S1', Object.assign({}, SUM, { supervisors: { lead, observers: [], manages: 0 } }));
         const label = sp.bar().find('apb-sup'), en = label && label.textContent;
         if (label) label.fire('click');
-        const opened = sp.sent.filter((m) => m.type === 'cce_plan_bar_open');
+        const opened = sp.sent.filter((m) => m.type === 'ccp_plan_bar_open');
         const drawn = sp.env.out.planBar(), realLang = drawn.language, langs = [];
         drawn.language = (l) => { langs.push(l); return realLang(l); };
         sp.env.out.ensure();
@@ -19453,7 +19455,7 @@ if (section('answering from the Conversations tab')) {
         sp.env.out.ensure();
         sp.env.out.ensure();
         const zh = sp.bar().find('apb-sup') && sp.bar().find('apb-sup').textContent;
-        same([none, en, opened, langs, zh], [null, 'Supervisor: Release lead', [{ type: 'cce_plan_bar_open', sessionId: 'S1', part: 'supervisor' }], ['zh'], '主管：Release lead'],
+        same([none, en, opened, langs, zh], [null, 'Supervisor: Release lead', [{ type: 'ccp_plan_bar_open', sessionId: 'S1', part: 'supervisor' }], ['zh'], '主管：Release lead'],
           'a summary without supervisors draws no supervisor label; with a lead, a click on the label asks the extension to open the lead, and when the supervisor badge\'s language changes the label is drawn again in the new language');
         const zp = make();
         zp.env.supLangNow = () => 'zh';
@@ -19474,14 +19476,14 @@ if (section('answering from the Conversations tab')) {
         mp.tell('S1', Object.assign({}, SUM, { supervisors: { lead: null, observers: [], manages: 2, leading, observing, self: { sourceId: 'claude-code', sessionId: 'S1' } } }));
         const o = mp.env.out.options || {};
         if (typeof o.onManaged === 'function') o.onManaged({ sourceId: 'claude-code', sessionId: 'S1' });
-        same([typeof o.onManaged, mp.sent.filter((m) => m.type === 'cce_plan_bar_open')], ['function', [{ type: 'cce_plan_bar_open', sessionId: 'S1', part: 'managed' }]],
+        same([typeof o.onManaged, mp.sent.filter((m) => m.type === 'ccp_plan_bar_open')], ['function', [{ type: 'ccp_plan_bar_open', sessionId: 'S1', part: 'managed' }]],
           'the page hands the bar onManaged, which asks the extension for the Supervisor panel at this conversation\'s list');
         if (!/\bonManaged\b/.test(BAR)) note('the plan bar copied from Agent Plus has no onManaged, so a click on a supervisor\'s own label was not checked');
         else {
           mp.sent.length = 0;
           const own = mp.bar().find('apb-sup');
           if (own) own.fire('click');
-          same([!!own, mp.sent.filter((m) => m.type === 'cce_plan_bar_open')], [true, [{ type: 'cce_plan_bar_open', sessionId: 'S1', part: 'managed' }]],
+          same([!!own, mp.sent.filter((m) => m.type === 'ccp_plan_bar_open')], [true, [{ type: 'ccp_plan_bar_open', sessionId: 'S1', part: 'managed' }]],
             'a click on a supervisor\'s own label asks only for the Supervisor panel at its list, not for the work plan view');
         }
       }
@@ -19526,15 +19528,15 @@ if (section('answering from the Conversations tab')) {
       const edit = host.EDITS.find((e) => e.name === 'panel messages');
       const r = require('../src/edits').applyEdits('function eT($,J){let Q=`Received message from webview: ${bl0(J)}`;$.info(Q)}', [edit]);
       const got = [];
-      const henv = { bl0: (m) => JSON.stringify(m), __ccePlanAskHook: (s) => got.push(['ask', s]), __ccePlanOpenHook: (s, part, more) => got.push(['open', s, part, more]) };
+      const henv = { bl0: (m) => JSON.stringify(m), __ccpPlanAskHook: (s) => got.push(['ask', s]), __ccpPlanOpenHook: (s, part, more) => got.push(['open', s, part, more]) };
       henv.globalThis = henv;
       vm.createContext(henv);
-      if (!r.error) vm.runInContext(r.out + ';eT({info(){}},{type:"cce_plan_bar_ask",sessionId:"s1"});eT({info(){}},{type:"cce_plan_bar_ask"});'
-        + 'eT({info(){}},{type:"cce_plan_bar_open",sessionId:"s1",part:"answer"});eT({info(){}},{type:"cce_plan_bar_open",sessionId:"s1",part:"x"});'
-        + 'eT({info(){}},{type:"cce_plan_bar_open",sessionId:"s1",part:"supervisor"});eT({info(){}},{type:"cce_plan_bar_open",sessionId:"s1",part:"managed"});'
-        + 'eT({info(){}},{type:"cce_plan_bar_open",sessionId:"s1",part:"plan",row:"2.1"});'
-        + 'eT({info(){}},{type:"cce_plan_bar_open",sessionId:"s1",part:"conversation",toSourceId:"codex",toSessionId:"thr-9"});'
-        + 'eT({info(){}},{type:"cce_plan_bar_open",sessionId:"s1",part:"conversation",row:5,toSourceId:{},toSessionId:"' + 'x'.repeat(300) + '"});', henv);
+      if (!r.error) vm.runInContext(r.out + ';eT({info(){}},{type:"ccp_plan_bar_ask",sessionId:"s1"});eT({info(){}},{type:"ccp_plan_bar_ask"});'
+        + 'eT({info(){}},{type:"ccp_plan_bar_open",sessionId:"s1",part:"answer"});eT({info(){}},{type:"ccp_plan_bar_open",sessionId:"s1",part:"x"});'
+        + 'eT({info(){}},{type:"ccp_plan_bar_open",sessionId:"s1",part:"supervisor"});eT({info(){}},{type:"ccp_plan_bar_open",sessionId:"s1",part:"managed"});'
+        + 'eT({info(){}},{type:"ccp_plan_bar_open",sessionId:"s1",part:"plan",row:"2.1"});'
+        + 'eT({info(){}},{type:"ccp_plan_bar_open",sessionId:"s1",part:"conversation",toSourceId:"codex",toSessionId:"thr-9"});'
+        + 'eT({info(){}},{type:"ccp_plan_bar_open",sessionId:"s1",part:"conversation",row:5,toSourceId:{},toSessionId:"' + 'x'.repeat(300) + '"});', henv);
       const none = { row: '', sourceId: '', sessionId: '' };
       same([r.error || '', got], ['', [['ask', 's1'], ['open', 's1', 'answer', none], ['open', 's1', 'plan', none], ['open', 's1', 'supervisor', none], ['open', 's1', 'managed', none],
         ['open', 's1', 'plan', { row: '2.1', sourceId: '', sessionId: '' }], ['open', 's1', 'conversation', { row: '', sourceId: 'codex', sessionId: 'thr-9' }],
@@ -19559,11 +19561,11 @@ if (section('answering from the Conversations tab')) {
       const run = (src, win) => new Function('window', 'nh', 'S8n', 'cIt', 'yt', 'm', 'tW', 'k', 'vt', 'X8n', `${src};return typeof D8n!=="undefined"?D8n:al;`)(win,
         (fn) => fn, () => ({ remarkPlugins: [], urlTransform: null }), () => ({ remarkPlugins: [], rehypePlugins: ['math'] }), (fn) => fn(),
         (c, props) => ({ c, props }), 'tW', (tag, props) => props, () => {}, 'X8n');
-      const plug = r1.error ? null : run(r1.out, { __cceMentionPlugins: (list, links) => list.concat([links]) });
+      const plug = r1.error ? null : run(r1.out, { __ccpMentionPlugins: (list, links) => list.concat([links]) });
       const plain = r1.error ? null : run(r1.out, {});
-      const drawn = r2.error ? null : run(r2.out, { __cceMentionsRev: () => 7 })({ content: ['a'], context: {} });
+      const drawn = r2.error ? null : run(r2.out, { __ccpMentionsRev: () => 7 })({ content: ['a'], context: {} });
       same([r1.error || '', r2.error || '', plug && plug({ source: 'x', links: 'live' }).props.rehypePlugins, plain && plain({ source: 'x', links: 'live' }).props.rehypePlugins,
-        drawn && drawn.children[0][0].props.cceMentions],
+        drawn && drawn.children[0][0].props.ccpMentions],
       ['', '', ['math', 'live'], ['math'], 7],
       'each block of a reply asks the page for its rehype plugins, with Claude Code\'s own first, and gets the revision the page moves; without the page, its own plugins alone');
       const block9 = block.replace('{source:t,fileOpener:n,', '{source:t,whole:w,fileOpener:n,');
@@ -19571,11 +19573,11 @@ if (section('answering from the Conversations tab')) {
         + 'return k("span",{children:[l.map((b,y)=>m(X8n,{source:b,whole:y9,fileOpener:S,platform:t?.platform,links:i,index:y},y))]})}';
       const q1 = applyEdits(block9, [webview.EDITS.find((e) => e.name === 'conversation links in replies')]);
       const q2 = applyEdits(reply9, [webview.EDITS.find((e) => e.name === 'conversation links redraw the reply')]);
-      const plug9 = q1.error ? null : run(q1.out, { __cceMentionPlugins: (list, links) => list.concat([links]) });
-      const drawn9 = q2.error ? null : run(q2.out, { __cceMentionsRev: () => 7 })({ content: ['a', 'b'], context: { fileOpener: 'opener' } });
+      const plug9 = q1.error ? null : run(q1.out, { __ccpMentionPlugins: (list, links) => list.concat([links]) });
+      const drawn9 = q2.error ? null : run(q2.out, { __ccpMentionsRev: () => 7 })({ content: ['a', 'b'], context: { fileOpener: 'opener' } });
       const props9 = drawn9 && drawn9.children[0][1].props;
       same([q1.error || '', q2.error || '', plug9 && plug9({ source: 'x', links: 'live' }).props.rehypePlugins,
-        props9 && [props9.cceMentions, props9.source, props9.whole, props9.fileOpener]],
+        props9 && [props9.ccpMentions, props9.source, props9.whole, props9.fileOpener]],
       ['', '', ['math', 'live'], [7, 'b', 'ab', 'opener']],
       'on 2.1.339 each block still asks the page for its plugins and gets its revision, along with `whole` and the file opener');
     } catch (e) { bad(`the edits for conversation links threw: ${(e && e.stack) || e}`); }
@@ -19587,10 +19589,10 @@ if (section('answering from the Conversations tab')) {
     const harness = require('./page-harness');
     const browser = harness.findBrowser();
     if (!browser) {
-      if (process.env.CCE_REQUIRE_BROWSER) bad('no Chrome or Chromium found, and this run requires one (CCE_REQUIRE_BROWSER)');
+      if (process.env.CCP_REQUIRE_BROWSER) bad('no Chrome or Chromium found, and this run requires one (CCP_REQUIRE_BROWSER)');
       else note('skipped: no Chrome or Chromium here for the answer test');
     } else {
-      const mark = ['CCE', 'ANSWER:'].join('-');
+      const mark = ['CCP', 'ANSWER:'].join('-');
       const html = '<!doctype html><html><body><pre id="out"></pre>'
         + '<div id="box" role="textbox" aria-label="Message input" contenteditable="plaintext-only"></div><script>'
         + 'var posted = [], sent = [], ctrlOnly = false, deaf = false, slow = false, leftover = null;'
@@ -19601,7 +19603,7 @@ if (section('answering from the Conversations tab')) {
         + '  e.preventDefault(); var b = this, send = function(){ sent.push(b.textContent); b.textContent = ""; };'
         + '  if (slow) setTimeout(send, 300); else send(); });'
         + '</script><script>' + require('../src/webview').SCRIPT + '</script><script>'
-        + 'var host = function(text, id){ window.postMessage({ type: "from-extension", message: { type: "cce_answer", sessionId: "S", text: text, id: id } }, "*"); };'
+        + 'var host = function(text, id){ window.postMessage({ type: "from-extension", message: { type: "ccp_answer", sessionId: "S", text: text, id: id } }, "*"); };'
         + 'setTimeout(function(){ host("Row 1, my answer:\\nline two\\n\\nafter a blank line", "a1"); }, 2500);'
         + 'setTimeout(function(){ document.getElementById("box").textContent = "mine"; host("not now", "a2"); }, 4500);'
         + 'setTimeout(function(){ document.getElementById("box").textContent = ""; ctrlOnly = true; host("with ctrl", "a3"); }, 6500);'
@@ -19619,7 +19621,7 @@ if (section('answering from the Conversations tab')) {
         + '  setTimeout(function(){ document.getElementById("out").textContent = "' + mark + '" + JSON.stringify({ posted: posted, sent: sent, leftover: leftover,'
         + '    again: again ? again.textContent : null }); }, 1500); }, 11200);'
         + '</script></body></html>';
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-answer-page-'));
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-answer-page-'));
       const file = path.join(dir, 'panel.html');
       fs.writeFileSync(file, html);
       const r = cp.spawnSync(browser, ['--headless=new', '--no-sandbox', '--disable-gpu', '--virtual-time-budget=18000', '--dump-dom',
@@ -19631,8 +19633,8 @@ if (section('answering from the Conversations tab')) {
         got = JSON.parse(r.stdout.slice(at + mark.length, r.stdout.indexOf('<', at)).replace(/&lt;/g, '<').replace(/&gt;/g, '>')
           .replace(/&amp;/g, '&').replace(/&quot;/g, '"'));
       } catch (_) { got = null; }
-      const results = got ? got.posted.filter((m) => m.type === 'cce_answer_result').map((m) => [m.id, m.sent, m.reason]) : [];
-      const put = got ? got.posted.find((m) => m.type === 'cce_answer_result' && m.id === 'a7') : null;
+      const results = got ? got.posted.filter((m) => m.type === 'ccp_answer_result').map((m) => [m.id, m.sent, m.reason]) : [];
+      const put = got ? got.posted.find((m) => m.type === 'ccp_answer_result' && m.id === 'a7') : null;
       if (got && JSON.stringify(results) === JSON.stringify([['a1', true, ''], ['a2', false, 'draft'], ['a3', true, ''],
         ['a4', false, 'left-in-input'], ['a6', true, ''], ['a5', false, 'no-input'], ['a7', false, 'left-in-input']]) && got.leftover === 'next'
         && got.sent.length === 4 && got.sent[0] === 'Row 1, my answer:\nline two\n\nafter a blank line' && got.sent[1].trim() === 'with ctrl'
@@ -19646,7 +19648,7 @@ if (section('answering from the Conversations tab')) {
       /* The panel's page in a frame while the focus is in a field of the page around it, as when the user types in a panel
          beside this one: an answer goes in and is sent, and the focus stays in that field. Text already in the input
          comes back with the refusal. */
-      const mark2 = ['CCE', 'GO:'].join('-');
+      const mark2 = ['CCP', 'GO:'].join('-');
       const pageScript = JSON.stringify(require('../src/webview').SCRIPT).replace(/<\//g, '<\\/');
       const html2 = '<!doctype html><html><body><pre id="out"></pre><input id="other"><iframe id="f"></iframe><script>'
         + 'var posted = [], sent = [], focusAt = [];'
@@ -19658,18 +19660,18 @@ if (section('answering from the Conversations tab')) {
         + 'var s = d.createElement("script"); s.textContent = ' + pageScript + '; d.body.appendChild(s);'
         + 'other.focus();'
         + 'var to = function(m){ fw.postMessage({ type: "from-extension", message: m }, "*"); };'
-        + 'var answer = function(text, id, confirm){ to({ type: "cce_answer", sessionId: "S", text: text, id: id, confirm: confirm }); };'
+        + 'var answer = function(text, id, confirm){ to({ type: "ccp_answer", sessionId: "S", text: text, id: id, confirm: confirm }); };'
         + 'var focusNow = function(){ focusAt.push(document.activeElement === other && !d.hasFocus() ? "other" : "moved"); };'
         + 'setTimeout(function(){ answer("typed beside\\nyour field", "f1"); }, 2500);'
         + 'setTimeout(function(){ focusNow(); answer("after the go", "c1", true); }, 3500);'
-        + 'setTimeout(function(){ focusAt.push(box.textContent === "" ? "empty before go" : "typed before go"); to({ type: "cce_answer_go", id: "c1" }); }, 3800);'
+        + 'setTimeout(function(){ focusAt.push(box.textContent === "" ? "empty before go" : "typed before go"); to({ type: "ccp_answer_go", id: "c1" }); }, 3800);'
         + 'setTimeout(function(){ focusNow(); answer("never told", "c2", true); }, 5000);'
-        + 'setTimeout(function(){ to({ type: "cce_answer_go", id: "c2" }); }, 7600);'
+        + 'setTimeout(function(){ to({ type: "ccp_answer_go", id: "c2" }); }, 7600);'
         + 'setTimeout(function(){ box.textContent = "left there"; answer("not now", "d1"); }, 8500);'
         + 'setTimeout(function(){ focusNow(); document.getElementById("out").textContent = "' + mark2 + '" + JSON.stringify({ posted: posted, sent: sent, focusAt: focusAt,'
         + '  box: box.textContent }); }, 9500);'
         + '</script></body></html>';
-      const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-answer-go-'));
+      const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-answer-go-'));
       const file2 = path.join(dir2, 'panel.html');
       fs.writeFileSync(file2, html2);
       const r2 = cp.spawnSync(browser, ['--headless=new', '--no-sandbox', '--disable-gpu', '--virtual-time-budget=14000', '--dump-dom',
@@ -19681,8 +19683,8 @@ if (section('answering from the Conversations tab')) {
         got2 = JSON.parse(r2.stdout.slice(at2 + mark2.length, r2.stdout.indexOf('<', at2)).replace(/&lt;/g, '<').replace(/&gt;/g, '>')
           .replace(/&amp;/g, '&').replace(/&quot;/g, '"'));
       } catch (_) { got2 = null; }
-      const results2 = got2 ? got2.posted.filter((m) => m.type === 'cce_answer_result').map((m) => [m.id, m.sent, m.reason]) : [];
-      const draft2 = got2 ? got2.posted.find((m) => m.type === 'cce_answer_result' && m.id === 'd1') : null;
+      const results2 = got2 ? got2.posted.filter((m) => m.type === 'ccp_answer_result').map((m) => [m.id, m.sent, m.reason]) : [];
+      const draft2 = got2 ? got2.posted.find((m) => m.type === 'ccp_answer_result' && m.id === 'd1') : null;
       if (got2 && JSON.stringify(results2) === JSON.stringify([['f1', true, ''], ['c1', false, 'ready'], ['c1', true, ''], ['c2', false, 'ready'],
         ['c2', false, 'late'], ['d1', false, 'draft']]) && JSON.stringify(got2.sent) === JSON.stringify(['typed beside\nyour field', 'after the go'])
         && JSON.stringify(got2.focusAt) === JSON.stringify(['other', 'empty before go', 'other', 'other']) && draft2 && draft2.detail === 'left there'
@@ -19694,7 +19696,7 @@ if (section('answering from the Conversations tab')) {
          background. With the times the host gives, a go three seconds after the page said it was ready is still taken,
          and one seven seconds after is not; without them, as from an earlier host, three seconds is too late. An Enter
          that does not empty the input is given up 800 ms by the clock after it, not after sixteen late timers. */
-      const mark4 = ['CCE', 'SLOW:'].join('-');
+      const mark4 = ['CCP', 'SLOW:'].join('-');
       const html4 = '<!doctype html><html><body><pre id="out"></pre><iframe id="f"></iframe><script>'
         + 'var posted = [], sent = [], stuck = false, goAt = {};'
         + 'var f = document.getElementById("f"), fw = f.contentWindow, d = f.contentDocument;'
@@ -19705,8 +19707,8 @@ if (section('answering from the Conversations tab')) {
         + 'box.addEventListener("keydown", function(e){ if (e.key !== "Enter" || e.shiftKey) return; e.preventDefault(); if (stuck) return; sent.push(box.textContent); box.textContent = ""; });'
         + 'var s = d.createElement("script"); s.textContent = ' + pageScript + '; d.body.appendChild(s);'
         + 'var to = function(m){ fw.postMessage({ type: "from-extension", message: m }, "*"); };'
-        + 'var answer = function(text, id, times){ to(Object.assign({ type: "cce_answer", sessionId: "S", text: text, id: id, confirm: true }, times || {})); };'
-        + 'var go = function(id){ goAt[id] = Date.now(); to({ type: "cce_answer_go", id: id }); };'
+        + 'var answer = function(text, id, times){ to(Object.assign({ type: "ccp_answer", sessionId: "S", text: text, id: id, confirm: true }, times || {})); };'
+        + 'var go = function(id){ goAt[id] = Date.now(); to({ type: "ccp_answer_go", id: id }); };'
         + 'var given = { goWaitMs: 6000, sendMs: 8000 };'
         + 'setTimeout(function(){ answer("three seconds", "g1", given); }, 2500);'
         + 'setTimeout(function(){ go("g1"); }, 5500);'
@@ -19719,7 +19721,7 @@ if (section('answering from the Conversations tab')) {
         + 'setTimeout(function(){ document.getElementById("out").textContent = "' + mark4 + '" + JSON.stringify({ posted: posted, sent: sent, goAt: goAt,'
         + '  box: box.textContent }); }, 30000);'
         + '</script></body></html>';
-      const dir4 = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-answer-slow-'));
+      const dir4 = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-answer-slow-'));
       const file4 = path.join(dir4, 'panel.html');
       fs.writeFileSync(file4, html4);
       const r4 = cp.spawnSync(browser, ['--headless=new', '--no-sandbox', '--disable-gpu', '--virtual-time-budget=40000', '--dump-dom',
@@ -19731,8 +19733,8 @@ if (section('answering from the Conversations tab')) {
         got4 = JSON.parse(r4.stdout.slice(at4 + mark4.length, r4.stdout.indexOf('<', at4)).replace(/&lt;/g, '<').replace(/&gt;/g, '>')
           .replace(/&amp;/g, '&').replace(/&quot;/g, '"'));
       } catch (_) { got4 = null; }
-      const results4 = got4 ? got4.posted.filter((x) => x.m.type === 'cce_answer_result' && /^g\d$/.test(x.m.id)).map((x) => [x.m.id, x.m.sent, x.m.reason]) : [];
-      const gaveUp = got4 ? got4.posted.find((x) => x.m.type === 'cce_answer_result' && x.m.id === 'g4' && x.m.reason === 'left-in-input') : null;
+      const results4 = got4 ? got4.posted.filter((x) => x.m.type === 'ccp_answer_result' && /^g\d$/.test(x.m.id)).map((x) => [x.m.id, x.m.sent, x.m.reason]) : [];
+      const gaveUp = got4 ? got4.posted.find((x) => x.m.type === 'ccp_answer_result' && x.m.id === 'g4' && x.m.reason === 'left-in-input') : null;
       const tookG4 = gaveUp && got4.goAt.g4 ? gaveUp.t - got4.goAt.g4 : null;
       if (got4 && JSON.stringify(results4) === JSON.stringify([['g1', false, 'ready'], ['g1', true, ''], ['g2', false, 'ready'], ['g2', false, 'late'],
         ['g3', false, 'ready'], ['g3', false, 'late'], ['g4', false, 'ready'], ['g4', false, 'left-in-input']])
@@ -19743,22 +19745,22 @@ if (section('answering from the Conversations tab')) {
 
       /* A prefill in the same framed page, with the focus in the field around it and a session found the way the panel's
          is, through the send button's React props. */
-      const mark3 = ['CCE', 'PREFILL:'].join('-');
+      const mark3 = ['CCP', 'PREFILL:'].join('-');
       const html3 = '<!doctype html><html><body><pre id="out"></pre><input id="other"><iframe id="f"></iframe><script>'
         + 'var posted = [], keys = [], states = [];'
         + 'var f = document.getElementById("f"), fw = f.contentWindow, d = f.contentDocument, other = document.getElementById("other");'
         + 'fw.acquireVsCodeApi = function(){ return { postMessage: function(m){ posted.push(m); } }; };'
         + 'var session = { agentMapAgents: { value: new Map() }, subagentTasks: { value: new Map() }, sessionId: { value: "S" }, composerDraft: "" };'
         + 'var send = d.createElement("button"); send.type = "submit"; send.setAttribute("data-permission-mode", "default"); d.body.appendChild(send);'
-        + 'send["__reactFiber$cceprefill"] = { memoizedProps: {}, return: { memoizedProps: { session: session }, return: null } };'
+        + 'send["__reactFiber$ccpprefill"] = { memoizedProps: {}, return: { memoizedProps: { session: session }, return: null } };'
         + 'var box = d.createElement("div"); box.setAttribute("role", "textbox"); box.setAttribute("aria-label", "Message input");'
         + 'box.contentEditable = "plaintext-only"; d.body.appendChild(box);'
         + 'box.addEventListener("keydown", function(e){ keys.push(e.key); });'
         + 'var s = d.createElement("script"); s.textContent = ' + pageScript + '; d.body.appendChild(s);'
         + 'other.focus();'
         + 'var to = function(m){ fw.postMessage({ type: "from-extension", message: m }, "*"); };'
-        + 'var prefill = function(text, id, sid){ to({ type: "cce_prefill", sessionId: sid || "S", text: text, id: id }); };'
-        + 'var go = function(id){ to({ type: "cce_answer_go", id: id }); };'
+        + 'var prefill = function(text, id, sid){ to({ type: "ccp_prefill", sessionId: sid || "S", text: text, id: id }); };'
+        + 'var go = function(id){ to({ type: "ccp_answer_go", id: id }); };'
         + 'var caret = function(){ var sel = fw.getSelection(); if (!sel.rangeCount || !sel.isCollapsed || !box.contains(sel.focusNode)) return "none";'
         + '  var r = d.createRange(); r.selectNodeContents(box); r.setStart(sel.focusNode, sel.focusOffset); return r.toString() === "" ? "end" : "inside"; };'
         + 'var look = function(name){ states.push({ name: name, box: box.textContent, draft: session.composerDraft, focus: d.activeElement === box && d.hasFocus(), caret: caret() }); };'
@@ -19774,7 +19776,7 @@ if (section('answering from the Conversations tab')) {
         + 'setTimeout(function(){ look("no go"); prefill("elsewhere", "p6", "OTHER"); }, 6600);'
         + 'setTimeout(function(){ look("another conversation"); document.getElementById("out").textContent = "' + mark3 + '" + JSON.stringify({ posted: posted, keys: keys, states: states }); }, 7000);'
         + '</script></body></html>';
-      const dir3 = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-prefill-'));
+      const dir3 = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-prefill-'));
       const file3 = path.join(dir3, 'panel.html');
       fs.writeFileSync(file3, html3);
       const r3 = cp.spawnSync(browser, ['--headless=new', '--no-sandbox', '--disable-gpu', '--virtual-time-budget=10000', '--dump-dom',
@@ -19786,7 +19788,7 @@ if (section('answering from the Conversations tab')) {
         got3 = JSON.parse(r3.stdout.slice(at3 + mark3.length, r3.stdout.indexOf('<', at3)).replace(/&lt;/g, '<').replace(/&gt;/g, '>')
           .replace(/&amp;/g, '&').replace(/&quot;/g, '"'));
       } catch (_) { got3 = null; }
-      const results3 = got3 ? got3.posted.filter((m) => m.type === 'cce_answer_result' && /^p\d$/.test(m.id)).map((m) => [m.id, m.sent, m.reason]) : [];
+      const results3 = got3 ? got3.posted.filter((m) => m.type === 'ccp_answer_result' && /^p\d$/.test(m.id)).map((m) => [m.id, m.sent, m.reason]) : [];
       const state3 = (name) => (got3 ? got3.states.find((x) => x.name === name) || null : null);
       const holds = (name, box, more) => { const x = state3(name); return !!x && x.box === box && (!more || (x.draft === box && x.focus === true && x.caret === 'end')); };
       if (got3 && JSON.stringify(results3) === JSON.stringify([['p1', false, 'ready'], ['p1', false, 'drafted'], ['p2', false, 'ready'], ['p2', false, 'drafted'],
@@ -19807,8 +19809,8 @@ if (section('answering from the Conversations tab')) {
       sessionRef: { sessionId: { value: 'B' } }, acquireVsCodeApi: () => ({ postMessage: (m) => posted.push(m) }) };
     new vm.Script('(function(){var sigValue = function(n){ var s = sessionRef && sessionRef[n]; return s ? s.value : undefined; };'
       + read('91-answer.js') + '\n' + read('91-direct-send.js') + '\n;out.sendAnswer = sendAnswer;})()', { filename: 'answer-switch' }).runInNewContext(box);
-    box.out.sendAnswer({ type: 'cce_answer', sessionId: 'A', text: 'hi', id: 'k1' });
-    box.out.sendAnswer({ type: 'cce_answer', sessionId: 'B', text: 'hi', id: 'k2' });
+    box.out.sendAnswer({ type: 'ccp_answer', sessionId: 'A', text: 'hi', id: 'k1' });
+    box.out.sendAnswer({ type: 'ccp_answer', sessionId: 'B', text: 'hi', id: 'k2' });
     const got = posted.map((m) => [m.id, m.sent, m.reason]);
     if (JSON.stringify(got) === JSON.stringify([['k1', false, 'not-shown'], ['k2', false, 'no-input']])) {
       ok('an answer for another conversation is not typed into the panel');
@@ -19959,7 +19961,7 @@ if (section('the workflow in a real VS Code window')) {
     /* The plan job's script, run here as the workflow runs it. */
     const planScript = (/node -e '\n([\s\S]*?)'\n/.exec(ui) || [])[1] || '';
     const plan = (systems, steps) => {
-      const outFile = path.join(os.tmpdir(), `cce-plan-${process.pid}-${Math.random().toString(36).slice(2)}`);
+      const outFile = path.join(os.tmpdir(), `ccp-plan-${process.pid}-${Math.random().toString(36).slice(2)}`);
       const r = cp.spawnSync(process.execPath, ['-e', planScript], { cwd: path.join(__dirname, '..'),
         env: { ...process.env, OS: systems, STEPS: steps, NEWEST: 'false', GITHUB_OUTPUT: outFile, GITHUB_STEP_SUMMARY: '' }, encoding: 'utf8' });
       let got = null;
@@ -19993,7 +19995,7 @@ if (section('the workflow in a real VS Code window')) {
     const newestSupported = Object.keys(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'supported-versions.json'), 'utf8')).claudeCode)
       .sort((a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 4; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; }).pop();
     const against = (newest) => {
-      const outFile = path.join(os.tmpdir(), `cce-plan-${process.pid}-${Math.random().toString(36).slice(2)}`);
+      const outFile = path.join(os.tmpdir(), `ccp-plan-${process.pid}-${Math.random().toString(36).slice(2)}`);
       cp.spawnSync(process.execPath, ['-e', planScript], { cwd: path.join(__dirname, '..'), env: { ...process.env, OS: 'ubuntu-latest', STEPS: '', NEWEST: newest, GITHUB_OUTPUT: outFile, GITHUB_STEP_SUMMARY: '' }, encoding: 'utf8' });
       let text = '';
       try { text = fs.readFileSync(outFile, 'utf8'); fs.unlinkSync(outFile); } catch (_) { /* reported below */ }
@@ -20085,7 +20087,7 @@ if (section('the window test\'s own parts')) {
     LD_LIBRARY_PATH: '/opt/lib', CLAUDECODE: '1', CLAUDE_CODE_USE_BEDROCK: '1', CLAUDE_CONFIG_DIR: '/home/someone/.claude',
     CLAUDE_CODE_MESSAGING_SOCKET: '/tmp/cc.sock', ANTHROPIC_API_KEY: 'a key', AWS_PROFILE: 'work', OTEL_EXPORTER_OTLP_ENDPOINT: 'http://otel',
     XDG_RUNTIME_DIR: '/run/user/1', CLAUDE_CODE_PLUS_UI_KEEP: '1', CODEX_HOME: '/home/someone/.codex' };
-  const root = path.join(os.tmpdir(), 'cce-env-root');
+  const root = path.join(os.tmpdir(), 'ccp-env-root');
   const lin = cleanEnv(root, { EXTRA: 'x' }, { env: from, platform: 'linux' });
   const winEnv = cleanEnv(root, {}, { env: from, platform: 'win32' });
   const gone = ['VSCODE_IPC_HOOK_CLI', 'ELECTRON_RUN_AS_NODE', 'LD_LIBRARY_PATH', 'CLAUDECODE', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CONFIG_DIR',
@@ -20103,7 +20105,7 @@ if (section('the window test\'s own parts')) {
 
   const fakeHome = require('./vscode/lib/fake-home');
   const bg = require('../src/bgsessions');
-  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-fake-home-')));
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-fake-home-')));
   try {
     const folder = path.join(home, 'my work', 'ws');
     /* Five past midnight, local time: today's conversation must not reach back into yesterday. */
@@ -20248,7 +20250,7 @@ if (section('the window test\'s own parts')) {
 if (section('plan rows in unknown states')) {
   const plan = require('../src/workplan');
   const conv = require('../src/conversations');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-plan-at-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-plan-at-'));
   try {
     const file = path.join(dir, 'elsewhere.json');
     fs.writeFileSync(file, JSON.stringify({ title: 'here', nodes: [
@@ -20302,7 +20304,7 @@ if (section('what the manifest declares for Agent Plus')) {
 if (section('Claude Code\'s own source')) {
   /* Runs in a child process because deliveries resolve later. The panel's wait is cut short by a setTimeout that runs
      anything of the source's length at once. */
-  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-claude-source-')));
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-claude-source-')));
   try {
     const stub = path.join(home, 'vscode-stub.js');
     fs.writeFileSync(stub, `module.exports = { TabInputWebview: class { constructor(v) { this.viewType = v; } } };`);
@@ -20881,7 +20883,7 @@ if (section('Claude Code\'s own source')) {
 }
 
 if (section('Claude Code\'s source for notices from every window')) {
-  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-claude-all-')));
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-claude-all-')));
   try {
     const stub = path.join(home, 'vscode-stub.js');
     fs.writeFileSync(stub, `module.exports = { TabInputWebview: class { constructor(v) { this.viewType = v; } } };`);
@@ -20984,7 +20986,7 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
         summary: { value: 'T' }, sessionIdFromCli: { value: 'S' } } };
     vm.createContext(env);
     vm.runInContext(rr.out, env);
-    return sent && [sent[1], sent[3].cceWait === undefined ? 'none' : sent[3].cceWait];
+    return sent && [sent[1], sent[3].ccpWait === undefined ? 'none' : sent[3].ccpWait];
   };
   eqWait(rr.error || [waitsOf([{ toolName: 'Bash' }, { toolName: 'Edit' }], []), waitsOf([], [{ dialogKind: 'auto_mode_continue' }]), waitsOf([], [])],
     [['waiting_input', { tool: 'Bash' }], ['waiting_input', { dialog: 'auto_mode_continue' }], ['running', 'none']],
@@ -21002,7 +21004,7 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
         backgroundTasks: { value: new Map(tasks) }, summary: { value: 'T' }, sessionIdFromCli: { value: 'S' } } };
     vm.createContext(env);
     vm.runInContext(r9.out, env);
-    return sent && [sent[1], sent[3].cceBusy, sent[3].cceBg, sent[3].cceWait === undefined ? 'none' : sent[3].cceWait, sent[3].idConfirmed];
+    return sent && [sent[1], sent[3].ccpBusy, sent[3].ccpBg, sent[3].ccpWait === undefined ? 'none' : sent[3].ccpWait, sent[3].idConfirmed];
   };
   eqWait(r9.error || [report9([{ toolName: 'Edit' }], true, [], []), report9([], true, [], []), report9([], false, ['t1'], []), report9([], false, [], [['b', {}]]), report9([], false, [], [])],
     [['waiting_input', true, false, { tool: 'Edit' }, 'S'], ['running', true, false, 'none', 'S'], ['running', false, true, 'none', 'S'],
@@ -21014,7 +21016,7 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
     const frag = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '27-quiet-reply.js'), 'utf8');
     const env = { window: {}, agentOf: (m) => (m && typeof m.parentToolUseId === 'string' ? m.parentToolUseId : '') };
     new vm.Script(`(function(){${frag}})()`, { filename: '27-quiet-reply.js' }).runInNewContext(env);
-    const q = env.window.__cceQuietEnd;
+    const q = env.window.__ccpQuietEnd;
     const blk = (type, extra) => ({ content: Object.assign({ type }, extra) });
     const say = (...bs) => ({ type: 'assistant', content: bs });
     const text = (t) => blk('text', { text: t });
@@ -21098,12 +21100,12 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
     const qr = applyEdits(report, [wedit('panel state says whether a turn runs')]);
     const quietOf = (answer) => {
       let sent = null;
-      const env = { Zt: (f) => f(), u: { updateSessionState: (...a) => { sent = a; } }, d: 'S', window: answer === undefined ? {} : { __cceQuietEnd: () => answer },
+      const env = { Zt: (f) => f(), u: { updateSessionState: (...a) => { sent = a; } }, d: 'S', window: answer === undefined ? {} : { __ccpQuietEnd: () => answer },
         c: { permissionRequests: { value: [] }, userDialogRequests: { value: [] }, busy: { value: false }, backgroundTaskIds: { value: new Set() },
           summary: { value: 'T' }, sessionIdFromCli: { value: 'S' } } };
       vm.createContext(env);
       vm.runInContext(qr.out, env);
-      return sent && sent[3].cceQuiet;
+      return sent && sent[3].ccpQuiet;
     };
     const ending = 'Ne(()=>{let d=this.activeSession.value,c=this.comms.connection.value,p=c?.isVisible.value??!0,'
       + 'f=(d?.busy.value??!1)||(d?.backgroundTaskIds.value.size??0)>0;if(this.previousBusyState&&!f&&!p)this.hasUnseenCompletion.value=!0,'
@@ -21114,7 +21116,7 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
       const asked = [];
       const panel = { previousBusyState: true, hasUnseenCompletion: { value: false }, activeSession: { value: { busy: { value: false }, backgroundTaskIds: { value: new Set() } } },
         comms: { connection: { value: { isVisible: { value: visible } } } }, reportActiveSessionUnread: (d, c, on) => { asked.push(on); return 'sent'; } };
-      const env = { Ne: (f) => f.call(panel), panel, window: answer === undefined ? {} : { __cceQuietEnd: (d) => d === panel.activeSession.value && answer } };
+      const env = { Ne: (f) => f.call(panel), panel, window: answer === undefined ? {} : { __ccpQuietEnd: (d) => d === panel.activeSession.value && answer } };
       vm.createContext(env);
       vm.runInContext(`Ne(function(){${er.out.slice('Ne(()=>{'.length, -2)}})`, env);
       return [panel.hasUnseenCompletion.value, asked];
@@ -21125,7 +21127,7 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
       + 'any other turn, or a page without the function, is marked as before');
   }
 
-  /* The panel's two notices of a wait as 2.1.330 builds them, each run with the page's __cceWaitsAnnounced answering
+  /* The panel's two notices of a wait as 2.1.330 builds them, each run with the page's __ccpWaitsAnnounced answering
      true, answering false, or not there. */
   const perm = 'function eWt({permissionRequest:e,session:t}){if(t.showNotification(RLt(e),"info",["View"],!0),e.toolName===FW.toolName)return 1;return 0}';
   const auto = 'class S extends B{constructor(){super();let i;Zt(()=>{let r=this.userDialogRequests.value.find((s)=>s.dialogKind===Vk);if(r===void 0||r===i)return;'
@@ -21136,7 +21138,7 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
     const calls = [];
     const env = { window: {}, RLt: (e) => `Claude is requesting permission to use ${e.toolName}`, FW: { toolName: 'Edit' }, Vk: 'auto', Zt: (f) => f(),
       B: class { constructor() { this.userDialogRequests = { value: [{ dialogKind: 'auto' }] }; this.showNotification = (...a) => { calls.push(a[0]); }; } } };
-    if (answer !== undefined) env.window.__cceWaitsAnnounced = () => answer;
+    if (answer !== undefined) env.window.__ccpWaitsAnnounced = () => answer;
     vm.createContext(env);
     vm.runInContext(pr.out + ar.out + ';this.eWt=eWt;this.S=S;', env);
     const r = env.eWt({ permissionRequest: { toolName: 'Bash' }, session: { showNotification: (...a) => { calls.push(a[0]); return Promise.resolve(); } } });
@@ -21157,7 +21159,7 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
   const shown9 = (answer) => {
     const calls = [];
     const env = { window: {}, bm: 'auto', kv: 'mcp', Zt: (f) => f(), RO: (s, text, open) => { calls.push([text, open()]); } };
-    if (answer !== undefined) env.window.__cceWaitsAnnounced = () => answer;
+    if (answer !== undefined) env.window.__ccpWaitsAnnounced = () => answer;
     vm.createContext(env);
     vm.runInContext(a9.out + ';new S9()', env);
     return calls;
@@ -21171,14 +21173,14 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
   const pageWith = (quiet) => {
     const handlers = [];
     const env = { window: { addEventListener: (t, fn) => { if (t === 'message') handlers.push(fn); } } };
-    if (quiet) env.window.__cceWaitsQuiet = true;
+    if (quiet) env.window.__ccpWaitsQuiet = true;
     vm.createContext(env);
     vm.runInContext(frag + ';listenForWaitNotices();', env);
-    const said = [env.window.__cceWaitsAnnounced()];
+    const said = [env.window.__ccpWaitsAnnounced()];
     const post = (m) => handlers.forEach((h) => h({ data: { type: 'from-extension', message: m } }));
-    post({ type: 'cce_waits_announced', on: !quiet }); said.push(env.window.__cceWaitsAnnounced());
-    post({ type: 'cce_waits_announced', on: 'yes' }); said.push(env.window.__cceWaitsAnnounced());
-    post({ type: 'cce_other', on: quiet }); said.push(env.window.__cceWaitsAnnounced());
+    post({ type: 'ccp_waits_announced', on: !quiet }); said.push(env.window.__ccpWaitsAnnounced());
+    post({ type: 'ccp_waits_announced', on: 'yes' }); said.push(env.window.__ccpWaitsAnnounced());
+    post({ type: 'ccp_other', on: quiet }); said.push(env.window.__ccpWaitsAnnounced());
     return said;
   };
   eqWait([pageWith(true), pageWith(false)], [[true, false, false, false], [false, true, true, true]],
@@ -21190,9 +21192,9 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
     + '        <meta name="viewport" content="width=device-width, initial-scale=1.0">\n        <link href="${K}" rel="stylesheet">\n      </head>`';
   const hr = applyEdits(tpl, [edit]);
   const htmlWith = (v) => { if (v === undefined) delete globalThis[host.WAITS_LEFT_ON]; else globalThis[host.WAITS_LEFT_ON] = v; const h = new Function('U', 'K', 'X', 'j', hr.out)('n0nce', 's.css', false, ''); delete globalThis[host.WAITS_LEFT_ON]; return h; };
-  const flag = '<script nonce="n0nce">window.__cceWaitsQuiet=true</script>';
+  const flag = '<script nonce="n0nce">window.__ccpWaitsQuiet=true</script>';
   const on = htmlWith(true);
-  eqWait(hr.error || [on.includes(flag) && on.indexOf(flag) < on.indexOf('<link href="s.css"'), htmlWith(false).includes('__cceWaitsQuiet'), htmlWith(undefined).includes('__cceWaitsQuiet')],
+  eqWait(hr.error || [on.includes(flag) && on.indexOf(flag) < on.indexOf('<link href="s.css"'), htmlWith(false).includes('__ccpWaitsQuiet'), htmlWith(undefined).includes('__ccpWaitsQuiet')],
     [true, false, false], 'a panel built while the notices are left to Agent Plus says so in its HTML, with its nonce, ahead of the bundle');
 
   /* From 2.1.333 the panel can hold back a message from another session for the user to review, which makes the
@@ -21220,7 +21222,7 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
       const env = { Zt: (f) => f(), u: { updateSessionState: (...a) => { sent = a; } }, d: 'S', window: {}, c };
       vm.createContext(env);
       vm.runInContext(src, env);
-      return sent && [sent[1], sent[3].cceWait === undefined ? 'none' : sent[3].cceWait];
+      return sent && [sent[1], sent[3].ccpWait === undefined ? 'none' : sent[3].ccpWait];
     };
     eqWait(r3.error || rr.error || [heldOf(r3.out, [{ id: 'h1' }], false), heldOf(r3.out, [], false), heldOf(r3.out, [{ id: 'h1' }], true), heldOf(rr.out, null, true)],
       [['waiting_input', { held: true }], ['idle', 'none'], ['running', { held: true }], ['running', 'none']],
@@ -21236,7 +21238,7 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
     const heldShown = (answer) => {
       const calls = [];
       const env = { window: {}, Promise, TE: (s, text) => { calls.push(text); return Promise.resolve(); } };
-      if (answer !== undefined) env.window.__cceHeldAnnounced = () => answer;
+      if (answer !== undefined) env.window.__ccpHeldAnnounced = () => answer;
       vm.createContext(env);
       vm.runInContext(h3.out + ';new S(1,[]);', env);
       return calls;
@@ -21251,16 +21253,16 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
   }
   {
     const handlers = [];
-    const env = { window: { __cceHeldQuiet: true, addEventListener: (t, fn) => { if (t === 'message') handlers.push(fn); } } };
+    const env = { window: { __ccpHeldQuiet: true, addEventListener: (t, fn) => { if (t === 'message') handlers.push(fn); } } };
     vm.createContext(env);
     vm.runInContext(frag + ';listenForWaitNotices();', env);
     const post = (m) => handlers.forEach((h) => h({ data: { type: 'from-extension', message: m } }));
-    const said = [env.window.__cceHeldAnnounced()];
-    post({ type: 'cce_waits_announced', on: true }); said.push(env.window.__cceHeldAnnounced());
-    post({ type: 'cce_waits_announced', on: true, held: true }); said.push(env.window.__cceHeldAnnounced());
-    post({ type: 'cce_waits_announced', on: false, held: true }); said.push(env.window.__cceHeldAnnounced(), env.window.__cceWaitsAnnounced());
+    const said = [env.window.__ccpHeldAnnounced()];
+    post({ type: 'ccp_waits_announced', on: true }); said.push(env.window.__ccpHeldAnnounced());
+    post({ type: 'ccp_waits_announced', on: true, held: true }); said.push(env.window.__ccpHeldAnnounced());
+    post({ type: 'ccp_waits_announced', on: false, held: true }); said.push(env.window.__ccpHeldAnnounced(), env.window.__ccpWaitsAnnounced());
     const heldHtml = (v) => { globalThis[host.HELD_LEFT_ON] = v; const h = new Function('U', 'K', 'X', 'j', hr.out)('n0nce', 's.css', false, ''); delete globalThis[host.HELD_LEFT_ON]; return h; };
-    eqWait([said, heldHtml(true).includes('<script nonce="n0nce">window.__cceHeldQuiet=true</script>'), heldHtml(false).includes('__cceHeldQuiet')],
+    eqWait([said, heldHtml(true).includes('<script nonce="n0nce">window.__ccpHeldQuiet=true</script>'), heldHtml(false).includes('__ccpHeldQuiet')],
       [[true, false, true, false, false], true, false],
       'the page\'s word on the notice of a held message starts from its HTML and follows the extension\'s, and never holds while the other notices are shown');
   }
@@ -21269,7 +21271,7 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
 /* The source passes Agent Plus the `waitingFor` of each conversation that waits, and says which conversations this
    window shows. */
 {
-  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-claude-waits-')));
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-claude-waits-')));
   try {
     const stub = path.join(home, 'vscode-stub.js');
     fs.writeFileSync(stub, `module.exports = { TabInputWebview: class { constructor(v) { this.viewType = v; } } };`);
@@ -21303,7 +21305,7 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
   {
     /* listConversations and freshAgents each read claude agents; the read that started first returns last, with an older list. */
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-agents-order-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-agents-order-'));
     const stub = path.join(dir, 'vscode-stub.js');
     fs.writeFileSync(stub, `module.exports = { TabInputWebview: class { constructor(v) { this.viewType = v; } } };`);
     const script = `
@@ -21342,7 +21344,7 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
         + 'and a list counts as fresh for 30 s from when it was read, not from when it came back');
   }
   {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-agents-again-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-agents-again-'));
     const stub = path.join(dir, 'vscode-stub.js');
     fs.writeFileSync(stub, `module.exports = { TabInputWebview: class { constructor(v) { this.viewType = v; } } };`);
     const script = `
@@ -21392,7 +21394,7 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
       'invalidate() keeps the held claude agents list and the time it was read, and makes the next freshAgents() read it again, '
         + 'also after a failed read; distrust() also makes the held list untrusted at once');
     const src = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
-    const closedHook = src.slice(src.indexOf('globalThis.__cceClosedHook = '), src.indexOf('globalThis.__cceClosedHook = ') + 1000);
+    const closedHook = src.slice(src.indexOf('globalThis.__ccpClosedHook = '), src.indexOf('globalThis.__ccpClosedHook = ') + 1000);
     const closedEnd = closedHook.indexOf('\n  };');
     const closedBody = closedEnd < 0 ? closedHook : closedHook.slice(0, closedEnd);
     if (/claude\.distrust\(\);/.test(closedBody) && /const tick = setInterval\(\(\) => \{\n\s+claude\.invalidate\(\);/.test(src)
@@ -21410,7 +21412,7 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
        Conversations view, follow this window's tabs. One a panel here shows counts before `claude agents` lists it, in
        its transcript's folder, and once; one whose panel has gone does not. After distrust(), a list read before it is
        read again on the next ask. */
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-agents-tabs-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-agents-tabs-'));
     const stub = path.join(dir, 'vscode-stub.js');
     fs.writeFileSync(stub, `module.exports = { TabInputWebview: class { constructor(v) { this.viewType = v; } } };`);
     const away = path.join(dir, 'away.jsonl');
@@ -21463,7 +21465,7 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
   {
     /* The Supervisor panel calls rereadSince() for a conversation another window opened before claude agents lists
        it. Unlike distrust(), it leaves the dots trusting the held list until the new one comes. */
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-agents-since-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-agents-since-'));
     const stub = path.join(dir, 'vscode-stub.js');
     fs.writeFileSync(stub, `module.exports = { TabInputWebview: class { constructor(v) { this.viewType = v; } } };`);
     const script = `
@@ -21512,7 +21514,7 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
   if (/const ask = \{ core: agentCore, on: enabled\(\) && !removed\(\), announcesWaits: coreLink\.announcesWaits, coreHas: coreLink\.coreHas \};/.test(ext)
       && /const next = waitingFor\.leftToAgentPlus\(ask\), held = waitingFor\.leftHeldToAgentPlus\(ask\);/.test(ext)
       && /globalThis\[host\.WAITS_LEFT_ON\] = next;/.test(ext) && /globalThis\[host\.HELD_LEFT_ON\] = held;/.test(ext)
-      && /__cceToAllPanels\(\{ type: 'cce_waits_announced', on: next, held \}\)/.test(ext)
+      && /__ccpToAllPanels\(\{ type: 'ccp_waits_announced', on: next, held \}\)/.test(ext)
       && /settings = null;\n\s+if \(e\.affectsConfiguration\('agentPlus\.notifications'\) \|\| e\.affectsConfiguration\(SETTING\)\) decideWaits\(\);/.test(ext)
       && /claude\.invalidate\(\);\n\s+decideWaits\(\);/.test(ext) && /agentCore = r\.core;\n\s+decideWaits\(\);/.test(ext)
       && /noteWait\(sessionId, wait, farewell\);/.test(ext)) {
@@ -21526,7 +21528,7 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
 
   /* The user's last message, from the end of a transcript, and then from what is appended. */
   {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-last-user-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-last-user-'));
     try {
       const file = path.join(dir, 't.jsonl');
       const at = (s) => `2026-11-20T10:00:${String(s).padStart(2, '0')}.000Z`;
@@ -21580,7 +21582,7 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
   /* The reader goes back from the end a block at a time and decodes only the lines that can be typed messages. Its
      answer matches the line-by-line reader below, and it reads each byte once. */
   {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-last-user-blocks-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-last-user-blocks-'));
     try {
       /* The line-by-line reader: every complete line of a window from the end, doubled until one is typed. */
       const lineByLine = (buf) => {
@@ -21678,11 +21680,11 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
       const heard = [];
       const env = { bl0: (m) => JSON.stringify(m), out: null };
       env.globalThis = env;
-      env.__cceTurnHook = (...a) => heard.push(a);
+      env.__ccpTurnHook = (...a) => heard.push(a);
       vm.createContext(env);
-      vm.runInContext(r.out + ';eT({info:(q)=>out=q},{type:"request",requestId:"1",request:{type:"update_session_state",sessionId:"S",state:"running",cceBusy:false,cceBg:true}});'
-        + 'eT({info:(q)=>out=q},{type:"request",requestId:"1b",request:{type:"update_session_state",sessionId:"S",state:"waiting_input",cceBusy:true,cceBg:false,cceWait:{tool:"Bash"}}});'
-        + 'eT({info:(q)=>out=q},{type:"request",requestId:"1c",request:{type:"update_session_state",sessionId:"S",state:"idle",cceBusy:false,cceBg:true,cceQuiet:true}});'
+      vm.runInContext(r.out + ';eT({info:(q)=>out=q},{type:"request",requestId:"1",request:{type:"update_session_state",sessionId:"S",state:"running",ccpBusy:false,ccpBg:true}});'
+        + 'eT({info:(q)=>out=q},{type:"request",requestId:"1b",request:{type:"update_session_state",sessionId:"S",state:"waiting_input",ccpBusy:true,ccpBg:false,ccpWait:{tool:"Bash"}}});'
+        + 'eT({info:(q)=>out=q},{type:"request",requestId:"1c",request:{type:"update_session_state",sessionId:"S",state:"idle",ccpBusy:false,ccpBg:true,ccpQuiet:true}});'
         + 'eT({info:(q)=>out=q},{type:"request",requestId:"2",request:{type:"update_session_state",sessionId:"S",state:"idle",isFarewell:true}});'
         + 'eT({info:(q)=>out=q},{type:"request",requestId:"3",request:{type:"update_session_state",sessionId:7}});'
         + 'eT({info:(q)=>out=q},{type:"request",requestId:"4",request:{type:"set_session_unread",sessionKey:"S"}});', env);
@@ -21702,7 +21704,7 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
       const titleOf = (code, panelTitle, labels, others, next) => {
         const env = { titleMarks: require('../src/title-marks') };
         env.globalThis = env;
-        env.__cceCleanTitle = (t) => env.titleMarks.withoutMarks(t);
+        env.__ccpCleanTitle = (t) => env.titleMarks.withoutMarks(t);
         vm.createContext(env);
         vm.runInContext(code, env);
         const own = { title: panelTitle }, d = {};
@@ -21733,10 +21735,10 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
       vm.createContext(env);
       vm.runInContext(rr.out + ';var v=new V({});v.marked=[];var side={};v.sidebarComms=side;v.sidebarChatShows=()=>"s";'
         + 'v.webviews=new Set([{comms:side,isVisible:()=>shownSide}]);var shownSide=true;', env);
-      const seen = [env.__cceShownVisibly('p'), env.__cceShownVisibly('h'), env.__cceShownVisibly('s'), env.__cceShownVisibly('x')];
+      const seen = [env.__ccpShownVisibly('p'), env.__ccpShownVisibly('h'), env.__ccpShownVisibly('s'), env.__ccpShownVisibly('x')];
       env.shownSide = false;
-      seen.push(env.__cceShownVisibly('s'));
-      const set = [env.__cceSetUnread('h', true), env.__cceSetUnread('h', 'yes')];
+      seen.push(env.__ccpShownVisibly('s'));
+      const set = [env.__ccpSetUnread('h', true), env.__ccpSetUnread('h', 'yes')];
       if (JSON.stringify(seen) === '[true,false,true,false,false]' && JSON.stringify(env.v.marked) === '[["h",true],["h",false]]' && set[0] === true) {
         ok('the patched host says whether a tab or the sidebar shows a conversation on screen, and marks a reply unread through its own setter');
       } else bad(`on screen ${JSON.stringify(seen)}, marked ${JSON.stringify(env.v.marked)}`);
@@ -21750,9 +21752,9 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
       env.globalThis = env;
       vm.createContext(env);
       vm.runInContext(sr.out + ';var c=new C();c.sendSessionStates([],"",[],[],[],[]);'
-        + 'globalThis.__cceActivityMap=()=>({A:"working",B:"background"});c.sendSessionStates([],"",[],[],[],[]);'
-        + 'globalThis.__cceActivityMap=()=>{throw new Error("x")};c.sendSessionStates([],"",[],[],[],[]);', env);
-      const got = env.c.sent.map((m) => m.request.cceActivity);
+        + 'globalThis.__ccpActivityMap=()=>({A:"working",B:"background"});c.sendSessionStates([],"",[],[],[],[]);'
+        + 'globalThis.__ccpActivityMap=()=>{throw new Error("x")};c.sendSessionStates([],"",[],[],[],[]);', env);
+      const got = env.c.sent.map((m) => m.request.ccpActivity);
       if (JSON.stringify(got) === '[null,{"A":"working","B":"background"},null]' && got[0] === undefined) {
         ok('each update of the open conversations carries the dot this extension draws for each conversation, and none when it cannot say');
       } else bad('the session states carried ' + JSON.stringify(got));
@@ -21780,9 +21782,9 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
       const bash = sent;
       env.c.backgroundTasks = { value: new Map() };
       vm.runInContext(rr.out, env);
-      sent = sent && first && bash && first[3].cceBg === true && bash[1] === 'idle' && bash[3].cceBg === true && sent[3].cceBg === false ? first : null;
+      sent = sent && first && bash && first[3].ccpBg === true && bash[1] === 'idle' && bash[3].ccpBg === true && sent[3].ccpBg === false ? first : null;
     }
-    if (!rr.error && sent && sent[1] === 'running' && sent[3].cceBusy === false && sent[3].cceBg === true && sent[3].idConfirmed === 'S') {
+    if (!rr.error && sent && sent[1] === 'running' && sent[3].ccpBusy === false && sent[3].ccpBg === true && sent[3].idConfirmed === 'S') {
       ok('a panel reports whether a turn runs and whether background tasks run beside the one state Claude Code sends for both, '
         + 'a command put in the background included, which the panel\'s own set of background tasks leaves out');
     } else bad('the panel\'s report: ' + (rr.error || JSON.stringify(sent)));
@@ -21833,7 +21835,7 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
     const s9 = store ? applyEdits(method339, [store]) : { error: 'no such edit' };
     if (s9.error) bad('the rename edit did not apply to the 2.1.339 shape: ' + s9.error);
     else {
-      const env9 = { Iu: (t) => t, __cceCleanTitle: tm.withoutMarks };
+      const env9 = { Iu: (t) => t, __ccpCleanTitle: tm.withoutMarks };
       env9.globalThis = env9;
       vm.createContext(env9);
       vm.runInContext(s9.out + ';this.K=K;', env9);
@@ -21848,7 +21850,7 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
     else {
       const env = { Iu: (t) => t, W: { showInputBox: async (o) => o.value } };
       env.globalThis = env;
-      env.__cceCleanTitle = tm.withoutMarks;
+      env.__ccpCleanTitle = tm.withoutMarks;
       vm.createContext(env);
       vm.runInContext(sr.out + ';' + br.out + ';this.K=K;this.M=M;', env);
       (async () => {
@@ -21862,11 +21864,11 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
         results.push(await k.renameSession('s', 'Ti ' + C + ' tle ' + E + E));
         results.push(await k.renameSession('s', ' ' + C + ' ' + E + ' '));
         results.push(await k.renameSession('s', 'Plain'));
-        delete env.__cceCleanTitle;
+        delete env.__ccpCleanTitle;
         results.push(await k.renameSession('s', C + ' After the extension went'));
-        env.__cceCleanTitle = () => { throw new Error('x'); };
+        env.__ccpCleanTitle = () => { throw new Error('x'); };
         results.push(await k.renameSession('s', 'Thrown'));
-        env.__cceCleanTitle = tm.withoutMarks;
+        env.__ccpCleanTitle = tm.withoutMarks;
         const m = new env.M();
         m.sessionStates = new Map([['a', { info: { title: C + ' Shown title ' + E } }]]);
         const prefilled = [await m.renameTab('a', {}), await m.renameTab('b', { sessionTitleOnDisk: async () => 'On disk ' + BELL })];
@@ -21890,9 +21892,9 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
       })().catch((e) => bad('the rename check threw: ' + e.message));
     }
     const rec = host.EDITS.find((e) => e.name === 'tab record at start');
-    const relayRename = rec && /cceC\.renameSession\(cceId,cceTitle\)/.test(String(rec.to('', 'S')));
+    const relayRename = rec && /ccpC\.renameSession\(ccpId,ccpTitle\)/.test(String(rec.to('', 'S')));
     const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
-    if (relayRename && /globalThis\.__cceCleanTitle = \(title\) => \(typeof title === 'string' \? titleMarks\.withoutMarks\(title\) : title\);/.test(ext)
+    if (relayRename && /globalThis\.__ccpCleanTitle = \(title\) => \(typeof title === 'string' \? titleMarks\.withoutMarks\(title\) : title\);/.test(ext)
         && /const out = enabled\(\) \? stewardMarks\.cleaned\(listed\) : listed;/.test(ext)) {
       ok('a supervisor\'s rename goes through the same method of the panel\'s connection, and the session list is given titles without marks');
     } else bad('the rename paths are not all wired to the title cleaner');
@@ -21921,7 +21923,7 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
     if (JSON.stringify(forms) === JSON.stringify([T, Cl, Cl, T]) && heard === 1 && typeof d.dispose === 'function' && typeof none.dispose === 'function'
         && JSON.stringify(stripped) === JSON.stringify(['Fix', 'Fix', 'Fix']) && tab === 'Fix it \u{1F451} ' + T && tabBack === 'Fix it \u{1F451} ' + Cl
         && panel[0] === '&#x2709;&#xFE0E;' && panel[1] === '&#x1F4E9;'
-        && /envelope\.onEnvelopeChange\(vscode, \(\) => \{\s*try \{ if \(typeof globalThis\.__cceRefreshTabIcons === 'function'\) globalThis\.__cceRefreshTabIcons\(\);/.test(ext)
+        && /envelope\.onEnvelopeChange\(vscode, \(\) => \{\s*try \{ if \(typeof globalThis\.__ccpRefreshTabIcons === 'function'\) globalThis\.__ccpRefreshTabIcons\(\);/.test(ext)
         && /named\.custom \|\| named\.ai, unseen, envelope\.envelope\(vscode\)\);/.test(ext)
         && /const themeWatch = envelope\.onEnvelopeChange\(vscode, \(\) => render\(\)\);/.test(view)) {
       ok('the envelope is the text form in light and high-contrast light themes and the colour form otherwise, in the tab title and the Supervisor panel; '
@@ -21934,7 +21936,7 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
     const sv = require('../src/steward-view');
     const S = (n) => `5e5e5e5e-0000-4000-8000-00000000000${n}`;
     const records = [1, 2, 3, 4, 5].map((n) => ({ sessionId: S(n), kind: 'interactive', cwd: '/w', name: 'N' + n, status: 'idle' }));
-    const deps = { isBackground: () => false, home: '/', dir: path.join(os.tmpdir(), 'cce-no-plans'), readPlan: () => null,
+    const deps = { isBackground: () => false, home: '/', dir: path.join(os.tmpdir(), 'ccp-no-plans'), readPlan: () => null,
       titles: () => ({ custom: '', ai: '' }), since: () => 0, live: () => new Map(), unread: () => new Set([S(2), S(5)]),
       activity: (id) => ({ [S(1)]: 'working', [S(2)]: 'background', [S(3)]: 'waiting', [S(4)]: 'stopped', [S(5)]: 'stopped' })[id],
       question: (id) => id === S(4) };
@@ -21966,7 +21968,7 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
   {
     const sv = require('../src/steward-view');
     const S = (n) => `6e6e6e6e-0000-4000-8000-00000000000${n}`;
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-panel-unlisted-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-panel-unlisted-'));
     const transcript = path.join(root, 'two.jsonl');
     fs.writeFileSync(transcript, JSON.stringify({ type: 'user', cwd: '/t/two' }) + '\n');
     const live = new Map([[S(1), 'idle'], [S(2), 'idle'], [S(3), 'idle'], [S(4), 'idle'], ['not-a-session', 'idle']]);
@@ -22049,7 +22051,7 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
       + 'five seconds later and then no more, and not while the list cannot be read; a conversation that leaves every other window '
       + 'starts again from zero, and two found together share one read');
 
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-panel-other-window-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-panel-other-window-'));
     const pdir = path.join(root, 'panel');
     fs.mkdirSync(path.join(pdir, 'windows'), { recursive: true });
     let panel;
@@ -22120,7 +22122,7 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
 
   /* The fields Agent Plus decides its notices from. */
   {
-    const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-claude-fields-')));
+    const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-claude-fields-')));
     try {
       const stub = path.join(home, 'vscode-stub.js');
       fs.writeFileSync(stub, `module.exports = { TabInputWebview: class { constructor(v) { this.viewType = v; } } };`);
@@ -22176,7 +22178,7 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
      runs, `turnOrigin` on the row that starts a turn. */
   {
     const relay = require('../src/relay');
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-turn-by-user-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-turn-by-user-'));
     try {
       let n = 0;
       const at = () => new Date(Date.UTC(2026, 11, 1, 0, 0, ++n)).toISOString();
@@ -22317,7 +22319,7 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
   {
     // A supervisor whose stored name still carries the bell an older build added, and a plain conversation whose stored name
     // carries a crown and an envelope typed into a rename box.
-    const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-claude-titles-')));
+    const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-claude-titles-')));
     try {
       const stub = path.join(home, 'vscode-stub.js');
       fs.writeFileSync(stub, `module.exports = { TabInputWebview: class { constructor(v) { this.viewType = v; } } };`);
@@ -22353,7 +22355,7 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
     {
       // The time of the last reply, which Agent Plus uses to tell that a short turn ran (lastReplyAt): the last assistant
       // row of the main conversation, not a sub-agent's, nor a title or attachment written after it.
-      const rdir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-reply-at-'));
+      const rdir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-reply-at-'));
       try {
         const w = require(path.join(__dirname, '..', 'src', 'waiting.js'));
         const f = path.join(rdir, 't.jsonl');
@@ -22410,7 +22412,7 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
     {
       /* The titles and the last reply are read from the end of the transcript, stopping once they are found, and the
          session list reads a transcript's head again only while what it gave may still change. */
-      const hdir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-tail-reads-')));
+      const hdir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-tail-reads-')));
       try {
         const cfx = require('../src/claude-files');
         const w = require(path.join(__dirname, '..', 'src', 'waiting.js'));
@@ -22467,7 +22469,7 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
     }
     {
       /* Each listing gets every running conversation's titles and the time of its last reply from reader(). */
-      const thome = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-tail-once-')));
+      const thome = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-tail-once-')));
       try {
         const script = `
           const fs = require('fs'), path = require('path');
@@ -22541,9 +22543,9 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
   }
 
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
-  if (/globalThis\.__cceTurnHook = \(sessionId, busy, bg, farewell, wait, quiet\) =>/.test(ext)
+  if (/globalThis\.__ccpTurnHook = \(sessionId, busy, bg, farewell, wait, quiet\) =>/.test(ext)
       && /activity\.marksUnread\(true, r\.bg \|\| bgWorking\.has\(sessionId\), shown, quiet === true\)/.test(ext)
-      && /globalThis\.__cceSetUnread\(sessionId, true\)/.test(ext) && /globalThis\.__cceActivityMap = \(\) =>/.test(ext)
+      && /globalThis\.__ccpSetUnread\(sessionId, true\)/.test(ext) && /globalThis\.__ccpActivityMap = \(\) =>/.test(ext)
       && /activity: \(id\) => activityFor\(id\), question: \(id\) => freshQuestionOf\(id\),/.test(ext)
       && /activity: \(id\) => activityFor\(id\),\n\s+waitingFor: \(id\) => \{[^\n]*waits\.get\(id\)[^\n]*\},\n\s+lastUserAt: \(id\) => lastUser\.at\(transcriptOf\(id\)\),/.test(ext)
       && /s\.state === 'waiting_input' \? 'waiting' : s\.state/.test(ext)) {
@@ -22553,7 +22555,7 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
 
 if (section('Claude Code\'s source and closed panels')) {
 
-  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-claude-review-')));
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-claude-review-')));
   try {
     const stub = path.join(home, 'vscode-stub.js');
     fs.writeFileSync(stub, `module.exports = { TabInputWebview: class { constructor(v) { this.viewType = v; } } };`);
@@ -22616,7 +22618,7 @@ if (section('which message a row of a reply is drawn from')) {
   const env = { out: {}, WALK: { fiber: 0, text: 0 } };
   vm.createContext(env);
   vm.runInContext(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '25-session.js'), 'utf8')}\n;out.ctxOf = ctxOf;})()`, env);
-  const KEY = '__reactFiber$cceTest';
+  const KEY = '__reactFiber$ccpTest';
   const chain = (...levels) => {
     let parent = null;
     for (let i = levels.length - 1; i >= 0; i--) parent = Object.assign({ return: parent }, levels[i]);
@@ -22674,14 +22676,14 @@ if (section('a panel\'s page getting the focus')) {
   page.sid = 'S1'; fire();
   page.focused = false; env.out.ifFocused();
   page.focused = true; page.sid = 'S2'; env.out.ifFocused();
-  if (JSON.stringify(posted) === JSON.stringify([{ type: 'cce_page_focus', sessionId: 'S1' }, { type: 'cce_page_focus', sessionId: 'S2' }])
+  if (JSON.stringify(posted) === JSON.stringify([{ type: 'ccp_page_focus', sessionId: 'S1' }, { type: 'ccp_page_focus', sessionId: 'S2' }])
     && (listeners.focus || []).length === 1) {
-    ok('the page posts cce_page_focus when it gets focus');
+    ok('the page posts ccp_page_focus when it gets focus');
   } else bad(`page focus posted ${JSON.stringify(posted)}`);
   const sweep = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '99-sweep.js'), 'utf8');
   const session = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '25-session.js'), 'utf8');
   if (/var boot = function\(\)\{[\s\S]*?try \{ listenForFocus\(\); \} catch \(e\) \{\}[\s\S]*?\};/.test(sweep)
-    && /sessionRef = s;\s*try \{ sayFocusIfFocused\(\); \} catch \(e\) \{\}/.test(session) && webview.SCRIPT.includes('cce_page_focus')) {
+    && /sessionRef = s;\s*try \{ sayFocusIfFocused\(\); \} catch \(e\) \{\}/.test(session) && webview.SCRIPT.includes('ccp_page_focus')) {
     ok('the page focus listener is added at boot and on session switch');
   } else bad('the page focus is not wired into boot and the session switch');
 
@@ -22689,19 +22691,19 @@ if (section('a panel\'s page getting the focus')) {
   const fn = 'function eT($,J){let Q=`Received message from webview: ${bl0(J)}`;$.info(Q)}';
   const r = require('../src/edits').applyEdits(fn, [edit]);
   const heard = [];
-  const henv = { bl0: (m) => JSON.stringify(m), out: null, __cceFocusHook: (id) => heard.push(id) };
+  const henv = { bl0: (m) => JSON.stringify(m), out: null, __ccpFocusHook: (id) => heard.push(id) };
   henv.globalThis = henv;
   vm.createContext(henv);
   if (!r.error) {
-    vm.runInContext(r.out + ';eT({info:(q)=>out=q},{type:"cce_page_focus",sessionId:"s1"});'
-      + 'eT({info:(q)=>out=q},{type:"cce_page_focus",sessionId:7});eT({info:(q)=>out=q},{type:"cce_page_focus"});', henv);
+    vm.runInContext(r.out + ';eT({info:(q)=>out=q},{type:"ccp_page_focus",sessionId:"s1"});'
+      + 'eT({info:(q)=>out=q},{type:"ccp_page_focus",sessionId:7});eT({info:(q)=>out=q},{type:"ccp_page_focus"});', henv);
   }
   if (!r.error && JSON.stringify(heard) === '["s1"]' && /^Received message from webview: /.test(henv.out)) {
-    ok('a cce_page_focus message reaches __cceFocusHook and is still logged');
+    ok('a ccp_page_focus message reaches __ccpFocusHook and is still logged');
   } else bad(`page focus in the host: ${r.error || JSON.stringify([heard, henv.out])}`);
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
-  if (/globalThis\.__cceFocusHook = \(sessionId\) => \{\s*try \{ claude\.pageFocus\(sessionId\); \}/.test(ext)
-    && /delete globalThis\.__cceFocusHook/.test(ext)) {
+  if (/globalThis\.__ccpFocusHook = \(sessionId\) => \{\s*try \{ claude\.pageFocus\(sessionId\); \}/.test(ext)
+    && /delete globalThis\.__ccpFocusHook/.test(ext)) {
     ok('extension.js passes page focus to Claude Code\'s source');
   } else bad('extension.js does not pass the page focus on');
 }
@@ -22711,7 +22713,7 @@ if (section('a panel\'s page getting the focus')) {
    (src/token-mode.js). For each mode the checks read config.json, which the hooks read, count the redraws of Agent
    Plus's list, and look for the notice shown when a feature's own setting is changed outside Custom. */
 if (section('the token mode')) {
-  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-mode-')));
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-mode-')));
   try {
     const stub = path.join(home, 'vscode-stub.js');
     fs.writeFileSync(stub, `
@@ -22826,7 +22828,7 @@ if (section('the token mode')) {
   /* Interface features takes the plugin out of Claude Code, and leaving it puts it back - unless it was the user who
      stopped loading it. */
   const pi = require('../src/plugin-install');
-  const box = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-unload-')));
+  const box = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-unload-')));
   try {
     const cfgDir = path.join(box, '.claude'), dir = path.join(cfgDir, 'plugins', 'data', require('../src/data-folder').NAME);
     fs.mkdirSync(dir, { recursive: true });
@@ -22869,7 +22871,7 @@ if (section('the token mode')) {
      mark goes and the next mode leaves it stopped. The claude binary is a script that says it did as asked. */
   if (process.platform === 'win32') note('Stop Loading the Work Plan Plugin under Interface features: the stand-in claude binary is a shell script');
   else {
-    const user = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-user-stop-')));
+    const user = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-user-stop-')));
     const done = () => fs.rmSync(user, { recursive: true, force: true });
     try {
       const install = path.join(user, 'claude-code'), bin = path.join(install, pi.BINARY), data = path.join(user, 'data');
@@ -22945,7 +22947,7 @@ if (section('the token mode')) {
   const tm = require('../src/token-mode');
   const KEYS = tm.SWITCHES.filter((x) => x.key.startsWith('claudeCodePlus.')).map((x) => x.key);
   const runModes = (steps) => {
-    const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-modes-')));
+    const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-modes-')));
     try {
       const stub = path.join(home, 'vscode-stub.js');
       fs.writeFileSync(stub, `
@@ -22988,8 +22990,8 @@ if (section('the token mode')) {
         const change = (...keys) => { for (const fn of vs.listeners) fn({ affectsConfiguration: (k) => keys.some((x) => x === k || x.startsWith(k + '.')) }); };
         const pause = (ms = 50) => new Promise((r) => setTimeout(r, ms));
         const sent = [];
-        globalThis.__cceToPanel = (id, m) => { if (m && m.type === 'cce_plan') sent.push(m.mode); };
-        globalThis.__cceSessionsShown = () => ['11111111-2222-4333-8444-555555555555'];
+        globalThis.__ccpToPanel = (id, m) => { if (m && m.type === 'ccp_plan') sent.push(m.mode); };
+        globalThis.__ccpSessionsShown = () => ['11111111-2222-4333-8444-555555555555'];
         (async () => {
           const out = { threw: '', steps: [] };
           try {
@@ -23014,7 +23016,7 @@ if (section('the token mode')) {
               }
               await pause();
               const before = sent.length;
-              if (typeof globalThis.__cceProcessHook === 'function') globalThis.__cceProcessHook('11111111-2222-4333-8444-555555555555');
+              if (typeof globalThis.__ccpProcessHook === 'function') globalThis.__ccpProcessHook('11111111-2222-4333-8444-555555555555');
               await pause(100);
               out.steps.push({ mode, pushed, status: typeof ext._tokenModeLine === 'function' ? ext._tokenModeLine() : null, info: sent.slice(before),
                 hooks: hooks(), told: vs.told.slice(toldBefore).map(([t, b, at]) => [t, b, at]) });
@@ -23023,8 +23025,8 @@ if (section('the token mode')) {
           out.stamps = vs.told.map((x) => x[2]);
           out.unstamped = vs.unstamped;
           for (const s of subs) { try { s.dispose(); } catch (e) { out.threw = out.threw || 'dispose: ' + e.message; } }
-          delete globalThis.__cceToPanel;
-          delete globalThis.__cceSessionsShown;
+          delete globalThis.__ccpToPanel;
+          delete globalThis.__ccpSessionsShown;
           process.stdout.write(JSON.stringify(out));
           process.exit(0);
         })();`;
@@ -23080,7 +23082,7 @@ if (section('the token mode')) {
    conversations on its list that it leads and those it observes. No conversation here runs or has a transcript, so
    every conversation on a list is closed. */
 if (section('a supervisor\'s own list for Agent Plus')) {
-  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-managed-')));
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-managed-')));
   try {
     const stub = path.join(home, 'vscode-stub.js');
     fs.writeFileSync(stub, `
@@ -23201,7 +23203,7 @@ if (section('a supervisor\'s own list for Agent Plus')) {
 if (section('Restricted Mode')) {
   /* In a workspace that is not trusted, activation starts nothing: no timer, no hook for the patched host, no registration
      with Agent Plus, and nothing written under the home folder. Trusting the workspace starts all of it. */
-  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-restricted-')));
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-restricted-')));
   try {
     const stub = path.join(home, 'vscode-stub.js');
     fs.writeFileSync(stub, `
@@ -23229,7 +23231,7 @@ if (section('Restricted Mode')) {
       const memo = () => { const m = new Map(); return { get: (k, d) => (m.has(k) ? m.get(k) : d), update: async (k, v) => { m.set(k, v); } }; };
       const subs = [], timers = [], keep = setInterval;
       global.setInterval = (fn, ms) => { timers.push(ms); return keep(() => {}, 1 << 30); };
-      const look = () => ({ timers: timers.slice().sort((a, b) => a - b), hooks: ['__cceTabIcon', '__cceChatHook', '__cceAnswerHook'].filter((n) => n in globalThis),
+      const look = () => ({ timers: timers.slice().sort((a, b) => a - b), hooks: ['__ccpTabIcon', '__ccpChatHook', '__ccpAnswerHook'].filter((n) => n in globalThis),
         registered: vs.state.registered, written: fs.readdirSync(${JSON.stringify(home)}).filter((f) => f !== 'vscode-stub.js').sort() });
       (async () => {
         const out = { threw: '' };
@@ -23281,7 +23283,7 @@ if (section('which sections a commit runs')) {
     'the lines a staged diff adds or changes, and for a hunk that only removes lines, the line just before them');
   const clean = Object.assign({}, process.env);
   for (const k of Object.keys(clean)) if (k.startsWith('GIT_') || k === 'CCP_STAGED_INDEX') delete clean[k];
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-sections-')));
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-sections-')));
   const savedIndex = process.env.CCP_STAGED_INDEX;
   delete process.env.CCP_STAGED_INDEX;
   try {
@@ -23328,7 +23330,7 @@ if (section('which sections a commit runs')) {
 if (section('where the checks find Agent Plus')) {
   const { find } = require('./agent-plus-checkout');
   /* The native call, which on Windows also turns a short name such as RUNNER~1 into the long one git prints. */
-  const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-ap-find-')));
+  const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-ap-find-')));
   /* Without git's GIT_* variables: run from a commit hook, GIT_DIR would point these at this repository instead. */
   const gitEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
   const git = (dir, args) => cp.spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { encoding: 'utf8', env: gitEnv });
@@ -23383,7 +23385,7 @@ if (section('where the checks find Agent Plus')) {
 if (section('each reply\'s figures, kept for when its conversation is opened again')) {
   const rf = require('../src/reply-figures');
   const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-figures-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-figures-'));
   const S1 = '11111111-1111-4111-8111-111111111111', S2 = '22222222-2222-4222-8222-222222222222';
   const U = (n) => `aaaaaaaa-0000-4000-8000-${String(n).padStart(12, '0')}`;
   try {
@@ -23418,13 +23420,13 @@ if (section('each reply\'s figures, kept for when its conversation is opened aga
     same(rf.read(path.join(dir, 'missing.json')), [], 'a missing file reads as holding nothing');
 
     // The bounds: replies per file, then files.
-    const many = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-figures-many-'));
+    const many = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-figures-many-'));
     try {
       for (let i = 1; i <= 7; i++) rf.keep(many, S1, [[U(i), i, null]], { max: 5 });
       same(rf.read(rf.fileOf(many, S1)).map((r) => r[1]), [3, 4, 5, 6, 7], 'a file keeps the newest replies up to its limit, the oldest going first');
       same(rf.MAX_REPLIES >= 1000 && rf.MAX_FILES >= 100, true, `the limits are ${rf.MAX_REPLIES} replies a conversation and ${rf.MAX_FILES} conversations`);
     } finally { fs.rmSync(many, { recursive: true, force: true }); }
-    const cap = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-figures-cap-'));
+    const cap = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-figures-cap-'));
     try {
       const ids = [1, 2, 3, 4, 5].map((n) => `${String(n).repeat(8)}-0000-4000-8000-000000000000`);
       const age = (id, s) => fs.utimesSync(rf.fileOf(cap, id), new Date(1e12 + s * 1000), new Date(1e12 + s * 1000));
@@ -23444,11 +23446,11 @@ if (section('each reply\'s figures, kept for when its conversation is opened aga
       sendAll: (m) => all.push(m) });
     store.keep(S1, [[U(7), 30, 1.5]]);
     store.ask(S1);
-    same(sent.map(([id, m]) => [id, m.type, m.sessionId, m.replies.slice(-1)]), [[S1, 'cce_figures', S1, [[U(7), 30, 1.5]]]],
+    same(sent.map(([id, m]) => [id, m.type, m.sessionId, m.replies.slice(-1)]), [[S1, 'ccp_figures', S1, [[U(7), 30, 1.5]]]],
       'asked for a conversation\'s figures, the extension sends them to the panel showing it');
     shown = false;
     store.ask(S1);
-    same(all.map((m) => [m.type, m.sessionId]), [['cce_figures', S1]], 'and to every panel when no panel shows that conversation');
+    same(all.map((m) => [m.type, m.sessionId]), [['ccp_figures', S1]], 'and to every panel when no panel shows that conversation');
     store.ask('22222222-2222-4222-8222-000000000009');
     same(all[1] && all[1].replies, [], 'a conversation with nothing kept is answered with nothing, so the page stops asking');
     on = false;
@@ -23467,12 +23469,12 @@ if (section('each reply\'s figures, kept for when its conversation is opened aga
     const edit = host.EDITS.find((e) => e.name === 'panel messages');
     const r = require('../src/edits').applyEdits('function eT($,J){let Q=`Received message from webview: ${bl0(J)}`;$.info(Q)}', [edit]);
     const got = [];
-    const henv = { bl0: (m) => JSON.stringify(m), __cceFiguresKeepHook: (s, rows) => got.push(['keep', s, rows]), __cceFiguresAskHook: (s) => got.push(['ask', s]) };
+    const henv = { bl0: (m) => JSON.stringify(m), __ccpFiguresKeepHook: (s, rows) => got.push(['keep', s, rows]), __ccpFiguresAskHook: (s) => got.push(['ask', s]) };
     henv.globalThis = henv;
     vm.createContext(henv);
-    if (!r.error) vm.runInContext(r.out + ';eT({info(){}},{type:"cce_figures_keep",sessionId:"s1",replies:[["u",1,2]]});'
-      + 'eT({info(){}},{type:"cce_figures_keep",sessionId:"s1",replies:"x"});eT({info(){}},{type:"cce_figures_keep",replies:[]});'
-      + 'eT({info(){}},{type:"cce_figures_ask",sessionId:"s1"});eT({info(){}},{type:"cce_figures_ask"});', henv);
+    if (!r.error) vm.runInContext(r.out + ';eT({info(){}},{type:"ccp_figures_keep",sessionId:"s1",replies:[["u",1,2]]});'
+      + 'eT({info(){}},{type:"ccp_figures_keep",sessionId:"s1",replies:"x"});eT({info(){}},{type:"ccp_figures_keep",replies:[]});'
+      + 'eT({info(){}},{type:"ccp_figures_ask",sessionId:"s1"});eT({info(){}},{type:"ccp_figures_ask"});', henv);
     same([r.error || '', got], ['', [['keep', 's1', [['u', 1, 2]]], ['ask', 's1']]],
       'in the patched host, a reply\'s figures to keep and a request for a conversation\'s reach their hooks, and malformed ones do not');
   } catch (e) { bad(`the kept figures' messages in the host threw: ${(e && e.stack) || e}`); }
@@ -23481,10 +23483,10 @@ if (section('each reply\'s figures, kept for when its conversation is opened aga
     const edit = host.EDITS.find((e) => e.name === 'panel messages');
     const r = require('../src/edits').applyEdits('function eT($,J){let Q=`Received message from webview: ${bl0(J)}`;$.info(Q)}', [edit]);
     const got = [];
-    const henv = { bl0: (m) => JSON.stringify(m), __cceTurnAskHook: (s) => got.push(s) };
+    const henv = { bl0: (m) => JSON.stringify(m), __ccpTurnAskHook: (s) => got.push(s) };
     henv.globalThis = henv;
     vm.createContext(henv);
-    if (!r.error) vm.runInContext(r.out + ';eT({info(){}},{type:"cce_turn_ask",sessionId:"s1"});eT({info(){}},{type:"cce_turn_ask"});', henv);
+    if (!r.error) vm.runInContext(r.out + ';eT({info(){}},{type:"ccp_turn_ask",sessionId:"s1"});eT({info(){}},{type:"ccp_turn_ask"});', henv);
     same([r.error || '', got], ['', ['s1']], 'in the patched host, a page\'s question whether a finished turn counts as the user\'s reaches its hook, and a question that names no conversation does not');
   } catch (e) { bad(`the turn question in the host threw: ${(e && e.stack) || e}`); }
 
@@ -23506,9 +23508,9 @@ if (section('each reply\'s figures, kept for when its conversation is opened aga
       + 'out.statAt = statAt; out.follow = keptFollow; out.usageHere = usageHere;})()', { filename: 'kept figures' }).runInNewContext(box);
     const usage = (tokens, cost) => { box.sessionRef = { usageData: { value: { totalTokens: tokens, totalCost: cost, contextWindow: 200000, maxOutputTokens: 0 } } }; };
     const reply = (n) => ({ uuid: U(n), model: 'claude-opus-5-5', timestamp: n });
-    const answer = (sid, replies) => listeners.forEach((fn) => fn({ data: { type: 'from-extension', message: { type: 'cce_figures', sessionId: sid, replies } } }));
-    const keeps = () => posts.filter((m) => m.type === 'cce_figures_keep').map((m) => [m.sessionId, m.replies]);
-    const asks = () => posts.filter((m) => m.type === 'cce_figures_ask').map((m) => m.sessionId);
+    const answer = (sid, replies) => listeners.forEach((fn) => fn({ data: { type: 'from-extension', message: { type: 'ccp_figures', sessionId: sid, replies } } }));
+    const keeps = () => posts.filter((m) => m.type === 'ccp_figures_keep').map((m) => [m.sessionId, m.replies]);
+    const asks = () => posts.filter((m) => m.type === 'ccp_figures_ask').map((m) => m.sessionId);
 
     usage(40000, 0);
     box.out.follow();
@@ -23641,7 +23643,7 @@ if (section('each reply\'s figures, kept for when its conversation is opened aga
     }
 
     // The latest report counts only for the conversation the panel shows.
-    const report = (sid, m) => listeners.forEach((fn) => fn({ data: { type: 'from-extension', message: Object.assign({ type: 'cce_usage', sessionId: sid }, m) } }));
+    const report = (sid, m) => listeners.forEach((fn) => fn({ data: { type: 'from-extension', message: Object.assign({ type: 'ccp_usage', sessionId: sid }, m) } }));
     const sched = state.scheduled;
     report(S1, { usd: 9, windows: {} });
     const other = box.out.usageHere();
@@ -23710,7 +23712,7 @@ if (section('each reply\'s figures, kept for when its conversation is opened aga
 if (section('the model kept for each conversation')) {
   const mm = require('../src/model-memory');
   const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-models-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-models-'));
   const S1 = '11111111-1111-4111-8111-111111111111', S2 = '22222222-2222-4222-8222-222222222222';
   try {
     same(mm.keep(dir, S1, 'global.anthropic.claude-opus-5-5[1m]'), true, 'a conversation\'s model is written to its file');
@@ -23729,7 +23731,7 @@ if (section('the model kept for each conversation')) {
       if (got === null) ok(`a file that is ${what} counts as no model kept`); else bad(`a file that is ${what} read as ${JSON.stringify(got)}`);
     }
     same([mm.keep(dir, S2, 'sonnet'), mm.read(mm.fileOf(dir, S2))], [true, 'sonnet'], 'a damaged file is replaced by the next model kept');
-    const cap = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-models-cap-'));
+    const cap = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-models-cap-'));
     try {
       const ids = [1, 2, 3, 4].map((n) => `${String(n).repeat(8)}-0000-4000-8000-000000000000`);
       for (let i = 0; i < 3; i++) {
@@ -23747,7 +23749,7 @@ if (section('the model kept for each conversation')) {
     store.ask(S1);
     store.ask('33333333-3333-4333-8333-333333333333');
     same(sent.map(([id, m]) => [id, m.type, m.sessionId, m.on, m.model]),
-      [[S1, 'cce_model', S1, true, 'opus'], ['33333333-3333-4333-8333-333333333333', 'cce_model', '33333333-3333-4333-8333-333333333333', true, null]],
+      [[S1, 'ccp_model', S1, true, 'opus'], ['33333333-3333-4333-8333-333333333333', 'ccp_model', '33333333-3333-4333-8333-333333333333', true, null]],
       'asked for a conversation\'s model, the extension answers its panel with the model kept, or with none');
     on = false;
     store.keep(S1, 'haiku');
@@ -23781,7 +23783,7 @@ if (section('the model kept for each conversation')) {
       if (r.error) { bad(`the model edit on the host's pick (${label}): ${r.error}`); continue; }
       const runs = [];
       for (const here of [() => true, () => false, undefined, () => { throw new Error('x'); }]) {
-        const env = { __cceModelHere: here };
+        const env = { __ccpModelHere: here };
         env.globalThis = env;
         vm.createContext(env);
         let args;
@@ -23793,7 +23795,7 @@ if (section('the model kept for each conversation')) {
         + 'when the extension is not there, and when the hook throws');
     }
     const thrown = applyEdits(shapes[0][1], [edit]);
-    if (!thrown.error && /__cceModelHere\(\)===!0/.test(thrown.out)) ok('the setting is read on each pick, so turning it off takes effect without a reload');
+    if (!thrown.error && /__ccpModelHere\(\)===!0/.test(thrown.out)) ok('the setting is read on each pick, so turning it off takes effect without a reload');
     else bad('the model edit does not read the setting on each pick');
   } catch (e) { bad(`the model edit on the host's pick threw: ${(e && e.stack) || e}`); }
 
@@ -23801,12 +23803,12 @@ if (section('the model kept for each conversation')) {
     const edit = host.EDITS.find((e) => e.name === 'panel messages');
     const r = require('../src/edits').applyEdits('function eT($,J){let Q=`Received message from webview: ${bl0(J)}`;$.info(Q)}', [edit]);
     const got = [];
-    const henv = { bl0: (m) => JSON.stringify(m), __cceModelAskHook: (s) => got.push(['ask', s]), __cceModelKeepHook: (s, m) => got.push(['keep', s, m]) };
+    const henv = { bl0: (m) => JSON.stringify(m), __ccpModelAskHook: (s) => got.push(['ask', s]), __ccpModelKeepHook: (s, m) => got.push(['keep', s, m]) };
     henv.globalThis = henv;
     vm.createContext(henv);
-    if (!r.error) vm.runInContext(r.out + ';eT({info(){}},{type:"cce_model_ask",sessionId:"s1"});eT({info(){}},{type:"cce_model_ask"});'
-      + 'eT({info(){}},{type:"cce_model_keep",sessionId:"s1",model:"opus"});eT({info(){}},{type:"cce_model_keep",sessionId:"s1",model:5});'
-      + 'eT({info(){}},{type:"cce_model_keep",model:"opus"});', henv);
+    if (!r.error) vm.runInContext(r.out + ';eT({info(){}},{type:"ccp_model_ask",sessionId:"s1"});eT({info(){}},{type:"ccp_model_ask"});'
+      + 'eT({info(){}},{type:"ccp_model_keep",sessionId:"s1",model:"opus"});eT({info(){}},{type:"ccp_model_keep",sessionId:"s1",model:5});'
+      + 'eT({info(){}},{type:"ccp_model_keep",model:"opus"});', henv);
     same([r.error || '', got], ['', [['ask', 's1'], ['keep', 's1', 'opus']]],
       'in the patched host, a request for a conversation\'s model and a model to keep reach their hooks, and malformed ones do not');
   } catch (e) { bad(`the kept models' messages in the host threw: ${(e && e.stack) || e}`); }
@@ -23828,9 +23830,9 @@ if (section('the model kept for each conversation')) {
       box.sessionRef = { claudeChannelId: channel, modelSelectionWrites: 0, modelSwitches: 0,
         setModel(o) { picks.push(o.value); state.model = o.value; this.modelSelectionWrites++; this.modelSwitches++; return Promise.resolve(true); } };
     };
-    const answer = (sid, on, model) => listeners.forEach((fn) => fn({ data: { type: 'from-extension', message: { type: 'cce_model', sessionId: sid, on, model } } }));
-    const asks = () => posts.filter((m) => m.type === 'cce_model_ask').map((m) => m.sessionId);
-    const keeps = () => posts.filter((m) => m.type === 'cce_model_keep').map((m) => [m.sessionId, m.model]);
+    const answer = (sid, on, model) => listeners.forEach((fn) => fn({ data: { type: 'from-extension', message: { type: 'ccp_model', sessionId: sid, on, model } } }));
+    const asks = () => posts.filter((m) => m.type === 'ccp_model_ask').map((m) => m.sessionId);
+    const keeps = () => posts.filter((m) => m.type === 'ccp_model_keep').map((m) => [m.sessionId, m.model]);
     const tick = (ms = 0) => { state.now += ms; box.out.follow(); };
 
     panel(undefined);
@@ -24027,7 +24029,7 @@ if (section('the effort level kept for each conversation')) {
   const em = require('../src/effort-memory');
   const mm = require('../src/model-memory');
   const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-efforts-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-efforts-'));
   const S1 = '11111111-1111-4111-8111-111111111111', S2 = '22222222-2222-4222-8222-222222222222';
   try {
     same([em.keep(dir, S1, 'max'), em.read(mm.fileOf(dir, S1))], [true, 'max'], 'a conversation\'s effort level is written to its file and reads back, Max included');
@@ -24040,7 +24042,7 @@ if (section('the effort level kept for each conversation')) {
     same(em.read(mm.fileOf(dir, S2)), null, 'a file holding "auto", which the panel cannot set, reads as having no level');
 
     const extra = (list) => () => list;
-    const set = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-efforts-env-'));
+    const set = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-efforts-env-'));
     try {
       const file = path.join(set, 'settings.json');
       same(em.envLock({ env: {}, extra: extra([]), settingsFile: file }), '', 'with CLAUDE_CODE_EFFORT_LEVEL unset everywhere, the level is not fixed');
@@ -24062,7 +24064,7 @@ if (section('the effort level kept for each conversation')) {
     store.ask(S1);
     store.ask('33333333-3333-4333-8333-333333333333');
     same(sent.map(([id, m]) => [id, m.type, m.sessionId, m.on, m.locked, m.effort]),
-      [[S1, 'cce_effort', S1, true, false, 'high'], ['33333333-3333-4333-8333-333333333333', 'cce_effort', '33333333-3333-4333-8333-333333333333', true, false, null]],
+      [[S1, 'ccp_effort', S1, true, false, 'high'], ['33333333-3333-4333-8333-333333333333', 'ccp_effort', '33333333-3333-4333-8333-333333333333', true, false, null]],
       'the extension answers a panel\'s question with the stored level, or with null when there is none');
     lock = 'low';
     store.keep(S1, 'max');
@@ -24085,7 +24087,7 @@ if (section('the effort level kept for each conversation')) {
     const extM = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
     const forgets = /keptModels\.forget\(id\);\s*keptEfforts\.forget\(id\);/.test(extM);
     const gate = extM.includes("const effortsHere = () => !removed() && !uninstalling() && cfg().get(EFFORT_SETTING, true) === true;")
-      && /effortMemory\.create\(\{[\s\S]{0,200}?on: \(\) => effortsHere\(\) && globalThis\.__cceEffortEdit === true,/.test(extM);
+      && /effortMemory\.create\(\{[\s\S]{0,200}?on: \(\) => effortsHere\(\) && globalThis\.__ccpEffortEdit === true,/.test(extM);
     same([forgets, gate], [true, true], 'deleting a conversation deletes the level kept for it, and nothing is set again while the extension is removed or being uninstalled, or while Claude Code\'s host lacks the edit');
   }
 
@@ -24101,7 +24103,7 @@ if (section('the effort level kept for each conversation')) {
       const r = applyEdits(src, [edit]);
       if (r.error) { bad(`the effort edit on the host's settings request (${label}): ${r.error}`); continue; }
       const run = async (here, settings, flags, scope) => {
-        const env = { __cceEffortHere: here };
+        const env = { __ccpEffortHere: here };
         env.globalThis = env;
         vm.createContext(env);
         let args = null;
@@ -24134,22 +24136,22 @@ if (section('the effort level kept for each conversation')) {
     if (!both.error) {
       vm.createContext(env);
       vm.runInContext('var ee={window:{tabGroups:{onDidChangeTabs:()=>({})}}};' + both.out + ';C.call({reconcileRememberedTabSessions(){},disposables:{push(){}},sessionPanels:new Map(),panelComms:new Map()},{getPanelTabSessions:()=>[]})', env);
-      said = env.__cceEffortEdit;
+      said = env.__ccpEffortEdit;
     }
     same([both.error || '', alone.error || '', said], ['', '', true], 'the host says as it starts that the effort edit is in, with or without the tab record\'s edit before it');
-    same([marker.group, edit.group], ['effort', 'effort'], 'both edits are in the effort group, so the host sets __cceEffortEdit only when the effort edit was applied');
+    same([marker.group, edit.group], ['effort', 'effort'], 'both edits are in the effort group, so the host sets __ccpEffortEdit only when the effort edit was applied');
   } catch (e) { bad(`the effort edit threw: ${(e && e.stack) || e}`); }
 
   try {
     const edit = host.EDITS.find((e) => e.name === 'panel messages');
     const r = require('../src/edits').applyEdits('function eT($,J){let Q=`Received message from webview: ${bl0(J)}`;$.info(Q)}', [edit]);
     const got = [];
-    const henv = { bl0: (m) => JSON.stringify(m), __cceEffortAskHook: (s) => got.push(['ask', s]), __cceEffortKeepHook: (s, e) => got.push(['keep', s, e]) };
+    const henv = { bl0: (m) => JSON.stringify(m), __ccpEffortAskHook: (s) => got.push(['ask', s]), __ccpEffortKeepHook: (s, e) => got.push(['keep', s, e]) };
     henv.globalThis = henv;
     vm.createContext(henv);
-    if (!r.error) vm.runInContext(r.out + ';eT({info(){}},{type:"cce_effort_ask",sessionId:"s1"});eT({info(){}},{type:"cce_effort_ask"});'
-      + 'eT({info(){}},{type:"cce_effort_keep",sessionId:"s1",effort:"max"});eT({info(){}},{type:"cce_effort_keep",sessionId:"s1",effort:5});'
-      + 'eT({info(){}},{type:"cce_effort_keep",effort:"low"});', henv);
+    if (!r.error) vm.runInContext(r.out + ';eT({info(){}},{type:"ccp_effort_ask",sessionId:"s1"});eT({info(){}},{type:"ccp_effort_ask"});'
+      + 'eT({info(){}},{type:"ccp_effort_keep",sessionId:"s1",effort:"max"});eT({info(){}},{type:"ccp_effort_keep",sessionId:"s1",effort:5});'
+      + 'eT({info(){}},{type:"ccp_effort_keep",effort:"low"});', henv);
     same([r.error || '', got], ['', [['ask', 's1'], ['keep', 's1', 'max']]],
       'in the patched host, a request for a conversation\'s level and a level to keep reach their hooks, and malformed ones do not');
   } catch (e) { bad(`the kept levels' messages in the host threw: ${(e && e.stack) || e}`); }
@@ -24174,9 +24176,9 @@ if (section('the effort level kept for each conversation')) {
         connection: { value: { config: { value: { claudeSettings: { effective: { env: state.env } } } } } },
         setEffortLevel(l) { sets.push(l); state.level = l; this.effortChangeCount++; return Promise.resolve(); } };
     };
-    const answer = (sid, on, effort, locked = false) => listeners.forEach((fn) => fn({ data: { type: 'from-extension', message: { type: 'cce_effort', sessionId: sid, on, locked, effort } } }));
-    const asks = () => posts.filter((m) => m.type === 'cce_effort_ask').map((m) => m.sessionId);
-    const keeps = () => posts.filter((m) => m.type === 'cce_effort_keep').map((m) => [m.sessionId, m.effort]);
+    const answer = (sid, on, effort, locked = false) => listeners.forEach((fn) => fn({ data: { type: 'from-extension', message: { type: 'ccp_effort', sessionId: sid, on, locked, effort } } }));
+    const asks = () => posts.filter((m) => m.type === 'ccp_effort_ask').map((m) => m.sessionId);
+    const keeps = () => posts.filter((m) => m.type === 'ccp_effort_keep').map((m) => [m.sessionId, m.effort]);
     const tick = (ms = 0) => { state.now += ms; box.out.follow(); };
     const pick = (l) => { state.level = l; box.sessionRef.effortChangeCount++; };
 
@@ -24349,7 +24351,7 @@ if (section('the effort level kept for each conversation')) {
 let modelChanges = Promise.resolve();
 if (section('a conversation\'s model file and a supervisor\'s change of its model')) modelChanges = (async () => {
   const mf = require('../src/model-file');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-model-file-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-model-file-'));
   const ID = 'abcdef01-2345-4678-9abc-def012345678';
   let t = 1000, shown = false, answers = true;
   const kept = { model: '', effort: '' }, notes = [], logs = [], sent = [];
@@ -24409,7 +24411,7 @@ if (section('a conversation\'s model file and a supervisor\'s change of its mode
   shown = true; t = 5000;
   const here = await m.setModel(ID, { model: 'sonnet', by, shown: true });
   const f6 = read(), asked = sent[sent.length - 1] || {};
-  if (here.outcome === 'set' && asked.type === 'cce_model_set' && asked.model === 'sonnet' && asked.effort === '' && f6.model === 'sonnet' && f6.change && f6.change.at === 5000
+  if (here.outcome === 'set' && asked.type === 'ccp_model_set' && asked.model === 'sonnet' && asked.effort === '' && f6.model === 'sonnet' && f6.change && f6.change.at === 5000
       && notes.length === 2 && notes[1] === 'Plus supervisor|Port the importer|Sonnet 5.5|') {
     ok('with a panel showing it here, the panel picks the model as a person would and says what it shows, and the notice is shown at once');
   } else bad(`a change with a panel gave ${JSON.stringify({ here, asked, f6, notes })}`);
@@ -24437,7 +24439,7 @@ if (section('a supervisor\'s request: its flags and who may act on it')) {
   const relay = require('../src/relay');
   const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
   const S = (n) => '5e5e5e5e-0000-4000-8000-00000000000' + n;
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-relay-flags-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-relay-flags-'));
   try {
     const now = Date.now(), file = path.join(dir, S(1) + '.jsonl');
     const py = 'python3 /p/hooks/steward-relay.py';
@@ -24550,8 +24552,8 @@ let supervisorSends = Promise.resolve();
       + 'sessionRef.heldPrompts = { value: [] }; sessionRef.messages = { value: [] }; sessionRef.turnRunningOrQueued = ' + (opts.busy ? 'true' : 'false') + ';'
       + 'var sigValue = function(n){ var s = sessionRef && sessionRef[n]; return s ? s.value : undefined; };'
       + read('91-answer.js') + '\n' + read('91-direct-send.js') + '\nlistenForAnswers(); out.session = sessionRef;', ctx);
-    const host = (m) => listeners.message({ data: { type: 'from-extension', message: Object.assign({ type: 'cce_answer', sessionId: 'A', id: 'k' }, m) } });
-    return { ctx, posted, sent, input, host, listeners, results: () => posted.filter((m) => m.type === 'cce_answer_result' && m.id !== 'cce-answers-ready').map((m) => [m.id, m.sent, m.reason, m.detail]) };
+    const host = (m) => listeners.message({ data: { type: 'from-extension', message: Object.assign({ type: 'ccp_answer', sessionId: 'A', id: 'k' }, m) } });
+    return { ctx, posted, sent, input, host, listeners, results: () => posted.filter((m) => m.type === 'ccp_answer_result' && m.id !== 'ccp-answers-ready').map((m) => [m.id, m.sent, m.reason, m.detail]) };
   };
   const settle = () => new Promise((r) => setTimeout(r, 30));
   supervisorSends = (async () => {
@@ -24568,7 +24570,7 @@ let supervisorSends = Promise.resolve();
     go.listeners['doc-compositionstart']();
     go.host({ text: 'Then stop.', id: 'g1', confirm: true, goWaitMs: 2000, sendMs: 3000 });
     const ready = JSON.stringify(go.results());
-    go.listeners.message({ data: { type: 'from-extension', message: { type: 'cce_answer_go', id: 'g1' } } });
+    go.listeners.message({ data: { type: 'from-extension', message: { type: 'ccp_answer_go', id: 'g1' } } });
     await settle();
     if (ready === JSON.stringify([['g1', false, 'ready', '']]) && JSON.stringify(go.results()) === JSON.stringify([['g1', false, 'ready', ''], ['g1', true, 'direct', '']])
         && go.sent.length === 1 && go.ctx.out.session.heldPrompts.value.length === 1 && go.input.textContent === 'mine') {
@@ -24588,7 +24590,7 @@ let supervisorSends = Promise.resolve();
     const fails = page({ send: SEND('').replace('window.__sent.push([e,t,n,o,r]);}', 'throw new Error("no channel");}') });
     fails.host({ text: 'Check the cache.', id: 'f1' });
     await settle();
-    const stubHome = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-direct-outcome-')));
+    const stubHome = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-direct-outcome-')));
     let o = {}, sentOutcome = '';
     try {
       const stub = path.join(stubHome, 'vscode-stub.js');
@@ -24624,7 +24626,7 @@ let supervisorSends = Promise.resolve();
     const copy = 'function Ren({text:e,chip:t,attachments:n,context:o,time:r}){return e.trimStart()}';
     const r = applyEdits(copy, [webview.EDITS.find((e) => e.name === 'pinned copy of a supervisor message without its line')]);
     const shown = (win, text) => new Function('window', `${r.out};return Ren({text:${JSON.stringify(text)}});`)(win);
-    const page = { __cceSupText: rows.supText };
+    const page = { __ccpSupText: rows.supText };
     const got = r.error || [shown(page, LINE + '\nThe desktop restarted.'), shown(page, 'Just a question.'), shown({}, LINE + '\nThe desktop restarted.'),
       rows.supText(42), r.chosen[0].index];
     if (JSON.stringify(got) === JSON.stringify(['The desktop restarted.', 'Just a question.', LINE + '\nThe desktop restarted.', null, 0])) {
@@ -24651,7 +24653,7 @@ let supervisorSends = Promise.resolve();
   /* The badge's words as the page's stylesheet generates them, from its quoted strings and the attr() values of the
      element. */
   const generated = (css, part, name) => {
-    const m = new RegExp('\\[data-cce-sup-' + part + '\\]::before\\{content:((?:"(?:[^"\\\\]|\\\\.)*"|\\s|attr\\([\\w-]+\\))+);\\}').exec(css || '');
+    const m = new RegExp('\\[data-ccp-sup-' + part + '\\]::before\\{content:((?:"(?:[^"\\\\]|\\\\.)*"|\\s|attr\\([\\w-]+\\))+);\\}').exec(css || '');
     if (!m) return null;
     return m[1].replace(/"((?:[^"\\]|\\.)*)"|attr\([\w-]+\)|\s+/g, (x, q) => (q !== undefined ? q.replace(/\\(.)/g, '$1') : /^attr/.test(x) ? name : ''));
   };
@@ -24659,7 +24661,7 @@ let supervisorSends = Promise.resolve();
     const style = { attrs: {}, textContent: '', setAttribute(k, v) { this.attrs[k] = v; } };
     const ctx = { window: {}, navigator: { language: opts.browser || 'en-US' }, STEWARD_LINK: 'vscode://xnervwang.claude-code-plus/open?',
       textOf: (el) => el.text, document: { createElement: () => style, head: { appendChild() {} } },
-      readProp: (name) => (name === '--cce-supervisor' && opts.live !== false ? [opts.choice || 'auto', opts.ui || '', opts.noWords ? undefined : words] : []),
+      readProp: (name) => (name === '--ccp-supervisor' && opts.live !== false ? [opts.choice || 'auto', opts.ui || '', opts.noWords ? undefined : words] : []),
       sessionRef: { messages: { value: (opts.typed || []).map((t) => (typeof t === 'string' ? msg(t) : t)) } }, SUP_LINE: require('../src/supervisor-line'), out: {} };
     vm.createContext(ctx);
     vm.runInContext(read('97-supervisor-rows.js') + '\nout.head = supHead;', ctx);
@@ -24667,11 +24669,11 @@ let supervisorSends = Promise.resolve();
     const h = ctx.out.head(b1, el);
     const find = (n, attr) => (n && n.props ? (attr in n.props ? n : [].concat(n.props.children || []).map((c) => find(c, attr)).find(Boolean)) : null);
     if (!h) return null;
-    const name = find(h, 'data-cce-sup-full').props['data-cce-sup-name'];
-    return { lang: style.attrs['data-cce-sup-lang'], steward: h.props['data-cce-sup-head'], full: generated(style.textContent, 'full', name),
-      short: generated(style.textContent, 'short', find(h, 'data-cce-sup-short').props['data-cce-sup-name']), open: generated(style.textContent, 'open', ''),
-      href: find(h, 'data-cce-sup-open').props.href, badgeHref: find(h, 'data-cce-sup-badge').props.href,
-      icon: (() => { const i = find(h, 'data-cce-sup-icon'), b = find(h, 'data-cce-sup-badge');
+    const name = find(h, 'data-ccp-sup-full').props['data-ccp-sup-name'];
+    return { lang: style.attrs['data-ccp-sup-lang'], steward: h.props['data-ccp-sup-head'], full: generated(style.textContent, 'full', name),
+      short: generated(style.textContent, 'short', find(h, 'data-ccp-sup-short').props['data-ccp-sup-name']), open: generated(style.textContent, 'open', ''),
+      href: find(h, 'data-ccp-sup-open').props.href, badgeHref: find(h, 'data-ccp-sup-badge').props.href,
+      icon: (() => { const i = find(h, 'data-ccp-sup-icon'), b = find(h, 'data-ccp-sup-badge');
         return i && { type: i.type, props: i.props, first: [].concat(b.props.children || [])[0] === i, parts: [].concat(i.props.children || []).map((c) => c.type) }; })() };
   };
   const zhTyped = ['这个徽章的颜色不对，改一下', '然后跑一下测试'];
@@ -24708,24 +24710,24 @@ let supervisorSends = Promise.resolve();
     const body = /  var PANEL_FOLD_PX = 60;[\s\S]*?\n  var foldMoved = function\(\)\{[^\n]*\};/.exec(setup);
     let got = null;
     if (body) {
-      const props = { '--cce-fold-lines': '8' }, line = { lineHeight: '19.5px', fontSize: '13px' };
+      const props = { '--ccp-fold-lines': '8' }, line = { lineHeight: '19.5px', fontSize: '13px' };
       let on = true, reads = 0;
       const signal = (v) => ({ value: v });
-      const win = { __cceSignal: signal };
+      const win = { __ccpSignal: signal };
       const fctx = { window: win, USER: '[class*="userMessage_"]', isOn: () => on,
         document: { documentElement: { id: 'root' }, body: { id: 'body' }, querySelector: () => ({ id: 'msg' }) },
         getComputedStyle: (el) => { reads++; return el.id === 'root' ? { getPropertyValue: (k) => props[k] || '' } : line; } };
       vm.createContext(fctx);
       vm.runInContext(body[0] + '\nwindow.__foldMoved = foldMoved;', fctx);
-      const px = () => win.__cceFoldPx();
+      const px = () => win.__ccpFoldPx();
       const eight = px(), again = px(), readsAfter = reads;
-      props['--cce-fold-lines'] = '3';
+      props['--ccp-fold-lines'] = '3';
       const before = px();
       win.__foldMoved();
-      const three = px(), ownThree = win.__cceFoldOwn();
-      on = false; const off = px(), ownOff = win.__cceFoldOwn(); on = true;
-      props['--cce-fold-lines'] = ''; win.__foldMoved(); const none = px(), ownNone = win.__cceFoldOwn();
-      line.lineHeight = 'normal'; props['--cce-fold-lines'] = '4'; win.__foldMoved(); const normal = px();
+      const three = px(), ownThree = win.__ccpFoldOwn();
+      on = false; const off = px(), ownOff = win.__ccpFoldOwn(); on = true;
+      props['--ccp-fold-lines'] = ''; win.__foldMoved(); const none = px(), ownNone = win.__ccpFoldOwn();
+      line.lineHeight = 'normal'; props['--ccp-fold-lines'] = '4'; win.__foldMoved(); const normal = px();
       got = [eight, again, readsAfter, before, three, off, none, normal, ownThree, ownOff, ownNone];
     }
     (JSON.stringify(got) === JSON.stringify([156, 156, 2, 156, 59, 60, 60, 62, true, false, false]) ? ok : (d) => bad(d + ': ' + JSON.stringify(got)))(
@@ -24733,9 +24735,9 @@ let supervisorSends = Promise.resolve();
       + 'the next message drawn after a new stylesheet with another count folds at that count, and with the marks off, or no count, at the panel\'s own 60px');
   }
   const css = read('97-supervisor-rows.js');
-  if (/@container \(max-width: 420px\)\{' \+ SUP_IN \+ '\[data-cce-sup-full\]\{display:none;\}' \+ SUP_IN \+ '\[data-cce-sup-short\]\{display:inline;\}'/.test(css)
+  if (/@container \(max-width: 420px\)\{' \+ SUP_IN \+ '\[data-ccp-sup-full\]\{display:none;\}' \+ SUP_IN \+ '\[data-ccp-sup-short\]\{display:inline;\}'/.test(css)
       && /'body\.vscode-light ' \+ SUP_ROW \+ '\{border-left-color:#7c3aed !important;background:rgba\(124,58,237,\.06\) !important;\}'/.test(css)
-      && /SUP_ROW \+ '\{border-left:3px solid #c084fc !important;/.test(css) && /'::highlight\(cce-sup-own\)\{/.test(css)) {
+      && /SUP_ROW \+ '\{border-left:3px solid #c084fc !important;/.test(css) && /'::highlight\(ccp-sup-own\)\{/.test(css)) {
     ok('a supervisor\'s message has a purple bar and tint, darker purple on a light theme, the badge shrinks to the title in a narrow panel, and the supervisor\'s sentences have a shade of their own');
   } else bad('the supervisor message styles are not as expected in 97-supervisor-rows.js');
 
@@ -24746,7 +24748,7 @@ let supervisorSends = Promise.resolve();
   const patched = applyEdits(line, [webview.EDITS.find((e) => e.name === 'supervisor messages drawn with a badge')]);
   const runLine = (win) => new Function('window', 'g', 'u', 'Re', 'Se', 'U5', 'Bp', 'N', 'q', 'le', 'r', patched.out + ';return R;')(win,
     (t, p) => ({ t, p }), (t, p) => ({ t, p }), { userMessage: 'um' }, 'files', 'fold', 'block', [undefined], 0, 'shown', 'ctx');
-  const withPage = patched.error ? null : runLine({ __cceSupHead: (b, h) => h('div', { b }), __cceSupBody: (b) => b + ' without the line', __cceFoldPx: () => 156 });
+  const withPage = patched.error ? null : runLine({ __ccpSupHead: (b, h) => h('div', { b }), __ccpSupBody: (b) => b + ' without the line', __ccpFoldPx: () => 156 });
   const without = patched.error ? null : runLine({});
   if (withPage && withPage.p.children[0].p.b === 'shown' && withPage.p.children[1] === 'files' && withPage.p.children[2].p.children.p.content === 'shown without the line'
       && withPage.p.children[2].p.maxHeight === 156
@@ -24758,14 +24760,14 @@ let supervisorSends = Promise.resolve();
   const slashPatched = applyEdits(slash, [webview.EDITS.find((e) => e.name === 'folded height of a slash command message')]);
   const runSlash = (win) => new Function('window', 'g', 'u', 'Re', 'Oe', 'U5', 'Ys', 'ie', 'q', 'de', slashPatched.out)(win,
     (t, p) => ({ t, p }), (t, p) => ({ t, p }), { userMessage: 'um', slashCommandMessage: 'sc' }, null, 'fold', (x) => x, { text: '/review' }, 0, true);
-  const slashFolds = slashPatched.error ? null : [runSlash({ __cceFoldPx: () => 156 }).p.children[1].p.maxHeight, runSlash({}).p.children[1].p.maxHeight];
+  const slashFolds = slashPatched.error ? null : [runSlash({ __ccpFoldPx: () => 156 }).p.children[1].p.maxHeight, runSlash({}).p.children[1].p.maxHeight];
   (JSON.stringify(slashFolds) === JSON.stringify([156, 60]) ? ok : (d) => bad(d + ': ' + (slashPatched.error || JSON.stringify(slashFolds))))('a message typed as a slash command is folded at the page\'s height too, and at the panel\'s 60px without the page');
-  /* Both edits also pass the fold cceFold, which the new look's fold reads to know whether the page's height decides
+  /* Both edits also pass the fold ccpFold, which the new look's fold reads to know whether the page's height decides
      it. */
-  const foldOwn = (own) => ({ __cceSupHead: (b, h) => h('div', { b }), __cceSupBody: (b) => b, __cceFoldPx: () => 156, __cceFoldOwn: () => own });
-  const cceFolds = patched.error || slashPatched.error ? null : [runLine(foldOwn(true)).p.children[2].p.cceFold, runLine(foldOwn(false)).p.children[2].p.cceFold,
-    runLine({}).p.children[2].p.cceFold, runSlash(foldOwn(true)).p.children[1].p.cceFold, runSlash({}).p.children[1].p.cceFold];
-  (JSON.stringify(cceFolds) === JSON.stringify([true, false, false, true, false]) ? ok : (d) => bad(d + ': ' + (patched.error || slashPatched.error || JSON.stringify(cceFolds))))(
+  const foldOwn = (own) => ({ __ccpSupHead: (b, h) => h('div', { b }), __ccpSupBody: (b) => b, __ccpFoldPx: () => 156, __ccpFoldOwn: () => own });
+  const ccpFolds = patched.error || slashPatched.error ? null : [runLine(foldOwn(true)).p.children[2].p.ccpFold, runLine(foldOwn(false)).p.children[2].p.ccpFold,
+    runLine({}).p.children[2].p.ccpFold, runSlash(foldOwn(true)).p.children[1].p.ccpFold, runSlash({}).p.children[1].p.ccpFold];
+  (JSON.stringify(ccpFolds) === JSON.stringify([true, false, false, true, false]) ? ok : (d) => bad(d + ': ' + (patched.error || slashPatched.error || JSON.stringify(ccpFolds))))(
     'a message of the user\'s and a slash command tell their fold to use the page\'s height only while the page says so');
   /* In 2.1.339 the fold also gets `owner`, the message, which both edits must pass on. */
   {
@@ -24774,12 +24776,12 @@ let supervisorSends = Promise.resolve();
     const b9 = applyEdits(line9, [webview.EDITS.find((e) => e.name === 'supervisor messages drawn with a badge')]);
     const s9 = applyEdits(slash9, [webview.EDITS.find((e) => e.name === 'folded height of a slash command message')]);
     const el = (t, p) => ({ t, p });
-    const win = { __cceSupHead: (b, h) => h('div', { b }), __cceSupBody: (b) => b + ' without the line', __cceFoldPx: () => 156, __cceFoldOwn: () => true };
+    const win = { __ccpSupHead: (b, h) => h('div', { b }), __ccpSupBody: (b) => b + ' without the line', __ccpFoldPx: () => 156, __ccpFoldOwn: () => true };
     const got9 = b9.error || s9.error || (() => {
       const row = new Function('window', 'w', 'd', 'ye', 'Ze', 'NK', 'uh', 'U', 'he', 'Ce', 'r', b9.out + ';return R;')(win, el, el, { userMessage: 'um' }, 'files', 'fold', 'block', [], 0, 'the message', 'ctx');
       const sl = new Function('window', 'w', 'd', 'ye', 'pe', 'NK', 'mi', 'Ne', 'he', 'Ce', s9.out)(win, el, el, { userMessage: 'um', slashCommandMessage: 'sc' }, null, 'fold', (x) => x, { text: '/review' }, 0, 'the message');
       const f = row.p.children[2].p, g = sl.p.children[1].p;
-      return [f.owner, f.maxHeight, f.cceFold, f.children.p.content, g.owner, g.maxHeight, g.cceFold];
+      return [f.owner, f.maxHeight, f.ccpFold, f.children.p.content, g.owner, g.maxHeight, g.ccpFold];
     })();
     if (JSON.stringify(got9) === JSON.stringify(['the message', 156, true, 'the message without the line', 'the message', 156, true])) {
       ok('on 2.1.339 a message of the user\'s and a slash command still fold at the page\'s height');
@@ -24787,7 +24789,7 @@ let supervisorSends = Promise.resolve();
   }
 
   /* Claude Code's new look folds a message once it is taller than four and a half lines, whatever height it is given.
-     With the page's height (cceFold) it folds only when it is taller than that height, in both known shapes of the
+     With the page's height (ccpFold) it folds only when it is taller than that height, in both known shapes of the
      fold; in a build whose fold has neither shape the edit still applies and the fold is not changed. */
   {
     const edit = webview.EDITS.find((e) => e.name === 'a message folds at the page\'s height in the new look');
@@ -24803,7 +24805,7 @@ let supervisorSends = Promise.resolve();
       const name = /function (\w+)/.exec(src)[1];
       let folded = null;
       const box = { scrollHeight: 100 };
-      new Function('T', 're', 'le', 's', 'w', 'b', 'kAe', 'getComputedStyle', src + `;${name}({children:null,maxHeight:160,cceFold:${own}});`)(
+      new Function('T', 're', 'le', 's', 'w', 'b', 'kAe', 'getComputedStyle', src + `;${name}({children:null,maxHeight:160,ccpFold:${own}});`)(
         () => ({ current: box }), (f) => f(), (f) => f(), (v) => { folded = v; }, () => true, () => true,
         (el) => el.scrollHeight > 90, () => ({ lineHeight: '20px' }));
       return folded;
@@ -24823,7 +24825,7 @@ let supervisorSends = Promise.resolve();
      rewrites the stylesheet. */
   {
     const set = require('../package.json').contributes.configuration.properties['claudeCodePlus.' + webview.FOLD_LINES_SETTING];
-    const lines = (v) => (/--cce-fold-lines:(\d+);/.exec(webview.liveCss(v === undefined ? {} : { foldLines: v })) || [])[1];
+    const lines = (v) => (/--ccp-fold-lines:(\d+);/.exec(webview.liveCss(v === undefined ? {} : { foldLines: v })) || [])[1];
     const extFold = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
     const foldGot = [set && set.type, set && set.default, set && set.minimum, set && set.maximum, lines(), lines(12), lines(1), lines(99), lines('x'),
       extFold.includes("foldLines: cfg().get(PREFIX + webview.FOLD_LINES_SETTING, webview.FOLD_LINES),"),
@@ -24834,14 +24836,14 @@ let supervisorSends = Promise.resolve();
   }
 
   const badge = require('../src/supervisor-badge');
-  const prop = /--cce-supervisor:"([A-Za-z0-9+/=]+)"/.exec(webview.liveCss({ supervisor: badge.live('chinese', 'zh-CN') }));
+  const prop = /--ccp-supervisor:"([A-Za-z0-9+/=]+)"/.exec(webview.liveCss({ supervisor: badge.live('chinese', 'zh-CN') }));
   const back = prop ? JSON.parse(Buffer.from(prop[1], 'base64').toString('utf8')) : null;
   const pkg = require('../package.json').contributes.configuration.properties['claudeCodePlus.' + badge.SETTING];
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
   if (back && back[0] === 'zh' && back[1] === 'zh-cn' && back[2]['zh-cn'].sent === '主管「{0}」的指示'
       && back[2]['zh-tw'].open === '打開主管對話' && back[2].en.sent === badge.SENT
       && JSON.stringify(badge.live('fr', 'x;y{')) === JSON.stringify(['auto', '', badge.words()])
-      && webview.liveCss({ enabled: false, supervisor: badge.live('auto', 'en') }).includes('--cce-supervisor')
+      && webview.liveCss({ enabled: false, supervisor: badge.live('auto', 'en') }).includes('--ccp-supervisor')
       && pkg && JSON.stringify(pkg.enum) === '["auto","chinese","english"]' && pkg.default === 'auto' && badge.live('english', 'en')[0] === 'en'
       && ext.includes('supervisor: supervisorBadge.live(cfg().get(PREFIX + supervisorBadge.SETTING, \'auto\'), vscode.env.language),')
       && /const LIVE_SETTINGS = \[[^\]]*PREFIX \+ supervisorBadge\.SETTING,/.test(ext)) {
@@ -24880,18 +24882,18 @@ let supervisorSends = Promise.resolve();
     const style = { setAttribute() {}, set textContent(v) { styleWrites++; } };
     const sctx = { console, navigator: { language: 'en-US' }, Highlight,
       window: { CSS: { highlights: new Map() }, Highlight, addEventListener() {} },
-      readProp: (name) => (name === '--cce-supervisor' ? ['auto', 'en', words] : []),
+      readProp: (name) => (name === '--ccp-supervisor' ? ['auto', 'en', words] : []),
       document: { head: { appendChild() {} }, createElement: () => style, addEventListener() {},
         createTreeWalker: (root) => { const all = root.childNodes.filter((n) => n.nodeType === 3); let i = 0; return { nextNode: () => all[i++] || null }; },
         createRange: () => ({ setStart(n, o) { this.startContainer = n; this.startOffset = o; }, setEnd(n, o) { this.endContainer = n; this.endOffset = o; } }) } };
     vm.createContext(sctx);
     vm.runInContext(read('97-supervisor-rows.js') + '\nthis.supSweep = supSweep;', sctx);
     const said = (n) => 'Step ' + n + ' done. Look at the logs next. (the supervisor\'s arrangement) Then report.';
-    const bubble = (n) => { const body = new El({}, [text(said(n))]); return { b: new El({ class: 'userMessage_x' }, [new El({ 'data-cce-sup-head': 'S' }), body]), body }; };
+    const bubble = (n) => { const body = new El({}, [text(said(n))]); return { b: new El({ class: 'userMessage_x' }, [new El({ 'data-ccp-sup-head': 'S' }), body]), body }; };
     const three = [bubble(1), bubble(2), bubble(3)], els = three.map((x) => x.b);
     const readsOf = () => three.map((x) => reads.get(x.body) || 0);
     sctx.supSweep(els);
-    const hl = sctx.window.CSS.highlights.get('cce-sup-own'), first = readsOf(), shaded = hl ? hl.items.length : 0, wordsAfterFirst = wordReads;
+    const hl = sctx.window.CSS.highlights.get('ccp-sup-own'), first = readsOf(), shaded = hl ? hl.items.length : 0, wordsAfterFirst = wordReads;
     sctx.supSweep(els); sctx.supSweep(els);
     const later = readsOf(), clearsLater = hl ? hl.clears : -1;
     three[0].body.childNodes[0].isConnected = false;
@@ -24936,9 +24938,9 @@ if (section('a message from another conversation drawn as a message of its own')
     const page = (opts = {}) => {
       const style = { attrs: {}, textContent: '', setAttribute(k, v) { this.attrs[k] = v; } };
       const signal = (v) => { const s = { reads: 0 }; let val = v; Object.defineProperty(s, 'value', { get() { s.reads++; return val; }, set(x) { val = x; } }); return s; };
-      const ctx = { window: { __cceSignal: signal, addEventListener() {} }, navigator: { language: 'en-US' }, console,
+      const ctx = { window: { __ccpSignal: signal, addEventListener() {} }, navigator: { language: 'en-US' }, console,
         TITLE_MARKS: new RegExp(webview.TITLE_MARKS, 'gu'), document: { createElement: () => style, head: { appendChild() {} }, addEventListener() {} },
-        readProp: (name) => (name === '--cce-supervisor' ? [opts.choice || 'auto', opts.ui || '', opts.noWords ? undefined : words] : []),
+        readProp: (name) => (name === '--ccp-supervisor' ? [opts.choice || 'auto', opts.ui || '', opts.noWords ? undefined : words] : []),
         sigValue: (n) => (n === 'sessionId' ? SELF : undefined), out: {} };
       vm.createContext(ctx);
       vm.runInContext(read('95-conversation-links.js') + '\n' + read('97-supervisor-rows.js') + '\n' + read('98-peer-messages.js')
@@ -24949,19 +24951,19 @@ if (section('a message from another conversation drawn as a message of its own')
       /* The label as it reads: the generated words before and after the title, for the box's kind, and the title,
          which is the name's generated content. */
       const label = (kind, title) => {
-        const part = (p) => { const m = new RegExp(`\\[data-cce-peer="${kind}"\\] > \\[data-cce-peer-head\\] > \\[data-cce-peer-${p}\\]::before\\{content:("(?:[^"\\\\]|\\\\.)*");\\}`).exec(style.textContent); return m ? JSON.parse(m[1]) : null; };
-        return /\[data-cce-peer-name\]::before\{content:attr\(data-cce-peer-title\);\}/.test(style.textContent) ? part('pre') + title + part('post') : null;
+        const part = (p) => { const m = new RegExp(`\\[data-ccp-peer="${kind}"\\] > \\[data-ccp-peer-head\\] > \\[data-ccp-peer-${p}\\]::before\\{content:("(?:[^"\\\\]|\\\\.)*");\\}`).exec(style.textContent); return m ? JSON.parse(m[1]) : null; };
+        return /\[data-ccp-peer-name\]::before\{content:attr\(data-ccp-peer-title\);\}/.test(style.textContent) ? part('pre') + title + part('post') : null;
       };
       const draw = (origin) => {
         const row = el('details', { 'data-panel-row': 1 }, 'k7');
-        const out = ctx.window.__ccePeerRow(origin, row, el);
+        const out = ctx.window.__ccpPeerRow(origin, row, el);
         if (!out) return null;
-        const name = find(out, 'data-cce-peer-name'), href = name.props.href || '';
-        return { kind: out.props['data-cce-peer'], color: out.props['data-cce-peer-color'] || '', key: out.key,
-          label: label(out.props['data-cce-peer'], name.props['data-cce-peer-title']), link: href, panelRow: out.props.children[1] === row,
+        const name = find(out, 'data-ccp-peer-name'), href = name.props.href || '';
+        return { kind: out.props['data-ccp-peer'], color: out.props['data-ccp-peer-color'] || '', key: out.key,
+          label: label(out.props['data-ccp-peer'], name.props['data-ccp-peer-title']), link: href, panelRow: out.props.children[1] === row,
           tip: href ? !!ctx.out.tip(href) : false, props: out.props, name: name.props };
       };
-      return { ctx, style, draw, label, own: (m) => ctx.window.__ccePeerOwnRow(m) };
+      return { ctx, style, draw, label, own: (m) => ctx.window.__ccpPeerOwnRow(m) };
     };
     const p = page({ ui: 'en' });
     const msg = (origin, extra) => Object.assign({ type: 'user', origin, content: [] }, extra || {});
@@ -24986,7 +24988,7 @@ if (section('a message from another conversation drawn as a message of its own')
       + 'which is then named by its session name; the panel\'s own row is kept inside, under its key, and notices, reports and task ends get none');
     const zh = page({ ui: 'zh-cn' }), tw = page({ ui: 'zh-tw' }), fixed = page({ ui: 'zh-cn', choice: 'en' }), noWords = page({ ui: 'zh-cn', noWords: true });
     same([zh.draw(origins.supervisor).label, zh.draw(origins.other).label, tw.draw(origins.supervisor).label, tw.draw(origins.gone).label,
-      fixed.draw(origins.supervisor).label, noWords.draw(origins.other).label, zh.style.attrs['data-cce-peer-lang']],
+      fixed.draw(origins.supervisor).label, noWords.draw(origins.other).label, zh.style.attrs['data-ccp-peer-lang']],
     ['主管 Lead 发来的消息 · 不是你的话', '来自 Release notes for 1.20 的消息', '主管 Lead 發來的消息 · 不是你的話', '來自 @Release notes 的消息',
       'Message from supervisor Lead · not from you', 'Message from Release notes for 1.20', 'zh'],
     'the label is in Chinese with a Chinese display language, in traditional Chinese with a traditional one, in English when the badge setting fixes '
@@ -25003,12 +25005,12 @@ if (section('a message from another conversation drawn as a message of its own')
       box.querySelector = () => name;
       return { box, name };
     });
-    early.ctx.document.querySelectorAll = (sel) => (sel === '[data-cce-peer]' ? boxes.map((b) => b.box) : []);
+    early.ctx.document.querySelectorAll = (sel) => (sel === '[data-ccp-peer]' ? boxes.map((b) => b.box) : []);
     early.ctx.peerSweep();
     const writesBefore = boxes.reduce((n, b) => n + b.box.writes + b.name.writes, 0);
     early.ctx.mentionKnown = LIST; early.ctx.mentionRev = 4;
     early.ctx.peerSweep();
-    const after = boxes.map((b) => [b.box.attrs['data-cce-peer'], b.box.attrs['data-cce-peer-color'] || '', early.label(b.box.attrs['data-cce-peer'], b.name.attrs['data-cce-peer-title']), b.name.attrs.href || '']);
+    const after = boxes.map((b) => [b.box.attrs['data-ccp-peer'], b.box.attrs['data-ccp-peer-color'] || '', early.label(b.box.attrs['data-ccp-peer'], b.name.attrs['data-ccp-peer-title']), b.name.attrs.href || '']);
     const writesAfter = boxes.reduce((n, b) => n + b.box.writes + b.name.writes, 0);
     early.ctx.peerSweep();
     const writesAgain = boxes.reduce((n, b) => n + b.box.writes + b.name.writes, 0);
@@ -25019,14 +25021,14 @@ if (section('a message from another conversation drawn as a message of its own')
       'before the list of conversations arrives, a message is named by the session name it carries, with no link and no supervisor\'s look; when the list '
         + 'arrives, the sweep gives the boxes already drawn their senders, from the pid, start time and name each keeps, and leaves them alone while it stays the same');
     const css = p.style.textContent;
-    same([/\[data-cce-peer\]\{border-left:3px solid var\(--cce-peer-bar, var\(--vscode-descriptionForeground\)\);background:rgba\(128,128,128,\.12\);/.test(css),
-      css.includes('body.vscode-light [data-cce-peer]{background:rgba(0,0,0,.05);}'),
-      css.includes('body.vscode-high-contrast [data-cce-peer],body.vscode-high-contrast-light [data-cce-peer]{background:transparent;}'),
-      css.includes('[data-cce-peer="supervisor"]{--cce-peer-bar:#c084fc;}'),
-      css.includes('body.vscode-light [data-cce-peer="supervisor"],body.vscode-high-contrast-light [data-cce-peer="supervisor"]{--cce-peer-bar:#7c3aed;}'),
-      css.includes('[data-cce-peer-color="blue"]{--cce-peer-bar:var(--vscode-charts-blue, var(--vscode-descriptionForeground));}'),
-      css.includes('[data-cce-peer-color="cyan"]{--cce-peer-bar:var(--vscode-terminal-ansiCyan, var(--vscode-descriptionForeground));}'),
-      /charts-(?:green|red|orange|blue)|#(?:89d185|f14c4c|d18616|3794ff)/i.test(css.replace(/[^{}]*\[data-cce-peer-color="[a-z]+"\]\)?\{[^}]*\}/g, ''))],
+    same([/\[data-ccp-peer\]\{border-left:3px solid var\(--ccp-peer-bar, var\(--vscode-descriptionForeground\)\);background:rgba\(128,128,128,\.12\);/.test(css),
+      css.includes('body.vscode-light [data-ccp-peer]{background:rgba(0,0,0,.05);}'),
+      css.includes('body.vscode-high-contrast [data-ccp-peer],body.vscode-high-contrast-light [data-ccp-peer]{background:transparent;}'),
+      css.includes('[data-ccp-peer="supervisor"]{--ccp-peer-bar:#c084fc;}'),
+      css.includes('body.vscode-light [data-ccp-peer="supervisor"],body.vscode-high-contrast-light [data-ccp-peer="supervisor"]{--ccp-peer-bar:#7c3aed;}'),
+      css.includes('[data-ccp-peer-color="blue"]{--ccp-peer-bar:var(--vscode-charts-blue, var(--vscode-descriptionForeground));}'),
+      css.includes('[data-ccp-peer-color="cyan"]{--ccp-peer-bar:var(--vscode-terminal-ansiCyan, var(--vscode-descriptionForeground));}'),
+      /charts-(?:green|red|orange|blue)|#(?:89d185|f14c4c|d18616|3794ff)/i.test(css.replace(/[^{}]*\[data-ccp-peer-color="[a-z]+"\]\)?\{[^}]*\}/g, ''))],
     [true, true, true, true, true, true, true, false],
     'the row has a 3 pixel bar on a grey fill, lighter on a light theme and none in high contrast; the bar is the supervisor\'s purple, darker on a light theme, '
       + 'or the sender\'s title colour as Agent Plus\'s session list draws it, or grey; no green, red, orange or blue of the page\'s own');
@@ -25042,7 +25044,7 @@ if (section('a message from another conversation drawn as a message of its own')
     const runGroup = (src, win) => new Function('window', 'yu', 'lh', 'qft', 'aw', 'ae', 'vc', `${src};return G([{type:"user",origin:${JSON.stringify(origins.other)}},{type:"assistant"},{type:"user",origin:{kind:"human"}}],0,3);`)(
       win, (m) => !!(m.origin && m.origin.kind === 'human'), () => false, () => false, () => false, (t, i) => t[i], () => undefined);
     const grouped = [group, groupRead, groupVoice].map((src) => { const g = applyEdits(src, [fold]);
-      return g.error || [g.chosen[0].index, runGroup(g.out, { __ccePeerOwnRow: (mm) => !!(mm.origin && mm.origin.kind === 'peer') }), runGroup(g.out, {})]; });
+      return g.error || [g.chosen[0].index, runGroup(g.out, { __ccpPeerOwnRow: (mm) => !!(mm.origin && mm.origin.kind === 'peer') }), runGroup(g.out, {})]; });
     const newer = 'case"peerMessage":{if(n.agentSender===void 0&&!nw(n.origin,Ke.message)){if(A0(n.origin,Ke.message)){return g(Lt,{children:[d(tE,{notice:1})]},it)}break}let pt=k?.words??Ke.message.body;'
       + 'return d(lBe,{warning:Ue&&{id:S,reason:""},message:{...Ke.message,body:pt},originName:n.origin?.kind==="peer"?n.origin.name:void 0,senderLabel:n.agentSender,'
       + 'onToggle:(Xe)=>t.logEvent("peer_message_row_toggled",{expanded:Xe,kind:Gt(Ke.message.kind)})},it)}case"wrappedNotice":return null';
@@ -25053,7 +25055,7 @@ if (section('a message from another conversation drawn as a message of its own')
       null, null, { message: { body: 'b', kind: 'cross-session' } }, { message: { body: 'b', kind: 'cross-session' } }, null, 'it', 'O', { logEvent() {} }, (x) => x, (x) => x,
       () => true, () => true, () => false, () => false, false, 's', 'lBe', 'QRt');
     const newerOut = applyEdits(newer, [drawn]), olderOut = applyEdits(older, [drawn]);
-    const wrap = { __ccePeerRow: (origin, row, h) => h('div', { from: origin.name, children: [row] }, row.key) };
+    const wrap = { __ccpPeerRow: (origin, row, h) => h('div', { from: origin.name, children: [row] }, row.key) };
     const rowsWith = [newerOut, olderOut].map((r) => r.error || (() => { const a = runRow(r.out, wrap), b = runRow(r.out, {});
       return [r.chosen[0].index, a.c, a.pr.from, a.key, a.pr.children[0].c === b.c, b.key]; })());
     const unknown = 'for(let A=n;A<o;A++){let D=t[A],P=isRow(D);if(S.push(P),!P)y.push({idx:A,msg:D})}';
@@ -25100,7 +25102,7 @@ if (section('a message from another conversation drawn as a message of its own')
       ext.includes('return { colors: linksColors(), supervisorsOf: (id) => stewards.stewardsOf(table, id) };')
         && ext.includes('const linksTable = stewardMarks.tableReader(planDir), linksColors = sessionColors.reader(() => colorsFile());')],
     [true, true, true], 'the extension feeds the list the session records it reads every ten seconds, the supervisors table and the title colours, and sends it again when the table changes');
-    const live = /--cce-supervisor:"([A-Za-z0-9+/=]+)"/.exec(webview.liveCss({ supervisor: require('../src/supervisor-badge').live('auto', 'zh-tw') }));
+    const live = /--ccp-supervisor:"([A-Za-z0-9+/=]+)"/.exec(webview.liveCss({ supervisor: require('../src/supervisor-badge').live('auto', 'zh-tw') }));
     const back = live ? JSON.parse(Buffer.from(live[1], 'base64').toString('utf8'))[2] : null;
     same(back && [back.en.peerSup, back['zh-cn'].peer, back['zh-tw'].peerSup], ['Message from supervisor {0} · not from you', '来自 {0} 的消息', '主管 {0} 發來的消息 · 不是你的話'],
       'the live stylesheet carries the label\'s words in English and both scripts of Chinese, from src/l10n');
@@ -25126,7 +25128,7 @@ if (section('a scheduled prompt that fired, drawn with a badge')) {
       const ctx = { window: { addEventListener() {} }, navigator: { language: opts.page || 'en-US' }, console,
         document: { createElement: () => { state.made++; return style; }, head: { appendChild() {} },
           querySelector: (sel) => { state.asked.push(sel); return state.fired ? {} : null; } },
-        readProp: (name) => (name === '--cce-supervisor' && opts.ui !== undefined ? [opts.choice || 'auto', opts.ui, words] : []) };
+        readProp: (name) => (name === '--ccp-supervisor' && opts.ui !== undefined ? [opts.choice || 'auto', opts.ui, words] : []) };
       vm.createContext(ctx);
       vm.runInContext(read('97-supervisor-rows.js') + '\n' + read('97-wake-badge.js'), ctx);
       return { ctx, style, state };
@@ -25143,13 +25145,13 @@ if (section('a scheduled prompt that fired, drawn with a badge')) {
     const before = [p.state.made, p.style.writes];
     p.state.fired = true;
     p.ctx.wakeSweep();
-    const first = [p.state.made, p.style.writes, p.style.attrs['data-cce-wake'], p.style.attrs['data-cce-wake-lang']];
+    const first = [p.state.made, p.style.writes, p.style.attrs['data-ccp-wake'], p.style.attrs['data-ccp-wake-lang']];
     p.state.fired = false;
     p.ctx.wakeSweep();
     const again = p.style.writes;
     p.ctx.readProp = () => ['auto', 'zh-cn', words];
     p.ctx.wakeSweep();
-    same([before, first, again, p.style.writes, p.style.attrs['data-cce-wake-lang'], [...new Set(p.state.asked)]],
+    same([before, first, again, p.style.writes, p.style.attrs['data-ccp-wake-lang'], [...new Set(p.state.asked)]],
       [[0, 0], [1, 1, '1', 'en'], 1, 2, 'zh', ['[data-not-typed="fired"] [class*="userMessage_"]']],
       'nothing is written while no fired prompt is on the page; the first one gets the stylesheet, which stays after the prompt is '
         + 'gone and is written again only when the language changes');
@@ -25196,7 +25198,7 @@ if (section('messages between conversations through Agent Plus')) {
   const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
   const cm = require('../src/conversation-messages');
   const line = require('../src/message-line');
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-messages-')));
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-messages-')));
   try {
     const A = '0f0f0f0f-1111-4222-8333-444444444444', B = '1e1e1e1e-1111-4222-8333-444444444444', C2 = '2d2d2d2d-1111-4222-8333-444444444444';
     const rec = (sessionId, name, sock = `/run/cc-socks/${sessionId.slice(0, 4)}.sock`) => ({ pid: 1, sessionId, name, messagingSocketPath: sock });
@@ -25254,7 +25256,7 @@ if (section('messages between conversations through Agent Plus')) {
         return m(A, 'send', 'Grew.', { to: 'codex:grow', at: AT }).then((got) => [got, looks]);
       };
       /* A folder of its own, since the section's folder is removed before these checks finish. */
-      const gdir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-made-grows-')));
+      const gdir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-made-grows-')));
       const grows = path.join(gdir, 'grows.jsonl'), shrinks = path.join(gdir, 'shrinks.jsonl');
       fs.writeFileSync(grows, filler(40));
       fs.writeFileSync(shrinks, filler(40));
@@ -25395,23 +25397,23 @@ if (section('messages between conversations through Agent Plus')) {
       { sourceId: 'opencode-plus', sessionId: 'ses_Ab12', title: 'OpenCode docs', cwd: '/w', color: 'cyan' },
     ];
     const style = { attrs: {}, textContent: '', setAttribute(k, v) { this.attrs[k] = v; } };
-    const ctx = { window: { __cceSignal: (v) => ({ value: v }), addEventListener() {} }, navigator: { language: 'en-US' }, console,
+    const ctx = { window: { __ccpSignal: (v) => ({ value: v }), addEventListener() {} }, navigator: { language: 'en-US' }, console,
       TITLE_MARKS: new RegExp(webview.TITLE_MARKS, 'gu'), MESSAGE_LINE: line,
       document: { createElement: () => style, head: { appendChild() {} }, addEventListener() {} },
-      readProp: (name) => (name === '--cce-supervisor' ? ['auto', 'en', words] : []), sigValue: (n) => (n === 'sessionId' ? SELF : undefined) };
+      readProp: (name) => (name === '--ccp-supervisor' ? ['auto', 'en', words] : []), sigValue: (n) => (n === 'sessionId' ? SELF : undefined) };
     vm.createContext(ctx);
     vm.runInContext(read('95-conversation-links.js') + '\n' + read('97-supervisor-rows.js') + '\n' + read('98-peer-messages.js'), ctx);
     ctx.mentionKnown = LIST; ctx.mentionRev = 1;
     const el = (type, props, key) => ({ type, props, key: key === undefined ? null : key });
     class Block { constructor(content, partial, hint) { this.content = content; this.partial = partial; this.narrationHint = hint; } }
     const block = (text) => new Block({ type: 'text', text }, false);
-    const part = (kind, p) => { const m = new RegExp(`\\[data-cce-peer-line="${kind}"\\] > \\[data-cce-peer-${p}\\]::before\\{content:("(?:[^"\\\\]|\\\\.)*");\\}`).exec(style.textContent); return m ? JSON.parse(m[1]) : null; };
+    const part = (kind, p) => { const m = new RegExp(`\\[data-ccp-peer-line="${kind}"\\] > \\[data-ccp-peer-${p}\\]::before\\{content:("(?:[^"\\\\]|\\\\.)*");\\}`).exec(style.textContent); return m ? JSON.parse(m[1]) : null; };
     const drawn = (text) => {
-      const b = block(text), head = ctx.window.__cceSupHead(b, el), body = ctx.window.__cceSupBody(b);
+      const b = block(text), head = ctx.window.__ccpSupHead(b, el), body = ctx.window.__ccpSupBody(b);
       if (!head) return null;
       const name = head.props.children[1].props;
-      return [head.props['data-cce-peer-line'], head.props['data-cce-peer-color'] || '', part(head.props['data-cce-peer-line'], 'pre') + name['data-cce-peer-title']
-        + part(head.props['data-cce-peer-line'], 'post'), name.href || '', body && body.content.text];
+      return [head.props['data-ccp-peer-line'], head.props['data-ccp-peer-color'] || '', part(head.props['data-ccp-peer-line'], 'pre') + name['data-ccp-peer-title']
+        + part(head.props['data-ccp-peer-line'], 'post'), name.href || '', body && body.content.text];
     };
     const from = (title, sourceId, sessionId) => line.firstLine({ title, sourceId, sessionId });
     const href = (s, id) => `vscode://xnervwang.claude-code-plus/open?session=${id}&source=${s}`;
@@ -25439,10 +25441,10 @@ if (section('messages between conversations through Agent Plus')) {
         'forty messages from other conversations look their senders up in tables made from the list once, by source and session id, and not by going through the list for each');
       ctx.mentionKnown = LIST; ctx.mentionRev = 3;
     }
-    same([ctx.window.__cceSupText(from('Codex review', 'codex', CODEX) + '\nPlease rebase.'), ctx.window.__cceSupText('Please rebase.'),
-      /\[class\*="userMessage_"\]:has\(> \[data-cce-peer-line\]\)\{border-left:3px solid var\(--cce-peer-bar, var\(--vscode-descriptionForeground\)\) !important;/.test(style.textContent),
-      style.textContent.includes('[class*="userMessage_"]:has(> [data-cce-peer-line="supervisor"]){--cce-peer-bar:#c084fc;}'),
-      style.textContent.includes('[class*="userMessage_"]:has(> [data-cce-peer-line][data-cce-peer-color="red"]){--cce-peer-bar:var(--vscode-charts-red, var(--vscode-descriptionForeground));}')],
+    same([ctx.window.__ccpSupText(from('Codex review', 'codex', CODEX) + '\nPlease rebase.'), ctx.window.__ccpSupText('Please rebase.'),
+      /\[class\*="userMessage_"\]:has\(> \[data-ccp-peer-line\]\)\{border-left:3px solid var\(--ccp-peer-bar, var\(--vscode-descriptionForeground\)\) !important;/.test(style.textContent),
+      style.textContent.includes('[class*="userMessage_"]:has(> [data-ccp-peer-line="supervisor"]){--ccp-peer-bar:#c084fc;}'),
+      style.textContent.includes('[class*="userMessage_"]:has(> [data-ccp-peer-line][data-ccp-peer-color="red"]){--ccp-peer-bar:var(--vscode-charts-red, var(--vscode-descriptionForeground));}')],
     ['Please rebase.', null, true, true, true],
     'the pinned copy leaves out the line too; the message row takes the grey fill and a bar in the sender\'s colour, or the supervisor\'s purple, in place of the user\'s blue');
     const page = webview.SCRIPT;
@@ -25540,7 +25542,7 @@ if (section('messages between conversations through Agent Plus')) {
    Plus's stand-in VS Code. It runs as a child with an empty home folder, since both extensions write under it. Without
    that checkout it notes so, which is not a failure. */
 if (section('with Agent Plus')) {
-  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-with-core-')));
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-with-core-')));
   try {
     const env = Object.assign({}, process.env, { HOME: home, USERPROFILE: home, AGENT_WORK_PLAN_HOME: path.join(home, 'shared') });
     delete env.CLAUDE_CONFIG_DIR;
@@ -25616,7 +25618,7 @@ const eq = (got, want, msg) => {
   const g = JSON.stringify(got), w = JSON.stringify(want);
   if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`);
 };
-const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-shared-')));
+const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-shared-')));
 let made = 0;
 const tmp = (name = 'd') => { const d = path.join(scratch, `${++made}-${name}`); fs.mkdirSync(d, { recursive: true }); return d; };
 const t = { ok, bad, eq, note, tmp };
@@ -25648,11 +25650,11 @@ const repo = path.join(__dirname, '..');
     const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
     const body = (start) => { const a = ext.indexOf(start); return a < 0 ? '' : ext.slice(a, ext.indexOf('\n  };\n', a)); };
     const first = (start) => (/=> \{\n\s+try \{\n\s+(\S[^\n]*)/.exec(body(start)) || [])[1] || '';
-    const map = body('globalThis.__cceActivityMap = ');
-    const parts = [/const marksNow = perTick\(\(\) => \{/.test(ext), first('globalThis.__cceStatesHook = '), first('globalThis.__cceTurnHook = '),
+    const map = body('globalThis.__ccpActivityMap = ');
+    const parts = [/const marksNow = perTick\(\(\) => \{/.test(ext), first('globalThis.__ccpStatesHook = '), first('globalThis.__ccpTurnHook = '),
       /bgWorking = next;\n\s+marksNow\.forget\(\);/.test(body('const readBgWorking = async () => {')), (ext.match(/marksNow\.forget\(\)/g) || []).length,
       /const m = marksNow\(\);\n\s+if \(m === marksMade\) return m;\n\s+marksMade = m;\n\s+marksSent = JSON\.stringify\(m\);/.test(map),
-      ext.indexOf('const marksNow = perTick(') < ext.indexOf('globalThis.__cceStatesHook = ')];
+      ext.indexOf('const marksNow = perTick(') < ext.indexOf('globalThis.__ccpStatesHook = ')];
     if (JSON.stringify(parts) === JSON.stringify([true, 'marksNow.forget();', 'marksNow.forget();', true, 3, true, true])) {
       ok('the dots are worked out once per turn of the event loop and turned into text once per broadcast, and are worked out again after the states, a panel\'s report or the work running changes');
     } else bad(`the dots once per turn: ${JSON.stringify(parts)}`);
@@ -25698,7 +25700,7 @@ const repo = path.join(__dirname, '..');
       vm.runInContext(code + ';globalThis.H=H;', env);
       return env.H;
     };
-    const hooks = { __cceUnreadHeld: (x) => hold.held(x), __cceUnreadWritten: (x, id, done, how) => hold.written(x, id, done, how) };
+    const hooks = { __ccpUnreadHeld: (x) => hold.held(x), __ccpUnreadWritten: (x, id, done, how) => hold.written(x, id, done, how) };
     /* B has an unread reply. A's reply lands with its tab in the background, then B comes into view before VS Code has stored
        A's mark, so the copy the host reads back still holds only B. */
     const race = (H) => {
@@ -25756,7 +25758,7 @@ const repo = path.join(__dirname, '..');
       eq([before, gone.held(host1)], [true, false], 'once this extension stops, its hold on the marks ends even with a write still pending');
     }
     const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
-    if (/globalThis\.__cceUnreadHeld = unreadHeld;/.test(ext) && /globalThis\.__cceUnreadWritten = unreadWritten;/.test(ext)
+    if (/globalThis\.__ccpUnreadHeld = unreadHeld;/.test(ext) && /globalThis\.__ccpUnreadWritten = unreadWritten;/.test(ext)
         && /const unreadHold = unreadHoldOf\.create\(\);/.test(ext) && /unreadHold\.dispose\(\);/.test(ext)) {
       ok('extension.js creates the hold, sets the globals the patches call, and disposes of the hold when it stops');
     } else bad('the hold on Claude Code\'s unread marks is not wired in extension.js');
@@ -25776,7 +25778,7 @@ const repo = path.join(__dirname, '..');
   {
     const rw = require('../src/rev-watch');
     const wv = require('../src/webview');
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-revwatch-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-revwatch-'));
     const pause = (ms) => new Promise((r) => setTimeout(r, ms));
     const B = 'bbbbbbbb-0000-4000-8000-00000000000b';
     const told = [];
@@ -25794,7 +25796,7 @@ const repo = path.join(__dirname, '..');
     const count = async (write) => { const before = told.length; write(); await pause(1500); return told.slice(before); };
     const setting = await count(() => { for (const off of [['cost'], ['toc'], ['chime']]) live({ off }); });
     /* As src/webview.js writes a conversation's efforts: the file, then the revision image's height. */
-    const efforts = await count(() => { put(`${webview.EFFORT_PREFIX}${B}.css`, '#cce-effort{}'); bump(); });
+    const efforts = await count(() => { put(`${webview.EFFORT_PREFIX}${B}.css`, '#ccp-effort{}'); bump(); });
     const other = await count(() => put('notes.txt', 'x'));
     const watched = w.watched();
     w.watch([]);
@@ -25839,7 +25841,7 @@ const repo = path.join(__dirname, '..');
 
     /* Which list a window reads depends on its profile: one other than the default keeps its own beside its global
        storage. */
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-update-list-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-update-list-'));
     const user = path.join(root, 'User'), exts = path.join(root, 'exts'), mine = path.join(exts, `${ID}-1.23.0`);
     for (const p of ['p1', 'p2']) fs.mkdirSync(path.join(user, 'profiles', p, 'globalStorage', ID), { recursive: true });
     fs.writeFileSync(path.join(user, 'profiles', 'p1', 'extensions.json'), '[]');
@@ -25958,7 +25960,7 @@ const repo = path.join(__dirname, '..');
        watching the file itself, and watching its folder as on macOS. */
     for (const folder of [false, true]) {
       if (!folder && process.platform === 'darwin') { note('a watch on extensions.json itself is not checked on macOS'); continue; }
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-update-watch-'));
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-update-watch-'));
       const file = path.join(dir, 'extensions.json');
       const put = (version, inPlace) => {
         const text = JSON.stringify([entry(version), entry('2.1.999', 'anthropic.claude-code')]);
@@ -26018,7 +26020,7 @@ const repo = path.join(__dirname, '..');
   if (section('the stylesheet read back, and loaded again')) {
     const wv = require('../src/webview');
     /* writeLive reads the stylesheet back only when its stat has changed, and still finds what another window wrote. */
-    const inst = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-livestat-'));
+    const inst = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-livestat-'));
     fs.mkdirSync(path.join(inst, 'webview'));
     const cssFile = wv.liveFiles(inst).css;
     const realRead = fs.readFileSync;
@@ -26054,10 +26056,10 @@ const repo = path.join(__dirname, '..');
     eq([env.loads, env.lastRev, env.revsHeard, env.probes, listener], [[5, 6, 7], 7, 6, [1, 1, 2, 3, 3, 3], true],
       'the page loads the stylesheet once for each revision it hears, and hands every message\'s efforts revision on');
     const extText = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
-    eq([/const styleRev = \(\) => \{[\s\S]{0,300}?return \{ type: 'cce_style_rev', w: r\.w, h: r\.h \};\s*\};/.test(extText),
-      /tellSession: \(id\) => \{[^}]*__cceToPanel\(id, styleRev\(\)\)/.test(extText),
-      /globalThis\.__cceToPanel\(sessionId, styleRev\(\)\) === true/.test(extText),
-      /const tellAllRevs = \(\) => \{[^}]*__cceToAllPanels\(styleRev\(\)\)/.test(extText)],
+    eq([/const styleRev = \(\) => \{[\s\S]{0,300}?return \{ type: 'ccp_style_rev', w: r\.w, h: r\.h \};\s*\};/.test(extText),
+      /tellSession: \(id\) => \{[^}]*__ccpToPanel\(id, styleRev\(\)\)/.test(extText),
+      /globalThis\.__ccpToPanel\(sessionId, styleRev\(\)\) === true/.test(extText),
+      /const tellAllRevs = \(\) => \{[^}]*__ccpToAllPanels\(styleRev\(\)\)/.test(extText)],
     [true, true, true, true],
     'a panel is told the two revisions alone, by a message to one conversation\'s panels for its efforts and to every panel for the settings');
   }
@@ -26086,7 +26088,7 @@ const repo = path.join(__dirname, '..');
     const panels = new Set([A, B]), sent = [];
     const l = liveData.create({ lists: () => { reads++; return lists; }, shown: () => shown,
       send: (id, m) => { if (!panels.has(id)) return false; sent.push([id, m]); return true; } });
-    const ids = () => sent.splice(0).map(([id, m]) => (m.type === 'cce_live' && m.sessionId === id ? id : 'wrong message'));
+    const ids = () => sent.splice(0).map(([id, m]) => (m.type === 'ccp_live' && m.sessionId === id ? id : 'wrong message'));
     const first = [l.push(), ids()];
     const again = [l.push(), ids()];
     lists = Object.assign({}, lists, { background: [lists.background[0], Object.assign({}, lists.background[1], { tokens: 6000 })] });
@@ -26126,7 +26128,7 @@ const repo = path.join(__dirname, '..');
     const page = env.window;
     const asks = () => posted.splice(0).map((m) => [m.type, m.sessionId]);
     /* The sections drawn after the conversation's own heading: the map, not the button, whose counts are held briefly. */
-    const count = () => page.__cceSchedule((type, props) => ({ type, props })).props.children.length - 1;
+    const count = () => page.__ccpSchedule((type, props) => ({ type, props })).props.children.length - 1;
     const steps = [];
     page.__tick(); steps.push(asks());
     sid.v = A; page.__tick(); page.__tick(); steps.push(asks());
@@ -26137,8 +26139,8 @@ const repo = path.join(__dirname, '..');
     sid.v = C; page.__tick(); page.__tick(); steps.push([count(), asks()]);
     feedLive(page, C, pageLists); page.__tick(); steps.push(asks());
     sid.v = A; page.__tick(); steps.push([count(), asks()]);
-    page.__cceLive({ type: 'cce_live' }); page.__cceLive(null);
-    const ask = (id) => [['cce_live_ask', id]];
+    page.__ccpLive({ type: 'ccp_live' }); page.__ccpLive(null);
+    const ask = (id) => [['ccp_live_ask', id]];
     eq([steps, styleReads], [[[], ask(A), 2, 2, [1, []], [2, []], [0, ask(C)], [], [0, ask(A)]], 0],
       'the page asks for its conversation\'s part once it knows the conversation, and once only; shows what it was sent; keeps a part sent for another '
         + 'conversation beside its own and shows it, without asking, when it moves there; asks when it moves to a conversation it holds nothing for; keeps nothing '
@@ -26150,10 +26152,10 @@ const repo = path.join(__dirname, '..');
     const r = require('../src/edits').applyEdits('function eT($,J){let Q=`Received message from webview: ${bl0(J)}`;$.info(Q)}',
       [host.EDITS.find((e) => e.name === 'panel messages')]);
     const got = [];
-    const henv = { bl0: (m) => JSON.stringify(m), __cceLiveAskHook: (s) => got.push(s) };
+    const henv = { bl0: (m) => JSON.stringify(m), __ccpLiveAskHook: (s) => got.push(s) };
     henv.globalThis = henv;
     vm.createContext(henv);
-    if (!r.error) vm.runInContext(r.out + ';eT({info(){}},{type:"cce_live_ask",sessionId:"s1"});eT({info(){}},{type:"cce_live_ask"});', henv);
+    if (!r.error) vm.runInContext(r.out + ';eT({info(){}},{type:"ccp_live_ask",sessionId:"s1"});eT({info(){}},{type:"ccp_live_ask"});', henv);
     eq([r.error || '', got], ['', ['s1']], 'in the patched host, an ask for the lists reaches the extension with the conversation it names; an ask without a conversation is dropped');
   }
 
@@ -26195,12 +26197,12 @@ const repo = path.join(__dirname, '..');
     row.width = 255; row.fit(); row.width = 668; on.v = false; steps.push(frames(2));
     on.v = true; send.v = null; steps.push(frames(1));
     send.v = { closest: () => row }; steps.push(frames(1));
-    eq(steps, [['0', 0], '2', ['0', 1], ['0', 0], [0, 'span', ['data-cce-fit']], ['2', 1], ['1', 1], ['0', 0], ['2', 0], ['2', 0], ['0', 1]],
+    eq(steps, [['0', 0], '2', ['0', 1], ['0', 0], [0, 'span', ['data-ccp-fit']], ['2', 1], ['1', 1], ['0', 0], ['2', 0], ['2', 0], ['0', 1]],
       'a footer row Claude Code laid out for a panel out of sight is fitted again on the panel\'s first frame. A row too narrow in sight is fitted once '
         + 'more for each new stage or width and then left alone; with the extension off, or with no footer, nothing is done');
     const sweep = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '99-sweep.js'), 'utf8');
     eq([/var drawTick = function\(\)\{[\s\S]{0,900}try \{ refitFooter\(\); \} catch \(e\) \{\}[\s\S]{0,200}\};/.test(sweep),
-      /var OWN_NODES = '[^']*\[data-cce-fit\]/.test(sweep)], [true, true],
+      /var OWN_NODES = '[^']*\[data-ccp-fit\]/.test(sweep)], [true, true],
       'the fit runs in the page\'s animation frame, and the element it puts into the row starts no sweep');
   }
 
@@ -26210,7 +26212,7 @@ const repo = path.join(__dirname, '..');
      session list's create and delete pass temporary on; a temporary conversation a supervisor opens is registered by
      'supervisor', and only when the command that ran the script has --temp. */
   if (section('temporary conversations')) {
-    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-temporary-')));
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-temporary-')));
     try {
     const tmod = require('../src/temporary');
     const TS = (n) => `7e7e7e7e-0000-4000-8000-00000000000${n}`;
@@ -26277,7 +26279,7 @@ const repo = path.join(__dirname, '..');
     const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
     const create = (() => { const a = ext.indexOf('    create: async (where, { temporary: temp = false } = {}) => {'); return a < 0 ? '' : ext.slice(a, ext.indexOf('\n    },\n', a)); })();
     const remove = (() => { const a = ext.indexOf('    remove: async (ids, { temporary: temp = false } = {}) => {'); return a < 0 ? '' : ext.slice(a, ext.indexOf('\n    },\n', a)); })();
-    const icon = (() => { const a = ext.indexOf('globalThis.__cceTabIcon = '); return a < 0 ? '' : ext.slice(a, ext.indexOf('if (!enabled() || removed() || typeof home', a)); })();
+    const icon = (() => { const a = ext.indexOf('globalThis.__ccpTabIcon = '); return a < 0 ? '' : ext.slice(a, ext.indexOf('if (!enabled() || removed() || typeof home', a)); })();
     eq([/where === 'sidebar'\) return \{ refused: /.test(create), /temporary\.arm\(\);/.test(create) && /temporary\.disarm\(\)/.test(create),
       /ids\.filter\(\(id\) => !temporary\.isTemporary\(id\)\)/.test(remove) && /scratch: scratchOf/.test(remove),
       /temporary\.report\(panel, has \? sessionId : ''\);/.test(icon)
@@ -26427,7 +26429,7 @@ const repo = path.join(__dirname, '..');
        another holder has it and taken over from a holder that is gone; where no lock can be made, the work goes on
        with nothing to release. */
     {
-      const d = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-trylock-'));
+      const d = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-trylock-'));
       try {
         const f = path.join(d, 'agents.json');
         const first = lk.tryLock(f), second = lk.tryLock(f);
@@ -26712,7 +26714,7 @@ const repo = path.join(__dirname, '..');
       const eenv = { opened: [], asked: [], D1: { commands: { executeCommand: (...a) => { eenv.opened.push(a[1]); } } } };
       vm.createContext(eenv);
       vm.runInContext(er.out + ';var done=(async()=>{await h({request:{type:"open_in_editor",sessionId:"before"}});'
-        + 'globalThis.__cceOpenElsewhere=async(i)=>{asked.push(i);return i==="there"};'
+        + 'globalThis.__ccpOpenElsewhere=async(i)=>{asked.push(i);return i==="there"};'
         + 'for(const i of ["there","here","bad"])await h({request:{type:"open_in_editor",sessionId:i}});await h({request:{type:"open_in_editor"}});})();', eenv);
       await eenv.done;
       if (JSON.stringify([eenv.opened, eenv.asked]) === JSON.stringify([['before', 'here', undefined], ['there', 'here']])) {
@@ -26970,19 +26972,19 @@ const repo = path.join(__dirname, '..');
         m({ env: { CLAUDE_CODE_USE_BEDROCK: '0' } }), m({})],
       ['bedrock', 'vertex', 'foundry', 'apiKey', 'apiKey', 'apiKey', 'authToken', 'claudeAi', 'none', 'none'],
       'Claude Code\'s sign-in method is read in its own order: a cloud provider, then an API key, an auth token, a claude.ai account');
-      const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-login-'));
+      const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-login-'));
       fs.mkdirSync(path.join(home, '.claude'));
       fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'a@b' } }));
       const claudeAi = cl.reader({ home, env: {}, extra: () => [] })().method;
       fs.writeFileSync(path.join(home, '.claude', 'settings.json'), JSON.stringify({ env: { CLAUDE_CODE_USE_BEDROCK: '1' } }));
       const fromSettings = cl.reader({ home, env: {}, extra: () => [] })().method;
-      const fromSetting = cl.reader({ home: fs.mkdtempSync(path.join(os.tmpdir(), 'cce-login-')), env: {}, extra: () => [{ name: 'ANTHROPIC_API_KEY', value: 'k' }] })().method;
+      const fromSetting = cl.reader({ home: fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-login-')), env: {}, extra: () => [{ name: 'ANTHROPIC_API_KEY', value: 'k' }] })().method;
       eq([claudeAi, fromSettings, fromSetting], ['claudeAi', 'bedrock', 'apiKey'],
         'and found in ~/.claude.json, the env of ~/.claude/settings.json and the setting claudeCode.environmentVariables');
       {
         /* ~/.claude.json is parsed only when it contains one of the two keys this reads, and a file not changed since
            is not read again unless it changed a moment ago, since its modification time may not have moved yet. */
-        const d = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-login-kept-'));
+        const d = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-login-kept-'));
         const f = path.join(d, '.claude.json'), old = new Date(Date.now() - 60000);
         const put = (o) => { fs.writeFileSync(f, JSON.stringify(o)); fs.utimesSync(f, old, old); };
         let reads = 0, parses = 0;
@@ -27008,7 +27010,7 @@ const repo = path.join(__dirname, '..');
          under a wrapper that did not exec (its parent 250 is the host's child), 400 a CLI of another window. */
       const HOST = 100, WRAPPER = '/opt/wrap/claude-wrapper.sh';
       const fake = () => {
-        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-login-proc-'));
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-login-proc-'));
         const h = path.join(root, 'home'), proc = path.join(root, 'proc');
         fs.mkdirSync(path.join(h, '.claude', 'sessions'), { recursive: true });
         const live = new Set();
@@ -27357,7 +27359,7 @@ const repo = path.join(__dirname, '..');
       }
       {
         const sc = require('../src/sessioncolors');
-        const d = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-colors-'));
+        const d = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-colors-'));
         try {
           const f = path.join(d, sc.FILE), S1 = 'abababab-1111-4222-8333-444444444444', old = new Date(Date.now() - 60000);
           fs.writeFileSync(f, JSON.stringify({ colors: { [S1]: 'blue' } }));
@@ -27405,14 +27407,14 @@ const repo = path.join(__dirname, '..');
       listener({ sourceId: 'claude-code', sessionId: 'S1' });
       listener({ sourceId: 'codex', sessionId: 'S1' });
       listener({ sourceId: 'claude-code', sessionId: 'S9' });
-      eq([early, toPanel.slice(early.length)], [[['S1', { type: 'cce_plan_bar', sessionId: 'S1', summary: null }]], [
-        ['S1', { type: 'cce_plan_bar', sessionId: 'S1', summary: { total: 3, done: 1 } }],
-        ['S2', { type: 'cce_plan_bar', sessionId: 'S2', summary: null }],
-        ['S1', { type: 'cce_plan_bar', sessionId: 'S1', summary: { total: 4, done: 1 } }]]],
+      eq([early, toPanel.slice(early.length)], [[['S1', { type: 'ccp_plan_bar', sessionId: 'S1', summary: null }]], [
+        ['S1', { type: 'ccp_plan_bar', sessionId: 'S1', summary: { total: 3, done: 1 } }],
+        ['S2', { type: 'ccp_plan_bar', sessionId: 'S2', summary: null }],
+        ['S1', { type: 'ccp_plan_bar', sessionId: 'S1', summary: { total: 4, done: 1 } }]]],
       'a panel that asks before Agent Plus is there gets nothing to draw and is answered once it is; each panel then gets its own conversation\'s summary, and again when Agent Plus says it changed; a change to another agent\'s conversation or to one no panel asked about is not sent');
       found = false;
       listener({ sourceId: 'claude-code', sessionId: 'S1' });
-      eq(toAll.filter((m) => m.type === 'cce_plan_bar'), [{ type: 'cce_plan_bar', sessionId: 'S1', summary: { total: 4, done: 1 } }],
+      eq(toAll.filter((m) => m.type === 'ccp_plan_bar'), [{ type: 'ccp_plan_bar', sessionId: 'S1', summary: { total: 4, done: 1 } }],
         'a panel not found by the conversation\'s id gets it with the others');
       found = true;
       await b.open('S1', 'plan');
@@ -27451,7 +27453,7 @@ const repo = path.join(__dirname, '..');
         ['agentPlus.openConversation', { sourceId: 'codex', sessionId: 'thr-9', title: 'Review the export' }]],
       'a click on the row another row waits for runs agentPlus.showWorkPlanOf with that row\'s number, and a malformed number is left out; a click on the conversation a row waits for runs agentPlus.openConversation with the ids and title from the summary, and nothing opens for a conversation that no open row waits for');
       const extShow = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
-      eq(/globalThis\.__ccePlanOpenHook = \(id, part, more\) => \{ planBar\.open\(id, part, more\)\.catch\(/.test(extShow)
+      eq(/globalThis\.__ccpPlanOpenHook = \(id, part, more\) => \{ planBar\.open\(id, part, more\)\.catch\(/.test(extShow)
         && /run: \(command, arg\) => Promise\.resolve\(vscode\.commands\.executeCommand\(command, arg\)\)\s*\.catch\(/.test(extShow), true,
         'extension.js passes the clicked row or conversation on to the plan bar, and an error from a command Agent Plus lacks or that fails goes only to the log');
       eq(/registerCommand\(planBars\.SHOW_SUPERVISOR, \(arg\) => \{[^}]*stewardKeys\.keyOf\([^}]*steward\.show\(key\)/.test(extShow), true,
@@ -27469,7 +27471,7 @@ const repo = path.join(__dirname, '..');
       summaries.S1 = null;
       const r0 = toPanel.length;
       b.refresh();
-      eq(toPanel.slice(r0).sort((x, y) => x[0].localeCompare(y[0])), [['S1', { type: 'cce_plan_bar', sessionId: 'S1', summary: null }], ['S2', { type: 'cce_plan_bar', sessionId: 'S2', summary: null }]],
+      eq(toPanel.slice(r0).sort((x, y) => x[0].localeCompare(y[0])), [['S1', { type: 'ccp_plan_bar', sessionId: 'S1', summary: null }], ['S2', { type: 'ccp_plan_bar', sessionId: 'S2', summary: null }]],
         'when the work plan stops, every panel it follows is sent its summary again without waiting for Agent Plus to report a change');
       summaries.S1 = stopped.S1;
       on = false;
@@ -27495,7 +27497,7 @@ const repo = path.join(__dirname, '..');
       const late = bars.create({ on: () => true, sendTo: (id, m) => { shownTo.push([id, m.summary]); return true; }, sendAll: (m) => told.push(m.type), run: async () => {} });
       late.ask('S1');
       late.attach(core);
-      eq([shownTo, told], [[['S1', null], ['S1', { total: 4, done: 1 }]], ['cce_plan_bar_ready']],
+      eq([shownTo, told], [[['S1', null], ['S1', { total: 4, done: 1 }]], ['ccp_plan_bar_ready']],
         'once registered with Agent Plus it sends its summary to a panel that asked before then, and tells every panel it can ask now');
       const many = bars.create({ on: () => true, sendTo: () => true, sendAll: () => {}, run: async () => {} });
       for (let i = 0; i < bars.MAX_FOLLOWED + 5; i++) many.ask(`s-${i}`);
@@ -27510,7 +27512,7 @@ const repo = path.join(__dirname, '..');
   /* The image files a reply shows: read only when they are images, by their bytes, and small enough. */
   if (section('images in replies, read by the extension')) {
     const ri = require('../src/reply-images');
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-images-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-images-'));
     try {
       const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(16)]);
       const put = (name, data) => { const f = path.join(dir, name); fs.writeFileSync(f, data); return f; };
@@ -27532,7 +27534,7 @@ const repo = path.join(__dirname, '..');
   }
 
   if (section('an answer the panel says it could not send, looked up in the transcript')) {
-    const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-sent-check-')));
+    const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-sent-check-')));
     try {
       const S = require('../src/sent-check');
       const at = (ms) => new Date(Date.parse('2026-11-18T05:19:36.000Z') + ms).toISOString();
@@ -27704,7 +27706,7 @@ const repo = path.join(__dirname, '..');
   /* The notice a conversation gets once a command it left running detached is no longer running. */
   if (section('detached commands that are no longer running')) {
     const de = require('../src/detachedends');
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-ends-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-ends-'));
     try {
       const A = 'aaaaaaaa-1111-4111-8111-000000000001', B = 'aaaaaaaa-1111-4111-8111-000000000002';
       const job = (session, pid, start, command, startedAt) => ({ session, pid, start: String(start), startedAt, kind: 'leader', command });
@@ -27763,7 +27765,7 @@ const repo = path.join(__dirname, '..');
      time. */
   {
     const de = require('../src/detachedends');
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-ends-kept-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-ends-kept-'));
     try {
       const A = 'aaaaaaaa-1111-4111-8111-00000000000e', gone = path.join(dir, de.GONE_DIR);
       fs.mkdirSync(gone);
@@ -27798,7 +27800,7 @@ const repo = path.join(__dirname, '..');
   /* A detached program counts for a notice only if a command the conversation ran names it. */
   {
     const de = require('../src/detachedends');
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-ranby-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-ranby-'));
     try {
       const file = path.join(dir, 't.jsonl');
       const call = (command) => JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'x', name: 'Bash', input: { command } }] } });
@@ -27852,7 +27854,7 @@ const repo = path.join(__dirname, '..');
   /* A conversation continued from another folder has a transcript in each; the newest is the one still written. */
   {
     const cf = require('../src/claude-files');
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-twofolders-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-twofolders-'));
     try {
       const id = 'aaaaaaaa-1111-4111-8111-00000000000d';
       for (const [d, t] of [['-old', 1700000000], ['-new', 1800000000]]) {
@@ -27868,7 +27870,7 @@ const repo = path.join(__dirname, '..');
   if (section('background sessions that ended or wait for an answer')) {
     const be = require('../src/bgends');
     const de = require('../src/detachedends');
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-bgends-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-bgends-'));
     const jobs = path.join(dir, 'jobs');
     try {
       const A = 'aaaaaaaa-1111-4111-8111-00000000000a';
@@ -27945,7 +27947,7 @@ const repo = path.join(__dirname, '..');
   if (section('background work that stops with a stopped process')) {
     const sw = require('../src/stoppedwork');
     const de = require('../src/detachedends');
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-stopwork-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-stopwork-'));
     try {
       const S = 'aaaaaaaa-1111-4111-8111-00000000000b';
       const file = path.join(dir, 't.jsonl');
@@ -27995,7 +27997,7 @@ const repo = path.join(__dirname, '..');
      and signalled; the last ones stop real processes. */
   if (section('the agent map\'s Stop')) {
     const { createMapStop, statOf, stopConfirmed, runFile, readRecord } = require('../src/map-stop');
-    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cce-mapstop-')));
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-mapstop-')));
     try {
       const T = 'abcdef01-0000-4000-8000-0000000000a1', OTHER = 'abcdef01-0000-4000-8000-0000000000a2';
       const w = (n) => `c0ffee00-0000-4000-8000-0000000000${n}`;
@@ -28199,22 +28201,22 @@ const repo = path.join(__dirname, '..');
         const edit = require('../src/host').EDITS.find((e) => e.name === 'panel messages');
         const r = require('../src/edits').applyEdits('function eT($,J){let Q=`Received message from webview: ${bl0(J)}`;$.info(Q)}', [edit]);
         const got = [];
-        const henv = { bl0: (m) => JSON.stringify(m), __cceMapStopHook: (sid, ask) => got.push([sid, ask]) };
+        const henv = { bl0: (m) => JSON.stringify(m), __ccpMapStopHook: (sid, ask) => got.push([sid, ask]) };
         henv.globalThis = henv;
         vm.createContext(henv);
         if (!r.error) {
-          vm.runInContext(r.out + ';eT({info(){}},{type:"cce_map_stop",sessionId:"s1",kind:"background",id:"abcd1234"});'
-            + 'eT({info(){}},{type:"cce_map_stop",sessionId:"s1",kind:"worker",id:"w",pid:4100});'
-            + 'eT({info(){}},{type:"cce_map_stop",sessionId:"s1",kind:"command",id:7,pid:"4100"});'
-            + `eT({info(){}},{type:"cce_map_stop",sessionId:"s1",kind:"worker",id:"${'x'.repeat(100)}",pid:4.5});`
-            + 'eT({info(){}},{type:"cce_map_stop",kind:"background",id:"abcd1234"});', henv);
+          vm.runInContext(r.out + ';eT({info(){}},{type:"ccp_map_stop",sessionId:"s1",kind:"background",id:"abcd1234"});'
+            + 'eT({info(){}},{type:"ccp_map_stop",sessionId:"s1",kind:"worker",id:"w",pid:4100});'
+            + 'eT({info(){}},{type:"ccp_map_stop",sessionId:"s1",kind:"command",id:7,pid:"4100"});'
+            + `eT({info(){}},{type:"ccp_map_stop",sessionId:"s1",kind:"worker",id:"${'x'.repeat(100)}",pid:4.5});`
+            + 'eT({info(){}},{type:"ccp_map_stop",kind:"background",id:"abcd1234"});', henv);
         }
         eq([r.error || '', got], ['', [['s1', { kind: 'background', id: 'abcd1234', pid: 0 }], ['s1', { kind: 'worker', id: 'w', pid: 4100 }],
           ['s1', { kind: '', id: '', pid: 0 }], ['s1', { kind: 'worker', id: 'x'.repeat(64), pid: 0 }]]],
-        'in the patched host a click on Stop reaches __cceMapStopHook with the conversation, the kind of work, its id and pid, anything else of the page\'s passed on as nothing, and a click naming no conversation does not reach it');
+        'in the patched host a click on Stop reaches __ccpMapStopHook with the conversation, the kind of work, its id and pid, anything else of the page\'s passed on as nothing, and a click naming no conversation does not reach it');
         const ext = fs.readFileSync(path.join(repo, 'extension.js'), 'utf8');
         eq([/createMapStop\(\{ sessions: \(\) => background\.collect\(\), workers: \(\) => background\.workersNow\(\) \|\| \[\],\s*bin: \(\) => pluginInstall\.findClaude\(claudeFolders\(\)\)/.test(ext),
-          /globalThis\.__cceMapStopHook = \(sessionId, ask\) => \{\s*if \(removed\(\) \|\| !enabled\(\) \|\| switchedOff\(\)\.includes\('backgroundSessions'\)\) return;\s*mapStop\.stop\(sessionId, ask\)/.test(ext),
+          /globalThis\.__ccpMapStopHook = \(sessionId, ask\) => \{\s*if \(removed\(\) \|\| !enabled\(\) \|\| switchedOff\(\)\.includes\('backgroundSessions'\)\) return;\s*mapStop\.stop\(sessionId, ask\)/.test(ext),
           /refresh: \(\) => \{\s*writeLiveNow\(\);[\s\S]{0,200}readBgWorking\(\)/.test(ext)],
         [true, true, true], 'the extension gives Stop the session and worker lists the map is drawn from and the binary it runs claude agents with, and draws the map again after');
       }
@@ -28240,16 +28242,16 @@ const repo = path.join(__dirname, '..');
         const kids = (e) => (e && Array.isArray(e.props.children) ? e.props.children : []);
         const text = (e) => (typeof e === 'string' ? e : kids(e).map(text).join(''));
         const all = (e, out = [], up = null) => { if (e && typeof e === 'object') { e.up = up; out.push(e); kids(e).forEach((k) => all(k, out, e)); } return out; };
-        const tree = env.window.__cceSchedule(h);
+        const tree = env.window.__ccpSchedule(h);
         const nodes = all(tree);
-        const stops = nodes.filter((e) => e.type === 'button' && e.props['data-cce-map-act'] === 'stop');
+        const stops = nodes.filter((e) => e.type === 'button' && e.props['data-ccp-map-act'] === 'stop');
         const cardOf = (b) => { const acted = b.up && b.up.up; const first = kids(acted)[0]; return first && (first.type === 'details' ? kids(first)[0] : first); };
         const copy = nodes.find((e) => e.type === 'button' && text(e) === 'claude attach 5e6f7a8b');
-        const titleOf = (card) => text(kids(kids(card)[0]).find((k) => k && k.props && k.props.className === 'cce-map-text'));
-        eq(stops.map((b) => [text(b), b.props['data-cce-map-stop'], b.up.props.className, b.up.up.props.className, (cardOf(b) || { props: {} }).props['data-cce-map-card'],
+        const titleOf = (card) => text(kids(kids(card)[0]).find((k) => k && k.props && k.props.className === 'ccp-map-text'));
+        eq(stops.map((b) => [text(b), b.props['data-ccp-map-stop'], b.up.props.className, b.up.up.props.className, (cardOf(b) || { props: {} }).props['data-ccp-map-card'],
           titleOf(cardOf(b))]),
-        [['Stop', w(40), 'cce-map-acts', 'cce-map-acted', 'worker', 'notes-worker'], ['Stop', w(41), 'cce-map-acts', 'cce-map-acted', 'worker', 'idle-worker'],
-          ['Stop', '2b3c4d5e', 'cce-map-acts', 'cce-map-acted', 'background', 'asks'], ['Stop', '1a2b3c4d', 'cce-map-acts', 'cce-map-acted', 'background', 'nightly']],
+        [['Stop', w(40), 'ccp-map-acts', 'ccp-map-acted', 'worker', 'notes-worker'], ['Stop', w(41), 'ccp-map-acts', 'ccp-map-acted', 'worker', 'idle-worker'],
+          ['Stop', '2b3c4d5e', 'ccp-map-acts', 'ccp-map-acted', 'background', 'asks'], ['Stop', '1a2b3c4d', 'ccp-map-acts', 'ccp-map-acted', 'background', 'nightly']],
         'a Stop button sits below the card of each claude -p worker and each claude --bg session that runs or waits, and not below a session that has finished, was stopped or failed');
         eq([JSON.stringify(stops[0].props.style) === JSON.stringify(copy.props.style), !!stops[0].props.style.border, stops.every((b) => b.props.type === 'button')],
           [true, true, true], 'Stop is drawn as the buttons that copy a session\'s commands are');
@@ -28262,13 +28264,13 @@ const repo = path.join(__dirname, '..');
         sid.v = '';
         click(stops[1], noSid);
         eq([posted, [bgEl.disabled, bgEl.style.opacity, wEl.disabled, noSid.disabled], prop1],
-          [[{ type: 'cce_map_stop', sessionId: T, kind: 'background', id: '1a2b3c4d' }, { type: 'cce_map_stop', sessionId: T, kind: 'worker', id: w(40), pid: 7001 }],
+          [[{ type: 'ccp_map_stop', sessionId: T, kind: 'background', id: '1a2b3c4d' }, { type: 'ccp_map_stop', sessionId: T, kind: 'worker', id: w(40), pid: 7001 }],
             [true, '0.5', true, false], 1],
           'a click asks the host to stop the session by its job id, or the worker by its session id and pid, for the conversation the page shows, without asking the user and only once; '
             + 'the button is dimmed and the click goes no further; nothing is sent when the page does not know its conversation');
         const bare = nodes.filter((e) => 'children' in e.props && !Array.isArray(e.props.children));
         eq(bare.length, 0, 'every element passes its children as an array');
-        const css = /'\.cce-map-acted\{display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:100%\}'/.test(fs.readFileSync(path.join(repo, 'src', 'page', '82-scheduled-tasks.js'), 'utf8'));
+        const css = /'\.ccp-map-acted\{display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:100%\}'/.test(fs.readFileSync(path.join(repo, 'src', 'page', '82-scheduled-tasks.js'), 'utf8'));
         eq(css, true, 'a card with a button below it is a column, the button 6 px under the card, as in Codex Plus');
       }
     } catch (e) { bad(`the agent map's Stop: ${(e && e.stack) || e}`); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
@@ -28307,8 +28309,8 @@ const repo = path.join(__dirname, '..');
       eq([none.result, none.back, set, ran], [0, [], [], true], 'with no marks to read from the host, the tabs are still loaded and no mark is set');
     }
     const ext = fs.readFileSync(path.join(repo, 'extension.js'), 'utf8');
-    if (/loadMarks\.keepMarks\(\(\) => loadTabs\.loadAll\(/.test(ext) && /globalThis\.__cceSendSessionStates\(\);\s*return \[\.\.\.unreadKeys\];/.test(ext)
-        && /globalThis\.__cceShownVisibly\(k\) === true/.test(ext) && /globalThis\.__cceSetUnread\(k, true\)/.test(ext)) {
+    if (/loadMarks\.keepMarks\(\(\) => loadTabs\.loadAll\(/.test(ext) && /globalThis\.__ccpSendSessionStates\(\);\s*return \[\.\.\.unreadKeys\];/.test(ext)
+        && /globalThis\.__ccpShownVisibly\(k\) === true/.test(ext) && /globalThis\.__ccpSetUnread\(k, true\)/.test(ext)) {
       ok('extension.js loads restored tabs between two readings of the host\'s marks, and sets the lost ones again through the host');
     } else bad('extension.js does not load restored tabs through src/load-marks.js with the host\'s marks');
   }
@@ -28460,10 +28462,10 @@ const repo = path.join(__dirname, '..');
       trial: (files) => (fits && files.has('webview/index.js') ? { ok: true } : { ok: false, problems: ['Claude Code panel: would stop links'] }),
       info: async (text, ...buttons) => { notices.push([text, buttons]); return answerWith(text, buttons); },
       http: async (url, o = {}) => { gallerySeen.push(url); return url === 'https://gallery.example' ? answer(marketList) : ranged.http(url, o); },
-      envPrefix: 'CCE_TEST_NOPE' });
-    process.env.CCE_TEST_NOPE_GALLERY_URL = 'https://gallery.example';
-    process.env.CCE_TEST_NOPE_UPDATE_FIRST_MS = '600000';
-    process.env.CCE_TEST_NOPE_UPDATE_POLL_MS = '10';
+      envPrefix: 'CCP_TEST_NOPE' });
+    process.env.CCP_TEST_NOPE_GALLERY_URL = 'https://gallery.example';
+    process.env.CCP_TEST_NOPE_UPDATE_FIRST_MS = '600000';
+    process.env.CCP_TEST_NOPE_UPDATE_POLL_MS = '10';
     try {
       const a = make(), b = make();
       answerWith = (text, buttons) => (/^Let Claude Code Plus manage updates/.test(text) ? buttons[0] : undefined);
@@ -28583,7 +28585,7 @@ const repo = path.join(__dirname, '..');
       const pinsCtx = { globalStorageUri: { fsPath: tmp('update-store-pins') }, extension: { id: PLUS, packageJSON: { version: '1.29.6' } } };
       const p1 = uh.create({ vscode: vs, context: pinsCtx, target: { id: CC, name: 'Claude Code' }, plusName: 'Claude Code Plus',
         setting: 'claudeCodePlus.manageClaudeCodeUpdates', files: trialMod.FILES, trial: () => ({ ok: false, problems: [] }), info: async () => undefined,
-        http: async () => answer([]), envPrefix: 'CCE_TEST_NOPE' });
+        http: async () => answer([]), envPrefix: 'CCP_TEST_NOPE' });
       pins.forget(exts, PLUS);
       claude = '2.1.349'; pinned = true; writeMeta(); commands.length = 0;
       await p1.cycle({ force: true });
@@ -28615,9 +28617,9 @@ const repo = path.join(__dirname, '..');
       await asking;
       for (const x of [c, d, e, g]) x.dispose();
     } finally {
-      delete process.env.CCE_TEST_NOPE_GALLERY_URL;
-      delete process.env.CCE_TEST_NOPE_UPDATE_FIRST_MS;
-      delete process.env.CCE_TEST_NOPE_UPDATE_POLL_MS;
+      delete process.env.CCP_TEST_NOPE_GALLERY_URL;
+      delete process.env.CCP_TEST_NOPE_UPDATE_FIRST_MS;
+      delete process.env.CCP_TEST_NOPE_UPDATE_POLL_MS;
     }
 
     /* The trial of Claude Code's own files, on stand-in targets. */

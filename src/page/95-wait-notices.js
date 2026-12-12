@@ -9,13 +9,13 @@
      permission request that arrives before boot; the extension sends them again whenever they change
      (src/waiting-for.js). The second answer is for a message held for review. Agent Plus takes that notice over only
      when it lists the feature heldMessage. */
-  var waitsLeft = window.__cceWaitsQuiet === true, heldLeft = window.__cceHeldQuiet === true;
-  window.__cceWaitsAnnounced = function(){ return waitsLeft; };
-  window.__cceHeldAnnounced = function(){ return heldLeft; };
+  var waitsLeft = window.__ccpWaitsQuiet === true, heldLeft = window.__ccpHeldQuiet === true;
+  window.__ccpWaitsAnnounced = function(){ return waitsLeft; };
+  window.__ccpHeldAnnounced = function(){ return heldLeft; };
   var listenForWaitNotices = function(){
     window.addEventListener('message', function(ev){
       var d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
-      if (!m || m.type !== 'cce_waits_announced' || typeof m.on !== 'boolean') return;
+      if (!m || m.type !== 'ccp_waits_announced' || typeof m.on !== 'boolean') return;
       waitsLeft = m.on;
       heldLeft = m.on && m.held === true;
     });

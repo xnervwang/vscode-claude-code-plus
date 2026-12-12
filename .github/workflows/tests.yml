@@ -54,7 +54,7 @@ jobs:
         working-directory: vscode-claude-code-plus
         shell: bash
         env:
-          CCE_REQUIRE_BROWSER: '1'
+          CCP_REQUIRE_BROWSER: '1'
         run: |
           set -o pipefail
           node test/check.js 2>&1 | tee result.txt

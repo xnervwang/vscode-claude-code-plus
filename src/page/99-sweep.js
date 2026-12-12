@@ -314,7 +314,7 @@
           if (own !== 'main' && (t === 'tool_use' || t === 'server_tool_use')) {
             (tools || (tools = [])).push({ node: row, ts: cx.message.timestamp, text: toolLabel(cx.block.content), when: null });
           }
-          if (v && (t === 'tool_use' || t === 'server_tool_use') && typeof cx.block.cceResultAt === 'number') v += '\u2192' + fmt(cx.block.cceResultAt).replace(/^(\d{4}\/)?\d\d\/\d\d /, '');
+          if (v && (t === 'tool_use' || t === 'server_tool_use') && typeof cx.block.ccpResultAt === 'number') v += '\u2192' + fmt(cx.block.ccpResultAt).replace(/^(\d{4}\/)?\d\d\/\d\d /, '');
         }
         if (annot && !isOff('subAgentTags')) v += agentTag(agentOf(cx.message));
         /* The figures go on the first row that is a block, not on the first child: Claude Code puts a time line of its own
@@ -534,7 +534,7 @@
 
   /* Nodes this script adds (labels, lists, menus, boxes, footer buttons): their children change constantly, the tool
      clock's every second, and none of them holds a message. */
-  var OWN_NODES = '[data-cce-toolclock],[data-cce-label],[data-cce-info],[data-cce-mute],[data-cce-view],[data-cce-focus-btn],[data-cce-fit],[id^="cce-"],'
+  var OWN_NODES = '[data-ccp-toolclock],[data-ccp-label],[data-ccp-info],[data-ccp-mute],[data-ccp-view],[data-ccp-focus-btn],[data-ccp-fit],[id^="ccp-"],'
     + '[data-agent-plus-plan-bar],[data-agent-plus-plan-bar-list]';
   var ours = function(n){
     var el = n && (n.nodeType === 1 ? n : n.parentElement);
@@ -553,7 +553,7 @@
   var ALIVE_MS = 60000;
   /* A quiet reply is hidden as a whole element, since with only its rows hidden it still took up a line and drew its
      dot. The rule is !important because the view filter sets the element's display inline (applyOwner). */
-  var QUIET_MSG_ATTR = 'data-cce-quiet-msg';
+  var QUIET_MSG_ATTR = 'data-ccp-quiet-msg';
   var quietStyle = null;
   var quietMsgMark = function(msg, how){
     if (how && !(quietStyle && quietStyle.isConnected)) {
@@ -566,15 +566,15 @@
   };
   var quietRow = function(row, quiet){
     if (quiet) {
-      if (row.getAttribute('data-cce-quiet') !== '1') { row.setAttribute('data-cce-quiet', '1'); row.style.display = 'none'; }
-    } else if (row.getAttribute('data-cce-quiet') === '1') { row.removeAttribute('data-cce-quiet'); row.style.display = ''; }
+      if (row.getAttribute('data-ccp-quiet') !== '1') { row.setAttribute('data-ccp-quiet', '1'); row.style.display = 'none'; }
+    } else if (row.getAttribute('data-ccp-quiet') === '1') { row.removeAttribute('data-ccp-quiet'); row.style.display = ''; }
   };
   /* A notice and its reply share a fold such as "1 hidden step" or "2 tool calls". Hide that fold for a quiet reply.
      A fold starting with an assistant message follows a user prompt, or a peer message, which 98-peer-messages.js
      gives a row of its own. */
   var FOLD_ROW = '[data-testid="focus-fold-row"]';
   /* Marks a reply that holds only thinking, which Claude Code draws as a dot even when the thinking has no text. */
-  var SILENT_ATTR = 'data-cce-silent';
+  var SILENT_ATTR = 'data-ccp-silent';
   /* el's replies when each is thinking-only, otherwise null. */
   var silentIn = function(el){
     var inner = el.matches && el.matches(ASSIST) ? [el] : el.querySelectorAll ? el.querySelectorAll(ASSIST) : [];
@@ -717,7 +717,7 @@
       beatMax = 0;
       return bits.join(' ');
     };
-    var alive = function(){ try { acquireVsCodeApi().postMessage({ type: 'cce_alive', requestId: beatText() }); } catch (e) {} };
+    var alive = function(){ try { acquireVsCodeApi().postMessage({ type: 'ccp_alive', requestId: beatText() }); } catch (e) {} };
     alive();
     setInterval(alive, ALIVE_MS);
     /*

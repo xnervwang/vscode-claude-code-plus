@@ -267,7 +267,7 @@ async function open({ pack, vsix, core, cache, root, salt, settings, prepare }) 
     const toMessage = (frame, text) => frame.evaluate((text) => {
       const pinned = (e) => { for (let a = e; a; a = a.parentElement) if (getComputedStyle(a).position === 'sticky') return true; return false; };
       const hits = [...document.querySelectorAll('div, p, span')]
-        .filter((e) => e.textContent.includes(text) && e.offsetParent && !e.closest('#cce-toc') && !pinned(e));
+        .filter((e) => e.textContent.includes(text) && e.offsetParent && !e.closest('#ccp-toc') && !pinned(e));
       const first = hits.filter((e) => !hits.some((o) => o !== e && e.contains(o)))[0];
       if (!first) return false;
       first.scrollIntoView({ block: 'start' });
@@ -305,7 +305,7 @@ async function open({ pack, vsix, core, cache, root, salt, settings, prepare }) 
       const host = require(path.join(mine.extensionPath, 'src', 'host'));
       let rewritten = false;
       try { rewritten = require('fs').statSync(host.hostFile(cc.extensionPath)).mtimeMs > Date.now() - process.uptime() * 1000; } catch (_) { /* read as current */ }
-      return { stale: cc.isActive && (typeof globalThis.__cceAnswer !== 'function' || rewritten) };`).catch(() => null);
+      return { stale: cc.isActive && (typeof globalThis.__ccpAnswer !== 'function' || rewritten) };`).catch(() => null);
     const patched = await until(unpatchedHost, 120000, 500);
     if (!patched) throw new Error('Claude Code Plus did not patch Claude Code in 120 s');
     if (patched.stale) {
@@ -316,14 +316,14 @@ async function open({ pack, vsix, core, cache, root, salt, settings, prepare }) 
     await exec('workbench.action.closeAuxiliaryBar').catch(() => {});
     await exec('workbench.action.closePanel').catch(() => {});
     await exec('claude-vscode.editor.open', sid);
-    const conv = await frameWhere(() => !!document.querySelector('[data-testid="assistant-message"]') && !!document.getElementById('cce-toc-handle'), 90000);
+    const conv = await frameWhere(() => !!document.querySelector('[data-testid="assistant-message"]') && !!document.getElementById('ccp-toc-handle'), 90000);
     if (!conv) throw new Error('the demo conversation did not open in 90 s');
     await sleep(3000);
     /* Claude Code's Focus view, through this extension's footer button. The tool rows are hidden while it is on. */
     const focus = async (on) => {
       const tools = () => conv.evaluate(() => [...document.querySelectorAll('[class*="toolName"], [class*="ToolName"]')].some((e) => e.offsetParent));
       if ((await tools()) === !on) return;
-      await conv.locator('[data-cce-focus-btn]').first().click();
+      await conv.locator('[data-ccp-focus-btn]').first().click();
       await until(async () => (await tools()) === !on, 5000, 200);
       await sleep(600);
     };

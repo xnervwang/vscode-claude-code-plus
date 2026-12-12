@@ -16,7 +16,7 @@
  * conversation with the title of its tab, kept in Claude Code's workspace state through reloads and matched to the open
  * tabs by label. From this record Claude Code tells Agent Plus that the conversation is open in this window, and when
  * the tab is shown and its page names no conversation, Claude Code opens the recorded one in it. That record is read
- * here (__cceTabRecord, which src/host.js adds to Claude Code's host) rather than a second one kept beside it.
+ * here (__ccpTabRecord, which src/host.js adds to Claude Code's host) rather than a second one kept beside it.
  *
  * After a Claude Code tab closes, the conversations recorded under its label are reported closed once no open tab
  * without a panel carries that label any more: while one still does, the record cannot tell which of them closed.
@@ -33,7 +33,7 @@ const SETTLE_MS = 2000;
 /* A conversation reported closed less than this long before a tab of it closes needs no second report. */
 const REPORTED_MS = 10000;
 
-/* The record as __cceTabRecord hands it over, with anything not of the expected shape left out; null when there is none.
+/* The record as __ccpTabRecord hands it over, with anything not of the expected shape left out; null when there is none.
    `panels` and `sidebar` hold conversation ids, `panelTitles` the panels' titles, and `replacing` the label of the tab
    Claude Code is closing to replace it, or ''. */
 function readRecord(raw) {
@@ -79,7 +79,7 @@ function stillClosed({ ids, labels, record }) {
 }
 
 /*
- * `record()` reads the host's record of the tabs (__cceTabRecord), `labels()` the labels of the open Claude Code tabs,
+ * `record()` reads the host's record of the tabs (__ccpTabRecord), `labels()` the labels of the open Claude Code tabs,
  * and `report(id)` reports a conversation closed. A close is checked against the last record read before it. Claude
  * Code handles the same change of the tabs, dropping the closed tab's entry from its record, before or after this
  * extension does, so the record kept for the next close is read only after Claude Code has handled the change: in

@@ -151,7 +151,7 @@
   var ensureCtx = function(){
     if (CTX && CTX.isConnected) return;
     CTX = document.createElement('div');
-    CTX.id = 'cce-ctx';
+    CTX.id = 'ccp-ctx';
     var s = CTX.style;
     s.position = 'fixed'; s.zIndex = '32'; s.display = 'none';
     s.width = '352px'; s.boxSizing = 'border-box'; s.maxHeight = '60vh'; s.overflowY = 'auto';
@@ -303,8 +303,8 @@
     var btn = usageButton();
     if (!btn) return;
     if (ctxWired) { if (ctxWired.has(btn)) return; ctxWired.add(btn); }
-    else if (btn.getAttribute('data-cce-ctx') === '1') return;
-    else btn.setAttribute('data-cce-ctx', '1');
+    else if (btn.getAttribute('data-ccp-ctx') === '1') return;
+    else btn.setAttribute('data-ccp-ctx', '1');
     ctxBtn = btn;
     btn.addEventListener('mouseenter', function(){
       ctxOver = true;

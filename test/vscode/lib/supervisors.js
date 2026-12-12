@@ -37,7 +37,7 @@ const ANSWER_MS = 60000;
    nothing from a socket, and on Linux and macOS Node's own pipe to a child process is one. */
 let inputs = 0, inputDir = '';
 function spawnWithInput(command, args, options, input) {
-  inputDir = inputDir || fs.mkdtempSync(path.join(os.tmpdir(), 'cce-relay-input-'));
+  inputDir = inputDir || fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-relay-input-'));
   const file = path.join(inputDir, `${++inputs}.txt`);
   fs.writeFileSync(file, input || '');
   const fd = fs.openSync(file, 'r');

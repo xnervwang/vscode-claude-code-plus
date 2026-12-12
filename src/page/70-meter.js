@@ -145,7 +145,7 @@
    * meter's render; false, including on error, leaves Claude Code's own behaviour: hidden while more than half the
    * window is free, its own state thresholds, no arc trim. A switch change shows at the meter's next render.
    */
-  window.__cceMeterKept = function(){
+  window.__ccpMeterKept = function(){
     try { return !isOff('contextMeter'); } catch (e) { return false; }
   };
   /* The button this script last trimmed or outlined; both are undone when the meter is switched off. */

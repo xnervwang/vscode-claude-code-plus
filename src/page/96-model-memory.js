@@ -55,7 +55,7 @@
   };
   var modelKeepPick = function(sid){
     var shown = modelShown();
-    if (shown) modelPost({ type: 'cce_model_keep', sessionId: sid, model: shown });
+    if (shown) modelPost({ type: 'ccp_model_keep', sessionId: sid, model: shown });
     modelCount = modelChanges();
     modelStep = 2;
   };
@@ -68,7 +68,7 @@
         var p = sessionRef.setModel({ value: kept });
         if (p && typeof p.catch === 'function') p.catch(function(){});
       } catch (e) { /* the picker keeps what it shows */ }
-    } else if (!kept && shown) modelPost({ type: 'cce_model_keep', sessionId: modelFor, model: shown });
+    } else if (!kept && shown) modelPost({ type: 'ccp_model_keep', sessionId: modelFor, model: shown });
     modelCount = modelChanges();
     modelStep = 2;
   };
@@ -83,7 +83,7 @@
       modelWired = true;
       window.addEventListener('message', function(ev){
         var d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
-        if (!m || m.type !== 'cce_model' || typeof m.sessionId !== 'string' || !modelFor
+        if (!m || m.type !== 'ccp_model' || typeof m.sessionId !== 'string' || !modelFor
           || m.sessionId.toLowerCase() !== modelFor.toLowerCase() || modelStep !== 1) return;
         try { modelArrived(m); } catch (e) { /* asked again on a later sweep */ }
       });
@@ -93,7 +93,7 @@
       var n = modelChanges(), shown = modelShown();
       if (n >= 0 && n !== modelCount) {
         modelCount = n;
-        if (shown) modelPost({ type: 'cce_model_keep', sessionId: sid, model: shown });
+        if (shown) modelPost({ type: 'ccp_model_keep', sessionId: sid, model: shown });
       }
       return;
     }
@@ -106,5 +106,5 @@
     if (modelAskedAt && now - modelAskedAt < (modelAsks < MODEL_FAST_ASKS ? MODEL_ASK_MS : MODEL_ASK_SLOW_MS)) return;
     modelAskedAt = now;
     modelAsks++;
-    modelPost({ type: 'cce_model_ask', sessionId: sid });
+    modelPost({ type: 'ccp_model_ask', sessionId: sid });
   };

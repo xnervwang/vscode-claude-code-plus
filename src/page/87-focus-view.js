@@ -99,8 +99,8 @@
   var paintFocus = function(on, opened){
     // Replaced only where the state turned over, so a repaint on the timer does not rebuild the icon twice a second.
     var want = on ? (opened ? 'opened' : 'folded') : 'open';
-    if (FOCUSBTN.getAttribute('data-cce-fold') !== want) {
-      FOCUSBTN.setAttribute('data-cce-fold', want);
+    if (FOCUSBTN.getAttribute('data-ccp-fold') !== want) {
+      FOCUSBTN.setAttribute('data-ccp-fold', want);
       while (FOCUSBTN.firstChild) FOCUSBTN.removeChild(FOCUSBTN.firstChild);
       FOCUSBTN.appendChild(foldIcon(want === 'folded'));
     }
@@ -130,7 +130,7 @@
     if (!mode || !mode.parentElement) return;
     FOCUSBTN = document.createElement('button');
     FOCUSBTN.type = 'button';
-    FOCUSBTN.setAttribute('data-cce-focus-btn', '1');
+    FOCUSBTN.setAttribute('data-ccp-focus-btn', '1');
     var proto = document.querySelector('button[class*="menuButton"]');
     if (proto) FOCUSBTN.className = proto.className;
     else {

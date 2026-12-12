@@ -54,7 +54,7 @@
      counts as on - so a stylesheet that knows nothing about it leaves the bar alone. */
   (function(){
     var edge = document.createElement('style');
-    edge.setAttribute('data-cce-edge', '1');
+    edge.setAttribute('data-ccp-edge', '1');
     edge.textContent = EDGE_CSS;
     head.appendChild(edge);
   })();
@@ -71,7 +71,7 @@
    * component's popup. `aria-label` carries the text, which is what the panel's own buttons use for it, and is what the
    * handler reads - so changing the label needs no rewiring. The box itself comes from agentPlusKit.labels.
    */
-  var tips = agentPlusKit.labels({ mark: ['data-cce-label', '1'], css: 'z-index:1000;padding:8px;'
+  var tips = agentPlusKit.labels({ mark: ['data-ccp-label', '1'], css: 'z-index:1000;padding:8px;'
     + 'background:var(--app-menu-background, var(--vscode-editorWidget-background, #252526));'
     + 'border:1px solid var(--app-input-border, var(--vscode-widget-border, #454545));border-radius:var(--corner-radius-large, 6px);'
     + 'color:var(--app-primary-foreground, var(--vscode-foreground, #ccc));font-size:.9em;' });
@@ -93,8 +93,8 @@
     labelAt = labelBox = null;
   };
   var setLabel = function(el, text){
-    var fresh = !!el && el.getAttribute('data-cce-labelled') === null;
-    tips.wire(el, text, 'data-cce-labelled');
+    var fresh = !!el && el.getAttribute('data-ccp-labelled') === null;
+    tips.wire(el, text, 'data-ccp-labelled');
     if (fresh) el.addEventListener('mouseenter', function(){ labelShownAt(el); });
   };
   /* The repaints call this often and most calls change nothing, so a style property is written only when its value
@@ -216,7 +216,7 @@
       try { switchesMoved(asked); } catch (e) { /* the next render of each part reads the switches anyway */ }
       try { foldMoved(); } catch (e) { /* the next render that asks reads the count anyway */ }
       if (fallback && fallback.parentNode) { fallback.parentNode.removeChild(fallback); fallback = null; }
-      try { if (typeof window.__cceStyleArrived === 'function') window.__cceStyleArrived(); } catch (e) { /* the next render reads it */ }
+      try { if (typeof window.__ccpStyleArrived === 'function') window.__ccpStyleArrived(); } catch (e) { /* the next render reads it */ }
       schedule();
     };
     l.onerror = function(){
@@ -269,7 +269,7 @@
     window.addEventListener('focus', askNow);
     window.addEventListener('message', function(ev){
       var d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
-      if (m && m.type === 'cce_style_rev' && typeof m.w === 'number') {
+      if (m && m.type === 'ccp_style_rev' && typeof m.w === 'number') {
         heardRevs(m.w, typeof m.h === 'number' ? m.h : 0);
       }
     });
@@ -284,7 +284,7 @@
     sentAt = now;
     var sid = '';
     try { sid = typeof sigValue === 'function' ? String(sigValue('sessionId') || '') : ''; } catch (e) { /* none known yet */ }
-    try { acquireVsCodeApi().postMessage({ type: 'cce_style_rev_ask', sessionId: sid }); } catch (e) { /* asked again on the next turn */ }
+    try { acquireVsCodeApi().postMessage({ type: 'ccp_style_rev_ask', sessionId: sid }); } catch (e) { /* asked again on the next turn */ }
   };
   /*
    * Held between stylesheet loads. getComputedStyle is a synchronous read that forces style resolution, and while a
@@ -296,7 +296,7 @@
   var isOn = function(){
     if (onCache !== null) return onCache;
     try {
-      var v = String(getComputedStyle(document.documentElement).getPropertyValue('--cce-on') || '').trim();
+      var v = String(getComputedStyle(document.documentElement).getPropertyValue('--ccp-on') || '').trim();
       onCache = v !== '0';
     } catch (e) { onCache = true; }
     return onCache;
@@ -340,7 +340,7 @@
      not change. The signal is bumped when a new stylesheet flips a switch that isOff has read since the last one. */
   var switchTick = null;
   var switchRenders = function(){
-    if (!switchTick && typeof window.__cceSignal === 'function') switchTick = window.__cceSignal(0);
+    if (!switchTick && typeof window.__ccpSignal === 'function') switchTick = window.__ccpSignal(0);
     return switchTick ? switchTick.value : 0;
   };
   var switchesMoved = function(asked){
@@ -355,14 +355,14 @@
     var v = false;
     try {
       v = String(getComputedStyle(document.documentElement)
-        .getPropertyValue('--cce-off-' + key) || '').trim() === '1';
+        .getPropertyValue('--ccp-off-' + key) || '').trim() === '1';
     } catch (e) { v = false; }
     offCache[key] = v;
     return v;
   };
   /*
    * The fold height, in pixels, of a message the user sent: claudeCodePlus.foldedMessageLines lines of the message's
-   * text (--cce-fold-lines in the live stylesheet). The patched bundle asks for it where it folds such a
+   * text (--ccp-fold-lines in the live stylesheet). The patched bundle asks for it where it folds such a
    * message and falls back to its own 60 pixels without this page. A message no taller than this is shown whole.
    *
    * A new count applies to each message the next time the panel draws it. The panel does not draw a message again
@@ -374,7 +374,7 @@
   var foldLinesKept = null, foldLineKept = 0;
   var foldLinesNow = function(){
     try {
-      var n = parseInt(String(getComputedStyle(document.documentElement).getPropertyValue('--cce-fold-lines') || '').trim(), 10);
+      var n = parseInt(String(getComputedStyle(document.documentElement).getPropertyValue('--ccp-fold-lines') || '').trim(), 10);
       return n > 0 ? n : 0;
     } catch (e) { return 0; }
   };
@@ -393,11 +393,11 @@
     if (!foldLineKept) foldLineKept = foldLineHeight();
     return foldLineKept > 0 ? Math.round(foldLinesKept * foldLineKept) : null;
   };
-  window.__cceFoldPx = function(){ var px = foldOwnPx(); return px === null ? PANEL_FOLD_PX : px; };
+  window.__ccpFoldPx = function(){ var px = foldOwnPx(); return px === null ? PANEL_FOLD_PX : px; };
   /* Whether the height is the page's. Claude Code's new look folds a message once it is taller than four and a half
      lines, whatever height it is given; with the page's height a message folds only when it is taller than that, as it
      does in the old look (FOLD_OWN in src/webview.js reads this). */
-  window.__cceFoldOwn = function(){ return foldOwnPx() !== null; };
+  window.__ccpFoldOwn = function(){ return foldOwnPx() !== null; };
   /* Run when a stylesheet arrives. */
   var foldMoved = function(){ foldLinesKept = null; foldLineKept = 0; };
 

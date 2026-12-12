@@ -12,7 +12,7 @@ const path = require('path');
 (async () => {
   const st = require('../src/stewards'), keys = require('../src/steward-keys'), sl = require('../src/steward-leads');
   const relay = require('../src/relay'), watch = require('../src/steward-watch'), core = require('../src/steward-core');
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-othersup-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-othersup-'));
   const cases = [];
   const expect = (what, cond, detail) => cases.push([what, !!cond, detail]);
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);

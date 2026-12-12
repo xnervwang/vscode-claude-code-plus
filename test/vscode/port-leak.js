@@ -131,14 +131,14 @@ function busyJobs(home, n, linked, cwd) {
   return { jobs, stop: () => clearInterval(timer) };
 }
 
-/* Every heartbeat in Claude Code's logs under `user`: its time and the figures in the requestId of its cce_alive. */
+/* Every heartbeat in Claude Code's logs under `user`: its time and the figures in the requestId of its ccp_alive. */
 function heartbeats(user) {
   const out = [];
   const walk = (d) => { let n = []; try { n = fs.readdirSync(d, { withFileTypes: true }); } catch (_) { return []; }
     return n.flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)])); };
   for (const f of walk(path.join(user, 'logs')).filter((x) => /Claude VSCode.*\.log$/.test(x))) {
     for (const line of fs.readFileSync(f, 'utf8').split('\n')) {
-      const m = /^(\S+ \S+) .*Received message from webview: (\{"type":"cce_alive".*\})\s*$/.exec(line);
+      const m = /^(\S+ \S+) .*Received message from webview: (\{"type":"ccp_alive".*\})\s*$/.exec(line);
       if (!m) continue;
       let r = {};
       try { r = JSON.parse(m[2]); } catch (_) { continue; }

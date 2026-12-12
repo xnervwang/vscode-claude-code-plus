@@ -87,7 +87,7 @@
 
   /* A background task's name (the patched panel's task name function, src/webview.js): the whole description when the
      CLI gave only its start, or '' to keep the panel's. */
-  window.__cceTaskName = function(task){
+  window.__ccpTaskName = function(task){
     try {
       if (!isOn() || !task) return '';
       var call = taskCallOf(task);
@@ -100,15 +100,15 @@
    * what it does. Built with the panel's element function `h` in the panel's own render. From 2.1.336 the new look's
    * card shows the command itself when it knows it at the card's first render, and this block is then hidden (FULL_CSS).
    */
-  window.__cceTaskCommand = function(h, task){
+  window.__ccpTaskCommand = function(h, task){
     try {
       if (typeof h !== 'function' || !isOn() || !task) return null;
       var call = taskCallOf(task), cmd = call && call.input && call.input.command;
       if (typeof cmd !== 'string' || !cmd.trim()) return null;
       putFullStyle();
-      return h('div', { 'data-cce-task-cmd': '', children: [
-        h('div', { 'data-cce-task-cmd-label': '', children: ['Command'] }),
-        h('pre', { 'data-cce-task-cmd-text': '', children: [cmd] }),
+      return h('div', { 'data-ccp-task-cmd': '', children: [
+        h('div', { 'data-ccp-task-cmd-label': '', children: ['Command'] }),
+        h('pre', { 'data-ccp-task-cmd-text': '', children: [cmd] }),
       ] });
     } catch (e) { return null; }
   };
@@ -157,7 +157,7 @@
     }
     return null;
   };
-  window.__cceHanded = function(agent, msgs, text){
+  window.__ccpHanded = function(agent, msgs, text){
     try { return isOn() ? handedText(agent, msgs, text) : null; } catch (e) { return null; }
   };
 
@@ -171,11 +171,11 @@
     '[class*="cardTitle_"]>[data-status-dot]:first-child{align-self:flex-start;margin-top:calc(.5lh - 4px)}',
     // The back and close buttons stay level with the title's first line, where Claude Code puts them for a tall title.
     '[role="dialog"] [class*="header_"]:has(>h3>[class*="cardTitle_"])>button{align-self:flex-start}',
-    '[data-cce-task-cmd]{margin-top:10px}',
+    '[data-ccp-task-cmd]{margin-top:10px}',
     // Claude Code's own command block comes before this one in the same card.
-    '[data-task-command]~[data-cce-task-cmd]{display:none}',
-    '[data-cce-task-cmd-label]{color:var(--app-secondary-foreground, var(--vscode-descriptionForeground));font-size:.85em}',
-    '[data-cce-task-cmd-text]{white-space:pre-wrap;word-break:break-word;margin:4px 0 0;padding:8px;max-height:160px;overflow-y:auto;'
+    '[data-task-command]~[data-ccp-task-cmd]{display:none}',
+    '[data-ccp-task-cmd-label]{color:var(--app-secondary-foreground, var(--vscode-descriptionForeground));font-size:.85em}',
+    '[data-ccp-task-cmd-text]{white-space:pre-wrap;word-break:break-word;margin:4px 0 0;padding:8px;max-height:160px;overflow-y:auto;'
       + 'font-family:var(--app-monospace-font-family, var(--vscode-editor-font-family, monospace));font-size:.85em;'
       + 'border:.5px solid var(--app-input-border, rgba(128,128,128,.4));border-radius:5px;'
       + 'background:var(--app-tool-background, var(--vscode-textCodeBlock-background, transparent))}',
@@ -185,7 +185,7 @@
     if (fullStyle) return;
     try {
       var el = document.createElement('style');
-      el.setAttribute('data-cce-full-css', '1');
+      el.setAttribute('data-ccp-full-css', '1');
       el.textContent = FULL_CSS;
       (document.head || document.documentElement).appendChild(el);
       fullStyle = el;
@@ -198,7 +198,7 @@
    * past its box gets one. One listener on the document checks this when the pointer comes onto a row, so the sweeps do
    * nothing for it. The label is the page's own (05-page-setup.js), since the panel shows no native title.
    */
-  var CUT_PLACE = '[data-cce-map-me],[class*="cardTitle_"]';
+  var CUT_PLACE = '[data-ccp-map-me],[class*="cardTitle_"]';
   var cutRuns = function(el){
     if (!el || typeof el.scrollWidth !== 'number') return false;
     if (el.scrollWidth > el.clientWidth) return true;

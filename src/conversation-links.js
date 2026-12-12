@@ -108,7 +108,7 @@ function create({ on, own, send, open, openOwn, extra = () => null, log = () => 
   let procs = [], procKey = '[]';
   const usesCore = () => !!(core && Array.isArray(core.features) && core.features.includes('allConversations')
     && typeof core.allConversations === 'function' && typeof core.onDidChangeAllConversations === 'function');
-  const post = () => { try { send({ type: 'cce_conversations', rev, list }); } catch (e) { log(`conversation links: ${(e && e.message) || e}`); } };
+  const post = () => { try { send({ type: 'ccp_conversations', rev, list }); } catch (e) { log(`conversation links: ${(e && e.message) || e}`); } };
   /* `force` sends the list even when it has not changed, for a panel that asked. */
   const take = (found, force) => {
     let more = null;

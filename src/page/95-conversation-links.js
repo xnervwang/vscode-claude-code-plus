@@ -6,14 +6,14 @@
 // Fragment of the in-page script - see README.md in this folder.
 
   /*
-   * The extension sends the conversations it knows of, from every agent Agent Plus lists (cce_conversations, src/
+   * The extension sends the conversations it knows of, from every agent Agent Plus lists (ccp_conversations, src/
    * conversation-links.js). Claude Code renders a reply's markdown through react-markdown, and the panel's own rehype
    * plugins get one more here (the edit "conversation links in replies", src/webview.js): it puts a link where the tree
    * names a conversation (agentPlusKit.linkMentionsTree), so the link is drawn by Claude Code's own link component and
    * nothing is written into the panel's nodes. The link's address is the supervisor's form with the agent's id after it;
    * a click on it is caught in 93-steward-links.js. A reply's blocks are kept from one render to the next, so when the
    * data the links depend on, this panel's conversation or the switch changes, a signal the reply reads
-   * (__cceMentionsRev) is bumped and each of its blocks is rendered again.
+   * (__ccpMentionsRev) is bumped and each of its blocks is rendered again.
    */
   var MENTION_HREF = 'vscode://xnervwang.claude-code-plus/open?session=';
   var MENTION_ID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
@@ -25,7 +25,7 @@
      that links depend on, changes, and only that redraws the replies. */
   var mentionLinkSig = null, mentionLinkRev = 0;
   var mentionRenders = function(){
-    if (!mentionTick && typeof window.__cceSignal === 'function') mentionTick = window.__cceSignal(0);
+    if (!mentionTick && typeof window.__ccpSignal === 'function') mentionTick = window.__ccpSignal(0);
     return mentionTick ? mentionTick.value : 0;
   };
   var mentionRedraw = function(){ if (mentionTick) mentionTick.value = mentionTick.value + 1; };
@@ -93,13 +93,13 @@
 
   // Called by each block of a reply for its rehype plugins; nothing is added where Claude Code renders links as plain
   // text (`links` is 'text').
-  window.__cceMentionPlugins = function(plugins, links){
+  window.__ccpMentionPlugins = function(plugins, links){
     try {
       if (links === 'text' || isOff('conversationLinks') || !mentionKnown.length) return plugins;
       return (Array.isArray(plugins) ? plugins : []).concat([mentionPlugin]);
     } catch (e) { return plugins; }
   };
-  window.__cceMentionsRev = function(){
+  window.__ccpMentionsRev = function(){
     try { return mentionRenders(); } catch (e) { return 0; }
   };
 
@@ -143,7 +143,7 @@
     mentionWired = true;
     window.addEventListener('message', function(ev){
       var d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
-      if (!m || m.type !== 'cce_conversations' || !Array.isArray(m.list)) return;
+      if (!m || m.type !== 'ccp_conversations' || !Array.isArray(m.list)) return;
       var rev = typeof m.rev === 'number' ? m.rev : 0;
       if (rev && rev === mentionRev) return;
       mentionKnown = m.list;
@@ -173,5 +173,5 @@
     if (askConversations.at && now - askConversations.at < 1000) return;
     askConversations.at = now;
     mentionAsked++;
-    try { acquireVsCodeApi().postMessage({ type: 'cce_conversations_ask' }); } catch (e) { /* asked again next sweep */ }
+    try { acquireVsCodeApi().postMessage({ type: 'ccp_conversations_ask' }); } catch (e) { /* asked again next sweep */ }
   };

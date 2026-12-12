@@ -60,7 +60,7 @@ async function run() {
   ok(await until(() => fs.existsSync(live), 30000), 'the live stylesheet is written', live);
   ok(ADAPTERS[0].status(claude.extensionPath) === 'patched', 'the panel bundle carries this version of the patch');
 
-  ok(/[\\/]cce-[^\\/]+[\\/]home$/.test(os.homedir()), 'the home folder is the temporary one run.js made', os.homedir());
+  ok(/[\\/]ccp-[^\\/]+[\\/]home$/.test(os.homedir()), 'the home folder is the temporary one run.js made', os.homedir());
   const records = path.join(os.homedir(), '.claude', 'plugins', 'installed_plugins.json');
   ok(await until(() => read(records).includes(plugin.REF), 180000), `${plugin.REF} is registered with Claude Code`,
     read(records).slice(0, 400) || 'no ' + records);

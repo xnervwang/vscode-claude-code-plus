@@ -84,7 +84,7 @@ const forcedStop = () => {
   const n = String(process.env.CLAUDE_CODE_PLUS_TEST_STOP_GROUP || '').trim();
   return BY_NAME.has(n) ? n : '';
 };
-const NOWHERE = /(?!)cce-stopped-on-purpose/g;
+const NOWHERE = /(?!)ccp-stopped-on-purpose/g;
 function withForced(edits) {
   const n = forcedStop();
   if (!n) return edits;

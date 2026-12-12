@@ -176,7 +176,7 @@ function create(deps) {
         waiting.set(ask, resolve);
         setTimeout(() => { if (waiting.delete(ask)) resolve(null); }, panelMs);
       });
-      if (!deps.toPanel(id, { type: 'cce_model_set', id: ask, sessionId: id, model: model ? next.model : '', effort: effort ? next.effort : '' })) {
+      if (!deps.toPanel(id, { type: 'ccp_model_set', id: ask, sessionId: id, model: model ? next.model : '', effort: effort ? next.effort : '' })) {
         waiting.delete(ask);
         return answer('failed', 'the panel showing the conversation did not take the change; it is kept for the conversation and '
           + 'used when it next opens', next, from);

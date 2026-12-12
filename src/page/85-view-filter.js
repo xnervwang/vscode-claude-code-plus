@@ -18,7 +18,7 @@
     if (!on) { if (NOTE) NOTE.style.display = 'none'; return; }
     if (!NOTE || !NOTE.isConnected) {
       NOTE = document.createElement('div');
-      NOTE.id = 'cce-note';
+      NOTE.id = 'ccp-note';
       var s = NOTE.style;
       s.position = 'fixed'; s.top = '40px'; s.left = '50%'; s.transform = 'translateX(-50%)';
       s.zIndex = '28'; s.maxWidth = '62%';
@@ -33,7 +33,7 @@
     }
     NOTE.style.display = 'block';
   };
-  var OWNER_ATTR = 'data-cce-owner', SETTLED_ATTR = 'data-cce-settled', LIVE_TAIL = 60;
+  var OWNER_ATTR = 'data-ccp-owner', SETTLED_ATTR = 'data-ccp-settled', LIVE_TAIL = 60;
   var VIEW = 'all';
   var SEEN = [];            // agent ids actually rendered in this sweep, in first-seen order
   var VIEWBTN = null, VIEWMENU = null, viewWired = false;
@@ -50,7 +50,7 @@
    * than by its inline style, so a rewrite of that style does not show it again. A container that is a reply is never
    * hidden here: a helper's rows can be drawn inside a reply of the main thread.
    */
-  var HIDDEN_ATTR = 'data-cce-view-hidden', HOLDER = '[data-transcript-message]';
+  var HIDDEN_ATTR = 'data-ccp-view-hidden', HOLDER = '[data-transcript-message]';
   var HOLDER_OF = new WeakMap(), hiddenStyle = null;
   var viewHide = function(el, hide){
     if (hide === el.hasAttribute(HIDDEN_ATTR)) return;
@@ -227,7 +227,7 @@
     if (!mode || !mode.parentElement) return;
     VIEWBTN = document.createElement('button');
     VIEWBTN.type = 'button';
-    VIEWBTN.setAttribute('data-cce-view', '1');
+    VIEWBTN.setAttribute('data-ccp-view', '1');
     var proto = document.querySelector('button[class*="modelPill"]') || document.querySelector('button[class*="menuButton"]');
     if (proto) VIEWBTN.className = proto.className;
     VIEWBTN.style.maxWidth = '120px';
@@ -253,7 +253,7 @@
     mode.parentElement.insertBefore(VIEWBTN, before);
 
     VIEWMENU = document.createElement('div');
-    VIEWMENU.id = 'cce-view-menu';
+    VIEWMENU.id = 'ccp-view-menu';
     var m = VIEWMENU.style;
     m.position = 'fixed'; m.zIndex = '33'; m.display = 'none';
     m.minWidth = '160px'; m.maxWidth = '300px'; m.maxHeight = '50vh'; m.overflowY = 'auto';

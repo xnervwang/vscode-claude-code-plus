@@ -21,7 +21,7 @@
  * command does not start with a shell snapshot), test/send-shape.js (the panel does not send a message the way
  * src/page/91-direct-send.js hands one over) and test/class-names-shape.js (a class name part or test id the page
  * script looks for is gone from the panel's bundle). The to-do, inbox and shell-snapshot checks run the CLI when it
- * carries no source to read, so the package has to be for this machine's platform (CCE_TARGET_PLATFORM).
+ * carries no source to read, so the package has to be for this machine's platform (CCP_TARGET_PLATFORM).
  */
 const fs = require('fs');
 const os = require('os');
@@ -31,7 +31,7 @@ const { execFileSync } = require('child_process');
 const QUERY_URL = 'https://marketplace.visualstudio.com/_apis/public/gallery/extensionquery';
 const EXTENSION_ID = 'anthropic.claude-code';
 // The edits are platform independent, but a package has to be picked; this is the one the author runs.
-const PLATFORM = process.env.CCE_TARGET_PLATFORM || 'linux-x64';
+const PLATFORM = process.env.CCP_TARGET_PLATFORM || 'linux-x64';
 
 /*
  * The gallery answers 5xx often enough that one blip would paint a scheduled run red, and the run that goes red carries
@@ -94,7 +94,7 @@ async function fetchPackage(url, dest) {
   const { version, url } = await newestVersion();
   console.log(`marketplace is shipping Claude Code ${version} for ${PLATFORM}`);
 
-  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-upstream-'));
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-upstream-'));
   const vsix = path.join(work, 'claude-code.vsix');
   await fetchPackage(url, vsix);
   console.log(`package is ${(fs.statSync(vsix).size / 1e6).toFixed(1)} MB`);

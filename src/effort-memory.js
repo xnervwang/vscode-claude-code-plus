@@ -72,7 +72,7 @@ function create({ dir, sendTo, on = () => true, locked = () => '', log = () => {
       const file = mm.fileOf(dir(), sessionId);
       if (!file) return;
       const here = on() === true;
-      const message = { type: 'cce_effort', sessionId, on: here, locked: here && lockOf() !== '', effort: here ? read(file) : null };
+      const message = { type: 'ccp_effort', sessionId, on: here, locked: here && lockOf() !== '', effort: here ? read(file) : null };
       try { sendTo(sessionId, message); } catch (e) { say(e); }
     },
     keep(sessionId, effort) {

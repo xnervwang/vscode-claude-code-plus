@@ -51,7 +51,7 @@ function streamReply(res, model, blocks, n) {
 /* `cli` is the executable, or an array of the program and its first arguments. */
 function runCli(cli, { prompt = 'hi', model = 'claude-opus-5-5', args = [], env = {}, reply = () => ({ text: 'ok' }), timeoutMs = 60000 } = {}) {
   const command = Array.isArray(cli) ? cli : [cli];
-  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-cli-'));
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-cli-'));
   const asks = [];
   return new Promise((resolve) => {
     const server = http.createServer((req, res) => {

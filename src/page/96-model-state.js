@@ -6,7 +6,7 @@
 // Fragment of the in-page script - see README.md in this folder.
 
   /*
-   * The extension writes each conversation's model file (src/model-file.js) from what this posts as cce_model_state: the
+   * The extension writes each conversation's model file (src/model-file.js) from what this posts as ccp_model_state: the
    * model the picker shows, the name it shows for it, the effort when that model takes one, and the models the picker
    * offers with the efforts each takes, in the picker's order. It posts whenever any of that changes, read on each sweep,
    * on each tick of the page's timer and when the panel's model or effort changes. A picker that shows no model follows
@@ -14,10 +14,10 @@
    * may still show what Claude Code started the conversation with rather than its own choice, so nothing is posted
    * before then. Those answers can come after the last sweep, which is why the timer reads it too.
    *
-   * cce_model_set comes when a supervisor asks, for the user, that the conversation use another model or effort
+   * ccp_model_set comes when a supervisor asks, for the user, that the conversation use another model or effort
    * (src/model-file.js setModel). The page picks them through the panel's own setModel and setEffortLevel, as a person
    * would in the picker, so 96-model-memory.js and 96-effort-memory.js keep them as this conversation's own, and answers
-   * with cce_model_set_done and what the picker shows then.
+   * with ccp_model_set_done and what the picker shows then.
    */
   var MS_MAX = 200, MS_CHOICES = 200, MS_EFFORTS = 10, MS_SETTLE_MS = 800;
   var msLast = '', msRef = null, msSubs = [], msWired = false;
@@ -43,7 +43,7 @@
   var msState = function(sid){
     var model = msText(sigValue('modelSelection')), list = msModels(), o = list ? msEntry(list, model) : null;
     var effort = o && o.supportsEffort ? msText(sigValue('effortLevel')) : '';
-    var st = { type: 'cce_model_state', sessionId: sid, model: model, label: msText(o && o.displayName) || model,
+    var st = { type: 'ccp_model_state', sessionId: sid, model: model, label: msText(o && o.displayName) || model,
       effort: effort === 'auto' ? '' : effort };
     if (list) {
       st.choices = [];
@@ -74,7 +74,7 @@
   var msApply = function(m){
     var sid = sigValue('sessionId');
     if (typeof sid !== 'string' || sid.toLowerCase() !== m.sessionId.toLowerCase() || !sessionRef) {
-      msPost({ type: 'cce_model_set_done', id: m.id, sessionId: m.sessionId, ok: false });
+      msPost({ type: 'ccp_model_set_done', id: m.id, sessionId: m.sessionId, ok: false });
       return;
     }
     var p = Promise.resolve();
@@ -87,7 +87,7 @@
     }
     p.catch(function(){}).then(function(){ return new Promise(function(done){ setTimeout(done, MS_SETTLE_MS); }); }).then(function(){
       var st = msState(sid);
-      msPost({ type: 'cce_model_set_done', id: m.id, sessionId: sid, ok: true, model: st.model, label: st.label, effort: st.effort });
+      msPost({ type: 'ccp_model_set_done', id: m.id, sessionId: sid, ok: true, model: st.model, label: st.label, effort: st.effort });
     });
   };
   var msFollow = function(){
@@ -95,7 +95,7 @@
       msWired = true;
       window.addEventListener('message', function(ev){
         var d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
-        if (!m || m.type !== 'cce_model_set' || typeof m.sessionId !== 'string' || typeof m.id !== 'string') return;
+        if (!m || m.type !== 'ccp_model_set' || typeof m.sessionId !== 'string' || typeof m.id !== 'string') return;
         try { msApply({ id: m.id, sessionId: m.sessionId, model: msText(m.model), effort: msText(m.effort) }); } catch (e) { /* the extension's wait ends */ }
       });
     }

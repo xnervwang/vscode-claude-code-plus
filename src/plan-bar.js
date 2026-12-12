@@ -56,7 +56,7 @@ function create({ on, sendTo, sendAll, run, log = () => {} }) {
     while (followed.size > MAX_FOLLOWED) followed.delete(followed.values().next().value);
   };
   const post = (sessionId) => {
-    const message = { type: 'cce_plan_bar', sessionId, summary: summaryOf(sessionId) };
+    const message = { type: 'ccp_plan_bar', sessionId, summary: summaryOf(sessionId) };
     try { if (!sendTo(sessionId, message)) sendAll(message); } catch (e) { log(`plan bar: ${(e && e.message) || e}`); }
   };
   const unhook = () => { if (sub) { try { sub.dispose(); } catch (_) { /* gone */ } sub = null; } };
@@ -73,7 +73,7 @@ function create({ on, sendTo, sendAll, run, log = () => {} }) {
   };
   return {
     /* The agentPlus interface once this extension is registered with it, or null. A panel that asked before then was
-       answered with no summary and is sent its summary now; every panel also gets cce_plan_bar_ready, so that one whose
+       answered with no summary and is sent its summary now; every panel also gets ccp_plan_bar_ready, so that one whose
        question came before this extension was listening asks again at once. */
     attach(next) {
       unhook();
@@ -81,7 +81,7 @@ function create({ on, sendTo, sendAll, run, log = () => {} }) {
       follow();
       if (!on()) return;
       for (const id of followed) post(id);
-      if (usesCore()) { try { sendAll({ type: 'cce_plan_bar_ready' }); } catch (e) { log(`plan bar: ${(e && e.message) || e}`); } }
+      if (usesCore()) { try { sendAll({ type: 'ccp_plan_bar_ready' }); } catch (e) { log(`plan bar: ${(e && e.message) || e}`); } }
     },
     settingChanged() { follow(); },
     /* Sends every followed conversation's summary again, for when this extension's work plan stops or starts. Agent

@@ -37,8 +37,8 @@
       ev.preventDefault();
       ev.stopPropagation();
       try {
-        acquireVsCodeApi().postMessage(sourceId ? { type: 'cce_open_conversation', sourceId: sourceId, sessionId: id }
-          : { type: 'cce_open_session', sessionId: id });
+        acquireVsCodeApi().postMessage(sourceId ? { type: 'ccp_open_conversation', sourceId: sourceId, sessionId: id }
+          : { type: 'ccp_open_session', sessionId: id });
       } catch (e) { /* nothing opens, as before */ }
       try { hideLabel(); } catch (e) { /* no label shown */ }
     }, true);

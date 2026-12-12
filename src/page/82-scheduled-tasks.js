@@ -27,7 +27,7 @@
     var held = liveHeld(sigValue('sessionId'));
     return held && Array.isArray(held[kind]) ? held[kind] : [];
   };
-  window.__cceLive = function(m){
+  window.__ccpLive = function(m){
     try {
       if (!m || typeof m.sessionId !== 'string' || !m.sessionId) return;
       var lists = {}, keep = {}, sid = sigValue('sessionId');
@@ -41,7 +41,7 @@
   try {
     window.addEventListener('message', function(ev){
       var d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
-      if (m && m.type === 'cce_live') window.__cceLive(m);
+      if (m && m.type === 'ccp_live') window.__ccpLive(m);
     });
   } catch (e) { /* the map then shows none of the host's lists */ }
   /* Called on each tick of the page's timer (99-sweep.js); it asks for the shown conversation's lists when the page
@@ -52,7 +52,7 @@
     var sid = sigValue('sessionId');
     if (typeof sid !== 'string' || !/^[0-9a-f-]{36}$/i.test(sid) || sid === liveAskedFor || liveHeld(sid)) return;
     liveAskedFor = sid;
-    try { acquireVsCodeApi().postMessage({ type: 'cce_live_ask', sessionId: sid }); } catch (e) { /* the host's next change brings it */ }
+    try { acquireVsCodeApi().postMessage({ type: 'ccp_live_ask', sessionId: sid }); } catch (e) { /* the host's next change brings it */ }
   };
 
   var mySchedules = function(){ return liveList('schedule'); };
@@ -131,10 +131,10 @@
    * the same reason, since the conversation's row sits right under it. In the new look (claudeCode.newLook) Claude Code
    * writes a sentence in that heading's place while it has neither agents nor tasks, which is hidden too.
    *
-   * Nothing of ours goes inside Claude Code's nodes: the sections come back from __cceSchedule as part of the panel's own
+   * Nothing of ours goes inside Claude Code's nodes: the sections come back from __ccpSchedule as part of the panel's own
    * render, and its headings only get attributes and hover text.
    */
-  var MAP_BOX = '[class*="content_"]:has(>[data-cce-map]>[data-cce-map-me]):has(>[class*="tree_"]>[class*="node_"]>[class*="rowMain_"])';
+  var MAP_BOX = '[class*="content_"]:has(>[data-ccp-map]>[data-ccp-map-me]):has(>[class*="tree_"]>[class*="node_"]>[class*="rowMain_"])';
   var MAP_TREE = MAP_BOX + '>[class*="tree_"]', MAP_NODE = MAP_TREE + '>[class*="node_"]', MAP_KIDS = MAP_NODE + '>[class*="children_"]';
   var HEAD_SIZE = 'calc(var(--vscode-chat-font-size, 13px) - 2px)';
   var MAP_CSS = [
@@ -143,8 +143,8 @@
        the map on a near-black ground; there it is dimmed a little instead, enough to set the map apart. The dialog is
        told by this page's heading in it rather than by MAP_BOX: a :has() cannot hold another, and a rule that tries is
        dropped whole. */
-    ':is(body.vscode-light,body.vscode-high-contrast-light) [class*="overlay_"]:has([data-cce-map-me]){--app-modal-background:rgba(0,0,0,.3)}',
-    MAP_TREE + ',' + MAP_NODE + ',' + MAP_BOX + '>[data-cce-map]{display:contents}',
+    ':is(body.vscode-light,body.vscode-high-contrast-light) [class*="overlay_"]:has([data-ccp-map-me]){--app-modal-background:rgba(0,0,0,.3)}',
+    MAP_TREE + ',' + MAP_NODE + ',' + MAP_BOX + '>[data-ccp-map]{display:contents}',
     /* Claude Code's new look draws a scroll shadow at the top and at the bottom of a dialog's scrolling content: two
        sticky pseudo-elements 16px high, each with a margin of -16px under it. In this column they are flex items, which
        an overflowing map squeezed to nothing, leaving the two margins to lift every row 32px out of reach; and the bottom
@@ -152,8 +152,8 @@
     MAP_BOX + '::before,' + MAP_BOX + '::after{flex-shrink:0}',
     MAP_BOX + '::after{order:7}',
     // A column that scrolls would otherwise squeeze its items, down to nothing for an item that clips its overflow.
-    MAP_BOX + '>*,' + MAP_NODE + '>*,' + MAP_BOX + '>[data-cce-map]>*{flex-shrink:0}',
-    MAP_BOX + '>[data-cce-map]>[data-cce-map-me]{display:block;order:1}',
+    MAP_BOX + '>*,' + MAP_NODE + '>*,' + MAP_BOX + '>[data-ccp-map]>*{flex-shrink:0}',
+    MAP_BOX + '>[data-ccp-map]>[data-ccp-map-me]{display:block;order:1}',
     // Claude Code draws its own row 20px wider than the rest; in one column with the other cards it takes their width.
     MAP_NODE + '>[class*="rowMain_"]{order:2;position:relative;width:300px;max-width:100%}',
     MAP_NODE + '>[class*="rowMain_"]::after,' + MAP_KIDS + '::before,' + MAP_KIDS + '>[class*="child_"]::before,'
@@ -161,59 +161,59 @@
     MAP_BOX + '>[class*="subtitle_"]{order:3}',
     MAP_KIDS + '{order:4;margin-left:0;max-width:100%}',
     MAP_BOX + '>[class*="tasks_"]{order:5;align-self:stretch;margin-top:0;padding-right:0}',
-    MAP_BOX + '>[data-cce-map]>[data-cce-map-section]{order:6;padding-right:0}',
+    MAP_BOX + '>[data-ccp-map]>[data-ccp-map-section]{order:6;padding-right:0}',
     // A narrow side bar: the rows give up their fixed width rather than run past the edge.
     MAP_BOX + '>[class*="tasks_"]>[class*="row_"],' + MAP_KIDS + '>[class*="child_"]>[class*="node_"]>[class*="row_"]{max-width:100%}',
-    '[data-cce-map-me]{display:none}',
-    '.cce-map-head,[data-cce-map-cc]{display:block;align-self:stretch;box-sizing:border-box;margin:12px 0 0;padding-top:8px;'
+    '[data-ccp-map-me]{display:none}',
+    '.ccp-map-head,[data-ccp-map-cc]{display:block;align-self:stretch;box-sizing:border-box;margin:12px 0 0;padding-top:8px;'
       + 'border-top:1px solid var(--app-primary-border-color, rgba(128,128,128,.35));'
       + 'color:var(--vscode-sideBarSectionHeader-foreground, var(--app-primary-foreground));font-weight:700;letter-spacing:.04em;'
       + 'line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:' + HEAD_SIZE + '}',
-    '[data-cce-map-cc]{font-size:0 !important}',
-    '[class*="subtitle_"][data-cce-map-cc]{margin-bottom:8px}',
-    '[data-cce-map-cc]::before{content:attr(data-cce-map-cc);text-transform:uppercase;font-size:' + HEAD_SIZE + '}',
-    '[data-cce-map-cc]::after{content:attr(data-cce-map-count)}',
-    '[data-cce-map-cc][data-cce-map-count="0"],[data-cce-map-empty]{display:none !important}',
-    '.cce-map-label{text-transform:uppercase}',
-    '.cce-map-cmd{font-family:var(--vscode-editor-font-family, monospace);font-weight:600;letter-spacing:0;margin-right:.4em}',
-    '.cce-map-count,[data-cce-map-cc]::after{display:inline-block;box-sizing:border-box;min-width:18px;margin-left:6px;padding:0 5px;'
+    '[data-ccp-map-cc]{font-size:0 !important}',
+    '[class*="subtitle_"][data-ccp-map-cc]{margin-bottom:8px}',
+    '[data-ccp-map-cc]::before{content:attr(data-ccp-map-cc);text-transform:uppercase;font-size:' + HEAD_SIZE + '}',
+    '[data-ccp-map-cc]::after{content:attr(data-ccp-map-count)}',
+    '[data-ccp-map-cc][data-ccp-map-count="0"],[data-ccp-map-empty]{display:none !important}',
+    '.ccp-map-label{text-transform:uppercase}',
+    '.ccp-map-cmd{font-family:var(--vscode-editor-font-family, monospace);font-weight:600;letter-spacing:0;margin-right:.4em}',
+    '.ccp-map-count,[data-ccp-map-cc]::after{display:inline-block;box-sizing:border-box;min-width:18px;margin-left:6px;padding:0 5px;'
       + 'border-radius:9px;text-align:center;vertical-align:1px;line-height:16px;font-weight:600;letter-spacing:0;'
       + 'font-size:calc(var(--vscode-chat-font-size, 13px) - 3px);'
       + 'background:var(--vscode-badge-background, rgba(128,128,128,.35));color:var(--vscode-badge-foreground, inherit)}',
-    '.cce-map-me{border-top:0;margin:0 0 8px;padding-top:0}',
-    '.cce-map-section{display:flex;flex-direction:column;align-items:flex-start;gap:8px;align-self:stretch;padding:0 8px 8px 0}',
-    '.cce-map-card{box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;gap:2px;width:300px;max-width:100%;'
+    '.ccp-map-me{border-top:0;margin:0 0 8px;padding-top:0}',
+    '.ccp-map-section{display:flex;flex-direction:column;align-items:flex-start;gap:8px;align-self:stretch;padding:0 8px 8px 0}',
+    '.ccp-map-card{box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;gap:2px;width:300px;max-width:100%;'
       + 'margin:0;padding:6px 10px;color:var(--app-primary-foreground);text-align:left;font-family:inherit;font-size:1em;list-style:none;'
       + 'background-color:var(--app-input-secondary-background);border:1px solid var(--app-input-border);border-radius:4px}',
-    'summary.cce-map-card{cursor:pointer}',
-    'summary.cce-map-card::-webkit-details-marker{display:none}',
-    'summary.cce-map-card:hover{background-color:var(--app-list-hover-background)}',
-    '.cce-map-title{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap}',
-    '.cce-map-text{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}',
-    '.cce-map-more{margin-left:auto;padding-left:4px;color:var(--app-secondary-foreground);font-size:.8em;line-height:1}',
-    'details[open]>summary .cce-map-more{transform:rotate(90deg)}',
-    '.cce-map-meta{padding-left:14px;color:var(--app-secondary-foreground);font-size:.85em;white-space:nowrap;overflow:hidden;'
+    'summary.ccp-map-card{cursor:pointer}',
+    'summary.ccp-map-card::-webkit-details-marker{display:none}',
+    'summary.ccp-map-card:hover{background-color:var(--app-list-hover-background)}',
+    '.ccp-map-title{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap}',
+    '.ccp-map-text{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}',
+    '.ccp-map-more{margin-left:auto;padding-left:4px;color:var(--app-secondary-foreground);font-size:.8em;line-height:1}',
+    'details[open]>summary .ccp-map-more{transform:rotate(90deg)}',
+    '.ccp-map-meta{padding-left:14px;color:var(--app-secondary-foreground);font-size:.85em;white-space:nowrap;overflow:hidden;'
       + 'text-overflow:ellipsis}',
-    '.cce-map-dot{display:inline-block;flex-shrink:0;box-sizing:border-box;width:8px;height:8px;border-radius:50%}',
-    '[data-cce-map-dot="running"]{background:var(--app-status-busy)}',
-    '[data-cce-map-dot="waiting"]{background:var(--app-status-pending)}',
-    '[data-cce-map-dot="idle"]{background:var(--app-secondary-foreground);opacity:.4}',
-    '[data-cce-map-dot="failed"]{background:var(--app-error-foreground)}',
+    '.ccp-map-dot{display:inline-block;flex-shrink:0;box-sizing:border-box;width:8px;height:8px;border-radius:50%}',
+    '[data-ccp-map-dot="running"]{background:var(--app-status-busy)}',
+    '[data-ccp-map-dot="waiting"]{background:var(--app-status-pending)}',
+    '[data-ccp-map-dot="idle"]{background:var(--app-secondary-foreground);opacity:.4}',
+    '[data-ccp-map-dot="failed"]{background:var(--app-error-foreground)}',
     /* An armed prompt, one Claude Code will still deliver (src/tasks.js), waits on the clock, so its dot takes the
        orange the plan bar gives a row that waits on something (04-plan-bar.js). */
-    '[data-cce-map-dot="scheduled"]{background:var(--vscode-charts-orange, #d18616)}',
-    '.cce-map-item{max-width:100%}',
-    '.cce-map-body{box-sizing:border-box;width:300px;max-width:100%;margin:6px 0 2px;padding-left:14px}',
+    '[data-ccp-map-dot="scheduled"]{background:var(--vscode-charts-orange, #d18616)}',
+    '.ccp-map-item{max-width:100%}',
+    '.ccp-map-body{box-sizing:border-box;width:300px;max-width:100%;margin:6px 0 2px;padding-left:14px}',
     // A card with buttons below it, laid out like the Stop and Remove of Codex Plus's map.
-    '.cce-map-acted{display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:100%}',
-    '.cce-map-acts{display:flex;gap:6px;flex-wrap:wrap}',
+    '.ccp-map-acted{display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:100%}',
+    '.ccp-map-acts{display:flex;gap:6px;flex-wrap:wrap}',
   ].join('\n');
   var mapStyle = null;
   var putMapStyle = function(){
     if (mapStyle) return;
     try {
       var el = document.createElement('style');
-      el.setAttribute('data-cce-map-css', '1');
+      el.setAttribute('data-ccp-map-css', '1');
       el.textContent = MAP_CSS;
       (document.head || document.documentElement).appendChild(el);
       mapStyle = el;
@@ -248,19 +248,19 @@
       var els = box ? box.querySelectorAll(CC_HEAD_IN) : document.querySelectorAll(CC_HEAD_SEL);
       for (var i = 0; i < els.length; i++) {
         var el = els[i], words = String(el.textContent || '').replace(/\s+/g, ' ').trim(), got = ccHead(words);
-        if (CC_EMPTY.test(words)) setAttr(el, 'data-cce-map-empty', '1');
-        else if (el.getAttribute('data-cce-map-empty') !== null) el.removeAttribute('data-cce-map-empty');
+        if (CC_EMPTY.test(words)) setAttr(el, 'data-ccp-map-empty', '1');
+        else if (el.getAttribute('data-ccp-map-empty') !== null) el.removeAttribute('data-ccp-map-empty');
         if (!got) {
-          if (el.getAttribute('data-cce-map-cc') !== null) { el.removeAttribute('data-cce-map-cc'); el.removeAttribute('data-cce-map-count'); }
+          if (el.getAttribute('data-ccp-map-cc') !== null) { el.removeAttribute('data-ccp-map-cc'); el.removeAttribute('data-ccp-map-count'); }
           continue;
         }
-        setAttr(el, 'data-cce-map-cc', got.label);
-        setAttr(el, 'data-cce-map-count', got.count);
+        setAttr(el, 'data-ccp-map-cc', got.label);
+        setAttr(el, 'data-ccp-map-count', got.count);
         if (got.hint && typeof setLabel === 'function') setLabel(el, got.hint);
       }
     } catch (e) {}
   };
-  /* The map's render calls __cceSchedule before the panel has put its new nodes in, and their text changes in that same
+  /* The map's render calls __ccpSchedule before the panel has put its new nodes in, and their text changes in that same
      render, so the headings are read after the panel has put the nodes in, before the browser paints. */
   var headsQueued = false;
   var queueHeads = function(){
@@ -279,26 +279,26 @@
   /* Builds a heading from an optional command, set in a code font that keeps its case, the label and the count. */
   var mapHead = function(h, label, count, note, cmd){
     var kids = [];
-    if (cmd) kids.push(h('code', { className: 'cce-map-cmd', children: [cmd] }));
-    kids.push(h('span', { className: 'cce-map-label', children: [label] }), h('span', { className: 'cce-map-count', children: [String(count)] }));
-    return h('div', hinted({ className: 'cce-map-head', 'data-cce-map-head': (cmd ? cmd + ' ' : '') + label, children: kids }, note));
+    if (cmd) kids.push(h('code', { className: 'ccp-map-cmd', children: [cmd] }));
+    kids.push(h('span', { className: 'ccp-map-label', children: [label] }), h('span', { className: 'ccp-map-count', children: [String(count)] }));
+    return h('div', hinted({ className: 'ccp-map-head', 'data-ccp-map-head': (cmd ? cmd + ' ' : '') + label, children: kids }, note));
   };
   /* Builds a card. `o.dot` is one of Claude Code's dot states (running, waiting, idle, failed), or `scheduled` for an
      armed prompt. A card with a body has an arrow and opens the body below it when clicked. Its hover text ends with its
      second line, which a narrow side bar cuts short. */
   var mapCard = function(h, o){
-    var line = [h('span', { className: 'cce-map-dot', 'data-cce-map-dot': o.dot, children: [] }),
-      h('span', { className: 'cce-map-text', children: [o.title] })];
-    if (o.body) line.push(h('span', { className: 'cce-map-more', children: ['\u25b8'] }));
-    var card = hinted({ className: 'cce-map-card', 'data-cce-map-card': o.kind, children: [
-      h('span', { className: 'cce-map-title', children: line }),
-      h('span', { className: 'cce-map-meta', children: [o.meta] }),
+    var line = [h('span', { className: 'ccp-map-dot', 'data-ccp-map-dot': o.dot, children: [] }),
+      h('span', { className: 'ccp-map-text', children: [o.title] })];
+    if (o.body) line.push(h('span', { className: 'ccp-map-more', children: ['\u25b8'] }));
+    var card = hinted({ className: 'ccp-map-card', 'data-ccp-map-card': o.kind, children: [
+      h('span', { className: 'ccp-map-title', children: line }),
+      h('span', { className: 'ccp-map-meta', children: [o.meta] }),
     ] }, o.note ? o.note + '\n' + o.meta : o.meta);
     if (!o.body) return h('div', card);
-    return h('details', { className: 'cce-map-item', children: [h('summary', card), h('div', { className: 'cce-map-body', children: o.body })] });
+    return h('details', { className: 'ccp-map-item', children: [h('summary', card), h('div', { className: 'ccp-map-body', children: o.body })] });
   };
   var mapSection = function(h, kind, head, cards){
-    return h('div', { className: 'cce-map-section', 'data-cce-map-section': kind, children: [head].concat(cards) });
+    return h('div', { className: 'ccp-map-section', 'data-ccp-map-section': kind, children: [head].concat(cards) });
   };
   var firstLineOf = function(text){
     var lines = String(text || '').split('\n');
@@ -359,7 +359,7 @@
   var stopPost = function(m){ try { acquireVsCodeApi().postMessage(m); } catch (e) {} };
   var stopButton = function(h, ask){
     return h('button', {
-      type: 'button', 'data-cce-map-act': 'stop', 'data-cce-map-stop': ask.id, style: SMALL_BUTTON,
+      type: 'button', 'data-ccp-map-act': 'stop', 'data-ccp-map-stop': ask.id, style: SMALL_BUTTON,
       onClick: function(ev){
         try {
           if (ev) { ev.stopPropagation(); ev.preventDefault(); }
@@ -367,7 +367,7 @@
           if (!el || el.disabled || !sid) return;
           el.disabled = true;
           el.style.opacity = '0.5';
-          var msg = { type: 'cce_map_stop', sessionId: sid, kind: ask.kind, id: ask.id };
+          var msg = { type: 'ccp_map_stop', sessionId: sid, kind: ask.kind, id: ask.id };
           if (ask.pid) msg.pid = ask.pid;
           stopPost(msg);
         } catch (e) {}
@@ -376,7 +376,7 @@
     });
   };
   var withStop = function(h, card, ask){
-    return h('div', { className: 'cce-map-acted', children: [card, h('div', { className: 'cce-map-acts', children: [stopButton(h, ask)] })] });
+    return h('div', { className: 'ccp-map-acted', children: [card, h('div', { className: 'ccp-map-acts', children: [stopButton(h, ask)] })] });
   };
 
   /*
@@ -518,7 +518,7 @@
      new stylesheet switches one of them off (05-page-setup.js calls this as each stylesheet arrives). */
   var mapTick = null, mapSeen = null;
   var mapRenders = function(){
-    if (!mapTick && typeof window.__cceSignal === 'function') mapTick = window.__cceSignal(0);
+    if (!mapTick && typeof window.__ccpSignal === 'function') mapTick = window.__ccpSignal(0);
     return mapTick ? mapTick.value : 0;
   };
   var mapMoved = function(){
@@ -530,7 +530,7 @@
       if (mapTick) mapTick.value = mapTick.value + 1;
     } catch (e) {}
   };
-  window.__cceStyleArrived = mapMoved;
+  window.__ccpStyleArrived = mapMoved;
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var startText = function(ms){
     var d = new Date(ms), now = new Date();
@@ -577,11 +577,11 @@
      wrapper the stylesheet takes out of the layout (display: contents) so that each lands in its place among Claude
      Code's. */
   var mapMe = function(h){
-    return h('div', { className: 'cce-map-head cce-map-me', 'data-cce-map-me': '1', children: [
-      h('span', { className: 'cce-map-label', children: ['This conversation'] }),
+    return h('div', { className: 'ccp-map-head ccp-map-me', 'data-ccp-map-me': '1', children: [
+      h('span', { className: 'ccp-map-label', children: ['This conversation'] }),
     ] });
   };
-  window.__cceSchedule = function(h){
+  window.__ccpSchedule = function(h){
     try {
       if (typeof h !== 'function') return null;
       mapRenders();
@@ -597,7 +597,7 @@
       if (ws.length) parts.push(workerSection(h, ws));
       var bgs = myBackground();
       if (bgs.length) parts.push(bgSection(h, bgs));
-      return h('div', { 'data-cce-map': '1', ref: mapRef, children: parts });
+      return h('div', { 'data-ccp-map': '1', ref: mapRef, children: parts });
     } catch (e) { return null; }
   };
 
@@ -651,7 +651,7 @@
   };
   // Opens the footer button: anything of ours to show is reason enough, finished sessions included, since their results
   // are what someone comes to read.
-  window.__cceScheduleCount = function(){
+  window.__ccpScheduleCount = function(){
     try { var c = ourCounts(); return c.detached + c.timers + c.bg + c.tasks + c.workers; } catch (e) { return 0; }
   };
 
@@ -679,7 +679,7 @@
   };
   /* Claude Code's footer drops the button's text for an icon when its row does not fit, and a label naming five kinds
      made it not fit in a tab of ordinary width. So the label has at most LABEL_KINDS + 1 parts: past that it names the
-     first kinds and adds up the rest as "N more", and the button's hover names them all (__cceAgentsTitle). Claude
+     first kinds and adds up the rest as "N more", and the button's hover names them all (__ccpAgentsTitle). Claude
      Code's own count of agents, when there is one, is the first of those parts. */
   var LABEL_KINDS = 2;
   // Whether Claude Code's own label is one of the parts.
@@ -689,7 +689,7 @@
   var joinParts = function(official, lead, texts){ return lead ? [official].concat(texts).join(' · ') : texts.join(' · '); };
   // `words` are Claude Code's own label and hover for the button, if any (TASK_WORDS above); `was` is as for
   // runningAgents.
-  window.__cceAgentsLabel = function(official, count, words, was){
+  window.__ccpAgentsLabel = function(official, count, words, was){
     try {
       if (typeof official !== 'string') return official;
       var lead = leads(count, words), parts = ourParts(count, words, was);
@@ -708,7 +708,7 @@
   /* The button's dot. Claude Code colours it from its agents alone; this turns it green while any other background
      work of this conversation runs, so the dot agrees with what the label counts. Waiting for an answer keeps its own
      colour. With nothing running, an armed prompt turns a grey dot orange, the colour of its card. */
-  window.__cceAgentsDot = function(official){
+  window.__ccpAgentsDot = function(official){
     try {
       if (official === 'waiting' || official === 'running') return official;
       if (workRuns()) return 'running';
@@ -717,11 +717,11 @@
   };
   var WORK_RUNS_TITLE = 'Background work is running · Click to open the agent map';
   var ARMED_TITLE = 'A scheduled prompt is waiting for its time · Click to open the agent map';
-  /* `count` is as for runningAgents and `words` as for __cceAgentsLabel. When the label sums some kinds of work as "N
+  /* `count` is as for runningAgents and `words` as for __ccpAgentsLabel. When the label sums some kinds of work as "N
      more", the hover lists every kind first. `idle` (from 2.1.336) is true when the new look shows the button as idle:
      such a button's accessible name is its hover text alone, so the hover then starts with what this page added to the
      label. */
-  window.__cceAgentsTitle = function(text, dot, was, count, words, idle){
+  window.__ccpAgentsTitle = function(text, dot, was, count, words, idle){
     try {
       var said = dot === 'scheduled' ? ARMED_TITLE : dot === 'running' && was !== 'running' ? WORK_RUNS_TITLE : text;
       var lead = leads(count, words), parts = ourParts(count, words, was);
@@ -744,7 +744,7 @@
    * work the panel does not show, such as a detached command while the map's list of them is switched off.
    * busy is the panel's own reading of a turn running; session is the map's.
    */
-  window.__cceMainDot = function(busy, session){
+  window.__ccpMainDot = function(busy, session){
     try {
       var sid = (session && session.sessionId && session.sessionId.value) || sigValue('sessionId');
       var host = sid && typeof marksNow === 'function' ? marksNow().dots[sid] : void 0;

@@ -456,7 +456,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       await page.mouse.move(5, 300);
       await sleep(300);
       await loc.hover();
-      await loc.evaluate((e) => e.setAttribute('data-cce-hovered', '')).catch(() => {});
+      await loc.evaluate((e) => e.setAttribute('data-ccp-hovered', '')).catch(() => {});
     };
     const shown = () => page.evaluate(() => {
       const h = [...document.querySelectorAll('.monaco-hover, .workbench-hover')].find((e) => e.offsetParent && e.innerText.trim());
@@ -469,7 +469,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     while (Date.now() < end) {
       text = await shown().catch(() => '');
       if (text) break;
-      if (again < 2 && !await page.evaluate(() => !!document.querySelector('[data-cce-hovered]')).catch(() => true)) {
+      if (again < 2 && !await page.evaluate(() => !!document.querySelector('[data-ccp-hovered]')).catch(() => true)) {
         again++;
         note('the element under the pointer was drawn again before its hover showed, so it was hovered once more');
         await hoverOver();
@@ -479,12 +479,12 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     if (!text) {
       const after = await loc.boundingBox().catch(() => null);
       const centre = before && [before.x + before.width / 2, before.y + before.height / 2];
-      hoverWhy = { again, before, after, marked: await page.evaluate(() => !!document.querySelector('[data-cce-hovered]')).catch(() => null),
+      hoverWhy = { again, before, after, marked: await page.evaluate(() => !!document.querySelector('[data-ccp-hovered]')).catch(() => null),
         under: centre ? await page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e ? String(e.className || e.tagName).slice(0, 60) + (e.id ? ' #' + e.id : '') : null; }, centre).catch(() => null) : null,
         hovers: await page.evaluate(() => [...document.querySelectorAll('.monaco-hover, .workbench-hover')].map((e) => ({ shown: !!e.offsetParent, text: (e.innerText || '').slice(0, 40) }))).catch(() => null),
         paints: await paints(page.mainFrame()) };
     }
-    await loc.evaluate((e) => e.removeAttribute('data-cce-hovered')).catch(() => {});
+    await loc.evaluate((e) => e.removeAttribute('data-ccp-hovered')).catch(() => {});
     await page.mouse.move(5, 300);
     await sleep(300);
     return text || '';
@@ -637,7 +637,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
   const focusOf = (folder) => call('return { env: process.env.AGENT_PLUS_TEST_FOCUS || null, said: globalThis.__agentPlusTestFocused === undefined ? null : globalThis.__agentPlusTestFocused, state: vscode.window.state.focused };',
     undefined, 60000, folder).catch((e) => String(e));
   /* What the page of `frame` was last told: whether Claude Code's own notices of waits are left to Agent Plus. */
-  const waitsLeft = (frame) => frame.evaluate(() => (typeof window.__cceWaitsAnnounced === 'function' ? window.__cceWaitsAnnounced() : null)).catch(() => null);
+  const waitsLeft = (frame) => frame.evaluate(() => (typeof window.__ccpWaitsAnnounced === 'function' ? window.__ccpWaitsAnnounced() : null)).catch(() => null);
   /* Whether VS Code counts the window whose extension host has `folder` open as the one with the focus. */
   const focused = (folder) => call('return vscode.window.state.focused;', undefined, 60000, folder).catch(() => null);
   /* This window brought to the front, once VS Code counts it as focused; Agent Plus shows its notices only then. Under
@@ -706,8 +706,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     return () => { clearInterval(timer); return seen; };
   };
   /* What the page's own functions make of the agents button now, whatever the button last drew. */
-  const footerNow = (frame = conv) => frame.evaluate(() => ({ dot: typeof window.__cceAgentsDot === 'function' ? window.__cceAgentsDot('idle') : null,
-    label: typeof window.__cceAgentsLabel === 'function' ? window.__cceAgentsLabel('0 agents', 0) : null })).catch(() => null);
+  const footerNow = (frame = conv) => frame.evaluate(() => ({ dot: typeof window.__ccpAgentsDot === 'function' ? window.__ccpAgentsDot('idle') : null,
+    label: typeof window.__ccpAgentsLabel === 'function' ? window.__ccpAgentsLabel('0 agents', 0) : null })).catch(() => null);
   /* How long Agent Plus can take to see a conversation's new activity: it lists every source at least once a refresh
      (REFRESH_MS in its src/views.js, 30 s), and this extension's list waits on `claude agents --json`, read again
      after 30 s (src/claude-source.js). Two refreshes. */
@@ -848,10 +848,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     await sleep(200);
     await loc.hover();
     const got = await until(() => frame.evaluate(() => {
-      const b = document.querySelector('[data-cce-label="1"]');
+      const b = document.querySelector('[data-ccp-label="1"]');
       return b && b.innerText.trim() ? b.innerText.trim() : '';
     }), 3000, 100);
-    const box = got ? await frame.locator('[data-cce-label="1"]').first().boundingBox() : null;
+    const box = got ? await frame.locator('[data-ccp-label="1"]').first().boundingBox() : null;
     const png = box ? await crop(box) : null;
     await page.mouse.move(5, 5);
     await sleep(200);
@@ -974,10 +974,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
   /* The stamps as they read: the word joiners the page puts after each hyphen show nothing. */
   const stampsIn = (frame) => frame.evaluate(() => {
     const of = (sel) => [...document.querySelectorAll(sel)].map((m) => {
-      const s = m.hasAttribute('data-cce-ts') ? m : m.querySelector('[data-cce-ts]');
-      return s ? s.getAttribute('data-cce-ts').replace(/\u2060/g, '') : null;
+      const s = m.hasAttribute('data-ccp-ts') ? m : m.querySelector('[data-ccp-ts]');
+      return s ? s.getAttribute('data-ccp-ts').replace(/\u2060/g, '') : null;
     });
-    return { user: of('[class*="userMessage_"]:not([data-pinned-line])'), reply: of('[data-testid="assistant-message"]'), all: document.querySelectorAll('[data-cce-ts]').length };
+    return { user: of('[class*="userMessage_"]:not([data-pinned-line])'), reply: of('[data-testid="assistant-message"]'), all: document.querySelectorAll('[data-ccp-ts]').length };
   });
   /* Reads the footer's agents button: the state and colour of its dot, and its label. */
   const GREEN = `rgb(${DOTS.running.join(', ')})`;
@@ -1013,26 +1013,26 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     const rect = (e) => { const r = e.getBoundingClientRect(); return { top: Math.round(r.top), left: Math.round(r.left), width: Math.round(r.width), height: Math.round(r.height) }; };
     const shown = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
     const oneLine = (e) => shown(e) && !!e.textContent.trim() && rect(e).height > 0 && rect(e).height < 2 * px(getComputedStyle(e).fontSize);
-    const heads = [...dialog.querySelectorAll('.cce-map-head, [data-cce-map-cc]')].filter(shown).map((e) => {
-      const theirs = e.hasAttribute('data-cce-map-cc');
-      const label = theirs ? getComputedStyle(e, '::before') : getComputedStyle(e.querySelector('.cce-map-label') || e);
-      return { theirs, me: e.hasAttribute('data-cce-map-me'), label: theirs ? e.getAttribute('data-cce-map-cc') : (e.getAttribute('data-cce-map-head') || e.textContent.trim()),
-        count: theirs ? e.getAttribute('data-cce-map-count') : ((e.querySelector('.cce-map-count') || {}).textContent || null),
+    const heads = [...dialog.querySelectorAll('.ccp-map-head, [data-ccp-map-cc]')].filter(shown).map((e) => {
+      const theirs = e.hasAttribute('data-ccp-map-cc');
+      const label = theirs ? getComputedStyle(e, '::before') : getComputedStyle(e.querySelector('.ccp-map-label') || e);
+      return { theirs, me: e.hasAttribute('data-ccp-map-me'), label: theirs ? e.getAttribute('data-ccp-map-cc') : (e.getAttribute('data-ccp-map-head') || e.textContent.trim()),
+        count: theirs ? e.getAttribute('data-ccp-map-count') : ((e.querySelector('.ccp-map-count') || {}).textContent || null),
         size: px(label.fontSize), weight: Number(label.fontWeight) || 400, upper: label.textTransform === 'uppercase',
         border: px(getComputedStyle(e).borderTopWidth), hint: e.getAttribute('aria-label') || '', words: e.textContent.replace(/\s+/g, ' ').trim(), ...rect(e) };
     }).sort((x, y) => x.top - y.top);
-    const cards = [...dialog.querySelectorAll('.cce-map-card')].map((c) => {
-      const dot = c.querySelector('[data-cce-map-dot]'), title = c.querySelector('.cce-map-text'), meta = c.querySelector('.cce-map-meta');
+    const cards = [...dialog.querySelectorAll('.ccp-map-card')].map((c) => {
+      const dot = c.querySelector('[data-ccp-map-dot]'), title = c.querySelector('.ccp-map-text'), meta = c.querySelector('.ccp-map-meta');
       const d = dot && rect(dot);
-      return { kind: c.getAttribute('data-cce-map-card'), parts: c.children.length, title: title ? title.textContent : '', meta: meta ? meta.textContent : '',
-        dot: !!dot && d.width === 8 && d.height === 8 && getComputedStyle(dot).backgroundColor !== 'rgba(0, 0, 0, 0)' ? dot.getAttribute('data-cce-map-dot') : null,
+      return { kind: c.getAttribute('data-ccp-map-card'), parts: c.children.length, title: title ? title.textContent : '', meta: meta ? meta.textContent : '',
+        dot: !!dot && d.width === 8 && d.height === 8 && getComputedStyle(dot).backgroundColor !== 'rgba(0, 0, 0, 0)' ? dot.getAttribute('data-ccp-map-dot') : null,
         lines: oneLine(title) && oneLine(meta), size: title ? px(getComputedStyle(title).fontSize) : 0, hint: c.getAttribute('aria-label') || '', ...rect(c) };
     }).sort((x, y) => x.top - y.top);
     const main = dialog.querySelector('[class*="rowMain_"]');
     const content = dialog.querySelector('[class*="content_"]');
     return { heads, cards, main: shown(main) ? rect(main) : null,
       rows: [...dialog.querySelectorAll('button[class*="row_"]')].filter(shown).map((r) => ({ text: r.textContent.trim().slice(0, 80), ...rect(r) })),
-      hiddenZero: [...dialog.querySelectorAll('[data-cce-map-cc][data-cce-map-count="0"]')].every((e) => !shown(e)),
+      hiddenZero: [...dialog.querySelectorAll('[data-ccp-map-cc][data-ccp-map-count="0"]')].every((e) => !shown(e)),
       /* In the new look, Claude Code writes this sentence instead of "0 agents" when there are no agents or tasks. */
       emptySaid: [...dialog.querySelectorAll('[class*="subtitle_"]')].some((e) => shown(e) && e.textContent.trim() === 'Agents and tasks show here while they run.'),
       sideways: content ? content.scrollWidth - content.clientWidth : null };
@@ -1060,7 +1060,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       for (const p of w.browser.contexts().flatMap((c) => c.pages())) {
         for (const f of p.frames()) {
           const said = await f.evaluate(() => {
-            const e = document.getElementById('cce-warn');
+            const e = document.getElementById('ccp-warn');
             return e ? `${e.style.display === 'none' ? 'drawn, now hidden' : 'showing'}: ${(document.body.innerText || '').replace(/\s+/g, ' ').slice(0, 80)}` : null;
           }).catch(() => null);
           if (said && !warned.has(f.url())) warned.set(f.url(), said);
@@ -1144,7 +1144,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const frame = await conversation(threads[0], 60000);
         const page = frame ? await until(() => frame.evaluate(() => {
           const css = getComputedStyle(document.documentElement);
-          return { links: css.getPropertyValue('--cce-off-conversationLinks').trim(), stopped: css.getPropertyValue('--cce-stopped').trim(),
+          return { links: css.getPropertyValue('--ccp-off-conversationLinks').trim(), stopped: css.getPropertyValue('--ccp-stopped').trim(),
             stamps: document.querySelectorAll('[data-message-stamp]').length };
         }).then((x) => (x.stopped && x.stamps ? x : null)), 30000, 500) : null;
         check(!!page && page.links === '1' && /links to other conversations/.test(page.stopped) && page.stamps > 0,
@@ -1171,7 +1171,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         return threads.every((t) => got.includes(t.title)) && got;
       }, 30000, 500);
       check(!!listed, `it lists the ${threads.length} fake conversations by their titles`, listed || undefined);
-      const ours = await list.evaluate(() => document.querySelectorAll('[data-cce-pin], [data-cce-section], [data-cce-new-session], [data-cce-envelope]').length);
+      const ours = await list.evaluate(() => document.querySelectorAll('[data-ccp-pin], [data-ccp-section], [data-ccp-new-session], [data-ccp-envelope]').length);
       check(ours === 0, 'and this extension draws nothing in it; its additions are in Agent Plus\'s session list', ours);
       await page.mouse.move(5, 880);
       await sleep(300);
@@ -1258,7 +1258,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const s = st || await stampsIn(conv);
       check(!!st && s.user.every((x) => new RegExp(`^${STAMP}$`).test(x)), 'each of your messages carries its time', s.user);
       /* Drawn as well as carried: the time is the ::before of the message's first line, which the new look styles too. */
-      const drawn = await conv.evaluate(() => [...document.querySelectorAll('[class*="userMessage_"]:not([data-pinned-line]) [data-cce-ts]')].map((e) => {
+      const drawn = await conv.evaluate(() => [...document.querySelectorAll('[class*="userMessage_"]:not([data-pinned-line]) [data-ccp-ts]')].map((e) => {
         const b = getComputedStyle(e, '::before');
         return b.display !== 'none' && !/^(none|normal|""|'')$/.test(b.content) ? 'drawn' : `${b.display} ${b.content}`;
       }));
@@ -1277,7 +1277,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
 
       /* The rail and its list. */
       const rail = await conv.evaluate(() => {
-        const r = document.getElementById('cce-toc-rail');
+        const r = document.getElementById('ccp-toc-rail');
         if (!r) return null;
         const b = r.getBoundingClientRect();
         return { display: r.style.display, parts: r.children.length, top: b.top, off: Math.abs(b.top + b.height / 2 - innerHeight / 2) };
@@ -1286,13 +1286,13 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       check(!!rail && Number.isInteger(rail.top) && rail.off <= 1, 'centred on a whole pixel, so its arrows are drawn sharp', rail);
       await page.mouse.move(5, 5);
       await sleep(300);
-      if (rail) await compareAt('rail', conv.locator('#cce-toc-rail'));
-      const handle = await labelOf(conv, conv.locator('#cce-toc-handle'));
+      if (rail) await compareAt('rail', conv.locator('#ccp-toc-rail'));
+      const handle = await labelOf(conv, conv.locator('#ccp-toc-handle'));
       check(handle.text === LABELS.rail, 'resting on the handle says what it opens', handle.text);
-      await conv.locator('#cce-toc-handle').click();
+      await conv.locator('#ccp-toc-handle').click();
       const frameBox = await (await conv.frameElement()).boundingBox();
       const toc = await until(() => conv.evaluate(() => {
-        const p = document.getElementById('cce-toc');
+        const p = document.getElementById('ccp-toc');
         if (!p || p.style.display !== 'block') return null;
         const rows = [...(p.children[1] || { children: [] }).children];
         return { filter: !!p.querySelector('input[placeholder="Filter your messages"]'), rows: rows.map((r) => r.textContent),
@@ -1313,19 +1313,19 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       await shot('conversation-rail-list');
       if (toc) {
         const masks = toc.times.filter(Boolean).map((b) => ({ x: frameBox.x + b.x, y: frameBox.y + b.y, width: b.width, height: b.height }));
-        await compareAt('rail-list', conv.locator('#cce-toc'), { masks });
+        await compareAt('rail-list', conv.locator('#ccp-toc'), { masks });
         /* A helper of the same name in another fragment would replace the one that draws this preview (see the
            duplicate-name check in check.js). */
-        await conv.locator('#cce-toc > div:nth-child(2) > div').first().hover();
+        await conv.locator('#ccp-toc > div:nth-child(2) > div').first().hover();
         const full = await until(() => conv.evaluate(() => {
-          const t = document.getElementById('cce-toc-tip');
+          const t = document.getElementById('ccp-toc-tip');
           return t && t.style.display === 'block' ? t.textContent : null;
         }), 3000, 200);
         check(!!full && full.endsWith(tab0.turns[0][0].slice(0, 220)), 'resting on a message in the list shows it in full', full);
         await page.mouse.move(5, 5);
         await sleep(300);
       }
-      await conv.locator('#cce-toc-handle').click();
+      await conv.locator('#ccp-toc-handle').click();
 
       /* The footer's buttons. */
       const footer = await conv.evaluate(() => {
@@ -1333,15 +1333,15 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const mode = send && send.previousElementSibling;
         const kids = mode && mode.parentElement ? [...mode.parentElement.children] : [];
         const at = (sel) => kids.findIndex((k) => k.matches(sel));
-        return { info: at('[data-cce-info]'), focus: at('[data-cce-focus-btn]'), mute: at('[data-cce-mute]'), mode: kids.indexOf(mode) };
+        return { info: at('[data-ccp-info]'), focus: at('[data-ccp-focus-btn]'), mute: at('[data-ccp-mute]'), mode: kids.indexOf(mode) };
       });
       check(footer.info >= 0 && footer.focus >= 0 && footer.mute >= 0 && Math.max(footer.info, footer.focus, footer.mute) < footer.mode,
         'the information, Focus view and chime buttons are in the footer, left of the permission mode', footer);
-      for (const [name, sel] of [['footer-info', '[data-cce-info]'], ['footer-focus', '[data-cce-focus-btn]'], ['footer-mute', '[data-cce-mute]']]) {
+      for (const [name, sel] of [['footer-info', '[data-ccp-info]'], ['footer-focus', '[data-ccp-focus-btn]'], ['footer-mute', '[data-ccp-mute]']]) {
         if (footer[name.slice(7)] >= 0) await compareAt(name, conv.locator(sel).first());
       }
       const hovers = {};
-      for (const [k, sel] of [['info', '[data-cce-info]'], ['focusOff', '[data-cce-focus-btn]'], ['mute', '[data-cce-mute]']]) {
+      for (const [k, sel] of [['info', '[data-ccp-info]'], ['focusOff', '[data-ccp-focus-btn]'], ['mute', '[data-ccp-mute]']]) {
         const l = await labelOf(conv, conv.locator(sel).first());
         hovers[k] = l.text;
         if (k === 'info' && l.png) base.compare('footer-info-label', l.png);
@@ -1353,7 +1353,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
          breakdown in its place. */
       const meter = conv.locator('button[class*="usageButtonV2"]').first();
       if (await meter.count()) {
-        const boxesNow = () => conv.evaluate(() => [...document.querySelectorAll('[data-footer-overlay], #cce-ctx')]
+        const boxesNow = () => conv.evaluate(() => [...document.querySelectorAll('[data-footer-overlay], #ccp-ctx')]
           .filter((e) => { const st = getComputedStyle(e), r = e.getBoundingClientRect(); return st.visibility !== 'hidden' && st.display !== 'none' && Number(st.opacity) > 0 && r.width > 0; })
           .map((e) => `${e.id || 'panel tooltip'}: ${String(e.textContent).slice(0, 80)}`));
         await meter.hover();
@@ -1365,16 +1365,16 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         await shot('conversation-meter-hover-later');
         check(soon.length === 1 && soon[0].indexOf('panel tooltip') === 0 && later.length === 1,
           'hovering the usage meter shows only the panel\'s tooltip at first, and one box after two seconds', { soon, later });
-        const inside = await conv.evaluate(() => ['cce-ctx'].map((id) => document.getElementById(id))
+        const inside = await conv.evaluate(() => ['ccp-ctx'].map((id) => document.getElementById(id))
           .filter((e) => e && e.style.display === 'block').map((e) => { const r = e.getBoundingClientRect(); return { id: e.id, left: r.left, right: r.right, page: innerWidth }; }));
         check(inside.every((b) => b.left >= 0 && b.right <= b.page), 'and that box lies inside the page', inside);
         await page.mouse.move(5, 5);
         await sleep(300);
       } else note('no usage meter in this conversation\'s footer, so its hover was not looked at');
 
-      await conv.locator('[data-cce-info]').first().click();
+      await conv.locator('[data-ccp-info]').first().click();
       const info = await until(() => conv.evaluate(() => {
-        const b = document.getElementById('cce-info');
+        const b = document.getElementById('ccp-info');
         return b && b.style.display === 'block' && Object.fromEntries([...b.children].map((r) => [r.children[0].textContent, r.children[1].textContent]));
       }), 5000, 200);
       /* Windows paths are compared without case: VS Code hands the folder over with its drive letter in lower case. */
@@ -1382,16 +1382,16 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       check(!!info && info.Session === tab0.id && samePath(info.Project, profile.folder)
         && samePath(info.Transcripts, `~/.claude/projects/${folderName(profile.folder)}`) && /^\d/.test(info['On disk'] || ''),
       'the information button opens the conversation\'s session id, folder, transcripts and their size', info);
-      const fits = await conv.evaluate(() => { const r = document.getElementById('cce-info').getBoundingClientRect(); return { left: r.left, right: r.right, page: innerWidth }; });
+      const fits = await conv.evaluate(() => { const r = document.getElementById('ccp-info').getBoundingClientRect(); return { left: r.left, right: r.right, page: innerWidth }; });
       check(fits.left >= 0 && fits.right <= fits.page, 'and the box lies inside the page', fits);
       await page.mouse.move(5, 5);
       await shot('conversation-info');
-      if (info) await compareAt('info-session-row', conv.locator('#cce-info > div').first());
-      await conv.locator('[data-cce-info]').first().click();
-      check(!!await until(() => conv.evaluate(() => { const b = document.getElementById('cce-info'); return !b || b.style.display === 'none'; }), 3000, 200),
+      if (info) await compareAt('info-session-row', conv.locator('#ccp-info > div').first());
+      await conv.locator('[data-ccp-info]').first().click();
+      check(!!await until(() => conv.evaluate(() => { const b = document.getElementById('ccp-info'); return !b || b.style.display === 'none'; }), 3000, 200),
         'and a second click closes it');
 
-      const mute = conv.locator('[data-cce-mute]').first();
+      const mute = conv.locator('[data-ccp-mute]').first();
       await mute.click();
       const muted = await until(() => mute.evaluate((e, want) => e.getAttribute('aria-label') === want && e.style.textDecoration === 'line-through'
         && { label: e.getAttribute('aria-label'), style: e.style.cssText }, LABELS.muted), 5000, 200);
@@ -1402,13 +1402,13 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       await mute.click();
       check(!!await until(() => mute.evaluate((e, want) => e.getAttribute('aria-label') === want, LABELS.mute), 5000, 200), 'and a second click brings them back');
 
-      const focus = conv.locator('[data-cce-focus-btn]').first();
+      const focus = conv.locator('[data-ccp-focus-btn]').first();
       await focus.click();
-      const folded = await until(() => focus.evaluate((e, want) => e.getAttribute('data-cce-fold') === 'folded' && e.getAttribute('aria-label') === want, LABELS.focusOn), 5000, 200);
-      check(!!folded, 'the Focus view button turns Claude Code\'s Focus view on', await focus.evaluate((e) => [e.getAttribute('data-cce-fold'), e.getAttribute('aria-label')]));
+      const folded = await until(() => focus.evaluate((e, want) => e.getAttribute('data-ccp-fold') === 'folded' && e.getAttribute('aria-label') === want, LABELS.focusOn), 5000, 200);
+      check(!!folded, 'the Focus view button turns Claude Code\'s Focus view on', await focus.evaluate((e) => [e.getAttribute('data-ccp-fold'), e.getAttribute('aria-label')]));
       await shot('conversation-focus-view');
       await focus.click();
-      check(!!await until(() => focus.evaluate((e) => e.getAttribute('data-cce-fold') === 'open'), 5000, 200), 'and off again');
+      check(!!await until(() => focus.evaluate((e) => e.getAttribute('data-ccp-fold') === 'open'), 5000, 200), 'and off again');
 
       /* Turned off and on: the times go, Claude Code's own come back, and the other way round, without a reload. */
       const theirTimes = () => conv.evaluate(() => [...document.querySelectorAll('body *')].filter((e) => !e.children.length
@@ -1536,9 +1536,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       try {
         await side.locator(SEL).first().click();
         await page.keyboard.type('my own words ');
-        await call(`const prev = globalThis.__cceAnswerHook, seen = globalThis.__cceTestAnswers = [];
-          globalThis.__cceAnswerHook = (key, sent, reason, detail) => { if (key !== 'cce-answers-ready') seen.push([sent, reason]); return prev(key, sent, reason, detail); };
-          globalThis.__cceTestAnswersBack = () => { globalThis.__cceAnswerHook = prev; };
+        await call(`const prev = globalThis.__ccpAnswerHook, seen = globalThis.__ccpTestAnswers = [];
+          globalThis.__ccpAnswerHook = (key, sent, reason, detail) => { if (key !== 'ccp-answers-ready') seen.push([sent, reason]); return prev(key, sent, reason, detail); };
+          globalThis.__ccpTestAnswersBack = () => { globalThis.__ccpAnswerHook = prev; };
           return true;`);
         const text = 'Look at the retry delay once more.\nThen stop.';
         let got = null, seen = null;
@@ -1546,7 +1546,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           got = await call(`return await vscode.extensions.getExtension('xnervwang.agent-plus').exports.agentPlus.deliver({ sourceId: 'claude-code', sessionId: arg.id, text: arg.text });`,
             { id: tab0.id, text }, 60000);
         } finally {
-          seen = await call('const s = globalThis.__cceTestAnswers || []; if (globalThis.__cceTestAnswersBack) globalThis.__cceTestAnswersBack(); return s;');
+          seen = await call('const s = globalThis.__ccpTestAnswers || []; if (globalThis.__ccpTestAnswersBack) globalThis.__ccpTestAnswersBack(); return s;');
         }
         const arrived = await until(() => {
           try { return fs.readFileSync(transcriptOf(tab0), 'utf8').split(JSON.stringify(text).slice(1, -1)).length - 1; } catch (_) { return 0; }
@@ -1654,14 +1654,14 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       ];
       const list = [{ sourceId: 'claude-code', label: 'Claude Code', sessionId: tab0.id, title: tab0.title, cwd: '', lastActiveAt: 1, supervisors: [SUP] }]
         .concat(senders.map((s) => Object.assign({ sourceId: s.sourceId, label: s.sourceId, sessionId: s.sessionId, title: s.title, cwd: '', lastActiveAt: 1 }, s.color ? { color: s.color } : {})));
-      const post = () => conv.evaluate((l) => window.postMessage({ type: 'from-extension', message: { type: 'cce_conversations', rev: 987655, list: l } }, '*'), list).catch(() => {});
+      const post = () => conv.evaluate((l) => window.postMessage({ type: 'from-extension', message: { type: 'ccp_conversations', rev: 987655, list: l } }, '*'), list).catch(() => {});
       const colourOf = (v) => conv.evaluate((value) => { const p = document.createElement('span'); p.style.color = value; document.body.appendChild(p);
         const c = getComputedStyle(p).color; p.remove(); return c; }, v);
-      const heads = () => conv.evaluate(() => [...document.querySelectorAll('[data-cce-peer-line]')].map((h) => {
+      const heads = () => conv.evaluate(() => [...document.querySelectorAll('[data-ccp-peer-line]')].map((h) => {
         const said = (el) => { const c = el ? getComputedStyle(el, '::before').content : ''; return /^".*"$/.test(c) ? JSON.parse(c) : ''; };
-        const name = h.querySelector('[data-cce-peer-name]'), row = h.parentElement, rs = getComputedStyle(row);
-        return { kind: h.getAttribute('data-cce-peer-line'), key: h.getAttribute('data-cce-peer-key'), colour: h.getAttribute('data-cce-peer-color') || '',
-          label: said(h.querySelector('[data-cce-peer-pre]')) + (name ? name.getAttribute('data-cce-peer-title') : '') + said(h.querySelector('[data-cce-peer-post]')),
+        const name = h.querySelector('[data-ccp-peer-name]'), row = h.parentElement, rs = getComputedStyle(row);
+        return { kind: h.getAttribute('data-ccp-peer-line'), key: h.getAttribute('data-ccp-peer-key'), colour: h.getAttribute('data-ccp-peer-color') || '',
+          label: said(h.querySelector('[data-ccp-peer-pre]')) + (name ? name.getAttribute('data-ccp-peer-title') : '') + said(h.querySelector('[data-ccp-peer-post]')),
           link: !!(name && name.hasAttribute('href')), bar: rs.borderLeftWidth + ' ' + rs.borderLeftColor, text: (row.innerText || '').trim() };
       })).catch(() => []);
       const file = transcriptOf(tab0);
@@ -1734,7 +1734,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             + 'where the list can open it, and the text without its first line', { drawn: drawn || await heads(), want });
         await shot('message-through-agent-plus');
         /* The three labels with a link, the last ones drawn. */
-        const names = conv.locator('[data-cce-peer-line] > [data-cce-peer-name][href]'), named = await names.count(), covered = [];
+        const names = conv.locator('[data-ccp-peer-line] > [data-ccp-peer-name][href]'), named = await names.count(), covered = [];
         for (let i = Math.max(0, named - 3); i < named; i++) {
           await names.nth(i).evaluate((e) => e.scrollIntoView({ block: 'center' })).catch(() => {});
           const c = await names.nth(i).evaluate(clearAlong).catch((e) => ({ clear: false, error: String(e) }));
@@ -1789,7 +1789,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       } finally {
         inbound(undefined);
         await clearInput(conv);
-        await call('if (typeof globalThis.__cceConversationsAskHook === "function") globalThis.__cceConversationsAskHook(); return true;').catch(() => {});
+        await call('if (typeof globalThis.__ccpConversationsAskHook === "function") globalThis.__ccpConversationsAskHook(); return true;').catch(() => {});
       }
     });
 
@@ -1805,7 +1805,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const stand = [{ id: 'codex', label: 'Codex', sessionId: '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61', title: 'Codex review' },
         { id: 'opencode-plus', label: 'OpenCode', sessionId: 'ses_Peer0001', title: 'OpenCode docs' }];
       const reg = await call(`const ap = vscode.extensions.getExtension('xnervwang.agent-plus').exports.agentPlus;
-        const st = globalThis.__cceTestPeers = { got: [], regs: [] };
+        const st = globalThis.__ccpTestPeers = { got: [], regs: [] };
         for (const p of arg.stand) {
           const changed = new vscode.EventEmitter();
           const r = ap.registerSource({ protocol: 1, id: p.id, label: p.label, features: ['messages'], onDidChangeConversations: changed.event,
@@ -1822,7 +1822,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const from = `${H.SOURCE}:${tab0.id}`;
         const toStand = [];
         for (const p of stand) toStand.push(await H.send(page, h, from, `${p.id}:${p.sessionId}`, `For ${p.title}: the cache size is fine now.`));
-        const given = await call('return (globalThis.__cceTestPeers || { got: [] }).got;');
+        const given = await call('return (globalThis.__ccpTestPeers || { got: [] }).got;');
         const heard = stand.map((p) => (given || []).filter((g) => g.source === p.id).map((g) => line.messageFrom(g.text)).pop() || null);
         check(!!reg && (reg.features || []).includes('messages') && toStand.every((r) => r.via === 'generic' && r.outcome === 'submitted')
           && heard.every((m, i) => m && m.key === from && m.body === `For ${stand[i].title}: the cache size is fine now.`),
@@ -1836,7 +1836,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const got = await until(async () => { const r = await H.lastReceived(page, h, b); return r && r.text.includes('The cache size is fine now.') ? r : null; }, 60000, 1000);
         const left = await H.draft(page, h, b);
         const bid = b.slice(H.SOURCE.length + 1);
-        const held = await call('return typeof globalThis.__cceAnswer === "function" && globalThis.__cceAnswer(arg) === true;', bid).catch((e) => String(e));
+        const held = await call('return typeof globalThis.__ccpAnswer === "function" && globalThis.__ccpAnswer(arg) === true;', bid).catch((e) => String(e));
         const viaCore = await handTo({ id: bid }, line.compose({ title: 'Codex review', sourceId: 'codex', sessionId: '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61', text: 'Through Agent Plus to a new conversation.' }));
         check(!!viaCore && viaCore.outcome === 'submitted', 'a conversation the harness opened as a new one takes a message through Agent Plus', { viaCore, panelHolds: held });
         check(!!sent && sent.via === H.CHANNEL && sent.outcome === 'submitted' && !!got && got.kind === 'peer' && /^Message from /.test(got.label) && left === '',
@@ -1844,7 +1844,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             + 'message drawn in the receiver as one from another conversation, its input empty', { sent, got, left, a, b });
         await shot('peer-harness');
       } finally {
-        await call('for (const r of (globalThis.__cceTestPeers || { regs: [] }).regs) { try { r.dispose(); } catch (_) {} } return true;').catch(() => {});
+        await call('for (const r of (globalThis.__ccpTestPeers || { regs: [] }).regs) { try { r.dispose(); } catch (_) {} } return true;').catch(() => {});
         for (const k of [a, b]) {
           if (!k) continue;
           await call(`const t = vscode.window.tabGroups.all.flatMap((g) => g.tabs).find((x) => x.input && x.input.viewType === ${JSON.stringify(PANEL_VIEW)} && x.label.startsWith(arg));
@@ -1890,14 +1890,14 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       if (!conv) throw new Error('the conversation did not open');
       if (!await inSession(conv, 'shadow')) throw new Error('the panel\'s session was not found');
       try {
-        await call(`const prev = globalThis.__cceAnswerHook, seen = globalThis.__cceTestAnswers = [];
-          globalThis.__cceAnswerHook = (key, sent, reason, detail) => { if (key !== 'cce-answers-ready') seen.push([sent, reason]); return prev(key, sent, reason, detail); };
-          globalThis.__cceTestAnswersBack = () => { globalThis.__cceAnswerHook = prev; };
+        await call(`const prev = globalThis.__ccpAnswerHook, seen = globalThis.__ccpTestAnswers = [];
+          globalThis.__ccpAnswerHook = (key, sent, reason, detail) => { if (key !== 'ccp-answers-ready') seen.push([sent, reason]); return prev(key, sent, reason, detail); };
+          globalThis.__ccpTestAnswersBack = () => { globalThis.__ccpAnswerHook = prev; };
           return true;`);
         const text = 'Type this one into the input.';
         let got = null, seen = null;
         try { got = await handTo(tab0, text); }
-        finally { seen = await call('const s = globalThis.__cceTestAnswers || []; if (globalThis.__cceTestAnswersBack) globalThis.__cceTestAnswersBack(); return s;'); }
+        finally { seen = await call('const s = globalThis.__ccpTestAnswers || []; if (globalThis.__ccpTestAnswersBack) globalThis.__ccpTestAnswersBack(); return s;'); }
         const arrived = await until(() => arrivedIn(tab0, text), 30000, 500);
         check(!!got && got.outcome === 'submitted' && JSON.stringify(seen) === JSON.stringify([[false, 'ready'], [true, '']]) && arrived >= 1 && await inputIn(conv) === '',
           'with a send() whose shape the page does not recognize, the panel types the message into the input and Enter sends it', { got, seen, arrived });
@@ -1925,9 +1925,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         'the message reaches the conversation with the supervisor\'s line, which the model reads', got);
       /* The badge's words are generated content of the page's own stylesheet, read here as the browser resolves them. */
       const badgeOf = () => conv.evaluate(() => {
-        const h = [...document.querySelectorAll('[data-cce-sup-head]')].pop();
+        const h = [...document.querySelectorAll('[data-ccp-sup-head]')].pop();
         if (!h) return null;
-        const row = h.parentElement, hl = window.CSS && CSS.highlights && CSS.highlights.get('cce-sup-own');
+        const row = h.parentElement, hl = window.CSS && CSS.highlights && CSS.highlights.get('ccp-sup-own');
         const said = (a) => {
           const e = h.querySelector('[' + a + ']');
           if (!e) return null;
@@ -1937,12 +1937,12 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           c.replace(/"((?:[^"\\]|\\.)*)"|attr\(([^)]*)\)/g, (m, q, at) => { out.push(q !== undefined ? q.replace(/\\(.)/g, '$1') : (e.getAttribute(at.trim()) || '')); return ''; });
           return out.join('');
         };
-        const sheet = document.querySelector('style[data-cce-sup]');
-        return { steward: h.getAttribute('data-cce-sup-head'), lang: sheet ? sheet.getAttribute('data-cce-sup-lang') : null, full: said('data-cce-sup-full'),
-          short: said('data-cce-sup-short'), open: said('data-cce-sup-open'), href: h.querySelector('[data-cce-sup-open]').getAttribute('href'), text: row.innerText,
-          stamp: h.hasAttribute('data-cce-ts'), bar: getComputedStyle(row).borderLeftColor, shaded: hl ? [...hl].map((r) => r.toString()) : [],
+        const sheet = document.querySelector('style[data-ccp-sup]');
+        return { steward: h.getAttribute('data-ccp-sup-head'), lang: sheet ? sheet.getAttribute('data-ccp-sup-lang') : null, full: said('data-ccp-sup-full'),
+          short: said('data-ccp-sup-short'), open: said('data-ccp-sup-open'), href: h.querySelector('[data-ccp-sup-open]').getAttribute('href'), text: row.innerText,
+          stamp: h.hasAttribute('data-ccp-ts'), bar: getComputedStyle(row).borderLeftColor, shaded: hl ? [...hl].map((r) => r.toString()) : [],
           icon: (() => {
-            const i = h.querySelector('[data-cce-sup-badge] > svg[data-cce-sup-icon]');
+            const i = h.querySelector('[data-ccp-sup-badge] > svg[data-ccp-sup-icon]');
             if (!i) return null;
             const r = i.getBoundingClientRect();
             return { first: i === i.parentElement.firstElementChild, w: Math.round(r.width), h: Math.round(r.height), stroke: getComputedStyle(i).stroke,
@@ -1973,8 +1973,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       await exec('claude-vscode.editor.open', tab0.id);
       conv = await conversation(tab0, 30000) || conv;
       /* A panel too narrow for the link hides it, and then the badge itself opens the supervisor. */
-      const link = conv.locator('[data-cce-sup-open]').last(), wide = await link.isVisible().catch(() => false);
-      const target = wide ? link : conv.locator('[data-cce-sup-badge]').last();
+      const link = conv.locator('[data-ccp-sup-open]').last(), wide = await link.isVisible().catch(() => false);
+      const target = wide ? link : conv.locator('[data-ccp-sup-badge]').last();
       /* The new look keeps the turn's first message pinned at the top of the list, over what is scrolled under it, and a
          click scrolls its target only as far as the top edge. */
       await target.evaluate((e) => e.scrollIntoView({ block: 'center' })).catch(() => {});
@@ -1999,7 +1999,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       };
       /* For the last `n` supervisor messages, oldest first: whether a visible Show more follows it, and how many
          lines of its text show while it is folded (0 when it is not folded). */
-      const foldsOf = (n) => conv.evaluate((k) => [...document.querySelectorAll('[data-cce-sup-head]')].slice(-k).map((h) => {
+      const foldsOf = (n) => conv.evaluate((k) => [...document.querySelectorAll('[data-ccp-sup-head]')].slice(-k).map((h) => {
         const row = h.parentElement, box = row && row.querySelector('[style*="max-height"]');
         const lh = parseFloat(getComputedStyle(row).lineHeight) || parseFloat(getComputedStyle(row).fontSize) * 1.2;
         return { more: [...row.querySelectorAll('button')].some((b) => /^Show more/.test(b.textContent.trim()) && b.getClientRects().length > 0),
@@ -2014,7 +2014,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       try {
         await setLines(3);
         /* The stylesheet carrying the new count reaches the panel before the next message is drawn. */
-        await until(() => conv.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--cce-fold-lines').trim() === '3').catch(() => false), 20000, 300);
+        await until(() => conv.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--ccp-fold-lines').trim() === '3').catch(() => false), 20000, 300);
         await handLines(supSays(4).replace('Step 1:', 'Then, step 1:'), 'with claudeCodePlus.foldedMessageLines set to 3, another 5-line supervisor message');
         /* Only the new one is looked at: Claude Code may draw the messages already on screen again at any time, and
            those then take the new count too. */
@@ -2106,7 +2106,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
          leaves nothing to read: neither the tab nor the session list marks it unread, and Agent Plus sends no notice. */
       {
         const quietTurns = model.turns(), quietBefore = model.seen.length;
-        const hushed = () => conv.evaluate(() => document.querySelectorAll('[data-cce-quiet-msg="reply"]').length).catch(() => -1);
+        const hushed = () => conv.evaluate(() => document.querySelectorAll('[data-ccp-quiet-msg="reply"]').length).catch(() => -1);
         const hushedBefore = await hushed();
         const readBefore = await until(async () => { const r = await rowParts(tab0); return r && !r.unread && r; }, 20000, 500);
         check(!!readBefore, 'before that turn, the conversation\'s last reply has been read, so its row in the session list has no envelope', await rowParts(tab0));
@@ -2158,8 +2158,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const head = [...document.querySelectorAll('[class*="toolSummary_"]')].pop();
         const block = head && head.closest('[data-testid="assistant-message"] > *');
         const desc = head && head.querySelector('[class*="toolNameTextSecondary"]');
-        if (!block || !desc || !block.hasAttribute('data-cce-ts')) return null;
-        return { stamp: block.getAttribute('data-cce-ts'), inHeader: !!head.querySelector('[data-cce-ts]'),
+        if (!block || !desc || !block.hasAttribute('data-ccp-ts')) return null;
+        return { stamp: block.getAttribute('data-ccp-ts'), inHeader: !!head.querySelector('[data-ccp-ts]'),
           below: Math.round(head.getBoundingClientRect().top - block.getBoundingClientRect().top), descLines: desc.getClientRects().length };
       }), 10000, 500);
       check(!!toolRow && !toolRow.inHeader && toolRow.below >= 8 && toolRow.descLines === 1,
@@ -2353,7 +2353,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       if (!conv) throw new Error('the conversation did not open');
       const t1 = threads[1];
       const tabOf = async (t) => (await claudeTabs()).find((x) => titled(x.label.replace(TRAILING_MARKS, ''), t.title));
-      const focusNow = () => call('return typeof globalThis.__cceFocusState === "function" ? globalThis.__cceFocusState() : null;').catch(() => null);
+      const focusNow = () => call('return typeof globalThis.__ccpFocusState === "function" ? globalThis.__ccpFocusState() : null;').catch(() => null);
       await exec('claude-vscode.editor.open', tab0.id);
       await exec('claude-vscode.editor.open', t1.id);
       try {
@@ -2399,10 +2399,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     /* The 'open-file' group in src/host.js, with the helper's custom editor. */
     await step('the open file a message carries', async () => {
       if (!conv) throw new Error('the conversation did not open');
-      const id = '4b1d6e2f-8c3a-47e9-b05d-2f9a6c3e7d18', onDisk = path.join(profile.folder, 'chart.cce-test');
+      const id = '4b1d6e2f-8c3a-47e9-b05d-2f9a6c3e7d18', onDisk = path.join(profile.folder, 'chart.ccp-test');
       fs.writeFileSync(onDisk, 'a file for the test custom editor\n');
       const openWith = (uri) => call(`await vscode.commands.executeCommand('vscode.openWith', arg.file ? vscode.Uri.file(arg.file) : vscode.Uri.parse(arg.uri),
-        'cceTests.notAFile', { viewColumn: vscode.ViewColumn.Beside, preview: false }); return true;`, uri);
+        'ccpTests.notAFile', { viewColumn: vscode.ViewColumn.Beside, preview: false }); return true;`, uri);
       const custom = () => call('const t = vscode.window.tabGroups.activeTabGroup.activeTab; return !!t && t.input instanceof vscode.TabInputCustom && t.input.uri.toString();');
       const ask = async (text) => {
         await conv.locator('[contenteditable][role="textbox"]').first().click();
@@ -2413,20 +2413,20 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       try {
         await exec('claude-vscode.editor.open', tab0.id);
         conv = await conversation(tab0, 30000) || conv;
-        await openWith({ uri: `cce-tests-notafile://route/local/${id}` });
+        await openWith({ uri: `ccp-tests-notafile://route/local/${id}` });
         const shown = await until(async () => { const u = await custom(); return u && u.includes(id) && u; }, 15000, 300);
         check(!!shown, 'the helper\'s custom editor opens a URI with no file system in front of its group', await tabs());
         await sleep(1500);
         const t1 = await ask('Which file is open now?');
         check(!!t1 && !String(t1.input).includes(id), 'a message sent then does not name that tab as the open file', t1 && String(t1.input).slice(-600));
         await openWith({ file: onDisk });
-        const file = await until(async () => { const u = await custom(); return u && u.endsWith('chart.cce-test') && u; }, 15000, 300);
+        const file = await until(async () => { const u = await custom(); return u && u.endsWith('chart.ccp-test') && u; }, 15000, 300);
         await sleep(1500);
         const t2 = file ? await ask('And which one now?') : null;
-        check(!!t2 && /opened the file [^\n]*chart\.cce-test/.test(String(t2.input)), 'a message sent after the same editor opens a file on disk names that file as the open file',
+        check(!!t2 && /opened the file [^\n]*chart\.ccp-test/.test(String(t2.input)), 'a message sent after the same editor opens a file on disk names that file as the open file',
           t2 ? String(t2.input).slice(-600) : await tabs());
       } finally {
-        await call(`for (const t of vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((x) => x.input instanceof vscode.TabInputCustom && x.input.viewType === 'cceTests.notAFile'))
+        await call(`for (const t of vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((x) => x.input instanceof vscode.TabInputCustom && x.input.viewType === 'ccpTests.notAFile'))
           await vscode.window.tabGroups.close(t); return true;`).catch(() => {});
         fs.rmSync(onDisk, { force: true });
         await exec('claude-vscode.editor.open', tab0.id);
@@ -2631,11 +2631,11 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         for (let i = 0; i < 3 && (await dialogs()).length; i++) { await page.keyboard.press('Escape'); await sleep(300); }
         /* A card's hover text goes with the map. When the map is closed from the keyboard, the card is removed
            from the page while the pointer is still over it, and the page gets no leave event for it. */
-        const tipNow = () => conv.evaluate(() => { const b = document.querySelector('[data-cce-label]'); return b ? b.textContent : ''; }).catch(() => '');
+        const tipNow = () => conv.evaluate(() => { const b = document.querySelector('[data-ccp-label]'); return b ? b.textContent : ''; }).catch(() => '');
         /* An open dialog treats a click on the agents button as a click outside it and closes, so the map is
            opened only after the last one has closed. */
         const noDialog = async () => { for (let i = 0; i < 6 && (await dialogs()).length; i++) { await page.keyboard.press('Escape'); await sleep(300); } return (await dialogs()).length === 0; };
-        const card = conv.locator('[role="dialog"] .cce-map-card').first();
+        const card = conv.locator('[role="dialog"] .ccp-map-card').first();
         const opens = [];
         for (let i = 0; i < 2 && !opens.some((o) => o.card); i++) {
           const before = await dialogs(), closed = await noDialog();
@@ -2678,7 +2678,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const settled = async () => status() === 'idle' && (await sleep(2000), status() === 'idle');
       const dialogs = () => conv.evaluate(() => [...document.querySelectorAll('[role="dialog"]')].filter((d) => d.getClientRects().length).length);
       const closeAll = async () => { for (let i = 0; i < 6 && await dialogs(); i++) { await page.keyboard.press('Escape'); await sleep(300); } };
-      const tipNow = () => conv.evaluate(() => { const b = document.querySelector('[data-cce-label]'); return b ? b.textContent : ''; }).catch(() => '');
+      const tipNow = () => conv.evaluate(() => { const b = document.querySelector('[data-ccp-label]'); return b ? b.textContent : ''; }).catch(() => '');
       const asked = (cmd) => conv.evaluate((c) => /Allow this bash command\?/.test(document.body.innerText) && document.body.innerText.includes(c), cmd).catch(() => false);
       const allow = () => conv.locator('button, [role="button"]').filter({ hasText: /^\s*1\s*Yes\s*$/ }).first().click({ timeout: 5000 }).catch(() => {});
       const say = async (text) => {
@@ -2700,13 +2700,13 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const cardNow = () => conv.evaluate(() => {
         const d = [...document.querySelectorAll('[role="dialog"]')].filter((x) => x.getClientRects().length && x.querySelector('[class*="cardTitle_"]')).pop();
         if (!d) return null;
-        const span = d.querySelector('[class*="cardTitle_"] > span:last-child'), cmd = d.querySelector('[data-cce-task-cmd-text]');
+        const span = d.querySelector('[class*="cardTitle_"] > span:last-child'), cmd = d.querySelector('[data-ccp-task-cmd-text]');
         const size = parseFloat(getComputedStyle(span).fontSize) || 13;
         /* The command blocks on screen: this extension's, and from 2.1.336 the new look's own, whose sign is left out. */
-        const blocks = [...d.querySelectorAll('[data-cce-task-cmd], [data-task-command]')].filter((b) => b.getClientRects().length)
+        const blocks = [...d.querySelectorAll('[data-ccp-task-cmd], [data-task-command]')].filter((b) => b.getClientRects().length)
           .map((b) => (b.matches('[data-task-command]')
             ? { own: false, text: [...b.childNodes].filter((n) => !(n.nodeType === 1 && n.getAttribute('aria-hidden'))).map((n) => n.textContent).join('') }
-            : { own: true, text: (b.querySelector('[data-cce-task-cmd-text]') || {}).textContent || '' }));
+            : { own: true, text: (b.querySelector('[data-ccp-task-cmd-text]') || {}).textContent || '' }));
         /* A line counts as cut when its text is wider than the line, or taller than the lines it is clamped to (the new
            look's call line). */
         const runsPast = (e) => e.scrollWidth > e.clientWidth || (/^\d/.test(getComputedStyle(e).webkitLineClamp) && e.scrollHeight > e.clientHeight);
@@ -2896,7 +2896,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const wantTook = told && told.at > told.from ? tookMs(told.at - told.from) : '';
       const replyStamp = () => (told ? conv.evaluate((at) => {
         const fmt = (ms) => { const d = new Date(ms), p = (n) => String(n).padStart(2, '0'); return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
-        return [...document.querySelectorAll('[data-testid="assistant-message"] [data-cce-ts]')].map((e) => e.getAttribute('data-cce-ts').replace(/\u2060/g, ''))
+        return [...document.querySelectorAll('[data-testid="assistant-message"] [data-ccp-ts]')].map((e) => e.getAttribute('data-ccp-ts').replace(/\u2060/g, ''))
           .find((x) => x.includes(fmt(at))) || null;
       }, told.at).catch(() => null) : null);
       const timedFrom = (x) => !!x && (wantTook ? new RegExp(`\\s${wantTook}(\\s|$)`).test(x) : !/\s\d+(h\d+m|m(\d+s)?|s)(\s|$)/.test(x.replace(/^\S+/, '')));
@@ -2989,13 +2989,13 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         return sc && { top: Math.round(sc.scrollTop), gap: Math.round(sc.scrollHeight - sc.scrollTop - sc.clientHeight), room: sc.scrollHeight - sc.clientHeight };
       });
       const viewTo = async (last) => {
-        await conv.locator('[data-cce-view]').first().click({ timeout: 5000 });
-        const row = last ? conv.locator('#cce-view-menu > div').last() : conv.locator('#cce-view-menu > div').filter({ hasText: /^All$/ }).first();
+        await conv.locator('[data-ccp-view]').first().click({ timeout: 5000 });
+        const row = last ? conv.locator('#ccp-view-menu > div').last() : conv.locator('#ccp-view-menu > div').filter({ hasText: /^All$/ }).first();
         await row.click({ timeout: 5000 });
         await sleep(1500);
         return list();
       };
-      const shown = await until(async () => (await conv.locator('[data-cce-view]').count()) > 0, 20000, 500);
+      const shown = await until(async () => (await conv.locator('[data-ccp-view]').count()) > 0, 20000, 500);
       check(!!shown, 'the footer has the view filter');
       if (shown) {
         await conv.evaluate(() => { const sc = document.querySelector('[class*="messagesContainer_"]'); if (sc) sc.scrollTop = sc.scrollHeight; });
@@ -3019,8 +3019,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const plainView = await drawnIn();
         check(!!plainView && plainView.messages > 0 && plainView.held === 0, 'in the helper\'s view no container of a main-thread message is drawn', plainView);
         await viewTo(false);
-        const focus = conv.locator('[data-cce-focus-btn]').first();
-        const wasOn = await focus.getAttribute('data-cce-fold') === 'folded';
+        const focus = conv.locator('[data-ccp-focus-btn]').first();
+        const wasOn = await focus.getAttribute('data-ccp-fold') === 'folded';
         if (!wasOn) await focus.click();
         const allFolded = await until(async () => { const d = await drawnIn(); return d && d.folds > 0 && d; }, 15000, 500);
         check(!!allFolded, 'with Focus view on, All draws the main thread\'s fold rows', await drawnIn());
@@ -3483,7 +3483,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         check(!!job && !!running, 'the conversation starts a claude --bg session and its turn ends while the session runs', { job, footer: await footer() });
         if (!job || !running) return;
         await conv.locator('button[data-agents-dot]').first().click({ timeout: 5000 });
-        const button = conv.locator(`[data-cce-map-section="background"] .cce-map-acted [data-cce-map-act="stop"][data-cce-map-stop="${job}"]`).first();
+        const button = conv.locator(`[data-ccp-map-section="background"] .ccp-map-acted [data-ccp-map-act="stop"][data-ccp-map-stop="${job}"]`).first();
         const shown = await until(() => button.isVisible().catch(() => false), 10000, 500);
         const look = mapSection(await mapLook(), 'claude --bg sessions');
         check(!!shown && !!look && look.cards.length === 1 && look.cards[0].dot === 'running' && (await button.textContent().catch(() => '')) === 'Stop',
@@ -3505,7 +3505,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           { dimmed, stops: recorded(), state: stateOf(job), seconds: (Date.now() - clicked) / 1000 });
         const after = await until(async () => {
           const sec = mapSection(await mapLook(), 'claude --bg sessions');
-          const left = await conv.locator(`[data-cce-map-act="stop"][data-cce-map-stop="${job}"]`).count();
+          const left = await conv.locator(`[data-ccp-map-act="stop"][data-ccp-map-stop="${job}"]`).count();
           return sec && sec.cards.length === 1 && sec.cards[0].dot === 'failed' && sec.cards[0].meta.startsWith('stopped') && left === 0 && { sec };
         }, 20000, 500);
         check(!!after, 'at the next refresh the map shows the session as stopped, with no Stop button below it', after || mapSection(await mapLook(), 'claude --bg sessions'));
@@ -3553,7 +3553,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       if (!rec || !counted) return;
       const kids = childrenOf(rec.pid);
       await conv.locator('button[data-agents-dot]').first().click({ timeout: 5000 });
-      const button = conv.locator(`[data-cce-map-section="workers"] .cce-map-acted [data-cce-map-act="stop"][data-cce-map-stop="${WORKER}"]`).first();
+      const button = conv.locator(`[data-ccp-map-section="workers"] .ccp-map-acted [data-ccp-map-act="stop"][data-ccp-map-stop="${WORKER}"]`).first();
       const shown = await until(() => button.isVisible().catch(() => false), 10000, 500);
       const look = mapSection(await mapLook(), 'claude -p sessions');
       check(!!shown && !!look && look.cards.some((c) => c.title === WORKER_NAME && c.meta.startsWith(`pid ${rec.pid} `)),
@@ -4056,7 +4056,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         if (!answered) throw new Error(`the prompt or the tab's red dot did not go after No: ${JSON.stringify(await dotsOn(t.label))}`);
         const trace = attentionTrace([t1.id], page);
         /* What this extension's activity for the conversation is made of, read before the close and as it goes on. */
-        const parts = () => call('return typeof globalThis.__cceActivityParts === "function" ? globalThis.__cceActivityParts(arg) : null;', t1.id).catch(() => null);
+        const parts = () => call('return typeof globalThis.__ccpActivityParts === "function" ? globalThis.__ccpActivityParts(arg) : null;', t1.id).catch(() => null);
         const partsSeen = [{ ms: -1, parts: await parts() }];
         closed = await closeIt();
         const closedAt = Date.now();
@@ -4177,7 +4177,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         let first = null;
         const wrapped = {
           postMessage: (m) => {
-            if (!m || m.type !== 'cce_image' || m.src !== src) return api.postMessage(m);
+            if (!m || m.type !== 'ccp_image' || m.src !== src) return api.postMessage(m);
             s.asks++;
             if (s.asks === 1) first = m;
             else if (s.asks === 2) { s.released = true; api.postMessage(first); }
@@ -4187,7 +4187,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           setState: (...a) => api.setState(...a),
         };
         globalThis.acquireVsCodeApi = () => wrapped;
-        window.__cceTestSlowImages = { state: s, off: () => { globalThis.acquireVsCodeApi = was; } };
+        window.__ccpTestSlowImages = { state: s, off: () => { globalThis.acquireVsCodeApi = was; } };
         return true;
       }, slowSrc).catch((e) => String(e).slice(0, 120));
       const slowFrom = model.seen.length;
@@ -4202,10 +4202,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       }, 'data:image/png;base64,' + BLUE_PNG).catch(() => false), 20000, 500);
       const slowReply = await lastReply();
       const slowState = await conv.evaluate(() => {
-        const t = window.__cceTestSlowImages;
+        const t = window.__ccpTestSlowImages;
         if (!t) return null;
         t.off();
-        delete window.__cceTestSlowImages;
+        delete window.__ccpTestSlowImages;
         return { asks: t.state.asks, released: t.state.released };
       }).catch(() => null);
       check(held === true && !!slowDrawn && !!slowState && slowState.released,
@@ -4273,13 +4273,13 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const look = document.body.getAttribute('data-look') === 'new' ? 'new' : 'old';
         if (!boxes.length) return { look, boxes: 0 };
         const b = boxes[0], pill = getComputedStyle(b, '::before'), line = b.querySelector('[data-sender]');
-        const sheet = document.querySelector('style[data-cce-wake]');
+        const sheet = document.querySelector('style[data-ccp-wake]');
         return { look, boxes: boxes.length, fired: !!b.closest('[data-not-typed="fired"]'), content: pill.content, display: pill.display,
           border: pill.borderTopColor, fill: pill.backgroundColor, color: pill.color, weight: pill.fontWeight, round: parseFloat(pill.borderTopLeftRadius) >= 8,
-          lang: sheet ? sheet.getAttribute('data-cce-wake-lang') : null, line: line ? line.textContent.trim() : null,
+          lang: sheet ? sheet.getAttribute('data-ccp-wake-lang') : null, line: line ? line.textContent.trim() : null,
           below: line ? Math.round(line.getBoundingClientRect().top - b.getBoundingClientRect().top) : null,
           lineFill: line ? getComputedStyle(line).backgroundImage : null,
-          listed: (() => { const l = document.getElementById('cce-toc'), rows = l && l.children[1] ? [...l.children[1].children] : [];
+          listed: (() => { const l = document.getElementById('ccp-toc'), rows = l && l.children[1] ? [...l.children[1].children] : [];
             return rows.filter((r) => (r.textContent || '').includes(words.slice(0, 20))).length; })() };
       }, WAKE_PROMPT).catch((e) => ({ error: String(e).slice(0, 200) }));
       const replyShown = (frame) => frame.evaluate((r) => document.body.innerText.includes(r), WAKE_REPLY).catch(() => false);
@@ -4369,15 +4369,15 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       await shot('resumed-in-sidebar');
       /* The sidebar is narrower than a reply's stamp: it wraps between its parts rather than running past its column. */
       // A reply hidden as quiet keeps its stamp attribute but takes no room, so only rows on screen are measured.
-      const stampsFit = () => side.evaluate(() => [...document.querySelectorAll('[data-testid="assistant-message"] [data-cce-ts]')]
+      const stampsFit = () => side.evaluate(() => [...document.querySelectorAll('[data-testid="assistant-message"] [data-ccp-ts]')]
         .filter((e) => e.getClientRects().length).map((e) => {
         const b = getComputedStyle(e, '::before');
         /* How far the row runs past its column without the time: in the new look a tool's box is drawn 4 px wider
            than its row, with or without one. */
-        const was = e.getAttribute('data-cce-ts');
-        e.removeAttribute('data-cce-ts');
+        const was = e.getAttribute('data-ccp-ts');
+        e.removeAttribute('data-ccp-ts');
         const bare = e.scrollWidth - e.clientWidth;
-        e.setAttribute('data-cce-ts', was);
+        e.setAttribute('data-ccp-ts', was);
         return { stamp: was, width: Math.round(parseFloat(b.width)), column: e.clientWidth,
           past: e.scrollWidth - e.clientWidth, bare, wrapped: parseFloat(b.height) > 2 * parseFloat(b.fontSize) };
       }));
@@ -4428,7 +4428,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     await step('a panel whose script did not arrive', async () => {
       const cc = fs.readdirSync(profile.exts).find((n) => n.startsWith('anthropic.claude-code-'));
       const file = path.join(profile.exts, cc, 'webview', 'index.js');
-      const away = file + '.cce-away';
+      const away = file + '.ccp-away';
       let back = false;
       const putBack = () => { if (back) return; back = true; fs.renameSync(away, file); };
       const before = new Set(page.frames());
@@ -4462,22 +4462,22 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const t = LIST_THREADS.reopenLater;
       fakeHome.writeThreads(profile.home, profile.folder, [t]);
       const cc = fs.readdirSync(profile.exts).find((n) => n.startsWith('anthropic.claude-code-'));
-      const file = path.join(profile.exts, cc, 'webview', 'index.js'), away = file + '.cce-away';
+      const file = path.join(profile.exts, cc, 'webview', 'index.js'), away = file + '.ccp-away';
       let back = false;
       const putBack = () => { if (back) return; back = true; fs.renameSync(away, file); };
-      const kept = () => call('return typeof globalThis.__cceDroppedKept === "function" ? globalThis.__cceDroppedKept().map((e) => e.sessionId) : null;');
+      const kept = () => call('return typeof globalThis.__ccpDroppedKept === "function" ? globalThis.__ccpDroppedKept().map((e) => e.sessionId) : null;');
       const tabOf = async () => (await claudeTabs()).find((x) => titled(x.label, t.title));
       const count = async () => (await claudeTabs()).length;
       const before = await count();
       fs.renameSync(file, away);
       try {
-        await call('await globalThis.__cceReopenDropped([{ sessionId: arg.id, title: arg.title, fullEditor: true }], 8000); return true;', { id: t.id, title: t.title }, 60000);
+        await call('await globalThis.__ccpReopenDropped([{ sessionId: arg.id, title: arg.title, fullEditor: true }], 8000); return true;', { id: t.id, title: t.title }, 60000);
         const closed = await until(async () => (await count()) === before, 10000, 300);
         const held = await kept();
         check(!!closed && Array.isArray(held) && held.includes(t.id),
           'a tab reopened for a dropped conversation whose page does not load is closed again, and the conversation is kept to reopen', { tabs: await claudeTabs(), kept: held });
         putBack();
-        await call('await globalThis.__cceReopenDropped(undefined, 30000); return true;', undefined, 60000);
+        await call('await globalThis.__ccpReopenDropped(undefined, 30000); return true;', undefined, 60000);
         const open = await until(tabOf, 30000, 500);
         const loaded = open && await conversation(t, 60000);
         const left = await kept();
@@ -4842,7 +4842,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         /* The Supervisor panel takes running conversations from `claude agents`, which is read at most every half minute.
            This step opens the conversation they were moved to in a tab just after a read, so the panel can list it at
            once only through that tab. */
-        const parts = (id) => call('return typeof globalThis.__cceActivityParts === "function" ? globalThis.__cceActivityParts(arg) : null;', id);
+        const parts = (id) => call('return typeof globalThis.__ccpActivityParts === "function" ? globalThis.__ccpActivityParts(arg) : null;', id);
         const justRead = await until(async () => { const p = await parts(sup.id); return p && p.listAge !== null && p.listAge < 3000 && p; }, 45000, 250);
         await openTab(to.id);
         if (!await until(toTab, 30000, 500)) throw new Error('the conversation they were moved to did not open in a tab');
@@ -5208,7 +5208,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     /* Ctrl+Shift+T after tabs are closed. Three bindings want the key: Claude Code's reopens its own tab closed last,
        Agent Plus's session list reopens the conversation closed last, and VS Code reopens the editor closed last. While
        the list archives and deletes on its own in this window, this extension turns Claude Code's off; that is read
-       here from this extension itself (__cceListReopens), and the hand-over is checked by test/check.js and
+       here from this extension itself (__ccpListReopens), and the hand-over is checked by test/check.js and
        test/with-core.js. The window cannot tell which of Claude Code's binding and Agent Plus's took the key: with the
        conversation closed last, either brings it back in a tab. With another editor closed after it, neither takes the
        key, which then reopens that editor. */
@@ -5228,17 +5228,17 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const inClosed = async () => (await slRowsOf(t.id)).some((x) => x.section === 'closed');
       /* What tells the list where the conversation is, for a check that fails: the milliseconds after the last close at
          which the patched host reported it closed, whether a panel of this window still holds it, and the tabs. */
-      await call(`const was = globalThis.__cceClosedHook; globalThis.__cceTestClosed = [];
-        if (typeof was === 'function' && !was.__cceTestWraps) { const w = (id) => { globalThis.__cceTestClosed.push({ id, at: Date.now() }); return was(id); };
-          w.__cceTestWraps = was; globalThis.__cceClosedHook = w; } return true;`);
-      const placeFacts = () => call(`const t0 = globalThis.__cceTestCloseAt || 0, q = (f) => (typeof f === 'function' ? f(arg) : null);
-        return { reportedClosed: (globalThis.__cceTestClosed || []).filter((x) => x.id === arg).map((x) => x.at - t0),
-          panelHolds: q(globalThis.__cceAnswer), shownVisibly: q(globalThis.__cceShownVisibly),
-          shown: typeof globalThis.__cceSessionsShown === 'function' ? globalThis.__cceSessionsShown().includes(arg) : null,
+      await call(`const was = globalThis.__ccpClosedHook; globalThis.__ccpTestClosed = [];
+        if (typeof was === 'function' && !was.__ccpTestWraps) { const w = (id) => { globalThis.__ccpTestClosed.push({ id, at: Date.now() }); return was(id); };
+          w.__ccpTestWraps = was; globalThis.__ccpClosedHook = w; } return true;`);
+      const placeFacts = () => call(`const t0 = globalThis.__ccpTestCloseAt || 0, q = (f) => (typeof f === 'function' ? f(arg) : null);
+        return { reportedClosed: (globalThis.__ccpTestClosed || []).filter((x) => x.id === arg).map((x) => x.at - t0),
+          panelHolds: q(globalThis.__ccpAnswer), shownVisibly: q(globalThis.__ccpShownVisibly),
+          shown: typeof globalThis.__ccpSessionsShown === 'function' ? globalThis.__ccpSessionsShown().includes(arg) : null,
           tabs: vscode.window.tabGroups.all.flatMap((g) => g.tabs.map((x) => ({ column: g.viewColumn, label: x.label, active: x.isActive,
             view: x.input && x.input.viewType ? x.input.viewType : '' }))) };`, t.id).catch((e) => String(e).slice(0, 120));
       const closeConversation = async () => {
-        await call('globalThis.__cceTestCloseAt = Date.now(); return true;');
+        await call('globalThis.__ccpTestCloseAt = Date.now(); return true;');
         if (!await closeTabTitled(t.title)) throw new Error('the conversation\'s tab was not there to close');
         if (!await until(async () => !(await tabsOf()).length, 10000, 300)) throw new Error('the conversation\'s tab stayed open');
       };
@@ -5250,23 +5250,23 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const front = await focusWindow();
         await openNotes();
         await page.evaluate(() => {
-          if (!window.__cceTestKeyLog) {
-            window.__cceTestKeyLog = [];
-            window.__cceTestKeyHandler = (e) => window.__cceTestKeyLog.push({ key: e.key, meta: e.metaKey, ctrl: e.ctrlKey, shift: e.shiftKey,
+          if (!window.__ccpTestKeyLog) {
+            window.__ccpTestKeyLog = [];
+            window.__ccpTestKeyHandler = (e) => window.__ccpTestKeyLog.push({ key: e.key, meta: e.metaKey, ctrl: e.ctrlKey, shift: e.shiftKey,
               focus: document.hasFocus(), in: String((document.activeElement && (document.activeElement.className || document.activeElement.tagName)) || '').slice(0, 40) });
-            window.addEventListener('keydown', window.__cceTestKeyHandler, true);
+            window.addEventListener('keydown', window.__ccpTestKeyHandler, true);
           }
-          window.__cceTestKeyLog.length = 0;
+          window.__ccpTestKeyLog.length = 0;
         }).catch(() => {});
         await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+T' : 'Control+Shift+T');
         pressed.push({ focusedBefore: before, focused: front,
-          keys: await page.evaluate(() => (window.__cceTestKeyLog || []).slice()).catch((e) => String(e).slice(0, 80)) });
+          keys: await page.evaluate(() => (window.__ccpTestKeyLog || []).slice()).catch((e) => String(e).slice(0, 80)) });
       };
       await openTab(t.id);
       try {
         if (!await until(async () => (await tabsOf()).length === 1, 30000, 500)) throw new Error('the conversation did not open in a tab');
         if (!await conversation(t, 60000)) throw new Error('the conversation did not load in its tab');
-        const leftToList = await until(() => call('return typeof globalThis.__cceListReopens === "function" ? globalThis.__cceListReopens() : null;'), 15000, 500);
+        const leftToList = await until(() => call('return typeof globalThis.__ccpListReopens === "function" ? globalThis.__ccpListReopens() : null;'), 15000, 500);
         check(leftToList === true, 'while Agent Plus\'s session list archives and deletes on its own in this window, this extension turns Claude Code\'s Ctrl+Shift+T off', leftToList);
         await closeConversation();
         await showSl();
@@ -5295,11 +5295,11 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           check(closed && !!await until(async () => !(await tabsOf()).length, 10000, 300), 'the tab this step opened is closed again', await tabsOf());
         }
         if ((await afterTabs()).length) await closeAfter();
-        await call(`const w = globalThis.__cceClosedHook; if (w && w.__cceTestWraps) globalThis.__cceClosedHook = w.__cceTestWraps;
-          delete globalThis.__cceTestClosed; delete globalThis.__cceTestCloseAt; return true;`).catch(() => {});
+        await call(`const w = globalThis.__ccpClosedHook; if (w && w.__ccpTestWraps) globalThis.__ccpClosedHook = w.__ccpTestWraps;
+          delete globalThis.__ccpTestClosed; delete globalThis.__ccpTestCloseAt; return true;`).catch(() => {});
         await page.evaluate(() => {
-          if (window.__cceTestKeyHandler) window.removeEventListener('keydown', window.__cceTestKeyHandler, true);
-          delete window.__cceTestKeyHandler; delete window.__cceTestKeyLog;
+          if (window.__ccpTestKeyHandler) window.removeEventListener('keydown', window.__ccpTestKeyHandler, true);
+          delete window.__ccpTestKeyHandler; delete window.__ccpTestKeyLog;
         }).catch(() => {});
       }
     });
@@ -5321,7 +5321,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         fakeHome.appendBranch(file, { sessionId: t.id, cwd: profile.folder, ...branch,
           uuids: ['7d1f3c2a-4b5e-4f60-8a71-92b3c4d5f001', '7d1f3c2a-4b5e-4f60-8a71-92b3c4d5f002'] });
         await openNotes();
-        const what = await call('return typeof globalThis.__cceCatchUp === "function" ? globalThis.__cceCatchUp(arg) : null;', t.id);
+        const what = await call('return typeof globalThis.__ccpCatchUp === "function" ? globalThis.__ccpCatchUp(arg) : null;', t.id);
         const shows = await frameWhere((q) => new URLSearchParams(location.search).get('session') === q.id && document.body.innerText.includes(q.answer),
           60000, { id: t.id, answer: branch.answer });
         const text = shows ? await shows.evaluate(() => document.body.innerText).catch(() => '') : '';
@@ -5636,7 +5636,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             'a title the supervisor may not give yet is only recorded as a suggestion to put to the user', { suggested });
           // Later steps find this conversation's tab by its own title, given back through its panel as the user would.
           if (/^Renamed\./.test(renamed)) {
-            await call('const r = globalThis.__cceRename(arg.id, arg.title); if (r) await r; return !!r;', { id: target.id, title: target.title });
+            await call('const r = globalThis.__ccpRename(arg.id, arg.title); if (r) await r; return !!r;', { id: target.id, title: target.title });
           }
 
           /* The managed conversation, in a tab behind the supervisor's, as the Supervisor panel's row shows it: a filled green
@@ -5662,12 +5662,12 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
              a panel that does not wait for it types the message, and the window finds it in the transcript. */
           const sentCount = (words) => { try { return fs.readFileSync(transcriptOf(target), 'utf8').split('\n').filter((l) => l.includes('"type":"user"') && l.includes(JSON.stringify(words).slice(1, -1))).length; } catch (_) { return 0; } };
           const keptWords = 'Then write the summary into notes.txt.';
-          const muted = await call(`const prev = globalThis.__cceAnswerHook;
+          const muted = await call(`const prev = globalThis.__ccpAnswerHook;
             if (typeof prev !== 'function') return false;
-            prev('cce-answers-ready', false, 'confirms', arg);
-            globalThis.__cceTestAnswerHook = prev;
-            globalThis.__cceAnswerHook = (key, sent, reason, detail) => {
-              if (key === 'cce-answers-ready') return prev(key, sent, reason, detail);
+            prev('ccp-answers-ready', false, 'confirms', arg);
+            globalThis.__ccpTestAnswerHook = prev;
+            globalThis.__ccpAnswerHook = (key, sent, reason, detail) => {
+              if (key === 'ccp-answers-ready') return prev(key, sent, reason, detail);
               setTimeout(() => prev(key, sent, reason, detail), 15000);
               return undefined;
             };
@@ -5678,7 +5678,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             keptIn = /^Queued, not sent yet: the panel showing it did not answer within 10 seconds, .* so nothing was typed\. Claude Code Plus has queued the message: /.test(keptSaid)
               ? await until(() => sentCount(keptWords) > 0, 120000, 500) : false;
           } finally {
-            await call('if (globalThis.__cceTestAnswerHook) { globalThis.__cceAnswerHook = globalThis.__cceTestAnswerHook; delete globalThis.__cceTestAnswerHook; } return true;');
+            await call('if (globalThis.__ccpTestAnswerHook) { globalThis.__ccpAnswerHook = globalThis.__ccpTestAnswerHook; delete globalThis.__ccpTestAnswerHook; } return true;');
           }
           await sleep(3000);
           check(!!muted && !!keptIn && sentCount(keptWords) === 1,
@@ -5693,11 +5693,11 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
              answer while the queue is held; after the queue is released the panel answers it late, and types nothing
              because no go signal follows. */
           const heldWords = 'Then list the files the summary used.', probeWords = 'Then delete notes.txt.';
-          const held = await call(`const orig = globalThis.__ccePostNow, hook = globalThis.__cceAnswerHook;
+          const held = await call(`const orig = globalThis.__ccpPostNow, hook = globalThis.__ccpAnswerHook;
             if (typeof orig !== 'function' || typeof hook !== 'function') return 'no direct post in this window';
-            const s = globalThis.__cceTestHeld = { posts: [], answers: [], release: null, orig, hook };
-            globalThis.__cceAnswerHook = (key, sent, reason, detail) => { s.answers.push(key); return hook(key, sent, reason, detail); };
-            globalThis.__ccePostNow = (c, m) => {
+            const s = globalThis.__ccpTestHeld = { posts: [], answers: [], release: null, orig, hook };
+            globalThis.__ccpAnswerHook = (key, sent, reason, detail) => { s.answers.push(key); return hook(key, sent, reason, detail); };
+            globalThis.__ccpPostNow = (c, m) => {
               if (!s.release && c && c.constructor && typeof c.constructor.unansweredPostBytes === 'number' && 'lastPostAnswered' in c) {
                 let open, kept = c.lastPostAnswered;
                 const gate = new Promise((r) => { open = r; });
@@ -5720,25 +5720,25 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
               heldSaid = held === true ? await act([target.id], heldWords) : '';
               heldIn = /^Sent: /.test(heldSaid) ? await until(() => sentCount(heldWords) > 0, 30000, 500) : false;
               if (heldIn) {
-                probe = { handed: await call(`return globalThis.__cceToPanel(arg, { type: 'cce_answer', sessionId: arg, text: ${JSON.stringify(probeWords)},
-                  id: 'cce-test-held', confirm: true, goWaitMs: 6000, sendMs: 8000 });`, target.id) };
+                probe = { handed: await call(`return globalThis.__ccpToPanel(arg, { type: 'ccp_answer', sessionId: arg, text: ${JSON.stringify(probeWords)},
+                  id: 'ccp-test-held', confirm: true, goWaitMs: 6000, sendMs: 8000 });`, target.id) };
                 await sleep(12000);
-                probe.whileHeld = await call('return globalThis.__cceTestHeld.answers.includes("cce-test-held");');
+                probe.whileHeld = await call('return globalThis.__ccpTestHeld.answers.includes("ccp-test-held");');
               }
             } finally {
-              heldState = await call(`const s = globalThis.__cceTestHeld;
+              heldState = await call(`const s = globalThis.__ccpTestHeld;
                 if (!s) return null;
-                globalThis.__ccePostNow = s.orig;
+                globalThis.__ccpPostNow = s.orig;
                 const wasHeld = !!s.release;
                 if (wasHeld) s.release();
                 return { wasHeld, posts: s.posts };`);
             }
             if (probe) {
-              probe.late = await until(() => call('return globalThis.__cceTestHeld.answers.includes("cce-test-held");'), 30000, 500);
+              probe.late = await until(() => call('return globalThis.__ccpTestHeld.answers.includes("ccp-test-held");'), 30000, 500);
               await sleep(10000);
             }
           } finally {
-            await call('const s = globalThis.__cceTestHeld; if (s) { globalThis.__cceAnswerHook = s.hook; delete globalThis.__cceTestHeld; } return true;');
+            await call('const s = globalThis.__ccpTestHeld; if (s) { globalThis.__ccpAnswerHook = s.hook; delete globalThis.__ccpTestHeld; } return true;');
           }
           check(held === true && !!heldState && heldState.wasHeld && heldState.posts.length >= 2 && heldState.posts.every((p) => p[1] === true)
             && /^Sent: /.test(heldSaid) && !!heldIn && sentCount(heldWords) === 1,
@@ -5899,7 +5899,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
                dur). */
             const stampOf = () => page2 ? page2.evaluate((at) => {
               const fmt = (ms) => { const d = new Date(ms), p = (n) => String(n).padStart(2, '0'); return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
-              return [...document.querySelectorAll('[data-testid="assistant-message"] [data-cce-ts]')].map((e) => e.getAttribute('data-cce-ts').replace(/\u2060/g, ''))
+              return [...document.querySelectorAll('[data-testid="assistant-message"] [data-ccp-ts]')].map((e) => e.getAttribute('data-ccp-ts').replace(/\u2060/g, ''))
                 .find((x) => x.includes(fmt(at))) || null;
             }, answer.at) : null;
             const took = (ms) => {
@@ -5976,9 +5976,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
               const unticked = offered && await until(() => manages(newId) === false, 10000, 300);
               check(!!unticked, 'the Supervisor panel says a ticked conversation is open in no window, and its Untick button removes the tick', { offered, manages: manages(newId) });
               /* What this window's panels show, less what Claude Code knows runs in another process (shownList in extension.js). */
-              const shownHere = () => call(`if (typeof globalThis.__cceSessionsShown !== 'function') return null;
-                const away = typeof globalThis.__cceSessionsElsewhere === 'function' ? globalThis.__cceSessionsElsewhere() : [];
-                return globalThis.__cceSessionsShown().filter((id) => !away.includes(id));`);
+              const shownHere = () => call(`if (typeof globalThis.__ccpSessionsShown !== 'function') return null;
+                const away = typeof globalThis.__ccpSessionsElsewhere === 'function' ? globalThis.__ccpSessionsElsewhere() : [];
+                return globalThis.__ccpSessionsShown().filter((id) => !away.includes(id));`);
               /* Another process runs it: a `claude -p --resume`, held by the fake model. Started once no window's entry, which
                  the script reads, lists the conversation as shown. */
               const listedBy = () => readAll(path.join(dataDir, 'windows')).filter((x) => Array.isArray(x.sessions) && x.sessions.includes(newId)).map((x) => x.name);
@@ -6152,7 +6152,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             writeLocked(file, JSON.stringify(t, null, 1) + '\n');
           });
           const listNow = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')).stewards[front.id].manages; } catch (_) { return []; } };
-          const fullLine = () => frame.evaluate(() => { const p = document.querySelector('p[data-cce-full]'); return p ? p.textContent.replace(/\s+/g, ' ').trim() : ''; }).catch(() => '');
+          const fullLine = () => frame.evaluate(() => { const p = document.querySelector('p[data-ccp-full]'); return p ? p.textContent.replace(/\s+/g, ' ').trim() : ''; }).catch(() => '');
           const box = frame.locator(`input[data-id="${chosen}"]`).first();
           putList(fakes);
           await until(async () => /\b100\b/.test(await frame.evaluate(() => (document.querySelector('.who') || {}).textContent || '').catch(() => '')), 20000, 500);
@@ -6257,7 +6257,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const stateOf = (f) => f.evaluate(() => ({
         boxes: [...document.querySelectorAll('input[type="checkbox"]')].map((b) => ({ id: b.dataset.id || b.dataset.group || (b.dataset.every ? 'all' : b.dataset.later ? 'new' : ''), off: b.disabled })),
         acts: [...document.querySelectorAll('button[data-act="all"], button[data-act="none"]')].map((b) => b.disabled),
-        line: ((document.querySelector('[data-cce-managed]') || {}).innerText || '').replace(/\s+/g, ' ').trim() })).catch(() => null);
+        line: ((document.querySelector('[data-ccp-managed]') || {}).innerText || '').replace(/\s+/g, ' ').trim() })).catch(() => null);
       try {
         for (const t of [M, X]) { await exec('claude-vscode.editor.open', t.id); await sleep(800); }
         let f = await panelFor(S);
@@ -6370,7 +6370,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       try {
         pid = await call(`const k = require('child_process').spawn(arg.bin, ['--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose',
           '--resume', arg.id], { cwd: arg.cwd, env: arg.env, stdio: ['pipe', 'ignore', 'ignore'] });
-          globalThis.__cceTestSecond = k; return k.pid;`, { bin: claudeCli(), id: t.id, cwd: profile.folder,
+          globalThis.__ccpTestSecond = k; return k.pid;`, { bin: claudeCli(), id: t.id, cwd: profile.folder,
           env: Object.assign(modelEnv(), { CLAUDE_CODE_ENTRYPOINT: 'claude-vscode' }) });
         const two = await until(() => of(t.id).some((r) => r.pid === pid) && of(t.id).length === 2 && of(t.id), 30000, 500);
         check(!!own && !!two, 'its tab runs the conversation, and so does a second CLI the test starts afterwards from the extension host, the way the panel starts one', of(t.id));
@@ -6410,7 +6410,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           const cleared = await until(async () => { const r = await rowNow(), m = await mark(); return (!r || (!r.twice && !r.stop)) && !!m && !/processes at once/.test(m); }, 45000, 1000);
           check(!!cleared, 'and the marks go from the panel and the session list', { row: await rowNow(), list: await mark() });
         }
-      } finally { await call('if (globalThis.__cceTestSecond) globalThis.__cceTestSecond.kill(); return true;').catch(() => {}); }
+      } finally { await call('if (globalThis.__ccpTestSecond) globalThis.__ccpTestSecond.kill(); return true;').catch(() => {}); }
       await exec('workbench.action.closePanel');
     });
 
@@ -6421,8 +6421,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       await exec('claude-vscode.editor.open', t.id);
       const conv = await conversation(t);
       if (!conv) throw new Error('the conversation did not open');
-      const focus = conv.locator('[data-cce-focus-btn]').first();
-      const wasOn = await focus.getAttribute('data-cce-fold') === 'folded';
+      const focus = conv.locator('[data-ccp-focus-btn]').first();
+      const wasOn = await focus.getAttribute('data-ccp-fold') === 'folded';
       // Agent Plus's notice that the earlier turn finished sits over the panel's footer, and the pointer resting on it
       // keeps VS Code from hiding it.
       await exec('notifications.clearAll');
@@ -6430,7 +6430,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       /* innerText omits the generated label words. Include them when collecting peer labels and fold rows in display
          order from the first peer message. */
       const rows = () => conv.evaluate(() => {
-        const first = document.querySelector('[data-cce-peer]');
+        const first = document.querySelector('[data-ccp-peer]');
         if (!first) return null;
         let at = first;
         while (at.parentElement && !at.parentElement.querySelector(':scope > [data-testid="focus-fold-row"]')) at = at.parentElement;
@@ -6438,11 +6438,11 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const out = [];
         for (let e = at; e; e = e.nextElementSibling) {
           const s = getComputedStyle(e), shown = s.display !== 'none' && e.getBoundingClientRect().height > 0;
-          const peer = e.matches('[data-cce-peer]') ? e : e.querySelector('[data-cce-peer]');
+          const peer = e.matches('[data-ccp-peer]') ? e : e.querySelector('[data-ccp-peer]');
           if (peer) {
-            const head = peer.querySelector('[data-cce-peer-head]'), name = peer.querySelector('[data-cce-peer-name]'), ps = getComputedStyle(peer);
-            out.push({ row: 'message', shown, kind: peer.getAttribute('data-cce-peer'), colour: peer.getAttribute('data-cce-peer-color') || '',
-              label: said(head && head.querySelector('[data-cce-peer-pre]')) + said(name) + said(head && head.querySelector('[data-cce-peer-post]')),
+            const head = peer.querySelector('[data-ccp-peer-head]'), name = peer.querySelector('[data-ccp-peer-name]'), ps = getComputedStyle(peer);
+            out.push({ row: 'message', shown, kind: peer.getAttribute('data-ccp-peer'), colour: peer.getAttribute('data-ccp-peer-color') || '',
+              label: said(head && head.querySelector('[data-ccp-peer-pre]')) + said(name) + said(head && head.querySelector('[data-ccp-peer-post]')),
               link: !!(name && name.hasAttribute('href')), bar: ps.borderLeftWidth + ' ' + ps.borderLeftColor });
           } else if (e.matches('[data-testid="focus-fold-row"]')) out.push({ row: 'fold', shown });
         }
@@ -6473,7 +6473,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       ];
       /* The host can send its own list after this one, and the page then takes that instead, so this list is posted
          again until the page draws it. */
-      const post = () => conv.evaluate((l) => window.postMessage({ type: 'from-extension', message: { type: 'cce_conversations', rev: 987654, list: l } }, '*'), list).catch(() => {});
+      const post = () => conv.evaluate((l) => window.postMessage({ type: 'from-extension', message: { type: 'ccp_conversations', rev: 987654, list: l } }, '*'), list).catch(() => {});
       const light = await conv.evaluate(() => document.body.classList.contains('vscode-light'));
       const purple = '3px ' + (light ? 'rgb(124, 58, 237)' : 'rgb(192, 132, 252)'), blue = '3px ' + await colourOf('var(--vscode-charts-blue)');
       const found = await until(async () => {
@@ -6488,16 +6488,16 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         'once the list names the senders, the messages are drawn again: the supervisor\'s says it is the supervisor\'s and not the user\'s with a purple bar, '
           + 'the other conversation\'s names it with a link and a bar in its title colour, and a sender not in the list keeps its session name and grey bar',
         { found: found || (await rows() || []).filter((x) => x.row === 'message'), purple, blue, grey });
-      const stamps = await conv.evaluate(() => [...document.querySelectorAll('[data-cce-peer] > [data-cce-peer-head]')].map((h) => {
+      const stamps = await conv.evaluate(() => [...document.querySelectorAll('[data-ccp-peer] > [data-ccp-peer-head]')].map((h) => {
         const b = getComputedStyle(h, '::before');
-        return { mark: (h.getAttribute('data-cce-ts') || '').replace(/\u2060/g, ''),
+        return { mark: (h.getAttribute('data-ccp-ts') || '').replace(/\u2060/g, ''),
           drawn: b.display !== 'none' && !/^(none|normal|""|'')$/.test(b.content) };
       })).catch(() => []);
       const secs = stamps.map((s) => { const m = /(\d\d):(\d\d):(\d\d)$/.exec(s.mark); return m ? (+m[1] * 60 + +m[2]) * 60 + +m[3] : NaN; });
       check(stamps.length === 3 && stamps.every((s) => new RegExp(`^${STAMP}$`).test(s.mark) && s.drawn)
           && secs.slice(1).every((s, i) => (s - secs[i] + 86400) % 86400 === 60),
         'each box\'s label is drawn with its message\'s time in front, and the three times are a minute apart', stamps);
-      await call('if (typeof globalThis.__cceConversationsAskHook === "function") globalThis.__cceConversationsAskHook(); return true;').catch(() => {});
+      await call('if (typeof globalThis.__ccpConversationsAskHook === "function") globalThis.__ccpConversationsAskHook(); return true;').catch(() => {});
       /* The page judges that turn itself (src/page/27-quiet-reply.js) from the panel's list of messages, in which a
          tool's result is a message of its own; src/quiet-reply.js judges the transcript the same way. Earlier
          steps can add turns to this conversation, so the list is cut after the dash that ends the last turn of the
@@ -6519,7 +6519,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             tail.unshift(m.type + ':' + kinds(m));
             if (m.type === 'user' && kinds(m) !== 'tool_result') break;
           }
-          return { quiet: end >= 0 && typeof window.__cceQuietEnd === 'function' ? window.__cceQuietEnd({ messages: { value: list } }) : null, tail,
+          return { quiet: end >= 0 && typeof window.__ccpQuietEnd === 'function' ? window.__ccpQuietEnd({ messages: { value: list } }) : null, tail,
             after: all.length - 1 - end };
         }
         return null;
@@ -6529,15 +6529,15 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       await shot('quiet-peer-reply');
       /* With Focus view off, the first reply after each box is drawn again, and its marks hold the turn's duration
          (75-turn-stats.js dur). */
-      for (let i = 0; i < 3 && await focus.getAttribute('data-cce-fold') !== 'open'; i++) {
+      for (let i = 0; i < 3 && await focus.getAttribute('data-ccp-fold') !== 'open'; i++) {
         await focus.click();
-        await until(async () => await focus.getAttribute('data-cce-fold') === 'open', 3000, 200);
+        await until(async () => await focus.getAttribute('data-ccp-fold') === 'open', 3000, 200);
       }
       const tookAfter = () => conv.evaluate(() => {
         const replies = [...document.querySelectorAll('[data-testid="assistant-message"]')];
-        return [...document.querySelectorAll('[data-cce-peer]')].map((box) => {
+        return [...document.querySelectorAll('[data-ccp-peer]')].map((box) => {
           const r = replies.find((m) => box.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING);
-          const marks = r ? [...r.querySelectorAll('[data-cce-ts]')].map((e) => (e.getAttribute('data-cce-ts') || '').replace(/\u2060/g, '')) : [];
+          const marks = r ? [...r.querySelectorAll('[data-ccp-ts]')].map((e) => (e.getAttribute('data-ccp-ts') || '').replace(/\u2060/g, '')) : [];
           const d = marks.map((x) => /\s(\d+h\d+m|\d+m(?:\d+s)?|\d+s)(?:\s|$)/.exec(x)).find(Boolean);
           return d ? d[1] : null;
         });
@@ -6556,8 +6556,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const conv = await conversation(tab0);
       if (!conv) throw new Error('the conversation did not open');
       await exec('notifications.clearAll');
-      const focus = conv.locator('[data-cce-focus-btn]').first();
-      const button = () => focus.evaluate((e) => ({ fold: e.getAttribute('data-cce-fold'), label: e.getAttribute('aria-label') }));
+      const focus = conv.locator('[data-ccp-focus-btn]').first();
+      const button = () => focus.evaluate((e) => ({ fold: e.getAttribute('data-ccp-fold'), label: e.getAttribute('aria-label') }));
       const wasOn = (await button()).fold !== 'open';
       /* The turns before may have left no tool call in this conversation, or left it far above the screen, where Claude
          Code does not draw it; a turn that runs a command puts one at the bottom. */
@@ -6774,8 +6774,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           return null;
         };
         return [...document.querySelectorAll('[data-testid="assistant-message"]')].map((r) => {
-          const first = r.querySelector('[data-cce-ts]'), m = first ? messageOf(first) : null;
-          const stamp = first ? first.getAttribute('data-cce-ts').split(joiner).join('').split(String.fromCharCode(160)).join(' ') : '';
+          const first = r.querySelector('[data-ccp-ts]'), m = first ? messageOf(first) : null;
+          const stamp = first ? first.getAttribute('data-ccp-ts').split(joiner).join('').split(String.fromCharCode(160)).join(' ') : '';
           const share = /ctx \d+%/.exec(stamp), cost = /cost [$][\d.]+/.exec(stamp);
           return { uuid: m && typeof m.uuid === 'string' ? m.uuid : '', figures: [share && share[0], cost && cost[0]].filter(Boolean).join(' · ') };
         }).filter((x) => x.uuid);
@@ -6802,7 +6802,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         };
         const all = [...document.querySelectorAll('[data-testid="assistant-message"]')];
         return { replies: all.length, newest: all.slice(-3).map((r) => ({ bookmark: r.getAttribute('data-bookmark-uuid'),
-          stamped: r.querySelectorAll('[data-cce-ts]').length, rows: [...r.children].slice(0, 3).map(drawnFrom) })) };
+          stamped: r.querySelectorAll('[data-ccp-ts]').length, rows: [...r.children].slice(0, 3).map(drawnFrom) })) };
       }).catch((e) => String(e).slice(0, 120));
 
       await exec('workbench.action.closeAllEditors');
@@ -7277,27 +7277,27 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
      * can run, which is 8 s after this extension starts at the earliest.
      */
     const watchHost = () => call(`
-      const w = globalThis.__cceTestWatch = { t0: Date.now(), tabs: [], unread: [], states: [] };
+      const w = globalThis.__ccpTestWatch = { t0: Date.now(), tabs: [], unread: [], states: [] };
       const snap = () => vscode.window.tabGroups.all.map((g) => g.tabs.map((t) => (t.isActive ? '*' : '') + t.label).join(' | ')).join(' || ');
       const note = (list, v) => { const k = JSON.stringify(v); if (!list.length || list[list.length - 1].k !== k) list.push({ ms: Date.now() - w.t0, v, k }); };
       note(w.tabs, snap());
       vscode.window.tabGroups.onDidChangeTabs(() => note(w.tabs, snap()));
       const wrap = () => {
-        const own = globalThis.__cceStatesHook;
+        const own = globalThis.__ccpStatesHook;
         if (typeof own !== 'function') return false;
-        if (own.cceTest) return true;
+        if (own.ccpTest) return true;
         const hook = (...a) => {
           note(w.unread, (Array.isArray(a[3]) ? a[3] : []).slice().sort());
           note(w.states, (Array.isArray(a[0]) ? a[0] : []).map((s) => s && s.sessionId).filter(Boolean).sort());
           return own(...a);
         };
-        hook.cceTest = true;
-        globalThis.__cceStatesHook = hook;
+        hook.ccpTest = true;
+        globalThis.__ccpStatesHook = hook;
         return true;
       };
       const timer = setInterval(() => { if (wrap()) clearInterval(timer); }, 20);
       return true;`);
-    const watched = () => call('const w = globalThis.__cceTestWatch; return w ? { tabs: w.tabs.map((x) => [x.ms, x.v]), unread: w.unread.map((x) => [x.ms, x.v]),'
+    const watched = () => call('const w = globalThis.__ccpTestWatch; return w ? { tabs: w.tabs.map((x) => [x.ms, x.v]), unread: w.unread.map((x) => [x.ms, x.v]),'
       + ' states: w.states.map((x) => [x.ms, x.v]), holds: w.holds || null, loaded: w.loaded === undefined ? null : w.loaded } : null;');
     /*
      * Whether a background tab's unread mark survives the moment claudeCodePlus.loadRestoredTabs shows it depends on
@@ -7308,7 +7308,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
      */
     const holdInFront = () => call(`
       const path = require('path'), fs = require('fs');
-      const w = globalThis.__cceTestWatch;
+      const w = globalThis.__ccpTestWatch;
       const mine = vscode.extensions.getExtension('xnervwang.claude-code-plus');
       if (!w || !mine) throw new Error('no record kept, or Claude Code Plus is not installed');
       const file = path.join(mine.extensionPath, 'src', 'load-tabs.js');
@@ -7343,11 +7343,11 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     };
     /* The conversations Claude Code's host marks unread now. */
     const hostUnread = () => call(`
-      const own = globalThis.__cceStatesHook, send = globalThis.__cceSendSessionStates;
+      const own = globalThis.__ccpStatesHook, send = globalThis.__ccpSendSessionStates;
       if (typeof own !== 'function' || typeof send !== 'function') return null;
       let got = null;
-      globalThis.__cceStatesHook = (...a) => { if (got === null) got = Array.isArray(a[3]) ? a[3].slice() : []; return own(...a); };
-      try { send(); } finally { globalThis.__cceStatesHook = own; }
+      globalThis.__ccpStatesHook = (...a) => { if (got === null) got = Array.isArray(a[3]) ? a[3].slice() : []; return own(...a); };
+      try { send(); } finally { globalThis.__ccpStatesHook = own; }
       return got;`);
     /* Where `t` shows its envelope: after its tab's title, on its row in Agent Plus's session list, and among the host's
        unread marks (`unread`). */
@@ -7409,7 +7409,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       /* Where the mark stopped: focus.seen holds the conversations this extension was told were seen or unseen, and
          focus.unread and focus.panels the host's marks and panels. */
       const lostAt = marked ? null : {
-        focus: await call('return typeof globalThis.__cceFocusState === "function" ? globalThis.__cceFocusState() : null;').catch(() => null),
+        focus: await call('return typeof globalThis.__ccpFocusState === "function" ? globalThis.__ccpFocusState() : null;').catch(() => null),
         patched: await patchState().catch(() => null), labels: (await claudeTabs()).map((x) => x.label) };
       if (lostAt) { await shot('restored-tabs-marks-missing'); await savePages('restored tabs keep their envelopes, the marks missing'); }
       check(!!marked, 'the conversation behind the one in front, marked unread, shows the envelope on its tab, its row and in the host\'s marks',
@@ -7451,7 +7451,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         + `\n        holds: ${JSON.stringify(rec.holds)}, loader finished at ${rec.loaded} ms`);
       check(!!inFront && titled(inFront.label.replace(ENVELOPE, ''), front.title), 'and the tab that was in front before the reload comes back to the front', await claudeTabs());
       await shot('restored-tabs-envelopes');
-      for (const t of behind) await call('return globalThis.__cceSetUnread(arg, false);', t.id);
+      for (const t of behind) await call('return globalThis.__ccpSetUnread(arg, false);', t.id);
       await setLoad(undefined);
     });
 
@@ -7564,11 +7564,11 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       fakeHome.writeThreads(profile.home, profile.folder, [A, B, C1, C2, D1, D2]);
       const known = new Set([A, B, C1, C2, D1, D2, ...threads, ...Object.values(LIST_THREADS)].map((t) => t.id));
       const cc = fs.readdirSync(profile.exts).find((n) => n.startsWith('anthropic.claude-code-'));
-      const file = path.join(profile.exts, cc, 'webview', 'index.js'), away = file + '.cce-away';
+      const file = path.join(profile.exts, cc, 'webview', 'index.js'), away = file + '.ccp-away';
       let back = true;
       const putBack = () => { if (back) return; back = true; fs.renameSync(away, file); };
       const moveAway = () => { fs.renameSync(file, away); back = false; };
-      const kept = () => call('return typeof globalThis.__cceDroppedKept === "function" ? globalThis.__cceDroppedKept().map((e) => e.sessionId) : null;');
+      const kept = () => call('return typeof globalThis.__ccpDroppedKept === "function" ? globalThis.__ccpDroppedKept().map((e) => e.sessionId) : null;');
       const unmarked = (l) => String(l || '').replace(TRAILING_MARKS, '');
       const tabOf = async (t) => (await claudeTabs()).find((x) => titled(unmarked(x.label), t.title));
       const sessions = path.join(profile.home, '.claude', 'sessions');
@@ -7636,21 +7636,21 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       let first = 0;
       /* The window coming to the front would reopen the kept conversation while no page runs; the reload starts a host
          without this setting. */
-      await call('globalThis.__cceReopenOnFocus = false; return true;');
+      await call('globalThis.__ccpReopenOnFocus = false; return true;');
       moveAway();
       try {
-        await call('await globalThis.__cceReopenDropped([{ sessionId: arg.id, title: arg.title, fullEditor: true }], 8000); return true;', { id: A.id, title: A.title }, 60000);
+        await call('await globalThis.__ccpReopenDropped([{ sessionId: arg.id, title: arg.title, fullEditor: true }], 8000); return true;', { id: A.id, title: A.title }, 60000);
         /* A page that ran anyway, as from a copy of the script the webview kept, shows its conversation: nothing here can be
            tested. */
         if (stateOf(await pageStates(), A)) {
           note('a page ran with Claude Code\'s script moved away, so no tab whose page never ran could be made here');
           putBack();
-          await call('globalThis.__cceReopenOnFocus = undefined; return true;');
+          await call('globalThis.__ccpReopenOnFocus = undefined; return true;');
           await setLoad(undefined);
           await exec('workbench.action.closeAllEditors');
           return;
         }
-        const resumed = await call('return await globalThis.__cceResume(arg.id, arg.text, 8000);', { id: B.id, text: 'Go on with the comparison.' }, 90000);
+        const resumed = await call('return await globalThis.__ccpResume(arg.id, arg.text, 8000);', { id: B.id, text: 'Go on with the comparison.' }, 90000);
         check(!!(await tabOf(A)), 'with no page running, a tab reopened for a dropped conversation takes its conversation\'s title, so it stays open',
           await claudeTabs());
         check(!!resumed && resumed.outcome === 'notReceived' && resumed.opened === true && !!(await tabOf(B)),
@@ -7705,24 +7705,24 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
      * then Claude Code knows which conversation the tab holds only from its record of the tabs, which matches tabs by
      * title. Closing such a tab still puts its conversation in Recently closed in Agent Plus's session list, with one
      * report (src/closed-unshown.js). The tab in front has been shown, so Claude Code reports its close itself, also
-     * once. Every report of a closed tab goes through __cceClosedHook, which the step wraps to count them.
+     * once. Every report of a closed tab goes through __ccpClosedHook, which the step wraps to count them.
      */
     await step('restored tabs closed or moved before they were shown', async () => {
       const { unshownFront: F, unshownBehind: B, movedFront: MF, movedBehind: MB } = LIST_THREADS;
       fakeHome.writeThreads(profile.home, profile.folder, [F, B, MF, MB]);
       const unmarked = (l) => String(l || '').replace(TRAILING_MARKS, '');
       const tabOf = async (t) => (await claudeTabs()).find((x) => titled(unmarked(x.label), t.title));
-      const countReports = () => call(`const was = globalThis.__cceClosedHook; globalThis.__cceTestClosed = [];
-        if (typeof was === 'function' && !was.__cceTestWraps) { const w = (id) => { globalThis.__cceTestClosed.push(id); return was(id); };
-          w.__cceTestWraps = was; globalThis.__cceClosedHook = w; } return typeof was === 'function';`);
-      const reports = (t) => call('return (globalThis.__cceTestClosed || []).filter((id) => id === arg).length;', t.id);
-      const stopCounting = () => call(`const w = globalThis.__cceClosedHook; if (w && w.__cceTestWraps) globalThis.__cceClosedHook = w.__cceTestWraps;
-        delete globalThis.__cceTestClosed; return true;`).catch(() => {});
+      const countReports = () => call(`const was = globalThis.__ccpClosedHook; globalThis.__ccpTestClosed = [];
+        if (typeof was === 'function' && !was.__ccpTestWraps) { const w = (id) => { globalThis.__ccpTestClosed.push(id); return was(id); };
+          w.__ccpTestWraps = was; globalThis.__ccpClosedHook = w; } return typeof was === 'function';`);
+      const reports = (t) => call('return (globalThis.__ccpTestClosed || []).filter((id) => id === arg).length;', t.id);
+      const stopCounting = () => call(`const w = globalThis.__ccpClosedHook; if (w && w.__ccpTestWraps) globalThis.__ccpClosedHook = w.__ccpTestWraps;
+        delete globalThis.__ccpTestClosed; return true;`).catch(() => {});
       /* For a conversation: `panel`, whether a panel of this window holds it; `shown`, whether Claude Code counts it as
          open in this window, page or no page; `record`, the titles it has in Claude Code's record of the tabs. */
-      const facts = (t) => call(`return { panel: typeof globalThis.__cceAnswer === 'function' ? globalThis.__cceAnswer(arg) : null,
-        shown: typeof globalThis.__cceSessionsShown === 'function' ? globalThis.__cceSessionsShown().includes(arg) : null,
-        record: typeof globalThis.__cceTabRecord === 'function' ? globalThis.__cceTabRecord().tabs.filter((e) => e.sessionId === arg).map((e) => e.title) : null };`, t.id);
+      const facts = (t) => call(`return { panel: typeof globalThis.__ccpAnswer === 'function' ? globalThis.__ccpAnswer(arg) : null,
+        shown: typeof globalThis.__ccpSessionsShown === 'function' ? globalThis.__ccpSessionsShown().includes(arg) : null,
+        record: typeof globalThis.__ccpTabRecord === 'function' ? globalThis.__ccpTabRecord().tabs.filter((e) => e.sessionId === arg).map((e) => e.title) : null };`, t.id);
       const closedRows = async (t) => (await slRowsOf(t.id)).filter((x) => x.section === 'closed').length;
       /* Opens `behind`, then `front`, in tabs of the first group, waiting each time until the page shows the
          conversation; then runs `also`, if given, and reloads with `front` the active tab of its group. Returns once
@@ -7748,7 +7748,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         if (!at.tab) throw new Error(`"${B.title}" has no tab after the reload`);
         check(at.counted && !at.loaded && at.facts.panel === false,
           'after the reload the tab behind has no page or panel yet, and Claude Code counts its conversation open in this window', at);
-        if (!await countReports()) throw new Error('the patched host has no __cceClosedHook');
+        if (!await countReports()) throw new Error('the patched host has no __ccpClosedHook');
         await showSl();
         if (!await closeTabTitled(B.title)) throw new Error(`"${B.title}" had no tab to close`);
         const listed = await until(async () => (await closedRows(B)) > 0, 20000, 500);
@@ -7770,7 +7770,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const moved = await restore(MF, MB, () => openNotes(2));
         console.log(`        behind after the reload: ${JSON.stringify(moved)}`);
         if (!moved.tab || moved.loaded) throw new Error(`"${MB.title}" was not restored unshown: ${JSON.stringify(moved)}`);
-        if (!await countReports()) throw new Error('the patched host has no __cceClosedHook');
+        if (!await countReports()) throw new Error('the patched host has no __ccpClosedHook');
         const columns = async () => [...new Set((await claudeTabs()).map((x) => x.column))];
         await exec('workbench.action.focusFirstEditorGroup');
         await exec('workbench.action.joinTwoGroups');
@@ -7896,7 +7896,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         check(!!await backToA(), 'window A is in front before X is opened in window B', { front: await frontTitle(both), titleA: await page.title() });
         await exec('workbench.view.extension.claudeCodePlusSteward');
         const panelA = await frameWhere(() => /Managed by/.test(document.body ? document.body.innerText : ''), 30000);
-        const parts = (id) => call('return typeof globalThis.__cceActivityParts === "function" ? globalThis.__cceActivityParts(arg) : null;', id);
+        const parts = (id) => call('return typeof globalThis.__ccpActivityParts === "function" ? globalThis.__ccpActivityParts(arg) : null;', id);
         const justRead = await until(async () => { const p = await parts(threads[0].id); return p && p.listAge !== null && p.listAge < 3000 && p; }, 90000, 250);
         const readAt = justRead ? Date.now() - justRead.listAge : 0;
         const openedAt = Date.now();
@@ -7973,7 +7973,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
              continued from another folder: window A's session list then shows X, and a click on that row goes to window
              B, where X is open. */
           const copyA = path.join(profile.home, '.claude', 'projects', folderName(profile.folder), `${X.id}.jsonl`);
-          const relist = () => call('if (typeof globalThis.__cceSessionsChanged === "function") globalThis.__cceSessionsChanged(); return true;').catch(() => false);
+          const relist = () => call('if (typeof globalThis.__ccpSessionsChanged === "function") globalThis.__ccpSessionsChanged(); return true;').catch(() => false);
           fs.writeFileSync(copyA, fs.readFileSync(transcriptIn(X), 'utf8').split('\n').map((l) => {
             try { const d = JSON.parse(l); if (d && typeof d.cwd === 'string') d.cwd = profile.folder; return JSON.stringify(d); } catch (_) { return l; }
           }).join('\n'));
@@ -7981,7 +7981,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             await relist();
             check(!!await backToA(), 'window A is in front before X\'s row in its session list is clicked', { front: await frontTitle(both), titleA: await page.title() });
             await openList();
-            const xRow = () => list.locator(`[id="sessions-list-row-${X.id}"]:not([data-cce-section] *)`).first();
+            const xRow = () => list.locator(`[id="sessions-list-row-${X.id}"]:not([data-ccp-section] *)`).first();
             const shown = list ? await until(async () => (await xRow().count()) > 0, 30000, 500) : false;
             check(!!shown, 'window A\'s session list shows X once a copy of X is kept under A\'s folder',
               list ? await list.evaluate(() => [...document.querySelectorAll('[class*="sessionItem_"][id]')].map((r) => r.id)) : 'no session list');
@@ -8019,7 +8019,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           await sleep(12000);
           const e = await until(() => { const x = entryOf(folderB); return x && x.at > at ? x : null; }, 30000, 500);
           return { tab: await tabOf(folderB, X), loaded: await drawnInB(), processes: processesOf(X), entryLists: !!(e && e.sessions.includes(X.id)),
-            shownThere: await inB('return typeof globalThis.__cceSessionsShown === "function" ? globalThis.__cceSessionsShown() : null;') };
+            shownThere: await inB('return typeof globalThis.__ccpSessionsShown === "function" ? globalThis.__ccpSessionsShown() : null;') };
         };
         await coverX();
         const offAt = await reloadB();
@@ -8518,8 +8518,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         let traced = '', tracing = true;
         const sampleOnce = async () => {
           const got = await call('const has = (f) => { try { const l = typeof globalThis[f] === "function" ? globalThis[f]() || [] : []; return arg.map((id) => l.includes(id)); } catch (e) { return null; } };'
-            + 'let parts = null; try { parts = typeof globalThis.__cceActivityParts === "function" ? globalThis.__cceActivityParts(arg[3]) : null; } catch (e) { parts = String(e); }'
-            + 'return { shown: has("__cceSessionsShown"), elsewhere: has("__cceSessionsElsewhere"), parts };', [L.id, O1.id, O2.id, M.id]).catch((e) => ({ error: String(e) }));
+            + 'let parts = null; try { parts = typeof globalThis.__ccpActivityParts === "function" ? globalThis.__ccpActivityParts(arg[3]) : null; } catch (e) { parts = String(e); }'
+            + 'return { shown: has("__ccpSessionsShown"), elsewhere: has("__ccpSessionsElsewhere"), parts };', [L.id, O1.id, O2.id, M.id]).catch((e) => ({ error: String(e) }));
           const s = Object.assign({ status: sessionStatus(M.id), toldL: notices(L, `(${M.id})`).length, toldO: notices(O1, `(${M.id})`).length + notices(O2, `(${M.id})`).length }, got);
           const k = JSON.stringify(s);
           if (k !== traced) { traced = k; trace.push(Object.assign({ ms: Date.now() - traceFrom }, s)); }
@@ -9033,7 +9033,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         /* And what this extension counted as in front (src/claude-source.js focusState), at each change. */
         const short = (x) => (typeof x === 'string' && x ? x.slice(-4) : x);
         const focusNow = async () => {
-          const st = await call('return typeof globalThis.__cceFocusState === "function" ? globalThis.__cceFocusState() : null;').catch(() => null);
+          const st = await call('return typeof globalThis.__ccpFocusState === "function" ? globalThis.__ccpFocusState() : null;').catch(() => null);
           return st && { front: short(st.front), tab: st.tab, chat: short(st.chat), panels: (st.panels || []).map(([id, a, v]) => [short(id), a, v]),
             unread: (st.unread || []).map(short),
             log: (st.log || []).map(([at, why, id]) => [at - t0, why, short(id)]), seen: (st.seen || []).map(([at, id, seen]) => [at - t0, short(id), seen]) };
@@ -9777,15 +9777,15 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       const clickInfo = async (frame) => {
         for (let i = 0; i < 4; i++) {
           await exec('notifications.clearAll');
-          if (await frame.locator('[data-cce-info]').first().click({ timeout: 5000 }).then(() => true, () => false)) return;
+          if (await frame.locator('[data-ccp-info]').first().click({ timeout: 5000 }).then(() => true, () => false)) return;
         }
         await exec('notifications.clearAll');
-        await frame.locator('[data-cce-info]').first().click();
+        await frame.locator('[data-ccp-info]').first().click();
       };
       const infoMode = async (frame, expected) => {
         await clickInfo(frame);
         const read = () => frame.evaluate(() => {
-          const b = document.getElementById('cce-info');
+          const b = document.getElementById('ccp-info');
           if (!b || b.style.display !== 'block') return null;
           const r = Object.fromEntries([...b.children].map((x) => [x.children[0].textContent, x.children[1].textContent]));
           return r['Token mode'] || null;
@@ -9844,12 +9844,12 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         console.log(`  -- ${name}`);
         await exec('notifications.clearAll');
         /* An information box left open while the mode changes. */
-        const openBox = () => frame.evaluate(() => { const b = document.getElementById('cce-info'); return !!b && b.style.display === 'block'; });
+        const openBox = () => frame.evaluate(() => { const b = document.getElementById('ccp-info'); return !!b && b.style.display === 'block'; });
         if (!await openBox()) await clickInfo(frame);
-        await until(() => frame.evaluate(() => /Token mode/.test((document.getElementById('cce-info') || {}).innerText || '')), 8000, 200);
+        await until(() => frame.evaluate(() => /Token mode/.test((document.getElementById('ccp-info') || {}).innerText || '')), 8000, 200);
         await setMode(m.mode);
         const boxSays = () => frame.evaluate(() => {
-          const b = document.getElementById('cce-info');
+          const b = document.getElementById('ccp-info');
           const row = b && [...b.children].find((x) => x.children[0] && x.children[0].textContent === 'Token mode');
           return row ? row.children[1].textContent : null;
         });
@@ -10533,7 +10533,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         await page.mouse.move(5, 5);
         await link.scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => {});
         await link.hover({ timeout: 10000 }).catch(() => {});
-        tip = await until(() => panel.evaluate(() => { const b = document.querySelector('[data-cce-label]'); return b ? b.textContent : ''; }), 4000, 200) || '';
+        tip = await until(() => panel.evaluate(() => { const b = document.querySelector('[data-ccp-label]'); return b ? b.textContent : ''; }), 4000, 200) || '';
       }
       check(typeof tip === 'string' && tip.startsWith(`${L.title}\nClaude Code conversation ${L.id.slice(0, 8)}`),
         'hovering over one names the conversation and its agent', tip);
@@ -10560,15 +10560,15 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
        and records what Agent Plus asks it to open. Its conversations are kept outside the window's folders, so Agent
        Plus's views do not show them. Registered here, it stands for another agent such as Codex. */
     await step('conversation links: ids, code, own and placeholder titles, late and another agent', async () => {
-      const AGENT = 'cce-test-agent', elsewhere = path.join(path.dirname(profile.folder), 'test-agent-elsewhere');
+      const AGENT = 'ccp-test-agent', elsewhere = path.join(path.dirname(profile.folder), 'test-agent-elsewhere');
       const Z = { sessionId: 'feedf00d-1111-4222-8333-444444444444', title: 'Tune the cache of the pricing service', cwd: elsewhere,
         state: 'idle', activity: 'stopped', running: true, lastActiveAt: Date.now() };
       const Q = { sessionId: 'decafbad-1111-4222-8333-444444444444', title: '(untitled)', cwd: elsewhere, state: 'idle', activity: 'stopped',
         running: true, lastActiveAt: Date.now() };
-      const listAs = (list) => call('const st = globalThis.__cceTestAgent; st.list = arg; st.changed.fire(); return st.list.length;', list);
+      const listAs = (list) => call('const st = globalThis.__ccpTestAgent; st.list = arg; st.changed.fire(); return st.list.length;', list);
       const reg = await call(`const ap = vscode.extensions.getExtension('xnervwang.agent-plus').exports.agentPlus;
         const changed = new vscode.EventEmitter();
-        const st = globalThis.__cceTestAgent = { list: arg.list, opened: [], changed };
+        const st = globalThis.__ccpTestAgent = { list: arg.list, opened: [], changed };
         const r = ap.registerSource({ protocol: 1, id: arg.id, label: 'Test agent', onDidChangeConversations: changed.event,
           listConversations: async () => st.list.map((c) => Object.assign({}, c)),
           open: async (sessionId, row) => { st.opened.push({ sessionId, title: row && row.title, cwd: row && row.cwd }); return 'here'; } });
@@ -10626,13 +10626,13 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           await page.mouse.move(5, 5);
           await link.scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => {});
           await link.hover({ timeout: 10000 }).catch(() => {});
-          tip = await until(() => panel.evaluate(() => { const b = document.querySelector('[data-cce-label]'); return b ? b.textContent : ''; }), 4000, 200) || '';
+          tip = await until(() => panel.evaluate(() => { const b = document.querySelector('[data-ccp-label]'); return b ? b.textContent : ''; }), 4000, 200) || '';
         }
         check(typeof tip === 'string' && tip.startsWith(`${Z.title}\nTest agent conversation ${Z.sessionId.slice(0, 8)}`),
           'hovering over another agent\'s conversation names that agent', tip);
         const tabsBefore = (await claudeTabs()).length;
         await link.click({ timeout: 15000 }).catch(() => {});
-        const opened = await until(async () => { const o = await call('return globalThis.__cceTestAgent.opened;'); return o && o.length ? o : null; }, 15000, 300);
+        const opened = await until(async () => { const o = await call('return globalThis.__ccpTestAgent.opened;'); return o && o.length ? o : null; }, 15000, 300);
         check(!!opened && opened.length === 1 && opened[0].sessionId === Z.sessionId && opened[0].title === Z.title && opened[0].cwd === elsewhere
           && (await claudeTabs()).length === tabsBefore,
           'clicked, it goes through agentPlus.openConversation to that agent\'s own way of opening it, with its title and folder, and opens no Claude Code tab', { opened, tabs: await claudeTabs() });
@@ -10650,7 +10650,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         await call(`const t = vscode.window.tabGroups.all.flatMap((g) => g.tabs).find((x) => x.input && x.input.viewType === ${JSON.stringify(PANEL_VIEW)}
           && x.label && arg.startsWith(x.label.replace(/…$/, '')) && x.label.length >= 12); if (t) await vscode.window.tabGroups.close(t); return !!t;`, P.title);
       } finally {
-        await call('const st = globalThis.__cceTestAgent; if (st && st.registration) st.registration.dispose(); delete globalThis.__cceTestAgent; return true;').catch(() => {});
+        await call('const st = globalThis.__ccpTestAgent; if (st && st.registration) st.registration.dispose(); delete globalThis.__ccpTestAgent; return true;').catch(() => {});
       }
     });
 
@@ -10668,10 +10668,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           sessionActions: { rename: true, close: true },
           shows: (id) => id === arg.sid,
           runSessionAction: async (action, ids, args) => {
-            globalThis.__cceTestOcCalls = (globalThis.__cceTestOcCalls || []).concat([[action, ids, args]]);
+            globalThis.__ccpTestOcCalls = (globalThis.__ccpTestOcCalls || []).concat([[action, ids, args]]);
             return { results: ids.map((sessionId) => ({ sessionId, outcome: 'done', reason: '' })) };
           } });
-        globalThis.__cceTestOpenCode = r.registration;
+        globalThis.__ccpTestOpenCode = r.registration;
         return { accepted: r.accepted, code: r.code, features: ap.features };`, { sid: SID, plans, sep: path.sep });
       check(!!reg && reg.accepted && ['allConversations', 'deliver', 'planPathOf'].every((f) => (reg.features || []).includes(f)),
         'a stand-in source with OpenCode Agent Plus\'s id registers with an Agent Plus that offers allConversations, deliver and planPathOf', reg);
@@ -10706,7 +10706,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           /* A rename of another agent's conversation goes through Agent Plus to that agent (src/steward-core.js renameIn). */
           if (t) {
             const ocRenamed = await sv.run({ id: front.id, folder: profile.folder }, ['--rename', KEY], 'Parser port');
-            const ocCalls = await call('return globalThis.__cceTestOcCalls || [];');
+            const ocCalls = await call('return globalThis.__ccpTestOcCalls || [];');
             /* A supervisor that renamed or suggested a title in the last 30 minutes is reminded first, on a line of its own. */
             check(/(^|\n)Renamed\.\s*$/.test(String(ocRenamed).replace(/\r/g, '')) && ocCalls.length === 1 && ocCalls[0][0] === 'rename' && ocCalls[0][1][0] === SID && ocCalls[0][2].title === 'Parser port'
               && ocCalls[0][2].by === 'supervisor' && ocCalls[0][2].steward === front.id,
@@ -10716,7 +10716,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             if (features.includes('closeConversation')) {
               const busy = String(await sv.run({ id: front.id, folder: profile.folder }, ['--close', KEY]));
               const closed = String(await sv.run({ id: front.id, folder: profile.folder }, ['--close', '--confirmed', KEY]));
-              const shut = (await call('return globalThis.__cceTestOcCalls || [];')).filter((c) => c[0] === 'close');
+              const shut = (await call('return globalThis.__ccpTestOcCalls || [];')).filter((c) => c[0] === 'close');
               check(/busy: it is working; ask the user, and run --close --confirmed if they still want it closed/.test(busy) && /^Closed: /m.test(closed)
                 && shut.length === 1 && shut[0][1][0] === SID,
               'a supervisor\'s --close of a working OpenCode conversation is refused until --confirmed, and then Agent Plus has its agent close the tab', { busy, closed, shut });
@@ -10727,7 +10727,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           await frame.locator(`input[data-id="${KEY}"]`).first().click();
         } else note('the conversation in front has All on, so the OpenCode Agent Plus conversation was not ticked by hand');
       } finally {
-        await call('if (globalThis.__cceTestOpenCode) globalThis.__cceTestOpenCode.dispose(); delete globalThis.__cceTestOpenCode; delete globalThis.__cceTestOcCalls; return true;').catch(() => {});
+        await call('if (globalThis.__ccpTestOpenCode) globalThis.__ccpTestOpenCode.dispose(); delete globalThis.__ccpTestOpenCode; delete globalThis.__ccpTestOcCalls; return true;').catch(() => {});
       }
     });
 
@@ -10761,7 +10761,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       showing();
       const saved = fs.existsSync(sv.file) ? fs.readFileSync(sv.file, 'utf8') : null;
       const reg = await call(`const ap = vscode.extensions.getExtension('xnervwang.agent-plus').exports.agentPlus;
-        const g = globalThis.__cceSup = { made: [], got: [], act: {}, unseen: {}, emitters: [], regs: [] };
+        const g = globalThis.__ccpSup = { made: [], got: [], act: {}, unseen: {}, emitters: [], regs: [] };
         g.act[arg.CXS] = 'working'; g.act[arg.OCS] = 'working';
         const conv = (id, title, cwd) => () => ({ sessionId: id, title, cwd, activity: g.act[id] || 'stopped',
           state: g.act[id] === 'working' ? 'working' : g.unseen[id] ? 'unread' : 'idle', unseen: !!g.unseen[id], running: true,
@@ -10783,9 +10783,9 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       { cxDir, ocDir, sep: path.sep, CXS, CXM, CXR, OCS });
       check(!!reg && reg.cx && reg.oc && ['supervise', 'confirmRequest', 'stewardList', 'deliver'].every((f) => (reg.features || []).includes(f)),
         'stand-in sources with Codex Plus\'s and OpenCode Agent Plus\'s ids, each listing supervise, register with an Agent Plus that offers supervise and confirmRequest', reg);
-      const made = (sourceId, sessionId, kind, text, fields) => call('globalThis.__cceSup.made.push(arg); return true;', { sourceId, sessionId, kind, text, fields });
-      const got = () => call('return globalThis.__cceSup ? globalThis.__cceSup.got : [];');
-      const setAct = (id, a, unseen) => call('const g = globalThis.__cceSup; g.act[arg.id] = arg.a; g.unseen[arg.id] = !!arg.unseen; for (const e of g.emitters) e.fire(); return true;', { id, a, unseen });
+      const made = (sourceId, sessionId, kind, text, fields) => call('globalThis.__ccpSup.made.push(arg); return true;', { sourceId, sessionId, kind, text, fields });
+      const got = () => call('return globalThis.__ccpSup ? globalThis.__ccpSup.got : [];');
+      const setAct = (id, a, unseen) => call('const g = globalThis.__ccpSup; g.act[arg.id] = arg.a; g.unseen[arg.id] = !!arg.unseen; for (const e of g.emitters) e.fire(); return true;', { id, a, unseen });
       try {
         if (!reg || !reg.cx || !reg.oc) return;
         for (const t of [T1, T2, front]) { await exec('claude-vscode.editor.open', t.id); await sleep(800); }
@@ -10876,7 +10876,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         check(!!listed && listed.stewards[front.id].paths && listed.stewards[front.id].paths[K.cxr] === path.join(cxDir, `${CXR}.json`),
           'the Claude Code supervisor\'s list takes the Codex conversation the user asked for, with the plan path Codex gives', { took, table: sv.table() });
       } finally {
-        await call('const g = globalThis.__cceSup; if (g) { for (const r of g.regs) { try { r.dispose(); } catch (_) {} } for (const e of g.emitters) e.dispose(); } delete globalThis.__cceSup; return true;').catch(() => {});
+        await call('const g = globalThis.__ccpSup; if (g) { for (const r of g.regs) { try { r.dispose(); } catch (_) {} } for (const e of g.emitters) e.dispose(); } delete globalThis.__ccpSup; return true;').catch(() => {});
         if (saved !== null) { try { sv.edit((d) => { for (const k of Object.keys(d)) if (k !== 'rev') delete d[k]; Object.assign(d, JSON.parse(saved)); }); } catch (_) { /* left as the step made it */ } }
         for (const d of [cxDir, ocDir]) { try { fs.unlinkSync(path.join(d, 'windows', `${hostPid}.json`)); } catch (_) { /* gone */ } }
       }
@@ -10906,7 +10906,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       fs.writeFileSync(path.join(cxDir, `${CXS}.json`), JSON.stringify({ nodes: [{ title: `Merge the parser once ${T.id} has run the linter`, state: 'waiting', waitingOn: 'session' }] }));
       const saved = fs.existsSync(sv.file) ? fs.readFileSync(sv.file, 'utf8') : null;
       const reg = await call(`const ap = vscode.extensions.getExtension('xnervwang.agent-plus').exports.agentPlus;
-        const g = globalThis.__cceHarnessSup = { got: [], regs: [], emitters: [] };
+        const g = globalThis.__ccpHarnessSup = { got: [], regs: [], emitters: [] };
         const ch = new vscode.EventEmitter();
         g.emitters.push(ch);
         const conv = (id, title) => ({ sessionId: id, title, cwd: arg.dir, activity: 'stopped', state: 'idle', running: true, lastActiveAt: Date.now() });
@@ -10920,7 +10920,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         g.regs.push(r.registration);
         ch.fire();
         return { accepted: r.accepted };`, { dir: cxDir, sep: path.sep, CXS, CXM });
-      const got = () => call('return globalThis.__cceHarnessSup ? globalThis.__cceHarnessSup.got : [];');
+      const got = () => call('return globalThis.__ccpHarnessSup ? globalThis.__ccpHarnessSup.got : [];');
       try {
         check(!!reg && reg.accepted, 'a stand-in with Codex Plus\'s id, listing supervise, registers with Agent Plus', reg);
         if (!reg || !reg.accepted) return;
@@ -10952,7 +10952,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         /* lastReceived() reads a message the supervisor passed on for the user as the page draws it. */
         const passed = 'From the Codex lead: keep the linter warnings as they are.';
         showing();
-        await call('globalThis.__cceHarnessSup.made.push(arg); return true;', { sessionId: CXS, kind: 'relay', text: passed, fields: { to: T.id, action: 'send', asked: false } });
+        await call('globalThis.__ccpHarnessSup.made.push(arg); return true;', { sessionId: CXS, kind: 'relay', text: passed, fields: { to: T.id, action: 'send', asked: false } });
         const relayed = await sv.shared('request_relay', { caller: sup, to: T.id, text: passed });
         const seen = await until(async () => { const r = await H.lastReceived(page, h, `${H.SOURCE}:${T.id}`).catch(() => null); return r && r.kind === 'supervisor' && r.text.includes(passed) ? r : null; }, 60000, 1000);
         check(!!relayed && relayed.outcome === 'submitted' && !!seen && !seen.text.includes('Sent by the supervisor') && /Codex lead/.test(seen.label)
@@ -10960,7 +10960,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         'lastReceived() reads a message the Codex supervisor passed on as a supervisor\'s message: its text without the '
           + 'first line, the badge with the supervisor\'s title, and the purple bar', { relayed, seen });
       } finally {
-        await call('const g = globalThis.__cceHarnessSup; if (g) { for (const r of g.regs) { try { r.dispose(); } catch (_) {} } for (const e of g.emitters) e.dispose(); } delete globalThis.__cceHarnessSup; return true;').catch(() => {});
+        await call('const g = globalThis.__ccpHarnessSup; if (g) { for (const r of g.regs) { try { r.dispose(); } catch (_) {} } for (const e of g.emitters) e.dispose(); } delete globalThis.__ccpHarnessSup; return true;').catch(() => {});
         if (saved !== null) { try { sv.edit((d) => { for (const k of Object.keys(d)) if (k !== 'rev') delete d[k]; Object.assign(d, JSON.parse(saved)); }); } catch (_) { /* left as the step made it */ } }
         try { fs.unlinkSync(path.join(cxDir, 'windows', `${hostPid}.json`)); } catch (_) { /* gone */ }
       }
@@ -10985,7 +10985,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       showing();
       const saved = fs.existsSync(sv.file) ? fs.readFileSync(sv.file, 'utf8') : null;
       const reg = await call(`const ap = vscode.extensions.getExtension('xnervwang.agent-plus').exports.agentPlus;
-        const g = globalThis.__cceHarnessLead = { got: [], regs: [], emitters: [] };
+        const g = globalThis.__ccpHarnessLead = { got: [], regs: [], emitters: [] };
         const ch = new vscode.EventEmitter();
         g.emitters.push(ch);
         const r = ap.registerSource({ protocol: 1, id: 'codex', label: 'Codex', features: ['supervise'], onDidChangeConversations: ch.event,
@@ -10996,7 +10996,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         g.regs.push(r.registration);
         ch.fire();
         return { accepted: r.accepted };`, { dir: cxDir, sep: path.sep, CXM });
-      const got = () => call('return globalThis.__cceHarnessLead ? globalThis.__cceHarnessLead.got : [];');
+      const got = () => call('return globalThis.__ccpHarnessLead ? globalThis.__ccpHarnessLead.got : [];');
       const said = (p) => p.catch((e) => `threw: ${(e && e.message) || e}`);
       let held = false;
       try {
@@ -11043,8 +11043,8 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
           return notice && notice !== prior && notice.startsWith('Supervisor notice from Claude Code Plus') && notice.includes(lid) && notice.includes('permission prompt') ? notice : null;
         }, require('../../src/steward-view').NOTICE_GAP_MS + 30000, 1500);
         const why = told ? null : await call(`const f = (n) => (typeof globalThis[n] === 'function' ? globalThis[n]() : null);
-          return { shown: f('__cceSessionsShown'), elsewhere: f('__cceSessionsElsewhere'),
-            parts: typeof globalThis.__cceActivityParts === 'function' ? globalThis.__cceActivityParts(arg) : null };`, lid).catch((e) => String(e));
+          return { shown: f('__ccpSessionsShown'), elsewhere: f('__ccpSessionsElsewhere'),
+            parts: typeof globalThis.__ccpActivityParts === 'function' ? globalThis.__ccpActivityParts(arg) : null };`, lid).catch((e) => String(e));
         const heldBack = waited ? null : await said(H.relay(page, h, supKey, lKey, 'From the Claude Code lead: carry on with the next file.'));
         if (!waited) {
           check(typeof heldBack === 'string' && /^Not sent\b/.test(heldBack) && /waiting in its window for the user to approve/.test(heldBack),
@@ -11057,7 +11057,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
             + 'and endPermission() denies the prompt and returns once the turn is over', { waited, prior, notice, ended, why, front: front.id, leads: (sv.table() || {}).leads });
       } finally {
         if (held) await H.endPermission(page, h, lKey).catch(() => {});
-        await call('const g = globalThis.__cceHarnessLead; if (g) { for (const r of g.regs) { try { r.dispose(); } catch (_) {} } for (const e of g.emitters) e.dispose(); } delete globalThis.__cceHarnessLead; return true;').catch(() => {});
+        await call('const g = globalThis.__ccpHarnessLead; if (g) { for (const r of g.regs) { try { r.dispose(); } catch (_) {} } for (const e of g.emitters) e.dispose(); } delete globalThis.__ccpHarnessLead; return true;').catch(() => {});
         /* With no table before the step, the one it made is emptied again, so that no conversation stays a supervisor for
            the steps after it. */
         try {
@@ -11089,7 +11089,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       /* Registers the stand-in in the window that runs this code. In window B it lists the supervisor and records its
          calls. */
       const STAND_IN = `const ap = vscode.extensions.getExtension('xnervwang.agent-plus').exports.agentPlus;
-        const g = globalThis.__cceSupB = { made: [], regs: [], emitters: [] };
+        const g = globalThis.__ccpSupB = { made: [], regs: [], emitters: [] };
         const ch = new vscode.EventEmitter();
         g.emitters.push(ch);
         const r = ap.registerSource({ protocol: 1, id: 'opencode-plus', label: 'OpenCode Agent Plus', features: ['supervise', 'shows'], onDidChangeConversations: ch.event,
@@ -11102,7 +11102,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         g.regs.push(r.registration);
         ch.fire();
         return { accepted: r.accepted, pid: process.pid };`;
-      const DISPOSE = 'const g = globalThis.__cceSupB; if (g) { for (const r of g.regs) { try { r.dispose(); } catch (_) {} } for (const e of g.emitters) e.dispose(); } delete globalThis.__cceSupB; return true;';
+      const DISPOSE = 'const g = globalThis.__ccpSupB; if (g) { for (const r of g.regs) { try { r.dispose(); } catch (_) {} } for (const e of g.emitters) e.dispose(); } delete globalThis.__ccpSupB; return true;';
       const before = Date.now();
       await call('await vscode.commands.executeCommand("vscode.openFolder", vscode.Uri.file(arg), { forceNewWindow: true }); return true;', folderU);
       const pageB = await w.pageOf(path.basename(folderU), 90000);
@@ -11136,7 +11136,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const led = await until(() => { const l = sv.leadOf(T.id); return l && l.lead === sup ? l : null; }, 30000, 500);
         check(!!led, 'this window gives the conversation its lead, the OpenCode supervisor shown in window B', sv.table());
         if (!led) return;
-        const made = (kind, text, fields) => inB('globalThis.__cceSupB.made.push(arg); return true;', { sessionId: OCB, kind, text, fields });
+        const made = (kind, text, fields) => inB('globalThis.__ccpSupB.made.push(arg); return true;', { sessionId: OCB, kind, text, fields });
         const text = 'From window B: run the migration tests once more.';
         showing();
         await made('relay', text, { to: T.id, action: 'send', asked: false });

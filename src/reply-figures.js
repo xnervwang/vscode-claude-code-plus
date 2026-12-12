@@ -111,7 +111,7 @@ function create({ dir, sendTo, sendAll, on = () => true, log = () => {} }) {
   return {
     ask(sessionId) {
       if (!on() || !fileOf(dir(), sessionId)) return;
-      const message = { type: 'cce_figures', sessionId, replies: read(fileOf(dir(), sessionId)) };
+      const message = { type: 'ccp_figures', sessionId, replies: read(fileOf(dir(), sessionId)) };
       try { if (!sendTo(sessionId, message)) sendAll(message); } catch (e) { say(e); }
     },
     keep(sessionId, rows) {

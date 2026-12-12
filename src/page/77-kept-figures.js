@@ -32,7 +32,7 @@
    * A share computed from a window the page guessed (70-meter.js) is shown but not kept: only the cost of such a
    * reply goes to the file.
    *
-   * The extension's answer also carries the conversation's latest report from its CLI (cce_usage,
+   * The extension's answer also carries the conversation's latest report from its CLI (ccp_usage,
    * src/session-totals.js): the session's cost so far and each model's window. A panel opened after the message that
    * closed the turn has neither until its next turn closes; 70-meter.js and 75-turn-stats.js use these until then. A
    * new report is sent to the panel showing the conversation as it comes.
@@ -60,7 +60,7 @@
     var pct = f.rough ? null : f.pct, usd = f.usd;
     if ((pct === null && usd === null) || keptSent.get(id) === pct + '|' + usd) return;
     keptSent.set(id, pct + '|' + usd);
-    keptPost({ type: 'cce_figures_keep', sessionId: keptFor, replies: [[id, pct, usd]] });
+    keptPost({ type: 'ccp_figures_keep', sessionId: keptFor, replies: [[id, pct, usd]] });
   };
   /* Whether the page keeps what it shows for a reply: not before the file's figures have arrived, and not for one that
      came with them unless it has grown since. */
@@ -113,13 +113,13 @@
       keptWired = true;
       window.addEventListener('message', function(ev){
         var d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
-        if (m && m.type === 'cce_usage' && typeof m.sessionId === 'string' && m.sessionId === keptFor) {
+        if (m && m.type === 'ccp_usage' && typeof m.sessionId === 'string' && m.sessionId === keptFor) {
           hostUse = { sid: keptFor, usd: typeof m.usd === 'number' && m.usd >= 0 ? m.usd : null,
             windows: m.windows && typeof m.windows === 'object' ? m.windows : {} };
           schedule();
           return;
         }
-        if (!m || m.type !== 'cce_figures' || typeof m.sessionId !== 'string' || m.sessionId !== keptFor || !Array.isArray(m.replies)) return;
+        if (!m || m.type !== 'ccp_figures' || typeof m.sessionId !== 'string' || m.sessionId !== keptFor || !Array.isArray(m.replies)) return;
         if (keptHas === keptFor) return;
         try { keptArrived(m.replies); } catch (e) { /* asked again on a later sweep */ }
       });
@@ -129,7 +129,7 @@
     if (keptAskedAt && now - keptAskedAt < (keptAsks < 5 ? 1000 : 10000)) return;
     keptAskedAt = now;
     keptAsks++;
-    keptPost({ type: 'cce_figures_ask', sessionId: sid });
+    keptPost({ type: 'ccp_figures_ask', sessionId: sid });
   };
   /* The conversation's kept figures have arrived. A reply this page has already sent figures for holds on to them;
      every other reply takes the file's, and the replies on the page that the file has figures for are labelled again,

@@ -26,7 +26,7 @@
   var tellChime = function(kind, state){
     if (toldChime && state === 'running') return;
     toldChime = true;
-    try { acquireVsCodeApi().postMessage({ type: 'cce_chime', requestId: 'chime ' + kind + ' ' + state }); } catch (e) {}
+    try { acquireVsCodeApi().postMessage({ type: 'ccp_chime', requestId: 'chime ' + kind + ' ' + state }); } catch (e) {}
   };
   // A suspended context is resumed first; a refused resume() never settles, so the chime is dropped after 300 ms rather
   // than sounding at the next click.
@@ -56,7 +56,7 @@
       try {
         window.addEventListener('message', function(ev){
           var d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
-          if (!m || m.type !== 'cce_turn' || !turnAsk || typeof m.sessionId !== 'string' || m.sessionId.toLowerCase() !== turnAsk.sid) return;
+          if (!m || m.type !== 'ccp_turn' || !turnAsk || typeof m.sessionId !== 'string' || m.sessionId.toLowerCase() !== turnAsk.sid) return;
           var ask = turnAsk;
           turnAsk = null;
           clearTimeout(ask.timer);
@@ -68,7 +68,7 @@
     var ask = { sid: sid.toLowerCase() };
     ask.timer = setTimeout(function(){ if (turnAsk !== ask) return; turnAsk = null; if (chimeOn()) beep('done'); }, CHIME_ASK_MS);
     turnAsk = ask;
-    try { acquireVsCodeApi().postMessage({ type: 'cce_turn_ask', sessionId: sid }); } catch (e) {}
+    try { acquireVsCodeApi().postMessage({ type: 'ccp_turn_ask', sessionId: sid }); } catch (e) {}
   };
   var wasBusy = false, hadPerm = 0, hadDialog = 0, wasWaiting = false;
   /* No chime here: a conversation switch is not a finished turn or a request for input. */
@@ -79,10 +79,10 @@
   // Whether the chimes sound at all, kept in the page's own storage so the choice outlives a reload. Absent means on,
   // so a first-time panel chimes without anything having been written. Both directions swallow their errors: storage
   // can be denied, and a denied read must not take the mute button's paint down with it.
-  var CHIME_KEY = 'cce.chime';
+  var CHIME_KEY = 'ccp.chime';
   /* The key releases up to 1.32 kept the choice under. Moved to CHIME_KEY once, as the script starts, unless CHIME_KEY
      has a value of its own, which then stays. */
-  var EARLIER_CHIME_KEY = 'cce.chime'; // cce2ccp:keep
+  var EARLIER_CHIME_KEY = 'cce.chime';
   try {
     var earlierChime = window.localStorage.getItem(EARLIER_CHIME_KEY);
     if (earlierChime !== null) {
@@ -116,7 +116,7 @@
     if (!mode || !mode.parentElement) return;
     MUTE = document.createElement('button');
     MUTE.type = 'button';
-    MUTE.setAttribute('data-cce-mute', '1');
+    MUTE.setAttribute('data-ccp-mute', '1');
     MUTE.textContent = String.fromCharCode(9834);
     var proto = document.querySelector('button[class*="menuButton"]');
     if (proto) MUTE.className = proto.className;
@@ -149,7 +149,7 @@
     var b = sigOn('busy');
     if (on && wasBusy && !b) {
       var quiet = false;
-      try { quiet = typeof window.__cceQuietEnd === 'function' && window.__cceQuietEnd(sessionRef) === true; } catch (e) { quiet = false; }
+      try { quiet = typeof window.__ccpQuietEnd === 'function' && window.__ccpQuietEnd(sessionRef) === true; } catch (e) { quiet = false; }
       if (!quiet) chimeDone();
     }
     wasBusy = b;

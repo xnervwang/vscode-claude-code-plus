@@ -14,7 +14,7 @@
     if (!on) { if (WARN) WARN.style.display = 'none'; return; }
     if (!WARN || !WARN.isConnected) {
       WARN = document.createElement('div');
-      WARN.id = 'cce-warn';
+      WARN.id = 'ccp-warn';
       WARN.textContent = '!';
       setLabel(WARN, 'Claude Code Plus: this Claude Code build no longer matches the message selectors, so the '
         + 'timestamps, agent tags and view filter are inactive. The patch itself applied; '

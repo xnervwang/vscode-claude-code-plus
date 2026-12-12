@@ -36,18 +36,18 @@
   var keepRoom = function(on){
     if (on && !roomStyle) {
       roomStyle = document.createElement('style');
-      roomStyle.setAttribute('data-cce-rail-room', '1');
-      roomStyle.textContent = ':root[data-cce-rail] [class*="messagesContainer_"]{padding-right:' + RAIL_ROOM + 'px !important;}';
+      roomStyle.setAttribute('data-ccp-rail-room', '1');
+      roomStyle.textContent = ':root[data-ccp-rail] [class*="messagesContainer_"]{padding-right:' + RAIL_ROOM + 'px !important;}';
       head.appendChild(roomStyle);
     }
-    if (on) document.documentElement.setAttribute('data-cce-rail', '1');
-    else document.documentElement.removeAttribute('data-cce-rail');
+    if (on) document.documentElement.setAttribute('data-ccp-rail', '1');
+    else document.documentElement.removeAttribute('data-ccp-rail');
   };
 
   var ensureTip = function(){
     if (TIP && TIP.isConnected) return;
     TIP = document.createElement('div');
-    TIP.id = 'cce-toc-tip';
+    TIP.id = 'ccp-toc-tip';
     var s = TIP.style;
     s.position = 'fixed'; s.zIndex = '31'; s.display = 'none';
     s.maxWidth = '360px'; s.maxHeight = '40vh'; s.overflow = 'hidden';
@@ -337,7 +337,7 @@
     if (RAILBOX && RAILBOX.isConnected && PANEL && PANEL.isConnected) return;
     SIG = '';  // rebuilt containers hold no rows
     HANDLE = document.createElement('div');
-    HANDLE.id = 'cce-toc-handle';
+    HANDLE.id = 'ccp-toc-handle';
     var h = HANDLE.style;
     h.width = RAIL_W + 'px'; h.height = RAIL_HANDLE_H + 'px';
     h.display = 'flex'; h.alignItems = 'center'; h.justifyContent = 'center';
@@ -357,7 +357,7 @@
     // One vertical strip: to the top, up arrow, handle, down arrow, to the bottom - the outer pair going furthest. Its
     // layer sits under the panel so an open panel covers it rather than the other way round.
     RAILBOX = document.createElement('div');
-    RAILBOX.id = 'cce-toc-rail';
+    RAILBOX.id = 'ccp-toc-rail';
     var rb = RAILBOX.style;
     rb.position = 'fixed'; rb.right = '0'; rb.zIndex = '29';
     rb.display = 'flex'; rb.flexDirection = 'column'; rb.alignItems = 'flex-end';
@@ -373,7 +373,7 @@
     wireKeys();
 
     PANEL = document.createElement('div');
-    PANEL.id = 'cce-toc';
+    PANEL.id = 'ccp-toc';
     var p = PANEL.style;
     p.position = 'fixed'; p.right = PANEL_GAP + 'px'; p.top = '8px';
     p.width = PANEL_W + 'px'; p.maxHeight = 'calc(100vh - 16px)';

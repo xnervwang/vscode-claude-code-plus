@@ -65,7 +65,7 @@
 
   var kindOf = function (url) {
     // The request this makes from scratch is for the stylesheet too, and must not be read as the panel's own.
-    if (typeof url !== 'string' || url.indexOf('cce-fresh=') >= 0) return '';
+    if (typeof url !== 'string' || url.indexOf('ccp-fresh=') >= 0) return '';
     var p = url.split('?')[0];
     if (p.slice(-17) === '/webview/index.js') return 'js';
     // newLook.css in Claude Code's new look (claudeCode.newLook).
@@ -121,7 +121,7 @@
       + ' hidden=' + (document.hidden ? 1 : 0)
       + (fresh ? ' fresh=' + (fresh.ms < 0 ? 'pending' : fresh.how + '@' + fresh.ms + 'ms') : '')
       + (worker === undefined ? '' : ' worker{' + worker + '}');
-    try { globalThis.acquireVsCodeApi().postMessage({ type: 'cce_panel_load', requestId: text }); } catch (e) { /* lost */ }
+    try { globalThis.acquireVsCodeApi().postMessage({ type: 'ccp_panel_load', requestId: text }); } catch (e) { /* lost */ }
   };
 
   /* The question goes to the worker controlling this frame and the answer comes back to this frame. Messages from a
@@ -138,12 +138,12 @@
       then(answer);
     };
     var on = function (e) {
-      if (e && e.data && e.data.channel === 'cce-status' && e.data.nonce === nonce) finish(String(e.data.data));
+      if (e && e.data && e.data.channel === 'ccp-status' && e.data.nonce === nonce) finish(String(e.data.data));
     };
     try {
       navigator.serviceWorker.addEventListener('message', on);
       if (navigator.serviceWorker.startMessages) navigator.serviceWorker.startMessages();
-      c.postMessage({ channel: 'cce-status', nonce: nonce });
+      c.postMessage({ channel: 'ccp-status', nonce: nonce });
     } catch (e) { finish('unreachable'); return; }
     setTimeout(function () { finish('no-answer'); }, 2000);
   };
@@ -167,7 +167,7 @@
       };
       img.onload = settle('loaded');
       img.onerror = settle('answered');
-      img.src = link.href.split('?')[0] + '?cce-fresh=' + started;
+      img.src = link.href.split('?')[0] + '?ccp-fresh=' + started;
     } catch (e) { fresh = null; }
   };
 

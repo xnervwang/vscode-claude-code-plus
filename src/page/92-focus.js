@@ -13,7 +13,7 @@
   var sayFocus = function(){
     var sid = sigValue('sessionId');
     if (typeof sid !== 'string' || !sid) return;
-    try { acquireVsCodeApi().postMessage({ type: 'cce_page_focus', sessionId: sid }); }
+    try { acquireVsCodeApi().postMessage({ type: 'ccp_page_focus', sessionId: sid }); }
     catch (e) { /* focus then comes from the tab and the host's activeSessionId */ }
   };
   var sayFocusIfFocused = function(){

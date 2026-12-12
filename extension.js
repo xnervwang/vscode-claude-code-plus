@@ -358,13 +358,13 @@ async function activate(context) {
   if (earlier) { standAside(context, log, earlier); return; }
   /* The title of a tab Claude Code creates without one of its own (src/host.js). The log line tells, after a tab came
      back empty, whether it was opened with its conversation's title. */
-  globalThis.__cceTitleOf = (sessionId) => {
+  globalThis.__ccpTitleOf = (sessionId) => {
     let title = '';
     try { title = claudeSessionList.titleOf(sessionId); } catch (_) { title = ''; }
     log.appendLine(`new tab for ${String(sessionId).slice(0, 8)}: ${title ? "its conversation's title" : "no title found, so Claude Code's default"}`);
     return title;
   };
-  context.subscriptions.push({ dispose: () => { delete globalThis.__cceTitleOf; } });
+  context.subscriptions.push({ dispose: () => { delete globalThis.__ccpTitleOf; } });
   /* The old id's last version writes export.json when it activates, and the editor activates it only after this
      activation has returned, since it depends on this extension. So the start waits for the file, and activation does
      not wait for the start. */
@@ -491,13 +491,13 @@ function start(context, log, renamed, handing = false) {
     };
   };
   const live = liveData.create({ lists: liveLists, shown: () => shownList(),
-    send: (id, m) => typeof globalThis.__cceToPanel === 'function' && globalThis.__cceToPanel(id, m) === true });
+    send: (id, m) => typeof globalThis.__ccpToPanel === 'function' && globalThis.__ccpToPanel(id, m) === true });
   const pushLive = () => {
     if (removed() || uninstalling()) return;
     try { live.push(); } catch (e) { log.appendLine('agent map lists: ' + e.message); }
   };
   /* A page asks when it starts and when it moves to another conversation (src/page/82-scheduled-tasks.js). */
-  globalThis.__cceLiveAskHook = (sessionId) => {
+  globalThis.__ccpLiveAskHook = (sessionId) => {
     if (removed() || uninstalling() || typeof sessionId !== 'string' || !sessionId) return;
     try { live.ask(sessionId); } catch (e) { log.appendLine('agent map lists: ' + e.message); }
   };
@@ -515,25 +515,25 @@ function start(context, log, renamed, handing = false) {
   const styleRev = () => {
     const dir = installs(webview)[0];
     const r = dir ? webview.readRev(webview.liveFiles(dir).rev) : { w: 0, h: 0 };
-    return { type: 'cce_style_rev', w: r.w, h: r.h };
+    return { type: 'ccp_style_rev', w: r.w, h: r.h };
   };
-  const tellAllRevs = () => { if (typeof globalThis.__cceToAllPanels === 'function') globalThis.__cceToAllPanels(styleRev()); };
+  const tellAllRevs = () => { if (typeof globalThis.__ccpToAllPanels === 'function') globalThis.__ccpToAllPanels(styleRev()); };
   const revWatch = require('./src/rev-watch').create({
     name: webview.LIVE_REV, css: webview.LIVE_CSS,
     tellAll: tellAllRevs,
-    tellSession: (id) => { if (typeof globalThis.__cceToPanel === 'function') globalThis.__cceToPanel(id, styleRev()); },
+    tellSession: (id) => { if (typeof globalThis.__ccpToPanel === 'function') globalThis.__ccpToPanel(id, styleRev()); },
     log: (m) => log.appendLine(m),
   });
   /* A panel asks when it starts or gets the focus. The answer goes to the panels of the conversation it names, or to
      every panel of the window when it names none yet; a panel that missed the latest change loads the stylesheet again
      when the answer reaches it. */
-  globalThis.__cceStyleRevAskHook = (sessionId) => {
+  globalThis.__ccpStyleRevAskHook = (sessionId) => {
     try {
-      const sent = sessionId && typeof globalThis.__cceToPanel === 'function' && globalThis.__cceToPanel(sessionId, styleRev()) === true;
+      const sent = sessionId && typeof globalThis.__ccpToPanel === 'function' && globalThis.__ccpToPanel(sessionId, styleRev()) === true;
       if (!sent) tellAllRevs();
     } catch (e) { log.appendLine('revision answer: ' + e.message); }
   };
-  context.subscriptions.push({ dispose: () => { revWatch.dispose(); delete globalThis.__cceStyleRevAskHook; delete globalThis.__cceLiveAskHook; } });
+  context.subscriptions.push({ dispose: () => { revWatch.dispose(); delete globalThis.__ccpStyleRevAskHook; delete globalThis.__ccpLiveAskHook; } });
   /* Panels restored with the window can start, and ask, before this extension is running to answer; they are told once
      the first write is done. */
   let revsToldOnce = false;
@@ -865,7 +865,7 @@ function start(context, log, renamed, handing = false) {
      anything has, or when the panel has no conversation open, it is not a string and reads as empty, which Agent Plus
      shows as no plan rather than another conversation's. */
   const activeChat = () => {
-    const v = globalThis.__cceActiveChat;
+    const v = globalThis.__ccpActiveChat;
     return typeof v === 'string' ? v : '';
   };
   /*
@@ -893,7 +893,7 @@ function start(context, log, renamed, handing = false) {
   };
   /* The reader's time zone as a panel of this window last reported it (src/panel-tz.js), or empty until one has. */
   const clientZone = () => {
-    const v = globalThis.__cceClientTimeZone;
+    const v = globalThis.__ccpClientTimeZone;
     return typeof v === 'string' ? v : '';
   };
   /* Notifications are timed in that zone once a panel has said it, and until then in this machine's zone, with its
@@ -950,9 +950,9 @@ function start(context, log, renamed, handing = false) {
      The host sends the states each time its record counts a different set of conversations open, as when it matches a
      tab to a conversation by the tab's title, so the record is read again after that too. */
   const unshownCloses = closedUnshown.create({
-    record: () => (typeof globalThis.__cceTabRecord === 'function' ? globalThis.__cceTabRecord() : null),
+    record: () => (typeof globalThis.__ccpTabRecord === 'function' ? globalThis.__ccpTabRecord() : null),
     labels: () => claudeLabels(),
-    report: (id) => { if (typeof globalThis.__cceClosedHook === 'function') globalThis.__cceClosedHook(id); },
+    report: (id) => { if (typeof globalThis.__ccpClosedHook === 'function') globalThis.__ccpClosedHook(id); },
     log: (line) => log.appendLine(line),
   });
   /* Claude Code makes its record as it starts, which can be after this extension; it is read once it is there. */
@@ -962,7 +962,7 @@ function start(context, log, renamed, handing = false) {
   }, 0);
   context.subscriptions.push(unshownCloses, { dispose: () => { if (recordTimer) clearTimeout(recordTimer); } });
   /* A panel reports 'waiting_input'; the rest of this extension calls it 'waiting'. */
-  globalThis.__cceStatesHook = (states, active, open, unread) => {
+  globalThis.__ccpStatesHook = (states, active, open, unread) => {
     try {
       marksNow.forget();
       unshownCloses.lookSoon();
@@ -984,12 +984,12 @@ function start(context, log, renamed, handing = false) {
   /* src/host.js's unread-mark patches call these two globals. */
   const unreadHold = unreadHoldOf.create();
   const unreadHeld = (h) => unreadHold.held(h), unreadWritten = (h, id, done, how) => unreadHold.written(h, id, done, how);
-  globalThis.__cceUnreadHeld = unreadHeld;
-  globalThis.__cceUnreadWritten = unreadWritten;
+  globalThis.__ccpUnreadHeld = unreadHeld;
+  globalThis.__ccpUnreadWritten = unreadWritten;
   context.subscriptions.push({ dispose: () => {
     unreadHold.dispose();
-    if (globalThis.__cceUnreadHeld === unreadHeld) delete globalThis.__cceUnreadHeld;
-    if (globalThis.__cceUnreadWritten === unreadWritten) delete globalThis.__cceUnreadWritten;
+    if (globalThis.__ccpUnreadHeld === unreadHeld) delete globalThis.__ccpUnreadHeld;
+    if (globalThis.__ccpUnreadWritten === unreadWritten) delete globalThis.__ccpUnreadWritten;
   } });
   /* The info box asks for its conversation's process id, and the context meter's hover asks the same to get the work
      plan's figures. `claude agents` is run for the process id unless the last run is under half a minute old. The work
@@ -998,17 +998,17 @@ function start(context, log, renamed, handing = false) {
     const transcript = runs(WORK_PLAN_SETTING) ? transcriptOf(sessionId) : '';
     const mode = tokenMode.labelOf(tokenMode.modeNow(vscode));
     (transcript ? planInjections.measure(transcript) : Promise.resolve(null)).then((m) => {
-      const reply = { type: 'cce_plan', sessionId, text: planInjections.describe(m), plan: planInjections.figures(m), mode };
-      if (typeof globalThis.__cceToPanel === 'function') globalThis.__cceToPanel(sessionId, reply);
+      const reply = { type: 'ccp_plan', sessionId, text: planInjections.describe(m), plan: planInjections.figures(m), mode };
+      if (typeof globalThis.__ccpToPanel === 'function') globalThis.__ccpToPanel(sessionId, reply);
     }).catch((e) => log.appendLine('work plan figures: ' + (e && e.message)));
   };
-  globalThis.__cceProcessHook = (sessionId) => {
+  globalThis.__ccpProcessHook = (sessionId) => {
     if (removed() || !enabled()) return;
     sendPlan(sessionId);
     if (switchedOff().includes('footerInfo')) return;
     claude.freshAgents().then((r) => {
-      const reply = { type: 'cce_process', sessionId, pids: r.records ? waiting.pidsOf(r.records, sessionId) : null };
-      if (typeof globalThis.__cceToPanel === 'function') globalThis.__cceToPanel(sessionId, reply);
+      const reply = { type: 'ccp_process', sessionId, pids: r.records ? waiting.pidsOf(r.records, sessionId) : null };
+      if (typeof globalThis.__ccpToPanel === 'function') globalThis.__ccpToPanel(sessionId, reply);
     }).catch((e) => log.appendLine('process for the info box: ' + (e && e.message)));
   };
   /*
@@ -1028,16 +1028,16 @@ function start(context, log, renamed, handing = false) {
     if (next) waits.set(sessionId, next); else waits.delete(sessionId);
     if (!statesTimer) statesTimer = setTimeout(() => { statesTimer = 0; claude.changed(); }, 300);
   };
-  globalThis.__cceTurnHook = (sessionId, busy, bg, farewell, wait, quiet) => {
+  globalThis.__ccpTurnHook = (sessionId, busy, bg, farewell, wait, quiet) => {
     try {
       marksNow.forget();
       noteWait(sessionId, wait, farewell);
       const r = turns.report(sessionId, busy, bg, farewell);
       if (!r.changed) return;
       if (r.ended && enabled() && !removed()) {
-        const shown = typeof globalThis.__cceShownVisibly === 'function' ? globalThis.__cceShownVisibly(sessionId) === true : true;
+        const shown = typeof globalThis.__ccpShownVisibly === 'function' ? globalThis.__ccpShownVisibly(sessionId) === true : true;
         if (activity.marksUnread(true, r.bg || bgWorking.has(sessionId), shown, quiet === true)
-            && typeof globalThis.__cceSetUnread === 'function' && globalThis.__cceSetUnread(sessionId, true)) {
+            && typeof globalThis.__ccpSetUnread === 'function' && globalThis.__ccpSetUnread(sessionId, true)) {
           log.appendLine(`marked ${sessionId} unread: its turn ended out of sight while background work runs`);
         }
       }
@@ -1048,14 +1048,14 @@ function start(context, log, renamed, handing = false) {
   context.subscriptions.push({ dispose: () => {
     if (statesTimer) clearTimeout(statesTimer);
     if (marksTimer) clearTimeout(marksTimer);
-    if (globalThis.__cceStatesHook) delete globalThis.__cceStatesHook;
-    if (globalThis.__cceProcessHook) delete globalThis.__cceProcessHook;
-    if (globalThis.__cceTurnHook) delete globalThis.__cceTurnHook;
+    if (globalThis.__ccpStatesHook) delete globalThis.__ccpStatesHook;
+    if (globalThis.__ccpProcessHook) delete globalThis.__ccpProcessHook;
+    if (globalThis.__ccpTurnHook) delete globalThis.__ccpTurnHook;
   } });
 
   /* Conversations with a panel or tab in this window, except those the host sees running in another window. */
   const panelList = (name) => { try { const f = globalThis[name]; return typeof f === 'function' ? f() || [] : []; } catch (_) { return []; } };
-  const shownList = () => { const elsewhere = panelList('__cceSessionsElsewhere'); return panelList('__cceSessionsShown').filter((id) => !elsewhere.includes(id)); };
+  const shownList = () => { const elsewhere = panelList('__ccpSessionsElsewhere'); return panelList('__ccpSessionsShown').filter((id) => !elsewhere.includes(id)); };
   /* Assigned after the Supervisor panel is created below, which itself needs the source. */
   let openAnywhere = null;
   /* The list of running conversations, shared between windows (listAgents in src/waiting.js). A shared list is at most
@@ -1077,7 +1077,7 @@ function start(context, log, renamed, handing = false) {
   let pushUsage = null;
   const sessionTotals = sessionTotalsOf.create({ changed: () => { sessionList.accountChanged(); },
     usageChanged: (id) => { if (pushUsage) pushUsage(id); } });
-  globalThis.__cceSessionTotalsHook = (id, totals) => { try { sessionTotals.note(id, totals); } catch (_) { /* the next report */ } };
+  globalThis.__ccpSessionTotalsHook = (id, totals) => { try { sessionTotals.note(id, totals); } catch (_) { /* the next report */ } };
   const effortFiles = (id) => installs(webview, true).map((d) => path.join(d, 'webview', webview.EFFORT_PREFIX + id + '.css'));
   /* Temporary conversations (src/temporary.js). Agent Plus's exports arrive once it registers this extension's source. */
   const temporary = temporaryConversations.create({ core: () => agentCore, sourceId: CLAUDE_SOURCE_ID, log: (line) => log.appendLine(line) });
@@ -1098,7 +1098,7 @@ function start(context, log, renamed, handing = false) {
     const file = transcriptOf(id);
     if (!file) return { outcome: 'refused', reason: 'Claude Code has no transcript of it on this machine' };
     if (!claudeSessionList.appendTitle(file, id, title)) return { outcome: 'failed', reason: 'its transcript could not be written' };
-    try { if (typeof globalThis.__cceSessionsChanged === 'function') globalThis.__cceSessionsChanged(); } catch (_) { /* the panels catch up */ }
+    try { if (typeof globalThis.__ccpSessionsChanged === 'function') globalThis.__ccpSessionsChanged(); } catch (_) { /* the panels catch up */ }
     sessionList.changed();
     return { outcome: 'done' };
   };
@@ -1119,7 +1119,7 @@ function start(context, log, renamed, handing = false) {
     isSteward: (id) => enabled() && !removed() && stewardMarks.stewardIds(stewardTable()).includes(String(id).toLowerCase()),
     stewardIds: () => (enabled() && !removed() ? stewardMarks.stewardIds(stewardTable()) : []),
     open: (id, where) => vscode.commands.executeCommand('claude-vscode.editor.open', id, undefined, undefined, undefined, AS_FULL_EDITOR,
-      { programmatic: where === 'sidebar' ? 'cce-pin-to-sidebar' : 'pin-to-panel' }),
+      { programmatic: where === 'sidebar' ? 'ccp-pin-to-sidebar' : 'pin-to-panel' }),
     /* A new conversation has no id until its first message is sent, so the core is answered without one. A temporary
        one is registered once its panel has that id (src/temporary.js). The sidebar shows one conversation after
        another in the same view, where a new one cannot be told apart, so a temporary one is refused there. */
@@ -1129,7 +1129,7 @@ function start(context, log, renamed, handing = false) {
       if (temp) temporary.arm();
       try {
         await vscode.commands.executeCommand('claude-vscode.editor.open', undefined, undefined, undefined, undefined, AS_FULL_EDITOR,
-          { programmatic: where === 'sidebar' ? 'cce-pin-to-sidebar' : 'pin-to-panel' });
+          { programmatic: where === 'sidebar' ? 'ccp-pin-to-sidebar' : 'pin-to-panel' });
       } finally {
         if (temp) setTimeout(() => temporary.disarm(), 1000);
       }
@@ -1143,7 +1143,7 @@ function start(context, log, renamed, handing = false) {
       const refusedNow = temp ? ids.filter((id) => !temporary.isTemporary(id)) : [];
       if (temp) ids = ids.filter((id) => temporary.isTemporary(id));
       let shown;
-      try { shown = typeof globalThis.__cceSessionsShown === 'function' ? globalThis.__cceSessionsShown() : null; } catch (_) { shown = null; }
+      try { shown = typeof globalThis.__ccpSessionsShown === 'function' ? globalThis.__ccpSessionsShown() : null; } catch (_) { shown = null; }
       const results = claudeSessionList.deleteChecked(ids, {
         shown, running: deleteSession.runningSessions(), elsewhere: deleteSession.shownElsewhere(planDir()),
         findAll: (want) => deleteSession.findAll(want, { planDir: planDir(), extra: effortFiles, scratch: scratchOf }),
@@ -1160,16 +1160,16 @@ function start(context, log, renamed, handing = false) {
       });
       for (const id of refusedNow) results.push({ sessionId: id, outcome: 'refused', reason: 'Agent Plus does not hold it as a temporary conversation' });
       for (const r of results) log.appendLine(`session list: deleting ${r.sessionId}${temp ? ' (temporary)' : ''}: ${r.outcome}${r.reason ? ` (${r.reason})` : ''}`);
-      try { if (typeof globalThis.__cceSessionsChanged === 'function') globalThis.__cceSessionsChanged(); } catch (_) { /* the panels catch up */ }
+      try { if (typeof globalThis.__ccpSessionsChanged === 'function') globalThis.__ccpSessionsChanged(); } catch (_) { /* the panels catch up */ }
       sessionList.changed();
       return results;
     },
     describe: async (ids) => deleteSession.describeAll(ids, { planDir: planDir(), extra: effortFiles, scratch: scratchOf })
       .map(({ sessionId, found, started }) => ({ sessionId, what: found.length ? deleteSession.describe(found, started) : 'nothing of it is left on disk' })),
-    officialLists: () => (typeof globalThis.__cceOfficialLists === 'function' ? globalThis.__cceOfficialLists() : null),
+    officialLists: () => (typeof globalThis.__ccpOfficialLists === 'function' ? globalThis.__ccpOfficialLists() : null),
     pinned: () => sessionPins.read(pinsFile()).pinned,
     colors: () => sessionColors.read(colorsFile()),
-    setUnread: (id, on) => { if (typeof globalThis.__cceSetUnread === 'function') globalThis.__cceSetUnread(id, on === true); },
+    setUnread: (id, on) => { if (typeof globalThis.__ccpSetUnread === 'function') globalThis.__ccpSetUnread(id, on === true); },
     unseen: (id) => unreadKeys.has(id),
     totals: (id) => sessionTotals.rows(id).concat(switchedOff().includes('backgroundSessions') ? [] : detachedCosts.rows(id, background.collect())),
     login: claudeLogin.reader({ extra: () => vscode.workspace.getConfiguration('claudeCode').get('environmentVariables', []),
@@ -1220,11 +1220,11 @@ function start(context, log, renamed, handing = false) {
     for (const w of listWatches.values()) { try { w.close(); } catch (_) { /* closed */ } }
     listWatches.clear();
     sessionList.dispose();
-    if (globalThis.__cceSessionTotalsHook) delete globalThis.__cceSessionTotalsHook;
+    if (globalThis.__ccpSessionTotalsHook) delete globalThis.__ccpSessionTotalsHook;
   } });
   /* Whether a panel of this window, in a tab or the sidebar, holds the conversation, even before its page says it listens. */
   const panelHolds = (sessionId) => {
-    try { return typeof globalThis.__cceAnswer === 'function' && globalThis.__cceAnswer(sessionId) === true; } catch (_) { return false; }
+    try { return typeof globalThis.__ccpAnswer === 'function' && globalThis.__ccpAnswer(sessionId) === true; } catch (_) { return false; }
   };
   /* Created here because it reads globals the patched host sets in this process. */
   const claude = createClaudeSource({
@@ -1270,18 +1270,18 @@ function start(context, log, renamed, handing = false) {
     canDeliver: (sessionId) => panelHolds(sessionId),
     /* The handshake's two messages skip Claude Code's send queue where the patch can (src/host.js says why). */
     hand: (sessionId, text, key, confirm, times, extra) => {
-      const toPanel = typeof globalThis.__cceToPanelNow === 'function' ? globalThis.__cceToPanelNow : globalThis.__cceToPanel;
+      const toPanel = typeof globalThis.__ccpToPanelNow === 'function' ? globalThis.__ccpToPanelNow : globalThis.__ccpToPanel;
       return confirm && typeof toPanel === 'function'
-        ? toPanel(sessionId, Object.assign({ type: 'cce_answer', sessionId, text, id: key, confirm: true,
+        ? toPanel(sessionId, Object.assign({ type: 'ccp_answer', sessionId, text, id: key, confirm: true,
           goWaitMs: (times && times.goWaitMs) || ANSWER_GO_WAIT_MS, sendMs: (times && times.sendMs) || ANSWER_SEND_MS },
         extra && extra.message === true ? { message: true } : {})) === true
-        : globalThis.__cceAnswer(sessionId, text, key) === true;
+        : globalThis.__ccpAnswer(sessionId, text, key) === true;
     },
     confirms: (sessionId) => confirming.has(sessionId),
     /* Every panel: only the one holding the answer acts on it, and the conversation may have moved to another panel. */
     go: (key, draft) => {
-      const toAll = typeof globalThis.__cceToAllPanelsNow === 'function' ? globalThis.__cceToAllPanelsNow : globalThis.__cceToAllPanels;
-      return typeof toAll === 'function' && toAll(Object.assign({ type: 'cce_answer_go', id: key }, draft === true ? { draft: true } : {})) > 0;
+      const toAll = typeof globalThis.__ccpToAllPanelsNow === 'function' ? globalThis.__ccpToAllPanelsNow : globalThis.__ccpToAllPanels;
+      return typeof toAll === 'function' && toAll(Object.assign({ type: 'ccp_answer_go', id: key }, draft === true ? { draft: true } : {})) > 0;
     },
     /* Messages between conversations through Agent Plus: the live session records name a conversation for SendMessage,
        its transcript shows whether it ran message.py send, and its settings and this window's
@@ -1314,8 +1314,8 @@ function start(context, log, renamed, handing = false) {
     /* Agent Plus's pen on a Work plan row (prefill in src/claude-source.js). When no panel here shows the conversation,
        it opens in a tab the way a supervisor's --resume opens it (resumeConversation below), and its text waits for that
        tab's page. */
-    prefillTo: (sessionId, text, key) => typeof globalThis.__cceToPanel === 'function'
-      && globalThis.__cceToPanel(sessionId, { type: 'cce_prefill', sessionId, text, id: key }) === true,
+    prefillTo: (sessionId, text, key) => typeof globalThis.__ccpToPanel === 'function'
+      && globalThis.__ccpToPanel(sessionId, { type: 'ccp_prefill', sessionId, text, id: key }) === true,
     listens: (sessionId) => panelHolds(sessionId) && answersReady.has(sessionId),
     openTab: (sessionId) => {
       answersReady.delete(sessionId);
@@ -1350,8 +1350,8 @@ function start(context, log, renamed, handing = false) {
 
   /* The Supervisor panel, and the notices it sends a supervisor when a conversation it manages stops (src/steward-view.js). */
   const shownHere = (sessionId) => shownList().includes(sessionId);
-  globalThis.__cceAliveHook = () => { pageAt = Date.now(); };
-  context.subscriptions.push({ dispose: () => { if (globalThis.__cceAliveHook) delete globalThis.__cceAliveHook; } });
+  globalThis.__ccpAliveHook = () => { pageAt = Date.now(); };
+  context.subscriptions.push({ dispose: () => { if (globalThis.__ccpAliveHook) delete globalThis.__ccpAliveHook; } });
   const stopDuplicate = (sessionId) => {
     const group = dupGroups.get(sessionId);
     if (!group) return null;
@@ -1366,7 +1366,7 @@ function start(context, log, renamed, handing = false) {
    */
   const renameConversation = async (sessionId, title) => {
     let r;
-    try { r = typeof globalThis.__cceRename === 'function' ? globalThis.__cceRename(sessionId, title) : null; }
+    try { r = typeof globalThis.__ccpRename === 'function' ? globalThis.__ccpRename(sessionId, title) : null; }
     catch (e) { return { outcome: 'notReceived', reason: 'renaming failed here: ' + ((e && e.message) || e) }; }
     if (!r) return { outcome: 'notReceived', reason: 'no Claude Code panel in this window shows the conversation' };
     try { r = await r; } catch (e) { return { outcome: 'uncertain', reason: 'Claude Code reported: ' + ((e && e.message) || e) }; }
@@ -1389,14 +1389,14 @@ function start(context, log, renamed, handing = false) {
   };
   const OPEN_WAIT_MS = 40000, OPEN_ASK_MS = 500;
   const opening = new Map();
-  globalThis.__cceSubmitHook = (id, sent, reason, sessionId) => {
+  globalThis.__ccpSubmitHook = (id, sent, reason, sessionId) => {
     const done = opening.get(id);
     if (!done) return;
     opening.delete(id);
     done({ outcome: sent ? 'submitted' : 'notReceived', reason: sent ? '' : `the new tab did not send it (${reason || 'unknown'})`, sessionId });
   };
   context.subscriptions.push({ dispose: () => {
-    if (globalThis.__cceSubmitHook) delete globalThis.__cceSubmitHook;
+    if (globalThis.__ccpSubmitHook) delete globalThis.__ccpSubmitHook;
     for (const done of opening.values()) done({ outcome: 'uncertain', reason: 'the window closed' });
     opening.clear();
   } });
@@ -1423,7 +1423,7 @@ function start(context, log, renamed, handing = false) {
     return r;
   };
   const openAndSend = async (folder, text) => {
-    if (typeof globalThis.__cceToAllPanels !== 'function') return { outcome: 'notReceived', reason: 'Claude Code is not patched in this window' };
+    if (typeof globalThis.__ccpToAllPanels !== 'function') return { outcome: 'notReceived', reason: 'Claude Code is not patched in this window' };
     relay.noteTyped(planDir(), text);
     try {
       await vscode.commands.executeCommand('claude-vscode.editor.open', undefined, text, undefined, undefined, AS_FULL_EDITOR, { programmatic: 'pin-to-panel' });
@@ -1441,14 +1441,14 @@ function start(context, log, renamed, handing = false) {
           resolve({ outcome: 'uncertain', reason: `the new tab did not report within ${OPEN_WAIT_MS / 1000} seconds; its first message may still be in its input` });
           return;
         }
-        try { globalThis.__cceToAllPanels({ type: 'cce_submit', id, text }); } catch (_) { /* asked again */ }
+        try { globalThis.__ccpToAllPanels({ type: 'ccp_submit', id, text }); } catch (_) { /* asked again */ }
       };
       timer = setInterval(ask, OPEN_ASK_MS);
       ask();
     });
   };
   /* The conversations whose page has said it listens for answers, by session id (src/page/91-answer.js). */
-  const ANSWERS_READY = 'cce-answers-ready', answersReady = new Set();
+  const ANSWERS_READY = 'ccp-answers-ready', answersReady = new Set();
   /* A stored conversation a supervisor asked for, in an editor tab here (src/relay.js). Without `programmatic`, Claude Code
      would also make the editor the user's preferred place to open conversations. The text waits until the new tab's
      page says it listens for that conversation (src/page/91-answer.js); an answer handed over earlier is lost. */
@@ -1478,8 +1478,8 @@ function start(context, log, renamed, handing = false) {
     });
   };
   /* Hook for the window test: a supervisor's resume with a shorter load timeout. */
-  globalThis.__cceResume = (id, text, loadMs) => resumeConversation(id, text, loadMs);
-  context.subscriptions.push({ dispose: () => { delete globalThis.__cceResume; } });
+  globalThis.__ccpResume = (id, text, loadMs) => resumeConversation(id, text, loadMs);
+  context.subscriptions.push({ dispose: () => { delete globalThis.__ccpResume; } });
   const steward = stewardView.create(vscode, {
     makeTemporary: (id) => temporary.register(id, 'supervisor'),
     setModel: (id, how) => modelFile.setModel(id, how),
@@ -1540,12 +1540,12 @@ function start(context, log, renamed, handing = false) {
       (e) => { if (e) log.appendLine('supervisor panel: bringing this window to the front: ' + e.message); });
   };
   /* The same link clicked in a Claude Code panel, which the page hands here directly (src/page/93-steward-links.js). */
-  globalThis.__cceOpenSessionHook = (id) => {
+  globalThis.__ccpOpenSessionHook = (id) => {
     steward.open(id).then((r) => {
       if (r === 'nowhere') noticeTime.info(vscode, 'That conversation is not open in any VS Code window on this machine.');
     }, (e) => log.appendLine('supervisor panel: ' + ((e && e.message) || e)));
   };
-  context.subscriptions.push({ dispose: () => { if (globalThis.__cceOpenSessionHook) delete globalThis.__cceOpenSessionHook; } });
+  context.subscriptions.push({ dispose: () => { if (globalThis.__ccpOpenSessionHook) delete globalThis.__ccpOpenSessionHook; } });
   /* Other conversations named in replies, drawn as links by the panels' page (src/conversation-links.js). */
   const openOwnConversation = (id) => steward.open(id).then((r) => {
     if (r === 'nowhere') noticeTime.info(vscode, 'That conversation is not open in any VS Code window on this machine.');
@@ -1558,7 +1558,7 @@ function start(context, log, renamed, handing = false) {
       const here = await Promise.resolve(claude.source.listConversations()).catch(() => []);
       return [].concat(Array.isArray(all) ? all : [], Array.isArray(here) ? here : []);
     },
-    send: (m) => { if (typeof globalThis.__cceToAllPanels === 'function') globalThis.__cceToAllPanels(m); },
+    send: (m) => { if (typeof globalThis.__ccpToAllPanels === 'function') globalThis.__ccpToAllPanels(m); },
     open: (target) => Promise.resolve(vscode.commands.executeCommand('agentPlus.openConversation', target))
       .catch((e) => log.appendLine('conversation links: ' + ((e && e.message) || e))),
     openOwn: openOwnConversation,
@@ -1572,7 +1572,7 @@ function start(context, log, renamed, handing = false) {
   });
   context.subscriptions.push(links);
   /* The session list click handler that the patch in src/host.js calls. */
-  globalThis.__cceOpenElsewhere = async (sessionId) => {
+  globalThis.__ccpOpenElsewhere = async (sessionId) => {
     try {
       if (removed() || !enabled() || typeof sessionId !== 'string') return false;
       const id = sessionId.toLowerCase();
@@ -1587,10 +1587,10 @@ function start(context, log, renamed, handing = false) {
       return false;
     }
   };
-  context.subscriptions.push({ dispose: () => { delete globalThis.__cceOpenElsewhere; } });
-  globalThis.__cceOpenConversationHook = (sourceId, id) => { links.open(sourceId, id).catch((e) => log.appendLine('conversation links: ' + ((e && e.message) || e))); };
-  globalThis.__cceConversationsAskHook = () => { links.ask(); };
-  context.subscriptions.push({ dispose: () => { delete globalThis.__cceOpenConversationHook; delete globalThis.__cceConversationsAskHook; } });
+  context.subscriptions.push({ dispose: () => { delete globalThis.__ccpOpenElsewhere; } });
+  globalThis.__ccpOpenConversationHook = (sourceId, id) => { links.open(sourceId, id).catch((e) => log.appendLine('conversation links: ' + ((e && e.message) || e))); };
+  globalThis.__ccpConversationsAskHook = () => { links.ask(); };
+  context.subscriptions.push({ dispose: () => { delete globalThis.__ccpOpenConversationHook; delete globalThis.__ccpConversationsAskHook; } });
   context.subscriptions.push(claude.source.onDidChangeConversations(() => links.sourceChanged()));
   /* A panel asks for its conversation's plan summary for the bar above its input box (src/plan-bar.js) and is sent it
      again whenever Agent Plus says it changed; a click on the bar opens Agent Plus's Work plan view, one on its red
@@ -1598,8 +1598,8 @@ function start(context, log, renamed, handing = false) {
      row in its hover list opens the row or the conversation that row waits for. */
   const planBar = planBars.create({
     on: () => !removed() && !uninstalling() && !switchedOff().includes('planBar'),
-    sendTo: (id, m) => typeof globalThis.__cceToPanel === 'function' && globalThis.__cceToPanel(id, m) === true,
-    sendAll: (m) => { if (typeof globalThis.__cceToAllPanels === 'function') globalThis.__cceToAllPanels(m); },
+    sendTo: (id, m) => typeof globalThis.__ccpToPanel === 'function' && globalThis.__ccpToPanel(id, m) === true,
+    sendAll: (m) => { if (typeof globalThis.__ccpToAllPanels === 'function') globalThis.__ccpToAllPanels(m); },
     run: (command, arg) => Promise.resolve(vscode.commands.executeCommand(command, arg))
       .catch((e) => log.appendLine('plan bar: ' + ((e && e.message) || e))),
     log: (m) => log.appendLine(m),
@@ -1609,23 +1609,23 @@ function start(context, log, renamed, handing = false) {
     const key = arg && typeof arg === 'object' ? stewardKeys.keyOf(String(arg.sourceId || ''), String(arg.sessionId || '')) : '';
     return key ? steward.show(key) : undefined;
   }));
-  globalThis.__ccePlanAskHook = (id) => { planBar.ask(id); };
-  globalThis.__ccePlanOpenHook = (id, part, more) => { planBar.open(id, part, more).catch((e) => log.appendLine('plan bar: ' + ((e && e.message) || e))); };
-  context.subscriptions.push({ dispose: () => { delete globalThis.__ccePlanAskHook; delete globalThis.__ccePlanOpenHook; } });
+  globalThis.__ccpPlanAskHook = (id) => { planBar.ask(id); };
+  globalThis.__ccpPlanOpenHook = (id, part, more) => { planBar.open(id, part, more).catch((e) => log.appendLine('plan bar: ' + ((e && e.message) || e))); };
+  context.subscriptions.push({ dispose: () => { delete globalThis.__ccpPlanAskHook; delete globalThis.__ccpPlanOpenHook; } });
   /* Each reply's context share and cost, kept per conversation when the page sees it settle and handed back when a panel
      opens the conversation again (src/reply-figures.js, src/page/77-kept-figures.js). */
   const keptFigures = replyFigures.create({
     dir: () => path.join(context.globalStorageUri.fsPath, replyFigures.DIR),
     on: () => !removed() && !uninstalling(),
-    sendTo: (id, m) => typeof globalThis.__cceToPanel === 'function' && globalThis.__cceToPanel(id, m) === true,
-    sendAll: (m) => { if (typeof globalThis.__cceToAllPanels === 'function') globalThis.__cceToAllPanels(m); },
+    sendTo: (id, m) => typeof globalThis.__ccpToPanel === 'function' && globalThis.__ccpToPanel(id, m) === true,
+    sendAll: (m) => { if (typeof globalThis.__ccpToAllPanels === 'function') globalThis.__ccpToAllPanels(m); },
     log: (m) => log.appendLine(m),
   });
   /* The cost and windows of a conversation's latest report (src/session-totals.js), for a panel that missed the message
      closing the turn. A panel gets them with its kept figures when it asks, and the panel showing the conversation gets
      each new report that differs. */
   const usageHere = () => !removed() && !uninstalling();
-  const toPanel = (id, m) => typeof globalThis.__cceToPanel === 'function' && globalThis.__cceToPanel(id, m) === true;
+  const toPanel = (id, m) => typeof globalThis.__ccpToPanel === 'function' && globalThis.__ccpToPanel(id, m) === true;
   pushUsage = (id) => {
     if (!usageHere()) return;
     try { toPanel(id, sessionTotals.pushed(id)); } catch (e) { log.appendLine('session usage: ' + ((e && e.message) || e)); }
@@ -1634,57 +1634,57 @@ function start(context, log, renamed, handing = false) {
     if (!usageHere()) return;
     try {
       const m = sessionTotals.asked(id, () => sessionTotalsOf.afterLastReply(transcriptOf(id)));
-      if (m && !toPanel(id, m) && typeof globalThis.__cceToAllPanels === 'function') globalThis.__cceToAllPanels(m);
+      if (m && !toPanel(id, m) && typeof globalThis.__ccpToAllPanels === 'function') globalThis.__ccpToAllPanels(m);
     } catch (e) { log.appendLine('session usage: ' + ((e && e.message) || e)); }
   };
-  globalThis.__cceFiguresKeepHook = (id, rows) => { keptFigures.keep(id, rows); };
-  globalThis.__cceFiguresAskHook = (id) => { keptFigures.ask(id); askUsage(id); };
-  context.subscriptions.push({ dispose: () => { pushUsage = null; delete globalThis.__cceFiguresKeepHook; delete globalThis.__cceFiguresAskHook; } });
+  globalThis.__ccpFiguresKeepHook = (id, rows) => { keptFigures.keep(id, rows); };
+  globalThis.__ccpFiguresAskHook = (id) => { keptFigures.ask(id); askUsage(id); };
+  context.subscriptions.push({ dispose: () => { pushUsage = null; delete globalThis.__ccpFiguresKeepHook; delete globalThis.__ccpFiguresAskHook; } });
   /* Each conversation's own model (src/model-memory.js, src/page/96-model-memory.js). claudeCodePlus.enabled does not
      turn it off; its own setting does. */
   const modelsHere = () => !removed() && !uninstalling() && cfg().get(MODEL_SETTING, true) === true;
   const keptModels = modelMemory.create({
     dir: () => path.join(context.globalStorageUri.fsPath, modelMemory.DIR),
     on: modelsHere,
-    sendTo: (id, m) => typeof globalThis.__cceToPanel === 'function' && globalThis.__cceToPanel(id, m) === true,
+    sendTo: (id, m) => typeof globalThis.__ccpToPanel === 'function' && globalThis.__ccpToPanel(id, m) === true,
     log: (m) => log.appendLine(m),
   });
-  globalThis.__cceModelHere = () => { try { return modelsHere(); } catch (_) { return false; } };
-  globalThis.__cceModelAskHook = (id) => { keptModels.ask(id); };
-  globalThis.__cceModelKeepHook = (id, model) => { keptModels.keep(id, model); };
+  globalThis.__ccpModelHere = () => { try { return modelsHere(); } catch (_) { return false; } };
+  globalThis.__ccpModelAskHook = (id) => { keptModels.ask(id); };
+  globalThis.__ccpModelKeepHook = (id, model) => { keptModels.keep(id, model); };
   context.subscriptions.push({ dispose: () => {
-    delete globalThis.__cceModelHere; delete globalThis.__cceModelAskHook; delete globalThis.__cceModelKeepHook;
+    delete globalThis.__ccpModelHere; delete globalThis.__ccpModelAskHook; delete globalThis.__ccpModelKeepHook;
   } });
   /* Effort levels work the same way (src/effort-memory.js, src/page/96-effort-memory.js). The page restores a stored
-     level only while Claude Code's running host has the effort edit (__cceEffortEdit), which sends a pick to that
+     level only while Claude Code's running host has the effort edit (__ccpEffortEdit), which sends a pick to that
      conversation's process and nowhere else. */
   const effortsHere = () => !removed() && !uninstalling() && cfg().get(EFFORT_SETTING, true) === true;
   const effortLock = () => effortMemory.envLock({ extra: () => vscode.workspace.getConfiguration('claudeCode').get('environmentVariables', []),
     settingsFile: path.join(claudeDir(), 'settings.json') });
   const keptEfforts = effortMemory.create({
     dir: () => path.join(context.globalStorageUri.fsPath, effortMemory.DIR),
-    on: () => effortsHere() && globalThis.__cceEffortEdit === true,
+    on: () => effortsHere() && globalThis.__ccpEffortEdit === true,
     locked: effortLock,
-    sendTo: (id, m) => typeof globalThis.__cceToPanel === 'function' && globalThis.__cceToPanel(id, m) === true,
+    sendTo: (id, m) => typeof globalThis.__ccpToPanel === 'function' && globalThis.__ccpToPanel(id, m) === true,
     log: (m) => log.appendLine(m),
   });
-  globalThis.__cceEffortHere = () => { try { return effortsHere(); } catch (_) { return false; } };
-  globalThis.__cceEffortAskHook = (id) => { keptEfforts.ask(id); };
-  globalThis.__cceEffortKeepHook = (id, effort) => { keptEfforts.keep(id, effort); };
+  globalThis.__ccpEffortHere = () => { try { return effortsHere(); } catch (_) { return false; } };
+  globalThis.__ccpEffortAskHook = (id) => { keptEfforts.ask(id); };
+  globalThis.__ccpEffortKeepHook = (id, effort) => { keptEfforts.keep(id, effort); };
   context.subscriptions.push({ dispose: () => {
-    delete globalThis.__cceEffortHere; delete globalThis.__cceEffortAskHook; delete globalThis.__cceEffortKeepHook;
+    delete globalThis.__ccpEffortHere; delete globalThis.__ccpEffortAskHook; delete globalThis.__ccpEffortKeepHook;
   } });
   /* Each conversation's model file, and a supervisor's change of its model and effort for the user (src/model-file.js).
      The change is kept as the conversation's own model and effort, so it needs both settings that keep them. */
   const modelFile = modelFileOf.create({
     planDir: () => planDir(),
     modelsOn: modelsHere,
-    effortsOn: () => effortsHere() && globalThis.__cceEffortEdit === true && !effortLock(),
+    effortsOn: () => effortsHere() && globalThis.__ccpEffortEdit === true && !effortLock(),
     keptModel: (id) => modelMemory.read(keptModels.fileOf(id)) || '',
     keptEffort: (id) => effortMemory.read(keptEfforts.fileOf(id)) || '',
     keepModel: (id, model) => keptModels.keep(id, model),
     keepEffort: (id, effort) => keptEfforts.keep(id, effort),
-    toPanel: (id, m) => typeof globalThis.__cceToPanel === 'function' && globalThis.__cceToPanel(id, m) === true,
+    toPanel: (id, m) => typeof globalThis.__ccpToPanel === 'function' && globalThis.__ccpToPanel(id, m) === true,
     shownHere: (id) => shownHere(id),
     titleOf: (id) => { try { return claudeSessionList.titleOf(id) || ''; } catch (_) { return ''; } },
     notify: (text) => { noticeTime.info(vscode, text); },
@@ -1693,9 +1693,9 @@ function start(context, log, renamed, handing = false) {
       : vscode.l10n.t(modelFileOf.NOTICE.plain, by, title, label)),
     log: (m) => log.appendLine(m),
   });
-  globalThis.__cceModelStateHook = (id, msg) => { if (enabled() && !removed() && !uninstalling()) modelFile.noteState(id, msg); };
-  globalThis.__cceModelSetDoneHook = (msg) => { modelFile.done(msg); };
-  context.subscriptions.push({ dispose: () => { delete globalThis.__cceModelStateHook; delete globalThis.__cceModelSetDoneHook; } });
+  globalThis.__ccpModelStateHook = (id, msg) => { if (enabled() && !removed() && !uninstalling()) modelFile.noteState(id, msg); };
+  globalThis.__ccpModelSetDoneHook = (msg) => { modelFile.done(msg); };
+  context.subscriptions.push({ dispose: () => { delete globalThis.__ccpModelStateHook; delete globalThis.__ccpModelSetDoneHook; } });
   /* vscode://xnervwang.claude-code-plus/open?session=<id>, the link a supervisor gives for a conversation it names; a link
      the page made for another agent's conversation also says which (&source=). */
   context.subscriptions.push(vscode.window.registerUriHandler({
@@ -1712,9 +1712,9 @@ function start(context, log, renamed, handing = false) {
   const redrawStewards = () => {
     try { claude.stewardsChanged(); } catch (_) { /* next change */ }
     try { links.refresh(); } catch (_) { /* next change */ }
-    try { if (typeof globalThis.__cceRefreshTabIcons === 'function') globalThis.__cceRefreshTabIcons(); } catch (_) { /* next change */ }
-    try { if (typeof globalThis.__cceSendSessionStates === 'function') globalThis.__cceSendSessionStates(); } catch (_) { /* next change */ }
-    try { if (typeof globalThis.__cceSessionsChanged === 'function') globalThis.__cceSessionsChanged(); } catch (_) { /* next change */ }
+    try { if (typeof globalThis.__ccpRefreshTabIcons === 'function') globalThis.__ccpRefreshTabIcons(); } catch (_) { /* next change */ }
+    try { if (typeof globalThis.__ccpSendSessionStates === 'function') globalThis.__ccpSendSessionStates(); } catch (_) { /* next change */ }
+    try { if (typeof globalThis.__ccpSessionsChanged === 'function') globalThis.__ccpSessionsChanged(); } catch (_) { /* next change */ }
   };
   /* The supervisors of conversation `key` for Agent Plus: the lead first, with `lead: true`, then the observers
      (src/steward-leads.js). */
@@ -1764,7 +1764,7 @@ function start(context, log, renamed, handing = false) {
     if (stewardWatch) { planNames.watching(''); try { stewardWatch.close(); } catch (_) { /* closed */ } }
   } });
 
-  globalThis.__cceAnswerHook = (key, sent, reason, detail) => {
+  globalThis.__ccpAnswerHook = (key, sent, reason, detail) => {
     if (key !== ANSWERS_READY) { claude.answered(key, sent, reason, detail); return; }
     if (answersReady.size > 500) answersReady.clear();
     if (confirming.size > 500) confirming.clear();
@@ -1772,7 +1772,7 @@ function start(context, log, renamed, handing = false) {
     answersReady.add(detail);
     if (reason === 'confirms') confirming.add(detail); else confirming.delete(detail);
   };
-  context.subscriptions.push({ dispose: () => { if (globalThis.__cceAnswerHook) delete globalThis.__cceAnswerHook; } });
+  context.subscriptions.push({ dispose: () => { if (globalThis.__ccpAnswerHook) delete globalThis.__ccpAnswerHook; } });
   /*
    * Claude Code's own notices of a permission request, a question, a plan to review and auto mode's choice are left to
    * Agent Plus while Agent Plus shows notices of the same waits (src/waiting-for.js). The patched host puts the answer
@@ -1782,7 +1782,7 @@ function start(context, log, renamed, handing = false) {
   /* Claude Code's own Ctrl+Shift+T is left to the session list's while the list archives and deletes on its own in this
      window (the host edit "reopen shortcut left to the session list"). Decided again with the waits below. */
   let listManages = false;
-  globalThis.__cceListReopens = () => listManages;
+  globalThis.__ccpListReopens = () => listManages;
   const decideReopen = () => {
     let next = false;
     try { next = !removed() && !!agentCore && typeof agentCore.sessionListManages === 'function' && agentCore.sessionListManages() === true; } catch (_) { next = false; }
@@ -1790,9 +1790,9 @@ function start(context, log, renamed, handing = false) {
     listManages = next;
     if (closing) return;
     log.appendLine(next ? 'Ctrl+Shift+T is left to the session list' : 'Ctrl+Shift+T reopens Claude Code\'s own closed tabs');
-    try { if (typeof globalThis.__cceLastClosedAgain === 'function') globalThis.__cceLastClosedAgain(); } catch (_) { /* the next close works it out */ }
+    try { if (typeof globalThis.__ccpLastClosedAgain === 'function') globalThis.__ccpLastClosedAgain(); } catch (_) { /* the next close works it out */ }
   };
-  context.subscriptions.push({ dispose: () => { if (globalThis.__cceListReopens) delete globalThis.__cceListReopens; } });
+  context.subscriptions.push({ dispose: () => { if (globalThis.__ccpListReopens) delete globalThis.__ccpListReopens; } });
   const decideWaits = () => {
     const ask = { core: agentCore, on: enabled() && !removed(), announcesWaits: coreLink.announcesWaits, coreHas: coreLink.coreHas };
     const next = waitingFor.leftToAgentPlus(ask), held = waitingFor.leftHeldToAgentPlus(ask);
@@ -1804,7 +1804,7 @@ function start(context, log, renamed, handing = false) {
     waitsLeft = next;
     heldLeft = held;
     if (closing) return;
-    try { if (typeof globalThis.__cceToAllPanels === 'function') globalThis.__cceToAllPanels({ type: 'cce_waits_announced', on: next, held }); } catch (_) { /* the next change */ }
+    try { if (typeof globalThis.__ccpToAllPanels === 'function') globalThis.__ccpToAllPanels({ type: 'ccp_waits_announced', on: next, held }); } catch (_) { /* the next change */ }
   };
   /* Asked again when a setting changes (the settings listener below), on each half-minute tick, which also sees the
      extension removed, and when the workspace is trusted. */
@@ -1824,8 +1824,8 @@ function start(context, log, renamed, handing = false) {
     if (r.core && typeof r.core.onDidChangeTemporary === 'function') {
       try {
         context.subscriptions.push(r.core.onDidChangeTemporary(() => {
-          try { if (typeof globalThis.__cceRefreshTabIcons === 'function') globalThis.__cceRefreshTabIcons(); } catch (_) { /* next change */ }
-          try { if (typeof globalThis.__cceSessionsChanged === 'function') globalThis.__cceSessionsChanged(); } catch (_) { /* next change */ }
+          try { if (typeof globalThis.__ccpRefreshTabIcons === 'function') globalThis.__ccpRefreshTabIcons(); } catch (_) { /* next change */ }
+          try { if (typeof globalThis.__ccpSessionsChanged === 'function') globalThis.__ccpSessionsChanged(); } catch (_) { /* next change */ }
         }));
       } catch (e) { log.appendLine('temporary conversations: ' + ((e && e.message) || e)); }
     }
@@ -1899,7 +1899,7 @@ function start(context, log, renamed, handing = false) {
   };
   let chatPoll = 0;
   const stopPolling = () => { if (chatPoll) { clearInterval(chatPoll); chatPoll = 0; } };
-  globalThis.__cceChatHook = () => {
+  globalThis.__ccpChatHook = () => {
     // Being called at all proves the patch is in, so the fallback below has nothing left to do.
     stopPolling();
     try { followChat(); } catch (e) { /* never break the host's own setter */ }
@@ -1909,27 +1909,27 @@ function start(context, log, renamed, handing = false) {
      it stops for good the first time the callback arrives. */
   chatPoll = setInterval(followChat, 1000);
   context.subscriptions.push({
-    dispose: () => { stopPolling(); if (globalThis.__cceChatHook) delete globalThis.__cceChatHook; },
+    dispose: () => { stopPolling(); if (globalThis.__ccpChatHook) delete globalThis.__ccpChatHook; },
   });
   /* A Claude Code panel's page got focus (src/page/92-focus.js). */
-  globalThis.__cceFocusHook = (sessionId) => {
+  globalThis.__ccpFocusHook = (sessionId) => {
     try { claude.pageFocus(sessionId); } catch (e) { log.appendLine('page focus: ' + (e && e.message)); }
     // A Claude Code panel in the sidebar has no tab, so its focus is the only sign it is in front again.
     if (typeof sessionId === 'string' && sessionId) setOther(null);
   };
-  context.subscriptions.push({ dispose: () => { if (globalThis.__cceFocusHook) delete globalThis.__cceFocusHook; } });
+  context.subscriptions.push({ dispose: () => { if (globalThis.__ccpFocusHook) delete globalThis.__ccpFocusHook; } });
   /* For the window test only, which sets this variable: what the Claude source counts as in front (focusState). */
   if (process.env.CLAUDE_CODE_PLUS_UI_CONTROL) {
-    globalThis.__cceFocusState = () => Object.assign(claude.focusState(), { unread: [...unreadKeys] });
-    context.subscriptions.push({ dispose: () => { delete globalThis.__cceFocusState; } });
+    globalThis.__ccpFocusState = () => Object.assign(claude.focusState(), { unread: [...unreadKeys] });
+    context.subscriptions.push({ dispose: () => { delete globalThis.__ccpFocusState; } });
   }
   /* A panel reports its time zone as it opens, which is usually after this has activated. */
-  globalThis.__cceTzHook = () => {
+  globalThis.__ccpTzHook = () => {
     try { writeClientZone(); } catch (e) { /* never break the host's own message handling */ }
   };
   /* A panel can report before this activates, and then only the global above holds its zone. */
   writeClientZone();
-  context.subscriptions.push({ dispose: () => { if (globalThis.__cceTzHook) delete globalThis.__cceTzHook; } });
+  context.subscriptions.push({ dispose: () => { if (globalThis.__ccpTzHook) delete globalThis.__ccpTzHook; } });
   /* The patched host asks for each tab's icon here (src/tabdot.js). VS Code sends an icon to the editor only when the
      object changes, so each file keeps one Uri. */
   /*
@@ -2062,10 +2062,10 @@ function start(context, log, renamed, handing = false) {
     log.appendLine('work running: ' + ([...next].map((id) => id.slice(0, 8)).join(', ') || 'none'));
     bgWorking = next;
     marksNow.forget();
-    try { if (typeof globalThis.__cceRefreshTabIcons === 'function') globalThis.__cceRefreshTabIcons(); } catch (_) { /* next change */ }
-    try { if (typeof globalThis.__cceSendSessionStates === 'function') globalThis.__cceSendSessionStates(); } catch (_) { /* next change */ }
+    try { if (typeof globalThis.__ccpRefreshTabIcons === 'function') globalThis.__ccpRefreshTabIcons(); } catch (_) { /* next change */ }
+    try { if (typeof globalThis.__ccpSendSessionStates === 'function') globalThis.__ccpSendSessionStates(); } catch (_) { /* next change */ }
   };
-  globalThis.__cceWithBackground = (infos) => (Array.isArray(infos) && bgWorking.size
+  globalThis.__ccpWithBackground = (infos) => (Array.isArray(infos) && bgWorking.size
     ? infos.map((i) => (i && i.state === 'idle' && bgWorking.has(i.sessionId) ? Object.assign({}, i, { state: 'running' }) : i))
     : infos);
   /* The agent map's Stop (src/map-stop.js), with the session and worker lists the map is drawn from. After a stop the
@@ -2081,11 +2081,11 @@ function start(context, log, renamed, handing = false) {
         readBgWorking().catch((e) => log.appendLine('work running after a stop: ' + (e && e.message))).finally(() => { writeLiveNow(); refreshMarks(); });
       }, 1500);
     } });
-  globalThis.__cceMapStopHook = (sessionId, ask) => {
+  globalThis.__ccpMapStopHook = (sessionId, ask) => {
     if (removed() || !enabled() || switchedOff().includes('backgroundSessions')) return;
     mapStop.stop(sessionId, ask).catch((e) => log.appendLine('agent map: stop: ' + ((e && e.message) || e)));
   };
-  context.subscriptions.push({ dispose: () => { clearTimeout(stopRescan); delete globalThis.__cceMapStopHook; } });
+  context.subscriptions.push({ dispose: () => { clearTimeout(stopRescan); delete globalThis.__ccpMapStopHook; } });
   /*
    * Each conversation's dot (src/activity.js). A conversation this window does not show is judged by `claude agents`,
    * as fresh as the last time something asked for it (src/claude-source.js), and not at all once that is older than
@@ -2116,25 +2116,25 @@ function start(context, log, renamed, handing = false) {
     activity.activityOf({ host, turn: turns.get(id), bg: bgWorking.has(id), agent: agentOf(id), silent: silent() });
   /* For the window test only: what a conversation's activity here is made of. */
   if (process.env.CLAUDE_CODE_PLUS_UI_CONTROL) {
-    globalThis.__cceActivityParts = (id) => {
+    globalThis.__ccpActivityParts = (id) => {
       const a = claude.agentsNow(), agent = agentOf(id);
       return { activity: activityFor(id), live: liveStates.get(id) || '', host: hostStates().get(id) || '', turn: turns.get(id),
         bg: bgWorking.has(id), agent: agent && { busy: agent.busy, waitingFor: agent.waitingFor }, listAge: a.at > 0 ? Date.now() - a.at : null,
         silent: silent() };
     };
-    context.subscriptions.push({ dispose: () => { delete globalThis.__cceActivityParts; } });
+    context.subscriptions.push({ dispose: () => { delete globalThis.__ccpActivityParts; } });
   }
   const lastUser = activity.lastUserReader();
   /* Whether the user started or wrote during a conversation's latest turn, for Agent Plus's notices (src/relay.js). */
   const turnByUser = relay.turnByUserCache();
   /* A page asks this when a turn ends and plays its chime only for a turn that counts as the user's
      (src/page/65-chime.js). */
-  globalThis.__cceTurnAskHook = (id) => {
+  globalThis.__ccpTurnAskHook = (id) => {
     let byUser = true;
     try { byUser = turnByUser(transcriptOf(id)) !== false; } catch (_) { byUser = true; }
-    try { if (typeof globalThis.__cceToPanel === 'function') globalThis.__cceToPanel(id, { type: 'cce_turn', sessionId: id, byUser }); } catch (_) { /* the page chimes on its own after a while */ }
+    try { if (typeof globalThis.__ccpToPanel === 'function') globalThis.__ccpToPanel(id, { type: 'ccp_turn', sessionId: id, byUser }); } catch (_) { /* the page chimes on its own after a while */ }
   };
-  context.subscriptions.push({ dispose: () => { delete globalThis.__cceTurnAskHook; } });
+  context.subscriptions.push({ dispose: () => { delete globalThis.__ccpTurnAskHook; } });
   /* Kept while the plan, and the time of the user's last message, stay the same. */
   const questionSeen = new Map();
   const freshQuestionOf = (id) => {
@@ -2157,9 +2157,9 @@ function start(context, log, renamed, handing = false) {
   /* Each change of the dots is logged, like the set of work running, so that a wrong dot can be put down either to what
      was worked out here or to the drawing. */
   /* A name typed into a rename box, or prefilled in one, without this extension's marks (src/host.js). */
-  globalThis.__cceCleanTitle = (title) => (typeof title === 'string' ? titleMarks.withoutMarks(title) : title);
+  globalThis.__ccpCleanTitle = (title) => (typeof title === 'string' ? titleMarks.withoutMarks(title) : title);
   let marksSent = '', marksLogged = '', marksMade = null;
-  globalThis.__cceActivityMap = () => {
+  globalThis.__ccpActivityMap = () => {
     try {
       if (!enabled() || removed()) return undefined;
       const m = marksNow();
@@ -2178,8 +2178,8 @@ function start(context, log, renamed, handing = false) {
     try {
       if (!enabled() || removed()) return;
       const m = marksNow();
-      if (m !== marksMade && JSON.stringify(m) !== marksSent && typeof globalThis.__cceSendSessionStates === 'function') globalThis.__cceSendSessionStates();
-      if (typeof globalThis.__cceRefreshTabIcons === 'function') globalThis.__cceRefreshTabIcons();
+      if (m !== marksMade && JSON.stringify(m) !== marksSent && typeof globalThis.__ccpSendSessionStates === 'function') globalThis.__ccpSendSessionStates();
+      if (typeof globalThis.__ccpRefreshTabIcons === 'function') globalThis.__ccpRefreshTabIcons();
     } catch (e) { log.appendLine('conversation dots: ' + ((e && e.message) || e)); }
   };
   const bgTimer = setInterval(() => {
@@ -2191,14 +2191,14 @@ function start(context, log, renamed, handing = false) {
   }, 10000);
   context.subscriptions.push({ dispose: () => {
     clearInterval(bgTimer);
-    if (globalThis.__cceWithBackground) delete globalThis.__cceWithBackground;
-    if (globalThis.__cceActivityMap) delete globalThis.__cceActivityMap;
-    if (globalThis.__cceCleanTitle) delete globalThis.__cceCleanTitle;
+    if (globalThis.__ccpWithBackground) delete globalThis.__ccpWithBackground;
+    if (globalThis.__ccpActivityMap) delete globalThis.__ccpActivityMap;
+    if (globalThis.__ccpCleanTitle) delete globalThis.__ccpCleanTitle;
   } });
   const tabIcons = new Map(), tabIconUris = new Map();
   const stewardTable = stewardMarks.tableReader(planDir), stewardTabs = new WeakMap();
   /* `unread`: whether the conversation has a reply not read yet, which the host works out (src/host.js). */
-  globalThis.__cceTabIcon = (panel, state, run, home, sessionId, unread) => {
+  globalThis.__ccpTabIcon = (panel, state, run, home, sessionId, unread) => {
     try {
       claude.track(panel, sessionId);
       const has = typeof sessionId === 'string' && !!sessionId;
@@ -2231,14 +2231,14 @@ function start(context, log, renamed, handing = false) {
       return tabIconUris.get(file);
     } catch (e) { return undefined; /* the host sets its own icon */ }
   };
-  context.subscriptions.push({ dispose: () => { if (globalThis.__cceTabIcon) delete globalThis.__cceTabIcon; } });
+  context.subscriptions.push({ dispose: () => { if (globalThis.__ccpTabIcon) delete globalThis.__ccpTabIcon; } });
   /* The envelope after a tab's title takes its form from the theme (src/envelope.js); the session list's follows the page's own theme class. */
   context.subscriptions.push(envelope.onEnvelopeChange(vscode, () => {
-    try { if (typeof globalThis.__cceRefreshTabIcons === 'function') globalThis.__cceRefreshTabIcons(); } catch (_) { /* next change */ }
+    try { if (typeof globalThis.__ccpRefreshTabIcons === 'function') globalThis.__ccpRefreshTabIcons(); } catch (_) { /* next change */ }
   }));
   /* Panels the editor restored before this extension started reported their icons and states before anything listened. */
-  try { if (typeof globalThis.__cceRefreshTabIcons === 'function') globalThis.__cceRefreshTabIcons(); } catch (_) { /* next change */ }
-  try { if (typeof globalThis.__cceSendSessionStates === 'function') globalThis.__cceSendSessionStates(); } catch (_) { /* next change */ }
+  try { if (typeof globalThis.__ccpRefreshTabIcons === 'function') globalThis.__ccpRefreshTabIcons(); } catch (_) { /* next change */ }
+  try { if (typeof globalThis.__ccpSendSessionStates === 'function') globalThis.__ccpSendSessionStates(); } catch (_) { /* next change */ }
   /*
    * Conversations pinned in the session list, kept from Claude Code's transcript cleanup (src/sessionpins.js). The
    * margin it keeps is days, so once every half hour is far more often than it needs; a pin gets a pass of its own a
@@ -2293,8 +2293,8 @@ function start(context, log, renamed, handing = false) {
   context.subscriptions.push({ dispose: () => { officialSessionList.dispose(); } });
   /* Read by the patched host each time it lists sessions: with background sessions shown, Claude Code's listing keeps
      its `claude -p` sessions as well (src/host.js). */
-  globalThis.__cceListProgrammatic = () => !removed() && showBackground();
-  globalThis.__cceListedSessions = (entries, cwd) => {
+  globalThis.__ccpListProgrammatic = () => !removed() && showBackground();
+  globalThis.__ccpListedSessions = (entries, cwd) => {
     if (removed()) return entries;
     const t0 = Date.now();
     const listed = showBackground() ? bgSessions.withoutDaemons(entries, cwd) : bgSessions.withoutBackground(entries, cwd);
@@ -2313,8 +2313,8 @@ function start(context, log, renamed, handing = false) {
   const keepTimer = setInterval(() => keepPinned(), 30 * 60000);
   context.subscriptions.push({ dispose: () => {
     clearTimeout(keepFirst); clearInterval(keepTimer); if (keepSoon) clearTimeout(keepSoon);
-    if (globalThis.__cceListedSessions) delete globalThis.__cceListedSessions;
-    if (globalThis.__cceListProgrammatic) delete globalThis.__cceListProgrammatic;
+    if (globalThis.__ccpListedSessions) delete globalThis.__ccpListedSessions;
+    if (globalThis.__ccpListProgrammatic) delete globalThis.__ccpListProgrammatic;
   } });
   /*
    * Claude Code tabs VS Code did not bring back (src/droppedtabs.js), looked for after Claude Code has started: by then
@@ -2383,8 +2383,8 @@ function start(context, log, renamed, handing = false) {
     }
     return settled;
   };
-  const sessionsElsewhere = () => { try { return typeof globalThis.__cceSessionsElsewhere === 'function' ? globalThis.__cceSessionsElsewhere() : []; } catch (_) { return []; } };
-  const sessionsShown = () => { try { return typeof globalThis.__cceSessionsShown === 'function' ? globalThis.__cceSessionsShown() : []; } catch (_) { return []; } };
+  const sessionsElsewhere = () => { try { return typeof globalThis.__ccpSessionsElsewhere === 'function' ? globalThis.__ccpSessionsElsewhere() : []; } catch (_) { return []; } };
+  const sessionsShown = () => { try { return typeof globalThis.__ccpSessionsShown === 'function' ? globalThis.__ccpSessionsShown() : []; } catch (_) { return []; } };
   /* Reopens the kept conversations that no window shows; those shown somewhere by now are taken off the list. */
   const reopenKept = (why, answerMs) => {
     const kept = droppedTabs.pendingOf(context.workspaceState.get(PENDING_KEY)).filter((k) => !awaiting.has(k.sessionId));
@@ -2437,23 +2437,23 @@ function start(context, log, renamed, handing = false) {
   };
   catchUpDue = (due) => { for (const id of new Set([...due, ...catchUpWaiting])) catchUpNow(id); };
   if (process.env.CLAUDE_CODE_PLUS_UI_CONTROL) {
-    globalThis.__cceCatchUp = (id) => catchUpNow(id);
-    context.subscriptions.push({ dispose: () => { delete globalThis.__cceCatchUp; } });
+    globalThis.__ccpCatchUp = (id) => catchUpNow(id);
+    context.subscriptions.push({ dispose: () => { delete globalThis.__ccpCatchUp; } });
   }
-  /* Hooks for the window test. __cceReopenDropped(list, answerMs) reopens `list`, or the kept conversations when there
-     is no list, and resolves when each tab has answered or been closed. __cceReopenOnFocus = false stops the reopening
+  /* Hooks for the window test. __ccpReopenDropped(list, answerMs) reopens `list`, or the kept conversations when there
+     is no list, and resolves when each tab has answered or been closed. __ccpReopenOnFocus = false stops the reopening
      when the window comes to the front. */
-  globalThis.__cceReopenDropped = (list, answerMs = REOPEN_ANSWER_MS) => (Array.isArray(list) ? reopenTabs(list, '', answerMs) : reopenKept('', answerMs));
-  globalThis.__cceDroppedKept = () => droppedTabs.pendingOf(context.workspaceState.get(PENDING_KEY));
+  globalThis.__ccpReopenDropped = (list, answerMs = REOPEN_ANSWER_MS) => (Array.isArray(list) ? reopenTabs(list, '', answerMs) : reopenKept('', answerMs));
+  globalThis.__ccpDroppedKept = () => droppedTabs.pendingOf(context.workspaceState.get(PENDING_KEY));
   let droppedTries = 0, droppedTimer = setTimeout(function lookForDropped() {
     droppedTimer = undefined;
-    const atStart = globalThis.__cceTabsAtStart, shown = globalThis.__cceSessionsShown;
+    const atStart = globalThis.__ccpTabsAtStart, shown = globalThis.__ccpSessionsShown;
     if (!Array.isArray(atStart) || typeof shown !== 'function') {
       if (++droppedTries < 45) droppedTimer = setTimeout(lookForDropped, 2000);
       return;
     }
     if (!enabled() || removed() || cfg().get(REOPEN_SETTING, true) === false) return;
-    const elsewhere = () => { try { return typeof globalThis.__cceSessionsElsewhere === 'function' ? globalThis.__cceSessionsElsewhere() : []; } catch (_) { return []; } };
+    const elsewhere = () => { try { return typeof globalThis.__ccpSessionsElsewhere === 'function' ? globalThis.__ccpSessionsElsewhere() : []; } catch (_) { return []; } };
     let lost, waiting;
     /* A kept conversation whose tab is open again leaves the list: closing that tab later must not have the window
        reopen it. A tab titled for its conversation comes back by itself. */
@@ -2470,7 +2470,7 @@ function start(context, log, renamed, handing = false) {
     /* Coming to the front, the window reopens the conversations whose tab it closed. */
     let retried = 0;
     if (typeof vscode.window.onDidChangeWindowState === 'function') context.subscriptions.push(vscode.window.onDidChangeWindowState((s) => {
-      if (!s.focused || Date.now() - retried < REOPEN_ANSWER_MS || globalThis.__cceReopenOnFocus === false) return;
+      if (!s.focused || Date.now() - retried < REOPEN_ANSWER_MS || globalThis.__ccpReopenOnFocus === false) return;
       retried = Date.now();
       reopenKept(' now that this window is in front').catch(() => {});
     }));
@@ -2493,15 +2493,15 @@ function start(context, log, renamed, handing = false) {
      dropped tabs above. The unread marks the host clears while a tab is in front are set again afterwards
      (src/load-marks.js). */
   const hostMarks = () => {
-    if (!['__cceSendSessionStates', '__cceShownVisibly', '__cceSetUnread'].every((n) => typeof globalThis[n] === 'function')) return null;
-    globalThis.__cceSendSessionStates();
+    if (!['__ccpSendSessionStates', '__ccpShownVisibly', '__ccpSetUnread'].every((n) => typeof globalThis[n] === 'function')) return null;
+    globalThis.__ccpSendSessionStates();
     return [...unreadKeys];
   };
-  const onScreen = (k) => { try { return globalThis.__cceShownVisibly(k) === true; } catch (_) { return true; } };
-  const markAgain = (k) => { try { globalThis.__cceSetUnread(k, true); } catch (e) { log.appendLine(`marking ${k} unread again: ${e && e.message}`); } };
+  const onScreen = (k) => { try { return globalThis.__ccpShownVisibly(k) === true; } catch (_) { return true; } };
+  const markAgain = (k) => { try { globalThis.__ccpSetUnread(k, true); } catch (e) { log.appendLine(`marking ${k} unread again: ${e && e.message}`); } };
   let loadTries = 0, loadTimer = setTimeout(function loadRestored() {
     loadTimer = undefined;
-    if (!Array.isArray(globalThis.__cceTabsAtStart)) {
+    if (!Array.isArray(globalThis.__ccpTabsAtStart)) {
       if (++loadTries < 45) loadTimer = setTimeout(loadRestored, 2000);
       return;
     }
@@ -2517,32 +2517,32 @@ function start(context, log, renamed, handing = false) {
   context.subscriptions.push({ dispose: () => {
     if (loadTimer) clearTimeout(loadTimer);
     if (droppedTimer) clearTimeout(droppedTimer);
-    if (globalThis.__cceTabsAtStart) delete globalThis.__cceTabsAtStart;
-    delete globalThis.__cceReopenDropped;
-    delete globalThis.__cceDroppedKept;
-    delete globalThis.__cceReopenOnFocus;
-    if (globalThis.__cceSessionsShown) delete globalThis.__cceSessionsShown;
-    if (globalThis.__cceSessionsElsewhere) delete globalThis.__cceSessionsElsewhere;
-    if (globalThis.__cceTabRecord) delete globalThis.__cceTabRecord;
+    if (globalThis.__ccpTabsAtStart) delete globalThis.__ccpTabsAtStart;
+    delete globalThis.__ccpReopenDropped;
+    delete globalThis.__ccpDroppedKept;
+    delete globalThis.__ccpReopenOnFocus;
+    if (globalThis.__ccpSessionsShown) delete globalThis.__ccpSessionsShown;
+    if (globalThis.__ccpSessionsElsewhere) delete globalThis.__ccpSessionsElsewhere;
+    if (globalThis.__ccpTabRecord) delete globalThis.__ccpTabRecord;
   } });
   /* Reads an image file for the panel that asked (src/page/94-reply-images.js) and sends it back. */
-  globalThis.__cceImageHook = (sessionId, id, src) => {
+  globalThis.__ccpImageHook = (sessionId, id, src) => {
     const answer = (r) => {
-      try { if (typeof globalThis.__cceToPanel === 'function') globalThis.__cceToPanel(sessionId, Object.assign({ type: 'cce_image', id }, r)); }
+      try { if (typeof globalThis.__ccpToPanel === 'function') globalThis.__ccpToPanel(sessionId, Object.assign({ type: 'ccp_image', id }, r)); }
       catch (_) { /* the panel is gone */ }
     };
     if (removed() || !enabled() || switchedOff().includes('replyImages')) { answer({ ok: false, reason: 'Images in replies are switched off.' }); return; }
     replyImages.load(src).then(answer, () => answer({ ok: false, reason: 'The file could not be read.' }));
   };
-  context.subscriptions.push({ dispose: () => { if (globalThis.__cceImageHook) delete globalThis.__cceImageHook; } });
+  context.subscriptions.push({ dispose: () => { if (globalThis.__ccpImageHook) delete globalThis.__ccpImageHook; } });
   context.subscriptions.push({ dispose: () => {
-    if (globalThis.__cceSessionsChanged) delete globalThis.__cceSessionsChanged;
+    if (globalThis.__ccpSessionsChanged) delete globalThis.__ccpSessionsChanged;
   } });
   /* The patched host reports each tab the person closes; Agent Plus's session list shows it under Recently closed. A
      process can take a while longer to end on Windows, so after a close the `claude agents` list is read twice more. */
   const CLOSED_REREAD_MS = [3000, 10000];
   let closedRereads = [];
-  globalThis.__cceClosedHook = (id) => {
+  globalThis.__ccpClosedHook = (id) => {
     try { sessionList.closed(id, 'tab'); } catch (_) { /* the core finds it closed itself */ }
     unshownCloses.noteReported(id);
     /* Agent Plus counts the running conversations from this list, so it is told each time the list is read again. */
@@ -2565,12 +2565,12 @@ function start(context, log, renamed, handing = false) {
   context.subscriptions.push({ dispose: () => {
     for (const t of closedRereads) clearTimeout(t);
     closedRereads = [];
-    if (globalThis.__cceClosedHook) delete globalThis.__cceClosedHook;
-    if (globalThis.__cceSendSessionStates) delete globalThis.__cceSendSessionStates;
+    if (globalThis.__ccpClosedHook) delete globalThis.__ccpClosedHook;
+    if (globalThis.__ccpSendSessionStates) delete globalThis.__ccpSendSessionStates;
   } });
   /* The patched host (src/host.js) passes on every report of a panel that failed to load; see src/panel-rebuild.js. */
-  globalThis.__ccePanelFailedHook = panelRebuild.create({ log: (line) => log.appendLine(line) });
-  context.subscriptions.push({ dispose: () => { if (globalThis.__ccePanelFailedHook) delete globalThis.__ccePanelFailedHook; } });
+  globalThis.__ccpPanelFailedHook = panelRebuild.create({ log: (line) => log.appendLine(line) });
+  context.subscriptions.push({ dispose: () => { if (globalThis.__ccpPanelFailedHook) delete globalThis.__ccpPanelFailedHook; } });
   /* Rename requests from conversations (src/retitle.js): a window showing the conversation takes one at once, any other
      window after a moment, and a window with this extension switched off takes none. */
   const retitle = retitleHost.create({
@@ -2898,7 +2898,7 @@ function start(context, log, renamed, handing = false) {
     /* Account & usage says how Claude Code signs in, which these two settings change. */
     if (e.affectsConfiguration('claudeCode.claudeProcessWrapper') || e.affectsConfiguration('claudeCode.environmentVariables')) sessionList.accountChanged();
     if (e.affectsConfiguration(HIDE_BG_SETTING)) {
-      try { if (typeof globalThis.__cceSessionsChanged === 'function') globalThis.__cceSessionsChanged(); } catch (_) { /* the list catches up on its next read */ }
+      try { if (typeof globalThis.__ccpSessionsChanged === 'function') globalThis.__ccpSessionsChanged(); } catch (_) { /* the list catches up on its next read */ }
     }
     if (!LIVE_SETTINGS.some((k) => e.affectsConfiguration(k))) return;
     const c = cfg().get(COLOR_SETTING, '');
@@ -2912,7 +2912,7 @@ function start(context, log, renamed, handing = false) {
     if (!hostPatchedBefore || reloadOffered) return;
     const stop = hostLoaded.watch({
       active: () => { const ext = vscode.extensions.getExtension(host.id); return !!(ext && ext.isActive); },
-      hooked: () => typeof globalThis.__cceSessionsShown === 'function',
+      hooked: () => typeof globalThis.__ccpSessionsShown === 'function',
       onStale: () => {
         if (reloadOffered) return;
         reloadOffered = true;

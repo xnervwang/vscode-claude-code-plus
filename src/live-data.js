@@ -39,7 +39,7 @@ function sliceFor(lists, sid) {
   };
 }
 
-const message = (sid, slice) => Object.assign({ type: 'cce_live', sessionId: sid }, slice);
+const message = (sid, slice) => Object.assign({ type: 'ccp_live', sessionId: sid }, slice);
 
 /**
  * `shown()` gives the conversations this window has a panel for. push() sends each shown conversation whose part

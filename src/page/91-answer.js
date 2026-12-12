@@ -13,7 +13,7 @@
   var ANSWER_INPUT = '[role="textbox"][aria-label="Message input"]';
   var answerResult = function(id, sent, reason, detail){
     /* The handle the panel's own bundle asked for, which src/panel-tz.js hands out again rather than asking twice. */
-    try { acquireVsCodeApi().postMessage({ type: 'cce_answer_result', id: id, sent: sent, reason: reason || '', detail: detail || '' }); }
+    try { acquireVsCodeApi().postMessage({ type: 'ccp_answer_result', id: id, sent: sent, reason: reason || '', detail: detail || '' }); }
     catch (e) { /* the sender reports it as not sent when its wait runs out */ }
   };
   var inputText = function(box){ return String(box.textContent || '').replace(/\u200b/g, '').trim(); };
@@ -287,7 +287,7 @@
   var submittedNew = {};
   var NEW_ID_WAIT_MS = 15000;
   var submitResult = function(id, sent, reason, sessionId){
-    try { acquireVsCodeApi().postMessage({ type: 'cce_submit_result', id: id, sent: sent, reason: reason || '', sessionId: sessionId || '' }); }
+    try { acquireVsCodeApi().postMessage({ type: 'ccp_submit_result', id: id, sent: sent, reason: reason || '', sessionId: sessionId || '' }); }
     catch (e) { /* the host reports it as not known when its wait runs out */ }
   };
   var submitNew = function(m){
@@ -312,14 +312,14 @@
   /* An answer handed over before this page listens is lost, and a tab a supervisor has just opened on a stored conversation
      (src/relay.js) is sent its text at once. So the page says, through the answers' own reply, when it listens for its
      conversation: as it starts listening, and when it finds which conversation it shows. */
-  var ANSWERS_READY = 'cce-answers-ready';
+  var ANSWERS_READY = 'ccp-answers-ready';
   var answersOn = false, answersSaidFor = '';
   var sayAnswersReady = function(){
     var sid = sigValue('sessionId');
     if (!answersOn || typeof sid !== 'string' || !sid) return;
     /* With reason 'confirms' the host learns to send this page a go before it types (waitForGo above). */
     try {
-      acquireVsCodeApi().postMessage({ type: 'cce_answer_result', id: ANSWERS_READY, sent: false, reason: 'confirms', detail: sid });
+      acquireVsCodeApi().postMessage({ type: 'ccp_answer_result', id: ANSWERS_READY, sent: false, reason: 'confirms', detail: sid });
       answersSaidFor = sid;
     } catch (e) { /* the supervisor's text then waits until its wait runs out */ }
   };
@@ -331,19 +331,19 @@
   var listenForAnswers = function(){
     window.addEventListener('message', function(ev){
       var d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
-      if (m && m.type === 'cce_submit' && typeof m.text === 'string' && typeof m.id === 'string') {
+      if (m && m.type === 'ccp_submit' && typeof m.text === 'string' && typeof m.id === 'string') {
         try { submitNew(m); } catch (e) { submitResult(m.id, false, 'error', ''); }
         return;
       }
-      if (m && m.type === 'cce_answer_go' && typeof m.id === 'string') {
+      if (m && m.type === 'ccp_answer_go' && typeof m.id === 'string') {
         try { takeGo(m.id, m.draft === true); } catch (e) { answerResult(m.id, false, 'error'); }
         return;
       }
-      if (m && m.type === 'cce_prefill' && typeof m.text === 'string' && typeof m.id === 'string') {
+      if (m && m.type === 'ccp_prefill' && typeof m.text === 'string' && typeof m.id === 'string') {
         try { takePrefill(m); } catch (e) { answerResult(m.id, false, 'error'); }
         return;
       }
-      if (!m || m.type !== 'cce_answer' || typeof m.text !== 'string' || typeof m.id !== 'string') return;
+      if (!m || m.type !== 'ccp_answer' || typeof m.text !== 'string' || typeof m.id !== 'string') return;
       try { sendAnswer(m); } catch (e) { answerResult(m.id, false, 'error'); }
     });
     answersOn = true;

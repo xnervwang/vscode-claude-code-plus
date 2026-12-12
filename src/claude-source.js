@@ -68,7 +68,7 @@ const ANSWER_GO_MS = 12000;
  * The four waits again, for the retries of a message src/relay.js kept; no script is waiting for those. A VS Code
  * window left in the background on the user's machine runs its timers about once a minute, and VS Code sends what the
  * window's panels post to this host on such a timer: a panel's ready and result can each arrive up to a minute late.
- * What this host sends them is posted straight to the panel's page (__cceToPanelNow in src/host.js): Claude Code's own
+ * What this host sends them is posted straight to the panel's page (__ccpToPanelNow in src/host.js): Claude Code's own
  * queue in such a window can hold a busy panel's messages for many minutes, longer than any of these waits.
  */
 const PATIENT_TIMES = { ready: 75000, goWait: 80000, send: 85000, go: 90000 };

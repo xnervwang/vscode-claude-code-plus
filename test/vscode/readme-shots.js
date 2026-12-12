@@ -82,13 +82,13 @@ async function main() {
     if (want('navigation')) {
       await focus(false);
       await toMessage(conv, 'What happens if someone sets a budget for a category');
-      await conv.locator('#cce-toc-handle').click();
-      await until(() => conv.evaluate(() => { const t = document.getElementById('cce-toc'); return t && t.style.display === 'block'; }), 5000, 200);
+      await conv.locator('#ccp-toc-handle').click();
+      await until(() => conv.evaluate(() => { const t = document.getElementById('ccp-toc'); return t && t.style.display === 'block'; }), 5000, 200);
       await away();
-      await conv.locator('#cce-toc > div:nth-child(2) > div').nth(3).hover();
+      await conv.locator('#ccp-toc > div:nth-child(2) > div').nth(3).hover();
       await sleep(600);
       await snap('navigation', await editor());
-      await conv.locator('#cce-toc-handle').click();
+      await conv.locator('#ccp-toc-handle').click();
       await sleep(400);
     }
     if (want('context-meter')) {
@@ -101,11 +101,11 @@ async function main() {
       } else log('no usage meter in the footer: context-meter skipped');
     }
     if (want('session-info')) {
-      await conv.locator('[data-cce-info]').first().click();
-      await until(() => conv.evaluate(() => { const b = document.getElementById('cce-info'); return b && b.style.display === 'block'; }), 5000, 200);
+      await conv.locator('[data-ccp-info]').first().click();
+      await until(() => conv.evaluate(() => { const b = document.getElementById('ccp-info'); return b && b.style.display === 'block'; }), 5000, 200);
       await away();
       await snap('session-info', await editor());
-      await conv.locator('[data-cce-info]').first().click();
+      await conv.locator('[data-ccp-info]').first().click();
       await sleep(400);
     }
     if (want('agent-map')) {
@@ -123,7 +123,7 @@ async function main() {
     }
     if (want('session-list')) {
       await exec('workbench.view.extension.claude-sessions-sidebar');
-      const list = await frameWhere(() => !!document.querySelector('[data-cce-new-session]'), 60000);
+      const list = await frameWhere(() => !!document.querySelector('[data-ccp-new-session]'), 60000);
       if (!list) log('the session list did not open: session-list skipped');
       else {
         await sleep(2500);

@@ -15,7 +15,7 @@
    *
    * The words are Chinese when VS Code's display language starts with zh, in either script, and English otherwise, the
    * same as Codex Plus's badge. src/l10n would give a zh-TW display language its traditional set, so the words are kept
-   * here. The display language is read from the live stylesheet property the supervisor badge uses (--cce-supervisor,
+   * here. The display language is read from the live stylesheet property the supervisor badge uses (--ccp-supervisor,
    * 97-supervisor-rows.js supLive); the page's own language stands in until that arrives.
    */
   var WAKE_EN = 'Scheduled wake-up';
@@ -41,7 +41,7 @@
     return WAKE_CSS + '\n' + WAKE_PILL + '{content:' + supQuote(lang === 'zh' ? WAKE_ZH : WAKE_EN) + ';}';
   };
 
-  /* Written once the page shows a fired prompt, and again only when the language changes; data-cce-wake-lang on it says
+  /* Written once the page shows a fired prompt, and again only when the language changes; data-ccp-wake-lang on it says
      which language. */
   var wakeCss = null, wakeCssText = '';
   var wakeSweep = function(){
@@ -51,11 +51,11 @@
     try {
       if (!wakeCss) {
         wakeCss = document.createElement('style');
-        wakeCss.setAttribute('data-cce-wake', '1');
+        wakeCss.setAttribute('data-ccp-wake', '1');
         (document.head || document.documentElement).appendChild(wakeCss);
       }
       wakeCss.textContent = text;
-      wakeCss.setAttribute('data-cce-wake-lang', lang);
+      wakeCss.setAttribute('data-ccp-wake-lang', lang);
       wakeCssText = text;
     } catch (e) { /* drawn without the badge */ }
   };

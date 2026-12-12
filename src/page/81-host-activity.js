@@ -13,11 +13,11 @@
    */
   var hostActivity = null, hostActivityText = '';
   var marksNow = function(){
-    if (!hostActivity && typeof window.__cceSignal === 'function') hostActivity = window.__cceSignal({ dots: {} });
+    if (!hostActivity && typeof window.__ccpSignal === 'function') hostActivity = window.__ccpSignal({ dots: {} });
     var v = hostActivity && hostActivity.value;
     return v && typeof v === 'object' ? v : { dots: {} };
   };
-  window.__cceSetActivity = function(map){
+  window.__ccpSetActivity = function(map){
     try {
       var next = { dots: map && typeof map === 'object' && !Array.isArray(map) ? map : {} };
       var text = JSON.stringify(next);

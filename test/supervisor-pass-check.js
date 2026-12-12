@@ -16,7 +16,7 @@ const os = require('os');
 const path = require('path');
 
 (async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-svpass-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-svpass-'));
   process.env.CLAUDE_CONFIG_DIR = path.join(root, 'claude');
   /* The panel's timer is stubbed out: it would start extra passes while a check counts them. */
   const realInterval = global.setInterval;

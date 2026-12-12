@@ -25,7 +25,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const MARK = 'CCE-RESULT:';
+const MARK = 'CCP-RESULT:';
 
 function onPath(name) {
   const r = cp.spawnSync('sh', ['-c', 'command -v ' + name], { encoding: 'utf8' });
@@ -33,9 +33,9 @@ function onPath(name) {
   return r.status === 0 && p ? p : '';
 }
 
-/** A Chrome or Chromium to run, or ''. CCE_BROWSER names one outright. */
+/** A Chrome or Chromium to run, or ''. CCP_BROWSER names one outright. */
 function findBrowser() {
-  if (process.env.CCE_BROWSER) return fs.existsSync(process.env.CCE_BROWSER) ? process.env.CCE_BROWSER : '';
+  if (process.env.CCP_BROWSER) return fs.existsSync(process.env.CCP_BROWSER) ? process.env.CCP_BROWSER : '';
   for (const name of ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser']) {
     const p = onPath(name);
     if (p) return p;
@@ -75,12 +75,12 @@ const SETUP = String.raw`
      telling carries them too. With unanswered the asks go nowhere. The page's other messages are dropped. */
   var PROBES = { asks: 0, fetches: 0, svgImages: 0, cssLoads: 0 };
   var revMessage = function(){
-    return { type: 'cce_style_rev', w: window.__cceTestRev || 1, h: (CFG.efforts && CFG.efforts.height) || 7 };
+    return { type: 'ccp_style_rev', w: window.__ccpTestRev || 1, h: (CFG.efforts && CFG.efforts.height) || 7 };
   };
   var nudge = function(){ window.postMessage({ type: 'from-extension', message: revMessage() }, '*'); };
   (function(){
     var api = { postMessage: function(m){
-      if (!m || m.type !== 'cce_style_rev_ask') return;
+      if (!m || m.type !== 'ccp_style_rev_ask') return;
       PROBES.asks++;
       if (!CFG.unanswered) setTimeout(nudge, 5);
     }, getState: function(){ return null; }, setState: function(){} };
@@ -99,7 +99,7 @@ const SETUP = String.raw`
   })();
   (function(){
     var closest = Element.prototype.closest;
-    Element.prototype.closest = function(s){ if (String(s).indexOf('[data-cce-toolclock]') === 0) COUNT.ours++; return closest.call(this, s); };
+    Element.prototype.closest = function(s){ if (String(s).indexOf('[data-ccp-toolclock]') === 0) COUNT.ours++; return closest.call(this, s); };
     var cdp = Node.prototype.compareDocumentPosition;
     Node.prototype.compareDocumentPosition = function(o){ COUNT.cdp++; return cdp.call(this, o); };
     var dq = Document.prototype.querySelectorAll, eq = Element.prototype.querySelectorAll, d1 = Document.prototype.querySelector;
@@ -119,7 +119,7 @@ const SETUP = String.raw`
   })();
   /* The tool clock's own text writes and the layouts its size reads force: a read after a write lays the page out. */
   var CLOCK = { writes: 0, layouts: 0, dirty: false };
-  var inClock = function(el){ return !!(el && el.nodeType === 1 && el.closest && el.closest('[data-cce-toolclock]')); };
+  var inClock = function(el){ return !!(el && el.nodeType === 1 && el.closest && el.closest('[data-ccp-toolclock]')); };
   var clockWrite = function(el){ if (inClock(el)) { CLOCK.writes++; CLOCK.dirty = true; } };
   if (CFG.busyClock) {
     ['offsetWidth', 'offsetHeight'].forEach(function(k){
@@ -131,7 +131,7 @@ const SETUP = String.raw`
     });
   }
 
-  var FIBER = '__reactFiber$ccetest';
+  var FIBER = '__reactFiber$ccptest';
   var SUB = 'toolu_sub1';
   var session = {
     agentMapAgents: { value: new Map(CFG.subagent ? [[SUB, { toolUseId: SUB, description: 'Survey the hooks' }]] : []) },
@@ -432,9 +432,9 @@ const SETUP = String.raw`
       var head = null;
       if (boxed) {
         var box = document.createElement('div');
-        box.setAttribute('data-cce-peer', 'session');
-        box.innerHTML = '<div data-cce-peer-head=""><span data-cce-peer-pre=""></span><a data-cce-peer-name="" data-cce-peer-title="@Lead"></a>'
-          + '<span data-cce-peer-post=""></span></div>';
+        box.setAttribute('data-ccp-peer', 'session');
+        box.innerHTML = '<div data-ccp-peer-head=""><span data-ccp-peer-pre=""></span><a data-ccp-peer-name="" data-ccp-peer-title="@Lead"></a>'
+          + '<span data-ccp-peer-post=""></span></div>';
         head = box.firstElementChild;
         box.appendChild(row);
         holder.appendChild(box);
@@ -472,7 +472,7 @@ const PHASES = String.raw`
   var R = { script: !!window.__ccpStats };
   var stats = function(){ return window.__ccpStats ? window.__ccpStats() : null; };
   var snap = function(){ var s = stats(); return { n: s ? s.n : -1, cdp: COUNT.cdp, qsa: COUNT.qsa, doc: COUNT.doc, text: COUNT.text, userText: COUNT.userText, dates: COUNT.dates, gcs: COUNT.gcs }; };
-  var finish = function(){ document.getElementById('out').textContent = 'CCE-' + 'RESULT:' + JSON.stringify(R); };
+  var finish = function(){ document.getElementById('out').textContent = 'CCP-' + 'RESULT:' + JSON.stringify(R); };
   var later = function(ms, f){
     setTimeout(function(){ try { f(); } catch (e) { R.error = String(e && e.stack || e); finish(); } }, ms);
   };
@@ -486,7 +486,7 @@ const PHASES = String.raw`
   var a, b;
   /* Which rows show a time of this script's own: every reply's text row and first block, and every prompt. */
   var TIME = /\d\d:\d\d:\d\d/;
-  var labelOf = function(el){ var l = el && (el.hasAttribute('data-cce-ts') ? el : el.querySelector('[data-cce-ts]')); return l ? l.getAttribute('data-cce-ts') : ''; };
+  var labelOf = function(el){ var l = el && (el.hasAttribute('data-ccp-ts') ? el : el.querySelector('[data-ccp-ts]')); return l ? l.getAttribute('data-ccp-ts') : ''; };
   var readTimes = function(suffix){
     var rs = document.querySelectorAll('[data-testid="assistant-message"]'), text = 0, first = 0, firstFigures = 0;
     for (var i = 0; i < rs.length; i++) {
@@ -510,9 +510,9 @@ const PHASES = String.raw`
     R['times' + suffix] = { replies: rs.length, text: text, first: first, firstFigures: firstFigures, prompts: us.length, prompt: prompt,
       bars: bars, copies: copies.length, copyMarks: copyMarks, copyBars: copyBars, copyClear: copyClear, tocRows: tocRows().length };
     if (peerRows) {
-      var at = function(el){ return el.getAttribute('data-cce-ts') || ''; };
+      var at = function(el){ return el.getAttribute('data-ccp-ts') || ''; };
       R['peer' + suffix] = { boxed: at(peerRows.boxed.head), boxedLabel: at(peerRows.boxed.label), helper: at(peerRows.helper.label),
-        report: at(peerRows.report.label), notice: peerRows.notice.holder.querySelectorAll('[data-cce-ts]').length, mine: labelOf(peerRows.mine) };
+        report: at(peerRows.report.label), notice: peerRows.notice.holder.querySelectorAll('[data-ccp-ts]').length, mine: labelOf(peerRows.mine) };
     }
   };
   /* Idle starts once the boot has finished, judged by the sweep count holding still for a second after the first sweep
@@ -524,8 +524,8 @@ const PHASES = String.raw`
      and the sweeps that applied them were then read as a page that never went idle. */
   var effortsIn = function(){
     if (!CFG.efforts) return true;
-    var c = document.getElementById('cce-effort');
-    return !!c && String(getComputedStyle(c).getPropertyValue('--cce-effort')).length > 0;
+    var c = document.getElementById('ccp-effort');
+    return !!c && String(getComputedStyle(c).getPropertyValue('--ccp-effort')).length > 0;
   };
   var settle = function(lastN, quiet, waited){
     var n = snap().n, ready = effortsIn();
@@ -555,11 +555,11 @@ const PHASES = String.raw`
       R.asks = PROBES.asks; R.fetches = PROBES.fetches; R.svgImages = PROBES.svgImages; R.cssLoads = PROBES.cssLoads;
       // The page's own observers; the harness's, the one that watches attributes, is left out.
       R.observed = OBSERVED.filter(function(o){ return !o.attributes; });
-      var clock = document.querySelector('[data-cce-toolclock]');
+      var clock = document.querySelector('[data-ccp-toolclock]');
       R.clockText = clock && clock.style.display === 'block' ? clock.innerText : '';
       R.clockWrites = CLOCK.writes; R.clockLayouts = CLOCK.layouts;
       /* For each reply, which child carries the figures - the reply's duration is the one figure every reply has. */
-      R.quietRows = Array.prototype.map.call(document.querySelectorAll('[data-cce-quiet="1"]'), function(e){ return e.style.display; });
+      R.quietRows = Array.prototype.map.call(document.querySelectorAll('[data-ccp-quiet="1"]'), function(e){ return e.style.display; });
     R.quietFolds = Array.prototype.map.call(document.querySelectorAll('[data-testid="focus-fold-row"]'), function(e){ return e.style.display || 'shown'; });
     // How many thinking rows and replies of the quiet answers are still drawn.
     R.thinkingShown = Array.prototype.filter.call(document.querySelectorAll('[data-harness-thinking]'), function(e){
@@ -573,39 +573,39 @@ const PHASES = String.raw`
       for (var fi = 0; fi < replyEls.length; fi++) {
         var kids = replyEls[fi].children, at = -1;
         for (var fk = 0; fk < kids.length && at < 0; fk++) {
-          var lab = kids[fk].querySelector('[data-cce-ts]') || (kids[fk].hasAttribute('data-cce-ts') ? kids[fk] : null);
-          if (lab && /\d+s|\d+m/.test(lab.getAttribute('data-cce-ts') || '') && /\u00b7|opus/.test(lab.getAttribute('data-cce-ts'))) at = fk;
+          var lab = kids[fk].querySelector('[data-ccp-ts]') || (kids[fk].hasAttribute('data-ccp-ts') ? kids[fk] : null);
+          if (lab && /\d+s|\d+m/.test(lab.getAttribute('data-ccp-ts') || '') && /\u00b7|opus/.test(lab.getAttribute('data-ccp-ts'))) at = fk;
         }
         R.figuresAt.push(at);
       }
       readTimes('');
       if (CFG.fired && firedBox) {
         var said = firedBox.querySelector('[data-sender]'), afterFired = [].slice.call(document.querySelectorAll('[data-testid="assistant-message"]')).pop();
-        var firstLabel = afterFired && afterFired.querySelector('[data-cce-ts]');
+        var firstLabel = afterFired && afterFired.querySelector('[data-ccp-ts]');
         R.fired = { listed: tocRows().filter(function(t){ return /Wake-up check/.test(t); }).length, rows: tocRows().length, mark: labelOf(firedBox),
-          reply: firstLabel ? firstLabel.getAttribute('data-cce-ts') : null, senderFill: getComputedStyle(said).backgroundImage };
+          reply: firstLabel ? firstLabel.getAttribute('data-ccp-ts') : null, senderFill: getComputedStyle(said).backgroundImage };
       }
       if (CFG.notice) {
         var replied = [].slice.call(document.querySelectorAll('[data-testid="assistant-message"]')).pop();
-        var noted = replied && replied.querySelector('[data-cce-ts]');
-        R.noticeLabel = noted ? noted.getAttribute('data-cce-ts') : null;
+        var noted = replied && replied.querySelector('[data-ccp-ts]');
+        R.noticeLabel = noted ? noted.getAttribute('data-ccp-ts') : null;
       }
-      R.viewButton = !!document.querySelector('[data-cce-view]');
-      var fb = document.querySelector('[data-cce-focus-btn]');
+      R.viewButton = !!document.querySelector('[data-ccp-view]');
+      var fb = document.querySelector('[data-ccp-focus-btn]');
       R.focusButton = !!fb;
       R.focusLabel = fb ? fb.getAttribute('aria-label') : '';
       if (CFG.efforts) {
-        var effLinks = document.querySelectorAll('link[href*="effort"]'), carrier = document.getElementById('cce-effort');
+        var effLinks = document.querySelectorAll('link[href*="effort"]'), carrier = document.getElementById('ccp-effort');
         R.effortLinks = effLinks.length;
         R.effortHref = effLinks.length ? effLinks[0].getAttribute('href') : '';
-        R.carrierValue = carrier ? String(getComputedStyle(carrier).getPropertyValue('--cce-effort')).length : -1;
+        R.carrierValue = carrier ? String(getComputedStyle(carrier).getPropertyValue('--ccp-effort')).length : -1;
         R.base = (document.querySelector('link[href*="index.css"]') || {}).href || '';
-        if (window.__cceDebug) R.debug = window.__cceDebug;
+        if (window.__ccpDebug) R.debug = window.__ccpDebug;
         R.labels = [];
         var all = document.querySelectorAll('[data-testid="assistant-message"]');
         for (var q = 0; q < all.length; q++) {
-          var marked = all[q].querySelector('[data-cce-ts]');
-          R.labels.push(marked ? marked.getAttribute('data-cce-ts') : null);
+          var marked = all[q].querySelector('[data-ccp-ts]');
+          R.labels.push(marked ? marked.getAttribute('data-ccp-ts') : null);
         }
       }
       a = snap();
@@ -643,7 +643,7 @@ const PHASES = String.raw`
   var next = function(){ var s = STEPS.shift(); if (s) s(); else finish(); };
   /* The button pressed once: what it asked of the panel, and what it says afterwards. */
   var clickFocus = function(){
-    var fb = document.querySelector('[data-cce-focus-btn]');
+    var fb = document.querySelector('[data-ccp-focus-btn]');
     if (!fb) { R.clicked = false; return next(); }
     fb.click();
     later(900, function(){
@@ -653,9 +653,9 @@ const PHASES = String.raw`
     });
   };
   var foldByHand = function(){
-    var fb = document.querySelector('[data-cce-focus-btn]');
+    var fb = document.querySelector('[data-ccp-focus-btn]');
     if (!fb) { R.handFolds = null; return next(); }
-    var state = function(){ return { fold: fb.getAttribute('data-cce-fold'), label: fb.getAttribute('aria-label'), opacity: fb.style.opacity }; };
+    var state = function(){ return { fold: fb.getAttribute('data-ccp-fold'), label: fb.getAttribute('aria-label'), opacity: fb.style.opacity }; };
     var before = state();
     fb.click();
     later(900, function(){
@@ -674,10 +674,10 @@ const PHASES = String.raw`
     switchSession();
     later(1500, function(){
       R.labelAfterSwitch = labelOf(newestBlock());
-      var info = document.querySelector('[data-cce-info]');
+      var info = document.querySelector('[data-ccp-info]');
       if (info) info.click();
       later(300, function(){
-        var box = document.getElementById('cce-info');
+        var box = document.getElementById('ccp-info');
         R.infoAfterSwitch = box ? box.textContent : '';
         next();
       });
@@ -688,9 +688,9 @@ const PHASES = String.raw`
     for (var i = 0; i < all.length; i++) if (all[i].style.display === 'none') n++;
     return n;
   };
-  var railShown = function(){ var r = document.getElementById('cce-toc-rail'); return !!r && r.style.display !== 'none'; };
+  var railShown = function(){ var r = document.getElementById('ccp-toc-rail'); return !!r && r.style.display !== 'none'; };
   var tocRows = function(){
-    var p = document.getElementById('cce-toc'), l = p && p.children[1];
+    var p = document.getElementById('ccp-toc'), l = p && p.children[1];
     return l ? Array.prototype.map.call(l.children, function(r){ return r.textContent; }) : [];
   };
   var drawn = function(e){ return e.getClientRects().length > 0; };
@@ -704,9 +704,9 @@ const PHASES = String.raw`
   };
   /* One sub-agent picked in the view filter as a person does it: the button, then the agent's row in its menu. */
   var pickView = function(){
-    var btn = document.querySelector('[data-cce-view]');
+    var btn = document.querySelector('[data-ccp-view]');
     if (btn) btn.click();
-    var rows = document.querySelectorAll('#cce-view-menu > div'), row = null;
+    var rows = document.querySelectorAll('#ccp-view-menu > div'), row = null;
     for (var i = 0; i < rows.length; i++) if (rows[i].textContent === 'Survey the hooks') row = rows[i];
     R.picked = !!row;
     if (row) row.click();
@@ -732,9 +732,9 @@ const PHASES = String.raw`
      on, and once from a third of the way down. Each trip records the list's scroll position in the view and back on
      All. */
   var pickRow = function(label){
-    var btn = document.querySelector('[data-cce-view]');
+    var btn = document.querySelector('[data-ccp-view]');
     if (btn) btn.click();
-    var rows = document.querySelectorAll('#cce-view-menu > div');
+    var rows = document.querySelectorAll('#ccp-view-menu > div');
     for (var i = 0; i < rows.length; i++) if (rows[i].textContent === label) { rows[i].click(); return true; }
     return false;
   };
@@ -763,7 +763,7 @@ const PHASES = String.raw`
      then a check of what remains: the times, what the view hid, the contents rail and its keys, and the footer
      controls. */
   var controls = function(){
-    return ['info', 'mute', 'focus-btn', 'view'].filter(function(k){ return !!document.querySelector('[data-cce-' + k + ']'); });
+    return ['info', 'mute', 'focus-btn', 'view'].filter(function(k){ return !!document.querySelector('[data-ccp-' + k + ']'); });
   };
   /* The next-message key, pressed with the conversation scrolled to the top. */
   var pressNext = function(done){
@@ -773,8 +773,8 @@ const PHASES = String.raw`
     later(400, function(){ done(sc.scrollTop !== 0); });
   };
   var tags = function(){
-    var ls = document.querySelectorAll('[data-cce-ts]'), n = 0;
-    for (var i = 0; i < ls.length; i++) if (ls[i].getAttribute('data-cce-ts').indexOf('#') >= 0) n++;
+    var ls = document.querySelectorAll('[data-ccp-ts]'), n = 0;
+    for (var i = 0; i < ls.length; i++) if (ls[i].getAttribute('data-ccp-ts').indexOf('#') >= 0) n++;
     return n;
   };
   var flipped = function(){
@@ -783,8 +783,8 @@ const PHASES = String.raw`
     pressNext(function(moved){
       R.keyMovedBeforeFlip = moved;
       later(1500, function(){
-        document.documentElement.setAttribute('data-cce-test-flip', '');
-        window.__cceTestRev = 2;
+        document.documentElement.setAttribute('data-ccp-test-flip', '');
+        window.__ccpTestRev = 2;
         nudge();
         later(4500, function(){
           readTimes('AfterFlip'); R.tagsAfterFlip = tags();
@@ -802,7 +802,7 @@ const PHASES = String.raw`
     var before = Array.prototype.map.call(first.children, labelOf), ours0 = COUNT.ours;
     var rows = redrawReply(first);
     later(1500, function(){
-      R.redrawn = { before: before, settled: first.getAttribute('data-cce-settled') || '', after: rows.map(labelOf), ours: COUNT.ours - ours0 };
+      R.redrawn = { before: before, settled: first.getAttribute('data-ccp-settled') || '', after: rows.map(labelOf), ours: COUNT.ours - ours0 };
       next();
     });
   };
@@ -836,7 +836,7 @@ const PHASES = String.raw`
   var controlRow = function(){
     var send = document.querySelector('button[type="submit"]'), out = [];
     for (var n = send && send.previousElementSibling && send.previousElementSibling.previousElementSibling; n; n = n.previousElementSibling) {
-      var k = ['info', 'focus-btn', 'mute', 'view'].filter(function(a){ return n.hasAttribute('data-cce-' + a); })[0];
+      var k = ['info', 'focus-btn', 'mute', 'view'].filter(function(a){ return n.hasAttribute('data-ccp-' + a); })[0];
       if (k) out.unshift(k);
     }
     return out;
@@ -844,7 +844,7 @@ const PHASES = String.raw`
   /* The info button is moved to the end of the row, where a redraw of the panel's row can leave it, and the row is read
      again 1.5 s later. */
   var reorder = function(){
-    var before = controlRow(), info = document.querySelector('[data-cce-info]'), mode = document.querySelector('button[type="submit"]').previousElementSibling;
+    var before = controlRow(), info = document.querySelector('[data-ccp-info]'), mode = document.querySelector('button[type="submit"]').previousElementSibling;
     if (info && mode) mode.parentElement.insertBefore(info, mode);
     var moved = controlRow();
     later(1500, function(){ R.reorder = { before: before, moved: moved, after: controlRow() }; next(); });
@@ -854,15 +854,15 @@ const PHASES = String.raw`
   var hidden = function(){
     var real = window.requestAnimationFrame, held = [];
     window.requestAnimationFrame = function(cb){ held.push(cb); return held.length; };
-    var mute = document.querySelector('[data-cce-mute]');
+    var mute = document.querySelector('[data-ccp-mute]');
     if (mute) mute.parentNode.removeChild(mute);
     var h0 = snap();
     later(3500, function(){
       var h1 = snap();
-      R.hidden = { doc: h1.doc - h0.doc, sweeps: h1.n - h0.n, mute: !!document.querySelector('[data-cce-mute]') };
+      R.hidden = { doc: h1.doc - h0.doc, sweeps: h1.n - h0.n, mute: !!document.querySelector('[data-ccp-mute]') };
       window.requestAnimationFrame = real;
       held.forEach(function(cb){ real(cb); });
-      later(1500, function(){ R.hidden.muteBack = !!document.querySelector('[data-cce-mute]'); next(); });
+      later(1500, function(){ R.hidden.muteBack = !!document.querySelector('[data-ccp-mute]'); next(); });
     });
   };
   /* The text of your newest message is changed in place, and the list is read again 1.2 s later. */
@@ -876,9 +876,9 @@ const PHASES = String.raw`
   var tocFit = function(){
     var send = document.querySelector('button[type="submit"]'), real = send.getBoundingClientRect, reads = 0;
     send.getBoundingClientRect = function(){ reads++; return real.call(this); };
-    var handle = document.querySelector('#cce-toc-rail') && document.querySelector('#cce-toc-rail').children[2];
+    var handle = document.querySelector('#ccp-toc-rail') && document.querySelector('#ccp-toc-rail').children[2];
     if (handle) handle.click();
-    var panel = document.getElementById('cce-toc'), opened = panel && panel.style.display, atOpen = reads, height = panel ? panel.style.maxHeight : '';
+    var panel = document.getElementById('ccp-toc'), opened = panel && panel.style.display, atOpen = reads, height = panel ? panel.style.maxHeight : '';
     var n = 0, from = 0, grow = function(){
       if (!n) from = reads;
       if (n++ < 5) { var s = document.createElement('span'); s.textContent = ' more'; lastRow.appendChild(s); return later(300, grow); }
@@ -896,12 +896,12 @@ const PHASES = String.raw`
   /* Takes the mute button out just as a reply grows, so that a sweep runs right before the timer adds it again, and
      records the order of the controls when it is back and a while later. */
   var muteBack = function(){
-    var mute = document.querySelector('[data-cce-mute]'), row = mute && mute.parentElement, atAdd = null;
+    var mute = document.querySelector('[data-ccp-mute]'), row = mute && mute.parentElement, atAdd = null;
     if (!mute) { R.muteBack = null; return next(); }
     var ob = new MutationObserver(function(rs){
       rs.forEach(function(r){
         Array.prototype.forEach.call(r.addedNodes, function(n){
-          if (!atAdd && n.nodeType === 1 && n.hasAttribute('data-cce-mute')) { atAdd = 'pending'; setTimeout(function(){ atAdd = controlRow(); }, 0); }
+          if (!atAdd && n.nodeType === 1 && n.hasAttribute('data-ccp-mute')) { atAdd = 'pending'; setTimeout(function(){ atAdd = controlRow(); }, 0); }
         });
       });
     });
@@ -927,17 +927,17 @@ const PHASES = String.raw`
     p.boxed.row.parentNode.removeChild(p.boxed.row);
     p.helper.holder.parentNode.removeChild(p.helper.holder);
     later(1500, function(){
-      R.peerGone = { head: p.boxed.head.getAttribute('data-cce-ts') || '', helper: p.helper.label.getAttribute('data-cce-ts') || '',
-        report: p.report.label.getAttribute('data-cce-ts') || '' };
+      R.peerGone = { head: p.boxed.head.getAttribute('data-ccp-ts') || '', helper: p.helper.label.getAttribute('data-ccp-ts') || '',
+        report: p.report.label.getAttribute('data-ccp-ts') || '' };
       next();
     });
   };
   if (CFG.peerRows && CFG.peerGone) STEPS.push(peerGone);
   /* The info box's text right after it opens. */
   var infoNow = function(){
-    var info = document.querySelector('[data-cce-info]');
+    var info = document.querySelector('[data-ccp-info]');
     if (info) info.click();
-    later(300, function(){ var box = document.getElementById('cce-info'); R.infoNow = box ? box.textContent : ''; next(); });
+    later(300, function(){ var box = document.getElementById('ccp-info'); R.infoNow = box ? box.textContent : ''; next(); });
   };
   if (CFG.infoNow) STEPS.push(infoNow);
   if (CFG.flip) STEPS.push(flipped);
@@ -946,12 +946,12 @@ const PHASES = String.raw`
 
 /* Custom properties for the switches a run turns off: either in a page style from the start, or in the live stylesheet
    behind an attribute that a flip adds to the root. */
-const offRules = (keys) => (keys || []).map((k) => `--cce-off-${k}:1;`).join('');
+const offRules = (keys) => (keys || []).map((k) => `--ccp-off-${k}:1;`).join('');
 
 /* What the live stylesheet carries for groups of edits that stopped (src/edit-groups.js, liveCss in src/webview.js). */
 const stoppedRules = (names) => {
   const g = require('../src/edit-groups'), all = g.closure(names);
-  return ':root{' + offRules(g.switchesOff(all)) + `--cce-stopped:${JSON.stringify(g.labelsOf(all).join(', '))};}`;
+  return ':root{' + offRules(g.switchesOff(all)) + `--ccp-stopped:${JSON.stringify(g.labelsOf(all).join(', '))};}`;
 };
 
 /* The panel's own stylesheet, in either look (claudeCode.newLook). */
@@ -1004,7 +1004,7 @@ const DEFAULTS = { turns: 100, compactEvery: 20, focus: true, subagent: true, se
 
 function run(browser, cfg, script) {
   const full = Object.assign({}, DEFAULTS, cfg);
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cce-page-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-page-'));
   try {
     const file = path.join(dir, 'panel.html');
     fs.writeFileSync(file, page(full, script || require('../src/webview').SCRIPT));
@@ -1021,7 +1021,7 @@ function run(browser, cfg, script) {
       if (!full.efforts) {
         fs.writeFileSync(path.join(dir, wv.LIVE_REV), '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="7"></svg>');
       }
-      fs.writeFileSync(path.join(dir, wv.LIVE_CSS), `:root[data-cce-test-flip]{${offRules(full.flip)}}\n` + wv.liveCss({ enabled: true }));
+      fs.writeFileSync(path.join(dir, wv.LIVE_CSS), `:root[data-ccp-test-flip]{${offRules(full.flip)}}\n` + wv.liveCss({ enabled: true }));
     }
     const steps = (full.muteBack ? 2000 : 0) + (full.tocFit ? 2500 : 0) + (full.editNewest ? 1500 : 0) + (full.reorder ? 2000 : 0) + (full.hidden ? 5500 : 0) + (full.clickFocus ? 1000 : 0) + (full.handFolds ? 1000 : 0) + (full.switchSession ? 2000 : 0) + (full.pickView ? 1000 : 0) + (full.otherViews ? 1500 : 0)
       + (full.viewBack ? 6000 : 0)

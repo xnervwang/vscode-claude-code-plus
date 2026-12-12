@@ -103,7 +103,7 @@ const EARLIER_BACKUP_SUFFIX = '.claude-code-extras-webview.bak';
  * revision number changes. The indirection exists because the panel's content security policy refuses an injected
  * <style> element but does allow a stylesheet served from that folder.
  */
-const ATTR = 'data-cce-ts';
+const ATTR = 'data-ccp-ts';
 const LIVE_CSS = 'claude-code-plus.css';
 const LIVE_REV = 'claude-code-plus.rev.svg';
 /* The live files an earlier release wrote under the extension's earlier name; nothing of this release reads them. */
@@ -184,7 +184,7 @@ const STAMP_CSS = `[${ATTR}]::before{content:attr(${ATTR});display:inline-block;
  * Which leaves the switch, and the switch is a multiplier: an absent custom property counts as 1, so the bar is on unless
  * the stylesheet says otherwise, and a stylesheet written by a build that knows nothing about it cannot turn it off.
  */
-const USER_TINT = (alpha) => `rgb(from var(--vscode-charts-blue, #3794ff) r g b / calc(${alpha} * var(--cce-edge, 1) * var(--cce-on, 1)))`;
+const USER_TINT = (alpha) => `rgb(from var(--vscode-charts-blue, #3794ff) r g b / calc(${alpha} * var(--ccp-edge, 1) * var(--ccp-on, 1)))`;
 const USER_FILL = (alpha) => `box-shadow:inset 0 0 0 100vmax ${USER_TINT(alpha)} !important;`;
 /* In Claude Code's new look, a box whose text the user did not type, such as a prompt a timer fired, starts with a
    line ([data-sender]) like "Scheduled task started". That line has a background of its own in the panel's colour, so
@@ -193,9 +193,9 @@ const USER_FILL = (alpha) => `box-shadow:inset 0 0 0 100vmax ${USER_TINT(alpha)}
 const SENDER_FILL = (alpha) => `${USER_SELECTOR}>[data-sender]{background:linear-gradient(${USER_TINT(alpha)} calc(100% - 1px - var(--blur, 0px)),transparent),`
   + 'linear-gradient(var(--prompt-fill) calc(100% - 1px - var(--blur, 0px)),transparent) !important;}';
 const EDGE_CSS = `${USER_SELECTOR}{`
-  + 'border-left:calc(3px * var(--cce-edge, 1) * var(--cce-on, 1)) solid '
+  + 'border-left:calc(3px * var(--ccp-edge, 1) * var(--ccp-on, 1)) solid '
   + 'var(--vscode-focusBorder, var(--vscode-textLink-foreground)) !important;'
-  + 'padding-left:calc(6px + 2px * var(--cce-edge, 1) * var(--cce-on, 1)) !important;'
+  + 'padding-left:calc(6px + 2px * var(--ccp-edge, 1) * var(--ccp-on, 1)) !important;'
   + `${USER_FILL(0.18)}}`
   + `body.vscode-light ${USER_SELECTOR}{${USER_FILL(0.12)}}`
   + `body.vscode-high-contrast ${USER_SELECTOR},body.vscode-high-contrast-light ${USER_SELECTOR}{box-shadow:none !important;}`
@@ -213,7 +213,7 @@ const EDGE_CSS = `${USER_SELECTOR}{`
    so all three variables are set here as well. */
 const DOT_COLOURS = `{--app-status-busy:${tabdot.GREEN};--app-working-mark:${tabdot.GREEN};--app-status-pending:${tabdot.RED};`
   + `--app-waiting-mark:${tabdot.RED};--app-lighter-waiting:${tabdot.RED};}`;
-/* The footer button's dot when all it waits on is an armed scheduled prompt (82-scheduled-tasks.js __cceAgentsDot).
+/* The footer button's dot when all it waits on is an armed scheduled prompt (82-scheduled-tasks.js __ccpAgentsDot).
    Claude Code has no class for that state, so without this rule the dot would have no colour. */
 const ARMED_DOT_CSS = '[class*="agentsPill_"] [data-status-dot="scheduled"]{background:var(--vscode-charts-orange, #d18616);}';
 const MAP_DOTS_CSS = `[class*="agentsPill_"]${DOT_COLOURS}[role="dialog"]:has([class*="rowMain_"])${DOT_COLOURS}${ARMED_DOT_CSS}`;
@@ -235,7 +235,7 @@ function safeColor(value) {
  */
 function supervisorProperty(list) {
   if (!Array.isArray(list) || !list.length) return '';
-  return `:root{--cce-supervisor:"${Buffer.from(JSON.stringify(list), 'utf8').toString('base64')}";}\n`;
+  return `:root{--ccp-supervisor:"${Buffer.from(JSON.stringify(list), 'utf8').toString('base64')}";}\n`;
 }
 
 /*
@@ -309,7 +309,7 @@ function liveCss(opts = {}) {
   const color = safeColor(opts.userColor);
   const stopped = groups.closure(opts.stopped || []);
   const off = SWITCHES.filter((k) => (opts.off || []).includes(k) || groups.switchesOff(stopped).includes(k));
-  let css = `/* Claude Code Plus ${OURS} live settings - written by the extension */\n:root{--cce-on:${on ? 1 : 0};}\n`;
+  let css = `/* Claude Code Plus ${OURS} live settings - written by the extension */\n:root{--ccp-on:${on ? 1 : 0};}\n`;
   /* Kept whenever anything is on: this one rule renders the attribute that carries the time, the sub-agent tag, the
      duration and the figures, so dropping it would switch off four things instead of one. */
   if (on) css += STAMP_CSS + '\n';
@@ -323,28 +323,28 @@ function liveCss(opts = {}) {
      edge, beside where its time was, and there it lies over the row's link and takes its clicks even while
      transparent. On a message with either row it is moved to the edge. */
   if (on && !off.includes('timestamps')) {
-    css += '[data-message-stamp] time{display:none !important;}[data-pinned-line] [data-time]{display:none !important;}:root{--cce-stamp-room:0px;}'
-      + '[class*="container_"]:has(+ [class*="userMessage_"] > :is([data-cce-sup-head],[data-cce-peer-head])){--stamp-room:0px !important;}\n';
+    css += '[data-message-stamp] time{display:none !important;}[data-pinned-line] [data-time]{display:none !important;}:root{--ccp-stamp-room:0px;}'
+      + '[class*="container_"]:has(+ [class*="userMessage_"] > :is([data-ccp-sup-head],[data-ccp-peer-head])){--stamp-room:0px !important;}\n';
   }
   if (color) css += `${USER_SELECTOR},${USER_SELECTOR} *{color:${color} !important;}\n`;
   /* The bar itself is in the injected script; this is only the switch that turns it off, written as nothing at all when
      it is on so that a stylesheet carries no trace of a setting left at its default. */
-  if (opts.userEdge === false) css += ':root{--cce-edge:0;}\n';
-  css += `:root{--cce-fold-lines:${foldLinesOf(opts.foldLines === undefined ? FOLD_LINES : opts.foldLines)};}\n`;
+  if (opts.userEdge === false) css += ':root{--ccp-edge:0;}\n';
+  css += `:root{--ccp-fold-lines:${foldLinesOf(opts.foldLines === undefined ? FOLD_LINES : opts.foldLines)};}\n`;
   /* Claude Code's new look (body[data-look="new"]) folds a message to three lines with an !important rule, whatever
      height it is given. A message of the user's folds to the count above instead. That is the height the page gives it
      (05-page-setup.js). */
   if (on) css += 'body[data-look="new"] [class*="userMessage_"] [class*="expandableContainer_"] [class*="content_"][class*="collapsed_"]'
-    + '{max-height:calc(var(--cce-fold-lines) * 1lh) !important;}\n';
+    + '{max-height:calc(var(--ccp-fold-lines) * 1lh) !important;}\n';
   /* One property per addition switched off; absent means on, so the stylesheet lists only departures from the defaults
      and a build that predates a switch treats it as on. Written in SWITCHES order so that every window produces the
      same bytes.
 
      `on` switches only the marks. The agent map's lists are not in this file: they change every few seconds while work
      runs, and reach each panel in a message of their own (src/live-data.js). */
-  if (off.length) css += ':root{' + off.map((k) => `--cce-off-${k}:1;`).join('') + '}\n';
+  if (off.length) css += ':root{' + off.map((k) => `--ccp-off-${k}:1;`).join('') + '}\n';
   /* The labels of the stopped groups, which the info box shows (80-session-info.js); left out when no group stopped. */
-  if (stopped.length) css += `:root{--cce-stopped:${JSON.stringify(groups.labelsOf(stopped).join(', '))};}\n`;
+  if (stopped.length) css += `:root{--ccp-stopped:${JSON.stringify(groups.labelsOf(stopped).join(', '))};}\n`;
   css += supervisorProperty(opts.supervisor);
   return css;
 }
@@ -413,36 +413,36 @@ const SCRIPT_BODY = buildBody();
 
 /* The check the two meter edits insert into the meter's render: whether the meter is kept on screen (70-meter.js).
    Without the page's function the meter behaves as in Claude Code. */
-const METER_KEPT = '(typeof window.__cceMeterKept==="function"&&window.__cceMeterKept())';
+const METER_KEPT = '(typeof window.__ccpMeterKept==="function"&&window.__ccpMeterKept())';
 
 /* The tool of the permission request in front, or the kind of the panel's dialog, or, from 2.1.333, that the panel holds
    back messages from other sessions for the user to review (src/waiting-for.js reads it). `s` is the expression for the
    panel's session. */
-const WAIT_OF = (s) => `(()=>{try{let cceR=${s}.permissionRequests.value[0];if(cceR)return{tool:String(cceR.toolName??"")};`
-  + `let cceD=${s}.userDialogRequests.value[0];if(cceD)return{dialog:String(cceD.dialogKind??"")};`
-  + `if((${s}.heldPeerMessages?.value?.length??0)>0)return{held:!0}}catch(cceE){}return void 0})()`;
+const WAIT_OF = (s) => `(()=>{try{let ccpR=${s}.permissionRequests.value[0];if(ccpR)return{tool:String(ccpR.toolName??"")};`
+  + `let ccpD=${s}.userDialogRequests.value[0];if(ccpD)return{dialog:String(ccpD.dialogKind??"")};`
+  + `if((${s}.heldPeerMessages?.value?.length??0)>0)return{held:!0}}catch(ccpE){}return void 0})()`;
 /* The check the two notice edits insert: whether the page knows that Agent Plus shows the notices of waits
    (95-wait-notices.js). Without the page's function the notice is shown as in Claude Code. */
-const WAITS_LEFT = '(typeof window.__cceWaitsAnnounced==="function"&&window.__cceWaitsAnnounced()===!0)';
+const WAITS_LEFT = '(typeof window.__ccpWaitsAnnounced==="function"&&window.__ccpWaitsAnnounced()===!0)';
 /* The same for the notice of a held message (src/waiting-for.js leftHeldToAgentPlus). */
-const HELD_LEFT = '(typeof window.__cceHeldAnnounced==="function"&&window.__cceHeldAnnounced()===!0)';
+const HELD_LEFT = '(typeof window.__ccpHeldAnnounced==="function"&&window.__ccpHeldAnnounced()===!0)';
 /* Whether conversation `s` ended its last turn with a quiet reply (27-quiet-reply.js). */
-const QUIET_OF = (s) => `(typeof window.__cceQuietEnd==="function"&&window.__cceQuietEnd(${s})===!0)`;
+const QUIET_OF = (s) => `(typeof window.__ccpQuietEnd==="function"&&window.__ccpQuietEnd(${s})===!0)`;
 /* The fields the edit "panel state says whether a turn runs" adds to a panel's report after `head`, for session `s`. */
-const turnFields = (head, s, busy, bg) => `${head}cceBusy:${busy},cceBg:${bg}||((${s}.backgroundTasks&&${s}.backgroundTasks.value&&${s}.backgroundTasks.value.size)>0),`
-  + `cceWait:${WAIT_OF(s)},cceQuiet:${QUIET_OF(s)},`;
+const turnFields = (head, s, busy, bg) => `${head}ccpBusy:${busy},ccpBg:${bg}||((${s}.backgroundTasks&&${s}.backgroundTasks.value&&${s}.backgroundTasks.value.size)>0),`
+  + `ccpWait:${WAIT_OF(s)},ccpQuiet:${QUIET_OF(s)},`;
 
 /* Whether message `m` is one another conversation sent, which Focus view leaves out of its folded rows
    (98-peer-messages.js). Without the page's function it is folded as in Claude Code. */
-const PEER_OWN_ROW = (m) => `(typeof window.__ccePeerOwnRow==="function"&&window.__ccePeerOwnRow(${m})===!0)`;
+const PEER_OWN_ROW = (m) => `(typeof window.__ccpPeerOwnRow==="function"&&window.__ccpPeerOwnRow(${m})===!0)`;
 
 /* Regex source for a supervisor link; 93-steward-links.js accepts the same form. */
 const STEWARD_HREF = String.raw`/^vscode:\/\/xnervwang\.claude-code-plus\/open\?session=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:&|$)/i`;
 
-const FOLD_PX = '(typeof window.__cceFoldPx==="function"?window.__cceFoldPx():60)';
+const FOLD_PX = '(typeof window.__ccpFoldPx==="function"?window.__ccpFoldPx():60)';
 /* Whether that height is the page's own (05-page-setup.js); in Claude Code's new look the decision whether to fold
    then goes by it too. */
-const FOLD_OWN = '(typeof window.__cceFoldOwn==="function"&&window.__cceFoldOwn()===!0)';
+const FOLD_OWN = '(typeof window.__ccpFoldOwn==="function"&&window.__ccpFoldOwn()===!0)';
 /* The start of the agent button's component, with its dot, label and hover text handed to the page (the edit "agent
    button label and dot"). `first` is a declaration the build makes before the label, which the patch reproduces. When
    `first` is the new look's idle test, the page also gets its result, because the button then takes its hover text
@@ -450,10 +450,10 @@ const FOLD_OWN = '(typeof window.__cceFoldOwn==="function"&&window.__cceFoldOwn(
 const agentsButton = (fn, count, dot, onOpen, rest, first, label, made, title, said, next) => {
   const words = (/(?:^|,)words:([\w$]+)/.exec(rest) || [])[1] || 'void 0';
   const idle = (/^([\w$]+)=/.exec(first) || [])[1] || 'void 0';
-  return `function ${fn}({count:${count},dot:${dot},onOpen:${onOpen}${rest}}){let cceDotWas=${dot};`
-    + `${dot}=(typeof window.__cceAgentsDot==="function"?window.__cceAgentsDot(${dot}):${dot});`
-    + `let ${first}${label}=(typeof window.__cceAgentsLabel==="function"?window.__cceAgentsLabel((${made}),${count},${words},cceDotWas):(${made})),`
-    + `${title}=(typeof window.__cceAgentsTitle==="function"?window.__cceAgentsTitle((${said}),${dot},cceDotWas,${count},${words},${idle}):(${said}))${next}`;
+  return `function ${fn}({count:${count},dot:${dot},onOpen:${onOpen}${rest}}){let ccpDotWas=${dot};`
+    + `${dot}=(typeof window.__ccpAgentsDot==="function"?window.__ccpAgentsDot(${dot}):${dot});`
+    + `let ${first}${label}=(typeof window.__ccpAgentsLabel==="function"?window.__ccpAgentsLabel((${made}),${count},${words},ccpDotWas):(${made})),`
+    + `${title}=(typeof window.__ccpAgentsTitle==="function"?window.__ccpAgentsTitle((${said}),${dot},ccpDotWas,${count},${words},${idle}):(${said}))${next}`;
 };
 const EDITS = [
   {
@@ -464,7 +464,7 @@ const EDITS = [
     name: 'session list renames show no marks',
     group: 'titles',
     re: /renameSession\(([\w$]+),([\w$]+)\)\{this\.lastLocalRenameAt\.set\(\1,Date\.now\(\)\);/g,
-    to: (m, id, title) => `${m}${title}=typeof window.__cceCleanTitle==="function"?window.__cceCleanTitle(${title}):${title};`,
+    to: (m, id, title) => `${m}${title}=typeof window.__ccpCleanTitle==="function"?window.__ccpCleanTitle(${title}):${title};`,
   },
   {
     /* The panel's report of its conversation's state carries whether a turn runs and whether background tasks run,
@@ -492,14 +492,14 @@ const EDITS = [
   {
     /* The size of a conversation's transcript, for the info box (80-session-info.js). Through 2.1.335 the panel keeps
        it on the session as fileSize when it takes a session list entry; from 2.1.336 it keeps no size, though the entry
-       still carries one, so the patched panel copies that size to the session's cceFileSize. */
+       still carries one, so the patched panel copies that size to the session's ccpFileSize. */
     name: 'transcript size for the info box',
     group: 'session-info',
     shapes: [
       {
         note: '2.1.336 and later: the panel keeps no size of its own',
         re: /([\w$]+)\.isExplicit\.value=!0,\1\.gitBranch\.value=([\w$]+)\.gitBranch,(?!\1\.fileSize)/g,
-        to: (m, session, entry) => `${m}${session}.cceFileSize=${entry}.fileSize,`,
+        to: (m, session, entry) => `${m}${session}.ccpFileSize=${entry}.fileSize,`,
       },
       {
         note: 'through 2.1.335: the panel keeps the size as fileSize',
@@ -589,7 +589,7 @@ const EDITS = [
     name: 'signal constructor for the page',
     group: 'panel-core',
     re: /sessionStates=([\w$]+)\(\[\]\);sessionArchiveChanged=/g,
-    to: (m, signal) => `sessionStates=(window.__cceSignal=${signal},${signal}([]));sessionArchiveChanged=`,
+    to: (m, signal) => `sessionStates=(window.__ccpSignal=${signal},${signal}([]));sessionArchiveChanged=`,
   },
   {
     // The dot of each conversation, as the patched host sends it with the session states, for the agent map's own row
@@ -598,7 +598,7 @@ const EDITS = [
     group: 'states',
     re: /case"session_states_update":if\(this\.sessionStates\.value=([\w$]+)\.request\.sessions,/g,
     to: (m, msg) => `case"session_states_update":if(`
-      + `(()=>{try{typeof window.__cceSetActivity==="function"&&window.__cceSetActivity(${msg}.request.cceActivity)}catch(cceE){}})(),`
+      + `(()=>{try{typeof window.__ccpSetActivity==="function"&&window.__ccpSetActivity(${msg}.request.ccpActivity)}catch(ccpE){}})(),`
       + `this.sessionStates.value=${msg}.request.sessions,`,
   },
   {
@@ -622,17 +622,17 @@ const EDITS = [
       {
         note: '2.1.341 and later: the result is copied, with its content as a string, before its row is looked up',
         re: /for\(let ([\w$]+) of ([\w$]+)\.message\.content\)if\(\1\.type==="tool_result"\)\{let ([\w$]+)=([^;]*?),([\w$]+)=([\w$]+)\(([\w$]+),\3\.tool_use_id\);if\(\5\)\{((?:(?!setToolResult)[\s\S])*?)\5\.setToolResult\(\3,(\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\})\)\}\}/g,
-        to: (m, item, msg, res, copy, row, find, sess, before, opts) => `for(let ${item} of ${msg}.message.content)if(${item}.type==="tool_result"){let ${res}=${copy},${row}=${find}(${sess},${res}.tool_use_id);if(${row}){${before}${row}.setToolResult(${res},${opts});${row}.cceResultAt=(typeof ${msg}.timestamp==="string"&&Date.parse(${msg}.timestamp))||void 0}}`,
+        to: (m, item, msg, res, copy, row, find, sess, before, opts) => `for(let ${item} of ${msg}.message.content)if(${item}.type==="tool_result"){let ${res}=${copy},${row}=${find}(${sess},${res}.tool_use_id);if(${row}){${before}${row}.setToolResult(${res},${opts});${row}.ccpResultAt=(typeof ${msg}.timestamp==="string"&&Date.parse(${msg}.timestamp))||void 0}}`,
       },
       {
         note: '2.1.285 through 2.1.340: setToolResult takes options',
         re: /for\(let ([\w$]+) of ([\w$]+)\.message\.content\)if\(\1\.type==="tool_result"\)\{let ([\w$]+)=([\w$]+)\(([\w$]+),\1\.tool_use_id\);if\(\3\)\{((?:(?!setToolResult)[\s\S])*?)\3\.setToolResult\(\1,(\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\})\)\}\}/g,
-        to: (m, item, msg, row, find, sess, before, opts) => `for(let ${item} of ${msg}.message.content)if(${item}.type==="tool_result"){let ${row}=${find}(${sess},${item}.tool_use_id);if(${row}){${before}${row}.setToolResult(${item},${opts});${row}.cceResultAt=(typeof ${msg}.timestamp==="string"&&Date.parse(${msg}.timestamp))||void 0}}`,
+        to: (m, item, msg, row, find, sess, before, opts) => `for(let ${item} of ${msg}.message.content)if(${item}.type==="tool_result"){let ${row}=${find}(${sess},${item}.tool_use_id);if(${row}){${before}${row}.setToolResult(${item},${opts});${row}.ccpResultAt=(typeof ${msg}.timestamp==="string"&&Date.parse(${msg}.timestamp))||void 0}}`,
       },
       {
         note: 'through 2.1.284: setToolResult takes the result alone',
         re: /for\(let ([\w$]+) of ([\w$]+)\.message\.content\)if\(\1\.type==="tool_result"\)\{let ([\w$]+)=([\w$]+)\(([\w$]+),\1\.tool_use_id\);if\(\3\)\3\.setToolResult\(\1\)\}/g,
-        to: (m, item, msg, row, find, sess) => `for(let ${item} of ${msg}.message.content)if(${item}.type==="tool_result"){let ${row}=${find}(${sess},${item}.tool_use_id);if(${row}){${row}.setToolResult(${item});${row}.cceResultAt=(typeof ${msg}.timestamp==="string"&&Date.parse(${msg}.timestamp))||void 0}}`,
+        to: (m, item, msg, row, find, sess) => `for(let ${item} of ${msg}.message.content)if(${item}.type==="tool_result"){let ${row}=${find}(${sess},${item}.tool_use_id);if(${row}){${row}.setToolResult(${item});${row}.ccpResultAt=(typeof ${msg}.timestamp==="string"&&Date.parse(${msg}.timestamp))||void 0}}`,
       },
     ],
   },
@@ -640,7 +640,7 @@ const EDITS = [
     // The three artwork states cover half, three quarters and almost all of the circle, but the component picks them at
     // 62.5% and 87%, so between 50% and 62.5% used it draws a half arc that cannot express the figure, and the reading
     // stalls. Switching states at the limit each arc can show removes both stalls, and the in-page script trims the
-    // chosen arc to the exact figure. With the meter switch off, __cceMeterKept returns false (70-meter.js) and the
+    // chosen arc to the exact figure. With the meter switch off, __ccpMeterKept returns false (70-meter.js) and the
     // component's own thresholds apply.
     name: 'context meter state thresholds',
     group: 'context-meter',
@@ -686,13 +686,13 @@ const EDITS = [
     name: 'folded height of a slash command message',
     group: 'folds',
     re: /,\{maxHeight:60,((?:owner:[\w$]+,)?)children:([\w$]+)\("div",\{className:([\w$]+)\.slashCommandMessage,/g,
-    to: (m, owner, h, cls) => `,{maxHeight:${FOLD_PX},${owner}cceFold:${FOLD_OWN},children:${h}("div",{className:${cls}.slashCommandMessage,`,
+    to: (m, owner, h, cls) => `,{maxHeight:${FOLD_PX},${owner}ccpFold:${FOLD_OWN},children:${h}("div",{className:${cls}.slashCommandMessage,`,
   },
   {
     /*
      * Claude Code's new look folds a message once it is taller than four and a half lines, whatever height it is given;
      * the height is only what it is folded to. The edits 'folded height of a slash command message' and 'supervisor
-     * messages drawn with a badge' give a message of the user's the page's height, with `cceFold` set when that height
+     * messages drawn with a badge' give a message of the user's the page's height, with `ccpFold` set when that height
      * is the page's (claudeCodePlus.foldedMessageLines), and the message then folds only when it is taller than that,
      * as it does in the old look. From 2.1.339 the fold also takes `owner`, the message it folds, which keeps whether
      * it is open. Claude Code reworks that decision from one build to the next, so the last shape changes nothing: a
@@ -705,12 +705,12 @@ const EDITS = [
       {
         note: '2.1.334 and later: a function decides in the new look',
         re: /(\{children:[\w$]+,maxHeight:([\w$]+)=250(?:,owner:[\w$]+)?)(\}\)\{[^{}]{0,300}\{let ([\w$]+)=[\w$]+\.current;if\(!\4\)return;let [\w$]+=\(\)=>[\w$]+\()([\w$]+\(\)\?[\w$]+\(\4,\2\):\4\.scrollHeight>\2)\)/g,
-        to: (m, sig, h, mid, el, decide) => `${sig},cceFold:cceFold${mid}(cceFold?${el}.scrollHeight>${h}:${decide}))`,
+        to: (m, sig, h, mid, el, decide) => `${sig},ccpFold:ccpFold${mid}(ccpFold?${el}.scrollHeight>${h}:${decide}))`,
       },
       {
         note: '2.1.333: four and a half line heights in the new look',
         re: /(\{children:[\w$]+,maxHeight:([\w$]+)=250)(\}\)\{[^{}]{0,300}\{let ([\w$]+)=[\w$]+\.current;if\(!\4\)return;let [\w$]+=\(\)=>[\w$]+\(\4\.scrollHeight>\()([\w$]+\(\)\?[^:()]{0,20}\([^:]{0,60}\)\|\|\2:\2)\)\)/g,
-        to: (m, sig, h, mid, el, decide) => `${sig},cceFold:cceFold${mid}cceFold?${h}:${decide}))`,
+        to: (m, sig, h, mid, el, decide) => `${sig},ccpFold:ccpFold${mid}ccpFold?${h}:${decide}))`,
       },
       {
         note: 'through 2.1.332, or a fold that decides otherwise: nothing to change',
@@ -734,7 +734,7 @@ const EDITS = [
     group: 'agent-map',
     re: /([\w$]+)\(([\w$]+),\{title:"Agent map",([^[]*?)children:\[/g,
     to: (m, h, dialog, between) =>
-      `${h}(${dialog},{title:"Agent map",${between}children:[(typeof window.__cceSchedule==="function"?window.__cceSchedule(${h}):null),`,
+      `${h}(${dialog},{title:"Agent map",${between}children:[(typeof window.__ccpSchedule==="function"?window.__ccpSchedule(${h}):null),`,
   },
   {
     // The footer's agent button appears only once an agent exists. A scheduled prompt is the same kind of thing -
@@ -744,7 +744,7 @@ const EDITS = [
     group: 'agent-map',
     re: /([\w$]+)&&([\w$]+)\(([\w$]+),\{session:([\w$]+),onOpen:([\w$]+)\}\)/g,
     to: (m, gate, h, button, session, onOpen) =>
-      `(${gate}||(typeof window.__cceScheduleCount==="function"&&window.__cceScheduleCount()>0))&&${h}(${button},{session:${session},onOpen:${onOpen}})`,
+      `(${gate}||(typeof window.__ccpScheduleCount==="function"&&window.__ccpScheduleCount()>0))&&${h}(${button},{session:${session},onOpen:${onOpen}})`,
   },
   {
     /* The cost on each reply's line (75-turn-stats.js) is usageData.totalCost, which the panel writes from each
@@ -827,7 +827,7 @@ const EDITS = [
     group: 'agent-map',
     re: /(let ([\w$]+)=([\w$]+)\.summary\.value\|\|"This session",([\w$]+)=\3\.visiblyBusy\.value;return [^;]{0,400}?)([\w$]+)\(([\w$]+),\{state:\4\?"running":"idle"\}\)/g,
     to: (m, head, summary, session, busy, jsx, dot) =>
-      `${head}${jsx}(${dot},(typeof window.__cceMainDot==="function"?window.__cceMainDot(${busy},${session}):{state:${busy}?"running":"idle"}))`,
+      `${head}${jsx}(${dot},(typeof window.__ccpMainDot==="function"?window.__ccpMainDot(${busy},${session}):{state:${busy}?"running":"idle"}))`,
   },
   {
     /* A background task's name, in its row of the agent map and as the title of its card. The CLI names a shell task by
@@ -836,7 +836,7 @@ const EDITS = [
     name: 'background task names in full',
     group: 'agent-map',
     re: /function ([\w$]+)\(([\w$]+)\)\{return \2\.description\|\|([\w$]+)\(\2\.taskType\)\}/g,
-    to: (m, fn, task, kind) => `function ${fn}(${task}){return(typeof window.__cceTaskName==="function"&&window.__cceTaskName(${task}))`
+    to: (m, fn, task, kind) => `function ${fn}(${task}){return(typeof window.__ccpTaskName==="function"&&window.__ccpTaskName(${task}))`
       + `||${task}.description||${kind}(${task}.taskType)}`,
   },
   {
@@ -845,7 +845,7 @@ const EDITS = [
     name: 'background task command in its card',
     group: 'agent-map',
     re: /,([\w$]+)&&([\w$]+)\.taskType==="local_bash"&&([\w$]+)\(([\w$]+),\{session:([\w$]+),taskId:\2\.taskId,/g,
-    to: (m, shown, task, h) => `,(typeof window.__cceTaskCommand==="function"?window.__cceTaskCommand(${h},${task}):null)${m}`,
+    to: (m, shown, task, h) => `,(typeof window.__ccpTaskCommand==="function"?window.__ccpTaskCommand(${h},${task}):null)${m}`,
   },
   {
     /* A subagent's card, once it has finished. From 2.1.333 a subagent can hand its report back as a message, and the
@@ -857,7 +857,7 @@ const EDITS = [
       {
         note: '2.1.333 and later: the card may say the report was delivered as a message',
         re: /(==="finished"\?(?:[\w$]+\?\.report\?\?)?)([\w$]+)\(([\w$]+),([\w$]+),[\w$]+\(\3,\4,[\w$]+\),[\w$]+\?\.toolResult\.value\)(?=:void 0,\[)/g,
-        to: (m, head, fn, agent, msgs) => `${head}((cceR)=>(typeof window.__cceHanded==="function"&&window.__cceHanded(${agent},${msgs},cceR))||cceR)`
+        to: (m, head, fn, agent, msgs) => `${head}((ccpR)=>(typeof window.__ccpHanded==="function"&&window.__ccpHanded(${agent},${msgs},ccpR))||ccpR)`
           + `(${m.slice(head.length)})`,
       },
       {
@@ -891,8 +891,8 @@ const EDITS = [
     name: 'supervisor links pass the link check',
     group: 'links',
     re: /function ([\w$]+)\(([\w$]+)\)\{(let [\w$]+=\2\.indexOf\(":"\),[\w$]+=\2\.indexOf\("\?"\),[\w$]+=\2\.indexOf\("#"\),[\w$]+=\2\.indexOf\("\/"\);)/g,
-    to: (m, fn, url, rest) => `function ${fn}(${url},cceKey){if(typeof ${url}==="string"&&${STEWARD_HREF}.test(${url}))return ${url};`
-      + `if(cceKey==="src"&&typeof window.__cceImageSrc==="function"&&window.__cceImageSrc(${url}))return ${url};${rest}`,
+    to: (m, fn, url, rest) => `function ${fn}(${url},ccpKey){if(typeof ${url}==="string"&&${STEWARD_HREF}.test(${url}))return ${url};`
+      + `if(ccpKey==="src"&&typeof window.__ccpImageSrc==="function"&&window.__ccpImageSrc(${url}))return ${url};${rest}`,
   },
   {
     /* On Windows the markdown link filter is a wrapper: it keeps local paths in links and passes everything else to the
@@ -910,8 +910,8 @@ const EDITS = [
     name: 'conversation links in replies',
     group: 'links',
     re: /(\{source:([\w$]+),(?:whole:[\w$]+,)?fileOpener:[\w$]+,platform:[\w$]+,links:([\w$]+),[^{}]*\}\)\{let\{remarkPlugins:[\w$]+,urlTransform:[\w$]+\}=[\s\S]{0,1600}?)rehypePlugins:([^{}]*?),urlTransform:/g,
-    to: (m, head, source, links, plugins) => `${head}rehypePlugins:(typeof window.__cceMentionPlugins==="function"`
-      + `?window.__cceMentionPlugins((${plugins}),${links}):(${plugins})),urlTransform:`,
+    to: (m, head, source, links, plugins) => `${head}rehypePlugins:(typeof window.__ccpMentionPlugins==="function"`
+      + `?window.__ccpMentionPlugins((${plugins}),${links}):(${plugins})),urlTransform:`,
   },
   {
     /* A reply's blocks are memoized, so the plugin above would run again only when a block's text changed. Each block
@@ -921,8 +921,8 @@ const EDITS = [
     name: 'conversation links redraw the reply',
     group: 'links',
     re: /([\w$]+)\.map\(\(([\w$]+),([\w$]+)\)=>([\w$]+)\(([\w$]+),\{source:\2,((?:whole:[\w$]+,)?fileOpener:(?:[\w$]+\?\.fileOpener|[\w$]+),)/g,
-    to: (m, list, block, i, h, comp, rest) => `${list}.map((${block},${i})=>${h}(${comp},{cceMentions:(typeof window.__cceMentionsRev==="function"`
-      + `?window.__cceMentionsRev():0),source:${block},${rest}`,
+    to: (m, list, block, i, h, comp, rest) => `${list}.map((${block},${i})=>${h}(${comp},{ccpMentions:(typeof window.__ccpMentionsRev==="function"`
+      + `?window.__ccpMentionsRev():0),source:${block},${rest}`,
   },
   {
     /* src/page/94-reply-images.js draws a reply's markdown images; when it returns null, Claude Code's own code below
@@ -930,13 +930,13 @@ const EDITS = [
     name: 'images in replies',
     group: 'images',
     re: /img:\(\{src:([\w$]+),alt:([\w$]+)\}\)=>\{if\(\1\?\.startsWith\("data:"\)\)return ([\w$]+)\("img",/g,
-    to: (m, src, alt, h) => `img:({src:${src},alt:${alt}})=>{let cceImg=typeof window.__cceImage==="function"?window.__cceImage(${h},${src},${alt}):null;`
-      + `if(cceImg)return cceImg;if(${src}?.startsWith("data:"))return ${h}("img",`,
+    to: (m, src, alt, h) => `img:({src:${src},alt:${alt}})=>{let ccpImg=typeof window.__ccpImage==="function"?window.__ccpImage(${h},${src},${alt}):null;`
+      + `if(ccpImg)return ccpImg;if(${src}?.startsWith("data:"))return ${h}("img",`,
   },
   {
     /* In Claude Code's new look a reply's image whose source is a file path becomes a link holding a `picture` element
        that carries the file's path with its percent escapes decoded; Claude Code draws that element as a note naming
-       the file. The page's __cceImage draws the `picture` element as it draws a reply's other images; when that returns
+       the file. The page's __ccpImage draws the `picture` element as it draws a reply's other images; when that returns
        null, Claude Code's note is drawn. Builds through 2.1.332 have no such element; for them this edit matches the
        return that builds an `img` for a `data:` source and leaves it unchanged. */
     name: 'images of files in replies in the new look',
@@ -945,8 +945,8 @@ const EDITS = [
       {
         note: '2.1.333 and later: a file\'s image is a picture element in the new look',
         re: /picture:([\w$]+)\.PictureOfFile(\}[\s\S]{0,400}?return ([\w$]+)\("img",\{src:)/g,
-        to: (m, kit, rest, h) => `picture:(cceP)=>{let cceAt=cceP&&cceP.node&&cceP.node.properties||{};`
-          + `return(typeof window.__cceImage==="function"&&window.__cceImage(${h},cceAt.dataPath,cceAt.alt))||${h}(${kit}.PictureOfFile,cceP)}${rest}`,
+        to: (m, kit, rest, h) => `picture:(ccpP)=>{let ccpAt=ccpP&&ccpP.node&&ccpP.node.properties||{};`
+          + `return(typeof window.__ccpImage==="function"&&window.__ccpImage(${h},ccpAt.dataPath,ccpAt.alt))||${h}(${kit}.PictureOfFile,ccpP)}${rest}`,
       },
       {
         note: 'through 2.1.332: there is no such element',
@@ -981,7 +981,7 @@ const EDITS = [
       {
         note: '2.1.328 and later: the row is one element',
         re: /return ([\w$]+)\(([\w$]+),(\{(?:(?!return )[^;])*?originName:([\w$]+)\.origin\?\.kind==="peer"(?:(?!return )[^;])*?"peer_message_row_toggled"[^;]*?\}\)\}),([\w$]+)\)(?=\}?;?case"wrappedNotice")/g,
-        to: (m, h, row, props, msg, key) => `return((cceRow)=>(typeof window.__ccePeerRow==="function"&&window.__ccePeerRow(${msg}.origin,cceRow,${h}))||cceRow)`
+        to: (m, h, row, props, msg, key) => `return((ccpRow)=>(typeof window.__ccpPeerRow==="function"&&window.__ccpPeerRow(${msg}.origin,ccpRow,${h}))||ccpRow)`
           + `(${h}(${row},${props},${key}))`,
       },
       {
@@ -1002,8 +1002,8 @@ const EDITS = [
     to: (m, rows, css, files, h, fold, owner, block, shown, ctx) => {
       const content = `(${shown})`;
       return `${rows}("div",{className:${css}.userMessage,children:[`
-        + `(typeof window.__cceSupHead==="function"?window.__cceSupHead(${content},${h}):null),${files},`
-        + `${h}(${fold},{maxHeight:${FOLD_PX},${owner}cceFold:${FOLD_OWN},children:${h}(${block},{content:(typeof window.__cceSupBody==="function"&&window.__cceSupBody(${content}))||${content},`
+        + `(typeof window.__ccpSupHead==="function"?window.__ccpSupHead(${content},${h}):null),${files},`
+        + `${h}(${fold},{maxHeight:${FOLD_PX},${owner}ccpFold:${FOLD_OWN},children:${h}(${block},{content:(typeof window.__ccpSupBody==="function"&&window.__ccpSupBody(${content}))||${content},`
         + `context:${ctx},plainText:!0})})]})`;
     },
   },
@@ -1018,7 +1018,7 @@ const EDITS = [
       {
         note: '2.1.333 and later: the copy is drawn from the message text',
         re: /function [\w$]+\(\{text:([\w$]+),chip:[\w$]+,attachments:[\w$]+,context:[\w$]+(?:,time:[\w$]+)?\}\)\{/g,
-        to: (m, text) => `${m}${text}=(typeof window.__cceSupText==="function"&&window.__cceSupText(${text}))||${text};`,
+        to: (m, text) => `${m}${text}=(typeof window.__ccpSupText==="function"&&window.__ccpSupText(${text}))||${text};`,
       },
       {
         note: 'through 2.1.332: there is no such copy',
@@ -1040,10 +1040,10 @@ const EDITS = [
     name: 'open counted finished without frames',
     group: 'health',
     re: /function ([\w$]+)\(([\w$]+)\)\{let ([\w$]+),([\w$]+),([\w$]+)=\(\)=>\{\3=void 0,\4=setTimeout\(\2,([\w$]+)\)\};if\(document\.visibilityState==="hidden"\)\5\(\);else \3=requestAnimationFrame\(\(\)=>\{\3=requestAnimationFrame\(\5\)\}\);return\(\)=>\{if\(\3!==void 0\)cancelAnimationFrame\(\3\);clearTimeout\(\4\)\}\}/g,
-    to: (m, fn, done, frame, timer, go, ms) => `function ${fn}(${done}){let ${frame},${timer},cceNoFrame,${go}=()=>{clearTimeout(cceNoFrame),${frame}=void 0,`
+    to: (m, fn, done, frame, timer, go, ms) => `function ${fn}(${done}){let ${frame},${timer},ccpNoFrame,${go}=()=>{clearTimeout(ccpNoFrame),${frame}=void 0,`
       + `${timer}=setTimeout(${done},${ms})};if(document.visibilityState==="hidden")${go}();else ${frame}=requestAnimationFrame(()=>{${frame}=requestAnimationFrame(${go})}),`
-      + `cceNoFrame=setTimeout(()=>{if(${frame}!==void 0)cancelAnimationFrame(${frame});${go}()},1000);`
-      + `return()=>{if(${frame}!==void 0)cancelAnimationFrame(${frame});clearTimeout(${timer});clearTimeout(cceNoFrame)}}`,
+      + `ccpNoFrame=setTimeout(()=>{if(${frame}!==void 0)cancelAnimationFrame(${frame});${go}()},1000);`
+      + `return()=>{if(${frame}!==void 0)cancelAnimationFrame(${frame});clearTimeout(${timer});clearTimeout(ccpNoFrame)}}`,
   },
 ];
 

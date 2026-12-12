@@ -31,7 +31,7 @@
     if (row === fitRow && seen === fitSeen) return;
     fitRow = row; fitSeen = seen;
     var nudge = document.createElement('span');
-    nudge.setAttribute('data-cce-fit', '');
+    nudge.setAttribute('data-ccp-fit', '');
     row.appendChild(nudge);
     row.removeChild(nudge);
   };

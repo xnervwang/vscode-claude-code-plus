@@ -84,7 +84,7 @@ function create({ dir, sendTo, on = () => true, log = () => {} }) {
     ask(sessionId) {
       const file = fileOf(dir(), sessionId);
       if (!file) return;
-      const message = { type: 'cce_model', sessionId, on: on() === true, model: on() === true ? read(file) : null };
+      const message = { type: 'ccp_model', sessionId, on: on() === true, model: on() === true ? read(file) : null };
       try { sendTo(sessionId, message); } catch (e) { say(e); }
     },
     keep(sessionId, model) {

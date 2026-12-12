@@ -154,8 +154,8 @@ async function demoAt(d, text, { focus = false } = {}) {
 
 /* Focus view on or off in any conversation's page, by this extension's footer button. */
 async function focusIn(d, frame, on) {
-  const btn = frame.locator('[data-cce-focus-btn]').first();
-  const folded = async () => (await btn.getAttribute('data-cce-fold').catch(() => null)) === 'folded';
+  const btn = frame.locator('[data-ccp-focus-btn]').first();
+  const folded = async () => (await btn.getAttribute('data-ccp-fold').catch(() => null)) === 'folded';
   if ((await folded()) === on) return;
   await btn.click();
   await d.until(async () => (await folded()) === on, 5000, 200);
@@ -173,17 +173,17 @@ async function toImage(d) {
   await d.conv.evaluate(() => [...document.querySelectorAll('img')].find((i) => /^data:image\//.test(i.src)).scrollIntoView({ block: 'center' }));
   await d.sleep(1000);
 }
-const viewerOpen = (d) => d.conv.evaluate(() => { const v = document.getElementById('cce-img-view'); return !!v && v.style.display !== 'none'; });
-const tocOpen = (frame) => frame.evaluate(() => { const t = document.getElementById('cce-toc'); return !!t && t.style.display === 'block'; });
-const infoOpen = (frame) => frame.evaluate(() => { const b = document.getElementById('cce-info'); return !!b && b.style.display === 'block'; });
+const viewerOpen = (d) => d.conv.evaluate(() => { const v = document.getElementById('ccp-img-view'); return !!v && v.style.display !== 'none'; });
+const tocOpen = (frame) => frame.evaluate(() => { const t = document.getElementById('ccp-toc'); return !!t && t.style.display === 'block'; });
+const infoOpen = (frame) => frame.evaluate(() => { const b = document.getElementById('ccp-info'); return !!b && b.style.display === 'block'; });
 
 async function openToc(d) {
-  if (!await tocOpen(d.conv)) await d.conv.locator('#cce-toc-handle').click();
+  if (!await tocOpen(d.conv)) await d.conv.locator('#ccp-toc-handle').click();
   if (!await d.until(() => tocOpen(d.conv), 5000, 200)) throw new Error('the list of your messages did not open');
 }
 /* Rests on the `n`th row of the open list of your messages, until the row shows that it is under the mouse. */
 async function hoverRow(d, n) {
-  const row = d.conv.locator('#cce-toc > div:nth-child(2) > div').nth(n);
+  const row = d.conv.locator('#ccp-toc > div:nth-child(2) > div').nth(n);
   /* The list is drawn again when the conversation's page changes, which drops the highlight until the mouse moves. */
   for (let i = 0; i < 4; i++) {
     await d.away();
@@ -193,7 +193,7 @@ async function hoverRow(d, n) {
   }
   throw new Error('the row under the mouse did not stay lit up');
 }
-async function closeToc(d) { if (await tocOpen(d.conv)) { await d.conv.locator('#cce-toc-handle').click(); await d.sleep(400); } }
+async function closeToc(d) { if (await tocOpen(d.conv)) { await d.conv.locator('#ccp-toc-handle').click(); await d.sleep(400); } }
 
 /* Moves the mouse onto an empty spot inside `frame`'s page. A page is told the mouse left an element only when the mouse
    moves within it: jumped straight outside the page, it still counts the mouse as over the last element, and resting on
@@ -209,7 +209,7 @@ async function rest(d, frame, at = 'top') {
 async function hoverLabel(d, frame, sel) {
   await rest(d, frame);
   await frame.locator(sel).first().hover();
-  const shown = await d.until(() => frame.evaluate(() => { const b = document.querySelector('[data-cce-label="1"]'); return !!b && !!b.innerText.trim(); }), 3000, 100);
+  const shown = await d.until(() => frame.evaluate(() => { const b = document.querySelector('[data-ccp-label="1"]'); return !!b && !!b.innerText.trim(); }), 3000, 100);
   if (!shown) throw new Error(`no hover label appeared for ${sel}`);
   await d.sleep(300);
 }
@@ -321,14 +321,14 @@ const ownPageOf = (t, box = false) => ({ n: t.turns.length, ask: t.turns[0][0], 
  */
 async function holdConversations(d, frame, list, rev, need, ms) {
   const drawn = () => frame.evaluate(({ l, rev, need }) => {
-    const data = window.__cceLookHeld = { type: 'from-extension', message: { type: 'cce_conversations', rev, list: l } };
+    const data = window.__ccpLookHeld = { type: 'from-extension', message: { type: 'ccp_conversations', rev, list: l } };
     if (!need.every(([sel, n]) => document.querySelectorAll(sel).length >= n)) { window.postMessage(data, '*'); return false; }
-    if (!window.__cceLookHolding) {
-      window.__cceLookHolding = true;
+    if (!window.__ccpLookHolding) {
+      window.__ccpLookHolding = true;
       // dispatchEvent delivers synchronously, so the page has the test's list again before it draws.
       window.addEventListener('message', (ev) => {
-        const m = ev.data && ev.data.type === 'from-extension' ? ev.data.message : null, held = window.__cceLookHeld;
-        if (m && m.type === 'cce_conversations' && m.rev !== held.message.rev) window.dispatchEvent(new MessageEvent('message', { data: held }));
+        const m = ev.data && ev.data.type === 'from-extension' ? ev.data.message : null, held = window.__ccpLookHeld;
+        if (m && m.type === 'ccp_conversations' && m.rev !== held.message.rev) window.dispatchEvent(new MessageEvent('message', { data: held }));
       });
     }
     return true;
@@ -347,7 +347,7 @@ async function peerSenders(d, frame) {
     { sourceId: 'claude-code', label: 'Claude Code', sessionId: lead.id, title: 'Lead', cwd: '', lastActiveAt: 1, procs: [[P[0].pid, P[0].start]] },
     { sourceId: 'claude-code', label: 'Claude Code', sessionId: notes.id, title: 'Release notes', cwd: '', lastActiveAt: 1, color: 'blue', procs: [[P[1].pid, P[1].start]] },
   ];
-  const need = [['[data-cce-peer="supervisor"]', 1], ['[data-cce-peer-color="blue"]', 1]];
+  const need = [['[data-ccp-peer="supervisor"]', 1], ['[data-ccp-peer-color="blue"]', 1]];
   if (!await holdConversations(d, frame, list, 987654, need, 15000)) throw new Error('the messages from other conversations were not drawn with their senders in 15 s');
   await d.sleep(300);
 }
@@ -1073,7 +1073,7 @@ const STEPS = [
       + 'Focus view is on and that a click shows the thinking and tool calls again. The label lies wholly inside the panel '
       + 'and is readable; the footer\'s buttons do not overlap one another.',
     unchanged: 'The conversation above the message box is as before: Focus view on, the same rows.',
-    act: async (d) => { await demoAt(d, CSV, { focus: true }); await hoverLabel(d, d.conv, '[data-cce-focus-btn]'); return d.editor(); },
+    act: async (d) => { await demoAt(d, CSV, { focus: true }); await hoverLabel(d, d.conv, '[data-ccp-focus-btn]'); return d.editor(); },
     undo: (d) => rest(d, d.conv),
   },
   {
@@ -1081,7 +1081,7 @@ const STEPS = [
     expect: 'The mouse rests on the mute button in the footer (a music note), before any click. Its hover label says that a '
       + 'chime sounds when a turn finishes or Claude waits, and that a click mutes it. The label is wholly inside the panel.',
     unchanged: 'The conversation above the message box is as before.',
-    act: async (d) => { await demoAt(d, CSV, { focus: true }); await hoverLabel(d, d.conv, '[data-cce-mute]'); return d.editor(); },
+    act: async (d) => { await demoAt(d, CSV, { focus: true }); await hoverLabel(d, d.conv, '[data-ccp-mute]'); return d.editor(); },
     undo: (d) => rest(d, d.conv),
   },
   {
@@ -1092,19 +1092,19 @@ const STEPS = [
     unchanged: 'The conversation above the message box is as before.',
     act: async (d) => {
       await demoAt(d, CSV, { focus: true });
-      await d.conv.locator('[data-cce-mute]').first().click();
+      await d.conv.locator('[data-ccp-mute]').first().click();
       await d.sleep(500);
-      await hoverLabel(d, d.conv, '[data-cce-mute]');
+      await hoverLabel(d, d.conv, '[data-ccp-mute]');
       return d.editor();
     },
-    undo: async (d) => { await d.conv.locator('[data-cce-mute]').first().click(); await d.sleep(400); await rest(d, d.conv); },
+    undo: async (d) => { await d.conv.locator('[data-ccp-mute]').first().click(); await d.sleep(400); await rest(d, d.conv); },
   },
   {
     name: 'footer-info-hover', features: ['footer-buttons', 'session-info'],
     expect: 'The mouse rests on the info button (an "i") in the footer. Its hover label says what the button shows: the session '
       + 'id, process id, starting folder, transcripts and token mode. The label is wholly inside the panel and readable.',
     unchanged: 'The conversation above the message box is as before; the mute button is back in its normal (not muted) look.',
-    act: async (d) => { await demoAt(d, CSV, { focus: true }); await hoverLabel(d, d.conv, '[data-cce-info]'); return d.editor(); },
+    act: async (d) => { await demoAt(d, CSV, { focus: true }); await hoverLabel(d, d.conv, '[data-ccp-info]'); return d.editor(); },
     undo: (d) => rest(d, d.conv),
   },
   /* The bar above the message box, drawn from the demo conversation's plan. */
@@ -1362,14 +1362,14 @@ const STEPS = [
     act: async (d) => {
       await demoAt(d, BUDGET);
       await openToc(d);
-      const box = d.conv.locator('#cce-toc input').first();
+      const box = d.conv.locator('#ccp-toc input').first();
       await box.click();
       await box.fill('budget');
       await d.sleep(800);
       await d.away();
       return d.editor();
     },
-    undo: async (d) => { await d.conv.locator('#cce-toc input').first().fill('').catch(() => {}); await closeToc(d); },
+    undo: async (d) => { await d.conv.locator('#ccp-toc input').first().fill('').catch(() => {}); await closeToc(d); },
   },
   {
     name: 'rail-next', features: ['navigation'],
@@ -1381,7 +1381,7 @@ const STEPS = [
       await demoAt(d, BUDGET);
       await closeToc(d);
       const next = await d.conv.evaluate(() => {
-        const rail = document.getElementById('cce-toc-rail');
+        const rail = document.getElementById('ccp-toc-rail');
         const b = rail && [...rail.querySelectorAll('[title]')].find((e) => /^Next message/.test(e.title) && e.offsetParent);
         if (!b) return null;
         const r = b.getBoundingClientRect();
@@ -1422,12 +1422,12 @@ const STEPS = [
     unchanged: 'The conversation behind the box is as before; the meter\'s box is gone.',
     act: async (d) => {
       await demoAt(d, BUDGET);
-      if (!await infoOpen(d.conv)) await d.conv.locator('[data-cce-info]').first().click();
+      if (!await infoOpen(d.conv)) await d.conv.locator('[data-ccp-info]').first().click();
       if (!await d.until(() => infoOpen(d.conv), 5000, 200)) throw new Error('the information box did not open');
       await d.away();
       return d.editor();
     },
-    undo: async (d) => { if (await infoOpen(d.conv)) { await d.conv.locator('[data-cce-info]').first().click(); await d.sleep(400); } },
+    undo: async (d) => { if (await infoOpen(d.conv)) { await d.conv.locator('[data-ccp-info]').first().click(); await d.sleep(400); } },
   },
   {
     name: 'agent-map', features: ['agent-map'],
@@ -1514,7 +1514,7 @@ const STEPS = [
       await peerSenders(d, frame);
       /* The copy of your message that stays at the top while the conversation scrolls would cover the first box. */
       await frame.evaluate(() => {
-        const s = document.querySelector('[data-cce-peer]');
+        const s = document.querySelector('[data-ccp-peer]');
         if (!s) return;
         s.scrollIntoView({ block: 'start' });
         let p = s.parentElement;
@@ -1569,7 +1569,7 @@ const STEPS = [
       }), 15000, 300)) throw new Error('the fired prompt was drawn without its badge');
       /* The prompt is not one the user typed, so the list of their messages has no row for it. */
       if (NEW_LOOK && await frame.evaluate(() => {
-        const list = document.getElementById('cce-toc'), rows = list && list.children[1] ? Array.from(list.children[1].children) : [];
+        const list = document.getElementById('ccp-toc'), rows = list && list.children[1] ? Array.from(list.children[1].children) : [];
         return rows.some((r) => /Wake-up check/.test(r.textContent));
       })) throw new Error('the fired prompt is listed with the user\'s messages');
       await toBottom(frame);
@@ -1971,7 +1971,7 @@ const STEPS = [
         t.rev = (t.rev || 0) + 1;
         writeLocked(file, JSON.stringify(t, null, 1) + '\n');
       });
-      if (!await d.until(() => d.steward.evaluate(() => !!document.querySelector('p[data-cce-full]')).catch(() => false), 30000, 500)) {
+      if (!await d.until(() => d.steward.evaluate(() => !!document.querySelector('p[data-ccp-full]')).catch(() => false), 30000, 500)) {
         throw new Error('the Supervisor panel shows no line about a full list');
       }
       await d.sleep(500);
@@ -1989,7 +1989,7 @@ const STEPS = [
         writeLocked(file, JSON.stringify(t, null, 1) + '\n');
       });
       for (const id of d.fullFakes || []) { try { fs.unlinkSync(path.join(dir, id + '.json')); } catch (_) { /* not written */ } }
-      if (d.steward) await d.until(() => d.steward.evaluate(() => !document.querySelector('p[data-cce-full]')).catch(() => true), 20000, 500);
+      if (d.steward) await d.until(() => d.steward.evaluate(() => !document.querySelector('p[data-ccp-full]')).catch(() => true), 20000, 500);
       await d.sleep(1000);
     },
   },
@@ -2079,7 +2079,7 @@ const STEPS = [
       }
       const frame = await thread(d, t);
       await d.until(() => lastReplyHas(frame, PLAIN), 20000, 500);
-      if (!await d.until(() => frame.evaluate(() => !!document.querySelector('[data-cce-sup-head][data-cce-ts]')), 10000, 300)) {
+      if (!await d.until(() => frame.evaluate(() => !!document.querySelector('[data-ccp-sup-head][data-ccp-ts]')), 10000, 300)) {
         throw new Error('the message was drawn without its badge');
       }
       await toBottom(frame);
@@ -2099,7 +2099,7 @@ const STEPS = [
     act: async (d) => {
       await setting(d, 'claudeCodePlus.supervisorBadgeLanguage', 'chinese');
       const frame = await thread(d, d.threads[1]);
-      if (!await d.until(() => frame.evaluate(() => { const c = document.querySelector('style[data-cce-sup]'); return !!c && c.getAttribute('data-cce-sup-lang') === 'zh'; }), 15000, 300)) {
+      if (!await d.until(() => frame.evaluate(() => { const c = document.querySelector('style[data-ccp-sup]'); return !!c && c.getAttribute('data-ccp-sup-lang') === 'zh'; }), 15000, 300)) {
         throw new Error('the badge did not change to Chinese');
       }
       await toBottom(frame);
@@ -2160,7 +2160,7 @@ const STEPS = [
     /* The undo renames the thread through its panel, as a user would, since a supervisor renames a conversation once a
        day and the thread's first title is wider than a supervisor may give. */
     undo: async (d) => {
-      await d.call('const r = globalThis.__cceRename(arg.id, arg.title); if (r) await r; return !!r;', { id: d.threads[1].id, title: d.threads[1].title });
+      await d.call('const r = globalThis.__ccpRename(arg.id, arg.title); if (r) await r; return !!r;', { id: d.threads[1].id, title: d.threads[1].title });
       await d.sleep(2000);
     },
   },
@@ -2859,7 +2859,7 @@ const STEPS = [
       await toMentions(d, d.threads[2], false);
       await rest(d, d.conv);
       await mentionLinks(d, d.threads[2]).first().hover();
-      if (!await d.until(() => d.conv.evaluate(() => { const b = document.querySelector('[data-cce-label="1"]'); return !!b && !!b.innerText.trim(); }), 3000, 100)) {
+      if (!await d.until(() => d.conv.evaluate(() => { const b = document.querySelector('[data-ccp-label="1"]'); return !!b && !!b.innerText.trim(); }), 3000, 100)) {
         throw new Error('no hover label appeared over the link');
       }
       await d.sleep(300);
@@ -2881,7 +2881,7 @@ const STEPS = [
       if (!await d.until(() => liveOf(d, t.id).length === 1, 60000, 500)) throw new Error('its tab runs no process of its own');
       d.twicePid = await d.call(`const k = require('child_process').spawn(arg.bin, ['--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose',
         '--resume', arg.id], { cwd: arg.cwd, env: Object.assign({}, process.env, arg.env), stdio: ['pipe', 'ignore', 'ignore'] });
-        globalThis.__cceLookSecond = k; return k.pid;`,
+        globalThis.__ccpLookSecond = k; return k.pid;`,
       { bin: claudeCli(d), id: t.id, cwd: d.profile.folder,
         env: { ANTHROPIC_BASE_URL: d.model.url, ANTHROPIC_API_KEY: require('./lib/fake-home').KEY, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
           DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_ENTRYPOINT: 'claude-vscode' } });
@@ -2919,7 +2919,7 @@ const STEPS = [
       return d.body();
     },
     undo: async (d) => {
-      await d.call('if (globalThis.__cceLookSecond) globalThis.__cceLookSecond.kill(); return true;').catch(() => {});
+      await d.call('if (globalThis.__ccpLookSecond) globalThis.__ccpLookSecond.kill(); return true;').catch(() => {});
       await d.exec('notifications.clearAll').catch(() => {});
       const frame = await stewardOf(d, []).catch(() => null);
       if (frame) await frame.locator('button[data-act="none"]').click().catch(() => {});
@@ -3419,7 +3419,7 @@ const STEPS = [
       const helping = await d.until(() => d.model.seen.slice(before).some((x) => x.helping), 40000, 300);
       d.model.releaseHelper();
       if (!helping) throw new Error('the helper did not start within 40 s');
-      await d.until(() => frame.evaluate(() => !!document.querySelector('[data-cce-view]')), 40000, 500);
+      await d.until(() => frame.evaluate(() => !!document.querySelector('[data-ccp-view]')), 40000, 500);
       await d.sleep(4000);
       await toBottom(frame);
       await d.sleep(800);
@@ -3435,10 +3435,10 @@ const STEPS = [
     unchanged: 'The conversation is as before.',
     act: async (d) => {
       const frame = await live(d);
-      const btn = frame.locator('[data-cce-view]').first();
+      const btn = frame.locator('[data-ccp-view]').first();
       if (!await btn.count()) throw new Error('there is no filter control in the footer');
       await btn.click();
-      await d.until(() => frame.evaluate(() => { const m = document.getElementById('cce-view-menu'); return !!m && m.style.display !== 'none' && !!m.offsetParent; }), 4000, 200);
+      await d.until(() => frame.evaluate(() => { const m = document.getElementById('ccp-view-menu'); return !!m && m.style.display !== 'none' && !!m.offsetParent; }), 4000, 200);
       await d.sleep(500);
       return d.editor();
     },
@@ -3451,11 +3451,11 @@ const STEPS = [
     unchanged: 'The tab bar, side bar and message box are as before.',
     act: async (d) => {
       const frame = await live(d);
-      const menuOpen = () => frame.evaluate(() => { const m = document.getElementById('cce-view-menu'); return !!m && m.style.display !== 'none' && !!m.offsetParent; });
-      const item = frame.locator('#cce-view-menu').getByText('Look through the notes', { exact: false }).last();
+      const menuOpen = () => frame.evaluate(() => { const m = document.getElementById('ccp-view-menu'); return !!m && m.style.display !== 'none' && !!m.offsetParent; });
+      const item = frame.locator('#ccp-view-menu').getByText('Look through the notes', { exact: false }).last();
       let picked = false;
       for (let attempt = 0; attempt < 2 && !picked; attempt++) {
-        if (!await menuOpen()) await frame.locator('[data-cce-view]').first().click();
+        if (!await menuOpen()) await frame.locator('[data-ccp-view]').first().click();
         await d.until(menuOpen, 4000, 200);
         if (!await item.count()) throw new Error('the filter menu has no entry for the helper');
         picked = await item.click({ timeout: 5000 }).then(() => true, () => false);
@@ -3467,8 +3467,8 @@ const STEPS = [
     },
     undo: async (d) => {
       const frame = await live(d);
-      await frame.locator('[data-cce-view]').first().click().catch(() => {});
-      await frame.locator('#cce-view-menu').getByText('All', { exact: true }).first().click({ timeout: 5000 }).catch(() => {});
+      await frame.locator('[data-ccp-view]').first().click().catch(() => {});
+      await frame.locator('#ccp-view-menu').getByText('All', { exact: true }).first().click({ timeout: 5000 }).catch(() => {});
       await d.sleep(800);
     },
   },
@@ -3489,11 +3489,11 @@ const STEPS = [
     act: async (d) => {
       const frame = await live(d);
       await focusIn(d, frame, true);
-      const menuOpen = () => frame.evaluate(() => { const m = document.getElementById('cce-view-menu'); return !!m && m.style.display !== 'none' && !!m.offsetParent; });
-      const item = frame.locator('#cce-view-menu').getByText('Look through the notes', { exact: false }).last();
+      const menuOpen = () => frame.evaluate(() => { const m = document.getElementById('ccp-view-menu'); return !!m && m.style.display !== 'none' && !!m.offsetParent; });
+      const item = frame.locator('#ccp-view-menu').getByText('Look through the notes', { exact: false }).last();
       let picked = false;
       for (let attempt = 0; attempt < 3 && !picked; attempt++) {
-        if (!await menuOpen()) await frame.locator('[data-cce-view]').first().click();
+        if (!await menuOpen()) await frame.locator('[data-ccp-view]').first().click();
         await d.until(menuOpen, 4000, 200);
         if (!await item.count()) throw new Error('the filter menu has no entry for the helper');
         picked = await item.click({ timeout: 5000 }).then(() => true, () => false);
@@ -3505,8 +3505,8 @@ const STEPS = [
     },
     undo: async (d) => {
       const frame = await live(d);
-      await frame.locator('[data-cce-view]').first().click().catch(() => {});
-      await frame.locator('#cce-view-menu').getByText('All', { exact: true }).first().click({ timeout: 5000 }).catch(() => {});
+      await frame.locator('[data-ccp-view]').first().click().catch(() => {});
+      await frame.locator('#ccp-view-menu').getByText('All', { exact: true }).first().click({ timeout: 5000 }).catch(() => {});
       await d.sleep(800);
       await focusIn(d, frame, false);
       await d.sleep(800);
@@ -3576,7 +3576,7 @@ const STEPS = [
     act: async (d) => {
       const frame = await live(d);
       await frame.locator('button[data-agents-dot]').first().click({ timeout: 5000 });
-      if (!await d.until(() => frame.evaluate(() => !!document.querySelector('[data-cce-map-section="workers"]')), 10000, 500)) throw new Error('the map lists no worker');
+      if (!await d.until(() => frame.evaluate(() => !!document.querySelector('[data-ccp-map-section="workers"]')), 10000, 500)) throw new Error('the map lists no worker');
       await d.sleep(1200);
       await d.away();
       return d.editor();
@@ -3665,7 +3665,7 @@ const STEPS = [
     act: async (d) => {
       const frame = await live(d);
       await frame.locator('button[data-agents-dot]').first().click({ timeout: 5000 });
-      if (!await d.until(() => frame.evaluate(() => !!document.querySelector('[data-cce-map-section="background"]')), 10000, 500)) throw new Error('the map lists no background session');
+      if (!await d.until(() => frame.evaluate(() => !!document.querySelector('[data-ccp-map-section="background"]')), 10000, 500)) throw new Error('the map lists no background session');
       await d.sleep(1200);
       await d.away();
       return d.editor();
@@ -3736,7 +3736,7 @@ const STEPS = [
       await d.away();
       await d.sleep(800);
       const ed = await d.editor();
-      if (!was || !ed) return around(d, frame, '[data-cce-info]');
+      if (!was || !ed) return around(d, frame, '[data-ccp-info]');
       const x = Math.max(ed.x, was.x - 240), y = Math.max(ed.y, was.y - 40);
       return { x, y, width: Math.min(ed.x + ed.width, was.x + was.width + 240) - x, height: Math.min(ed.y + ed.height, was.y + was.height + 40) - y };
     },
@@ -3767,7 +3767,7 @@ const STEPS = [
         throw new Error(`the agents button did not count the session within 40 s: ${JSON.stringify(await agentsButton(frame))}`);
       }
       await frame.locator('button[data-agents-dot]').first().click({ timeout: 5000 });
-      if (!await d.until(() => frame.locator(`[data-cce-map-stop="${job}"]`).first().isVisible().catch(() => false), 10000, 500)) throw new Error('the map shows no Stop below the new session');
+      if (!await d.until(() => frame.locator(`[data-ccp-map-stop="${job}"]`).first().isVisible().catch(() => false), 10000, 500)) throw new Error('the map shows no Stop below the new session');
       await d.sleep(1200);
       await d.away();
       return d.editor();
@@ -3783,7 +3783,7 @@ const STEPS = [
       const frame = d.liveFrame || await live(d);
       const job = d.stopJob;
       if (!job) throw new Error('no claude --bg session was started for this step (it follows live-bg-stop)');
-      const button = frame.locator(`[data-cce-map-act="stop"][data-cce-map-stop="${job}"]`).first();
+      const button = frame.locator(`[data-ccp-map-act="stop"][data-ccp-map-stop="${job}"]`).first();
       if (!await button.isVisible().catch(() => false)) {
         await frame.locator('button[data-agents-dot]').first().click({ timeout: 5000 });
         if (!await d.until(() => button.isVisible().catch(() => false), 10000, 500)) throw new Error('the map shows no Stop below the session');
@@ -3801,8 +3801,8 @@ const STEPS = [
         await button.click({ timeout: 5000 });
         if (!await d.until(asked, 40000, 300)) throw new Error(`Claude Code's binary was not asked to stop ${job} within 40 s`);
       } finally { fs.renameSync(real, cli); }
-      const shown = await d.until(async () => (await frame.locator(`[data-cce-map-stop="${job}"]`).count()) === 0
-        && frame.evaluate(() => [...document.querySelectorAll('[data-cce-map-section="background"] .cce-map-meta')].some((m) => /^stopped\b/.test(m.textContent))), 20000, 500);
+      const shown = await d.until(async () => (await frame.locator(`[data-ccp-map-stop="${job}"]`).count()) === 0
+        && frame.evaluate(() => [...document.querySelectorAll('[data-ccp-map-section="background"] .ccp-map-meta')].some((m) => /^stopped\b/.test(m.textContent))), 20000, 500);
       if (!shown) throw new Error('the map did not show the session as stopped within 20 s');
       await d.sleep(1200);
       await d.away();
@@ -3926,14 +3926,14 @@ const STEPS = [
     act: async (d) => {
       await modeTo(d, 'interface');
       await demoAt(d, BUDGET);
-      if (!await infoOpen(d.conv)) await d.conv.locator('[data-cce-info]').first().click();
-      if (!await d.until(() => d.conv.evaluate(() => /Interface features/.test((document.getElementById('cce-info') || {}).innerText || '')), 8000, 200)) {
+      if (!await infoOpen(d.conv)) await d.conv.locator('[data-ccp-info]').first().click();
+      if (!await d.until(() => d.conv.evaluate(() => /Interface features/.test((document.getElementById('ccp-info') || {}).innerText || '')), 8000, 200)) {
         throw new Error('the information box did not name Interface features within 8 s');
       }
       await d.away();
       return d.editor();
     },
-    undo: async (d) => { if (await infoOpen(d.conv)) { await d.conv.locator('[data-cce-info]').first().click(); await d.sleep(400); } },
+    undo: async (d) => { if (await infoOpen(d.conv)) { await d.conv.locator('[data-ccp-info]').first().click(); await d.sleep(400); } },
   },
   {
     name: 'token-mode-interface-meter', features: ['token-mode', 'context-meter'],
@@ -4015,8 +4015,8 @@ const STEPS = [
     unchanged: 'The settings editor is closed; the side bar is as before.',
     act: async (d) => {
       await demoAt(d, BUDGET);
-      if (!await infoOpen(d.conv)) await d.conv.locator('[data-cce-info]').first().click();
-      await d.until(() => d.conv.evaluate(() => /All features/.test((document.getElementById('cce-info') || {}).innerText || '')), 8000, 200);
+      if (!await infoOpen(d.conv)) await d.conv.locator('[data-ccp-info]').first().click();
+      await d.until(() => d.conv.evaluate(() => /All features/.test((document.getElementById('ccp-info') || {}).innerText || '')), 8000, 200);
       /* At the bottom right, Show Status's notification, opened out, would lie over the information box. */
       await setting(d, 'workbench.notifications.position', 'top-right');
       await d.sleep(500);
@@ -4029,7 +4029,7 @@ const STEPS = [
       await d.exec('notifications.clearAll');
       await setting(d, 'workbench.notifications.position', undefined);
       await d.sleep(500);
-      if (await infoOpen(d.conv)) { await d.conv.locator('[data-cce-info]').first().click(); await d.sleep(400); }
+      if (await infoOpen(d.conv)) { await d.conv.locator('[data-ccp-info]').first().click(); await d.sleep(400); }
     },
   },
 
@@ -4085,12 +4085,12 @@ const STEPS = [
     unchanged: 'The conversation behind the box is as before; the list of messages is closed.',
     act: async (d) => {
       await demoAt(d, BUDGET);
-      if (!await infoOpen(d.conv)) await d.conv.locator('[data-cce-info]').first().click();
+      if (!await infoOpen(d.conv)) await d.conv.locator('[data-ccp-info]').first().click();
       if (!await d.until(() => infoOpen(d.conv), 5000, 200)) throw new Error('the information box did not open');
       await d.away();
       return d.editor();
     },
-    undo: async (d) => { if (await infoOpen(d.conv)) { await d.conv.locator('[data-cce-info]').first().click(); await d.sleep(400); } },
+    undo: async (d) => { if (await infoOpen(d.conv)) { await d.conv.locator('[data-ccp-info]').first().click(); await d.sleep(400); } },
   },
   {
     name: 'light-context-meter', features: ['light-theme', 'context-meter'],
@@ -4510,7 +4510,7 @@ const STEPS = [
       const frame = await thread(d, d.threads[2]);
       await openMap(d, frame, 'Wait for the log watcher');
       await frame.locator('[role="dialog"] button').filter({ hasText: 'Wait for the log watcher' }).first().click({ timeout: 5000 });
-      if (!await d.until(() => frame.evaluate(() => !!document.querySelector('[role="dialog"] [data-cce-task-cmd-text]')), 8000, 200)) {
+      if (!await d.until(() => frame.evaluate(() => !!document.querySelector('[role="dialog"] [data-ccp-task-cmd-text]')), 8000, 200)) {
         throw new Error('the command\'s card shows no command');
       }
       await d.sleep(1000);
@@ -5269,7 +5269,7 @@ const STEPS = [
       }).catch(() => null);
       /* Account & usage catches up the next time the figures or the conversation in front change. */
       if (!await d.until(async () => { const s = await section(); return s && /No conversation running/.test(s.text); }, 60000, 500)) {
-        const focus = await d.call('const f = typeof globalThis.__cceFocusState === "function" ? globalThis.__cceFocusState() : null; return f && { front: f.front, tab: f.tab, chat: f.chat, panels: f.panels };').catch(() => null);
+        const focus = await d.call('const f = typeof globalThis.__ccpFocusState === "function" ? globalThis.__ccpFocusState() : null; return f && { front: f.front, tab: f.tab, chat: f.chat, panels: f.panels };').catch(() => null);
         throw new Error(`Account & usage does not say that no conversation runs in this window: ${JSON.stringify({ section: await section(), focus,
           running: liveRecords(d).map((r) => [r.sessionId, r.entrypoint, r.kind, r.status]) })}`);
       }
@@ -5317,10 +5317,10 @@ const STEPS = [
       }
       const list = [{ sourceId: 'claude-code', label: 'Claude Code', sessionId: t.id, title: t.title, cwd: '', lastActiveAt: 1, supervisors: [lead.id] }]
         .concat(senders.map((s) => Object.assign({ sourceId: s.sourceId, label: s.sourceId, sessionId: s.sessionId, title: s.title, cwd: '', lastActiveAt: 1 }, s.color ? { color: s.color } : {})));
-      const need = [['[data-cce-peer-line]', 3], ['[data-cce-peer-line="supervisor"]', 1], ['[data-cce-peer-line][data-cce-peer-color="cyan"]', 1]];
+      const need = [['[data-ccp-peer-line]', 3], ['[data-ccp-peer-line="supervisor"]', 1], ['[data-ccp-peer-line][data-ccp-peer-color="cyan"]', 1]];
       if (!await holdConversations(d, frame, list, 987656, need, 30000)) throw new Error('the messages through Agent Plus were not drawn with their senders in 30 s');
       await frame.evaluate(() => {
-        const heads = document.querySelectorAll('[data-cce-peer-line]');
+        const heads = document.querySelectorAll('[data-ccp-peer-line]');
         const first = heads[heads.length - 3];
         if (first) first.scrollIntoView({ block: 'start' });
         let p = first && first.parentElement;
@@ -5332,7 +5332,7 @@ const STEPS = [
       return d.editor();
     },
     undo: async (d) => {
-      await d.call('if (typeof globalThis.__cceConversationsAskHook === "function") globalThis.__cceConversationsAskHook(); return true;').catch(() => {});
+      await d.call('if (typeof globalThis.__ccpConversationsAskHook === "function") globalThis.__ccpConversationsAskHook(); return true;').catch(() => {});
       await closeTab(d, d.threads[2]);
     },
   },

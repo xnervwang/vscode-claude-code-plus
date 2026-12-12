@@ -7,7 +7,7 @@
 
   /* Removes the marks this extension draws with titles (TITLE_MARKS, from src/webview.js), the way withoutMarks in
      src/title-marks.js does, so a mark copied into the box is not stored with the title. */
-  window.__cceCleanTitle = function(t){
+  window.__ccpCleanTitle = function(t){
     try {
       if (typeof t !== 'string') return t;
       TITLE_MARKS.lastIndex = 0;

@@ -15,7 +15,7 @@
  *
  * The same report also has the session's cost so far and each model's window and reserved output, which a panel
  * otherwise gets from the message that closes a turn. A panel opened after that message was sent never gets it, so the
- * page asks for these instead (cce_usage, src/page/77-kept-figures.js). They are handed over only when the report came
+ * page asks for these instead (ccp_usage, src/page/77-kept-figures.js). They are handed over only when the report came
  * after the newest reply in the conversation's transcript. Failing that, the cost-state row the CLI writes as its
  * process ends gives the cost, when it comes after that reply.
  */
@@ -114,7 +114,7 @@ function rows(f) {
 function create({ changed = () => {}, usageChanged = () => {}, now = Date.now } = {}) {
   const kept = new Map(), used = new Map();
   const usageKey = (u) => JSON.stringify(u ? [u.usd, u.windows] : null);
-  const message = (sessionId, usd, w) => ({ type: 'cce_usage', sessionId, usd, windows: w });
+  const message = (sessionId, usd, w) => ({ type: 'ccp_usage', sessionId, usd, windows: w });
   return {
     /* For the host edit: a report for `sessionId`, null when the host has none for it. */
     note(sessionId, totals) {
