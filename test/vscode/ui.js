@@ -8906,11 +8906,14 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         const shows = wins.filter((x) => x.focused === true), quiet = wins.filter((x) => x.focused !== true);
         /* The second window shows the conversation, so an Agent Plus with 'waitingFor' shows no notice there whatever VS
            Code says of its focus, and names the plan's question in the first. */
-        const said = apWaits ? `"${Z.title}" has a question for you in its plan.` : `"${Z.title}" is waiting for you.`;
+        /* From Agent Plus 1.23.0 the notice of a plan question quotes the question after a colon. */
+        const said = apWaits
+          ? [`"${Z.title}" has a question for you in its plan.`, `"${Z.title}" has a question for you in its plan: Keep 7 or 30 days?`]
+          : [`"${Z.title}" is waiting for you.`];
         for (const x of shows) {
           if (apWaits && x.name === 'second') continue;
           const told = await until(() => noticeOf(Z, x.p), 20000, 250) || (await listedNotices(x.p, x.folder)).find(about(Z));
-          check(!!told && told.text === said, `the ${x.name} window, which VS Code counts as focused, shows Agent Plus's notice of it`,
+          check(!!told && said.includes(told.text), `the ${x.name} window, which VS Code counts as focused, shows Agent Plus's notice of it`,
             told || { toasts: await needNotices(x.p), agentPlus: attentionOf(Z.id) });
         }
         if (apWaits) quiet.push(...shows.filter((x) => x.name === 'second'));
