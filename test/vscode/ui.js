@@ -2474,7 +2474,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
         /* The turn's own request, which offers tools; a side request such as a title carries the message alone. */
         const sent = await until(() => model.seen.filter((x) => x.context && x.context.tools > 0 && String(x.input || '').includes(text)).pop() || null, 30000, 500);
         const input = sent ? String(sent.input) : '';
-        const m = /run `(.+? skill-search\.py'? '?[0-9a-f-]{36}'?) <keywords>`/.exec(input);
+        const m = /run `(.+?skill-search\.py'? '?[0-9a-f-]{36}'?) <keywords>`/.exec(input);
         check(!!m && input.includes(tab0.id), 'the next message tells the model the command that searches its skills, with its session id', input.slice(-900));
         if (m) {
           const words = m[1].match(/'[^']*'|\S+/g).map((w) => w.replace(/^'|'$/g, ''));
