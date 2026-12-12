@@ -150,11 +150,11 @@ given by its number in the conversation's work plan, such as 3 or 2.1. It prints
 the window drafted the answer. If no window showing this steward takes the request, the script prints that none did.
 
 --model <session id or key> <model or ''> [--effort <effort>] --said-at <time> asks for the conversation to use that
-model, that effort or both from its next message; '' for the model keeps the model and changes the effort only. It is
-for a change the user asked for, so --said-at is required: the time steward-peek.py --said <this steward's session id>
-prints for the user's message, or that time in epoch milliseconds. The request goes through supervising.request_model,
-which checks the model and the effort against the conversation's model record (plan_common.read_model) when it lists
-what the conversation can switch to; the window does the rest, through Agent Plus for another agent's conversation.
+model, that effort or both from its next message; an empty model ('') changes only the effort. It is for a change the
+user asked for, so --said-at is required: the time steward-peek.py --said <this steward's session id> prints for the
+user's message, or that time in epoch milliseconds. supervising.request_model writes the request, first checking the
+model and the effort against the choices in the conversation's model record when it has any; the window does the rest,
+through Agent Plus for another agent's conversation.
 
 A key "<source id>:<session id>" (steward_table.py) names another agent's conversation. As with a Claude Code
 conversation, only the conversation's lead steward can send a plain message or run --rename, --close, --resume or
