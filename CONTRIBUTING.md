@@ -187,7 +187,7 @@ With any of these set, `run.js` skips `suite/` and `test/check.js` unless `CLAUD
 
 On a screen with two pixels per point, such as a Mac's own display, set `CLAUDE_CODE_PLUS_UI_SCALE=1` so that the crops are drawn at one pixel per point, as the approved copies were. A window larger than a CI runner's still lays out some parts wider, so a few crops can differ in width.
 
-### README screenshots
+### Handbook screenshots
 
 To retake the screenshots in `images/shots/`, run `test/vscode/readme-shots.js` with the same dependencies. `--pack` is a folder holding a demo project and demo conversations.
 

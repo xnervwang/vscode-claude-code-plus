@@ -2364,6 +2364,64 @@ if (process.argv.includes('--without-version-record')) {
   } else ok(`README.md names the builds the record does (${supported.listed(claimed)})`);
 }
 
+/* ── 4a. the handbook ── README.md is the cover and docs/ the handbook. Each setting and command is listed in
+   docs/settings.md with the chapter that explains it, that chapter's Settings table names the setting, every chapter is
+   listed in both tables of contents, and every relative link and image resolves, anchors included, the way GitHub makes
+   an anchor from a heading. The marketplace page shows the README alone, with its relative links pointed at GitHub. */
+if (section('the handbook')) {
+  const root = path.join(__dirname, '..');
+  const read = (rel) => { try { return fs.readFileSync(path.join(root, rel), 'utf8'); } catch (_) { return null; } };
+  const c = require('../package.json').contributes;
+  const settingsPage = read('docs/settings.md') || '';
+  const keys = Object.keys(c.configuration.properties);
+  const rowOf = (k) => settingsPage.split('\n').find((l) => l.startsWith('| `' + k + '` |')) || '';
+  const unlisted = keys.filter((k) => !rowOf(k)).concat(c.commands.filter((x) => !settingsPage.includes('`' + x.title + '`')).map((x) => x.title));
+  const unexplained = keys.filter((k) => {
+    const m = /\]\(([a-z0-9-]+\.md)#settings\)/.exec(rowOf(k));
+    const page = m && read('docs/' + m[1]);
+    const table = page && page.split(/^## /m).find((part) => part.startsWith('Settings\n'));
+    return !table || !table.includes('| `' + k + '` |');
+  });
+  if (!unlisted.length && !unexplained.length) {
+    ok(`docs/settings.md lists all ${keys.length} settings and ${c.commands.length} commands, and the chapter beside each setting has it in its Settings table`);
+  } else bad(`docs/settings.md: not listed ${JSON.stringify(unlisted)}; not in the Settings table of the chapter it names ${JSON.stringify(unexplained)}`);
+
+  const pages = ['README.md'].concat(fs.readdirSync(path.join(root, 'docs')).filter((f) => f.endsWith('.md')).map((f) => 'docs/' + f));
+  const slug = (h) => h.trim().toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, '').replace(/ /g, '-');
+  const anchorsOf = (text) => {
+    const seen = new Map(), out = new Set();
+    for (const h of (text.replace(/^```[\s\S]*?^```/gm, '').match(/^#{1,6} .*$/gm) || [])) {
+      const base = slug(h.replace(/^#+ /, ''));
+      const n = seen.get(base) || 0;
+      seen.set(base, n + 1);
+      out.add(n ? `${base}-${n}` : base);
+    }
+    return out;
+  };
+  const broken = [];
+  for (const f of pages) {
+    const text = read(f);
+    for (const m of text.replace(/`[^`\n]*`/g, '').matchAll(/!?\[[^\]]*\]\(([^)\s]+)\)/g)) {
+      const target = m[1];
+      if (/^[a-z]+:/i.test(target)) continue;
+      const [file, hash] = target.split('#');
+      const rel = file ? path.posix.normalize(path.posix.join(path.posix.dirname(f), file)) : f;
+      const there = read(rel);
+      if (there === null && !fs.existsSync(path.join(root, rel))) { broken.push(`${f}: ${target}`); continue; }
+      if (hash && (there === null || !anchorsOf(there).has(hash))) broken.push(`${f}: ${target}`);
+    }
+  }
+  if (!broken.length) ok(`every relative link and image in README.md and docs/ resolves, anchors included (${pages.length} pages)`);
+  else bad(`links that resolve to no file or heading: ${broken.join(' | ')}`);
+
+  const chapters = pages.filter((f) => f.startsWith('docs/') && f !== 'docs/README.md');
+  const contents = read('docs/README.md') || '', cover = read('README.md') || '';
+  const handbook = cover.split(/^## /m).find((part) => part.startsWith('Handbook\n')) || '';
+  const missing = chapters.filter((f) => !contents.includes('](' + f.slice(5) + ')') || !handbook.includes('](' + f + ')'));
+  if (!missing.length) ok(`docs/README.md and the README's Handbook section each list all ${chapters.length} pages of docs/`);
+  else bad(`pages missing from docs/README.md or the README's Handbook section: ${missing.join(', ')}`);
+}
+
 /* ── 4b. the scheduled-prompt section, host to page ──
    The host sends a conversation's panel its tasks in a message (src/live-data.js), and the page builds an element tree
    from them, which the panel then renders. A mistake in that tree is NOT caught by the try around it - the panel renders
@@ -7974,11 +8032,22 @@ if (section('the name a person sees')) {
   const root = path.join(__dirname, '..');
   const pages = ['README.md'].concat(fs.readdirSync(path.join(root, 'docs')).filter((f) => f.endsWith('.md')).map((f) => 'docs/' + f));
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8').split('\n');
-  const old = pages.flatMap((f) => fs.readFileSync(path.join(root, f), 'utf8').split('\n')
-    .filter((l) => /Extras for Claude Code|Work Plan for Claude Code|claudeCodeWorkPlan\.|claudeCodeExtras\.|xnervwang\.claude-code-extras/.test(l)
-      && !/^If you have Work Plan for Claude Code|are copied to the same names under/.test(l))
+  /* The one place the old names belong: the section of docs/getting-started.md for people who have the old
+     extension, which says what happens to its plans, settings and storage. */
+  const MOVING = '## Coming from Work Plan for Claude Code';
+  const withoutMoving = (f, text) => {
+    if (f !== 'docs/getting-started.md') return text;
+    const at = text.indexOf('\n' + MOVING + '\n');
+    if (at < 0) return text;
+    const next = text.indexOf('\n## ', at + MOVING.length + 2);
+    return text.slice(0, at) + (next < 0 ? '' : text.slice(next));
+  };
+  const moving = fs.readFileSync(path.join(root, 'docs', 'getting-started.md'), 'utf8').includes('\n' + MOVING + '\n');
+  const old = pages.flatMap((f) => withoutMoving(f, fs.readFileSync(path.join(root, f), 'utf8')).split('\n')
+    .filter((l) => /Extras for Claude Code|Work Plan for Claude Code|claudeCodeWorkPlan\.|claudeCodeExtras\.|xnervwang\.claude-code-extras/.test(l))
     .map((l) => `${f}: ${l.trim()}`));
-  if (!old.length && readme[0] === '# Claude Code Plus') ok('the README is titled Claude Code Plus, and neither it nor docs/ names anything by an old name, apart from the paragraph for people who have the old extension and where old settings went');
+  if (!moving) bad('docs/getting-started.md has no section "Coming from Work Plan for Claude Code" for people who have the old extension');
+  if (!old.length && readme[0] === '# Claude Code Plus') ok('the README is titled Claude Code Plus, and neither it nor docs/ names anything by an old name, apart from the section of docs/getting-started.md for people who have the old extension');
   else bad('the README or docs/ still uses an old name: ' + [readme[0]].concat(old).map((l) => l.slice(0, 100)).join(' | '));
 }
 
@@ -19469,7 +19538,7 @@ if (section('the workflow in a real VS Code window')) {
     expect(runner.includes("process.env.CLAUDE_CODE_PLUS_UI_OFFLINE === 'require'"), 'run.js reads the variable the workflow sets to require the network cut off');
     const screens = (text) => [...new Set((text.match(/-screen 0 \d+x\d+x\d+/g) || []))];
     /* readme-shots.js and ui-look.js need a larger screen, given in their usage lines. */
-    const DEMO = { 'readme-shots.js': 'the README screenshots', 'ui-look.js': 'the pictures for an agent to look at' };
+    const DEMO = { 'readme-shots.js': 'the handbook screenshots', 'ui-look.js': 'the pictures for an agent to look at' };
     const linesOf = (text, name) => text.split('\n').filter((l) => l.includes(name)).join('\n');
     const testLines = contributing.split('\n').filter((l) => !Object.keys(DEMO).some((n) => l.includes(n))).join('\n');
     expect(JSON.stringify(screens(testLines)) === JSON.stringify(screens(ui)) && screens(ui).length === 1,
@@ -22350,7 +22419,7 @@ if (section('the token mode')) {
   const short = mine.filter((k) => !props[k] || !String(props[k].markdownDescription || '').trim().endsWith(tm.ONLY_IN_CUSTOM));
   if (mine.length === 4 && !short.length) ok('each of the four features\' settings ends its description saying it is used only in Custom');
   else bad(`settings without the Custom sentence: ${JSON.stringify(short)} of ${JSON.stringify(mine)}`);
-  /* The README links to these two pages for the token costs and for the features in a conversation. */
+  /* docs/token-costs.md holds the mode table and the sentence above it that says what the mode decides. */
   const costs = fs.readFileSync(path.join(__dirname, '..', 'docs', 'token-costs.md'), 'utf8');
   const lines = costs.split('\n'), head = lines.find((l) => l.startsWith('| Feature |')) || '';
   const cols = head.split('|').map((c) => c.trim()).filter(Boolean).slice(1);
@@ -22358,11 +22427,11 @@ if (section('the token mode')) {
   if (JSON.stringify(cols) === JSON.stringify(tm.MODES.map((m) => m.label)) && mine.every((k) => custom.includes('`' + k + '`'))) {
     ok('docs/token-costs.md opens with the four modes, its Custom column naming the four settings');
   } else bad(`the mode table in docs/token-costs.md has columns ${JSON.stringify(cols)} and Custom ${JSON.stringify(custom)}`);
-  const features = fs.readFileSync(path.join(__dirname, '..', 'docs', 'features.md'), 'utf8');
-  const row = features.split('\n').find((l) => l.startsWith('| Token mode |')) || '';
+  const modes = costs.split(/^## /m).find((part) => part.startsWith('Token modes\n')) || '';
+  const row = modes.split('\n').slice(1).find((l) => /token mode/i.test(l) && !l.startsWith('|')) || '';
   const unnamed = [/work plan/, /time-zone note/, /conversation brief/, /detached-command notices/].filter((re) => !re.test(row));
-  if (row && !unnamed.length) ok('the feature table in docs/features.md says the token mode decides all four: work plan, time-zone note, brief and detached-command notices');
-  else bad(`the Token mode row in docs/features.md does not name ${unnamed.map(String).join(', ')}: ${row.slice(0, 300)}`);
+  if (row && !unnamed.length) ok('the Token modes section of docs/token-costs.md says the token mode decides all four: work plan, time-zone note, brief and detached-command notices');
+  else bad(`the Token modes section of docs/token-costs.md has no sentence naming ${unnamed.map(String).join(', ')}: ${row.slice(0, 300)}`);
   /* A sync from Agent Plus can change the number or length of the plugin's skill descriptions, which every call
      carries, so they are counted from the SKILL.md files. Tokens are estimated at 5.2 characters each, rounded to
      10. */

@@ -7,7 +7,7 @@
  * Usage: xvfb-run -a -s "-screen 0 3200x2000x24" node test/vscode/readme-shots.js --pack <dir> --vsix <file>
  *          [--core <Agent Plus .vsix>] [--out <dir>] [--cache <dir>] [<shot> ...]
  *
- * Takes the README's screenshots in a separate VS Code install: the current stable release, with the latest Claude Code
+ * Takes the handbook's screenshots in a separate VS Code install: the current stable release, with the latest Claude Code
  * build that supported-versions.json lists, Agent Plus from the marketplace and this extension from --vsix, so a
  * feature can be shown before it is published. With shot names it takes only those. Needs @vscode/test-electron and
  * playwright-core, as run.js does, and a display (xvfb-run on Linux).

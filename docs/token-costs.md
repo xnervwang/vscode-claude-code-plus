@@ -1,8 +1,8 @@
-# What it costs in tokens
+# Token costs
 
-Back to the [README](../README.md).
+Claude Code Plus adds text to what Claude Code sends the model. This text comes from the work plan plugin that Claude Code Plus registers with Claude Code. The VS Code interface sends nothing to the model.
 
-Claude Code Plus adds text to what Claude Code sends the model. All of it comes from the work plan plugin Claude Code Plus registers with Claude Code; what Claude Code Plus draws in VS Code sends nothing to the model. There are two exceptions. The extension itself posts the supervisor notice, and handoffs, to the supervisor conversation. When a command left running outside Claude Code is no longer running, the extension posts a notice to the conversation that started it. Text added to a conversation stays in context and goes with every later model call until compaction replaces the conversation with a summary. A token is about four characters of English.
+There are two exceptions. The extension itself posts the supervisor notice, and handoffs, to the supervisor conversation. When a command left running outside Claude Code stops, the extension posts a notice to the conversation that started it. Text added to a conversation stays in context and goes with every later model call until compaction replaces the conversation with a summary.
 
 ## Measured sizes
 
@@ -20,6 +20,8 @@ Run `node build/plan-injection-stats.js` from a checkout of the [Agent Plus repo
 | Messages that repeat the previous message's plan | Not measured here, since it depends on how often a conversation changes its plan | Counted on your own machine by the script above. A plan counts as unchanged when the only difference is how long a row had been in its state |
 
 ## Token modes
+
+Choose one of the four token modes from Agent Plus's status bar entry to control which items Claude Code Plus adds to Claude's context: the work plan, time-zone note, conversation brief and detached-command notices. For a description of the modes, see Agent Plus's [Token costs](https://github.com/xnervwang/vscode-agent-plus#readme) chapter.
 
 | Feature | Interface features | Essential features | All features | Custom |
 | --- | --- | --- | --- | --- |
@@ -52,16 +54,16 @@ In a running conversation, a mode change applies from the next message to work p
 | Before a compaction | At 170k, 180k and 195k tokens of a 200K window, or 960k, 970k and 995k of a 1M window, once each between compactions, while a row is `doing`; said once more at the end of the turn if the plan was not written | About 540 characters, and the paths of the plan and of the command that writes it, once each | `claudeCodePlus.workPlan`; `claudeCodePlus.workPlanQuietWhenReplyMatches` |
 | After a compaction | Once per compaction | About 950 characters, the plan's path, and the path of its closed rows when it has any. About 360 characters and no path when the plan has no open rows | `claudeCodePlus.workPlan`; `claudeCodePlus.workPlanQuietWhenReplyMatches` |
 | The offer of a plan | Once, in a conversation with no plan, after your third message and a turn of 25 tool calls | About 390 characters and the plan's path | `claudeCodePlus.workPlan`; `claudeCodePlus.workPlanOfferMinTurns`, `claudeCodePlus.workPlanOfferMinToolCalls` |
-| A write to the plan, refused | When Claude writes or edits the plan file with a row description longer than the view shows, or a question that asks more than one thing | About 450 characters | `claudeCodePlus.workPlan` |
+| A write to the plan, refused | When Claude writes or edits the plan file with a row description longer than Agent Plus's Work plan view shows, or a question that asks more than one thing | About 450 characters | `claudeCodePlus.workPlan` |
 | A supervisor notice | When a conversation a supervisor manages starts waiting for you, has a new question for you, stops while a row in the supervisor's own work plan names it, or has background work of its own that ended without finishing, at most once a minute for each supervisor. If the supervisor is idle, the notice starts a turn | About 270 characters, and about 100 more per conversation it names with a 40-character title, up to 380 more for one waiting on a prompt, up to 250 for each piece of background work that ended, and about 350 for each conversation run by two processes | Unticking them in the Supervisor panel |
 | A handoff | When a conversation passes on a message that does not belong there | About 390 characters with a 40-character title, plus up to 4,000 characters from the conversation's message | Unticking that conversation in the Supervisor panel |
 | A detached command has stopped | When a command a conversation left running outside Claude Code is gone, on Linux: one notice per conversation for the commands that stopped close together, in All features token mode or in Custom while `claudeCodePlus.detachedEndNotices` is on. If the conversation is idle, the notice starts a turn | About 200 characters, and up to 300 more per command | `claudeCodePlus.detachedEndNotices` |
 | A background session has ended | When a `claude --bg` session a conversation started finishes, fails, is stopped, dies, or waits for an answer: one notice for the sessions that changed close together, in All features token mode or in Custom while `claudeCodePlus.detachedEndNotices` is on. If the conversation is idle, the notice starts a turn | About 210 characters, and up to 440 more per session | `claudeCodePlus.detachedEndNotices` |
 | Work stopped with another process | When Claude Code Plus stops a conversation's other process and background work was running in it: one notice to the process that keeps the conversation, under the same setting | About 330 characters, and up to 430 more per command, monitor or subagent | `claudeCodePlus.detachedEndNotices` |
-| Your time zone | When the panel reads in another time zone than this machine's: on the conversation's first message and after each compaction, then when either side's date turns over, the offset changes, or the context has grown by 100k tokens | About 300 characters | `claudeCodePlus.tellClaudeYourTimeZone` |
-| Images in replies | While `claudeCodePlus.show.replyImages` is on and the panel shows images: on the conversation's first message and after each compaction. Once it is off, one sentence on the next message of a conversation that was told | About 360 characters and the conversation's folder; the sentence is 68 characters | `claudeCodePlus.show.replyImages` |
+| Your time zone | When the panel reads in another time zone than this machine's: on the conversation's first message and after each compaction, then when either side's date turns over, the offset changes, or the context has grown by 100k tokens since it was last said | About 300 characters | `claudeCodePlus.tellClaudeYourTimeZone` |
+| Images in replies | While `claudeCodePlus.show.replyImages` is on and the panel shows images: on the conversation's first message and after each compaction. Once it is off, one sentence on the next message of a conversation that was told how to give images | About 360 characters and the conversation's folder; the sentence is 68 characters | `claudeCodePlus.show.replyImages` |
 
-- The work plan is cut at 6,000 characters by the plugin. The reminders have no cut: each is fixed text with at most six row titles of 60 characters.
+- The plugin truncates the work plan at 6,000 characters. It sends reminders in full: each contains fixed text and up to six row titles of up to 60 characters each.
 - Rows closed more than a day ago are moved out of the plan file to `closed/<session ID>.json` beside it, so reading the plan after a compaction costs less too; Agent Plus's views read both files.
 
 ## Sent with every call
@@ -74,4 +76,4 @@ In a running conversation, a mode change applies from the next message to work p
 
 - Everything Claude Code Plus and Agent Plus draw in VS Code.
 - An answer you give in Agent Plus's Answer view is sent to the conversation as your message, as if you had typed it there.
-- The context meter's breakdown appears when you hover over the meter and shows how many times the work plan was added to the conversation you're viewing, about how many tokens those copies used (one token per 4 characters), and what share of the whole context window those tokens represent. The figures cover the period since the last compaction, or the whole conversation if it hasn't been compacted.
+- The context meter's breakdown of what the work plan has added ([Read the context meter](footer.md#read-the-context-meter)).
