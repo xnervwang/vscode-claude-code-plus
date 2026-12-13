@@ -25702,10 +25702,11 @@ if (section('messages between conversations through Agent Plus')) {
   finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
-/* Yielding to Agent Plus (src/switch-record.js): once the machine's switch record gives Agent Plus the claude part, this
-   extension stops installing, repairing and registering the work plan plugin, follows no token mode with it, and its
-   uninstall leaves it registered; once it gives Agent Plus the supervisors part, the source offers neither messages
-   between conversations nor the supervisors' features, the Supervisor panel takes no relays and writes no table. */
+/* Yielding to Agent Plus (src/switch-record.js). Once the machine's switch record gives Agent Plus the claude part, this
+   extension stops installing, repairing and registering the work plan plugin, no longer disables or enables it for the
+   token mode, and leaves it registered on uninstall. Once Agent Plus also has the supervisors part, the source drops
+   messages between conversations and the supervisors' features, and the Supervisor panel takes no relays and writes no
+   table. */
 if (section('yielding to Agent Plus by the switch record')) {
   const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-yield-')));
   try {
@@ -25734,14 +25735,12 @@ if (section('yielding to Agent Plus by the switch record')) {
     const out = JSON.parse(cp.execFileSync(process.execPath, ['-e', script], { encoding: 'utf8', cwd: home }));
     const all = ['messages', 'stewardList', 'stewardManaged', 'stewards', 'supervise'];
     if (JSON.stringify(out) === JSON.stringify({ before: all, after: [], back: all })) {
-      ok('once Agent Plus keeps the supervisors, the Claude Code source offers neither messages between conversations nor supervising, and offers them again if it does not');
+      ok('the Claude Code source lists messages between conversations and supervising only while Agent Plus does not keep the supervisors');
     } else bad(`the source's features while yielding: ${JSON.stringify(out)}`);
   } catch (e) { bad(`the source while yielding threw: ${(e && e.stack) || e}`); }
   finally { fs.rmSync(home, { recursive: true, force: true }); }
 
-  /* Where the record is read: each place below is where this extension would otherwise install the plugin, follow the
-     token mode with it, put rescued plans back, register it again, take it away on uninstall, write the supervisors
-     table, or carry out a relay. */
+  /* Each place below reads the record before it acts. */
   const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
   const sv = fs.readFileSync(path.join(__dirname, '..', 'src', 'steward-view.js'), 'utf8');
   const un = fs.readFileSync(path.join(__dirname, '..', 'uninstall.js'), 'utf8');
@@ -25759,7 +25758,7 @@ if (section('yielding to Agent Plus by the switch record')) {
     ['the uninstall', /require\('\.\/src\/switch-record'\)\.isLegacy\('claude'\)/.test(un)],
   ];
   const missed = places.filter(([, found]) => !found).map(([name]) => name);
-  if (!missed.length) ok(`the switch record is asked at each of the ${places.length} places that install, register or take away the plugin, or keep the supervisors`);
+  if (!missed.length) ok(`the switch record is read at each of the ${places.length} places that install, register or remove the plugin, or keep the supervisors`);
   else bad(`the switch record is not asked in: ${missed.join(', ')}`);
 
   /* The record itself, as this extension reads it: legacy unless Agent Plus has written another state. */

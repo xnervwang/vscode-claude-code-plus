@@ -218,8 +218,7 @@ const isPanelTab = (tab) => !!tab && tab.input instanceof vscode.TabInputWebview
  *   messages                        optional, with go(): src/conversation-messages.js create(), for Agent Plus's messages
  *                                   between conversations; without it, 'messages' is not among the features
  *   yields()                        optional: true once Agent Plus keeps the supervisors and the conversations' messages
- *                                   on this machine (src/switch-record.js); then 'messages', 'supervise' and the
- *                                   supervisors' features are not among the features
+ *                                   on this machine (src/switch-record.js)
  *   sessionList                     optional: the members for Agent Plus's session list (src/claude-session-list.js),
  *                                   which this source then has, with their features
  */

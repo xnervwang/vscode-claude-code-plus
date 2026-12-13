@@ -445,11 +445,10 @@ function start(context, log, renamed, handing = false) {
   const keepsWork = () => !uninstalling() && !removed() && (!replaced() || keepsShared());
 
   /*
-   * The machine's switch record (src/switch-record.js), which Agent Plus writes when it takes over what this extension
-   * kept. Once the claude part is not legacy, this extension no longer installs, repairs or registers the work plan
-   * plugin, nor takes it away: Agent Plus registers its own and removes this one. Once the supervisors part is not
-   * legacy, it no longer carries out supervisors' relays or messages between conversations, and no longer writes the
-   * supervisors table. Everything else goes on as before. The record is read again on a change of the file, and every
+   * The machine's switch record (src/switch-record.js). Agent Plus writes it as it takes over the parts this extension
+   * kept. Once Agent Plus has the claude part, this extension no longer installs, repairs, registers or removes the work
+   * plan plugin. Relays, messages between conversations and the supervisors table are Agent Plus's alone once it also
+   * has the supervisors part, and this window leaves them. The record is read again when its file changes, and every
    * minute in case no event comes.
    */
   let switched = switchRecord.readAll();

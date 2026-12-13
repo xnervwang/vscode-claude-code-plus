@@ -663,7 +663,7 @@ function shell(list, nonce) {
  * duplicates() for the conversations run by several processes, rereadDuplicates() to read them again and
  * stopDuplicate(id) to stop the old one (src/duplicates.js), pageAt() for the time of a page's last heartbeat,
  * windowless() for whether this host has no window, yields() for whether Agent Plus keeps the supervisors on this
- * machine (src/switch-record.js), so that this window neither carries out relays nor writes the table, otherFront() -> { agent, title, manageable }
+ * machine (src/switch-record.js), otherFront() -> { agent, title, manageable }
  * while another agent's conversation tab is in front (src/other-agents.js), or null, and optionally openOther(target)
  * and otherStates(). The agentPlus interface comes through attachCore() once this extension is registered with Agent
  * Plus.

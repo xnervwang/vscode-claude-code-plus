@@ -45,8 +45,8 @@ if (unpinned) console.log(unpinned);
 
 /* No binary means Claude Code is already gone, and with it anything that would load the plugin or delete its data. Then
    there is nothing to unregister and nothing at risk, so the plans are left exactly where they are. Once the machine's
-   switch record gives the claude part to Agent Plus (src/switch-record.js), the plugin and its plans are Agent Plus's to
-   take away, and they are left as they are too. */
+   switch record (src/switch-record.js) says Agent Plus has the claude part, removing the plugin is Agent Plus's job, so
+   nothing is unregistered here then either. */
 const claudeBin = plan.lastCopy && require('./src/switch-record').isLegacy('claude') ? pluginInstall.findClaude(found) : '';
 if (claudeBin) {
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-');

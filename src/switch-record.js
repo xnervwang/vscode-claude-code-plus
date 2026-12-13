@@ -6,22 +6,23 @@
 'use strict';
 /*
  * The machine's switch record, <home>/.agent-plus/switch.json: for each part of what the Plus extensions kept on this
- * machine, who keeps it now. The parts are claude (Claude Code's work plan plugin and its conversations' messages),
+ * machine, who keeps it now. The parts are claude (Claude Code's work plan plugin and the messages of its conversations),
  * codex, opencode and supervisors (the supervisors' table, relays and the Supervisor panel). A part's state moves only
  * forward through legacy (the Plus extension keeps it), migrating and agent-plus.
  *
  *   { "format": 1, "parts": { "claude": { "state": "agent-plus", "since": 1797190000000, "by": "take-over" } } }
  *
- * `since` is when the part entered its state, in epoch milliseconds; `by` says who moved it (host, take-over), for
- * looking into a problem only.
+ * `since` is when the part entered its state, in epoch milliseconds. `by` says who moved it (host, take-over); nothing
+ * acts on it, and it is there for looking into a problem.
  *
- * Reading: a part is legacy when the file is missing, cannot be read, is not JSON, does not name the part, or gives the
- * part the state legacy. Anything else means the Plus extension no longer keeps it, a state this build does not know
- * and a format above 1 included, since a newer Agent Plus wrote them. The Plus extensions' yielding releases, the work
- * plan plugin's Python (shared/plugin/hooks/switch_record.py) and Agent Plus all read it this way.
+ * A reader takes a part as legacy when the file is missing, cannot be read, is not JSON, does not name the part, or
+ * gives the part the state legacy. Anything else means the Plus extension no longer keeps it. That holds for a state
+ * this build does not know and for a format above 1 too: a newer Agent Plus wrote them. The releases of the Plus
+ * extensions that yield to Agent Plus, the work plan plugin's Python (shared/plugin/hooks/switch_record.py) and Agent
+ * Plus all read it this way.
  *
- * Writing is Agent Plus's alone, from the conversation host or the take-over command. It takes the lock first: the
- * folder switch.lock, made with mkdir, which either succeeds or finds it there, with owner.json { pid, host, at } in it.
+ * Only Agent Plus writes the record, from the conversation host or the take-over command. It takes the lock first: the
+ * folder switch.lock, made with mkdir, with owner.json { pid, host, at } in it.
  * A lock taken more than STALE_MS ago is stale: it is renamed to switch.lock.stale-<random> (of two takers renaming it
  * at once, one succeeds) and removed, and the lock is made again. One part moves at a time, only forward; the file is
  * written whole to a temporary name beside it and renamed into place, so a reader sees the old record or the new one;

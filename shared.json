@@ -1,5 +1,5 @@
 {
-  "core": "eac798655bcc6fc493065f9c712d0273bb4d9954",
+  "core": "b12acdd21c845e9a69e09a46b0aa406293d4c95a",
   "files": [
     {
       "path": "build/sync-shared.js",
@@ -34,7 +34,7 @@
     {
       "path": "src/switch-record.js",
       "from": "src/switch-record.js",
-      "sha256": "01d36420a5812fbdca4c597a76980770ec03929c1bb8a6104e01421c6d407758"
+      "sha256": "14b1ea79724a26a647a4f7726c67e5317377705eb2dbdbbed0ac6b9d043d6c7f"
     },
     {
       "path": "src/folders.js",
@@ -350,7 +350,7 @@
       "path": "claude-plugin/agent-work-plan/vendor/skillfind/skillfind/store.py",
       "from": "shared/vendor/skillfind/skillfind/store.py",
       "vendor": "shared/vendor/skillfind.json",
-      "sha256": "b6288dc8af2091c4a5d7174b1f12f88a5a33f89ce035ca548fda8fbccf6e1652"
+      "sha256": "b096c1fc4f0db5663dc63b0bc26587fb165df8e5a48e20e5bc5186d0889c5b19"
     },
     {
       "path": "claude-plugin/agent-work-plan/vendor/skillfind/LICENSE.txt",
