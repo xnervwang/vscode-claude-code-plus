@@ -24,6 +24,11 @@ File-name order is load order. A fragment may *call* a function declared in a la
 after the whole closure has run — but it may not call one **while loading**. Everything that runs on load therefore
 lives in the last fragment (`99-sweep.js`).
 
+All of this script runs after Claude Code's bundle has loaded. The page calls the listeners on its window in the order
+they were added, the capture phase included, so a listener here always runs after the ones the bundle added. The one
+thing that has to run first, keeping the parts of a large message from the extension host before Claude Code's
+listener empties them, is `src/page-prelude.js`, which `src/webview.js` puts in front of the bundle.
+
 ## Adding a fragment
 
 Pick a number that puts it in a sensible place, keep it to one subject, and start it with a line saying what that

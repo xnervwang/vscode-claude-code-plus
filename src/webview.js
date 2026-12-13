@@ -411,6 +411,8 @@ function buildBody() {
 }
 
 const SCRIPT_BODY = buildBody();
+/* The few lines that have to run before Claude Code's bundle does (src/page-prelude.js), put in front of it. */
+const PRELUDE = fs.readFileSync(path.join(__dirname, 'page-prelude.js'), 'utf8').replace(/\s+$/, '');
 
 /* The check the two meter edits insert into the meter's render: whether the meter is kept on screen (70-meter.js).
    Without the page's function the meter behaves as in Claude Code. */
@@ -1051,7 +1053,7 @@ const EDITS = [
 /* Hash every shape of every edit; a multi-shape edit has no top-level pattern or replacement, so a change to one of its
    shapes would otherwise go unnoticed. */
 const MARK = MARK_PREFIX + 'v' + VERSION + '-' + crypto.createHash('sha256')
-  .update(SCRIPT_BODY).update('\n')
+  .update(PRELUDE).update('\n').update(SCRIPT_BODY).update('\n')
   .update(EDITS.map((e) => [e.name, ...shapesOf(e).map((s) => [String(s.re), String(s.to), s.note || ''].join('\0'))]
     .join('\0')).join('\n'))
   .digest('hex').slice(0, 12) + ' */';
@@ -1077,7 +1079,7 @@ function patchSource(src) {
   const r = applyGroups(src, groups.withForced(EDITS), groups.GROUPS, 'Claude Code');
   if (r.error) return { error: r.error };
   const stopped = r.stopped.map((s) => s.name).filter((n) => groups.groupsIn(EDITS).includes(n));
-  const out = r.out + '\n' + groups.stoppedLine(stopped) + SCRIPT;
+  const out = PRELUDE + '\n' + r.out + '\n' + groups.stoppedLine(stopped) + SCRIPT;
   try { parseScript(out, 'index.js'); }
   catch (err) { return { error: `patched code does not parse: ${err.message}` }; }
   return { out, chosen: r.chosen, stopped: r.stopped.filter((s) => stopped.includes(s.name)) };
@@ -1308,7 +1310,7 @@ function findInstalls(extensionsDir) {
 module.exports = {
   SWITCHES,
   id: 'anthropic.claude-code', name: 'Claude Code panel',
-  VERSION, MARK, ANY_MARK, EARLIER_ANY_MARK, BACKUP_SUFFIX, EDITS, SCRIPT, TITLE_MARKS, WAITS_LEFT,
+  VERSION, MARK, ANY_MARK, EARLIER_ANY_MARK, BACKUP_SUFFIX, EDITS, PRELUDE, SCRIPT, TITLE_MARKS, WAITS_LEFT,
   safeColor, patchSource, status: target.status, apply, stoppedOf, restore, wholeScript, findInstalls, webviewFile, targetFile: webviewFile,
   writeLive, liveCss, liveFiles, readRev, LIVE_REV, LIVE_CSS, FOLD_LINES_SETTING, FOLD_LINES, FOLD_LINES_MIN, FOLD_LINES_MAX, foldLinesOf,
   writeEffort, pruneEfforts, EFFORT_PREFIX, carryBackup, dropEarlierBackup, EARLIER_BACKUP_SUFFIX,

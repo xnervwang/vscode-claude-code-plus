@@ -4135,7 +4135,10 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
       check(!!asked && same(asked.imagesNote, slashed), 'the conversation was told to save an image to show in its own folder',
         { told: asked && asked.imagesNote, folder: slashed });
       check(!!drawn && /^data:image\/png;base64,/.test(drawn.src) && drawn.width === 8, 'an image file on this machine that a reply links is drawn',
-        drawn || await conv.evaluate(() => { const m = [...document.querySelectorAll('[data-testid="assistant-message"]')].pop(); return m ? m.innerHTML.slice(-800) : null; }));
+        drawn || await conv.evaluate(() => {
+          const m = [...document.querySelectorAll('[data-testid="assistant-message"]')].pop();
+          return { reply: m ? m.innerText.slice(-300) : null, prelude: !!window.__ccpPartsKept };
+        }));
       const web = await conv.evaluate((url) => {
         const last = [...document.querySelectorAll('[data-testid="assistant-message"]')].pop();
         if (!last) return null;

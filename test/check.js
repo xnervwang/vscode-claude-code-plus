@@ -1095,7 +1095,15 @@ function checkEdits(adapter, src, label, newest = false) {
   else if (r.stopped && r.stopped.length) bad(`${label}: patchSource left groups out: ${r.stopped.map((x) => x.name).join(', ')}`);
   else if (!r.out.includes(adapter.MARK)) bad(`${label}: patched output carries no marker`);
   else ok(`${label}: patched output parses and is marked`);
-  if (adapter.name === 'Claude Code panel') { checkReplyShape(src, label); if (!r.error) { checkWaitNotices(r.out, label); checkReplyCost(r.out, label); } }
+  if (adapter.name === 'Claude Code panel') {
+    checkReplyShape(src, label);
+    if (!r.error) {
+      checkWaitNotices(r.out, label); checkReplyCost(r.out, label);
+      /* The prelude keeps the parts of a message only if its listener is added before the one the bundle adds as it loads. */
+      if (r.out.startsWith(adapter.PRELUDE + '\n' + src.slice(0, 200)) && r.out.indexOf(adapter.PRELUDE, 1) < 0) ok(`${label}: the patched panel starts with the prelude, once, ahead of Claude Code's own code`);
+      else bad(`${label}: the patched panel does not start with the prelude followed by Claude Code's own code`);
+    }
+  }
 }
 
 /* 2.1.335 stopped writing the cost to usageData.totalCost, and the edit "reply cost from the result" puts it back.
@@ -4237,27 +4245,40 @@ if (section('a message from the extension host, whole or in parts')) {
   const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
   let decodes = 0;
   class CountingDecoder { decode(b) { decodes++; return new TextDecoder().decode(b); } }
-  const box = { TextDecoder: CountingDecoder, out: {} };
+  /* The page calls the listeners on its window in the order they were added: the prelude's, added ahead of Claude
+     Code's bundle; Claude Code's own, which empties the array of parts as it reads them; then this extension's. */
+  const heard = [];
+  const box = { TextDecoder: CountingDecoder, WeakMap, Array, out: {}, window: { addEventListener: (t, fn) => { if (t === 'message') heard.push(fn); } } };
+  vm.runInNewContext(webview.PRELUDE, box, { filename: 'page-prelude.js' });
+  heard.push((ev) => { if (Array.isArray(ev.data.parts)) ev.data.parts.length = 0; });
   new vm.Script(`(function(){${HOST_MESSAGE_JS}\n;out.read = hostMessage;})()`, { filename: '05-host-message.js' }).runInNewContext(box);
-  const read = box.out.read;
+  const read = (ev) => { if (ev && ev.data) heard.forEach((fn) => fn(ev)); return box.out.read(ev); };
+  /* Without the prelude's copy the emptied array gives nothing. */
+  const unkept = (() => { const b = { TextDecoder, out: {}, window: {} };
+    new vm.Script(`(function(){${HOST_MESSAGE_JS}\n;out.read = hostMessage;})()`).runInNewContext(b);
+    const ev = { data: { type: 'from-extension', parts: [new TextEncoder().encode(JSON.stringify({ type: 'ccp_turn' }))] } };
+    ev.data.parts.length = 0; return b.out.read(ev); })();
   const cut = (m, n) => { const b = new TextEncoder().encode(JSON.stringify(m)), size = Math.ceil(b.length / n), p = [];
     for (let at = 0; at < b.length; at += size) p.push(b.slice(at, at + size)); return p; };
   const mine = { type: 'ccp_plan', sessionId: 'S', text: 'x'.repeat(200000) };
   const whole = { type: 'ccp_turn', sessionId: 'S' };
   const parts = cut(mine, 4);
-  const ev = { data: { type: 'from-extension', parts } };
+  const ev = { data: { type: 'from-extension', parts: parts.slice() } };
   decodes = 0;
-  const first = read(ev), second = read(ev), once = decodes;
+  const first = read(ev), second = box.out.read(ev), once = decodes;
+  const buffers = read({ data: { type: 'from-extension', parts: cut(mine, 2).map((b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)) } });
   decodes = 0;
   const theirs = read({ data: { type: 'from-extension', parts: cut({ type: 'response', response: { type: 'get_session_response', messages: [] } }, 1) } });
   const theirsDecoded = decodes;
   same([read({ data: { type: 'from-extension', message: whole } }) === whole, !!first && first.text === mine.text, second === first, once,
+    !!buffers && buffers.text === mine.text,
     theirs, theirsDecoded, read({ data: { type: 'from-extension', parts: [parts[1], parts[0], parts[2], parts[3]] } }),
     read({ data: { type: 'from-extension', parts: parts.slice(0, 3) } }), read({ data: { type: 'from-extension', parts: [] } }),
-    read({ data: { type: 'other', message: whole } }), read(null)],
-  [true, true, true, 1, null, 0, null, null, null, null, null],
-  'a whole message is taken as it is; one of this extension\'s in parts is joined and read once for every listener of the same event; '
-    + 'Claude Code\'s own parts are not even decoded; parts out of order or missing, no parts and another kind of event give nothing');
+    read({ data: { type: 'other', message: whole } }), read(null), unkept, heard.length],
+  [true, true, true, 1, true, null, 0, null, null, null, null, null, null, 2],
+  'a whole message is taken as it is; one of this extension\'s in parts is read from the copy the prelude keeps before Claude Code\'s listener empties the array, '
+    + 'joined, and read once for every listener of the same event, parts as ArrayBuffers too; Claude Code\'s own parts are not even decoded; '
+    + 'parts out of order or missing, no parts and another kind of event give nothing; the script itself adds no listener for it');
   const pageDir = path.join(__dirname, '..', 'src', 'page');
   const direct = fs.readdirSync(pageDir).filter((f) => f.endsWith('.js') && f !== '05-host-message.js'
     && /'from-extension'|"from-extension"|\.message\b[^\n]*from-extension|from-extension[^\n]*\.message\b/.test(fs.readFileSync(path.join(pageDir, f), 'utf8')));
@@ -4278,18 +4299,23 @@ if (section('images in replies, the page')) {
       document: Object.assign(doc, { documentElement: {}, createElement: node, body: { appendChild: (n) => body.push(n) } }),
       acquireVsCodeApi: () => ({ postMessage: (m) => posted.push(m) }),
       sigValue: (name) => (name === 'sessionId' ? sid.v : undefined),
-      isOff: (k) => off && k === 'replyImages', console, setTimeout: (fn) => timers.push(fn), TextDecoder,
+      isOff: (k) => off && k === 'replyImages', console, setTimeout: (fn) => timers.push(fn), TextDecoder, WeakMap, Array,
     };
     env.window.__ccpSignal = (v) => (signal = { value: v });
+    /* In the order the page adds them: the prelude's listener, then Claude Code's, which takes the parts out of the
+       array as it reads them, then the script's. */
+    vm.runInNewContext(webview.PRELUDE, env, { filename: 'page-prelude.js' });
+    listeners.push((ev) => { if (Array.isArray(ev.data.parts)) ev.data.parts.length = 0; });
     new vm.Script(`(function(){${HOST_MESSAGE_JS}\n${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '94-reply-images.js'), 'utf8')}\n;window.__testFollowSession = imgFollowSession;`
       + `window.__testRedraw = imgRedraw; window.__testChars = function(){ return imgChars; };${extra}})()`,
       { filename: '94-reply-images.js' }).runInNewContext(env);
-    const answer = (m) => listeners.forEach((fn) => fn({ data: { type: 'from-extension', message: m } }));
+    const answer = (m) => { const ev = { data: { type: 'from-extension', message: m } }; listeners.forEach((fn) => fn(ev)); };
     /* As Claude Code's send() posts a message of 128 KiB or more: its JSON as UTF-8 bytes, here cut into `cuts` parts. */
     const answerInParts = (m, cuts = 1, order = null) => {
       const bytes = new TextEncoder().encode(JSON.stringify(m)), size = Math.ceil(bytes.length / cuts), parts = [];
       for (let at = 0; at < bytes.length; at += size) parts.push(bytes.slice(at, at + size));
-      listeners.forEach((fn) => fn({ data: { type: 'from-extension', parts: order ? order(parts) : parts } }));
+      const ev = { data: { type: 'from-extension', parts: order ? order(parts) : parts } };
+      listeners.forEach((fn) => fn(ev));
     };
     return { api: env.window, posted, answer, answerInParts, tick: () => (signal ? signal.value : null), timers, keys, body };
   };
