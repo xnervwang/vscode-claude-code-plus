@@ -11881,10 +11881,10 @@ if (section('a supervisor\'s suggested answer: the lead\'s draft goes to Agent P
   }
 }
 
-/* OpenCode's two source ids (src/source-ids.js): a key with either is read as the one in use, the one the shared
-   folder's source-ids.json names, or the earlier one while there is no such file; the supervisors' table, its leads and
-   tickets keep one entry per conversation; the table is written again with the keys in use; and a file named after a
-   supervisor is found under either name. */
+/* OpenCode's two source ids (src/source-ids.js): a key with either id reads as a key with the id in use, the one the
+   shared folder's source-ids.json names, or the earlier one while there is no such file; the supervisors' table, its
+   leads and tickets keep one entry per conversation; the table is written again with the keys in use; and a file
+   named after a supervisor is found under either name. */
 if (section('OpenCode\'s two source ids')) {
   const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
   const ids = require('../src/source-ids'), keys = require('../src/steward-keys'), st = require('../src/stewards'), watch = require('../src/steward-watch');
@@ -11896,7 +11896,7 @@ if (section('OpenCode\'s two source ids')) {
     const before = [keys.managedId(`${NOW}:ses_A`), keys.managedId(`${EARLIER}:ses_A`), keys.keyOf(NOW, 'ses_A'), keys.current(`${NOW}:ses_A`),
       keys.allowed(`${NOW}:ses_A`), keys.allowed(`${EARLIER}:ses_A`), keys.labelOf(`${NOW}:ses_A`), keys.fileNamesOf(`${NOW}:ses_A`)];
     same(before, [`${EARLIER}:ses_A`, `${EARLIER}:ses_A`, `${EARLIER}:ses_A`, false, true, true, 'OpenCode Agent Plus', [`${EARLIER}__ses_A`, `${NOW}__ses_A`]],
-      'with no source-ids.json, an OpenCode key with either id is read with the earlier one, and both ids are an agent a supervisor may manage');
+      'with no source-ids.json, an OpenCode key with either id is read with the earlier one, and a supervisor may manage a conversation under either id');
     fs.writeFileSync(path.join(home, ids.FILE), JSON.stringify(ids.record(1)));
     const after = [keys.managedId(`${EARLIER}:ses_A`), keys.current(`${NOW}:ses_A`), keys.current(`${EARLIER}:ses_A`), keys.fileNamesOf(`${EARLIER}:ses_A`),
       keys.managedId('codex:t1'), keys.managedId('3B8E1F4A-2C6D-4E5F-9A7B-1C2D3E4F5A6B')];
@@ -11918,11 +11918,11 @@ if (section('OpenCode\'s two source ids')) {
       Object.keys(state.leads), state.leads[`${NOW}:ses_B`].term, state.tickets],
     [[`${NOW}:ses_B`], { [`${NOW}:ses_B`]: 'new title' }, { [`${NOW}:ses_B`]: 10 }, [SUP, `${NOW}:ses_S`].sort(), 'from the key in use', 5,
       [`${NOW}:ses_B`], 4, { [`${SUP} ${NOW}:ses_B`]: { at: 9, term: 4 } }],
-    'a table with both keys of one conversation reads one entry: the key in use wins, and of the two times a supervisor started managing it the earlier');
+    'a table with both keys of one conversation reads one entry: the key in use wins, and the earlier start time is kept');
     const migrated = st.migrate(dir);
     const text = fs.readFileSync(path.join(dir, 'stewards.json'), 'utf8');
     same([migrated, text.includes(`${EARLIER}:`), text.includes(`${NOW}:ses_B`), st.migrate(dir)], [true, false, true, false],
-      'the table is written again once, with no key of the earlier id left in it');
+      'the table is rewritten with no key of the earlier id left, and a second pass writes nothing');
     const nd = path.join(dir, watch.NOTICES_DIR);
     fs.mkdirSync(nd, { recursive: true });
     const put = (name, body, t) => { const f = path.join(nd, name + '.json'); fs.writeFileSync(f, JSON.stringify(body)); fs.utimesSync(f, t, t); };
@@ -11930,7 +11930,7 @@ if (section('OpenCode\'s two source ids')) {
     const onlyEarlier = watch.load(dir, `${NOW}:ses_S`).stoppedAt;
     put(`${NOW}__ses_S`, { stoppedAt: 222 }, new Date());
     same([onlyEarlier, watch.load(dir, `${EARLIER}:ses_S`).stoppedAt], [111, 222],
-      'what a supervisor was told is read from the file under either name, the one written last');
+      'what a supervisor was told is read from whichever of the two files was written last');
   } finally {
     if (was === undefined) delete process.env.AGENT_WORK_PLAN_HOME; else process.env.AGENT_WORK_PLAN_HOME = was;
     fs.rmSync(home, { recursive: true, force: true });

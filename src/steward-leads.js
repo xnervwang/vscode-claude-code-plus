@@ -46,7 +46,7 @@ function leadsOf(d) {
   for (const [k, v] of Object.entries(all)) {
     const key = keys.managedId(k);
     if (!key || !v || typeof v !== 'object') continue;
-    /* Of an OpenCode conversation's two forms of key (src/steward-keys.js), the one in use wins. */
+    /* The current key wins. */
     if (out[key] && !keys.current(k)) continue;
     const e = { lead: sup(v.lead), term: Math.floor(num(v.term)), at: num(v.at), why: WHY.includes(v.why) ? v.why : 'first', was: sup(v.was) };
     if (v.pending && typeof v.pending === 'object' && sup(v.pending.to)) {

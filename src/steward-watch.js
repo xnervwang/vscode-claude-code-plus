@@ -217,8 +217,6 @@ function replyStart(file, since, n = 2) {
  * from the build before states were kept lists the keys alone.
  */
 const noticesFile = (dir, steward) => path.join(dir, NOTICES_DIR, keys.fileNameOf(steward) + '.json');
-/* Of the names the file may have (keys.fileNamesOf: an OpenCode supervisor's file can still have its other id's name),
-   the one written last. */
 function noticesToRead(dir, steward) {
   let best = '', at = -1;
   for (const name of keys.fileNamesOf(steward)) {
@@ -231,7 +229,6 @@ function load(dir, steward) {
   let d = null;
   const file = noticesToRead(dir, steward);
   try { d = file ? JSON.parse(fs.readFileSync(file, 'utf8')) : null; } catch (_) { /* none yet */ }
-  /* Keyed by conversation, with the keys as this build writes them. */
   const map = (v) => {
     if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
     const out = {};

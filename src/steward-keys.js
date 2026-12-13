@@ -32,7 +32,6 @@ const CLAUDE = 'claude-code';
    src/host/agentplus-source.js); Agent Plus's docs/protocol.md, "Conversation keys and the supervisors' table", has the
    same pattern. */
 const KEY = /^([a-z0-9][a-z0-9-]{0,63}):([A-Za-z0-9][A-Za-z0-9_-]{0,199})$/;
-/* Source ids of Codex Plus and OpenCode Agent Plus, both of OpenCode's. */
 const OTHER_SOURCES = ['codex', ...sourceIds.OPENCODE_IDS];
 /* Source names for a conversation that Agent Plus lists without a label. */
 const LABELS = Object.assign({ codex: 'Codex' }, ...sourceIds.OPENCODE_IDS.map((id) => ({ [id]: 'OpenCode Agent Plus' })));
@@ -64,7 +63,7 @@ function managedId(x) {
   return p[1] === CLAUDE ? keyOf(CLAUDE, p[2]) : `${sourceIds.canonical(p[1])}:${p[2]}`;
 }
 
-/* Whether `x` is a key as this build writes it: with OpenCode's id in use, not the other. */
+/* Whether `x` is a current key: one with the OpenCode id in use. */
 const current = (x) => typeof x === 'string' && managedId(x) === x;
 
 function planFileOk(key, file) {
@@ -84,8 +83,8 @@ function fileNameOf(key) {
   return `${p.sourceId}__${p.sessionId}`;
 }
 
-/* The names a file for `key` may have: fileNameOf(key) first, then for an OpenCode conversation the name under its other
-   id, which a file written before OpenCode Agent Plus moved to the id in use still has. */
+/* The names a file for `key` may have: fileNameOf(key) first, then, for an OpenCode conversation, its name under the other
+   id, as older files have. */
 function fileNamesOf(key) {
   const name = fileNameOf(key), p = name && !isClaude(managedId(key)) ? parse(managedId(key)) : null;
   if (!p || !sourceIds.isOpencode(p.sourceId)) return name ? [name] : [];

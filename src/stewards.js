@@ -110,9 +110,9 @@ function pathsOf(given, manages) {
 }
 
 /*
- * `obj`, an object keyed by conversation, with its keys as this build writes them (keys.managedId). OpenCode's
- * conversations have two forms of key (src/steward-keys.js); where both forms of one are there, the one already in use
- * wins, or with `earliest` the smaller time.
+ * `obj`, an object keyed by conversation, with each key made current (keys.managedId). OpenCode's conversations have
+ * two forms of key (src/steward-keys.js); where a conversation has both, the key in use wins, or with `earliest` the
+ * smaller time.
  */
 function keyed(obj, earliest = false) {
   const out = {};
@@ -129,7 +129,7 @@ function keyed(obj, earliest = false) {
 
 /* The entries of a parsed file, each { manages, ticked, names, paths, at, all, title, newSince, newSkip, newBefore,
    byNew } with `ticked` as written (null when absent), before settle(). A supervisor keyed both ways takes the entry
-   of the key in use, and of the two times it started managing a conversation the earlier. */
+   of the key in use, and the earlier of its two start times for each conversation. */
 function entriesOf(d) {
   const out = {};
   const all = d && d.stewards && typeof d.stewards === 'object' ? d.stewards : {};
@@ -553,7 +553,7 @@ function migrate(dir = planDir(), { now = Date.now() } = {}) {
 }
 
 /* Whether the parsed file `d` keys an OpenCode conversation with the id not in use (src/source-ids.js). Every reader
-   takes such a key as the one in use; the file is written again so that it holds only keys as this build writes them. */
+   takes such a key as the one in use; the file is written again with current keys only. */
 function staleKeys(d) {
   const other = sourceIds.OPENCODE_IDS.find((id) => id !== sourceIds.opencodeId());
   return !!d && !!other && new RegExp(`["\\s]${other.replace(/[-]/g, '\\-')}:`).test(JSON.stringify(d));
