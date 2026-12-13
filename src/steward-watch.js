@@ -217,10 +217,27 @@ function replyStart(file, since, n = 2) {
  * from the build before states were kept lists the keys alone.
  */
 const noticesFile = (dir, steward) => path.join(dir, NOTICES_DIR, keys.fileNameOf(steward) + '.json');
+/* Of the names the file may have (keys.fileNamesOf: an OpenCode supervisor's file can still have its other id's name),
+   the one written last. */
+function noticesToRead(dir, steward) {
+  let best = '', at = -1;
+  for (const name of keys.fileNamesOf(steward)) {
+    const file = path.join(dir, NOTICES_DIR, name + '.json');
+    try { const t = fs.statSync(file).mtimeMs; if (t > at) { at = t; best = file; } } catch (_) { /* not under this name */ }
+  }
+  return best;
+}
 function load(dir, steward) {
   let d = null;
-  try { d = keys.fileNameOf(steward) ? JSON.parse(fs.readFileSync(noticesFile(dir, steward), 'utf8')) : null; } catch (_) { /* none yet */ }
-  const map = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+  const file = noticesToRead(dir, steward);
+  try { d = file ? JSON.parse(fs.readFileSync(file, 'utf8')) : null; } catch (_) { /* none yet */ }
+  /* Keyed by conversation, with the keys as this build writes them. */
+  const map = (v) => {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+    const out = {};
+    for (const [k, x] of Object.entries(v)) { const id = keys.managedId(k) || k; if (!(id in out) || keys.current(k)) out[id] = x; }
+    return out;
+  };
   const running = {};
   for (const [id, v] of Object.entries(map(d && d.running))) {
     running[id] = Array.isArray(v) ? Object.fromEntries(v.filter((k) => typeof k === 'string').map((k) => [k, ''])) : map(v);

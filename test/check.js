@@ -7381,7 +7381,10 @@ if (section('one copy of what the hooks share')) {
   const scripts = fs.readdirSync(hooks).filter((f) => f.endsWith('.py') && !PLAN_PATH.includes(f));
   const copies = [
     ['reads a transcript from its end', /\.seek\(/],
-    ['writes a file and renames it into place', /os\.replace\(/],
+    /* A file moved to another name with os.replace, as steward_table.py moves one kept under OpenCode's other id, is
+       not a copy of the atomic write; a script that also writes a file there is. */
+    ['writes a file and renames it into place', { test: (s) => /os\.replace\(/.test(s)
+      && /open\([^)]*["'][wax]b?\+?["']|mkstemp|NamedTemporaryFile|os\.open\(/.test(s) }],
     ['spells the session id pattern', /\[0-9A-Fa-f\]\[0-9A-Fa-f-\]\{7,\}/],
     ['spells a side file suffix', /["']\.(turn|nudged|offered|watermark|tz|lock)["']/],
     ['builds the row command path', /join\([^)]*["']plan-row\.py["']/],
@@ -11876,6 +11879,64 @@ if (section('a supervisor\'s suggested answer: the lead\'s draft goes to Agent P
     if (pass) ok(what);
     else bad(`${what}: ${JSON.stringify(detail).slice(0, 600)}`);
   }
+}
+
+/* OpenCode's two source ids (src/source-ids.js): a key with either is read as the one in use, the one the shared
+   folder's source-ids.json names, or the earlier one while there is no such file; the supervisors' table, its leads and
+   tickets keep one entry per conversation; the table is written again with the keys in use; and a file named after a
+   supervisor is found under either name. */
+if (section('OpenCode\'s two source ids')) {
+  const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
+  const ids = require('../src/source-ids'), keys = require('../src/steward-keys'), st = require('../src/stewards'), watch = require('../src/steward-watch');
+  const [NOW, EARLIER] = [ids.OPENCODE, ids.OPENCODE_EARLIER];
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-source-ids-'));
+  const was = process.env.AGENT_WORK_PLAN_HOME;
+  process.env.AGENT_WORK_PLAN_HOME = home;
+  try {
+    const before = [keys.managedId(`${NOW}:ses_A`), keys.managedId(`${EARLIER}:ses_A`), keys.keyOf(NOW, 'ses_A'), keys.current(`${NOW}:ses_A`),
+      keys.allowed(`${NOW}:ses_A`), keys.allowed(`${EARLIER}:ses_A`), keys.labelOf(`${NOW}:ses_A`), keys.fileNamesOf(`${NOW}:ses_A`)];
+    same(before, [`${EARLIER}:ses_A`, `${EARLIER}:ses_A`, `${EARLIER}:ses_A`, false, true, true, 'OpenCode Agent Plus', [`${EARLIER}__ses_A`, `${NOW}__ses_A`]],
+      'with no source-ids.json, an OpenCode key with either id is read with the earlier one, and both ids are an agent a supervisor may manage');
+    fs.writeFileSync(path.join(home, ids.FILE), JSON.stringify(ids.record(1)));
+    const after = [keys.managedId(`${EARLIER}:ses_A`), keys.current(`${NOW}:ses_A`), keys.current(`${EARLIER}:ses_A`), keys.fileNamesOf(`${EARLIER}:ses_A`),
+      keys.managedId('codex:t1'), keys.managedId('3B8E1F4A-2C6D-4E5F-9A7B-1C2D3E4F5A6B')];
+    same(after, [`${NOW}:ses_A`, true, false, [`${NOW}__ses_A`, `${EARLIER}__ses_A`], 'codex:t1', '3b8e1f4a-2c6d-4e5f-9a7b-1c2d3e4f5a6b'],
+      'once source-ids.json names the new id, either id is read as the new one; other sources and Claude Code ids are as they were');
+    const dir = path.join(home, 'plans');
+    fs.mkdirSync(dir, { recursive: true });
+    const SUP = '5e5e5e5e-0000-4000-8000-000000000001', OTHER = '5e5e5e5e-0000-4000-8000-000000000002';
+    fs.writeFileSync(path.join(dir, 'stewards.json'), JSON.stringify({ version: 5, rev: 1,
+      stewards: {
+        [SUP]: { manages: [`${EARLIER}:ses_B`, `${NOW}:ses_B`], names: { [`${EARLIER}:ses_B`]: 'old title', [`${NOW}:ses_B`]: 'new title' },
+          since: { [`${EARLIER}:ses_B`]: 10, [`${NOW}:ses_B`]: 20 }, at: 1 },
+        [`${EARLIER}:ses_S`]: { manages: [OTHER], names: { [OTHER]: 'from the earlier key' }, since: { [OTHER]: 5 }, at: 2 },
+        [`${NOW}:ses_S`]: { manages: [OTHER], names: { [OTHER]: 'from the key in use' }, since: { [OTHER]: 7 }, at: 3 } },
+      leads: { [`${EARLIER}:ses_B`]: { lead: SUP, term: 1, at: 1, why: 'first', was: '' }, [`${NOW}:ses_B`]: { lead: SUP, term: 4, at: 4, why: 'first', was: '' } },
+      tickets: { [`${SUP} ${EARLIER}:ses_B`]: { at: 1, term: 1 }, [`${SUP} ${NOW}:ses_B`]: { at: 9, term: 4 } } }));
+    const table = st.read(dir), state = st.state(dir);
+    same([table[SUP].manages, table[SUP].names, table[SUP].since, Object.keys(table).sort(), table[`${NOW}:ses_S`].names[OTHER], table[`${NOW}:ses_S`].since[OTHER],
+      Object.keys(state.leads), state.leads[`${NOW}:ses_B`].term, state.tickets],
+    [[`${NOW}:ses_B`], { [`${NOW}:ses_B`]: 'new title' }, { [`${NOW}:ses_B`]: 10 }, [SUP, `${NOW}:ses_S`].sort(), 'from the key in use', 5,
+      [`${NOW}:ses_B`], 4, { [`${SUP} ${NOW}:ses_B`]: { at: 9, term: 4 } }],
+    'a table with both keys of one conversation reads one entry: the key in use wins, and of the two times a supervisor started managing it the earlier');
+    const migrated = st.migrate(dir);
+    const text = fs.readFileSync(path.join(dir, 'stewards.json'), 'utf8');
+    same([migrated, text.includes(`${EARLIER}:`), text.includes(`${NOW}:ses_B`), st.migrate(dir)], [true, false, true, false],
+      'the table is written again once, with no key of the earlier id left in it');
+    const nd = path.join(dir, watch.NOTICES_DIR);
+    fs.mkdirSync(nd, { recursive: true });
+    const put = (name, body, t) => { const f = path.join(nd, name + '.json'); fs.writeFileSync(f, JSON.stringify(body)); fs.utimesSync(f, t, t); };
+    put(`${EARLIER}__ses_S`, { stoppedAt: 111 }, new Date(Date.now() - 60000));
+    const onlyEarlier = watch.load(dir, `${NOW}:ses_S`).stoppedAt;
+    put(`${NOW}__ses_S`, { stoppedAt: 222 }, new Date());
+    same([onlyEarlier, watch.load(dir, `${EARLIER}:ses_S`).stoppedAt], [111, 222],
+      'what a supervisor was told is read from the file under either name, the one written last');
+  } finally {
+    if (was === undefined) delete process.env.AGENT_WORK_PLAN_HOME; else process.env.AGENT_WORK_PLAN_HOME = was;
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+  same([ids.readsBoth(manifest.agentPlus)], [true], 'package.json declares that this extension reads both of OpenCode\'s ids (agentPlus.sourceIds)');
 }
 
 if (section('a supervisor that is another agent\'s conversation, and Codex conversations managed')) {

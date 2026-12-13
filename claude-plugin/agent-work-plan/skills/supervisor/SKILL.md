@@ -410,7 +410,7 @@ EOF
 The window checks the user's message as it does for `--transfer` (Moving conversations to another supervisor). For a
 user-requested rename, only the width limit of 32 applies. The rename does not count toward the 30-minute interval.
 
-Use the `codex:<thread id>` key for a Codex conversation or the `opencode-plus:<session id>` key for an OpenCode Agent
+Use the `codex:<thread id>` key for a Codex conversation or the `opencode:<session id>` key for an OpenCode Agent
 Plus conversation. Follow the same steps for renames and title suggestions. The rename goes through Agent Plus.
 
 ## Archiving conversations
@@ -702,11 +702,11 @@ Codex Plus, for Codex conversations, and OpenCode Agent Plus are two other VS Co
 can manage.
 
 A Codex conversation's key is `codex:` followed by its thread id, and an OpenCode Agent Plus conversation's is
-`opencode-plus:` followed by its session id. In the list you get at the start of each turn, the key takes the place of
+`opencode:` (or `opencode-plus:`, its earlier form) followed by its session id. In the list you get at the start of each turn, the key takes the place of
 the session id and is followed by the extension's name:
 
 ```text
-- "Port the parser" (opencode-plus:ses_9f3KxQ2mL1, OpenCode Agent Plus): working; doing: ...
+- "Port the parser" (opencode:ses_9f3KxQ2mL1, OpenCode Agent Plus): working; doing: ...
 - "Fix the release script" (codex:0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61, Codex Plus): idle, reply not read by the user
 ```
 
@@ -750,8 +750,8 @@ in parentheses, and says OpenCode Agent Plus passed it on. The handoff is not a 
 as the user's own words"). As with any handoff, check the user's own words in that conversation with `steward-peek.py
 --said` and the key (see Handoffs).
 
-To link the conversation's name for the user, set `source` to the part of the key before the colon (`codex` or
-`opencode-plus`) and `session` to the id after the colon:
+To link the conversation's name for the user, set `source` to the part of the key before the colon (`codex`,
+`opencode` or `opencode-plus`) and `session` to the id after the colon:
 
 `[name](vscode://xnervwang.claude-code-plus/open?source=<source id>&session=<session id>)`
 
@@ -816,7 +816,7 @@ minutes while the row waits and nothing of the conversation's own watches for wh
 command, `claude --bg` or `claude -p` job, helper, scheduled prompt or alarm. Notices about the row stop when the
 conversation starts something that watches, the row stops waiting or starts waiting on the user.
 
-OpenCode Agent Plus sends the same lines for its own conversations, naming one "<title>" (opencode-plus:<session id>),
+OpenCode Agent Plus sends the same lines for its own conversations, naming one "<title>" (opencode:<session id>),
 and lists what could watch there: a background command, subagent, `opencode run` or detached command. On macOS and
 Windows it lists only background commands and subagents, and adds that it cannot see detached commands or `opencode run`
 there.

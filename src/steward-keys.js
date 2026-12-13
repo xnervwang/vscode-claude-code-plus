@@ -18,33 +18,38 @@
  * The table keeps every well-formed key, including keys of sources this build does not know, so that a later build's
  * ticks survive this one rewriting the table; OTHER_SOURCES says which sources the panel lists and the relay passes
  * messages to.
+ *
+ * OpenCode has two source ids (src/source-ids.js). Every key built or read here carries the one in use, so a
+ * conversation keyed with the other compares equal to it, and what is written follows the id OpenCode Agent Plus
+ * registers. A file named after a key may still have the other id's name (fileNamesOf).
  */
 const path = require('path');
 const { SESSION } = require('./claude-files');
+const sourceIds = require('./source-ids');
 
 const CLAUDE = 'claude-code';
 /* The session id may be anything OpenCode Agent Plus accepts in a conversation's URI (sessionOfUri in its
    src/host/agentplus-source.js); Agent Plus's docs/protocol.md, "Conversation keys and the supervisors' table", has the
    same pattern. */
 const KEY = /^([a-z0-9][a-z0-9-]{0,63}):([A-Za-z0-9][A-Za-z0-9_-]{0,199})$/;
-/* Source ids of Codex Plus and OpenCode Agent Plus. */
-const OTHER_SOURCES = ['opencode-plus', 'codex'];
+/* Source ids of Codex Plus and OpenCode Agent Plus, both of OpenCode's. */
+const OTHER_SOURCES = ['codex', ...sourceIds.OPENCODE_IDS];
 /* Source names for a conversation that Agent Plus lists without a label. */
-const LABELS = { 'opencode-plus': 'OpenCode Agent Plus', codex: 'Codex' };
+const LABELS = Object.assign({ codex: 'Codex' }, ...sourceIds.OPENCODE_IDS.map((id) => ({ [id]: 'OpenCode Agent Plus' })));
 
 function keyOf(sourceId, sessionId) {
   const id = String(sessionId || '');
   if (sourceId === CLAUDE) return SESSION.test(id) ? id.toLowerCase() : '';
-  const key = `${sourceId}:${id}`;
+  const key = `${sourceIds.canonical(sourceId)}:${id}`;
   return KEY.test(key) ? key : '';
 }
 
-/* { sourceId, sessionId } of a key, or null. */
+/* { sourceId, sessionId } of a key, or null; an OpenCode key gives the id in use. */
 function parse(key) {
   if (typeof key !== 'string') return null;
   if (SESSION.test(key)) return { sourceId: CLAUDE, sessionId: key.toLowerCase() };
   const m = KEY.exec(key);
-  return m ? { sourceId: m[1], sessionId: m[2] } : null;
+  return m ? { sourceId: sourceIds.canonical(m[1]), sessionId: m[2] } : null;
 }
 
 const isClaude = (key) => typeof key === 'string' && SESSION.test(key);
@@ -56,8 +61,11 @@ function managedId(x) {
   if (SESSION.test(x)) return x.toLowerCase();
   const p = KEY.exec(x);
   if (!p) return '';
-  return p[1] === CLAUDE ? keyOf(CLAUDE, p[2]) : x;
+  return p[1] === CLAUDE ? keyOf(CLAUDE, p[2]) : `${sourceIds.canonical(p[1])}:${p[2]}`;
 }
+
+/* Whether `x` is a key as this build writes it: with OpenCode's id in use, not the other. */
+const current = (x) => typeof x === 'string' && managedId(x) === x;
 
 function planFileOk(key, file) {
   const p = isOther(key) ? parse(key) : null;
@@ -76,5 +84,13 @@ function fileNameOf(key) {
   return `${p.sourceId}__${p.sessionId}`;
 }
 
-module.exports = { CLAUDE, KEY, OTHER_SOURCES, LABELS, keyOf, parse, isClaude, isOther, allowed, managedId, planFileOk, labelOf,
-  fileNameOf };
+/* The names a file for `key` may have: fileNameOf(key) first, then for an OpenCode conversation the name under its other
+   id, which a file written before OpenCode Agent Plus moved to the id in use still has. */
+function fileNamesOf(key) {
+  const name = fileNameOf(key), p = name && !isClaude(managedId(key)) ? parse(managedId(key)) : null;
+  if (!p || !sourceIds.isOpencode(p.sourceId)) return name ? [name] : [];
+  return [name, ...sourceIds.OPENCODE_IDS.filter((id) => id !== p.sourceId).map((id) => `${id}__${p.sessionId}`)];
+}
+
+module.exports = { CLAUDE, KEY, OTHER_SOURCES, LABELS, keyOf, parse, isClaude, isOther, allowed, managedId, current, planFileOk,
+  labelOf, fileNameOf, fileNamesOf };

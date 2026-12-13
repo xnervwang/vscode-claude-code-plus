@@ -53,7 +53,8 @@
     "workspace"
   ],
   "agentPlus": {
-    "protocol": 1
+    "protocol": 1,
+    "sourceIds": 2
   },
   "capabilities": {
     "untrustedWorkspaces": {

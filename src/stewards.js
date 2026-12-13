@@ -80,6 +80,7 @@ const path = require('path');
 const { planDir } = require('./claude-files');
 const duplicates = require('./duplicates');
 const keys = require('./steward-keys');
+const sourceIds = require('./source-ids');
 const supervisorLine = require('./supervisor-line');
 const leadsOf = require('./steward-leads');
 const { withLock, writeLocked, readWhole, LockLost } = require('./file-lock');
@@ -108,8 +109,27 @@ function pathsOf(given, manages) {
   return out;
 }
 
+/*
+ * `obj`, an object keyed by conversation, with its keys as this build writes them (keys.managedId). OpenCode's
+ * conversations have two forms of key (src/steward-keys.js); where both forms of one are there, the one already in use
+ * wins, or with `earliest` the smaller time.
+ */
+function keyed(obj, earliest = false) {
+  const out = {};
+  if (!obj || typeof obj !== 'object') return out;
+  for (const [k, v] of Object.entries(obj)) {
+    const id = keys.managedId(k);
+    if (!id) continue;
+    if (!(id in out)) out[id] = v;
+    else if (earliest) { if (when(v) > 0 && (!(when(out[id]) > 0) || v < out[id])) out[id] = v; }
+    else if (keys.current(k)) out[id] = v;
+  }
+  return out;
+}
+
 /* The entries of a parsed file, each { manages, ticked, names, paths, at, all, title, newSince, newSkip, newBefore,
-   byNew } with `ticked` as written (null when absent), before settle(). */
+   byNew } with `ticked` as written (null when absent), before settle(). A supervisor keyed both ways takes the entry
+   of the key in use, and of the two times it started managing a conversation the earlier. */
 function entriesOf(d) {
   const out = {};
   const all = d && d.stewards && typeof d.stewards === 'object' ? d.stewards : {};
@@ -117,16 +137,21 @@ function entriesOf(d) {
     const id = keys.managedId(key);
     if (!id || !v || typeof v !== 'object') continue;
     const manages = ids(v.manages, id);
-    const names = {};
-    for (const m of manages) if (v.names && typeof v.names[m] === 'string') names[m] = v.names[m].slice(0, MAX_NAME);
+    const names = {}, givenNames = keyed(v.names), givenSince = keyed(v.since, true);
+    for (const m of manages) if (typeof givenNames[m] === 'string') names[m] = givenNames[m].slice(0, MAX_NAME);
     const since = when(v.newSince) > 0 ? v.newSince : 0;
     const began = {};
-    for (const m of manages) if (v.since && when(v.since[m]) > 0) began[m] = v.since[m];
-    out[id] = { manages, ticked: Array.isArray(v.ticked) ? ids(v.ticked, id) : null, names, paths: pathsOf(v.paths, manages),
+    for (const m of manages) if (when(givenSince[m]) > 0) began[m] = givenSince[m];
+    const entry = { manages, ticked: Array.isArray(v.ticked) ? ids(v.ticked, id) : null, names, paths: pathsOf(keyed(v.paths), manages),
       at: when(v.at), all: v.all === true, allSkip: v.all === true ? ids(v.allSkip, id) : [],
       title: typeof v.title === 'string' ? v.title.slice(0, MAX_NAME) : '',
       newSince: since, newSkip: since ? ids(v.newSkip, id) : [], newBefore: since ? ids(v.newBefore, id) : [],
       allSince: v.all === true ? when(v.allSince) : 0, since: began, byNew: ids(v.byNew, id).filter((m) => manages.includes(m)) };
+    const prev = out[id];
+    if (!prev) { out[id] = entry; continue; }
+    const kept = keys.current(key) ? entry : prev, other = kept === entry ? prev : entry;
+    for (const [m, t] of Object.entries(other.since)) if (kept.manages.includes(m) && (!kept.since[m] || t < kept.since[m])) kept.since[m] = t;
+    out[id] = kept;
   }
   return out;
 }
@@ -344,7 +369,7 @@ function updated(d, change, { now, opened }) {
   state.former = withFormer(state.former, state.table);
   const after = { table: meaning(state.table), leads: sorted(state.leads), tickets: sorted(state.tickets), former: JSON.stringify(state.former) };
   const wrote = !d || d.version !== VERSION || after.table !== before.table || after.leads !== before.leads || after.tickets !== before.tickets
-    || after.former !== before.former;
+    || after.former !== before.former || staleKeys(d);
   const rev = (d && typeof d.rev === 'number' ? d.rev : 0) + 1;
   const text = wrote ? JSON.stringify({ version: VERSION, stewards: stewardsOut(state.table), leads: state.leads, tickets: state.tickets,
     former: state.former, rev }, null, 1) + '\n' : '';
@@ -525,6 +550,13 @@ function migrate(dir = planDir(), { now = Date.now() } = {}) {
   const d = snapshot(dir).d;
   if (!d || !updated(d, () => {}, { now, opened: {} }).wrote) return false;
   return update(dir, () => {}, { now }).wrote;
+}
+
+/* Whether the parsed file `d` keys an OpenCode conversation with the id not in use (src/source-ids.js). Every reader
+   takes such a key as the one in use; the file is written again so that it holds only keys as this build writes them. */
+function staleKeys(d) {
+  const other = sourceIds.OPENCODE_IDS.find((id) => id !== sourceIds.opencodeId());
+  return !!d && !!other && new RegExp(`["\\s]${other.replace(/[-]/g, '\\-')}:`).test(JSON.stringify(d));
 }
 
 /* Sources unknown to the builds that wrote tables older than version 5. */
