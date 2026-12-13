@@ -1,5 +1,5 @@
 {
-  "core": "06bfaa15b121f9c56d1d095eed0e384dee8cdd0b",
+  "core": "0c3788ea4a075dc14a80af01f597a9da188bf821",
   "files": [
     {
       "path": "build/sync-shared.js",
@@ -39,7 +39,7 @@
     {
       "path": "src/source-ids.js",
       "from": "src/source-ids.js",
-      "sha256": "a79c47f5315291ed47b844683d45d91d911d6fad4a38a5bbb24d680b1af18c06"
+      "sha256": "5cbc079d507e5a41d026c383a1e33dcda15520f8b655990c7ad1454537c39b09"
     },
     {
       "path": "src/edits.js",
@@ -84,12 +84,12 @@
     {
       "path": "claude-plugin/agent-work-plan/hooks/claude_data.py",
       "from": "shared/plugin/hooks/claude_data.py",
-      "sha256": "6fa262567633ea3a4596cb7efb06ff3c3c6d91d2dae25b39842ae103aa13d96b"
+      "sha256": "f28f7faa496a5600c26c3c5d34342e54bcfff69311846e13368d8617b89d6875"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/source_ids.py",
       "from": "shared/plugin/hooks/source_ids.py",
-      "sha256": "1405106e1ac2df6842acce092d3c274265c612f82a05baee45deb7f5e9e30a17"
+      "sha256": "dbefeafd9e7e22c0bb3c33f6f2a3ce7f155c07d1f1190000d15c11d8ececc298"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/plan_common.py",
@@ -109,7 +109,7 @@
     {
       "path": "claude-plugin/agent-work-plan/hooks/messaging.py",
       "from": "shared/plugin/hooks/messaging.py",
-      "sha256": "8878654ee885c348f601366c698d7ea1172b37de2b90da7aa756f6e646039807"
+      "sha256": "db0eaf3f5a3e7534a5443b746e3c48cfde5755688a65c3b3fb7834ce4253e870"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/message.py",
@@ -262,7 +262,7 @@
     {
       "path": "claude-plugin/agent-work-plan/hooks/steward_table.py",
       "from": "shared/plugin/claude/steward_table.py",
-      "sha256": "6d9bc8622d80ecc1165e04aaccedef39703bda426d471375301612222fec7b9c"
+      "sha256": "f3fd2a23a0c45cdd580e2db81b48468ad8a365244229a9dfa9f454336c565eaf"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/supervisor_line.py",
@@ -272,7 +272,7 @@
     {
       "path": "claude-plugin/agent-work-plan/hooks/messaging.py",
       "from": "shared/plugin/hooks/messaging.py",
-      "sha256": "8878654ee885c348f601366c698d7ea1172b37de2b90da7aa756f6e646039807"
+      "sha256": "db0eaf3f5a3e7534a5443b746e3c48cfde5755688a65c3b3fb7834ce4253e870"
     },
     {
       "path": "claude-plugin/agent-work-plan/hooks/supervising.py",
