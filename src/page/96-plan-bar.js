@@ -57,7 +57,7 @@
     if (planBarWired) return;
     planBarWired = true;
     window.addEventListener('message', function(ev){
-      var d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
+      var m = hostMessage(ev);
       if (m && m.type === 'ccp_plan_bar_ready') {
         if (planBarHas !== planBarSelf()) { planBarAsks = 0; planBarAskedAt = 0; }
         try { ensurePlanBar(); } catch (e) { /* the next sweep asks */ }

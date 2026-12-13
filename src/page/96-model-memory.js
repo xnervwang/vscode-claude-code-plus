@@ -82,7 +82,7 @@
     if (!modelWired) {
       modelWired = true;
       window.addEventListener('message', function(ev){
-        var d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
+        var m = hostMessage(ev);
         if (!m || m.type !== 'ccp_model' || typeof m.sessionId !== 'string' || !modelFor
           || m.sessionId.toLowerCase() !== modelFor.toLowerCase() || modelStep !== 1) return;
         try { modelArrived(m); } catch (e) { /* asked again on a later sweep */ }

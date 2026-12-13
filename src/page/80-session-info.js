@@ -116,7 +116,7 @@
     if (procsWired) return;
     procsWired = true;
     window.addEventListener('message', function(ev){
-      var d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
+      var m = hostMessage(ev);
       if (m && m.type === 'ccp_plan' && typeof m.sessionId === 'string') {
         var f = m.plan && typeof m.plan === 'object' && typeof m.plan.tokens === 'number' ? m.plan : null;
         PLANS[m.sessionId] = { plan: f, text: typeof m.text === 'string' ? m.text : '', mode: typeof m.mode === 'string' ? m.mode : '',

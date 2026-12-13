@@ -40,7 +40,7 @@
   };
   try {
     window.addEventListener('message', function(ev){
-      var d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
+      var m = hostMessage(ev);
       if (m && m.type === 'ccp_live') window.__ccpLive(m);
     });
   } catch (e) { /* the map then shows none of the host's lists */ }

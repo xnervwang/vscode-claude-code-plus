@@ -14,7 +14,7 @@
   window.__ccpHeldAnnounced = function(){ return heldLeft; };
   var listenForWaitNotices = function(){
     window.addEventListener('message', function(ev){
-      var d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
+      var m = hostMessage(ev);
       if (!m || m.type !== 'ccp_waits_announced' || typeof m.on !== 'boolean') return;
       waitsLeft = m.on;
       heldLeft = m.on && m.held === true;

@@ -96,7 +96,7 @@
     if (!msWired) {
       msWired = true;
       window.addEventListener('message', function(ev){
-        var d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
+        var m = hostMessage(ev);
         if (!m || m.type !== 'ccp_model_set' || typeof m.sessionId !== 'string' || typeof m.id !== 'string') return;
         try { msApply({ id: m.id, sessionId: m.sessionId, model: msText(m.model), effort: msText(m.effort) }); } catch (e) { /* no answer: the extension's wait runs out */ }
       });

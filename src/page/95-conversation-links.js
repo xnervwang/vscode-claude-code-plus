@@ -142,7 +142,7 @@
     if (mentionWired) return;
     mentionWired = true;
     window.addEventListener('message', function(ev){
-      var d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
+      var m = hostMessage(ev);
       if (!m || m.type !== 'ccp_conversations' || !Array.isArray(m.list)) return;
       var rev = typeof m.rev === 'number' ? m.rev : 0;
       if (rev && rev === mentionRev) return;

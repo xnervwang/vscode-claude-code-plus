@@ -268,7 +268,7 @@
     document.addEventListener('visibilitychange', function(){ if (document.hidden !== true) askNow(); });
     window.addEventListener('focus', askNow);
     window.addEventListener('message', function(ev){
-      var d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
+      var m = hostMessage(ev);
       if (m && m.type === 'ccp_style_rev' && typeof m.w === 'number') {
         heardRevs(m.w, typeof m.h === 'number' ? m.h : 0);
       }

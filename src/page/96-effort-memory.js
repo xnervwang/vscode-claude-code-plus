@@ -98,7 +98,7 @@
     if (!ownEffortWired) {
       ownEffortWired = true;
       window.addEventListener('message', function(ev){
-        var d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
+        var m = hostMessage(ev);
         if (!m || m.type !== 'ccp_effort' || typeof m.sessionId !== 'string' || !ownEffortFor
           || m.sessionId.toLowerCase() !== ownEffortFor.toLowerCase() || ownEffortStep !== 1) return;
         try { ownEffortArrived(m); } catch (e) { /* asked again on a later sweep */ }

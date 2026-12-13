@@ -96,6 +96,9 @@ const hookScripts = (event, matcher) => {
    and those marked 'always'; the whole suite runs before a push to main. */
 const PICKED = process.argv.includes('--staged') ? require('./sections').pick(path.join(__dirname, '..'), __filename) : { titles: null };
 let sectionsRun = 0, sectionsLeft = 0;
+/* src/page/05-host-message.js, through which every listener of the page reads a message from Claude Code's extension
+   host; a check that runs one such fragment on its own puts this one in front of it. */
+const HOST_MESSAGE_JS = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '05-host-message.js'), 'utf8');
 const section = (title, always) => {
   if (PICKED.titles && !PICKED.titles.has(title) && always !== 'always') { sectionsLeft++; return false; }
   sectionsRun++;
@@ -4228,6 +4231,39 @@ if (section('the agent map\'s text in full')) {
     [true, true], 'the hover listener goes in once the panel is idle, and the cards\' stylesheet with the map\'s first render');
 }
 
+/* What the page reads from an event of Claude Code's extension host (src/page/05-host-message.js). From Claude Code 2.1.340
+   its send() posts a message whose JSON reaches 128 KiB as parts, byte arrays of the JSON, in place of the message. */
+if (section('a message from the extension host, whole or in parts')) {
+  const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
+  let decodes = 0;
+  class CountingDecoder { decode(b) { decodes++; return new TextDecoder().decode(b); } }
+  const box = { TextDecoder: CountingDecoder, out: {} };
+  new vm.Script(`(function(){${HOST_MESSAGE_JS}\n;out.read = hostMessage;})()`, { filename: '05-host-message.js' }).runInNewContext(box);
+  const read = box.out.read;
+  const cut = (m, n) => { const b = new TextEncoder().encode(JSON.stringify(m)), size = Math.ceil(b.length / n), p = [];
+    for (let at = 0; at < b.length; at += size) p.push(b.slice(at, at + size)); return p; };
+  const mine = { type: 'ccp_plan', sessionId: 'S', text: 'x'.repeat(200000) };
+  const whole = { type: 'ccp_turn', sessionId: 'S' };
+  const parts = cut(mine, 4);
+  const ev = { data: { type: 'from-extension', parts } };
+  decodes = 0;
+  const first = read(ev), second = read(ev), once = decodes;
+  decodes = 0;
+  const theirs = read({ data: { type: 'from-extension', parts: cut({ type: 'response', response: { type: 'get_session_response', messages: [] } }, 1) } });
+  const theirsDecoded = decodes;
+  same([read({ data: { type: 'from-extension', message: whole } }) === whole, !!first && first.text === mine.text, second === first, once,
+    theirs, theirsDecoded, read({ data: { type: 'from-extension', parts: [parts[1], parts[0], parts[2], parts[3]] } }),
+    read({ data: { type: 'from-extension', parts: parts.slice(0, 3) } }), read({ data: { type: 'from-extension', parts: [] } }),
+    read({ data: { type: 'other', message: whole } }), read(null)],
+  [true, true, true, 1, null, 0, null, null, null, null, null],
+  'a whole message is taken as it is; one of this extension\'s in parts is joined and read once for every listener of the same event; '
+    + 'Claude Code\'s own parts are not even decoded; parts out of order or missing, no parts and another kind of event give nothing');
+  const pageDir = path.join(__dirname, '..', 'src', 'page');
+  const direct = fs.readdirSync(pageDir).filter((f) => f.endsWith('.js') && f !== '05-host-message.js'
+    && /'from-extension'|"from-extension"|\.message\b[^\n]*from-extension|from-extension[^\n]*\.message\b/.test(fs.readFileSync(path.join(pageDir, f), 'utf8')));
+  same(direct, [], 'no fragment of the page reads the host\'s message on its own: each goes through hostMessage, which also takes parts');
+}
+
 /* Images in replies, the page side: a data: image drawn at once, a local file asked of the host and drawn from its
    answer, a web address left a link, and with the option off, each one as its text. */
 if (section('images in replies, the page')) {
@@ -4242,14 +4278,20 @@ if (section('images in replies, the page')) {
       document: Object.assign(doc, { documentElement: {}, createElement: node, body: { appendChild: (n) => body.push(n) } }),
       acquireVsCodeApi: () => ({ postMessage: (m) => posted.push(m) }),
       sigValue: (name) => (name === 'sessionId' ? sid.v : undefined),
-      isOff: (k) => off && k === 'replyImages', console, setTimeout: (fn) => timers.push(fn),
+      isOff: (k) => off && k === 'replyImages', console, setTimeout: (fn) => timers.push(fn), TextDecoder,
     };
     env.window.__ccpSignal = (v) => (signal = { value: v });
-    new vm.Script(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '94-reply-images.js'), 'utf8')}\n;window.__testFollowSession = imgFollowSession;`
+    new vm.Script(`(function(){${HOST_MESSAGE_JS}\n${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '94-reply-images.js'), 'utf8')}\n;window.__testFollowSession = imgFollowSession;`
       + `window.__testRedraw = imgRedraw; window.__testChars = function(){ return imgChars; };${extra}})()`,
       { filename: '94-reply-images.js' }).runInNewContext(env);
     const answer = (m) => listeners.forEach((fn) => fn({ data: { type: 'from-extension', message: m } }));
-    return { api: env.window, posted, answer, tick: () => (signal ? signal.value : null), timers, keys, body };
+    /* As Claude Code's send() posts a message of 128 KiB or more: its JSON as UTF-8 bytes, here cut into `cuts` parts. */
+    const answerInParts = (m, cuts = 1, order = null) => {
+      const bytes = new TextEncoder().encode(JSON.stringify(m)), size = Math.ceil(bytes.length / cuts), parts = [];
+      for (let at = 0; at < bytes.length; at += size) parts.push(bytes.slice(at, at + size));
+      listeners.forEach((fn) => fn({ data: { type: 'from-extension', parts: order ? order(parts) : parts } }));
+    };
+    return { api: env.window, posted, answer, answerInParts, tick: () => (signal ? signal.value : null), timers, keys, body };
   };
   const h = (type, props) => ({ type, props });
   const on = make(false);
@@ -4269,6 +4311,22 @@ if (section('images in replies, the page')) {
   same([again.type, on.posted.length, after.type, after.props.src, on.tick() > 0, missing.type, JSON.stringify(missing).includes('There is no such file.')],
     ['span', 2, 'img', png, true, 'span', true],
     'while the host reads it the image waits without asking again, then the answer draws it, and a file that cannot be read says why');
+  /* An answer of 128 KiB or more, which Claude Code's send() posts in parts, is drawn as a whole one is; parts that do not
+     make the whole answer draw nothing, and the image goes on waiting. */
+  {
+    const big = 'data:image/png;base64,' + 'A'.repeat(140 * 1024);
+    const parted = make(false);
+    parted.api.__ccpImage(h, '/tmp/one.png', ''); parted.api.__ccpImage(h, '/tmp/three.png', '');
+    parted.api.__ccpImage(h, '/tmp/swapped.png', ''); parted.api.__ccpImage(h, '/tmp/short.png', '');
+    const id = (src) => (parted.posted.find((m) => m.src === src) || {}).id;
+    parted.answerInParts({ type: 'ccp_image', id: id('/tmp/one.png'), ok: true, dataUrl: big });
+    parted.answerInParts({ type: 'ccp_image', id: id('/tmp/three.png'), ok: true, dataUrl: big }, 3);
+    parted.answerInParts({ type: 'ccp_image', id: id('/tmp/swapped.png'), ok: true, dataUrl: big }, 3, (p) => [p[0], p[2], p[1]]);
+    parted.answerInParts({ type: 'ccp_image', id: id('/tmp/short.png'), ok: true, dataUrl: big }, 3, (p) => [p[0], p[1]]);
+    const drawnOf = (src) => { const e = parted.api.__ccpImage(h, src, ''); return e.type === 'img' && e.props.src === big; };
+    same([drawnOf('/tmp/one.png'), drawnOf('/tmp/three.png'), drawnOf('/tmp/swapped.png'), drawnOf('/tmp/short.png')], [true, true, false, false],
+      'an image answer in one part or in three is drawn, and one with parts out of order or missing is not drawn at all');
+  }
   same([on.api.__ccpImageSrc(png), on.api.__ccpImageSrc('file:///tmp/a.png'), on.api.__ccpImageSrc('/tmp/a.png'), on.api.__ccpImageSrc('javascript:x'),
     on.api.__ccpImage(h, 'notes.png', '')], [true, true, true, false, null], 'the link check keeps data: and local sources, and a relative path is left to Claude Code');
   /* A panel with no conversation id yet, as after a reload. */
@@ -4460,7 +4518,7 @@ if (section('images in replies, the page')) {
     env.window.__ccpSignal = (v) => (signal = { reads: 0, v, get value() { this.reads++; return this.v; }, set value(x) { this.v = x; } });
     let follow = null;
     try {
-      new vm.Script(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '94-reply-images.js'), 'utf8')}\n;window.__testFollow = imgFollowSwitch;})()`,
+      new vm.Script(`(function(){${HOST_MESSAGE_JS}\n${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '94-reply-images.js'), 'utf8')}\n;window.__testFollow = imgFollowSwitch;})()`,
         { filename: '94-reply-images.js' }).runInNewContext(env);
       follow = env.window.__testFollow;
     } catch (e) { follow = null; }
@@ -6348,6 +6406,7 @@ if (section('the chimes, against the browser\'s autoplay rule')) {
   const script = `
     const vm = require('vm'), fs = require('fs');
     const fragment = fs.readFileSync(${JSON.stringify(path.join(__dirname, '..', 'src', 'page', '03-kit.js'))}, 'utf8') + '\\n'
+      + fs.readFileSync(${JSON.stringify(path.join(__dirname, '..', 'src', 'page', '05-host-message.js'))}, 'utf8') + '\\n'
       + fs.readFileSync(${JSON.stringify(path.join(__dirname, '..', 'src', 'page', '65-chime.js'))}, 'utf8');
     const run = async (start, resumes) => {
       const made = [], posts = [], listeners = {};
@@ -6423,6 +6482,7 @@ if (section('the chimes, against the browser\'s autoplay rule')) {
   const script = `
     const vm = require('vm'), fs = require('fs');
     const fragment = fs.readFileSync(${JSON.stringify(path.join(__dirname, '..', 'src', 'page', '03-kit.js'))}, 'utf8') + '\\n'
+      + fs.readFileSync(${JSON.stringify(path.join(__dirname, '..', 'src', 'page', '05-host-message.js'))}, 'utf8') + '\\n'
       + fs.readFileSync(${JSON.stringify(path.join(__dirname, '..', 'src', 'page', '65-chime.js'))}, 'utf8');
     const SID = 'abcdabcd-0000-4000-8000-000000000001';
     const run = async (answer, quiet) => {
@@ -16902,7 +16962,7 @@ if (section('the Supervisor panel')) {
           const ctx = { out: {}, window: { addEventListener: (t, f) => listeners.push(t) }, document: {}, setTimeout, sessionRef: session,
             acquireVsCodeApi: () => ({ postMessage: (m) => posted.push(m) }) };
           new vm.Script('(function(){var sigValue = function(n){ var s = sessionRef && sessionRef[n]; return s ? s.value : undefined; };'
-            + src + '\\n;sayAnswersReady(); var before = out.before = posted_len(); listenForAnswers(); out.follow = answersFollow;})()')
+            + ${JSON.stringify(HOST_MESSAGE_JS)} + '\\n' + src + '\\n;sayAnswersReady(); var before = out.before = posted_len(); listenForAnswers(); out.follow = answersFollow;})()')
             .runInNewContext(Object.assign(ctx, { posted_len: () => posted.length }));
           const atStart = posted.slice();
           ctx.out.follow();
@@ -19169,7 +19229,7 @@ if (section('answering from the Conversations tab')) {
           showLabel: (el, t) => shown.push(t), hideLabel: () => shown.push(null), Date, out: {},
         };
         env.window.__ccpSignal = (v) => (signal = { value: v });
-        new vm.Script(`(function(){${KIT}\n${fragment}\n;out.follow = mentionsFollow; out.wire = wireConversationLinks; out.ask = askConversations; out.kit = agentPlusKit;})()`,
+        new vm.Script(`(function(){${KIT}\n${HOST_MESSAGE_JS}\n${fragment}\n;out.follow = mentionsFollow; out.wire = wireConversationLinks; out.ask = askConversations; out.kit = agentPlusKit;})()`,
           { filename: '95-conversation-links.js' }).runInNewContext(env);
         const tell = (list, rev) => listeners.message({ data: { type: 'from-extension', message: { type: 'ccp_conversations', rev, list } } });
         return { env, sent, docListeners, shown, tell, tick: () => (signal ? signal.value : null), setSid: (v) => { sid = v; } };
@@ -19360,7 +19420,7 @@ if (section('answering from the Conversations tab')) {
         /* `out.options` holds the options the page passes to the bar, so a check can call one that a bar copied from an
            older Agent Plus does not know. */
         const keepOptions = ';(function(){ var made = agentPlusPlanBar.create; agentPlusPlanBar.create = function(d, o){ out.options = o; return made.call(agentPlusPlanBar, d, o); }; })();';
-        new vm.Script(`(function(){${BAR}\n${keepOptions}\n${fragment}\n;out.ensure = ensurePlanBar; out.wire = wirePlanBar; out.planBar = function(){ return PLANBAR; };})()`, { filename: '96-plan-bar.js' }).runInNewContext(env);
+        new vm.Script(`(function(){${BAR}\n${keepOptions}\n${HOST_MESSAGE_JS}\n${fragment}\n;out.ensure = ensurePlanBar; out.wire = wirePlanBar; out.planBar = function(){ return PLANBAR; };})()`, { filename: '96-plan-bar.js' }).runInNewContext(env);
         const tell = (sessionId, summary) => listeners.message({ data: { type: 'from-extension', message: { type: 'ccp_plan_bar', sessionId, summary } } });
         const ready = () => listeners.message({ data: { type: 'from-extension', message: { type: 'ccp_plan_bar_ready' } } });
         const bar = () => wrapper.childNodes.find((c) => c.getAttribute('data-agent-plus-plan-bar') === '1') || null;
@@ -21202,7 +21262,7 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
     const env = { window: { addEventListener: (t, fn) => { if (t === 'message') handlers.push(fn); } } };
     if (quiet) env.window.__ccpWaitsQuiet = true;
     vm.createContext(env);
-    vm.runInContext(frag + ';listenForWaitNotices();', env);
+    vm.runInContext(HOST_MESSAGE_JS + '\n' + frag + ';listenForWaitNotices();', env);
     const said = [env.window.__ccpWaitsAnnounced()];
     const post = (m) => handlers.forEach((h) => h({ data: { type: 'from-extension', message: m } }));
     post({ type: 'ccp_waits_announced', on: !quiet }); said.push(env.window.__ccpWaitsAnnounced());
@@ -21282,7 +21342,7 @@ const eqWait = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.str
     const handlers = [];
     const env = { window: { __ccpHeldQuiet: true, addEventListener: (t, fn) => { if (t === 'message') handlers.push(fn); } } };
     vm.createContext(env);
-    vm.runInContext(frag + ';listenForWaitNotices();', env);
+    vm.runInContext(HOST_MESSAGE_JS + '\n' + frag + ';listenForWaitNotices();', env);
     const post = (m) => handlers.forEach((h) => h({ data: { type: 'from-extension', message: m } }));
     const said = [env.window.__ccpHeldAnnounced()];
     post({ type: 'ccp_waits_announced', on: true }); said.push(env.window.__ccpHeldAnnounced());
@@ -23531,7 +23591,7 @@ if (section('each reply\'s figures, kept for when its conversation is opened aga
       isOn: () => true, isOff: () => false, sessionRef: null, Date, Map, Set, WeakMap, JSON, Array, String, Math,
       windowGuessed: () => state.guessed === true,
     };
-    new vm.Script(`(function(){${read('75-turn-stats.js')}\n${read('77-kept-figures.js')}\n;`
+    new vm.Script(`(function(){${read('05-host-message.js')}\n${read('75-turn-stats.js')}\n${read('77-kept-figures.js')}\n;`
       + 'out.statAt = statAt; out.follow = keptFollow; out.usageHere = usageHere;})()', { filename: 'kept figures' }).runInNewContext(box);
     const usage = (tokens, cost) => { box.sessionRef = { usageData: { value: { totalTokens: tokens, totalCost: cost, contextWindow: 200000, maxOutputTokens: 0 } } }; };
     const reply = (n) => ({ uuid: U(n), model: 'claude-opus-5-5', timestamp: n });
@@ -23851,7 +23911,7 @@ if (section('the model kept for each conversation')) {
       sigValue: (name) => (name === 'sessionId' ? state.sid : name === 'modelSelection' ? state.model : undefined),
       sessionRef: null, Date: { now: () => state.now }, JSON,
     };
-    new vm.Script(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '96-model-memory.js'), 'utf8')}\n;`
+    new vm.Script(`(function(){${HOST_MESSAGE_JS}\n${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '96-model-memory.js'), 'utf8')}\n;`
       + 'out.follow = modelFollow;})()', { filename: 'kept models' }).runInNewContext(box);
     const panel = (channel) => {
       box.sessionRef = { claudeChannelId: channel, modelSelectionWrites: 0, modelSwitches: 0,
@@ -24196,7 +24256,7 @@ if (section('the effort level kept for each conversation')) {
     };
     Object.defineProperty(box, 'modelStep', { get: () => state.modelStep });
     Object.defineProperty(box, 'modelFor', { get: () => state.modelFor });
-    new vm.Script(`(function(){${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '96-effort-memory.js'), 'utf8')}\n;`
+    new vm.Script(`(function(){${HOST_MESSAGE_JS}\n${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '96-effort-memory.js'), 'utf8')}\n;`
       + 'out.follow = ownEffortFollow;})()', { filename: 'kept effort levels' }).runInNewContext(box);
     const panel = (channel, seeded = true) => {
       box.sessionRef = { claudeChannelId: channel, effortSeeded: seeded, effortChangeCount: 0,
@@ -24579,7 +24639,7 @@ let supervisorSends = Promise.resolve();
     vm.runInContext(`var S = class { ${opts.send || SEND('')} }; var sessionRef = new S(); sessionRef.sessionId = { value: 'A' };`
       + 'sessionRef.heldPrompts = { value: [] }; sessionRef.messages = { value: [] }; sessionRef.turnRunningOrQueued = ' + (opts.busy ? 'true' : 'false') + ';'
       + 'var sigValue = function(n){ var s = sessionRef && sessionRef[n]; return s ? s.value : undefined; };'
-      + read('91-answer.js') + '\n' + read('91-direct-send.js') + '\nlistenForAnswers(); out.session = sessionRef;', ctx);
+      + read('05-host-message.js') + '\n' + read('91-answer.js') + '\n' + read('91-direct-send.js') + '\nlistenForAnswers(); out.session = sessionRef;', ctx);
     const host = (m) => listeners.message({ data: { type: 'from-extension', message: Object.assign({ type: 'ccp_answer', sessionId: 'A', id: 'k' }, m) } });
     return { ctx, posted, sent, input, host, listeners, results: () => posted.filter((m) => m.type === 'ccp_answer_result' && m.id !== 'ccp-answers-ready').map((m) => [m.id, m.sent, m.reason, m.detail]) };
   };

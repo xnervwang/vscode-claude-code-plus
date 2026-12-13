@@ -330,7 +330,7 @@
   };
   var listenForAnswers = function(){
     window.addEventListener('message', function(ev){
-      var d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
+      var m = hostMessage(ev);
       if (m && m.type === 'ccp_submit' && typeof m.text === 'string' && typeof m.id === 'string') {
         try { submitNew(m); } catch (e) { submitResult(m.id, false, 'error', ''); }
         return;

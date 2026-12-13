@@ -182,6 +182,16 @@ const { ASK_FOR_WAKE, WAKE_PROMPT, WAKE_REPLY } = require('./lib/fake-model');
 const { ASK_TO_BACKGROUND_WORDY, WORDY_RUN, WORDY_DESCRIPTION, ASK_FOR_REVIEWER, REVIEW_CALL, REVIEW_REPORT } = require('./lib/fake-model');
 /* An 8x8 red PNG. */
 const SQUARE_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR42mO4YGCAFTEMLQkA2ntMAZZ5tYQAAAAASUVORK5CYII=';
+/* The same 8x8 square with a text chunk of 110 KiB before its end, so that the answer carrying it as a data: URL is past
+   the 128 KiB at which Claude Code's send() posts a message in parts. */
+const bigSquarePng = () => {
+  const png = Buffer.from(SQUARE_PNG, 'base64'), end = png.length - 12;
+  const crc = (buf) => { let c = ~0; for (const b of buf) { c ^= b; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } return ~c >>> 0; };
+  const body = Buffer.concat([Buffer.from('tEXt'), Buffer.from('Comment\0'), Buffer.alloc(110 * 1024, 'x')]);
+  const chunk = Buffer.alloc(body.length + 8);
+  chunk.writeUInt32BE(body.length - 4, 0); body.copy(chunk, 4); chunk.writeUInt32BE(crc(body), body.length + 4);
+  return Buffer.concat([png.subarray(0, end), chunk, png.subarray(end)]);
+};
 /* An 8x8 blue PNG. */
 const BLUE_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR42mNQSHiAFTEMLQkAMsZYAbkEGyIAAAAASUVORK5CYII=';
 const tabdot = require('../../src/tabdot');
@@ -4095,7 +4105,7 @@ async function run({ exe, vsix, profile, env, playwright, model, threads, backgr
     const askForPicture = async (frame, thread) => {
       const folder = path.join(profile.home, '.claude', 'scratch', folderName(profile.folder), thread.id);
       fs.mkdirSync(folder, { recursive: true });
-      fs.writeFileSync(path.join(folder, 'square.png'), Buffer.from(SQUARE_PNG, 'base64'));
+      fs.writeFileSync(path.join(folder, 'square.png'), bigSquarePng());
       const slashed = folder.replace(/\\/g, '/');
       const text = `Please show me the picture at ${slashed}/square.png`;
       const box = frame.locator('[contenteditable][role="textbox"]').first();

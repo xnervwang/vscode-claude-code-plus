@@ -55,7 +55,7 @@
       turnWired = true;
       try {
         window.addEventListener('message', function(ev){
-          var d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
+          var m = hostMessage(ev);
           if (!m || m.type !== 'ccp_turn' || !turnAsk || typeof m.sessionId !== 'string' || m.sessionId.toLowerCase() !== turnAsk.sid) return;
           var ask = turnAsk;
           turnAsk = null;

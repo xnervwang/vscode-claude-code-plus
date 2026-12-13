@@ -112,7 +112,7 @@
     if (!keptWired) {
       keptWired = true;
       window.addEventListener('message', function(ev){
-        var d = ev && ev.data, m = d && d.type === 'from-extension' ? d.message : null;
+        var m = hostMessage(ev);
         if (m && m.type === 'ccp_usage' && typeof m.sessionId === 'string' && m.sessionId === keptFor) {
           hostUse = { sid: keptFor, usd: typeof m.usd === 'number' && m.usd >= 0 ? m.usd : null,
             windows: m.windows && typeof m.windows === 'object' ? m.windows : {} };
