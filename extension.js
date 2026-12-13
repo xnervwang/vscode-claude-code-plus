@@ -63,6 +63,7 @@ const { createClaudeSource, isPanelTab, ANSWER_GO_WAIT_MS, ANSWER_SEND_MS, ID: C
 const temporaryConversations = require('./src/temporary');
 const { agentOfTab } = require('./src/other-agents');
 const coreLink = require('./src/core-link');
+const { createChatPages } = require('./src/chat-pages');
 const hookSettings = require('./src/hook-settings');
 const pluginInstall = require('./src/plugin-install');
 const pythonRuntime = require('./src/python-runtime');
@@ -1223,9 +1224,13 @@ function start(context, log, renamed, handing = false) {
   const panelHolds = (sessionId) => {
     try { return typeof globalThis.__ccpAnswer === 'function' && globalThis.__ccpAnswer(sessionId) === true; } catch (_) { return false; }
   };
+  /* Agent Plus's chat tabs here that show Claude Code conversations (src/chat-pages.js). Agent Plus's interface is set once
+     this source registers, further down. */
+  const chatPages = createChatPages({ core: () => { try { return agentCore; } catch (_) { return null; } }, sourceId: CLAUDE_SOURCE_ID });
   /* Created here because it reads globals the patched host sets in this process. */
   const claude = createClaudeSource({
     sessionList,
+    chatPages,
     planDir,
     windowless,
     setModel: (id, how) => modelFile.setModel(id, how),
@@ -1347,6 +1352,10 @@ function start(context, log, renamed, handing = false) {
 
   /* The Supervisor panel, and the notices it sends a supervisor when a conversation it manages stops (src/steward-view.js). */
   const shownHere = (sessionId) => shownList().includes(sessionId);
+  /* For the supervisors, a conversation open in one of Agent Plus's chat tabs here counts as shown in this window, and its
+     messages and close go to that tab when no panel here holds it (src/chat-pages.js). */
+  const inChatOnly = (sessionId) => !shownHere(sessionId) && chatPages.shows(sessionId);
+  const shownWithChat = () => [...new Set(shownList().concat(chatPages.sessions()))];
   globalThis.__ccpAliveHook = () => { pageAt = Date.now(); };
   context.subscriptions.push({ dispose: () => { if (globalThis.__ccpAliveHook) delete globalThis.__ccpAliveHook; } });
   const stopDuplicate = (sessionId) => {
@@ -1483,18 +1492,18 @@ function start(context, log, renamed, handing = false) {
     activeChat, freshAgents: () => claude.freshAgents(), rereadAgents: () => claude.rereadSince(), readPlan, titles: readTitles.titles, since: readTitles.since,
     /* Called before a supervisor's request opens a conversation. Requests that arrive together share one run. */
     agentsFresh: waiting.joined(() => waiting.listAgents(pluginInstall.findClaude(claudeFolders()))), resume: resumeConversation,
-    live: () => hostStates(), unread: () => unreadKeys, reveal: (sessionId) => claude.source.reveal(sessionId), shownHere,
+    live: () => hostStates(), unread: () => unreadKeys, reveal: (sessionId) => claude.source.reveal(sessionId), shownHere: (sessionId) => shownHere(sessionId) || inChatOnly(sessionId),
     activity: (id) => activityFor(id), question: (id) => freshQuestionOf(id),
     canWrite: () => !removed() && !replaced() && !uninstalling(), canShare: () => !removed() && !uninstalling(),
     replaced: () => !removed() && !uninstalling() && replaced(),
     build: () => ({ code: loadedCode, installed: !removed() && !uninstalling() && !replaced() }), offerReload,
     enabled: () => enabled() && !removed(),
     /* `dir` is read on each use, since the plan dir can move after the window starts (src/data-folder.js). */
-    log: (m) => log.appendLine(m), home: os.homedir(), get dir() { return planDir(); }, shownList, projectsDir,
+    log: (m) => log.appendLine(m), home: os.homedir(), get dir() { return planDir(); }, shownList: shownWithChat, projectsDir,
     changed: () => redrawStewards(),
     focusWindow: () => focusThisWindow(),
     deliver: (sessionId, text, opts) => claude.source.deliverAnswer(sessionId, text, Object.assign({}, opts)),
-    listens: (sessionId) => answersReady.has(sessionId),
+    listens: (sessionId) => answersReady.has(sessionId) || inChatOnly(sessionId),
     pageAt: () => pageAt, windowless, duplicates: () => dupGroups, rereadDuplicates: () => readDuplicates(), stopDuplicate, otherFront: () => otherFront,
     records: () => liveNow(),
     rename: (sessionId, title, how = {}) => {
@@ -1502,7 +1511,7 @@ function start(context, log, renamed, handing = false) {
       return recorded(sessionId, title, { by: how.by || 'supervisor', steward: how.steward || '' }, () => renameConversation(sessionId, title));
     },
     titleRecordOf: (sessionId) => titles.read(sessionId),
-    close: closeConversation, open: openConversation,
+    close: (sessionId, confirmed) => (inChatOnly(sessionId) ? chatPages.close(sessionId, confirmed) : closeConversation(sessionId, confirmed)), open: openConversation,
     windowName: () => vscode.workspace.name || '', windowFolders: () => (vscode.workspace.workspaceFolders || []).map((f) => f.uri.fsPath),
   });
   context.subscriptions.push(steward);

@@ -213,6 +213,9 @@ const isPanelTab = (tab) => !!tab && tab.input instanceof vscode.TabInputWebview
  *   windowless()                    optional: whether this extension host has no window, its pages having gone quiet
  *                                   (src/duplicates.js). No one sees its tabs then, so sessionForTab, shows and
  *                                   canDeliver claim no conversation, and another window opens it instead
+ *   chatPages                       optional: src/chat-pages.js createChatPages(), Agent Plus's chat tabs here. A
+ *                                   conversation one of them shows and no panel here holds is shown and takes answers
+ *                                   through that tab; it gets no prefill, since that would open it in a panel as well
  *   prefillTimes                    optional, for tests: { all, ready, go, check, retry, ask } in place of the PREFILL_ waits
  *   isBackground(id, cwd)           optional, for tests
  *   messages                        optional, with go(): src/conversation-messages.js create(), for Agent Plus's messages
@@ -437,6 +440,13 @@ function createClaudeSource(deps) {
   /* Agent Plus can hand over one answer twice under the same delivery id; it is typed once, even while the first try runs.
      An answer that never reached a panel can be handed over again (src/core-link.js). */
   const deliverOnce = oncePerDelivery(deliver);
+  /* Open in a chat tab of Agent Plus here and in no panel of this window (src/chat-pages.js). */
+  const chatOnly = (id) => {
+    if (!deps.chatPages || typeof id !== 'string' || !id) return false;
+    let panel = false;
+    try { panel = typeof deps.canDeliver === 'function' && deps.canDeliver(id) === true; } catch (_) { panel = false; }
+    try { return !panel && deps.chatPages.shows(id) === true; } catch (_) { return false; }
+  };
 
   const prefills = typeof deps.prefillTo === 'function' && typeof deps.go === 'function';
   const messages = deps.messages && typeof deps.messages === 'object' && typeof deps.go === 'function' ? deps.messages : null;
@@ -492,6 +502,7 @@ function createClaudeSource(deps) {
     const id = typeof sessionId === 'string' ? sessionId : '';
     if (!SESSION.test(id)) return notReceived('it is not the id of a Claude Code conversation');
     if (typeof text !== 'string' || !text) return notReceived('there was no text to put in');
+    if (chatOnly(id)) return notReceived('it is open in a chat tab of Agent Plus in this window, and text cannot be put into that tab\'s message input from here');
     if (yes('canDeliver', id)) {
       await within(() => deps.reveal(id), T.check, false);
     } else {
@@ -714,7 +725,7 @@ function createClaudeSource(deps) {
       return [...all.values()].map((s) => listed(s, true, live, unread));
     },
 
-    reveal: (sessionId) => deps.reveal(sessionId),
+    reveal: (sessionId) => (chatOnly(sessionId) ? deps.chatPages.reveal(sessionId) : deps.reveal(sessionId)),
 
     open(sessionId) {
       if (typeof deps.open !== 'function') return Promise.resolve('nowhere');
@@ -724,13 +735,13 @@ function createClaudeSource(deps) {
 
     /* Agent Plus hands an answer over once this is true. A page drops any answer handed to it before it says it listens
        (src/page/91-answer.js), so a panel that holds the conversation is not enough. */
-    canDeliver: (sessionId) => listens(sessionId) === true,
+    canDeliver: (sessionId) => listens(sessionId) === true || chatOnly(sessionId),
 
     /* A panel of this window holds the conversation, in a tab behind others or in the sidebar, where sessionForTab, which
        knows only the panels on screen, cannot see it. Agent Plus shows no notice of it in this window. */
-    shows(sessionId) { try { return typeof sessionId === 'string' && !!sessionId && !windowless() && deps.canDeliver(sessionId) === true; } catch (_) { return false; } },
+    shows(sessionId) { try { return typeof sessionId === 'string' && !!sessionId && !windowless() && (deps.canDeliver(sessionId) === true || chatOnly(sessionId)); } catch (_) { return false; } },
 
-    deliverAnswer(sessionId, text, opts) { return deliverOnce(sessionId, text, opts); },
+    deliverAnswer(sessionId, text, opts) { return chatOnly(sessionId) ? deps.chatPages.deliver(sessionId, text) : deliverOnce(sessionId, text, opts); },
 
     prefill(sessionId, text) { return prefills ? prefillSafe(sessionId, text) : Promise.resolve(notReceived('this window cannot put text into a panel')); },
 

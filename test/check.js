@@ -21046,6 +21046,65 @@ if (section('Claude Code\'s own source')) {
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
 
+if (section('a Claude Code conversation open in a chat tab of Agent Plus')) {
+  /* src/chat-pages.js and the source's use of it: a conversation one of Agent Plus's chat tabs shows here, with no panel
+     of this window holding it, is shown here, and an answer or a supervisor's message goes into that tab. */
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-chat-pages-')));
+  try {
+    const stub = path.join(home, 'vscode-stub.js');
+    fs.writeFileSync(stub, `module.exports = { TabInputWebview: class { constructor(v) { this.viewType = v; } } };`);
+    const script = `
+      const Module = require('module'), realResolve = Module._resolveFilename;
+      Module._resolveFilename = function (request, ...rest) { return request === 'vscode' ? ${JSON.stringify(stub)} : realResolve.call(this, request, ...rest); };
+      const C = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'claude-source.js'))});
+      const { createChatPages, NOT_SHOWN } = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'chat-pages.js'))});
+      (async () => {
+        const A = 'aaaaaaaa-1111-4222-8333-444444444444', B = 'bbbbbbbb-1111-4222-8333-444444444444', N = 'cccccccc-1111-4222-8333-444444444444';
+        const sent = [], closed = [], revealed = [], handed = [];
+        let waiting = false, busy = '';
+        const part = { sessions: () => [B], shows: (id) => id === B, reveal: async (id) => { revealed.push(id); return true; },
+          deliver: async (id, text) => (waiting ? { outcome: 'notReceived', reason: 'Bash is waiting for approval in its window', waiting: true }
+            : (sent.push([id, text]), { outcome: 'submitted', reason: '' })),
+          close: async (id, o) => (busy && !o.confirmed ? { outcome: 'refused', reason: 'it is ' + busy, busy } : (closed.push(id), { outcome: 'submitted', reason: '' })) };
+        let core = { features: ['chatPages'], chatPages: (sid) => (sid === 'claude-code' ? part : null) };
+        const chat = createChatPages({ core: () => core });
+        const c = C.createClaudeSource({ planDir: () => '/plans', enabled: () => true, timeZone: () => '',
+          listAgents: async () => ({ records: null, error: 'no cli' }), folders: () => [], readPlan: () => null,
+          titles: () => ({ custom: '', ai: '' }), since: () => 0, live: () => new Map(), unread: () => new Set(),
+          activeChat: () => '', logo: () => null, canDeliver: (id) => id === A, listens: (id) => id === A,
+          hand: (id) => { handed.push(id); return false; }, reveal: async () => false, prefillTo: () => false, go: () => false, chatPages: chat });
+        const out = {};
+        out.shows = [c.source.shows(A), c.source.shows(B), c.source.canDeliver(B), c.source.shows(N), chat.sessions()];
+        out.answer = [await c.source.deliverAnswer(B, 'From the supervisor', {}), sent, handed];
+        waiting = true; out.waiting = await c.source.deliverAnswer(B, 'Later', {}); waiting = false;
+        out.reveal = [await c.source.reveal(B), revealed];
+        const pf = await c.source.prefill(B, 'Some words');
+        out.prefill = [pf.outcome, /chat tab of Agent Plus/.test(pf.reason)];
+        busy = 'working';
+        out.close = [await chat.close(B, false), await chat.close(B, true), closed];
+        core = null;
+        out.gone = [c.source.shows(B), chat.sessions(), await chat.deliver(B, 'x'), NOT_SHOWN];
+        c.dispose();
+        process.stdout.write(JSON.stringify(out));
+      })().catch((e) => process.stdout.write(JSON.stringify({ threw: String(e && e.stack) })));`;
+    const r = cp.spawnSync(process.execPath, ['-e', script], { encoding: 'utf8', timeout: 30000 });
+    let o = {};
+    try { o = JSON.parse(r.stdout); } catch (_) { o = { threw: r.stdout + r.stderr }; }
+    const B = 'bbbbbbbb-1111-4222-8333-444444444444';
+    const eqc = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}${o.threw ? ` (${String(o.threw).slice(0, 300)})` : ''}`); };
+    eqc(o.shows, [true, true, true, false, [B]], 'a conversation a chat tab of Agent Plus shows here is shown by this source and takes answers, as one a panel holds does');
+    eqc(o.answer, [{ outcome: 'submitted', reason: '' }, [[B, 'From the supervisor']], []], 'an answer or a supervisor\'s message to it goes into that chat tab, not to a panel');
+    eqc(o.waiting, { outcome: 'notReceived', reason: 'Bash is waiting for approval in its window', unanswered: true },
+      'while it waits for an approval the message is not sent and is marked unanswered, so that the relay keeps it and tries again');
+    eqc(o.reveal, [true, [B]], 'bringing it to the front brings its chat tab');
+    eqc(o.prefill, ['notReceived', true], 'a prefill is refused rather than opening it in a panel as well');
+    eqc(o.close, [{ outcome: 'refused', reason: 'busy: it is working; ask the user, and run --close --confirmed if they still want it closed' },
+      { outcome: 'submitted', reason: '' }, [B]], 'a supervisor\'s close of a working one is refused until confirmed, and then closes its chat tab');
+    eqc(o.gone, [false, [], { outcome: 'notReceived', reason: 'no chat tab in this window shows the conversation' }, 'no chat tab in this window shows the conversation'],
+      'without Agent Plus\'s chat pages nothing is claimed');
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+}
+
 if (section('Claude Code\'s source for notices from every window')) {
   const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-claude-all-')));
   try {
