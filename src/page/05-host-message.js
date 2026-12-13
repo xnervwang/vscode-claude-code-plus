@@ -5,18 +5,16 @@
 // The message an event from Claude Code's extension host carries, whole or in parts.
 // Fragment of the in-page script - see README.md in this folder.
   /*
-   * The message an event from Claude Code's extension host carries, or null. From Claude Code 2.1.340 its send() posts
-   * a message whose JSON reaches 128 KiB as `parts`, byte arrays of the JSON in UTF-8, in place of `message`; a reply's
-   * image is one such message. Claude Code's own listener runs before any of this script's and takes the parts out of
-   * that array as it reads them, so the copy that src/page-prelude.js keeps for each event, ahead of Claude Code's
-   * bundle, is read in its place. Only this extension's messages are read from parts: they begin {"type":"ccp_, and
-   * Claude Code's own are left to its page. The parts are joined in order and read once per event, whichever listener
-   * asks first. Parts that do not make one whole message, such as some missing or out of order, give null, so nothing
-   * is drawn from part of one.
+   * Returns the message of an event from Claude Code's extension host, or null. From Claude Code 2.1.340 its send()
+   * posts a message whose JSON reaches 128 KiB as `parts` rather than `message`. Each part is a byte array of that JSON
+   * in UTF-8; a reply's image is one such message. Claude Code's listener runs before every listener of this script and
+   * empties that array, so the copy that src/page-prelude.js keeps for each event is read in its place. Only this
+   * extension's messages are read from parts: they begin {"type":"ccp_, and Claude Code's own are left to its page. The
+   * parts are joined in order and read once per event, whichever listener asks first.
    */
   var PARTS_HEAD = '{"type":"ccp_';
   var partsRead = typeof WeakMap === 'function' ? new WeakMap() : null;
-  /* A part as bytes: a Uint8Array as it is, or a view of an ArrayBuffer or of another typed array. */
+  /* The bytes of a part, which may come as a Uint8Array, another typed array or an ArrayBuffer. */
   var bytesOf = function(p){
     if (!p || typeof p !== 'object' || typeof p.byteLength !== 'number') return null;
     if (p.BYTES_PER_ELEMENT === 1 && typeof p.length === 'number') return p;

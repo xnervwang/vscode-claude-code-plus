@@ -182,8 +182,8 @@ const { ASK_FOR_WAKE, WAKE_PROMPT, WAKE_REPLY } = require('./lib/fake-model');
 const { ASK_TO_BACKGROUND_WORDY, WORDY_RUN, WORDY_DESCRIPTION, ASK_FOR_REVIEWER, REVIEW_CALL, REVIEW_REPORT } = require('./lib/fake-model');
 /* An 8x8 red PNG. */
 const SQUARE_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR42mO4YGCAFTEMLQkA2ntMAZZ5tYQAAAAASUVORK5CYII=';
-/* The same 8x8 square with a text chunk of 110 KiB before its end, so that the answer carrying it as a data: URL is past
-   the 128 KiB at which Claude Code's send() posts a message in parts. */
+/* The same 8x8 square with a 110 KiB text chunk before its end. The host's answer, which carries it as a data: URL, is
+   over the 128 KiB at which Claude Code's send() posts a message in parts. */
 const bigSquarePng = () => {
   const png = Buffer.from(SQUARE_PNG, 'base64'), end = png.length - 12;
   const crc = (buf) => { let c = ~0; for (const b of buf) { c ^= b; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } return ~c >>> 0; };

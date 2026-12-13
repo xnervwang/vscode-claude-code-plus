@@ -3,12 +3,12 @@
 // All rights reserved.
 
 /*
- * Put in front of Claude Code's panel bundle by src/webview.js, so that it runs before the bundle does. From Claude Code
- * 2.1.340 its extension host posts a message whose JSON reaches 128 KiB as `parts`, and the panel's listener for those
- * messages takes the parts out of the array as it reads them. The page calls the listeners on its window in the order
- * they were added, whether they were added for the capture phase or not, and the panel adds its listener while the
- * bundle loads, before the script appended to the bundle runs. So only a listener added here, ahead of the bundle, sees
- * the parts: it keeps a copy of each event's array in window.__ccpPartsKept, which src/page/05-host-message.js reads.
+ * src/webview.js puts this file in front of Claude Code's panel bundle. The extension host posts a large message as
+ * `parts` (src/page/05-host-message.js), and the panel's listener for those messages takes the parts out of the array
+ * as it reads them. The page calls the listeners on its window in the order they were added, capture phase or not, and
+ * the panel adds its listener while the bundle loads, before the script appended to the bundle runs. So only a listener
+ * added here, ahead of the bundle, sees the parts: it keeps a copy of each event's array in window.__ccpPartsKept,
+ * which the appended script reads.
  */
 ;(function(){try{
   if (window.__ccpPartsKept || typeof WeakMap !== 'function') return;

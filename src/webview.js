@@ -411,7 +411,6 @@ function buildBody() {
 }
 
 const SCRIPT_BODY = buildBody();
-/* The few lines that have to run before Claude Code's bundle does (src/page-prelude.js), put in front of it. */
 const PRELUDE = fs.readFileSync(path.join(__dirname, 'page-prelude.js'), 'utf8').replace(/\s+$/, '');
 
 /* The check the two meter edits insert into the meter's render: whether the meter is kept on screen (70-meter.js).

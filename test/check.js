@@ -96,8 +96,8 @@ const hookScripts = (event, matcher) => {
    and those marked 'always'; the whole suite runs before a push to main. */
 const PICKED = process.argv.includes('--staged') ? require('./sections').pick(path.join(__dirname, '..'), __filename) : { titles: null };
 let sectionsRun = 0, sectionsLeft = 0;
-/* src/page/05-host-message.js, through which every listener of the page reads a message from Claude Code's extension
-   host; a check that runs one such fragment on its own puts this one in front of it. */
+/* src/page/05-host-message.js. Every listener of the page reads the host's messages through it, so a check that runs a
+   listener's fragment alone runs this file first. */
 const HOST_MESSAGE_JS = fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '05-host-message.js'), 'utf8');
 const section = (title, always) => {
   if (PICKED.titles && !PICKED.titles.has(title) && always !== 'always') { sectionsLeft++; return false; }
@@ -1099,7 +1099,6 @@ function checkEdits(adapter, src, label, newest = false) {
     checkReplyShape(src, label);
     if (!r.error) {
       checkWaitNotices(r.out, label); checkReplyCost(r.out, label);
-      /* The prelude keeps the parts of a message only if its listener is added before the one the bundle adds as it loads. */
       if (r.out.startsWith(adapter.PRELUDE + '\n' + src.slice(0, 200)) && r.out.indexOf(adapter.PRELUDE, 1) < 0) ok(`${label}: the patched panel starts with the prelude, once, ahead of Claude Code's own code`);
       else bad(`${label}: the patched panel does not start with the prelude followed by Claude Code's own code`);
     }
@@ -4239,14 +4238,10 @@ if (section('the agent map\'s text in full')) {
     [true, true], 'the hover listener goes in once the panel is idle, and the cards\' stylesheet with the map\'s first render');
 }
 
-/* What the page reads from an event of Claude Code's extension host (src/page/05-host-message.js). From Claude Code 2.1.340
-   its send() posts a message whose JSON reaches 128 KiB as parts, byte arrays of the JSON, in place of the message. */
 if (section('a message from the extension host, whole or in parts')) {
   const same = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
   let decodes = 0;
   class CountingDecoder { decode(b) { decodes++; return new TextDecoder().decode(b); } }
-  /* The page calls the listeners on its window in the order they were added: the prelude's, added ahead of Claude
-     Code's bundle; Claude Code's own, which empties the array of parts as it reads them; then this extension's. */
   const heard = [];
   const box = { TextDecoder: CountingDecoder, WeakMap, Array, out: {}, window: { addEventListener: (t, fn) => { if (t === 'message') heard.push(fn); } } };
   vm.runInNewContext(webview.PRELUDE, box, { filename: 'page-prelude.js' });
@@ -4302,15 +4297,12 @@ if (section('images in replies, the page')) {
       isOff: (k) => off && k === 'replyImages', console, setTimeout: (fn) => timers.push(fn), TextDecoder, WeakMap, Array,
     };
     env.window.__ccpSignal = (v) => (signal = { value: v });
-    /* In the order the page adds them: the prelude's listener, then Claude Code's, which takes the parts out of the
-       array as it reads them, then the script's. */
     vm.runInNewContext(webview.PRELUDE, env, { filename: 'page-prelude.js' });
     listeners.push((ev) => { if (Array.isArray(ev.data.parts)) ev.data.parts.length = 0; });
     new vm.Script(`(function(){${HOST_MESSAGE_JS}\n${fs.readFileSync(path.join(__dirname, '..', 'src', 'page', '94-reply-images.js'), 'utf8')}\n;window.__testFollowSession = imgFollowSession;`
       + `window.__testRedraw = imgRedraw; window.__testChars = function(){ return imgChars; };${extra}})()`,
       { filename: '94-reply-images.js' }).runInNewContext(env);
     const answer = (m) => { const ev = { data: { type: 'from-extension', message: m } }; listeners.forEach((fn) => fn(ev)); };
-    /* As Claude Code's send() posts a message of 128 KiB or more: its JSON as UTF-8 bytes, here cut into `cuts` parts. */
     const answerInParts = (m, cuts = 1, order = null) => {
       const bytes = new TextEncoder().encode(JSON.stringify(m)), size = Math.ceil(bytes.length / cuts), parts = [];
       for (let at = 0; at < bytes.length; at += size) parts.push(bytes.slice(at, at + size));
@@ -4337,8 +4329,6 @@ if (section('images in replies, the page')) {
   same([again.type, on.posted.length, after.type, after.props.src, on.tick() > 0, missing.type, JSON.stringify(missing).includes('There is no such file.')],
     ['span', 2, 'img', png, true, 'span', true],
     'while the host reads it the image waits without asking again, then the answer draws it, and a file that cannot be read says why');
-  /* An answer of 128 KiB or more, which Claude Code's send() posts in parts, is drawn as a whole one is; parts that do not
-     make the whole answer draw nothing, and the image goes on waiting. */
   {
     const big = 'data:image/png;base64,' + 'A'.repeat(140 * 1024);
     const parted = make(false);
