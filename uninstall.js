@@ -44,8 +44,10 @@ const unpinned = require('./src/update-hold-pin').restore({ extensionsDir: path.
 if (unpinned) console.log(unpinned);
 
 /* No binary means Claude Code is already gone, and with it anything that would load the plugin or delete its data. Then
-   there is nothing to unregister and nothing at risk, so the plans are left exactly where they are. */
-const claudeBin = plan.lastCopy ? pluginInstall.findClaude(found) : '';
+   there is nothing to unregister and nothing at risk, so the plans are left exactly where they are. Once the machine's
+   switch record gives the claude part to Agent Plus (src/switch-record.js), the plugin and its plans are Agent Plus's to
+   take away, and they are left as they are too. */
+const claudeBin = plan.lastCopy && require('./src/switch-record').isLegacy('claude') ? pluginInstall.findClaude(found) : '';
 if (claudeBin) {
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-');
   pluginInstall.removeSync(claudeBin, stamp);

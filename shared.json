@@ -32,6 +32,11 @@
       "sha256": "f1063a61d41b9a9f37384edf43ee9e098820232071ae28151092cbc726bb0fa3"
     },
     {
+      "path": "src/switch-record.js",
+      "from": "src/switch-record.js",
+      "sha256": "01d36420a5812fbdca4c597a76980770ec03929c1bb8a6104e01421c6d407758"
+    },
+    {
       "path": "src/folders.js",
       "from": "src/folders.js",
       "sha256": "8f98f10c6ced4271c3b506f1f352d9de86cad392cd0c99e25e009b62b7e24e77"

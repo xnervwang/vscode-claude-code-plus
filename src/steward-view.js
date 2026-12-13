@@ -662,7 +662,8 @@ function shell(list, nonce) {
  * `claude agents --json` before a resume, readState(id) for a `claude --bg` session's state (src/background.js),
  * duplicates() for the conversations run by several processes, rereadDuplicates() to read them again and
  * stopDuplicate(id) to stop the old one (src/duplicates.js), pageAt() for the time of a page's last heartbeat,
- * windowless() for whether this host has no window, otherFront() -> { agent, title, manageable }
+ * windowless() for whether this host has no window, yields() for whether Agent Plus keeps the supervisors on this
+ * machine (src/switch-record.js), so that this window neither carries out relays nor writes the table, otherFront() -> { agent, title, manageable }
  * while another agent's conversation tab is in front (src/other-agents.js), or null, and optionally openOther(target)
  * and otherStates(). The agentPlus interface comes through attachCore() once this extension is registered with Agent
  * Plus.
@@ -670,7 +671,7 @@ function shell(list, nonce) {
 function create(vscode, deps) {
   deps = Object.assign({ isBackground: bgSessions.isBackground, records: () => liveRecords(), post: stewards.post, alive, readState,
     windowName: () => '', windowFolders: () => [], shownList: () => [], changed: () => {}, focusWindow: () => {}, transcriptOf,
-    canShare: () => deps.canWrite(), otherFront: () => null, replaced: () => false, build: () => null, offerReload: () => {},
+    canShare: () => deps.canWrite(), otherFront: () => null, replaced: () => false, build: () => null, offerReload: () => {}, yields: () => false,
     reload: () => vscode.commands.executeCommand('workbench.action.reloadWindow'),
     openOther: (target) => vscode.commands.executeCommand('agentPlus.openConversation', target),
     deliver: () => Promise.resolve({ outcome: 'notReceived', reason: 'this window cannot type into a conversation' }) }, deps);
@@ -847,7 +848,7 @@ function create(vscode, deps) {
      removes the entries left behind by windows killed long ago (otherWindows). */
   const windows = () => [{ pid: process.pid, name: deps.windowName(), folders: deps.windowFolders(), sessions: deps.shownList() }]
     .concat(otherWindows().list.map((w) => ({ pid: w.pid, name: w.name, folders: w.folders, sessions: w.sessions })));
-  const writes = () => writesTable({ canWrite: deps.canWrite(), replaced: deps.replaced(), build: (deps.build() || {}).code || '' },
+  const writes = () => !deps.yields() && writesTable({ canWrite: deps.canWrite(), replaced: deps.replaced(), build: (deps.build() || {}).code || '' },
     otherWindows().list);
   /* Said once per window when a change made in the panel is not saved; the panel shows a line about it the whole time.
      */
@@ -1911,7 +1912,7 @@ function create(vscode, deps) {
     return r;
   };
   const takeRelays = async () => {
-    if (relaying || !deps.canShare()) return;
+    if (relaying || !deps.canShare() || deps.yields()) return;
     relaying = true;
     try {
       /* A conversation missing from the list, such as one just opened, gets the same name the one in front would;

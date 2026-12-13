@@ -7665,7 +7665,7 @@ if (section('an uninstall puts Claude Code back at once')) {
       ['the uninstall hook restores through the same code, in the folders uninstallPlan gives',
         /removal\.uninstallPlan\(path\.dirname\(__dirname\), id\)/.test(un) && /removal\.restoreAll\(plan\.restore\)/.test(un)
         && !/adapter\.restore\(/.test(un) && !/roots\(/.test(un)],
-      ['and leaves the plugin to another editor\'s copy', /const claudeBin = plan\.lastCopy \? pluginInstall\.findClaude\(found\) : '';/.test(un)],
+      ['and leaves the plugin to another editor\'s copy', /const claudeBin = plan\.lastCopy && require\('\.\/src\/switch-record'\)\.isLegacy\('claude'\) \? pluginInstall\.findClaude\(found\) : '';/.test(un)],
     ];
     for (const [what, pass] of checks) {
       if (pass) ok(what);
@@ -10115,7 +10115,7 @@ if (section('what a tick and a change of setting cost')) {
     delete env.CLAUDE_CONFIG_DIR;
     try { r = JSON.parse(cp.execFileSync(process.execPath, ['-e', script], { encoding: 'utf8', timeout: 60000, env })); }
     catch (e) { r = { threw: e.message }; }
-    if (!r.threw && r.listeners === 2 && JSON.stringify(r.timers) === JSON.stringify([1000, 5000, 5000, 5000, 10000, 15000, 30000, 1800000]) && r.closedHook === 'function') {
+    if (!r.threw && r.listeners === 2 && JSON.stringify(r.timers) === JSON.stringify([1000, 5000, 5000, 5000, 10000, 15000, 30000, 60000, 1800000]) && r.closedHook === 'function') {
       ok('activation, a change of setting, every timer, the hooks and deactivation run against a stand-in editor without throwing');
     } else bad(`against a stand-in editor: ${JSON.stringify(r).slice(0, 600)}`);
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
@@ -25700,6 +25700,78 @@ if (section('messages between conversations through Agent Plus')) {
     [true, true, true, true, true], 'and says why in each');
   } catch (e) { bad(`the checks of messages between conversations threw: ${(e && e.stack) || e}`); }
   finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+/* Yielding to Agent Plus (src/switch-record.js): once the machine's switch record gives Agent Plus the claude part, this
+   extension stops installing, repairing and registering the work plan plugin, follows no token mode with it, and its
+   uninstall leaves it registered; once it gives Agent Plus the supervisors part, the source offers neither messages
+   between conversations nor the supervisors' features, the Supervisor panel takes no relays and writes no table. */
+if (section('yielding to Agent Plus by the switch record')) {
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-yield-')));
+  try {
+    const stub = path.join(home, 'vscode-stub.js');
+    fs.writeFileSync(stub, `module.exports = { TabInputWebview: class { constructor(v) { this.viewType = v; } } };`);
+    const script = `
+      const Module = require('module'), realResolve = Module._resolveFilename;
+      Module._resolveFilename = function (request, ...rest) { return request === 'vscode' ? ${JSON.stringify(stub)} : realResolve.call(this, request, ...rest); };
+      const C = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'claude-source.js'))});
+      let yields = false;
+      const messages = { channels: [], addressOf: () => '', instructionFor: () => '', madeRequest: () => false, isMessage: () => false,
+        inbound: () => ({ action: 'hold', why: '' }), onReady: () => null };
+      const c = C.createClaudeSource({ planDir: () => '/plans', enabled: () => true, timeZone: () => '',
+        listAgents: async () => ({ records: null, error: 'no cli' }), folders: () => [], readPlan: () => null,
+        titles: () => ({ custom: '', ai: '' }), since: () => 0, live: () => new Map(), unread: () => new Set(),
+        activeChat: () => '', logo: () => null, canDeliver: () => false, hand: () => false, reveal: async () => false,
+        stewardsOf: () => [], managedBy: () => null, messages, go: () => false, yields: () => yields });
+      const pick = (f) => f.filter((x) => ['messages', 'supervise', 'stewards', 'stewardList', 'stewardManaged'].includes(x)).sort();
+      const before = pick(c.source.features);
+      yields = true;
+      const after = pick(c.source.features);
+      yields = false;
+      const back = pick(c.source.features);
+      c.dispose();
+      process.stdout.write(JSON.stringify({ before, after, back }));`;
+    const out = JSON.parse(cp.execFileSync(process.execPath, ['-e', script], { encoding: 'utf8', cwd: home }));
+    const all = ['messages', 'stewardList', 'stewardManaged', 'stewards', 'supervise'];
+    if (JSON.stringify(out) === JSON.stringify({ before: all, after: [], back: all })) {
+      ok('once Agent Plus keeps the supervisors, the Claude Code source offers neither messages between conversations nor supervising, and offers them again if it does not');
+    } else bad(`the source's features while yielding: ${JSON.stringify(out)}`);
+  } catch (e) { bad(`the source while yielding threw: ${(e && e.stack) || e}`); }
+  finally { fs.rmSync(home, { recursive: true, force: true }); }
+
+  /* Where the record is read: each place below is where this extension would otherwise install the plugin, follow the
+     token mode with it, put rescued plans back, register it again, take it away on uninstall, write the supervisors
+     table, or carry out a relay. */
+  const ext = fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8');
+  const sv = fs.readFileSync(path.join(__dirname, '..', 'src', 'steward-view.js'), 'utf8');
+  const un = fs.readFileSync(path.join(__dirname, '..', 'uninstall.js'), 'utf8');
+  const body = (src, start) => { const i = src.indexOf(start); return i < 0 ? '' : src.slice(i, i + 900); };
+  const places = [
+    ['syncPlugin', /if \(yielded\('claude'\)\)/.test(body(ext, 'const syncPlugin = async (retry) => {'))],
+    ['restorePlans', /yielded\('claude'\)/.test(body(ext, 'const restorePlans = (unregistered) => {').slice(0, 200))],
+    ['followTokenMode', /yielded\('claude'\)\) return 'left'/.test(body(ext, 'const followTokenMode = () => {'))],
+    ['recover', /yielded\('claude'\)\) return;/.test(body(ext, 'const recover = () => {').slice(0, 200))],
+    ['the source', /yields: \(\) => yielded\('supervisors'\) \|\| yielded\('claude'\)/.test(ext)],
+    ['the Supervisor panel', /yields: \(\) => yielded\('supervisors'\),/.test(ext)],
+    ['the supervisors of a conversation', /stewardsOf: \(sourceId, sessionId\) => \(enabled\(\) && !removed\(\) && !yielded\('supervisors'\)/.test(ext)],
+    ['writing the table', /const writes = \(\) => !deps\.yields\(\) && writesTable\(/.test(sv)],
+    ['taking relays', /if \(relaying \|\| !deps\.canShare\(\) \|\| deps\.yields\(\)\) return;/.test(sv)],
+    ['the uninstall', /require\('\.\/src\/switch-record'\)\.isLegacy\('claude'\)/.test(un)],
+  ];
+  const missed = places.filter(([, found]) => !found).map(([name]) => name);
+  if (!missed.length) ok(`the switch record is asked at each of the ${places.length} places that install, register or take away the plugin, or keep the supervisors`);
+  else bad(`the switch record is not asked in: ${missed.join(', ')}`);
+
+  /* The record itself, as this extension reads it: legacy unless Agent Plus has written another state. */
+  const rec = require('../src/switch-record');
+  const rhome = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-switch-')));
+  try {
+    const states = [rec.isLegacy('claude', { home: rhome })];
+    fs.writeFileSync(path.join(rhome, 'switch.json'), JSON.stringify({ format: 1, parts: { claude: { state: 'agent-plus', since: 1, by: 'host' } } }));
+    states.push(rec.isLegacy('claude', { home: rhome }), rec.isLegacy('supervisors', { home: rhome }));
+    if (JSON.stringify(states) === JSON.stringify([true, false, true])) ok('with no switch record every part is this extension\'s, and a part Agent Plus has taken is not');
+    else bad(`the switch record read: ${JSON.stringify(states)}`);
+  } finally { fs.rmSync(rhome, { recursive: true, force: true }); }
 }
 
 /* ── with Agent Plus ──

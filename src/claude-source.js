@@ -217,6 +217,9 @@ const isPanelTab = (tab) => !!tab && tab.input instanceof vscode.TabInputWebview
  *   isBackground(id, cwd)           optional, for tests
  *   messages                        optional, with go(): src/conversation-messages.js create(), for Agent Plus's messages
  *                                   between conversations; without it, 'messages' is not among the features
+ *   yields()                        optional: true once Agent Plus keeps the supervisors and the conversations' messages
+ *                                   on this machine (src/switch-record.js); then 'messages', 'supervise' and the
+ *                                   supervisors' features are not among the features
  *   sessionList                     optional: the members for Agent Plus's session list (src/claude-session-list.js),
  *                                   which this source then has, with their features
  */
@@ -556,11 +559,12 @@ function createClaudeSource(deps) {
        and hands this source messages from other conversations (src/conversation-messages.js). 'stewardManaged': a
        supervisor's own plan bar shows the conversations it leads and observes through managedBy(). */
     get features() {
-      const on = enabled(), sup = on && typeof deps.stewardsOf === 'function';
+      const on = enabled(), yields = typeof deps.yields === 'function' && deps.yields() === true;
+      const sup = on && typeof deps.stewardsOf === 'function' && !yields;
       return ['shows'].concat(on && briefOn() ? ['brief'] : [], sup ? ['stewards', 'stewardList', 'supervise'] : [],
         sup && typeof deps.managedBy === 'function' ? ['stewardManaged'] : [],
         prefills ? ['prefill'] : [], list ? LIST_FEATURES : [], list && typeof deps.temporary === 'function' && deps.temporary() ? ['temporary'] : [],
-        messages ? ['messages'] : [], on && typeof deps.setModel === 'function' ? ['setModel'] : []);
+        messages && !yields ? ['messages'] : [], on && typeof deps.setModel === 'function' ? ['setModel'] : []);
     },
     /* Agent Plus's setModel() for a Claude Code conversation (src/model-file.js setModel). */
     setModel(sessionId, how = {}) {

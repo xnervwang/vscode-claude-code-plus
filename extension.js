@@ -60,6 +60,7 @@ const noticeTime = require('./src/notice-time');
 const waiting = require('./src/waiting');
 const waitingFor = require('./src/waiting-for');
 const { createClaudeSource, isPanelTab, ANSWER_GO_WAIT_MS, ANSWER_SEND_MS, ID: CLAUDE_SOURCE_ID } = require('./src/claude-source');
+const switchRecord = require('./src/switch-record');
 const temporaryConversations = require('./src/temporary');
 const { agentOfTab } = require('./src/other-agents');
 const coreLink = require('./src/core-link');
@@ -442,6 +443,23 @@ function start(context, log, renamed, handing = false) {
      is reloaded, which can be hours later. */
   let keepsShared = () => false;
   const keepsWork = () => !uninstalling() && !removed() && (!replaced() || keepsShared());
+
+  /*
+   * The machine's switch record (src/switch-record.js), which Agent Plus writes when it takes over what this extension
+   * kept. Once the claude part is not legacy, this extension no longer installs, repairs or registers the work plan
+   * plugin, nor takes it away: Agent Plus registers its own and removes this one. Once the supervisors part is not
+   * legacy, it no longer carries out supervisors' relays or messages between conversations, and no longer writes the
+   * supervisors table. Everything else goes on as before. The record is read again on a change of the file, and every
+   * minute in case no event comes.
+   */
+  let switched = switchRecord.readAll();
+  const yielded = (part) => switched[part] !== 'legacy';
+  const sayYielded = () => {
+    const parts = switchRecord.PARTS.filter((p) => (p === 'claude' || p === 'supervisors') && yielded(p));
+    if (parts.length) log.appendLine(`switch record: Agent Plus keeps ${parts.join(' and ')} on this machine, so this window leaves them to it`);
+  };
+  sayYielded();
+  context.subscriptions.push(switchRecord.watch((states) => { switched = states; sayYielded(); }));
 
   const liveNow = perTick(() => background.liveRecords());
   const knownDirs = perTick(() => taskDirs(liveNow()));
@@ -1232,10 +1250,11 @@ function start(context, log, renamed, handing = false) {
     enabled: () => runs(WORK_PLAN_SETTING),
     brief: () => runs(BRIEF_SETTING),
     timeZone: () => clientZone(),
-    isSteward: (id) => enabled() && !removed() && stewardMarks.stewardIds(stewardTable()).includes(String(id).toLowerCase()),
-    stewardsOf: (sourceId, sessionId) => (enabled() && !removed() ? stewardsOfKey(stewardKeys.keyOf(sourceId, sessionId)) : []),
+    isSteward: (id) => enabled() && !removed() && !yielded('supervisors') && stewardMarks.stewardIds(stewardTable()).includes(String(id).toLowerCase()),
+    stewardsOf: (sourceId, sessionId) => (enabled() && !removed() && !yielded('supervisors') ? stewardsOfKey(stewardKeys.keyOf(sourceId, sessionId)) : []),
+    yields: () => yielded('supervisors') || yielded('claude'),
     managedBy: (sourceId, sessionId) => {
-      if (!enabled() || removed()) return null;
+      if (!enabled() || removed() || yielded('supervisors')) return null;
       const key = stewardKeys.keyOf(sourceId, sessionId);
       const st = key ? stewards.state(planDir()) : null, lists = st ? stewardLeads.listOf(st.table, st.leads, key) : null;
       if (!lists) return null;
@@ -1486,6 +1505,7 @@ function start(context, log, renamed, handing = false) {
     live: () => hostStates(), unread: () => unreadKeys, reveal: (sessionId) => claude.source.reveal(sessionId), shownHere,
     activity: (id) => activityFor(id), question: (id) => freshQuestionOf(id),
     canWrite: () => !removed() && !replaced() && !uninstalling(), canShare: () => !removed() && !uninstalling(),
+    yields: () => yielded('supervisors'),
     replaced: () => !removed() && !uninstalling() && replaced(),
     build: () => ({ code: loadedCode, installed: !removed() && !uninstalling() && !replaced() }), offerReload,
     enabled: () => enabled() && !removed(),
@@ -2658,6 +2678,10 @@ function start(context, log, renamed, handing = false) {
   const stagedCopy = () => (dataFolder.moved(dataRoot()) ? path.join(storage, 'work-plan-plugin') : earlierCopy);
   const syncPlugin = async (retry) => {
     if (removed()) return;
+    if (yielded('claude')) {
+      if (retry) noticeTime.info(vscode, 'Agent Plus keeps the work plan plugin on this machine now, so Claude Code Plus does not install it.');
+      return;
+    }
     const state = context.globalState.get(PLUGIN_KEY, {});
     const from = path.join(context.extensionPath, 'claude-plugin');
     /* What is compared is the plugin's own contents, not this extension's version: the version changes when a release is
@@ -2746,7 +2770,7 @@ function start(context, log, renamed, handing = false) {
    */
   let rescueTimer = 0;
   const restorePlans = (unregistered) => {
-    if (removed() || closing || context.globalState.get(PLUGIN_KEY, {}).registered !== true || !pluginInstall.listed()) return;
+    if (removed() || closing || yielded('claude') || context.globalState.get(PLUGIN_KEY, {}).registered !== true || !pluginInstall.listed()) return;
     let r;
     try { r = carryover.restoreRescued({ planDir: planDir(), settleMs: unregistered === true ? 0 : undefined }); }
     catch (e) { log.appendLine('copying rescued work plans back: ' + e.message); return; }
@@ -2763,7 +2787,7 @@ function start(context, log, renamed, handing = false) {
   let following = Promise.resolve('left');
   const followTokenMode = () => {
     following = following.then(async () => {
-      if (removed() || uninstalling() || replaced()) return 'left';
+      if (removed() || uninstalling() || replaced() || yielded('claude')) return 'left';
       const label = tokenMode.labelOf(tokenMode.modeNow(vscode));
       const r = await pluginInstall.followTokenMode({ unload: tokenMode.unloadsPlugin(tokenMode.modeNow(vscode)), dirs: claudeFolders() });
       if (r === 'unloaded') log.appendLine(`work plan plugin: the token mode is ${label}, so Claude Code stops loading it in conversations started from now on`);
@@ -2807,7 +2831,7 @@ function start(context, log, renamed, handing = false) {
    */
   let recovering = false;
   const recover = () => {
-    if (recovering || removed() || closing || uninstalling() || replaced()) return;
+    if (recovering || removed() || closing || uninstalling() || replaced() || yielded('claude')) return;
     if (context.globalState.get(PLUGIN_KEY, {}).registered !== true || !pluginInstall.registrationGone()) return;
     recovering = true;
     log.appendLine('work plan plugin: unregistered while this window was running; checking the patch and registering it again');
