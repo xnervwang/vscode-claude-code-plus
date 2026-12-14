@@ -75,7 +75,7 @@ const tabdot = require('./tabdot');
 const envelope = require('./envelope');
 const { statKey } = require('./rev-watch');
 
-const VERSION = 39;
+const VERSION = 40;
 
 /* The marker written into the patched file has to answer one question: is the code in
  * the panel the code this tree produces? A hand-maintained number answers it only while
@@ -843,10 +843,12 @@ const EDITS = [
   },
   {
     /* A background task's card, between its status line and its output: the command the task runs, which
-       the page builds with the panel's element function from the call that started it (83-map-text.js), or null. */
+       the page builds with the panel's element function from the call that started it (83-map-text.js), or null.
+       Through 2.1.346 the output is drawn only when the card is given showOutput; 2.1.347 draws it always, so the
+       condition in front of it is optional here. */
     name: 'background task command in its card',
     group: 'agent-map',
-    re: /,([\w$]+)&&([\w$]+)\.taskType==="local_bash"&&([\w$]+)\(([\w$]+),\{session:([\w$]+),taskId:\2\.taskId,/g,
+    re: /,(?:([\w$]+)&&)?([\w$]+)\.taskType==="local_bash"&&([\w$]+)\(([\w$]+),\{session:([\w$]+),taskId:\2\.taskId,/g,
     to: (m, shown, task, h) => `,(typeof window.__ccpTaskCommand==="function"?window.__ccpTaskCommand(${h},${task}):null)${m}`,
   },
   {
