@@ -8,6 +8,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { NOTICE_END } = require('../src/notice-end');
 
 (async () => {
   const st = require('../src/stewards'), keys = require('../src/steward-keys'), sl = require('../src/steward-leads');
@@ -433,7 +434,7 @@ const path = require('path');
       expect('a handoff from a conversation that another agent\'s supervisor leads reaches it through Agent Plus\'s '
         + 'deliver(), as a handoff, not as the user\'s words',
         hBy[hand] && hBy[hand].outcome === 'submitted' && hBy[hand].steward === CX(1) && handed && handed[1].startsWith(`Handoff from a conversation you lead (${S(2)})`)
-          && handed[1].endsWith('The schema question is for the database team.'), [hBy[hand], handed]);
+          && handed[1].endsWith(`The schema question is for the database team.\n${NOTICE_END}`), [hBy[hand], handed]);
       const t4 = st.state(d);
       expect('the take-over question of another agent\'s supervisor is recorded for the user, under its key',
         hBy[ask] && hBy[ask].outcome === 'ask' && /^Should I \(/.test(hBy[ask].question) && !!t4.tickets[`${CX(1)} ${S(8)}`], [hBy[ask], t4.tickets]);
@@ -515,7 +516,7 @@ const path = require('path');
         + 'does not name, and nothing goes to a Claude Code inbox',
       first.length === 1 && first[0].sourceId === 'codex' && first[0].sessionId === U(1) && first[0].text.startsWith('Supervisor notice from Claude Code Plus, not a message from the user.')
         && first[0].text.includes(`(${S(2)}) finished its turn.`) && !first[0].text.includes(S(3)) && first[0].text.includes('Read one with supervise_peek only if you need its latest reply')
-        && first[0].text.endsWith('reply with a single dash.') && !first[0].text.includes('[[quiet]]') && posted.length === 0, [first, posted]);
+        && first[0].text.endsWith(`reply with a single dash.\n${NOTICE_END}`) && !first[0].text.includes('[[quiet]]') && posted.length === 0, [first, posted]);
       open = false;
       act[S(2)] = 'working';
       await pass();

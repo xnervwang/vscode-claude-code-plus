@@ -21,6 +21,7 @@
 const fs = require('fs');
 const path = require('path');
 const { transcriptOf } = require('./claude-files');
+const { withEnd } = require('./notice-end');
 
 const STOPPED_WORK_DIR = 'stopped-work';
 const TASKS_SUFFIX = '.tasks';
@@ -148,6 +149,7 @@ const when = (ms) => {
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} UTC`;
 };
 
+/* The notice of the work that stopped with the processes in `stops`; its last line says where it ends (src/notice-end.js). */
 function noticeText(stops, { who = WHO } = {}) {
   const lines = [];
   for (const s of stops.slice().sort((a, b) => a.goneAt - b.goneAt)) {
@@ -158,9 +160,9 @@ function noticeText(stops, { who = WHO } = {}) {
       lines.push(`- ${w.type || 'task'} ${w.id}${what ? ' - ' + what : ''}`);
     }
   }
-  return `${who} notice, not a message from the user: another process was also running this conversation and has been `
+  return withEnd(`${who} notice, not a message from the user: another process was also running this conversation and has been `
     + 'stopped. The background work below was running in it and stopped with it; this process does not have it. Start '
-    + `again whatever is still needed.\n${lines.join('\n')}`;
+    + `again whatever is still needed.\n${lines.join('\n')}`);
 }
 
 module.exports = { lost, record, noticeText, fromTranscript, shellsOf, STOPPED_WORK_DIR };

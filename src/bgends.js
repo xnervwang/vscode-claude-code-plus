@@ -22,6 +22,7 @@ const background = require('./background');
 const planNames = require('./plan-names');
 const { claudeDir, transcriptOf, writeAtomic } = require('./claude-files');
 const watch = require('./steward-watch');
+const { withEnd } = require('./notice-end');
 
 const SEEN_FILE = 'background-seen.json';
 const ENDS_DIR = 'background-ended';
@@ -143,13 +144,14 @@ function line(e) {
   return `- ${e.name ? `"${clip(e.name, 80)}" ` : ''}(${e.job}) ${what}`;
 }
 
-/* The opening line says it is not from the user, since anything arriving through the inbox reads as the user's message. */
+/* The opening line says it is not from the user, since anything arriving through the inbox reads as the user's message;
+   the last line says where it ends (src/notice-end.js), as Claude Code joins it with what the user types meanwhile. */
 function noticeText(ends, { who = WHO } = {}) {
   const one = ends.length === 1;
   const lines = ends.slice().sort((a, b) => a.goneAt - b.goneAt).map(line);
-  return `${who} notice, not a message from the user: news of ${one ? 'a `claude --bg` session' : '`claude --bg` sessions'} `
+  return withEnd(`${who} notice, not a message from the user: news of ${one ? 'a `claude --bg` session' : '`claude --bg` sessions'} `
     + `this conversation started.\n${lines.join('\n')}\n\`claude logs <id>\` shows a session's output, and \`claude attach <id>\` `
-    + 'answers one that is waiting.';
+    + 'answers one that is waiting.');
 }
 
 module.exports = { update, noticeText, signature, stateOf, SEEN_FILE, ENDS_DIR, DEAD_AFTER_MS, MISSING_MS };

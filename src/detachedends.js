@@ -23,6 +23,7 @@ const fs = require('fs');
 const path = require('path');
 const { writeAtomic } = require('./claude-files');
 const origin = require('./detached-origin');
+const { withEnd } = require('./notice-end');
 
 const SEEN_FILE = 'detached-seen.json';
 const GONE_DIR = 'detached-gone';
@@ -134,7 +135,7 @@ const span = (ms) => {
 };
 
 /* It opens by saying it is not from the user: what arrives through the inbox otherwise reads as the user's message, and
-   could be taken for the user's approval. */
+   could be taken for the user's approval. Its last line says where it ends (src/notice-end.js). */
 function noticeText(ends, { who = WHO } = {}) {
   const one = ends.length === 1;
   const lines = ends.slice().sort((a, b) => a.goneAt - b.goneAt).map((e) => {
@@ -144,9 +145,9 @@ function noticeText(ends, { who = WHO } = {}) {
     const cmd = String(e.command || '(command line not read)');
     return `- \`${cmd.length > NOTICE_COMMAND ? cmd.slice(0, NOTICE_COMMAND - 3) + '...' : cmd}\` (${parts.join(', ')})`;
   });
-  return `${who} notice, not a message from the user: ${one ? 'a command' : 'commands'} this conversation left running `
+  return withEnd(`${who} notice, not a message from the user: ${one ? 'a command' : 'commands'} this conversation left running `
     + `detached ${one ? 'is' : 'are'} no longer running. ${one ? 'Its exit code' : 'Their exit codes'} cannot be known; `
-    + `look at ${one ? 'its' : 'their'} output if you need the result.\n${lines.join('\n')}`;
+    + `look at ${one ? 'its' : 'their'} output if you need the result.\n${lines.join('\n')}`);
 }
 
 /* A send holds the lock for at most the inbox post's timeout, well under LOCK_STALE_MS, so an older lock was left by a

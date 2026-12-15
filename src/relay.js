@@ -129,6 +129,7 @@ const leads = require('./steward-leads');
 const keys = require('./steward-keys');
 const { typedAt, notTypedText, fromConversation } = require('./activity');
 const { withLock, writeLocked } = require('./file-lock');
+const { withEnd, splitEnd } = require('./notice-end');
 
 const RELAY_DIR = 'relay';
 /* steward-relay.py names its requests <id>.v4.json, and a window of an earlier build takes only <id>.json, so that
@@ -976,8 +977,11 @@ function typedTurn(file, planDir, now = Date.now()) {
     let r;
     try { r = JSON.parse(lines[i]); } catch (_) { continue; }
     if (!r || r.type !== 'user' || r.isSidechain || (r.isMeta && !metaStart(r)) || r.isCompactSummary || isToolResult(r) || recordedOnly(r)) continue;
-    const text = ownText(r.message && r.message.content).trim();
-    if (!text || text.startsWith('[Request interrupted')) continue;
+    const whole = ownText(r.message && r.message.content).trim();
+    if (!whole || whole.startsWith('[Request interrupted')) continue;
+    /* A notice Claude Code joined with what the user typed after its end line (src/notice-end.js): the words after it. */
+    const after = notTyped(lines[i], whole, planDir, now) ? splitEnd(whole)[1] : '';
+    const text = after || whole;
     if (r.isMeta || stewardTable.senderOf(text) || notTyped(lines[i], text, planDir, now)) return null;
     return { at: Date.parse(r.timestamp) || 0, text };
   }
@@ -1284,7 +1288,9 @@ function turnByUserCache() {
 
 /* Posts a handoff to supervisor `to`'s inbox socket, which its live session record names; to a supervisor that is
    another agent's conversation, through Agent Plus's deliver(). */
-async function postHandoff(to, text, deps) {
+async function postHandoff(to, said, deps) {
+  /* Its last line says where it ends (src/notice-end.js), as Claude Code joins it with what the user types meanwhile. */
+  const text = withEnd(said);
   if (keys.isOther(to)) {
     const r = deps.deliverOther ? await deps.deliverOther(to, text) : null;
     return r && r.outcome === 'submitted' ? { outcome: 'submitted', reason: '' }

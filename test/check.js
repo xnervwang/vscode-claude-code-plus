@@ -21,6 +21,8 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+/* The line every notice and handoff this extension sends ends with (src/notice-end.js), with the line break before it. */
+const ENDS = `\n${require('../src/notice-end').NOTICE_END}`;
 const cp = require('child_process');
 /* The environment of a made-up process of the window that runs the checks: the same HOME, and CLAUDE_CONFIG_DIR when
    it is set. */
@@ -14157,7 +14159,7 @@ if (section('the Supervisor panel')) {
           && same(stubbed.asked, [[ask, { modal: true }, 'Take over'], [ask, { modal: true }, 'Take over']])
           && same(stubbed.calls, [[tdir, C(3), C(1), { by: 'panel' }]]) && stubbed.posts.length === 1 && stubbed.posts[0][0] === 'uds:/two'
           && stubbed.posts[0][1] === `${st.NOTICE_HEAD}, not a message from the user. The user agreed to hand "Docs work" over to "Front". Run steward-relay.py `
-            + `--hand-over ${C(3)} with a short note for it in a here-document: what you had asked it to do, and that "Front" takes over.`
+            + `--hand-over ${C(3)} with a short note for it in a here-document: what you had asked it to do, and that "Front" takes over.${ENDS}`
           && same(stubbed.said, ['"Docs supervisor" hands "Docs work" over first; the lead changes once its note is sent, or in 10 minutes.'])) {
         ok('"Lead it from here" asks in a modal dialog naming the supervisor, the conversation and its lead; dismissed, nothing changes; on "Take over" it calls '
           + 'stewards.takeLead for the panel, tells the lead to hand the conversation over and says so; a row the supervisor leads asks nothing');
@@ -14594,7 +14596,7 @@ if (section('the Supervisor panel')) {
           targetLine: `"Parser supervisor" (${C('10')}) is a supervisor now and leads them; Claude Code Plus sent it one notice that lists them.` },
           notices: [['/sock/10', 'Supervisor notice from Claude Code Plus, not a message from the user. The user, typing in "Lead supervisor", moved 2 conversations '
             + `to you, so you are their supervisor and lead them now: "Port the reader" (${C('02')}), "Write the docs" (${C('03')}). Load the supervisor skill `
-            + 'if you have not. Claude Code Plus starts your first message to each with a line saying how you got it. Go on with what the user asked.']],
+            + `if you have not. Claude Code Plus starts your first message to each with a line saying how you got it. Go on with what the user asked.${ENDS}`]],
           after: [[C('04')], [C('02'), C('03')], [C('02'), C('03')], 'Parser supervisor'],
           take: { outcome: 'submitted', reason: `"Port the reader" (${C('02')}) is now ticked for this supervisor in the Supervisor panel` },
           taken: [true, [C('03')], [C('02'), C('03')]],
@@ -16163,7 +16165,7 @@ if (section('the Supervisor panel')) {
         const scriptWaits = Number((/^RESUME_WAIT_SECONDS = (\d+)$/m.exec(script) || [])[1]) * 1000;
         if (gone && gone.told && !gone.kept && !waiting.told && waiting.kept && !lateSent.told && !lateBare.told && posted.length === 1 && posted[0][0] === '/run/sup.sock'
             && said.startsWith(stw.NOTICE_HEAD + ', not a message from the user: the message you gave with --resume for "Parser work" (' + lateRun.to + ') was not sent: its tab here opened')
-            && said.endsWith('The message was:\nGo on with the parser') && stw.isNotice(said)
+            && said.endsWith(`The message was:\nGo on with the parser${ENDS}`) && stw.isNotice(said)
             && scriptWaits === relay.RESUME_SCRIPT_WAIT_MS) {
           ok('when a resume\'s message was not sent after steward-relay.py stopped waiting, the supervisor that asked gets a notice that quotes the message; '
             + 'there is none while the script still waits, once the message was sent, or for a resume with no message, and the wait matches the script\'s');
@@ -16484,10 +16486,10 @@ if (section('the Supervisor panel')) {
         } else bad(`replacing a kept message: ${JSON.stringify([q.second, q.third, q.keptThird, q.fourth, q.keptFourth, q.fifth, q.keptFifth])}`);
         if (!q.error && q.gaveUp.length === 1 && q.gaveUp[0][1] === 'gaveUp' && q.triedAtEnd === 1 && eqj(q.keptGaveUp, []) && (q.postedSixth || []).length === 1 && sixth[0] === '/run/s1.sock'
             && new RegExp('^' + head.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + `the message you sent "Two" \\(${QS(2)}\\), queued at \\d\\d:\\d\\d UTC because the panel showing it did not answer, was not sent: it could not be sent for 30 minutes; the last try said that the panel showing it did not answer within 10 seconds, as when its window is in the background or has lost its connection\\. Claude`).test(sixth[1])
-            && sixth[1].includes('Claude Code Plus no longer tries to send it; send it again if it still applies.') && sixth[1].endsWith('The message was:\nSixth note')
+            && sixth[1].includes('Claude Code Plus no longer tries to send it; send it again if it still applies.') && sixth[1].endsWith(`The message was:\nSixth note${ENDS}`)
             && require('../src/stewards').isNotice(sixth[1]) && eqj(q.once, [])
             && q.notTold.length === 1 && q.notTold[0][1] === 'kept' && /^its supervisor was not told that it was given up/.test(q.notTold[0][2]) && eqj(q.keptNotTold, [QR(7) + '.json'])
-            && q.toldLater.length === 1 && q.toldLater[0][1] === 'gaveUp' && (q.postedSeventh || []).length === 1 && q.postedSeventh[0][1].endsWith('The message was:\nSeventh note')) {
+            && q.toldLater.length === 1 && q.toldLater[0][1] === 'gaveUp' && (q.postedSeventh || []).length === 1 && q.postedSeventh[0][1].endsWith(`The message was:\nSeventh note${ENDS}`)) {
           ok('a message still not sent 30 minutes after it was kept is tried once more and given up, with one notice to its supervisor that says which message, to whom and why, '
             + 'and quotes it; if no inbox took the notice, it is posted once more on a later pass');
         } else bad(`a kept message given up: ${JSON.stringify([q.gaveUp, q.triedAtEnd, q.keptGaveUp, q.postedSixth, q.once, q.notTold, q.keptNotTold, q.toldLater, q.postedSeventh])}`);
@@ -16924,7 +16926,7 @@ if (section('the Supervisor panel')) {
           && JSON.stringify(tried) === JSON.stringify(['/run/s1.sock', '/run/s1.sock', '/run/s1.sock'])
           && /^notReceived/.test(to(4)) && /^no supervisor of this conversation could be reached \(abababab-0000-4000-8000-00000000000e: /.test(hr[D(4)].reason)
           && first.startsWith(`Handoff from "Parser work" (${S(2)}), passed on by Claude Code Plus. It is not a message from the user`)
-          && first.endsWith('What it wrote:\n' + moved)
+          && first.endsWith('What it wrote:\n' + moved + ENDS)
           && !hr[D(5)] && gave.left.includes(D(5) + '.json')
           && /^refused: the conversation asking has not run steward-relay\.py --handoff with this text/.test(hr[D(6)] ? hr[D(6)].outcome + ': ' + hr[D(6)].reason : '')) {
         ok('a handoff goes to the conversation\'s lead only, whoever else manages it; nowhere when the lead cannot be reached, and the answer says so; '
@@ -18614,7 +18616,7 @@ if (section('a supervisor moving a conversation that New conversations added, on
         [['/sock/09', `Supervisor notice from Claude Code Plus, not a message from the user. "Release supervisor" (${N('01')}) moved `
           + `"Port the billing export" (${N('03')}) to you without the user's request; its "New conversations" switch had put that conversation `
           + 'on its list. It is on your list now, and you lead it. Load the supervisor skill if you have not. Claude Code Plus puts a line at the '
-          + `top of your first message to the conversation saying how it came to you. The reason given for the move: ${reason}`]],
+          + `top of your first message to the conversation saying how it came to you. The reason given for the move: ${reason}${ENDS}`]],
         { outcome: 'submitted', reason: '', results: [{ key: N('03'), title: 'Port the billing export', outcome: 'refused', reason: st.AUTO_REFUSED }],
           targetLine: '' }],
       'a move without the user\'s request takes the conversation to the other supervisor and out of every "byNew", and the target gets one notice. '
@@ -22493,6 +22495,29 @@ if (section('what a conversation is doing: its dot, its envelope, and the fields
         + 'or when the result of the conversation\'s own background work started it, and not when only a timer, another session, an outside event or '
         + 'a notice about anything else did; this holds across a compaction and when the message that started the turn is megabytes back, and a turn '
         + 'with none of these in the part read counts as the user\'s');
+      /* A notice ends with a line that says where it stops (src/notice-end.js): Claude Code joins the messages still
+         waiting when a turn ends into one, so what the user typed while a notice waited comes after that line. */
+      {
+        const { withEnd, NOTICE_END } = require('../src/notice-end');
+        const notice = withEnd('Supervisor notice from Claude Code Plus, not a message from the user. Conversations you manage changed:\n- "Lexer" finished its turn.');
+        const said = 'Pass "rebase it" on to Lexer.';
+        const joined = path.join(dir, 'joined.jsonl'), notices = path.join(dir, 'joined-notices.jsonl'), alone = path.join(dir, 'notice-alone.jsonl');
+        fs.writeFileSync(joined, [...before, typed(`${notice}\n${said}`), reply('Passed on.')].join('\n') + '\n');
+        fs.writeFileSync(notices, [...before, typed(`${notice}\n${withEnd(relay.handoffText('2c2c2c2c-0000-4000-8000-000000000002', 'Lexer', 'done.'))}`), reply('Noted.')].join('\n') + '\n');
+        fs.writeFileSync(alone, [...before, typed(notice), reply('Noted.')].join('\n') + '\n');
+        const typedText = (f) => { const t = relay.typedTurn(f, dir); return t ? t.text : null; };
+        eqWait([notice.endsWith(`\n${NOTICE_END}`), withEnd(notice) === notice, relay.lastTurnByUser(joined), relay.lastTurnByUser(notices), relay.lastTurnByUser(alone),
+          typedText(joined), typedText(notices), typedText(alone), require('../src/activity').notTypedText(`${notice}\n${said}`)],
+        [true, true, true, false, false, said, null, null, false],
+          'a notice ends with its end line once; the words after that line in a message Claude Code joined are the user\'s, so the turn is the '
+          + 'user\'s and the request read for a relay is those words, unless they are another notice or a handoff');
+        for (const [name, text] of [['bgends', require('../src/bgends').noticeText([{ job: 'd0c615eb', name: 'Lint', goneAt: 1, state: 'done' }])],
+          ['detachedends', require('../src/detachedends').noticeText([{ pid: 42, command: 'npm test', startedAt: 0, goneAt: 1 }])],
+          ['stoppedwork', require('../src/stoppedwork').noticeText([{ pid: 42, goneAt: 1, work: [{ type: 'shell', id: 'b1', command: 'npm test' }] }])]]) {
+          eqWait([name, text.endsWith(`\n${NOTICE_END}`), text.indexOf(NOTICE_END) === text.length - NOTICE_END.length], [name, true, true],
+            'a notice of the work a conversation left running ends with the end line, once');
+        }
+      }
       /* relay.turnsSince reads the turns behind a supervisor's notice of rows closed on their own, and turnStarter and
          typedTurn the message taken as the current turn's. A turn a timer or another session started is one of
          its own, started by neither the user nor the supervisor before it. A hook's output belongs to the turn it

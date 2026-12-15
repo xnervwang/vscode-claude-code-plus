@@ -51,6 +51,7 @@ const { GREEN, RED } = require('./tabdot');
 const envelope = require('./envelope');
 const windowEntries = require('./window-entries');
 const noticeTime = require('./notice-time');
+const { withEnd } = require('./notice-end');
 
 const VIEW = 'claudeCodePlus.steward';
 /* How often the list and the notices are refreshed. `claude agents --json` is asked at most every half minute
@@ -1823,7 +1824,9 @@ function create(vscode, deps) {
   /* Posts `text` as a notice to supervisor `id`: to the inbox socket of a Claude Code supervisor, or through Agent
      Plus's deliver() to another agent's. Resolves to false when the inbox or Agent Plus did not take the notice. */
   const postNotice = async (id, text) => sendNotice(id, `${stewards.NOTICE_HEAD}, not a message from the user. ${text}`);
-  const sendNotice = async (id, body) => {
+  const sendNotice = async (id, text) => {
+    /* Its last line says where it ends (src/notice-end.js), as Claude Code joins it with what the user types meanwhile. */
+    const body = withEnd(text);
     if (keys.isOther(id)) return (await stewardCore.deliverTo(core(), id, body)).outcome === 'submitted';
     const rec = (deps.records() || []).find((r) => r && r.sessionId === id && typeof r.messagingSocketPath === 'string');
     return rec ? deps.post(rec.messagingSocketPath, body) : false;

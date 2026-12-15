@@ -24,6 +24,7 @@
 const fs = require('fs');
 const stewards = require('./stewards');
 const messageLine = require('./message-line');
+const { splitEnd } = require('./notice-end');
 
 /* How long a conversation has to stay stopped before it counts as stopped for a notice. A message queued while a turn
    ran starts the next turn within a quarter of a second of that turn's end, so most of this is slack for the panel and
@@ -129,8 +130,14 @@ const NOT_TYPED = ['<cross-session-message', '<task-notification', 'Handoff from
 const PLUGIN_NOTICE = /^[\w .-]{1,40} notice, not a message from the user:/;
 const IDE_BLOCKS = /^(?:\s*<(ide_[a-z_]+)>[\s\S]*?<\/\1>)+\s*/;
 const fromConversation = (text) => messageLine.isMessage(text.replace(IDE_BLOCKS, ''));
-const notTypedText = (text) => NOT_TYPED.some((p) => text.startsWith(p)) || stewards.isNotice(text) || PLUGIN_NOTICE.test(text)
+const notTypedAtStart = (text) => NOT_TYPED.some((p) => text.startsWith(p)) || stewards.isNotice(text) || PLUGIN_NOTICE.test(text)
   || fromConversation(text);
+/* A notice Claude Code joined with what came after its end line (src/notice-end.js) is judged by the words after it. */
+const notTypedText = (text) => {
+  if (!notTypedAtStart(text)) return false;
+  const after = splitEnd(text)[1];
+  return after ? notTypedText(after) : true;
+};
 const textOf = (c) => (typeof c === 'string' ? c
   : Array.isArray(c) ? c.filter((b) => b && b.type === 'text' && typeof b.text === 'string').map((b) => b.text).join('') : '');
 
