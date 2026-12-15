@@ -487,16 +487,22 @@ function start(context, log, renamed, handing = false) {
     supervisor: supervisorBadge.live(cfg().get(PREFIX + supervisorBadge.SETTING, 'auto'), vscode.env.language),
     foldLines: cfg().get(PREFIX + webview.FOLD_LINES_SETTING, webview.FOLD_LINES),
   });
-  /* The agent map's lists of every conversation on the machine; src/live-data.js sends each panel of this window its own
-     conversation's part. */
-  let costsKey = '';
-  const liveLists = () => {
+  /* The agent map's lists for the conversations `ids`: their `claude --bg` sessions, and everything else for every
+     conversation on the machine. src/live-data.js sends each panel of this window its own conversation's part. */
+  const costsKeys = new Map();
+  const liveLists = (ids) => {
     const off = switchedOff();
-    const bg = off.includes('backgroundSessions') ? [] : background.collect();
+    const bg = off.includes('backgroundSessions') ? [] : background.collect({ sessions: ids });
     /* Claude Code writes a background session's cost when its process ends, which changes detachedCosts.key(), and the
-       Account & usage section of Agent Plus's session list (sessionList) is then drawn again. */
-    const k = detachedCosts.key(bg);
-    if (k !== costsKey) { costsKey = k; try { sessionList.accountChanged(); } catch (_) { /* the list is not set up yet */ } }
+       Account & usage section of Agent Plus's session list (sessionList) is then drawn again. A push reads every shown
+       conversation and a page that asks only its own, so the key is kept per conversation. */
+    let costsMoved = false;
+    if (costsKeys.size > 500) costsKeys.clear();
+    for (const id of ids) {
+      const k = detachedCosts.key(bg.filter((e) => e.session === id));
+      if (costsKeys.get(id) !== k) { costsKeys.set(id, k); costsMoved = true; }
+    }
+    if (costsMoved) { try { sessionList.accountChanged(); } catch (_) { /* the list is not set up yet */ } }
     return {
       tasks: readTasks(knownDirs(), { sessions: liveSessions() }),
       background: bg,
@@ -1185,7 +1191,7 @@ function start(context, log, renamed, handing = false) {
     colors: () => sessionColors.read(colorsFile()),
     setUnread: (id, on) => { if (typeof globalThis.__ccpSetUnread === 'function') globalThis.__ccpSetUnread(id, on === true); },
     unseen: (id) => unreadKeys.has(id),
-    totals: (id) => sessionTotals.rows(id).concat(switchedOff().includes('backgroundSessions') ? [] : detachedCosts.rows(id, background.collect())),
+    totals: (id) => sessionTotals.rows(id).concat(switchedOff().includes('backgroundSessions') ? [] : detachedCosts.rows(id, background.collect({ sessions: [id] }))),
     login: claudeLogin.reader({ extra: () => vscode.workspace.getConfiguration('claudeCode').get('environmentVariables', []),
       wrapper: () => vscode.workspace.getConfiguration('claudeCode').get('claudeProcessWrapper', '') }),
     front: () => activeChat(),
@@ -2089,7 +2095,7 @@ function start(context, log, renamed, handing = false) {
      panels are sent the session's new state, and the running work is read again a moment later, by which time a
      signalled worker has gone. */
   let stopRescan = 0;
-  const mapStop = createMapStop({ sessions: () => background.collect(), workers: () => background.workersNow() || [],
+  const mapStop = createMapStop({ sessions: (sid) => background.collect({ sessions: [sid] }), workers: () => background.workersNow() || [],
     bin: () => pluginInstall.findClaude(claudeFolders()), log: (m) => log.appendLine(m),
     refresh: () => {
       writeLiveNow();

@@ -12,9 +12,9 @@
  * transcript of the conversation in front of the reader, and writes what it found to a small file beside that
  * conversation's plan.
  *
- * Those files are the shared state, not each host's memory. Every window builds its panels' lists from all of them
- * (src/live-data.js), so a conversation's agent map shows its sessions in any window, whichever window read its
- * transcript.
+ * Those files are the shared state, not each host's memory. Every window builds a panel's list from the file of the
+ * panel's conversation (src/live-data.js), so a conversation's agent map shows its sessions in any window, whichever
+ * window read its transcript.
  *
  * Reading is incremental (src/claude-files.js). The file records the transcript read offset for every conversation
  * scanned, including ones that launched no background session, so that a window starting up resumes from there instead
@@ -77,8 +77,9 @@ const MAX_OUTPUT_BYTES = 1 << 20;
 /* Bump this when the scan starts recognising a launch it used to miss: link files written by an older version are then
    read again from the start, once. */
 const READER = 5;
-/* Every refresh reads all of this and sends each panel its part, so the caps are about that size, not about how many
-   sessions anyone starts. */
+/* The caps of collect(). A conversation's list has its newest MAX_PER_SESSION sessions. The list of every conversation
+   at once is also cut to MAX_SESSIONS conversations and MAX_ENTRIES rows, which are shared by the whole machine; the
+   panels ask for their own conversations instead, so that conversations launching many sessions leave the others theirs. */
 const MAX_SESSIONS = 10;
 const MAX_PER_SESSION = 20;
 const MAX_ENTRIES = 40;
@@ -452,7 +453,12 @@ function launchedFor(file, link, jobs) {
 }
 
 /**
- * Every recorded session, trimmed to what the panel shows, for the agent map.
+ * The recorded sessions, trimmed to what the panel shows, for the agent map: of the conversations in `opts.sessions`
+ * (session ids, matched in any case), or of every conversation when it is not given.
+ *
+ * A conversation's list holds its newest MAX_PER_SESSION sessions and, of the conversations asked for, any older one
+ * whose claude process still runs (liveJobsNow()), since that is a session the map can stop. The list of every
+ * conversation is also cut at MAX_SESSIONS conversations and MAX_ENTRIES rows.
  *
  * Newest launch first, not by the files' modification times: a file is rewritten as its transcript is read, which says
  * nothing about its sessions, and every rewrite would reorder the list.
@@ -460,21 +466,28 @@ function launchedFor(file, link, jobs) {
 function collect(opts = {}) {
   const dir = opts.dir || planDir();
   const jobs = opts.jobs || jobsDir();
+  const only = Array.isArray(opts.sessions)
+    ? new Set(opts.sessions.filter((s) => typeof s === 'string').map((s) => s.toLowerCase())) : null;
+  if (only && !only.size) return [];
+  const asked = (n) => !only || only.has(n.slice(0, -SUFFIX.length).toLowerCase());
   let names;
-  try { names = planNames.names(dir).filter((n) => n.endsWith(SUFFIX) && LINK_FILE.test(n)); } catch (_) { return []; }
+  try { names = planNames.names(dir).filter((n) => n.endsWith(SUFFIX) && LINK_FILE.test(n) && asked(n)); } catch (_) { return []; }
   const files = [];
   for (const n of names) {
     const file = path.join(dir, n), link = readLink(file);
     if (link.ids.length) files.push({ n, t: launchedFor(file, link, jobs), ids: link.ids });
   }
   files.sort((a, b) => b.t - a.t || (a.n < b.n ? -1 : a.n > b.n ? 1 : 0));
+  const running = only ? lastLive : null;
   const out = [];
-  for (const { n, ids } of files.slice(0, MAX_SESSIONS)) {
+  for (const { n, ids } of only ? files : files.slice(0, MAX_SESSIONS)) {
     const session = n.slice(0, -SUFFIX.length);
-    for (const id of ids.slice(-MAX_PER_SESSION)) {
-      const entry = readState(id, jobs, opts.projects);
+    const newest = ids.length - MAX_PER_SESSION;
+    for (let i = 0; i < ids.length; i++) {
+      if (i < newest && !(running && running.has(ids[i]))) continue;
+      const entry = readState(ids[i], jobs, opts.projects);
       if (entry) out.push(Object.assign({ session }, entry));
-      if (out.length >= MAX_ENTRIES) return out;
+      if (!only && out.length >= MAX_ENTRIES) return out;
     }
   }
   return out;
@@ -737,16 +750,19 @@ function jobRows({ jobs = [], dir = planDir() } = {}) {
   });
 }
 
-let lastJobs = null, lastWorkers = null, lastForeign = [];
+let lastJobs = null, lastWorkers = null, lastForeign = [], lastLive = new Set();
 const jobsNow = () => lastJobs;
 const workersNow = () => lastWorkers;
 /* The last scan's `foreign` jobs. */
 const foreignNow = () => lastForeign;
+/* The job ids of the `claude --bg` sessions whose process the last scan found running, busy or not. */
+const liveJobsNow = () => lastLive;
 
 /* Reads /proc, or what another window read from it a moment ago, then calls working(). `transcriptOf(session)` gives
    the transcript a new job is judged by. */
 async function workingNow(opts = {}) {
   const records = liveRecords(opts.sessions);
+  lastLive = new Set(records.filter((d) => d.kind === 'bg' && typeof d.jobId === 'string' && SHORT_ID.test(d.jobId)).map((d) => d.jobId));
   const { shells, launchers, jobs, workers, foreign } = await sharedSnapshot(records, opts);
   lastJobs = Array.isArray(jobs) ? jobs : [];
   lastForeign = Array.isArray(foreign) ? foreign : [];
@@ -778,7 +794,7 @@ function shareWorking(file, set, { handOff = false, pid = process.pid, isAlive =
 const pendingCalls = (session) => (commands.get(session) || new Map()).size;
 
 module.exports = {
-  alive, sameStart, scan, pendingCalls, collect, readState, readLink, busyJobs, liveRecords, working, workingNow, jobsNow, workersNow, foreignNow, workerRows, jobRows, hookWork,
+  alive, sameStart, scan, pendingCalls, collect, readState, readLink, busyJobs, liveRecords, working, workingNow, jobsNow, workersNow, foreignNow, liveJobsNow, workerRows, jobRows, hookWork,
   shareWorking,
   isWorker, settle, checkedIn, SUFFIX, TASKS_SUFFIX, LINK_FILE, MAX_SESSIONS, MAX_PER_SESSION, MAX_ENTRIES, PERSIST_EVERY, SNAPSHOT_FILE, SHARE_MS,
   MAX_WORKER_ROWS,

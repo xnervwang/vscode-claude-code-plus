@@ -94,8 +94,9 @@ function readRecord(pid, dir = path.join(claudeDir(), 'sessions')) {
 }
 
 /*
- * `sessions()` lists the `claude --bg` sessions the map shows ({ session, id, state }, src/background.js collect()),
- * and `workers()` the `claude -p` workers ({ session, id, pid }, workersNow() in the same file). `bin()` is Claude
+ * `sessions(thread)` lists the `claude --bg` sessions the map shows for the conversation `thread`, by its lower-case
+ * session id ({ session, id, state }, src/background.js collect()), and `workers()` the `claude -p` workers
+ * ({ session, id, pid }, workersNow() in the same file). `bin()` is Claude
  * Code's own binary, or '' when none is found. In both lists `session` is the conversation's session id, and `id` the
  * job id or the worker's own session id. `refresh` is called once a stop is done, whatever its outcome, so the map is
  * drawn again.
@@ -137,7 +138,7 @@ function createMapStop({ sessions = () => [], workers = () => [], bin = () => ''
   async function stopSession(thread, job) {
     if (!JOB_ID.test(job)) { log(`agent map: "${job.slice(0, 20)}" is not a claude --bg job id; nothing stopped`); return 'refused'; }
     let list = [];
-    try { list = sessions() || []; } catch (err) { log(`agent map: reading the claude --bg sessions: ${(err && err.message) || err}`); }
+    try { list = sessions(thread) || []; } catch (err) { log(`agent map: reading the claude --bg sessions: ${(err && err.message) || err}`); }
     const e = list.find((x) => x && lower(x.session) === thread && x.id === job);
     if (!e) { log(`agent map: claude --bg session ${job} is no longer listed for this conversation; nothing stopped`); return 'gone'; }
     if (!LIVE.has(e.state)) { log(`agent map: claude --bg session ${job} has already ended (${e.state || 'no state'}); nothing stopped`); return 'gone'; }

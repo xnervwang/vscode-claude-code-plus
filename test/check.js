@@ -3263,6 +3263,70 @@ if (section('background sessions')) {
     } else bad(`ordered ${JSON.stringify(first)}, then after a rewrite ${JSON.stringify(second)}, expected ${JSON.stringify(want)}`);
   }
 
+  /* A panel's list is read for its own conversations. The caps of the list for every conversation at once are shared by
+     the whole machine, so the conversations that launched most recently can fill it and leave none for another. */
+  {
+    const per = path.join(root, 'plans-per');
+    fs.mkdirSync(per);
+    const S = (n) => `${n}${n}${n}${n}${n}${n}${n}${n}-2222-4333-8444-555555555555`;
+    const idOf = (n, i) => `f${n}${String(i).padStart(6, '0')}`;
+    const put = (n, count, day) => {
+      const ids = [];
+      for (let i = 0; i < count; i++) {
+        ids.push(idOf(n, i));
+        job(idOf(n, i), { createdAt: `2026-11-${day}T10:${String(i).padStart(2, '0')}:00.000Z` });
+      }
+      fs.writeFileSync(path.join(per, S(n) + '.background'),
+        JSON.stringify({ ids, scannedTo: 5, launched: Date.parse(`2026-11-${day}T10:${String(count - 1).padStart(2, '0')}:00.000Z`) }));
+      return ids;
+    };
+    const busy = [put(1, 14, 20), put(2, 14, 21), put(3, 14, 22)];
+    const quiet = put(4, 2, '01');
+    const own = bg.collect({ dir: per, jobs, sessions: [S(4)] });
+    if (JSON.stringify(own.map((e) => [e.session, e.id])) === JSON.stringify(quiet.map((id) => [S(4), id]))) {
+      ok(`a conversation's own list has its sessions while three that launched later started ${busy.flat().length} between them`);
+    } else bad(`asked for one conversation behind three busier ones, collect gave ${JSON.stringify(own.map((e) => [e.session, e.id]))}`);
+    const four = bg.collect({ dir: per, jobs, sessions: [1, 2, 3, 4].map(S) });
+    if (four.length === busy.flat().length + quiet.length && four.length > bg.MAX_ENTRIES) {
+      ok(`the lists of several conversations together are not cut at the ${bg.MAX_ENTRIES} rows of the list for every conversation`);
+    } else bad(`four conversations' lists held ${four.length} rows, expected ${busy.flat().length + quiet.length}`);
+    const every = bg.collect({ dir: per, jobs });
+    if (every.length === bg.MAX_ENTRIES && !every.some((e) => e.session === S(4))) ok('the list for every conversation at once keeps its caps');
+    else bad(`the list for every conversation held ${every.length} rows, ${every.filter((e) => e.session === S(4)).length} of the fourth conversation`);
+
+    /* Past the newest MAX_PER_SESSION, a session whose claude process still runs is listed too, since it is the one the
+       map can stop. Which ones run is what the last check of running work (workingNow) read from the session records. */
+    const live = path.join(root, 'plans-live'), records = path.join(root, 'records-live'), proc = path.join(root, 'proc-live');
+    for (const d of [live, records, proc]) fs.mkdirSync(d);
+    const L = 'abababab-2222-4333-8444-555555555555';
+    const many = [];
+    for (let i = 0; i < 25; i++) {
+      many.push(`e5${String(i).padStart(6, '0')}`);
+      job(many[i], { createdAt: `2026-11-23T10:${String(i).padStart(2, '0')}:00.000Z`, state: i ? 'done' : 'blocked' });
+    }
+    fs.writeFileSync(path.join(live, L + '.background'), JSON.stringify({ ids: many, scannedTo: 5, launched: Date.parse('2026-11-23T10:24:00.000Z') }));
+    fs.writeFileSync(path.join(records, process.pid + '.json'), JSON.stringify({ pid: process.pid, kind: 'bg', jobId: many[0], status: 'idle',
+      sessionId: 'cdcdcdcd-2222-4333-8444-555555555555' }));
+    let got;
+    try {
+      got = JSON.parse(cp.execFileSync(process.execPath, ['-e', `
+        const bg = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'background.js'))});
+        const at = ${JSON.stringify({ dir: live, jobs, sessions: [L] })};
+        const ids = () => bg.collect(at).map((e) => e.id);
+        (async () => {
+          const before = ids();
+          await bg.workingNow({ dir: at.dir, sessions: ${JSON.stringify(records)}, proc: ${JSON.stringify(proc)}, write: false });
+          process.stdout.write(JSON.stringify({ before, after: ids(),
+            live: typeof bg.liveJobsNow === 'function' ? [...bg.liveJobsNow()] : null }));
+        })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack })));`], { encoding: 'utf8', timeout: 30000 }));
+    } catch (e) { got = { error: String(e && e.message) }; }
+    const newest = many.slice(-bg.MAX_PER_SESSION);
+    if (!got.error && JSON.stringify(got.before) === JSON.stringify(newest) && JSON.stringify(got.live) === JSON.stringify([many[0]])
+        && JSON.stringify(got.after) === JSON.stringify([many[0], ...newest])) {
+      ok(`of a conversation's ${many.length} sessions its list has the newest ${bg.MAX_PER_SESSION}, and an older one whose process still runs`);
+    } else bad(`a conversation with ${many.length} sessions, the oldest still running: ${JSON.stringify(got)}`);
+  }
+
   /* A request made during a pass waits for the next one: the running pass took the transcript size before the request
      and would miss a launch appended since. */
   {
@@ -10164,7 +10228,7 @@ if (section('what a tick and a change of setting cost')) {
         jobRows: (a) => a.jobs, workingNow: () => new Promise((resolve) => { release = (next) => { jobs = next; release = null; resolve(new Set()); }; }) });
       wv.writeLive = () => false;
       /* Each time the panels are sent their lists, the detached commands those lists are made of. */
-      ld.create = (o) => ({ push: () => { writes.push((o.lists().detached || []).map((j) => j.pid).join(',') || '-'); return 0; }, ask: () => false });
+      ld.create = (o) => ({ push: () => { writes.push((o.lists([]).detached || []).map((j) => j.pid).join(',') || '-'); return 0; }, ask: () => false });
       const ext = require(${JSON.stringify(path.join(root, 'extension.js'))});
       const store = path.join(${JSON.stringify(tsHome)}, 'storage');
       fs.mkdirSync(store, { recursive: true });
@@ -26348,6 +26412,12 @@ const repo = path.join(__dirname, '..');
       'each shown conversation\'s panel is sent its part at the first push and after that only when the part changed, so a change in another conversation is '
         + 'not sent to it, but the end of a command its worker left running is; a page that asks is sent its part as it stands; a conversation shown again, or whose '
         + 'panel was missing, is sent it again; with no panel shown nothing is read');
+    {
+      const askedFor = [];
+      const p = liveData.create({ lists: (ids) => { askedFor.push(ids); return lists; }, shown: () => [A, B], send: () => true });
+      p.push(); p.ask(C);
+      eq(askedFor, [[A, B], [C]], 'the lists are read for the conversations a push sends to, or for the one conversation that asked');
+    }
 
     /* The page. liveWanted runs on the page's timer (99-sweep.js), inside the closure, so a line added after the fragment
        hands it out. */
@@ -28282,6 +28352,9 @@ const repo = path.join(__dirname, '..');
         eq([r.outcome, r.ran, r.killed, r.refreshed, blocked.outcome, blocked.ran, upper.outcome],
           ['stopped', [[BIN, ['stop', 'abcd1234']]], [], 1, 'stopped', [[BIN, ['stop', 'beef0001']]], 'stopped'],
           'a claude --bg session of the conversation that runs or waits is stopped with claude stop and its job id, run with Claude Code\'s own binary; nothing is killed, and the map is drawn again');
+        const askedFor = [];
+        const own = await stop({ kind: 'background', id: 'abcd1234' }, { answer: yes, list: (thread) => { askedFor.push(thread); return sessions; } }, T.toUpperCase());
+        eq([own.outcome, askedFor], ['stopped', [T]], 'the sessions are looked up again in the list of the conversation the stop came from');
       }
       {
         const chat = 'I can help with that. Which session would you like me to stop? Please share more details about abcd1234.\n';
@@ -28451,10 +28524,14 @@ const repo = path.join(__dirname, '..');
           ['s1', { kind: '', id: '', pid: 0 }], ['s1', { kind: 'worker', id: 'x'.repeat(64), pid: 0 }]]],
         'in the patched host a click on Stop reaches __ccpMapStopHook with the conversation, the kind of work, its id and pid, anything else of the page\'s passed on as nothing, and a click naming no conversation does not reach it');
         const ext = fs.readFileSync(path.join(repo, 'extension.js'), 'utf8');
-        eq([/createMapStop\(\{ sessions: \(\) => background\.collect\(\), workers: \(\) => background\.workersNow\(\) \|\| \[\],\s*bin: \(\) => pluginInstall\.findClaude\(claudeFolders\(\)\)/.test(ext),
+        eq([/createMapStop\(\{ sessions: \(sid\) => background\.collect\(\{ sessions: \[sid\] \}\), workers: \(\) => background\.workersNow\(\) \|\| \[\],\s*bin: \(\) => pluginInstall\.findClaude\(claudeFolders\(\)\)/.test(ext),
           /globalThis\.__ccpMapStopHook = \(sessionId, ask\) => \{\s*if \(removed\(\) \|\| !enabled\(\) \|\| switchedOff\(\)\.includes\('backgroundSessions'\)\) return;\s*mapStop\.stop\(sessionId, ask\)/.test(ext),
           /refresh: \(\) => \{\s*writeLiveNow\(\);[\s\S]{0,200}readBgWorking\(\)/.test(ext)],
         [true, true, true], 'the extension gives Stop the session and worker lists the map is drawn from and the binary it runs claude agents with, and draws the map again after');
+        eq([/const liveLists = \(ids\) => \{[^}]*background\.collect\(\{ sessions: ids \}\)/.test(ext),
+          /totals: \(id\) => [^\n]*detachedCosts\.rows\(id, background\.collect\(\{ sessions: \[id\] \}\)\)/.test(ext),
+          (ext.match(/background\.collect\(\)/g) || []).length],
+        [true, true, 0], 'the extension reads the claude --bg sessions for the conversations it shows or is asked about, never the list for every conversation at once');
       }
 
       /* ── the page ── */
