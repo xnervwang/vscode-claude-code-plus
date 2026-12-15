@@ -77,9 +77,8 @@ const MAX_OUTPUT_BYTES = 1 << 20;
 /* Bump this when the scan starts recognising a launch it used to miss: link files written by an older version are then
    read again from the start, once. */
 const READER = 5;
-/* The caps of collect(). A conversation's list has its newest MAX_PER_SESSION sessions. The list of every conversation
-   at once is also cut to MAX_SESSIONS conversations and MAX_ENTRIES rows, which are shared by the whole machine; the
-   panels ask for their own conversations instead, so that conversations launching many sessions leave the others theirs. */
+/* The caps of collect(). MAX_SESSIONS (conversations) and MAX_ENTRIES (rows) apply only when it is not given
+   `opts.sessions`, and then the conversations that launched a session most recently can take every row. */
 const MAX_SESSIONS = 10;
 const MAX_PER_SESSION = 20;
 const MAX_ENTRIES = 40;
@@ -453,12 +452,10 @@ function launchedFor(file, link, jobs) {
 }
 
 /**
- * The recorded sessions, trimmed to what the panel shows, for the agent map: of the conversations in `opts.sessions`
- * (session ids, matched in any case), or of every conversation when it is not given.
+ * The recorded sessions of the conversations in `opts.sessions`, trimmed to what the agent map shows.
  *
- * A conversation's list holds its newest MAX_PER_SESSION sessions and, of the conversations asked for, any older one
- * whose claude process still runs (liveJobsNow()), since that is a session the map can stop. The list of every
- * conversation is also cut at MAX_SESSIONS conversations and MAX_ENTRIES rows.
+ * A conversation's list holds its newest MAX_PER_SESSION sessions. When `opts.sessions` is given it also holds any
+ * older one whose claude process was running at the last workingNow() scan, since the map can still stop it.
  *
  * Newest launch first, not by the files' modification times: a file is rewritten as its transcript is read, which says
  * nothing about its sessions, and every rewrite would reorder the list.
@@ -755,7 +752,6 @@ const jobsNow = () => lastJobs;
 const workersNow = () => lastWorkers;
 /* The last scan's `foreign` jobs. */
 const foreignNow = () => lastForeign;
-/* The job ids of the `claude --bg` sessions whose process the last scan found running, busy or not. */
 const liveJobsNow = () => lastLive;
 
 /* Reads /proc, or what another window read from it a moment ago, then calls working(). `transcriptOf(session)` gives

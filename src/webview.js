@@ -844,8 +844,8 @@ const EDITS = [
   {
     /* A background task's card, between its status line and its output: the command the task runs, which
        the page builds with the panel's element function from the call that started it (83-map-text.js), or null.
-       Through 2.1.346 the output is drawn only when the card is given showOutput; 2.1.347 draws it always, so the
-       condition in front of it is optional here. */
+       Claude Code up to 2.1.346 draws the output only when the card is given showOutput, and 2.1.347 always does,
+       so the condition in front of it is optional here. */
     name: 'background task command in its card',
     group: 'agent-map',
     re: /,(?:([\w$]+)&&)?([\w$]+)\.taskType==="local_bash"&&([\w$]+)\(([\w$]+),\{session:([\w$]+),taskId:\2\.taskId,/g,

@@ -42,9 +42,9 @@ function sliceFor(lists, sid) {
 const message = (sid, slice) => Object.assign({ type: 'ccp_live', sessionId: sid }, slice);
 
 /**
- * `shown()` gives the conversations this window has a panel for, and `lists(ids)` the lists holding at least the parts
- * of the conversations `ids`. push() sends each shown conversation whose part changed and returns how many were sent;
- * ask(id) sends one conversation's part even if it has not changed.
+ * `shown()` gives the conversations this window has a panel for, and `lists(ids)` gives lists that hold at least the
+ * parts of the conversations in `ids`. push() sends each shown conversation whose part changed and returns how many
+ * were sent; ask(id) sends one conversation's part even if it has not changed.
  */
 function create({ lists, shown, send }) {
   const sent = new Map();

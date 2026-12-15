@@ -94,10 +94,10 @@ function readRecord(pid, dir = path.join(claudeDir(), 'sessions')) {
 }
 
 /*
- * `sessions(thread)` lists the `claude --bg` sessions the map shows for the conversation `thread`, by its lower-case
- * session id ({ session, id, state }, src/background.js collect()), and `workers()` the `claude -p` workers
- * ({ session, id, pid }, workersNow() in the same file). `bin()` is Claude
- * Code's own binary, or '' when none is found. In both lists `session` is the conversation's session id, and `id` the
+ * `sessions(thread)` lists the `claude --bg` sessions the map shows for the conversation `thread`, given as its
+ * lower-case session id: { session, id, state } rows from collect() in src/background.js. `workers()` lists the
+ * `claude -p` workers, { session, id, pid } rows from workersNow() in the same file. `bin()` is Claude Code's own
+ * binary, or '' when none is found. In both lists `session` is the conversation's session id, and `id` the
  * job id or the worker's own session id. `refresh` is called once a stop is done, whatever its outcome, so the map is
  * drawn again.
  * The stop() that createMapStop returns resolves to one of these strings:

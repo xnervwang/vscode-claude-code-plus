@@ -3263,8 +3263,9 @@ if (section('background sessions')) {
     } else bad(`ordered ${JSON.stringify(first)}, then after a rewrite ${JSON.stringify(second)}, expected ${JSON.stringify(want)}`);
   }
 
-  /* A panel's list is read for its own conversations. The caps of the list for every conversation at once are shared by
-     the whole machine, so the conversations that launched most recently can fill it and leave none for another. */
+  /* The panels ask collect() for their own conversations. In the list of every conversation, which the whole machine
+     shares, the conversations that launched a session most recently can take all the rows and leave none for
+     another. */
   {
     const per = path.join(root, 'plans-per');
     fs.mkdirSync(per);
@@ -3284,18 +3285,18 @@ if (section('background sessions')) {
     const quiet = put(4, 2, '01');
     const own = bg.collect({ dir: per, jobs, sessions: [S(4)] });
     if (JSON.stringify(own.map((e) => [e.session, e.id])) === JSON.stringify(quiet.map((id) => [S(4), id]))) {
-      ok(`a conversation's own list has its sessions while three that launched later started ${busy.flat().length} between them`);
+      ok(`a conversation's own list has its sessions while three conversations that launched later have ${busy.flat().length} sessions between them`);
     } else bad(`asked for one conversation behind three busier ones, collect gave ${JSON.stringify(own.map((e) => [e.session, e.id]))}`);
     const four = bg.collect({ dir: per, jobs, sessions: [1, 2, 3, 4].map(S) });
     if (four.length === busy.flat().length + quiet.length && four.length > bg.MAX_ENTRIES) {
-      ok(`the lists of several conversations together are not cut at the ${bg.MAX_ENTRIES} rows of the list for every conversation`);
+      ok(`the ${bg.MAX_ENTRIES}-row cap does not cut a list asked for four conversations`);
     } else bad(`four conversations' lists held ${four.length} rows, expected ${busy.flat().length + quiet.length}`);
     const every = bg.collect({ dir: per, jobs });
-    if (every.length === bg.MAX_ENTRIES && !every.some((e) => e.session === S(4))) ok('the list for every conversation at once keeps its caps');
-    else bad(`the list for every conversation held ${every.length} rows, ${every.filter((e) => e.session === S(4)).length} of the fourth conversation`);
+    if (every.length === bg.MAX_ENTRIES && !every.some((e) => e.session === S(4))) ok(`collect() with no conversations named still stops at ${bg.MAX_ENTRIES} rows, none from the conversation that launched first`);
+    else bad(`collect() with no conversations named held ${every.length} rows, ${every.filter((e) => e.session === S(4)).length} from the conversation that launched first`);
 
-    /* Past the newest MAX_PER_SESSION, a session whose claude process still runs is listed too, since it is the one the
-       map can stop. Which ones run is what the last check of running work (workingNow) read from the session records. */
+    /* A session older than the newest MAX_PER_SESSION stays listed while its claude process runs, since the map can
+       still stop it. */
     const live = path.join(root, 'plans-live'), records = path.join(root, 'records-live'), proc = path.join(root, 'proc-live');
     for (const d of [live, records, proc]) fs.mkdirSync(d);
     const L = 'abababab-2222-4333-8444-555555555555';
@@ -3323,7 +3324,7 @@ if (section('background sessions')) {
     const newest = many.slice(-bg.MAX_PER_SESSION);
     if (!got.error && JSON.stringify(got.before) === JSON.stringify(newest) && JSON.stringify(got.live) === JSON.stringify([many[0]])
         && JSON.stringify(got.after) === JSON.stringify([many[0], ...newest])) {
-      ok(`of a conversation's ${many.length} sessions its list has the newest ${bg.MAX_PER_SESSION}, and an older one whose process still runs`);
+      ok(`a conversation with ${many.length} sessions lists its newest ${bg.MAX_PER_SESSION}, and once a scan finds the oldest still running, that one too`);
     } else bad(`a conversation with ${many.length} sessions, the oldest still running: ${JSON.stringify(got)}`);
   }
 
@@ -26416,7 +26417,7 @@ const repo = path.join(__dirname, '..');
       const askedFor = [];
       const p = liveData.create({ lists: (ids) => { askedFor.push(ids); return lists; }, shown: () => [A, B], send: () => true });
       p.push(); p.ask(C);
-      eq(askedFor, [[A, B], [C]], 'the lists are read for the conversations a push sends to, or for the one conversation that asked');
+      eq(askedFor, [[A, B], [C]], 'push() reads the lists for the shown conversations and ask() for its one conversation');
     }
 
     /* The page. liveWanted runs on the page's timer (99-sweep.js), inside the closure, so a line added after the fragment
@@ -28354,7 +28355,7 @@ const repo = path.join(__dirname, '..');
           'a claude --bg session of the conversation that runs or waits is stopped with claude stop and its job id, run with Claude Code\'s own binary; nothing is killed, and the map is drawn again');
         const askedFor = [];
         const own = await stop({ kind: 'background', id: 'abcd1234' }, { answer: yes, list: (thread) => { askedFor.push(thread); return sessions; } }, T.toUpperCase());
-        eq([own.outcome, askedFor], ['stopped', [T]], 'the sessions are looked up again in the list of the conversation the stop came from');
+        eq([own.outcome, askedFor], ['stopped', [T]], 'stop() looks the session up in the list of the conversation passed to it, asked for by that conversation\'s lower-case session id');
       }
       {
         const chat = 'I can help with that. Which session would you like me to stop? Please share more details about abcd1234.\n';
@@ -28531,7 +28532,7 @@ const repo = path.join(__dirname, '..');
         eq([/const liveLists = \(ids\) => \{[^}]*background\.collect\(\{ sessions: ids \}\)/.test(ext),
           /totals: \(id\) => [^\n]*detachedCosts\.rows\(id, background\.collect\(\{ sessions: \[id\] \}\)\)/.test(ext),
           (ext.match(/background\.collect\(\)/g) || []).length],
-        [true, true, 0], 'the extension reads the claude --bg sessions for the conversations it shows or is asked about, never the list for every conversation at once');
+        [true, true, 0], 'every collect() call in the extension names its conversations');
       }
 
       /* ── the page ── */

@@ -487,15 +487,15 @@ function start(context, log, renamed, handing = false) {
     supervisor: supervisorBadge.live(cfg().get(PREFIX + supervisorBadge.SETTING, 'auto'), vscode.env.language),
     foldLines: cfg().get(PREFIX + webview.FOLD_LINES_SETTING, webview.FOLD_LINES),
   });
-  /* The agent map's lists for the conversations `ids`: their `claude --bg` sessions, and everything else for every
-     conversation on the machine. src/live-data.js sends each panel of this window its own conversation's part. */
+  /* The agent map's lists; src/live-data.js sends each panel of this window its own conversation's part. */
   const costsKeys = new Map();
   const liveLists = (ids) => {
     const off = switchedOff();
     const bg = off.includes('backgroundSessions') ? [] : background.collect({ sessions: ids });
     /* Claude Code writes a background session's cost when its process ends, which changes detachedCosts.key(), and the
-       Account & usage section of Agent Plus's session list (sessionList) is then drawn again. A push reads every shown
-       conversation and a page that asks only its own, so the key is kept per conversation. */
+       Account & usage section of Agent Plus's session list (sessionList) is then drawn again. A push reads the sessions
+       of every conversation with a panel in this window and a page that asks reads only its own, so a key for the whole
+       list would change between the two even when no cost did; there is one key per conversation. */
     let costsMoved = false;
     if (costsKeys.size > 500) costsKeys.clear();
     for (const id of ids) {
