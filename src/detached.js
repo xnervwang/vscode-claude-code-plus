@@ -18,7 +18,10 @@
  * command of a -c string in its own place. Programs that detach themselves without starting a session, such as
  * Brazil's Java server or a `tail -F` nobody stopped, stay running long after the work that started them and are not
  * counted. The agent map shows the command of each counted process, so a server that does lead a session can be told
- * apart from the work it outlived.
+ * apart from the work it outlived. A session leader still has to be one the conversation's commands name
+ * (src/detached-origin.js): tools those commands run start programs of their own the same way, such as the uploader of
+ * usage data that Toolbox's launchers start with setsid as they exit, and those carry the conversation's environment
+ * too. A process whose command line reads as empty is exiting and is not counted.
  *
  * Below a claude process, where the MCP servers and hooks also run, only the Bash tool's own shell counts. The CLI
  * has every Bash command run a shell snapshot first, so that shell's command line names one. It lives as long as the
@@ -303,6 +306,9 @@ async function snapshot({ proc = '/proc', records = [], home = claudeDir() } = {
       const sid = envValue(env, SESSION_KEY);
       if (SESSION.test(sid) && sameHome(env, home)) {
         const args = (await read(path.join(proc, String(pid), 'cmdline'), 'latin1')) || '';
+        // Empty once the process has started to exit, as a short one can between the two reads: it is not counted, and
+        // is read again on the next scan if it is still there.
+        if (!args.replace(/\0/g, '')) return;
         const shell = STARTERS.has(path.basename(args.split('\0')[0]));
         const kind = shell && (!below || SNAPSHOT.test(args)) ? 'shell' : !shell && !below && p.session === pid ? 'leader' : '';
         if (kind) found = { id: sid.toLowerCase(), kind, command: commandOf(args), title: titleOf(args) };

@@ -13111,6 +13111,65 @@ if (section('conversations whose background sessions are busy')) {
     eqo([none.jobs.length, none.foreign.length, [...none.shells], later.jobs.length, later.foreign.length, [...later.shells]], [1, 0, [S('1e')], 0, 1, []],
       'a job of a conversation whose transcript is not found yet still counts, and is judged on a later scan');
   } finally { fs.rmSync(root4b, { recursive: true, force: true }); }
+  /* A program that a tool the conversation runs starts on its own, such as the uploader of usage data a Toolbox
+     launcher starts with setsid as it exits, leads its own session and carries the conversation's CLAUDE_CODE_SESSION_ID
+     and CLAUDE_PID like the conversation's own detached work. It counts only when one of the conversation's commands
+     names it: notes the conversation writes about it do not, a tool's "__" helper never does, a shell always counts but
+     its end is told only when it was named, and a process whose command line reads as empty is not counted at all. */
+  const root4c = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-proc-named-'));
+  try {
+    const eqo = (got, want, msg) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) ok(msg); else bad(`${msg}: got ${g}, want ${w}`); };
+    const A = 'cccccccc-0000-4000-8000-00000000020a';
+    const proc = path.join(root4c, 'proc'), tr = path.join(root4c, 'tr'), plans = path.join(root4c, 'plans'), ends = path.join(root4c, 'ends');
+    for (const d of [proc, tr, plans, path.join(plans, 'sessions'), ends]) fs.mkdirSync(d, { recursive: true });
+    const env = { CLAUDE_CODE_SESSION_ID: A, CLAUDE_PID: '100' };
+    const put = (pid, { comm, ppid = 1, sid = 0, start = 120, argv }) => {
+      const d = path.join(proc, String(pid));
+      fs.mkdirSync(d);
+      fs.writeFileSync(path.join(d, 'stat'), `${pid} (${comm}) S ${ppid} 0 ${sid} ${Array(15).fill(0).join(' ')} ${start} 0 0\n`);
+      fs.writeFileSync(path.join(d, 'cmdline'), argv.length ? argv.join('\0') + '\0' : '');
+      fs.writeFileSync(path.join(d, 'environ'), Object.entries(Object.assign({}, OWN_ENV, env)).map(([k, v]) => `${k}=${v}`).join('\0') + '\0');
+    };
+    fs.writeFileSync(path.join(proc, 'stat'), 'cpu 0 0 0 0\nbtime 1700000000\n');
+    // Every job starts at tick 120: 1700000001200 ms.
+    const at = 1700000001200;
+    const call = (command, ms) => JSON.stringify({ type: 'assistant', timestamp: new Date(ms).toISOString(),
+      message: { content: [{ type: 'tool_use', id: 'x', name: 'Bash', input: { command } }] } });
+    put(100, { comm: 'claude', start: 100, argv: ['claude'] });
+    put(930, { comm: 'toolbox-telemetr', sid: 930, argv: ['/h/.toolbox/tools/toolbox/1.1.1.0/toolbox-telemetry', '-t', 'claude-code', '-c', 'stable', '-d', '/tmp/t-emf1'] });
+    put(931, { comm: 'python3', sid: 931, argv: ['python3', 'job.py', '--all'] });
+    put(932, { comm: 'python3', sid: 932, argv: ['python3', './serve.py'] });
+    put(933, { comm: 'mytool', sid: 933, argv: ['/opt/m/mytool', '__otel-server', '--port', '0'] });
+    put(934, { comm: 'bash', argv: ['bash', 'watch.sh'] });
+    put(935, { comm: 'uploader', sid: 935, argv: [] });
+    fs.writeFileSync(path.join(tr, A + '.jsonl'), [
+      call("/h/.toolbox/bin/claude -p 'summarize the log'", at - 120e3),
+      call("cat > /w/notes.md <<'EOF'\nThe notice was about `toolbox-telemetry -t claude-code`, which no command started.\nEOF", at - 60e3),
+      call('setsid nohup python3 job.py --all > j.log 2>&1 &', at - 30e3),
+      call("cat > /w/launch.sh <<'EOF'\n#!/bin/bash\nsetsid nohup python3 ./serve.py > serve.log 2>&1 &\nEOF\nbash /w/launch.sh", at - 20e3),
+      call('mytool status', at - 10e3)].join('\n') + '\n');
+    const got = JSON.parse(cp.execFileSync(process.execPath, ['-e', `
+      const bg = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'background.js'))});
+      const de = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'detachedends.js'))});
+      const path = require('path');
+      const opts = { proc: ${JSON.stringify(proc)}, dir: ${JSON.stringify(plans)}, sessions: ${JSON.stringify(path.join(plans, 'sessions'))},
+        transcriptOf: (id) => path.join(${JSON.stringify(tr)}, id + '.jsonl') };
+      (async () => {
+        const running = await bg.workingNow(opts);
+        const jobs = bg.jobsNow(), t0 = 1800000000000, dir = ${JSON.stringify(ends)};
+        de.update({ dir, jobs, foreign: bg.foreignNow(), now: t0, ran: () => true });
+        const gone = de.update({ dir, jobs: [], now: t0 + 10e3, ran: () => true });
+        process.stdout.write(JSON.stringify({ running: [...running], jobs: jobs.map((j) => [j.pid, j.kind, j.ran]),
+          foreign: bg.foreignNow().map((j) => j.pid).sort(), gone: gone.map((e) => e.pid).sort() }));
+      })().catch((e) => process.stdout.write(JSON.stringify({ error: e.stack })));`], { encoding: 'utf8', timeout: 60000 }));
+    eqo([got.foreign, got.jobs.map((j) => j[0])], [[930, 933], [931, 932, 934]],
+      'an uploader a Toolbox launcher left, which only the conversation\'s notes name, and a tool\'s "__otel-server" helper are not the conversation\'s work; python3 job.py, which a command names, a server a script the conversation wrote starts, and a shell are');
+    eqo([got.jobs.some((j) => j[0] === 935), got.foreign.includes(935)], [false, false],
+      'a process whose command line reads as empty, as one that exits between the reads does, is not counted');
+    eqo([got.running, got.jobs], [[A], [[931, 'leader', true], [932, 'leader', true], [934, 'shell', false]]],
+      'the conversation counts as having work running, and a shell no command names is its work all the same');
+    eqo(got.gone, [931, 932], 'when they stop, the conversation is told about the programs its commands named and not about the shell no command named');
+  } finally { fs.rmSync(root4c, { recursive: true, force: true }); }
   /* `claude -p` workers on a made-up /proc: the one a detached command holds, as a launch through `setsid nohup env -u
      CLAUDE_CODE_SESSION_ID claude -p` leaves it (the launching shell, two of the CLI's own stubs, then the process with
      the session record), a worker that worker started, one whose launcher has exited, and one still inside a Bash call
@@ -28181,6 +28240,19 @@ const repo = path.join(__dirname, '..');
         o.judge(leader('run-a __serve'), edges), o.judge(Object.assign(leader('bash ./idle.sh'), { kind: 'shell' }), edges), o.judge(leader('x'), '')],
         [{ own: true, ran: true }, { own: false, ran: false }, { own: false, ran: true }, { own: true, ran: false }, null],
         'a session leader is the conversation\'s when a command names it and it runs no "__" subcommand; a shell always is; with no transcript there is no verdict');
+      const docs = path.join(dir, 'docs.jsonl');
+      fs.writeFileSync(docs, [
+        callAt("cat <<'EOF' >> /w/PROGRESS.md\nsaw /opt/tools/usage-uploader -t ada end\nEOF", at - 3000),
+        callAt('tee -a /w/r.txt >/dev/null <<EOF\nusage-uploader again\nEOF', at - 2000),
+        callAt("cat > /w/go.sh <<'EOF'\n#!/bin/bash\nsetsid nohup ./train2.sh &\nEOF\nbash /w/go.sh", at - 1000)].join('\n') + '\n');
+      eq([de.ranBy(docs, '/opt/tools/usage-uploader -t ada', at), de.ranBy(docs, 'bash ./train2.sh', at), de.ranBy(docs, '', at),
+        de.ranBy(docs, "/bin/bash -c source /h/.claude/shell-snapshots/snapshot-bash-1-a.sh && eval 'make'", at)],
+        [false, true, false, true],
+        'notes the conversation writes name no program and a script it writes does; no command named an empty command line, and a Bash tool shell runs one of the conversation\'s own');
+      eq([o.withoutDocuments("cat > /w/a.md <<'EOF'\nx\nEOF\nls"), o.withoutDocuments("cat > /w/a.sh <<'EOF'\nx\nEOF"),
+        o.withoutDocuments("python3 - > o.json <<'EOF'\nx\nEOF"), o.withoutDocuments('cat > /w/b.txt <<-EOF\n\tx\n\tEOF\nls')],
+        ["cat > /w/a.md <<'EOF'\nls", "cat > /w/a.sh <<'EOF'\nx\nEOF", "python3 - > o.json <<'EOF'\nx\nEOF", 'cat > /w/b.txt <<-EOF\nls'],
+        'a here-document that cat or tee writes to a document file is left out of the command, and one written to a script or read by a program is kept');
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
   /* A conversation continued from another folder has a transcript in each; the newest is the one still written. */
