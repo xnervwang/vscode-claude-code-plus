@@ -1040,14 +1040,32 @@ const EDITS = [
      * unfinished until its tab was shown, and claudeCodePlus.loadRestoredTabs, which loads background tabs, had them
      * refused at the third window start. If no frame has come within a second, the wait continues as it does for a
      * hidden page; a page that is drawn gets its two frames long before that.
+     *
+     * From 2.1.349 each frame is awaited through a function that is also given the panel's state and, after 3 s without
+     * the frame, marks the open unseen; the next start discounts such an open only if the page was closed with a
+     * pagehide in between. The one-second limit here ends the wait before that mark is set, so counting the open
+     * finished does not depend on how the page was closed. Cancelling that function's wait also stops its 3 s count.
      */
     name: 'open counted finished without frames',
     group: 'health',
-    re: /function ([\w$]+)\(([\w$]+)\)\{let ([\w$]+),([\w$]+),([\w$]+)=\(\)=>\{\3=void 0,\4=setTimeout\(\2,([\w$]+)\)\};if\(document\.visibilityState==="hidden"\)\5\(\);else \3=requestAnimationFrame\(\(\)=>\{\3=requestAnimationFrame\(\5\)\}\);return\(\)=>\{if\(\3!==void 0\)cancelAnimationFrame\(\3\);clearTimeout\(\4\)\}\}/g,
-    to: (m, fn, done, frame, timer, go, ms) => `function ${fn}(${done}){let ${frame},${timer},ccpNoFrame,${go}=()=>{clearTimeout(ccpNoFrame),${frame}=void 0,`
-      + `${timer}=setTimeout(${done},${ms})};if(document.visibilityState==="hidden")${go}();else ${frame}=requestAnimationFrame(()=>{${frame}=requestAnimationFrame(${go})}),`
-      + `ccpNoFrame=setTimeout(()=>{if(${frame}!==void 0)cancelAnimationFrame(${frame});${go}()},1000);`
-      + `return()=>{if(${frame}!==void 0)cancelAnimationFrame(${frame});clearTimeout(${timer});clearTimeout(ccpNoFrame)}}`,
+    shapes: [
+      {
+        note: '2.1.349 and later: each frame is awaited through a function given the panel state',
+        re: /function ([\w$]+)\(([\w$]+),([\w$]+)\)\{let ([\w$]+),([\w$]+),([\w$]+)=\(\)=>\{\4=void 0,\5=setTimeout\(\3,([\w$]+)\)\};if\(document\.visibilityState==="hidden"\)\6\(\);else \4=([\w$]+)\(\2,\(\)=>\{\4=\8\(\2,\6\)\}\);return\(\)=>\{\4\?\.\(\),clearTimeout\(\5\)\}\}/g,
+        to: (m, fn, state, done, frame, timer, go, ms, frameOf) => `function ${fn}(${state},${done}){let ${frame},${timer},ccpNoFrame,${go}=()=>{clearTimeout(ccpNoFrame),${frame}=void 0,`
+          + `${timer}=setTimeout(${done},${ms})};if(document.visibilityState==="hidden")${go}();else ${frame}=${frameOf}(${state},()=>{${frame}=${frameOf}(${state},${go})}),`
+          + `ccpNoFrame=setTimeout(()=>{${frame}?.();${go}()},1000);`
+          + `return()=>{${frame}?.(),clearTimeout(${timer}),clearTimeout(ccpNoFrame)}}`,
+      },
+      {
+        note: 'through 2.1.348: the frames are requested in place',
+        re: /function ([\w$]+)\(([\w$]+)\)\{let ([\w$]+),([\w$]+),([\w$]+)=\(\)=>\{\3=void 0,\4=setTimeout\(\2,([\w$]+)\)\};if\(document\.visibilityState==="hidden"\)\5\(\);else \3=requestAnimationFrame\(\(\)=>\{\3=requestAnimationFrame\(\5\)\}\);return\(\)=>\{if\(\3!==void 0\)cancelAnimationFrame\(\3\);clearTimeout\(\4\)\}\}/g,
+        to: (m, fn, done, frame, timer, go, ms) => `function ${fn}(${done}){let ${frame},${timer},ccpNoFrame,${go}=()=>{clearTimeout(ccpNoFrame),${frame}=void 0,`
+          + `${timer}=setTimeout(${done},${ms})};if(document.visibilityState==="hidden")${go}();else ${frame}=requestAnimationFrame(()=>{${frame}=requestAnimationFrame(${go})}),`
+          + `ccpNoFrame=setTimeout(()=>{if(${frame}!==void 0)cancelAnimationFrame(${frame});${go}()},1000);`
+          + `return()=>{if(${frame}!==void 0)cancelAnimationFrame(${frame});clearTimeout(${timer});clearTimeout(ccpNoFrame)}}`,
+      },
+    ],
   },
 ];
 

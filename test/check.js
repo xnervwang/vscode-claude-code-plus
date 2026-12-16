@@ -13282,38 +13282,73 @@ if (section('loading restored tabs')) {
     ok('it runs only with claudeCodePlus.loadRestoredTabs on, which is off by default');
   } else bad('claudeCodePlus.loadRestoredTabs is not declared off by default, or extension.js does not check it before loading tabs');
 
-  /* How long the panel waits before it treats opening a conversation as finished, in 2.1.330's code, run against a fake
-     clock that this check advances itself: `frameEvery` ms between animation frames until `framesUntil`, or none at
-     all, as in a background tab. */
-  const WAIT = 'function aUn(e){let t,n,i=()=>{t=void 0,n=setTimeout(e,sUn)};if(document.visibilityState==="hidden")i();'
-    + 'else t=requestAnimationFrame(()=>{t=requestAnimationFrame(i)});return()=>{if(t!==void 0)cancelAnimationFrame(t);clearTimeout(n)}}';
+  /* How long the panel waits before it treats opening a conversation as finished, in the code of a build of each shape,
+     run against a fake clock that this check advances itself: `frameEvery` ms between animation frames until
+     `framesUntil`, or none at all, as in a background tab. From 2.1.349 the wait is given the panel's state and, after
+     3 s without a frame, marks the open unseen there and listens for pagehide; `marked` and the listeners left say
+     whether it did. */
+  const WAITS = [
+    {
+      built: '2.1.349', shape: 0, marks: true, start: 'xRn(state,done)',
+      src: 'var kRn=3000,yRn=3;function xRn(e,t){let n,o,r=()=>{n=void 0,o=setTimeout(t,kRn)};if(document.visibilityState==="hidden")r();'
+        + 'else n=zmt(e,()=>{n=zmt(e,r)});return()=>{n?.(),clearTimeout(o)}}'
+        + 'function zmt(e,t){let n=SRn(e),o=requestAnimationFrame(()=>{n(),t()});return()=>{n(),cancelAnimationFrame(o)}}'
+        + 'function SRn(e){let t=new AbortController,n=0,o=setInterval(()=>{if(++n<yRn)return;clearInterval(o);let r=e.value.unfinishedOpen,a=Date.now();'
+        + 'e.update({unfinishedOpen:r&&{...r,unseenAt:a}}),window.addEventListener("pagehide",()=>window.localStorage.setItem(ige(a),""),{signal:t.signal})},1000);'
+        + 'return()=>{clearInterval(o),t.abort()}}function ige(e){return`claude-vscode-unseen-open.${e}`}',
+    },
+    {
+      built: '2.1.330', shape: 1, start: 'aUn(done)',
+      src: 'var sUn=3000;function aUn(e){let t,n,i=()=>{t=void 0,n=setTimeout(e,sUn)};if(document.visibilityState==="hidden")i();'
+        + 'else t=requestAnimationFrame(()=>{t=requestAnimationFrame(i)});return()=>{if(t!==void 0)cancelAnimationFrame(t);clearTimeout(n)}}',
+    },
+  ];
   const rule = webview.EDITS.find((e) => e.name === 'open counted finished without frames');
-  const runWait = (src, { frameEvery = 0, framesUntil = Infinity, hidden = false, cancelAt = -1, until = 10000 } = {}) => {
+  const runWait = (wait, src, { frameEvery = 0, framesUntil = Infinity, hidden = false, cancelAt = -1, until = 10000 } = {}) => {
     let now = 0, id = 0, fired = [];
-    const timers = new Map(), frames = new Map();
+    const timers = new Map(), frames = new Map(), listeners = [];
+    const clear = (k) => { timers.delete(k); };
+    const state = { value: { unfinishedOpen: { sessionId: 's', count: 1 } }, update(p) { this.value = { ...this.value, ...p }; } };
     const box = {
-      document: { visibilityState: hidden ? 'hidden' : 'visible' }, out: {},
-      setTimeout: (f, ms) => { timers.set(++id, { at: now + ms, f }); return id; }, clearTimeout: (k) => { timers.delete(k); },
+      document: { visibilityState: hidden ? 'hidden' : 'visible' }, out: {}, state,
+      Date: { now: () => now },
+      AbortController: class { constructor() { this.signal = { aborted: false }; } abort() { this.signal.aborted = true; } },
+      window: { addEventListener: (type, f, o) => listeners.push(o && o.signal), localStorage: { setItem() {} } },
+      setTimeout: (f, ms) => { timers.set(++id, { at: now + ms, f }); return id; }, clearTimeout: clear,
+      setInterval: (f, ms) => { timers.set(++id, { at: now + ms, f, every: ms }); return id; }, clearInterval: clear,
       requestAnimationFrame: (f) => { frames.set(++id, f); return id; }, cancelAnimationFrame: (k) => { frames.delete(k); },
     };
-    new vm.Script(`var sUn=3000;${src};out.wait=aUn;`).runInNewContext(box);
+    new vm.Script(`${src};out.wait=(done)=>${wait.start};`).runInNewContext(box);
     const stop = box.out.wait(() => { fired.push(now); });
     for (now = 1; now <= until; now++) {
       if (now === cancelAt) stop();
       if (frameEvery && now <= framesUntil && now % frameEvery === 0) { const due = [...frames.values()]; frames.clear(); due.forEach((f) => f(now)); }
-      for (const [k, t] of [...timers]) if (t.at <= now) { timers.delete(k); t.f(); }
+      for (const [k, t] of [...timers]) {
+        if (t.at > now || timers.get(k) !== t) continue;
+        if (t.every) timers.set(k, { ...t, at: t.at + t.every }); else timers.delete(k);
+        t.f();
+      }
     }
-    return { fired, left: timers.size + frames.size };
+    return { fired, left: timers.size + frames.size + listeners.filter((s) => s && !s.aborted).length, marked: state.value.unfinishedOpen.unseenAt !== undefined };
   };
-  const unpatched = runWait(WAIT);
-  if (!unpatched.fired.length) {
-    ok('as Claude Code writes it, the wait never ends in a page that gets no animation frames, the bug this edit fixes');
-  } else bad(`the unpatched wait ended at ${unpatched.fired} ms with no frames, so the edit may be fixing nothing`);
-  const patched = rule ? WAIT.replace(rule.re, rule.to) : null;
-  if (rule) rule.re.lastIndex = 0;
-  if (!patched || patched === WAIT) {
-    bad('no panel edit lets opening a conversation count as finished in a page that gets no animation frames');
-  } else {
+  for (const wait of WAITS) {
+    const unpatched = runWait(wait, wait.src);
+    if (!unpatched.fired.length) {
+      ok(`${wait.built}: as Claude Code writes it, the wait never ends in a page that gets no animation frames, the bug this edit fixes`);
+    } else bad(`${wait.built}: the unpatched wait ended at ${unpatched.fired} ms with no frames, so the edit may be fixing nothing`);
+    if (wait.marks) {
+      if (unpatched.marked) ok(`${wait.built}: as Claude Code writes it, the open is marked unseen there, and the page listens for pagehide to discount it at the next start`);
+      else bad(`${wait.built}: the unpatched wait did not mark the open unseen with no frames, so "marks nothing unseen" below proves nothing`);
+    }
+    const picked = rule ? pickShape(wait.src, rule, 'Claude Code') : { error: 'no such edit' };
+    const patched = picked.shape ? wait.src.replace(picked.shape.re, picked.shape.to) : null;
+    if (picked.shape) picked.shape.re.lastIndex = 0;
+    if (!patched || patched === wait.src) {
+      bad(`${wait.built}: no panel edit lets opening a conversation count as finished in a page that gets no animation frames${picked.error ? ` (${picked.error})` : ''}`);
+      continue;
+    }
+    if (picked.index === wait.shape) ok(`${wait.built}: the edit takes its shape ${wait.shape + 1} of ${picked.total} (${picked.note})`);
+    else bad(`${wait.built}: the edit took shape ${picked.index + 1}, expected ${wait.shape + 1}`);
     const cases = [
       ['no frames at all, as in a background tab', {}, [4000]],
       ['frames every 16 ms', { frameEvery: 16 }, [3032]],
@@ -13323,10 +13358,11 @@ if (section('loading restored tabs')) {
       ['cancelled during the 3 s after the frames', { frameEvery: 16, cancelAt: 2000 }, []],
     ];
     for (const [what, opts, want] of cases) {
-      const got = runWait(patched, opts);
-      if (JSON.stringify(got.fired) === JSON.stringify(want) && got.left === 0) {
-        ok(`${what}: ${want.length ? `it ends once, at ${want[0]} ms` : 'it never ends'}, and leaves no timer or frame request behind`);
-      } else bad(`${what}: ended at ${JSON.stringify(got.fired)} with ${got.left} timer(s) or frame(s) left, expected ${JSON.stringify(want)} and none`);
+      const got = runWait(wait, patched, opts);
+      if (JSON.stringify(got.fired) === JSON.stringify(want) && got.left === 0 && !got.marked) {
+        ok(`${wait.built}, ${what}: ${want.length ? `it ends once, at ${want[0]} ms` : 'it never ends'}, marks nothing unseen and leaves no timer, frame request or listener behind`);
+      } else bad(`${wait.built}, ${what}: ended at ${JSON.stringify(got.fired)} with ${got.left} timer(s), frame(s) or listener(s) left`
+        + `${got.marked ? ' and the open marked unseen' : ''}, expected ${JSON.stringify(want)} and none`);
     }
   }
 }
