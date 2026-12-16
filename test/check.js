@@ -28253,6 +28253,17 @@ const repo = path.join(__dirname, '..');
         o.withoutDocuments("python3 - > o.json <<'EOF'\nx\nEOF"), o.withoutDocuments('cat > /w/b.txt <<-EOF\n\tx\n\tEOF\nls')],
         ["cat > /w/a.md <<'EOF'\nls", "cat > /w/a.sh <<'EOF'\nx\nEOF", "python3 - > o.json <<'EOF'\nx\nEOF", 'cat > /w/b.txt <<-EOF\nls'],
         'a here-document that cat or tee writes to a document file is left out of the command, and one written to a script or read by a program is kept');
+      eq([o.withoutDocuments('cat >> /w/log.txt <<< finished\nsetsid nohup python3 train.py &'), o.withoutDocuments("tee -a /w/n.md <<< 'done'\nsetsid nohup ./train4.sh &"),
+        o.withoutDocuments("cat <<'EOF' | bash > /w/run.log\nsetsid nohup ./train3.sh &\nEOF"), o.withoutDocuments('cat > /w/c.md <<EOF || true\nx\nEOF')],
+        ['cat >> /w/log.txt <<< finished\nsetsid nohup python3 train.py &', "tee -a /w/n.md <<< 'done'\nsetsid nohup ./train4.sh &",
+          "cat <<'EOF' | bash > /w/run.log\nsetsid nohup ./train3.sh &\nEOF", 'cat > /w/c.md <<EOF || true'],
+        'a here-string is not a here-document and a here-document piped into a shell is kept, while one written to a document file with || after it is left out');
+      const docs2 = path.join(dir, 'docs2.jsonl');
+      fs.writeFileSync(docs2, [
+        callAt('cat >> /w/log.txt <<< finished\nsetsid nohup python3 train.py &', at - 2000),
+        callAt("cat <<'EOF' | bash > /w/run.log\nsetsid nohup ./train3.sh &\nEOF", at - 1000)].join('\n') + '\n');
+      eq([de.ranBy(docs2, 'python3 train.py', at), de.ranBy(docs2, 'bash ./train3.sh', at)], [true, true],
+        'a program started on the line after a here-string, and one a here-document piped into a shell starts, are named');
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
   /* A conversation continued from another folder has a transcript in each; the newest is the one still written. */

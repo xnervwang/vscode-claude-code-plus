@@ -57,11 +57,13 @@ function programNames(command) {
 
 /*
  * A line that starts a here-document `cat` or `tee` writes to a document file: notes, a report, data. A script it
- * writes keeps its text, since the conversation may run it next.
+ * writes keeps its text, since the conversation may run it next, and so does one the line pipes into another program,
+ * which may be a shell that runs it. `<<<` is a here-string, which has no body to leave out.
  */
-const HEREDOC = /<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/;
+const HEREDOC = /(?<!<)<<(?!<)-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/;
 const WRITER = /^[\s({]*(?:\S*\/)?(?:cat|tee)\b/;
 const DOCUMENT = /(?:>>?\s*|\btee\s+(?:-a\s+)?)(['"]?)[^\s'"|;&<>]+\.(?:md|markdown|txt|rst|adoc|json|jsonl|ya?ml|toml|csv|tsv|html?|xml|log)\1(?=[\s;|&)<>]|$)/i;
+const PIPE = /(?:^|[^|])\|(?!\|)/;
 
 /* Command text `command` without the bodies of the here-documents it writes to document files. */
 function withoutDocuments(command) {
@@ -72,7 +74,7 @@ function withoutDocuments(command) {
     const line = lines[i];
     kept.push(line);
     const h = HEREDOC.exec(line);
-    if (!h || !WRITER.test(line) || !DOCUMENT.test(line)) continue;
+    if (!h || !WRITER.test(line) || !DOCUMENT.test(line) || PIPE.test(line)) continue;
     const tabs = /<<-/.test(h[0]);
     let j = i + 1;
     while (j < lines.length && (tabs ? lines[j].replace(/^\t+/, '') : lines[j]) !== h[2]) j++;
