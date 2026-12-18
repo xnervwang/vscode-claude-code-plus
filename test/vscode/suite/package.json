@@ -1,7 +1,0 @@
-{
-  "name": "ccp-vscode-suite",
-  "publisher": "ccp-tests",
-  "version": "0.0.0",
-  "private": true,
-  "engines": { "vscode": "^1.94.0" }
-}

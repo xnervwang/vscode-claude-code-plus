@@ -1,7 +1,7 @@
 {
   "name": "claude-code-plus",
   "displayName": "Claude Code Plus",
-  "description": "Help Claude track open work across topics and compaction. Claude starts and updates a plan as you talk; Agent Plus installs with this extension and shows the plan beside the Claude Code panel, and you can answer by row number, even for several rows in one message: \"2.1: not now\". Rows Claude proposes stay \"discussing\" until you agree to make them \"todo\". The Claude Code panel also gets a line under each reply for time, context use, cost, model and effort, plus sound alerts.",
+  "description": "Claude Code Plus is now part of Agent Tower, which VS Code installs when you update Claude Code Plus.",
   "version": "1.34.1",
   "publisher": "xnervwang",
   "license": "BSD-3-Clause",
@@ -18,8 +18,7 @@
     "Chat"
   ],
   "extensionDependencies": [
-    "anthropic.claude-code",
-    "xnervwang.agent-plus"
+    "xnervwang.agent-tower"
   ],
   "keywords": [
     "claude",
@@ -52,82 +51,16 @@
   "extensionKind": [
     "workspace"
   ],
-  "agentPlus": {
-    "protocol": 1,
-    "sourceIds": 2
-  },
   "capabilities": {
     "untrustedWorkspaces": {
-      "supported": "limited",
-      "description": "In Restricted Mode, this extension does nothing. It starts when the workspace is trusted. Anthropic's Claude Code extension is also disabled in Restricted Mode."
+      "supported": true
     }
   },
   "activationEvents": [
     "onStartupFinished"
   ],
   "main": "./extension.js",
-  "l10n": "./src/l10n",
   "contributes": {
-    "commands": [
-      {
-        "command": "claudeCodePlus.openSettings",
-        "title": "Claude Code Plus: Settings"
-      },
-      {
-        "command": "claudeCodePlus.toggle",
-        "title": "Claude Code Plus: Toggle On/Off"
-      },
-      {
-        "command": "claudeCodePlus.enable",
-        "title": "Claude Code Plus: Turn On"
-      },
-      {
-        "command": "claudeCodePlus.disable",
-        "title": "Claude Code Plus: Turn Off"
-      },
-      {
-        "command": "claudeCodePlus.remove",
-        "title": "Claude Code Plus: Remove from Claude Code (restore original files)"
-      },
-      {
-        "command": "claudeCodePlus.status",
-        "title": "Claude Code Plus: Show Status"
-      },
-      {
-        "command": "claudeCodePlus.checkClaudeCodeUpdate",
-        "title": "Claude Code Plus: Check for Claude Code Updates"
-      },
-      {
-        "command": "claudeCodePlus.installWorkPlanPlugin",
-        "title": "Claude Code Plus: Install the Work Plan Plugin for Claude Code"
-      },
-      {
-        "command": "claudeCodePlus.showOpenLatency",
-        "title": "Claude Code Plus: Show How Long Opening a Panel Took"
-      },
-      {
-        "command": "claudeCodePlus.disableWorkPlanPlugin",
-        "title": "Claude Code Plus: Stop Loading the Work Plan Plugin"
-      }
-    ],
-    "viewsContainers": {
-      "panel": [
-        {
-          "id": "claudeCodePlusSteward",
-          "title": "Supervisor",
-          "icon": "images/steward.svg"
-        }
-      ]
-    },
-    "views": {
-      "claudeCodePlusSteward": [
-        {
-          "type": "webview",
-          "id": "claudeCodePlus.steward",
-          "name": "Supervisor"
-        }
-      ]
-    },
     "configuration": {
       "title": "Claude Code Plus",
       "properties": {
@@ -288,7 +221,7 @@
         "claudeCodePlus.show.conversationLinks": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "In Claude's replies, you can click another conversation's name or session ID to open it in its own VS Code window. A name in corner brackets (\u300cname\u300d) becomes a link if it has at least 4 characters or at least 2 Chinese, Japanese or Korean characters. A standalone name must be at least 10 characters wide, counting each character from those languages as 2. Either the full session ID or its first 8 characters can become a link. Session IDs in file paths are skipped. Links can open any conversation Agent Plus lists, across all its agents, including Codex. Code blocks, existing links and your own messages are left alone, and so is the conversation's own name. Takes effect without a reload."
+          "markdownDescription": "In Claude's replies, you can click another conversation's name or session ID to open it in its own VS Code window. A name in corner brackets (「name」) becomes a link if it has at least 4 characters or at least 2 Chinese, Japanese or Korean characters. A standalone name must be at least 10 characters wide, counting each character from those languages as 2. Either the full session ID or its first 8 characters can become a link. Session IDs in file paths are skipped. Links can open any conversation Agent Plus lists, across all its agents, including Codex. Code blocks, existing links and your own messages are left alone, and so is the conversation's own name. Takes effect without a reload."
         },
         "claudeCodePlus.show.planBar": {
           "type": "boolean",

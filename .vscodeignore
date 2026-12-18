@@ -1,31 +1,12 @@
 # What a published package carries, by subtraction: the same set build/pack.sh copies, which is package.json,
-# extension.js, uninstall.js, src/, images/, claude-plugin/, README.md and LICENSE. Anything added to the repository
-# that is not one of those belongs on this list, or it ships to every install for no reason.
+# extension.js, uninstall.js, src/, images/, README.md and LICENSE. Anything added to the repository that is not one of
+# those belongs on this list, or it ships to every install for no reason.
 .github/**
 .gitignore
 .vscodeignore
 build/**
-logs/**
-# Claude Code writes this project's scheduled tasks here.
-.claude/**
 test/**
 CONTRIBUTING.md
-docs/**
-supported-versions.json
-# The list of files copied from Agent Plus, read by build/sync-shared.js.
-shared.json
-
-# Python leaves compiled bytecode beside a module it imports, so running the plugin's hooks locally seeds these inside
-# the tree that ships. They are a build artifact of whoever last ran them.
-**/__pycache__/**
-
-# The screenshots of the README and the handbook. Packaging rewrites every relative image link to an absolute one, so
-# the copies inside the package are never the ones displayed - and they are most of its weight. The icon stays: that
-# one is read from here.
-images/shots/**
 
 # Source of images/icon.png, which the store reads.
 images/icon.svg
-
-# The last version of the old id, built by build/pack-shim.sh.
-shim/**

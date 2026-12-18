@@ -4,7 +4,8 @@
 
 'use strict';
 /*
- * The pin that src/update-hold.js put on its target, recorded so that this extension's uninstall hook can take it off.
+ * The pin that earlier releases of this extension put on Claude Code while they managed its updates, recorded so that it
+ * can be taken off again. This release only reads the record and takes the pin off (restore()).
  *
  * VS Code skips an extension in its automatic updates when the extension is pinned (metadata.pinned in the
  * extensions.json of the folder it is installed in), when the user unchecked its Auto Update, or when automatic updates
@@ -12,9 +13,7 @@
  * starts is installed again at its own version, which pins it, and every version installed after that is pinned too.
  * Only then is a record written.
  *
- * The record is a file in the extensions folder, beside extensions.json, where this extension's own folder is too. The
- * uninstall hook runs from that folder without the VS Code API, and VS Code deletes the extension's global storage after
- * the hook has run, so the record is not kept there.
+ * The record is a file in the extensions folder, beside extensions.json, where this extension's own folder is too.
  *
  * restore() takes the pin off while the installed version is still pinned and is not older than the recorded one. A newer
  * one was installed by hand through Update, which keeps the pin the version before had. An older one is a version the
