@@ -7,9 +7,10 @@
  * The way a user moves to this release, in a VS Code of its own:
  *
  *   node test/vscode/switch/run.js --shell <.vsix> --out <dir> [--claude <version>] [--from <version>] [--manage]
- *                                  [--upgrade-claude] [--tower <.vsix>]
+ *                                  [--upgrade-claude] [--unpin-claude] [--tower <.vsix>]
  *
- *   1. Installs Claude Code <version> and the last full release of Claude Code Plus (--from, 1.34.1 by default) from the
+ *   1. Installs Claude Code <version> (with "latest", the newest one by its id, which leaves it unpinned the way an
+ *      install from the Extensions view does) and the last full release of Claude Code Plus (--from, 1.34.1 by default) from the
  *      Visual Studio Marketplace, which brings Agent Plus in as its dependency. Writes two made-up conversations.
  *   2. Starts a window, waits until that release has patched Claude Code and registered its plugin, opens the Claude
  *      Code panel once and writes a work plan for each conversation with the plugin's own plan-row.py. With --manage it
@@ -42,6 +43,9 @@ const FROM = flag('--from', '1.34.1');
 const TOWER = flag('--tower') ? path.resolve(flag('--tower')) : '';
 const MANAGE = has('--manage');
 const UPGRADE = has('--upgrade-claude');
+/* VS Code pins an extension installed from a .vsix file; this takes that pin off, as for an install from the Extensions
+   view, so that managing Claude Code's updates (--manage) pins it and records the pin. */
+const UNPIN = has('--unpin-claude');
 const IDS = { plus: 'xnervwang.claude-code-plus', claude: 'anthropic.claude-code', tower: 'xnervwang.agent-tower' };
 /* Claude Code ships a build per platform, with its command-line program inside. */
 const PLATFORM = `linux-${process.arch === 'arm64' ? 'arm64' : 'x64'}`;
@@ -54,7 +58,7 @@ const R = {
 const CONFIG = path.join(R.home, '.claude');
 const PLAN_DIR = path.join(CONFIG, 'plugins', 'data', 'agent-work-plan-claude-code-plus');
 const STORAGE = path.join(R.user, 'User', 'globalStorage');
-const result = { started: new Date().toISOString(), options: { CLAUDE_VERSION, FROM, MANAGE, UPGRADE, TOWER: !!TOWER }, steps: [], checks: {} };
+const result = { started: new Date().toISOString(), options: { CLAUDE_VERSION, FROM, MANAGE, UPGRADE, UNPIN, TOWER: !!TOWER }, steps: [], checks: {} };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const say = (line) => { console.log(`[switch] ${line}`); result.steps.push(line); };
 const save = () => fs.writeFileSync(path.join(R.result, 'result.json'), JSON.stringify(result, null, 2) + '\n');
@@ -211,7 +215,7 @@ const registeredNow = () => {
   return !!(p && p.plugins && p.plugins['agent-work-plan@claude-code-plus']);
 };
 const records = () => ({
-  enabled: Object.keys((readJson(path.join(CONFIG, 'settings.json')) || {}).enabledPlugins || {}),
+  enabled: (readJson(path.join(CONFIG, 'settings.json')) || {}).enabledPlugins || {},
   extraMarketplaces: Object.keys((readJson(path.join(CONFIG, 'settings.json')) || {}).extraKnownMarketplaces || {}),
   known: Object.keys(readJson(path.join(CONFIG, 'plugins', 'known_marketplaces.json')) || {}),
   installed: Object.keys((readJson(path.join(CONFIG, 'plugins', 'installed_plugins.json')) || {}).plugins || {}),
@@ -228,17 +232,25 @@ async function main() {
   say(`VS Code ${path.basename(path.dirname(exe))}`);
 
   /* 1 */
-  const claudeVsix = await download('anthropic', 'claude-code', CLAUDE_VERSION, PLATFORM);
   const plusVsix = await download('xnervwang', 'claude-code-plus', FROM, '');
-  const shipped = { [CLAUDE_VERSION]: vsixFiles(claudeVsix) };
+  const shipped = {};
   fs.mkdirSync(path.join(R.user, 'User'), { recursive: true });
   fs.writeFileSync(path.join(R.user, 'User', 'settings.json'), JSON.stringify({
     'extensions.autoUpdate': false, 'extensions.autoCheckUpdates': false, 'update.mode': 'none', 'telemetry.telemetryLevel': 'off',
     'workbench.startupEditor': 'none', 'claudeCodePlus.manageClaudeCodeUpdates': MANAGE,
   }, null, 2));
-  cli(['--install-extension', claudeVsix, '--force']);
+  if (CLAUDE_VERSION === 'latest') cli(['--install-extension', IDS.claude]);
+  else cli(['--install-extension', await download('anthropic', 'claude-code', CLAUDE_VERSION, PLATFORM), '--force']);
+  const claudeInstalled = (installed().find((l) => l.toLowerCase().startsWith(`${IDS.claude}@`)) || '').split('@')[1];
+  shipped[claudeInstalled] = vsixFiles(await download('anthropic', 'claude-code', claudeInstalled, PLATFORM));
+  if (UNPIN) {
+    const file = path.join(R.exts, 'extensions.json');
+    const list = readJson(file);
+    for (const e of list) if (e.identifier && e.identifier.id === IDS.claude && e.metadata) delete e.metadata.pinned;
+    fs.writeFileSync(file, JSON.stringify(list));
+  }
   cli(['--install-extension', plusVsix, '--force']);
-  say(`installed: ${installed().join(', ')}`);
+  say(`installed: ${installed().join(', ')}; Claude Code: ${JSON.stringify(pinOf())}`);
   const pristine = {};
   for (const d of claudeDirs()) pristine[path.basename(d)] = treeHash(d);
   SESSIONS.forEach((id, i) => conversation(id, i + 1));
@@ -273,6 +285,7 @@ async function main() {
   let upgradedTo = '';
   if (UPGRADE) {
     upgradedTo = await newest(IDS.claude);
+    if (upgradedTo === claudeInstalled) say(`Claude Code ${upgradedTo} is the newest already; nothing to upgrade to`);
     const v = await download('anthropic', 'claude-code', upgradedTo, PLATFORM);
     cli(['--install-extension', v, '--force']);
     say(`installed Claude Code ${upgradedTo} beside it; folders: ${claudeDirs().map((d) => path.basename(d)).join(', ')}`);
