@@ -43,6 +43,8 @@ const TOWER = flag('--tower') ? path.resolve(flag('--tower')) : '';
 const MANAGE = has('--manage');
 const UPGRADE = has('--upgrade-claude');
 const IDS = { plus: 'xnervwang.claude-code-plus', claude: 'anthropic.claude-code', tower: 'xnervwang.agent-tower' };
+/* Claude Code ships a build per platform, with its command-line program inside. */
+const PLATFORM = `linux-${process.arch === 'arm64' ? 'arm64' : 'x64'}`;
 const SESSIONS = ['5a1e0c3d-0000-4a00-8000-000000000001', '5a1e0c3d-0000-4a00-8000-000000000002'];
 
 const R = {
@@ -226,7 +228,7 @@ async function main() {
   say(`VS Code ${path.basename(path.dirname(exe))}`);
 
   /* 1 */
-  const claudeVsix = await download('anthropic', 'claude-code', CLAUDE_VERSION, 'linux-x64');
+  const claudeVsix = await download('anthropic', 'claude-code', CLAUDE_VERSION, PLATFORM);
   const plusVsix = await download('xnervwang', 'claude-code-plus', FROM, '');
   const shipped = { [CLAUDE_VERSION]: vsixFiles(claudeVsix) };
   fs.mkdirSync(path.join(R.user, 'User'), { recursive: true });
@@ -271,7 +273,7 @@ async function main() {
   let upgradedTo = '';
   if (UPGRADE) {
     upgradedTo = await newest(IDS.claude);
-    const v = await download('anthropic', 'claude-code', upgradedTo, 'linux-x64');
+    const v = await download('anthropic', 'claude-code', upgradedTo, PLATFORM);
     cli(['--install-extension', v, '--force']);
     say(`installed Claude Code ${upgradedTo} beside it; folders: ${claudeDirs().map((d) => path.basename(d)).join(', ')}`);
     shipped[upgradedTo] = vsixFiles(v);
@@ -295,7 +297,7 @@ async function main() {
   result.checks.claudeFolders = {};
   for (const d of claudeDirs()) {
     const name = path.basename(d);
-    const version = name.slice(`${IDS.claude}-`.length).replace(/-linux-x64$/, '');
+    const version = name.slice(`${IDS.claude}-`.length).replace(/-linux-(?:x64|arm64)$/, '');
     const now = treeHash(d);
     const vsDiff = shipped[version] ? diff(shipped[version], now) : ['no package to compare'];
     result.checks.claudeFolders[name] = {
