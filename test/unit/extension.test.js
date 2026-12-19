@@ -3,8 +3,8 @@
 // All rights reserved.
 
 'use strict';
-/* The entry point against a stand-in for the vscode module: it cleans up after activate() returns, shows nothing and
-   stores nothing. */
+/* The entry point against a stand-in for the vscode module: it cleans up after activate() returns, takes the links
+   earlier releases gave out, shows nothing and stores nothing. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Module = require('module');
@@ -13,7 +13,7 @@ const path = require('path');
 const h = require('./helpers');
 const targets = require('../../src/restore-targets');
 
-test('activate cleans up, shows nothing and writes no state of its own', async () => {
+test('activate cleans up, takes the links, shows nothing and writes no state of its own', async () => {
   const home = h.tmp('activate');
   const exts = path.join(home, '.vscode-server', 'extensions');
   const claude = h.patch(h.claudeInstall(exts));
@@ -42,7 +42,7 @@ test('activate cleans up, shows nothing and writes no state of its own', async (
     assert.notEqual(fs.readFileSync(targets.panelFile(claude), 'utf8'), h.OFFICIAL.panel, 'nothing is done before activate returns');
     await new Promise((r) => setTimeout(r, 0));
     assert.equal(fs.readFileSync(targets.panelFile(claude), 'utf8'), h.OFFICIAL.panel);
-    assert.deepEqual(calls, ['createOutputChannel']);
+    assert.deepEqual(calls, ['createOutputChannel', 'registerUriHandler']);
     assert.equal(lines.filter((l) => / restored in /.test(l)).length, 3, lines.join('\n'));
   } finally {
     ext.deactivate();

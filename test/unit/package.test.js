@@ -17,9 +17,9 @@ const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
    inspect(), which in a remote window reads a machine setting only while some extension there declares it. */
 const LAST_FULL = 'v1.34.1';
 
-test('the manifest depends on Agent Tower alone, starts once at startup and contributes only the settings', () => {
+test('the manifest depends on Agent Tower alone, starts at startup and for a link, and contributes only the settings', () => {
   assert.deepEqual(pkg.extensionDependencies, ['xnervwang.agent-tower']);
-  assert.deepEqual(pkg.activationEvents, ['onStartupFinished']);
+  assert.deepEqual(pkg.activationEvents, ['onStartupFinished', 'onUri']);
   assert.deepEqual(Object.keys(pkg.contributes), ['configuration']);
   assert.equal(pkg.displayName, 'Claude Code Plus');
   assert.equal(pkg.scripts['vscode:uninstall'], 'node ./uninstall.js');
@@ -39,7 +39,7 @@ test('the settings are declared as the last full release declared them', (t) => 
   assert.deepEqual(shape(pkg.contributes.configuration), shape(JSON.parse(r.stdout).contributes.configuration));
 });
 
-test('the package carries the entry points, the cleanup and nothing else', () => {
+test('the package carries the entry points, the cleanup, the link handler and nothing else', () => {
   const pack = require('../../build/pack-vsix');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccp-shell-pack-'));
   pack.stage(ROOT, dir, pack.listedIn(ROOT));
@@ -52,12 +52,12 @@ test('the package carries the entry points, the cleanup and nothing else', () =>
   };
   walk('');
   assert.deepEqual(files, ['LICENSE.txt', 'README.md', 'extension.js', 'images/icon.png', 'package.json',
-    'src/cleanup.js', 'src/files.js', 'src/installed-copies.js', 'src/patch-target.js', 'src/registration.js',
+    'src/cleanup.js', 'src/files.js', 'src/installed-copies.js', 'src/open-link.js', 'src/patch-target.js', 'src/registration.js',
     'src/restore-targets.js', 'src/update-hold-pin.js', 'uninstall.js']);
 });
 
 test('every module the package carries is loaded by the entry points', () => {
-  require('../../src/cleanup');
+  require('../../extension');
   const loaded = new Set(Object.keys(require.cache).filter((k) => k.startsWith(path.join(ROOT, 'src'))));
   for (const f of fs.readdirSync(path.join(ROOT, 'src'))) assert.ok(loaded.has(path.join(ROOT, 'src', f)), `src/${f} is not used`);
 });
