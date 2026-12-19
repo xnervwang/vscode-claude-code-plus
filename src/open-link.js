@@ -4,12 +4,13 @@
 
 'use strict';
 /*
- * Links to a conversation that earlier releases gave out, vscode://xnervwang.claude-code-plus/open?session=<session id>,
- * with &source=<source id> for a conversation of another agent than Claude Code. VS Code hands such a link to this
- * extension, which passes the conversation it names to Agent Tower's Go to the conversation command; Agent Tower opens
- * it where it is shown, as it opens a link under its own id. The link is read as Agent Tower reads one
- * (src/conversation-uri.js there): only /open, a session id and a source id of the same shapes, the source Claude Code's
- * when the link names none.
+ * Conversation links from version 1.34.1 or earlier: vscode://xnervwang.claude-code-plus/open?session=<session id>, plus
+ * &source=<source id> for another agent's conversation. VS Code hands such a link to this extension, which passes its
+ * target to Agent Tower's agentTower.openConversation command. Agent Tower then opens the conversation as it does for
+ * a link under its own id.
+ *
+ * Parsing follows Agent Tower's src/conversation-uri.js: only /open, a session id and a source id of the same shapes,
+ * and Claude Code as the source when the link names none.
  *
  *   targetOf(path, query)   { sourceId, sessionId } of an /open link, or null
  *   handler(vscode, say)    the object to give vscode.window.registerUriHandler

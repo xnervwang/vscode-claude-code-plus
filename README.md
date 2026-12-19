@@ -4,4 +4,4 @@ Claude Code Plus (`xnervwang.claude-code-plus`) added features to Anthropic's Cl
 
 On startup, Claude Code Plus restores the files it patched in Claude Code and removes the work plan plugin it registered there (`agent-work-plan@claude-code-plus`). It also lifts the version pin so VS Code can update Claude Code automatically again. Agent Tower copies your work plans, session list pins and colors, and settings to its own storage, and Claude Code Plus leaves the originals untouched. You can accept Agent Tower's prompt to uninstall Claude Code Plus. Reload the window to see the Claude Code panel as Anthropic ships it.
 
-Links to a conversation that earlier releases gave out (`vscode://xnervwang.claude-code-plus/open?session=<id>`) still work while Claude Code Plus is installed: it passes them to Agent Tower, which opens the conversation.
+While Claude Code Plus is installed, Agent Tower opens the conversation that a link from version 1.34.1 or earlier (`vscode://xnervwang.claude-code-plus/open?session=<id>`) points to.

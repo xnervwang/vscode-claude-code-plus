@@ -12,8 +12,8 @@
  * own plugin, can read Claude Code's settings before the first pass and write them back after it. It shows nothing; what
  * it changed goes to its output channel.
  *
- * It also takes the links to a conversation that earlier releases gave out and has Agent Tower open the conversation
- * (src/open-link.js), so a link kept in a terminal, a browser or a document still works.
+ * It also hands conversation links from version 1.34.1 or earlier to Agent Tower (src/open-link.js), so a link kept in a
+ * terminal, a browser or a document still opens its conversation.
  */
 const path = require('path');
 const cleanup = require('./src/cleanup');
